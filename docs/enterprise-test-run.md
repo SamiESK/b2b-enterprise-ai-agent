@@ -1,0 +1,92 @@
+# A company's test run (enterprise, stage 1)
+
+Why it is built this way: ADR 0037. This page takes one company from nothing to
+people using its own app: QuickMind sets the company up, builds its app, puts
+the app in Google Drive, and invites the company's admin. The admin invites the
+rest of the team from inside the app.
+
+## Once, before the first company
+
+1. **Deploy.** The server side is on `qm-b2b`. It reaches production through
+   `main` like everything else (CI, then `deploy-api.yml`). The migrations add
+   three tables (`companies`, `company_members`, `company_invites`) and change
+   nothing for anyone outside a company.
+2. **Settings on the API** (the host's environment / Secrets Manager):
+   - `ADMIN_API_TOKEN`: the admin dashboard's token. The License Manager asks
+     for the same one. It must be at least 32 characters
+     (`openssl rand -hex 32`).
+   - `AUTH_SERVICE_KEY`: already set (account tools use it). Sign-in by emailed
+     code needs it to create the person's account and session.
+   - `ENTERPRISE_MAIL_FROM` (optional): an address on a domain verified in
+     Resend that does not say QuickMind, for example
+     `noreply@workspace-mail.com`. Without it, invitation and sign-in emails
+     carry the company's name but come from `noreply@tryquickmind.com`.
+3. **GitHub:** the workflow uses the release secrets `auto-update.yml` already
+   has: `APPLE_*` for the Mac and `AZURE_*` / `TRUSTED_SIGNING_*` for Windows,
+   plus `CLIENT_ENV` and the `CLIENT_AUTH_URL` variable. Nothing new.
+
+## For each company
+
+1. **A Google Drive folder.** Make one for the company and share it as "Anyone
+   with the link can view". Copy its link.
+2. **License Manager:** `https://tryquickmind.com/qm-lic-z5grvycd36mj7y.html`.
+   Paste the admin token, then click **New company**:
+   - *Name shown in the app*: the one name the company's people will see
+     everywhere ("Acme"). Letters, numbers, spaces and `& ' . , - ( )` are
+     fine; `\ / : * ? " < > |`, a backtick and `$` are not (an app's name
+     cannot carry them).
+   - *Logo*: a square PNG, 512 × 512 or larger. It becomes the app icon, the
+     installer's pictures and the mark in the app.
+   - *Email domains*, *Seats*, *License ends on*.
+   - *Admin emails*: the company's admin.
+   - *Download link*: the Drive folder.
+   - Untick **Email the admins their invitations now**. The folder is still
+     empty.
+
+   Create it. Copy the license key it shows (shown once; a per-company app does
+   not ask for it, but keep it). Open the company and copy its **id**.
+3. **Build the app.** GitHub → Actions → **Company app (enterprise build)** →
+   Run workflow → the company's id, **both**. The Mac half takes the longest
+   (notarization). If the company has no logo, the first step stops and says so.
+4. **Into Drive.** On the finished run's page, under Artifacts, download
+   "Acme (Mac)" and "Acme (Windows)" (each is a zip holding the installer).
+   Put `Acme-<version>.dmg` and `Acme-Setup-<version>.exe` in the folder. The
+   run keeps them for 14 days.
+5. **Invite the admin.** License Manager → the company → the admin's
+   invitation → **Send again**. That sends it for the first time. The email is
+   in the company's name, with a "Download the app" button that opens the folder.
+
+## What the admin sees
+
+Install, open "Acme". The first screen is **Sign in to Acme**: the work email,
+then a 6-digit code from an email in the company's name. No password. Then the
+permissions, a short tour of the pill and MagicDot, and, for admins only,
+**Invite your team** (emails, one per line). After that it is the app, with the
+company's name and logo. Settings → **Organization** has the people,
+invitations, roles, and "anyone with an @acme.com email can join".
+
+The team gets the same email, downloads from the same folder, and signs in the
+same way. Nobody sees plans, prices or credits.
+
+## Checking it
+
+- `GET https://api.tryquickmind.com/api/enterprise/companies/<id>/brand` shows
+  the name the build will use.
+- In the app's log: `[brand] company app: Acme`, `[protocol] a company's app
+  leaves quickmind:// to QuickMind` and `[updater] auto-update disabled`.
+- A seat is taken when someone joins, and an open invitation holds one too.
+  The License Manager shows both.
+
+## Changing things later
+
+- **Seats, end date, pause:** License Manager. They take effect within 30
+  seconds, with no new build.
+- **Logo:** License Manager. The app's windows follow at their next start;
+  the app icon and the installer change only with a new build.
+- **Name:** avoid it once people are using the app. The windows follow, but the
+  Dock, the menu bar and the installer need a new build, and the new build
+  keeps its data under the new name, so everyone signs in again and starts
+  with default settings. Permissions carry over: the app's identity comes from
+  the company's id, not its name.
+- **A new version of the app:** run the workflow again and replace the files.
+  A company's app does not update itself.

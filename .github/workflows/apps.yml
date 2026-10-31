@@ -1,0 +1,276 @@
+name: Company app (enterprise build)
+
+# Builds ONE company's own app (ADR 0037): the company's name and icon, its
+# company file in the app's Resources, and nothing a person sees that says
+# QuickMind. Nothing is published: a company's app has no update feed. The
+# installers are left on the run's page under Artifacts, to be shared by hand
+# (the test run goes out through Google Drive); a new version is a new run.
+#
+# Before a run:
+#   1. The API is deployed with ADR 0037 (main), so the company exists.
+#   2. The company is set up in the License Manager, WITH its logo: the logo
+#      becomes the app icon and the installer's pictures, and a company with
+#      no logo stops the build at the first step.
+# Then Run workflow → the company's id (the License Manager shows it) and which
+# app. scripts/company-build.js reads the name and logo from the API and writes
+# desktop/build/company/; the build is QuickMind's own (build:mac / build:win)
+# with that config appended, so the two never drift.
+#
+# Signing is the same as auto-update.yml's, with the same secrets, and is
+# required: a Drive download that is not signed and notarized opens to
+# "damaged" on a Mac, and an unsigned installer is what SmartScreen and
+# CrowdStrike stop. The Mac job does not need ENABLE_MAC_UPDATES (that switch
+# is the update feed's).
+#
+# Manual only: a Mac build costs about ten times a Linux minute.
+
+on:
+  workflow_dispatch:
+    inputs:
+      company_id:
+        description: The company's id (License Manager → the company)
+        required: true
+        type: string
+      platform:
+        description: Which app to build
+        type: choice
+        options:
+          - both
+          - mac
+          - windows
+        default: both
+      api_url:
+        description: API to read the company from and to build into the app (blank = production)
+        required: false
+        type: string
+        default: ''
+
+concurrency:
+  group: enterprise-build-${{ inputs.company_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows installer
+    # Pinned for the same reason as auto-update.yml: node-gyp knows VS 2019/2022 only.
+    runs-on: windows-2022
+    if: inputs.platform != 'mac'
+    env:
+      AZURE_TENANT_ID:          ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID:          ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET:      ${{ secrets.AZURE_CLIENT_SECRET }}
+      TRUSTED_SIGNING_ENDPOINT: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
+      TRUSTED_SIGNING_ACCOUNT:  ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
+      TRUSTED_SIGNING_PROFILE:  ${{ secrets.TRUSTED_SIGNING_PROFILE }}
+      # The same gates as auto-update.yml: the on-device engine, a signature, the glass.
+      QM_REQUIRE_WHISPER_BUNDLE: '1'
+      QM_REQUIRE_SIGNING: '1'
+      QM_REQUIRE_BACKDROP: '1'
+      COMPANY_ID: ${{ inputs.company_id }}
+      API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Create client .env
+        shell: pwsh
+        env:
+          CLIENT_ENV: ${{ secrets.CLIENT_ENV }}
+        run: |
+          if ($env:CLIENT_ENV) {
+            [System.IO.File]::WriteAllText('.env', $env:CLIENT_ENV)
+          } else {
+            New-Item -ItemType File -Path .env -Force | Out-Null
+          }
+
+      - name: Set version
+        shell: bash
+        working-directory: desktop
+        run: |
+          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          VER="${BASE}.${{ github.run_number }}"
+          echo "Building version $VER"
+          echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+          npm version "$VER" --no-git-tag-version --allow-same-version
+
+      - name: Install root dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Install desktop dependencies
+        run: npm install --no-audit --no-fund
+        working-directory: desktop
+
+      - name: Install Azure Trusted Signing dlib
+        if: env.AZURE_CLIENT_ID != ''
+        shell: pwsh
+        run: |
+          $ver = '1.0.60'
+          nuget install Microsoft.Trusted.Signing.Client -Version $ver -OutputDirectory "$env:RUNNER_TEMP\ts" -Source https://api.nuget.org/v3/index.json
+          $dlib = "$env:RUNNER_TEMP\ts\Microsoft.Trusted.Signing.Client.$ver\bin\x64\Azure.CodeSigning.Dlib.dll"
+          if (-not (Test-Path $dlib)) { throw "Trusted Signing dlib not found at $dlib" }
+          "TRUSTED_SIGNING_DLIB=$dlib" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Cache whisper speech models
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: desktop/build/whisper-stage/whisper-models
+          key: whisper-models-base.en-${{ hashFiles('desktop/scripts/stage-whisper-helper.js') }}
+
+      # The company's name, logo, icons, installer pictures and build config.
+      - name: Prepare the company's app
+        id: company
+        shell: bash
+        working-directory: desktop
+        run: |
+          node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+          echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
+
+      - name: Build Windows
+        working-directory: desktop
+        env:
+          AUTH_URL: ${{ vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          QM_REQUIRE_CLIENT_ENV: '1'
+        # build:win ends in electron-builder, so the config lands on it.
+        run: npm run build:win -- --config build/company/electron-builder.json
+
+      - name: Verify the glass backdrop shipped and is signed
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $f = 'dist-company/win-unpacked/resources/app.asar.unpacked/native/qm-backdrop/prebuilds/win32-x64/qm_backdrop.node'
+          if (-not (Test-Path $f)) { throw "The glass backdrop is missing from the packaged app: $f" }
+          $sig = Get-AuthenticodeSignature $f
+          if ($sig.Status -ne 'Valid') { throw "Not validly signed ($($sig.Status)): $f" }
+          $exe = Get-ChildItem 'dist-company' -Filter '*-Setup-*.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'No installer in dist-company' }
+          $isig = Get-AuthenticodeSignature $exe.FullName
+          if ($isig.Status -ne 'Valid') { throw "The installer is not validly signed ($($isig.Status))" }
+          Write-Host "Installer: $($exe.Name), signed by $($isig.SignerCertificate.Subject)"
+
+      - name: Keep the installer with this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.company.outputs.name }} (Windows)
+          path: desktop/dist-company/*-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summary
+        shell: bash
+        env:
+          COMPANY_NAME: ${{ steps.company.outputs.name }}
+        run: |
+          echo "### $COMPANY_NAME for Windows, version $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download it under Artifacts below and share it (Google Drive). It is kept for 14 days." >> "$GITHUB_STEP_SUMMARY"
+
+  mac:
+    name: Mac app (signed + notarized)
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
+    if: inputs.platform != 'windows'
+    env:
+      COMPANY_ID: ${{ inputs.company_id }}
+      API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Create client .env
+        env:
+          CLIENT_ENV: ${{ secrets.CLIENT_ENV }}
+        run: |
+          if [ -n "$CLIENT_ENV" ]; then printf '%s' "$CLIENT_ENV" > .env; else touch .env; fi
+
+      - name: Require Apple signing secrets
+        env:
+          APPLE_CSC_LINK: ${{ secrets.APPLE_CSC_LINK }}
+        run: |
+          if [ -z "$APPLE_CSC_LINK" ]; then
+            echo "::error::A company's Mac app is shared as a download, so it must be signed and notarized. Add repo secrets: APPLE_CSC_LINK, APPLE_CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID."
+            exit 1
+          fi
+
+      - name: Set version
+        working-directory: desktop
+        run: |
+          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          VER="${BASE}.${{ github.run_number }}"
+          echo "Building version $VER"
+          echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+          npm version "$VER" --no-git-tag-version --allow-same-version
+
+      - name: Install root dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Install desktop dependencies
+        run: npm install --no-audit --no-fund
+        working-directory: desktop
+
+      - name: Select Xcode ${{ vars.XCODE_VERSION }}
+        if: vars.XCODE_VERSION != ''
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: ${{ vars.XCODE_VERSION }}
+
+      - name: Cache whisper engine bundle
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: desktop/build/whisper-stage
+          key: whisper-stage-${{ runner.os }}-base.en-${{ hashFiles('desktop/native/whisper-transcriber/package.json') }}
+
+      - name: Prepare the company's app
+        id: company
+        working-directory: desktop
+        run: |
+          node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+          echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
+
+      - name: Build macOS (signed + notarized)
+        working-directory: desktop
+        # build:mac ends in electron-builder, so the config lands on it.
+        run: npm run build:mac -- --config build/company/electron-builder.json
+        env:
+          # The same gates as auto-update.yml's Mac job (see the comments there).
+          QM_REQUIRE_NOTARIZATION: '1'
+          QM_REQUIRE_WHISPER_BUNDLE: '1'
+          QM_REQUIRE_MAC_BUNDLE: ${{ vars.REQUIRE_MAC_BUNDLE }}
+          QM_REQUIRE_BACKDROP: '1'
+          QM_BACKDROP_ARCH: arm64
+          QM_KEEP_VERSION: '1'
+          AUTH_URL: ${{ vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          QM_REQUIRE_CLIENT_ENV: '1'
+          CSC_LINK: ${{ secrets.APPLE_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.APPLE_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Show the signature
+        run: |
+          APP=$(ls -d desktop/dist-company/mac-arm64/*.app 2>/dev/null | head -1)
+          if [ -z "$APP" ]; then echo "::error::no app in desktop/dist-company/mac-arm64"; exit 1; fi
+          codesign -dv --verbose=2 "$APP" 2>&1 | grep -E 'Authority|Identifier|flags' || true
+          xcrun stapler validate "$APP" || echo "::warning::the notarization ticket is NOT stapled (it opens online; offline first launch needs the ticket)"
+
+      - name: Keep the app with this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.company.outputs.name }} (Mac)
+          path: desktop/dist-company/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summary
+        env:
+          COMPANY_NAME: ${{ steps.company.outputs.name }}
+        run: |
+          echo "### $COMPANY_NAME for Mac (Apple silicon), version $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download it under Artifacts below and share it (Google Drive). It is kept for 14 days." >> "$GITHUB_STEP_SUMMARY"
