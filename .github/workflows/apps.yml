@@ -3,8 +3,9 @@ name: Company app (enterprise build)
 # Builds ONE company's own app (ADR 0037): the company's name and icon, its
 # company file in the app's Resources, and nothing a person sees that says
 # QuickMind. Nothing is published: a company's app has no update feed. The
-# installers are left on the run's page under Artifacts, to be shared by hand
-# (the test run goes out through Google Drive); a new version is a new run.
+# installers are left on the run's page under Artifacts (for the repo's
+# artifact retention, 3 days as of 2026-11-01), to be shared by hand (the test
+# run goes out through Google Drive); a new version is a new run.
 #
 # Before a run:
 #   1. The API is deployed with ADR 0037 (main), so the company exists.
@@ -159,7 +160,6 @@ jobs:
           name: ${{ steps.company.outputs.name }} (Windows)
           path: desktop/dist-company/*-Setup-*.exe
           if-no-files-found: error
-          retention-days: 14
 
       - name: Summary
         shell: bash
@@ -167,7 +167,7 @@ jobs:
           COMPANY_NAME: ${{ steps.company.outputs.name }}
         run: |
           echo "### $COMPANY_NAME for Windows, version $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download it under Artifacts below and share it (Google Drive). It is kept for 14 days." >> "$GITHUB_STEP_SUMMARY"
+          echo "Download it under Artifacts below and share it (Google Drive). It is kept for the repo's artifact retention (Settings → Actions → General)." >> "$GITHUB_STEP_SUMMARY"
 
   mac:
     name: Mac app (signed + notarized)
@@ -266,11 +266,10 @@ jobs:
           name: ${{ steps.company.outputs.name }} (Mac)
           path: desktop/dist-company/*.dmg
           if-no-files-found: error
-          retention-days: 14
 
       - name: Summary
         env:
           COMPANY_NAME: ${{ steps.company.outputs.name }}
         run: |
           echo "### $COMPANY_NAME for Mac (Apple silicon), version $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download it under Artifacts below and share it (Google Drive). It is kept for 14 days." >> "$GITHUB_STEP_SUMMARY"
+          echo "Download it under Artifacts below and share it (Google Drive). It is kept for the repo's artifact retention (Settings → Actions → General)." >> "$GITHUB_STEP_SUMMARY"

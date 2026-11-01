@@ -15,8 +15,20 @@ rest of the team from inside the app.
    - `ADMIN_API_TOKEN`: the admin dashboard's token. The License Manager asks
      for the same one. It must be at least 32 characters
      (`openssl rand -hex 32`).
-   - `AUTH_SERVICE_KEY`: already set (account tools use it). Sign-in by emailed
-     code needs it to create the person's account and session.
+   - `AUTH_SERVICE_KEY`: the auth server's admin key. Production did NOT have
+     one (it was left out after Supabase, `infra/terraform/variables.tf`), and
+     sign-in by code needs it to create the person's account and session:
+     without it the code checks out and the app says "Sign-in is not available
+     right now". It is a `service_role` token signed with the GoTrue secret;
+     this makes one and stores it without printing either (then run Deploy
+     API so the host re-reads its settings):
+
+     ```
+     node -e "const {execFileSync:x}=require('child_process'),c=require('crypto');const r=['--region','us-east-1'];const s=x('aws',['ssm','get-parameter',...r,'--name','/quickmind/production/gotrue/GOTRUE_JWT_SECRET','--with-decryption','--query','Parameter.Value','--output','text']).toString().trim();const b=o=>Buffer.from(JSON.stringify(o)).toString('base64url');const n=Math.floor(Date.now()/1e3);const h=b({alg:'HS256',typ:'JWT'})+'.'+b({role:'service_role',iss:'quickmind',iat:n,exp:n+315360000});const k=h+'.'+c.createHmac('sha256',s).update(h).digest('base64url');x('aws',['ssm','put-parameter',...r,'--name','/quickmind/production/api/AUTH_SERVICE_KEY','--type','SecureString','--overwrite','--value',k],{stdio:'ignore'});console.log('Stored AUTH_SERVICE_KEY (role service_role, 10 years).')"
+     ```
+
+     Without it the app now refuses at the email step instead of sending a
+     code that cannot work.
    - `ENTERPRISE_MAIL_FROM` (optional): an address on a domain verified in
      Resend that does not say QuickMind, for example
      `noreply@workspace-mail.com`. Without it, invitation and sign-in emails
@@ -51,7 +63,8 @@ rest of the team from inside the app.
 4. **Into Drive.** On the finished run's page, under Artifacts, download
    "Acme (Mac)" and "Acme (Windows)" (each is a zip holding the installer).
    Put `Acme-<version>.dmg` and `Acme-Setup-<version>.exe` in the folder. The
-   run keeps them for 14 days.
+   run keeps them only as long as the repo's artifact retention (3 days now:
+   Settings → Actions → General → Artifact and log retention).
 5. **Invite the admin.** License Manager → the company → the admin's
    invitation → **Send again**. That sends it for the first time. The email is
    in the company's name, with a "Download the app" button that opens the folder.
