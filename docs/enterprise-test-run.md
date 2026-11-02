@@ -35,7 +35,8 @@ rest of the team from inside the app.
      carry the company's name but come from `noreply@tryquickmind.com`.
 3. **GitHub:** the workflow uses the release secrets `auto-update.yml` already
    has: `APPLE_*` for the Mac and `AZURE_*` / `TRUSTED_SIGNING_*` for Windows,
-   plus `CLIENT_ENV` and the `CLIENT_AUTH_URL` variable. Nothing new.
+   `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` for the update feed, plus
+   `CLIENT_ENV` and the `CLIENT_AUTH_URL` variable. Nothing new.
 
 ## For each company
 
@@ -60,11 +61,17 @@ rest of the team from inside the app.
 3. **Build the app.** GitHub → Actions → **Company app (enterprise build)** →
    Run workflow → the company's id, **both**. The Mac half takes the longest
    (notarization). If the company has no logo, the first step stops and says so.
+   The run publishes the build to the company's own update feed,
+   `companies/<id>/` in the update bucket, and its summary prints two links
+   that never change: `…/companies/<id>/download/windows.exe` and
+   `…/download/mac.dmg`, always the newest build.
 4. **Into Drive.** On the finished run's page, under Artifacts, download
    "Acme (Mac)" and "Acme (Windows)" (each is a zip holding the installer).
    Put `Acme-<version>.dmg` and `Acme-Setup-<version>.exe` in the folder. The
    run keeps them only as long as the repo's artifact retention (3 days now:
-   Settings → Actions → General → Artifact and log retention).
+   Settings → Actions → General → Artifact and log retention). Or skip Drive
+   and use the two links from the summary as the company's *Download link*:
+   they never go stale.
 5. **Invite the admin.** License Manager → the company → the admin's
    invitation → **Send again**. That sends it for the first time. The email is
    in the company's name, with a "Download the app" button that opens the folder.
@@ -86,7 +93,9 @@ same way. Nobody sees plans, prices or credits.
 - `GET https://api.tryquickmind.com/api/enterprise/companies/<id>/brand` shows
   the name the build will use.
 - In the app's log: `[brand] company app: Acme`, `[protocol] a company's app
-  leaves quickmind:// to QuickMind` and `[updater] auto-update disabled`.
+  leaves quickmind:// to QuickMind` and `[updater] feed of the company:
+  …/companies/<id>/` (a build from before company feeds says `[updater]
+  auto-update disabled: this build has no update feed`).
 - A seat is taken when someone joins, and an open invitation holds one too.
   The License Manager shows both.
 
@@ -101,5 +110,13 @@ same way. Nobody sees plans, prices or credits.
   keeps its data under the new name, so everyone signs in again and starts
   with default settings. Permissions carry over: the app's identity comes from
   the company's id, not its name.
-- **A new version of the app:** run the workflow again and replace the files.
-  A company's app does not update itself.
+- **A new version of the app:** run the workflow again. Installed apps find
+  it within the hour (at start, then hourly), download it in the background
+  and install it the next time they start, when nobody has used them for 10
+  minutes, or at "Restart now". Their people keep their sign-in and settings.
+  Replace the Drive files too if Drive is the download link. The newest run
+  always wins: the version is the run number, so building an older branch
+  later still reaches everyone.
+- **Apps built before company feeds** (GOFSCO's first builds, before
+  2026-11-02) have no feed and never update. Install one new build over each
+  of them by hand, once; every build after that arrives by itself.

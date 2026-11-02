@@ -2,10 +2,18 @@ name: Company app (enterprise build)
 
 # Builds ONE company's own app (ADR 0037): the company's name and icon, its
 # company file in the app's Resources, and nothing a person sees that says
-# QuickMind. Nothing is published: a company's app has no update feed. The
-# installers are left on the run's page under Artifacts (for the repo's
-# artifact retention, 3 days as of 2026-11-01), to be shared by hand (the test
-# run goes out through Google Drive); a new version is a new run.
+# QuickMind.
+#
+# ITS OWN UPDATE FEED (2026-11-02): each build is published to
+# companies/<company id>/ in the update bucket (lib/companyFeed.js), and the
+# company's installed apps update from there by themselves, as QuickMind's do
+# from the bucket root. Nothing here ever writes outside that folder: the root
+# is QuickMind's own feed, and a company build there would replace QuickMind
+# with the company's app for everyone. Apps built before company feeds have
+# no feed and need this build installed once by hand. The folder also keeps
+# the newest installers under fixed names (download/windows.exe,
+# download/mac.dmg), a first-install link that never changes; the installers
+# also stay on the run's page under Artifacts, as before.
 #
 # Before a run:
 #   1. The API is deployed with ADR 0037 (main), so the company exists.
@@ -19,9 +27,11 @@ name: Company app (enterprise build)
 #
 # Signing is the same as auto-update.yml's, with the same secrets, and is
 # required: a Drive download that is not signed and notarized opens to
-# "damaged" on a Mac, and an unsigned installer is what SmartScreen and
-# CrowdStrike stop. The Mac job does not need ENABLE_MAC_UPDATES (that switch
-# is the update feed's).
+# "damaged" on a Mac, an unsigned installer is what SmartScreen and
+# CrowdStrike stop, and the updater installs only what win.publisherName
+# signed. Publishing needs auto-update.yml's R2 secrets (R2_ACCESS_KEY_ID,
+# R2_SECRET_ACCESS_KEY). The Mac job does not need ENABLE_MAC_UPDATES (that
+# switch is QuickMind's own Mac feed's).
 #
 # Manual only: a Mac build costs about ten times a Linux minute.
 
@@ -152,6 +162,8 @@ jobs:
           if (-not $exe) { throw 'No installer in dist-company' }
           $isig = Get-AuthenticodeSignature $exe.FullName
           if ($isig.Status -ne 'Valid') { throw "The installer is not validly signed ($($isig.Status))" }
+          # The updater installs only what win.publisherName signed (auto-update.yml checks the same).
+          if ($isig.SignerCertificate.Subject -notmatch 'CN=Sami Eskirjeh') { throw "Signed by the wrong publisher ($($isig.SignerCertificate.Subject))" }
           Write-Host "Installer: $($exe.Name), signed by $($isig.SignerCertificate.Subject)"
 
       - name: Keep the installer with this run
@@ -161,13 +173,74 @@ jobs:
           path: desktop/dist-company/*-Setup-*.exe
           if-no-files-found: error
 
+      # The company's own feed: companies/<id>/ and nothing else (see the top).
+      # The same upload as auto-update.yml's Windows job, one folder down.
+      - name: Publish to the company's update feed
+        shell: bash
+        working-directory: desktop/dist-company
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+          AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+        run: |
+          set -e
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::Missing R2 credentials. Add repo secrets R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (the ones auto-update.yml uses)."
+            exit 1
+          fi
+          ENDPOINT="https://1dce5d381ee347e74c6b78c0cf0bb31f.r2.cloudflarestorage.com"
+          # The folder comes from lib/companyFeed.js (a checked company id), never typed here.
+          FOLDER=$(node -p "require('../build/company/feed.json').folder")
+          case "$FOLDER" in companies/????????-????-????-????-????????????) ;; *) echo "::error::Not a company folder: $FOLDER"; exit 1 ;; esac
+          DEST="s3://quickmind-updates/$FOLDER"
+
+          EXE=$(ls -1 *-Setup-"${APP_VERSION}".exe 2>/dev/null | head -1)
+          [ -n "$EXE" ] || { echo "::error::No installer for $APP_VERSION in dist-company"; exit 1; }
+          [ -f latest.yml ] || { echo "::error::No latest.yml: the build had no update feed (build/company/electron-builder.json publish)"; exit 1; }
+          grep -q "$EXE" latest.yml || { echo "::error::latest.yml does not name $EXE"; exit 1; }
+          for f in "$EXE" "$EXE.blockmap"; do
+            [ -e "$f" ] || continue
+            echo "Uploading $f"
+            aws s3 cp "$f" "$DEST/$f" --endpoint-url "$ENDPOINT"
+          done
+          # A first-install link that never changes.
+          aws s3 cp "$EXE" "$DEST/download/windows.exe" --endpoint-url "$ENDPOINT" \
+            --content-disposition "attachment; filename=\"$EXE\""
+          # The manifest LAST: an app that checks mid-upload must never be told
+          # about an installer that is not there yet.
+          aws s3 cp latest.yml "$DEST/latest.yml" --endpoint-url "$ENDPOINT" --content-type "text/yaml"
+
+          # Older installers in this folder only (the listing is the folder's own
+          # files; download/ is a sub-folder it does not descend into).
+          aws s3 ls "$DEST/" --endpoint-url "$ENDPOINT" \
+            | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' \
+            | while IFS= read -r key; do
+                case "$key" in
+                  *-Setup-*.exe|*-Setup-*.exe.blockmap)
+                    if [ "$key" != "$EXE" ] && [ "$key" != "$EXE.blockmap" ]; then
+                      echo "Deleting old $key"
+                      aws s3 rm "$DEST/$key" --endpoint-url "$ENDPOINT"
+                    fi
+                    ;;
+                esac
+              done
+          echo "Done: $FOLDER updated to $APP_VERSION"
+
       - name: Summary
         shell: bash
+        working-directory: desktop
         env:
           COMPANY_NAME: ${{ steps.company.outputs.name }}
         run: |
-          echo "### $COMPANY_NAME for Windows, version $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download it under Artifacts below and share it (Google Drive). It is kept for the repo's artifact retention (Settings → Actions → General)." >> "$GITHUB_STEP_SUMMARY"
+          FEED=$(node -p "require('./build/company/feed.json').url")
+          {
+            echo "### $COMPANY_NAME for Windows, version $APP_VERSION"
+            echo "Published to the company's update feed: installed apps update to it by themselves."
+            echo "First install (a link that never changes): ${FEED}download/windows.exe"
+            echo "It is also under Artifacts below. An app built before company feeds updates once by hand: install this over it."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   mac:
     name: Mac app (signed + notarized)
@@ -267,9 +340,68 @@ jobs:
           path: desktop/dist-company/*.dmg
           if-no-files-found: error
 
+      # The company's own feed (see the Windows job). An update reads
+      # latest-mac.yml and downloads the zip; the dmg is for the first install.
+      - name: Publish to the company's update feed
+        working-directory: desktop/dist-company
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+          AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+        run: |
+          set -e
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::Missing R2 credentials. Add repo secrets R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (the ones auto-update.yml uses)."
+            exit 1
+          fi
+          ENDPOINT="https://1dce5d381ee347e74c6b78c0cf0bb31f.r2.cloudflarestorage.com"
+          FOLDER=$(node -p "require('../build/company/feed.json').folder")
+          case "$FOLDER" in companies/????????-????-????-????-????????????) ;; *) echo "::error::Not a company folder: $FOLDER"; exit 1 ;; esac
+          DEST="s3://quickmind-updates/$FOLDER"
+
+          # This version's files, found BEFORE anything is uploaded.
+          DMG=$(ls -1 *-"${APP_VERSION}".dmg 2>/dev/null | head -1)
+          ZIP=$(ls -1 *-"${APP_VERSION}"*.zip 2>/dev/null | head -1)
+          [ -n "$DMG" ] || { echo "::error::No dmg for $APP_VERSION in dist-company"; exit 1; }
+          [ -n "$ZIP" ] || { echo "::error::No zip for $APP_VERSION in dist-company: an update has nothing to download"; exit 1; }
+          [ -f latest-mac.yml ] || { echo "::error::No latest-mac.yml: the build had no update feed"; exit 1; }
+          grep -q "$ZIP" latest-mac.yml || { echo "::error::latest-mac.yml does not name $ZIP"; exit 1; }
+          for f in "$ZIP" "$ZIP.blockmap" "$DMG" "$DMG.blockmap"; do
+            [ -e "$f" ] || continue
+            echo "Uploading $f"
+            aws s3 cp "$f" "$DEST/$f" --endpoint-url "$ENDPOINT"
+          done
+          aws s3 cp "$DMG" "$DEST/download/mac.dmg" --endpoint-url "$ENDPOINT" \
+            --content-disposition "attachment; filename=\"$DMG\""
+          # Manifest last (see the Windows job).
+          aws s3 cp latest-mac.yml "$DEST/latest-mac.yml" --endpoint-url "$ENDPOINT" --content-type "text/yaml"
+
+          # Older Mac files in this folder only; never the Windows installers.
+          aws s3 ls "$DEST/" --endpoint-url "$ENDPOINT" \
+            | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' \
+            | while IFS= read -r key; do
+                case "$key" in
+                  *.zip|*.zip.blockmap|*.dmg|*.dmg.blockmap)
+                    case "$key" in
+                      *"-${APP_VERSION}"*) : ;;
+                      *) echo "Deleting old $key"; aws s3 rm "$DEST/$key" --endpoint-url "$ENDPOINT" ;;
+                    esac
+                    ;;
+                esac
+              done
+          echo "Done: $FOLDER updated to $APP_VERSION"
+
       - name: Summary
+        working-directory: desktop
         env:
           COMPANY_NAME: ${{ steps.company.outputs.name }}
         run: |
-          echo "### $COMPANY_NAME for Mac (Apple silicon), version $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download it under Artifacts below and share it (Google Drive). It is kept for the repo's artifact retention (Settings → Actions → General)." >> "$GITHUB_STEP_SUMMARY"
+          FEED=$(node -p "require('./build/company/feed.json').url")
+          {
+            echo "### $COMPANY_NAME for Mac (Apple silicon), version $APP_VERSION"
+            echo "Published to the company's update feed: installed apps update to it by themselves."
+            echo "First install (a link that never changes): ${FEED}download/mac.dmg"
+            echo "It is also under Artifacts below. An app built before company feeds updates once by hand: install this over it."
+          } >> "$GITHUB_STEP_SUMMARY"
