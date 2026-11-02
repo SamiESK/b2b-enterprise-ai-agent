@@ -103,6 +103,14 @@ same way. Nobody sees plans, prices or credits.
 
 - **Seats, end date, pause:** License Manager. They take effect within 30
   seconds, with no new build.
+- **The company's own AI key:** License Manager, the company's page, "AI
+  key". Pick the provider, paste the key the company sent (through a password
+  manager, never email), tick the training confirmation for Anthropic or
+  OpenAI, and press Check and save: the provider checks it first, then every
+  member's next request runs on it. If it stops working (refused, out of
+  credit), their AI stops until it is replaced or topped up and "Check again"
+  passes; it never falls back to QuickMind's. Remove puts them back on
+  QuickMind's AI. No new build.
 - **Logo:** License Manager. The app's windows follow at their next start;
   the app icon and the installer change only with a new build.
 - **Name:** avoid it once people are using the app. The windows follow, but the
