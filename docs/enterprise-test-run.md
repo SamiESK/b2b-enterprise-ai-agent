@@ -65,6 +65,14 @@ rest of the team from inside the app.
    `companies/<id>/` in the update bucket, and its summary prints two links
    that never change: `…/companies/<id>/download/windows.exe` and
    `…/download/mac.dmg`, always the newest build.
+
+   **When the Mac job never starts** (it waits for a GitHub Mac runner and is
+   cancelled after 15 minutes; GOFSCO's run #7, 2026-11-04), build the Mac
+   half on a Mac, signed and notarized, and publish it to the same folder:
+   `npm run release:mac -- --company <id>`, then
+   `npm run publish:mac -- --company <id>` (in `desktop/`; the one-time setup
+   and what each checks: `docs/MACOS-RELEASE.md`, "A company's own app"). It
+   takes the Windows half's number, so both halves carry one version.
 4. **Into Drive.** On the finished run's page, under Artifacts, download
    "Acme (Mac)" and "Acme (Windows)" (each is a zip holding the installer).
    Put `Acme-<version>.dmg` and `Acme-Setup-<version>.exe` in the folder. The
