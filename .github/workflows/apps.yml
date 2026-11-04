@@ -244,7 +244,9 @@ jobs:
 
   mac:
     name: Mac app (signed + notarized)
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
+    # Takes turns between macos-26 and macos-15 by attempt, as auto-update.yml's
+    # Mac job does (see the comment there); mac-runner-retry.yml re-runs it.
+    runs-on: ${{ vars.MAC_RUNNER || ((github.run_attempt == '2' || github.run_attempt == '4') && 'macos-15' || 'macos-26') }}
     if: inputs.platform != 'windows'
     env:
       COMPANY_ID: ${{ inputs.company_id }}
