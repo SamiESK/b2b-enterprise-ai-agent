@@ -89,7 +89,10 @@ rest of the team from inside the app.
    they never go stale.
 6. **Invite the admin.** License Manager → the company → the admin's
    invitation → **Send again**. That sends it for the first time. The email is
-   in the company's name, with a "Download the app" button that opens the folder.
+   in the company's name, with a "Download the app" button that opens the
+   folder. With no *Download link* set, it offers "Download for Mac" and
+   "Download for Windows" instead, the fixed links above, each once a build
+   has put it there (ADR 0037 addendum, 2026-11-05).
 
 ## What the admin sees
 
@@ -98,7 +101,9 @@ then a 6-digit code from an email in the company's name. No password. Then the
 permissions, a short tour of the pill and MagicDot, and, for admins only,
 **Invite your team** (emails, one per line). After that it is the app, with the
 company's name and logo. Settings → **Organization** has the people,
-invitations, roles, and "anyone with an @acme.com email can join".
+invitations, roles, "anyone with an @acme.com email can join", the AI key and
+the organization's **Data sources** (`organization-data-source.md`). Settings
+→ **Connect** has Google and, under "From Acme", those data sources.
 
 The team gets the same email, downloads from the same folder, and signs in the
 same way. Nobody sees plans, prices or credits.
