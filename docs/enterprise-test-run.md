@@ -58,9 +58,16 @@ rest of the team from inside the app.
 
    Create it. Copy the license key it shows (shown once; a per-company app does
    not ask for it, but keep it). Open the company and copy its **id**.
-3. **Build the app.** GitHub → Actions → **Company app (enterprise build)** →
-   Run workflow → the company's id, **both**. The Mac half takes the longest
-   (notarization). If the company has no logo, the first step stops and says so.
+3. **Put it in the build's dropdown, once.** In `desktop/`:
+   `npm run company:add -- <id>`. It reads the company's name from the API and
+   adds it to `.github/enterprise-companies.json` and to the workflow's company
+   dropdown (GitHub's dropdowns list only what the workflow file says). Commit
+   both files and push to main. Until then a build can still be run by typing
+   the id in the workflow's second box.
+4. **Build the app.** GitHub → Actions → **Company app (enterprise build)** →
+   Run workflow → pick the company (or **All companies**: a pair of jobs per
+   company), **both**. The Mac half takes the longest (notarization). If the
+   company has no logo, its build stops at the first step and says so.
    The run publishes the build to the company's own update feed,
    `companies/<id>/` in the update bucket, and its summary prints two links
    that never change: `…/companies/<id>/download/windows.exe` and
@@ -73,14 +80,14 @@ rest of the team from inside the app.
    `npm run publish:mac -- --company <id>` (in `desktop/`; the one-time setup
    and what each checks: `docs/MACOS-RELEASE.md`, "A company's own app"). It
    takes the Windows half's number, so both halves carry one version.
-4. **Into Drive.** On the finished run's page, under Artifacts, download
+5. **Into Drive.** On the finished run's page, under Artifacts, download
    "Acme (Mac)" and "Acme (Windows)" (each is a zip holding the installer).
    Put `Acme-<version>.dmg` and `Acme-Setup-<version>.exe` in the folder. The
    run keeps them only as long as the repo's artifact retention (3 days now:
    Settings → Actions → General → Artifact and log retention). Or skip Drive
    and use the two links from the summary as the company's *Download link*:
    they never go stale.
-5. **Invite the admin.** License Manager → the company → the admin's
+6. **Invite the admin.** License Manager → the company → the admin's
    invitation → **Send again**. That sends it for the first time. The email is
    in the company's name, with a "Download the app" button that opens the folder.
 

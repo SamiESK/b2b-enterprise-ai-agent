@@ -20,10 +20,14 @@ name: Company app (enterprise build)
 #   2. The company is set up in the License Manager, WITH its logo: the logo
 #      becomes the app icon and the installer's pictures, and a company with
 #      no logo stops the build at the first step.
-# Then Run workflow → the company's id (the License Manager shows it) and which
-# app. scripts/company-build.js reads the name and logo from the API and writes
-# desktop/build/company/; the build is QuickMind's own (build:mac / build:win)
-# with that config appended, so the two never drift.
+# Then Run workflow → pick the company (or "All companies") and which app. The
+# dropdown is .github/enterprise-companies.json: GitHub lists only options
+# written here, so a new company is added once with `npm run company:add --
+# <id>` in desktop/ (it writes both files; commit them). A company not in the
+# list yet can still be built by typing its id. scripts/company-build.js reads
+# the name and logo from the API and writes desktop/build/company/; the build
+# is QuickMind's own (build:mac / build:win) with that config appended, so the
+# two never drift. Each company is its own pair of jobs (a matrix).
 #
 # Signing is the same as auto-update.yml's, with the same secrets, and is
 # required: a Drive download that is not signed and notarized opens to
@@ -38,10 +42,20 @@ name: Company app (enterprise build)
 on:
   workflow_dispatch:
     inputs:
-      company_id:
-        description: The company's id (License Manager → the company)
+      company:
+        description: Which company's app (add one with npm run company:add -- <id>)
         required: true
+        type: choice
+        options:
+          # Companies: .github/enterprise-companies.json (company-picker.test.js holds the two equal).
+          - "GOFSCO"
+          - "MODHS"
+          - "All companies"
+      company_id:
+        description: Or a company not in the list yet, by its id (License Manager → the company). Blank = the one picked above.
+        required: false
         type: string
+        default: ''
       platform:
         description: Which app to build
         type: choice
@@ -57,18 +71,44 @@ on:
         default: ''
 
 concurrency:
-  group: enterprise-build-${{ inputs.company_id }}
+  group: enterprise-build-${{ inputs.company_id || inputs.company }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  # The dropdown (or a typed id) → the companies this run builds, as the build
+  # jobs' matrix: [{ "name": …, "id": … }, …].
+  companies:
+    name: Which companies
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: |
+            .github
+            desktop/scripts
+
+      - name: Pick the companies
+        id: pick
+        env:
+          COMPANY: ${{ inputs.company }}
+          COMPANY_ID: ${{ inputs.company_id }}
+        run: node desktop/scripts/enterprise-companies.js pick >> "$GITHUB_OUTPUT"
+
   windows:
-    name: Windows installer
+    name: Windows installer (${{ matrix.company.name }})
+    needs: companies
     # Pinned for the same reason as auto-update.yml: node-gyp knows VS 2019/2022 only.
     runs-on: windows-2022
     if: inputs.platform != 'mac'
+    strategy:
+      fail-fast: false
+      matrix:
+        company: ${{ fromJSON(needs.companies.outputs.list) }}
     env:
       AZURE_TENANT_ID:          ${{ secrets.AZURE_TENANT_ID }}
       AZURE_CLIENT_ID:          ${{ secrets.AZURE_CLIENT_ID }}
@@ -80,7 +120,7 @@ jobs:
       QM_REQUIRE_WHISPER_BUNDLE: '1'
       QM_REQUIRE_SIGNING: '1'
       QM_REQUIRE_BACKDROP: '1'
-      COMPANY_ID: ${{ inputs.company_id }}
+      COMPANY_ID: ${{ matrix.company.id }}
       API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -243,13 +283,19 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   mac:
-    name: Mac app (signed + notarized)
+    name: Mac app, signed + notarized (${{ matrix.company.name }})
+    needs: companies
     # Takes turns between macos-26 and macos-15 by attempt, as auto-update.yml's
-    # Mac job does (see the comment there); mac-runner-retry.yml re-runs it.
+    # Mac job does (see the comment there); mac-runner-retry.yml re-runs it
+    # (every Mac job GitHub never started, so each company's too).
     runs-on: ${{ vars.MAC_RUNNER || ((github.run_attempt == '2' || github.run_attempt == '4') && 'macos-15' || 'macos-26') }}
     if: inputs.platform != 'windows'
+    strategy:
+      fail-fast: false
+      matrix:
+        company: ${{ fromJSON(needs.companies.outputs.list) }}
     env:
-      COMPANY_ID: ${{ inputs.company_id }}
+      COMPANY_ID: ${{ matrix.company.id }}
       API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
