@@ -137,6 +137,17 @@ same way. Nobody sees plans, prices or credits.
   the other keys, or the included AI when it was the last. The License
   Manager shows the first key read-only (who set it, whether it works, the
   month's spend) and how many there are.
+- **Seeing how it is used:** the organization's admins open Admin › Activity
+  (a company build with it, and a server from 2026-11-06 or later). Overview
+  has totals, requests per day, features, spend by model, the most active
+  people and what needs attention. By person shows each member's numbers and
+  whether their app can update. Request log has every request, how it ended
+  and why, and the key it ran on. Admin changes shows who changed what.
+  Export CSV saves the log or the people. It shows details only: what anyone
+  asked, dictated or recorded is not kept, and no admin, nor QuickMind, can
+  open it. To check it works, have a member run one command, then open the
+  Request log: the row appears within seconds. A person's app version shows
+  once their app runs a build that sends it.
 - **Logo:** License Manager. The app's windows follow at their next start;
   the app icon and the installer change only with a new build.
 - **Name:** avoid it once people are using the app. The windows follow, but the
