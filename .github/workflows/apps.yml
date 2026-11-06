@@ -253,18 +253,16 @@ jobs:
           aws s3 cp latest.yml "$DEST/latest.yml" --endpoint-url "$ENDPOINT" --content-type "text/yaml"
 
           # Older installers in this folder only (the listing is the folder's own
-          # files; download/ is a sub-folder it does not descend into).
+          # files; download/ is a sub-folder it does not descend into). Their
+          # blockmaps stay for the 10 versions before this one: a person's
+          # first update after installing by hand downloads only what changed
+          # (scripts/feed-prune.js, the same rule as QuickMind's feed).
           aws s3 ls "$DEST/" --endpoint-url "$ENDPOINT" \
             | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' \
+            | node ../scripts/feed-prune.js --platform win --current "$APP_VERSION" \
             | while IFS= read -r key; do
-                case "$key" in
-                  *-Setup-*.exe|*-Setup-*.exe.blockmap)
-                    if [ "$key" != "$EXE" ] && [ "$key" != "$EXE.blockmap" ]; then
-                      echo "Deleting old $key"
-                      aws s3 rm "$DEST/$key" --endpoint-url "$ENDPOINT"
-                    fi
-                    ;;
-                esac
+                echo "Deleting old $key"
+                aws s3 rm "$DEST/$key" --endpoint-url "$ENDPOINT"
               done
           echo "Done: $FOLDER updated to $APP_VERSION"
 
@@ -427,17 +425,14 @@ jobs:
           aws s3 cp latest-mac.yml "$DEST/latest-mac.yml" --endpoint-url "$ENDPOINT" --content-type "text/yaml"
 
           # Older Mac files in this folder only; never the Windows installers.
+          # The zips' blockmaps stay for the 10 versions before this one
+          # (scripts/feed-prune.js; see the Windows job).
           aws s3 ls "$DEST/" --endpoint-url "$ENDPOINT" \
             | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' \
+            | node ../scripts/feed-prune.js --platform mac --current "$APP_VERSION" \
             | while IFS= read -r key; do
-                case "$key" in
-                  *.zip|*.zip.blockmap|*.dmg|*.dmg.blockmap)
-                    case "$key" in
-                      *"-${APP_VERSION}"*) : ;;
-                      *) echo "Deleting old $key"; aws s3 rm "$DEST/$key" --endpoint-url "$ENDPOINT" ;;
-                    esac
-                    ;;
-                esac
+                echo "Deleting old $key"
+                aws s3 rm "$DEST/$key" --endpoint-url "$ENDPOINT"
               done
           echo "Done: $FOLDER updated to $APP_VERSION"
 
