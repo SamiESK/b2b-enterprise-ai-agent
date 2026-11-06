@@ -123,15 +123,20 @@ same way. Nobody sees plans, prices or credits.
 
 - **Seats, end date, pause:** License Manager. They take effect within 30
   seconds, with no new build.
-- **The organization's own AI key:** its admins add it in their app,
-  Settings › Organization › AI key: pick the provider, paste the key, tick the
+- **The organization's own AI keys and models:** its admins set them in their
+  app, Admin › AI models & keys (a company build from 2026-11-06 or later;
+  earlier builds have Settings › Organization › AI key, one key). Add key on
+  a provider's row (Anthropic, OpenAI or OpenRouter), paste it, tick the
   training confirmation for Anthropic or OpenAI, Check and save. The provider
-  checks it first; then every member's next request runs on it. If it stops
-  working (refused, out of credit), their AI stops until an admin replaces it
-  or tops the account up and presses Check again; it never falls back to
-  QuickMind's. Remove puts them back on the included AI. The License Manager
-  shows it read-only (who set it, whether it works, the month's spend). Needs
-  a company build from 2026-11-02 or later.
+  checks it first; then every member's next request whose model that key
+  serves runs on it. If a key stops working (refused, out of credit), the
+  requests that run on it stop until an admin replaces it or tops the account
+  up and presses Check again; they never fall back to QuickMind's or to
+  another key. Under Models, Automatic or a model per task; under Monthly
+  budget, a limit that only emails the admins. Remove puts its requests on
+  the other keys, or the included AI when it was the last. The License
+  Manager shows the first key read-only (who set it, whether it works, the
+  month's spend) and how many there are.
 - **Logo:** License Manager. The app's windows follow at their next start;
   the app icon and the installer change only with a new build.
 - **Name:** avoid it once people are using the app. The windows follow, but the
