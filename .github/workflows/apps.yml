@@ -26,8 +26,15 @@ name: Company app (enterprise build)
 # <id>` in desktop/ (it writes both files; commit them). A company not in the
 # list yet can still be built by typing its id. scripts/company-build.js reads
 # the name and logo from the API and writes desktop/build/company/; the build
-# is QuickMind's own (build:mac / build:win) with that config appended, so the
-# two never drift. Each company is its own pair of jobs (a matrix).
+# is QuickMind's own with that config appended, so the two never drift:
+# build:mac:company / build:win:company are build:mac / build:win without
+# staging the meeting engine (company-build.test.js holds them so). Each
+# company is its own pair of jobs (a matrix).
+#
+# NO MEETINGS, NO MAGICDOT (2026-11-08): a company's app has neither
+# (desktop/lib/companyFeatures.js), so its package has no whisper.cpp helper,
+# speech models or Mac transcriber. Nothing here stages, caches or requires
+# them, and each job checks the package has none.
 #
 # Signing is the same as auto-update.yml's, with the same secrets, and is
 # required: a Drive download that is not signed and notarized opens to
@@ -116,8 +123,8 @@ jobs:
       TRUSTED_SIGNING_ENDPOINT: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
       TRUSTED_SIGNING_ACCOUNT:  ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
       TRUSTED_SIGNING_PROFILE:  ${{ secrets.TRUSTED_SIGNING_PROFILE }}
-      # The same gates as auto-update.yml: the on-device engine, a signature, the glass.
-      QM_REQUIRE_WHISPER_BUNDLE: '1'
+      # auto-update.yml's gates but the on-device meeting engine, which a
+      # company's app does not have: a signature, the glass.
       QM_REQUIRE_SIGNING: '1'
       QM_REQUIRE_BACKDROP: '1'
       COMPANY_ID: ${{ matrix.company.id }}
@@ -167,12 +174,6 @@ jobs:
           if (-not (Test-Path $dlib)) { throw "Trusted Signing dlib not found at $dlib" }
           "TRUSTED_SIGNING_DLIB=$dlib" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Cache whisper speech models
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: desktop/build/whisper-stage/whisper-models
-          key: whisper-models-base.en-${{ hashFiles('desktop/scripts/stage-whisper-helper.js') }}
-
       # The company's name, logo, icons, installer pictures and build config.
       - name: Prepare the company's app
         id: company
@@ -187,8 +188,20 @@ jobs:
         env:
           AUTH_URL: ${{ vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
           QM_REQUIRE_CLIENT_ENV: '1'
-        # build:win ends in electron-builder, so the config lands on it.
-        run: npm run build:win -- --config build/company/electron-builder.json
+        # build:win:company ends in electron-builder, so the config lands on it.
+        run: npm run build:win:company -- --config build/company/electron-builder.json
+
+      # Nothing of meetings in a company's app (see the top): the engine, its
+      # natives and its models stay out of the package.
+      - name: Verify the meeting engine is not in the package
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          foreach ($d in 'whisper-transcriber', 'whisper-models', 'mac-transcriber') {
+            $p = "dist-company/win-unpacked/resources/$d"
+            if (Test-Path $p) { throw "A company's app has no meetings, but its package has $d" }
+          }
+          Write-Host 'No meeting engine in the package.'
 
       - name: Verify the glass backdrop shipped and is signed
         shell: pwsh
@@ -339,12 +352,6 @@ jobs:
         with:
           xcode-version: ${{ vars.XCODE_VERSION }}
 
-      - name: Cache whisper engine bundle
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: desktop/build/whisper-stage
-          key: whisper-stage-${{ runner.os }}-base.en-${{ hashFiles('desktop/native/whisper-transcriber/package.json') }}
-
       - name: Prepare the company's app
         id: company
         working-directory: desktop
@@ -354,13 +361,12 @@ jobs:
 
       - name: Build macOS (signed + notarized)
         working-directory: desktop
-        # build:mac ends in electron-builder, so the config lands on it.
-        run: npm run build:mac -- --config build/company/electron-builder.json
+        # build:mac:company ends in electron-builder, so the config lands on it.
+        run: npm run build:mac:company -- --config build/company/electron-builder.json
         env:
-          # The same gates as auto-update.yml's Mac job (see the comments there).
+          # auto-update.yml's Mac job's gates (see the comments there) but the
+          # meeting engine's two: a company's app has no meetings.
           QM_REQUIRE_NOTARIZATION: '1'
-          QM_REQUIRE_WHISPER_BUNDLE: '1'
-          QM_REQUIRE_MAC_BUNDLE: ${{ vars.REQUIRE_MAC_BUNDLE }}
           QM_REQUIRE_BACKDROP: '1'
           QM_BACKDROP_ARCH: arm64
           QM_KEEP_VERSION: '1'
@@ -371,6 +377,18 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Verify the meeting engine is not in the package
+        run: |
+          APP=$(ls -d desktop/dist-company/mac-arm64/*.app 2>/dev/null | head -1)
+          if [ -z "$APP" ]; then echo "::error::no app in desktop/dist-company/mac-arm64"; exit 1; fi
+          for d in whisper-transcriber whisper-models mac-transcriber; do
+            if [ -e "$APP/Contents/Resources/$d" ]; then echo "::error::A company's app has no meetings, but its package has $d"; exit 1; fi
+          done
+          for k in NSSpeechRecognitionUsageDescription NSAudioCaptureUsageDescription; do
+            if /usr/libexec/PlistBuddy -c "Print :$k" "$APP/Contents/Info.plist" >/dev/null 2>&1; then echo "::error::Info.plist still asks for $k"; exit 1; fi
+          done
+          echo "No meeting engine in the package."
 
       - name: Show the signature
         run: |
