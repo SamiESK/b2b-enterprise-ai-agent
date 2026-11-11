@@ -44,6 +44,13 @@ name: Company app (enterprise build)
 # R2_SECRET_ACCESS_KEY). The Mac job does not need ENABLE_MAC_UPDATES (that
 # switch is QuickMind's own Mac feed's).
 #
+# ANOTHER SERVER (ADR 0046): api_url builds the app for a company's own server,
+# e.g. the MODHS staging server: the company is read from that server, and the
+# app sends its requests AND its sign-ins there (a company server serves GoTrue
+# at its own address, /auth/v1, as production's single host does). Type the
+# company's id from that server's License Manager in company_id. Blank keeps
+# production's addresses, as before.
+#
 # Manual only: a Mac build costs about ten times a Linux minute.
 
 on:
@@ -72,7 +79,7 @@ on:
           - windows
         default: both
       api_url:
-        description: API to read the company from and to build into the app (blank = production)
+        description: Server the app is for, e.g. https://modhs-staging.tryquickmind.com (its API and sign-in; blank = production)
         required: false
         type: string
         default: ''
@@ -186,7 +193,7 @@ jobs:
       - name: Build Windows
         working-directory: desktop
         env:
-          AUTH_URL: ${{ vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
           QM_REQUIRE_CLIENT_ENV: '1'
         # build:win:company ends in electron-builder, so the config lands on it.
         run: npm run build:win:company -- --config build/company/electron-builder.json
@@ -370,7 +377,7 @@ jobs:
           QM_REQUIRE_BACKDROP: '1'
           QM_BACKDROP_ARCH: arm64
           QM_KEEP_VERSION: '1'
-          AUTH_URL: ${{ vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
           QM_REQUIRE_CLIENT_ENV: '1'
           CSC_LINK: ${{ secrets.APPLE_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CSC_KEY_PASSWORD }}
