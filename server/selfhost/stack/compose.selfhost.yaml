@@ -48,6 +48,13 @@ services:
       PORT: "80"
       HUGGINGFACE_HUB_CACHE: /data
       MAX_CLIENT_BATCH_SIZE: "32"
+      # TEI warms up on one input of this many tokens, and Qwen3's attention
+      # for it is tokens² × 16 heads × 4 bytes: at TEI's default (16384) that
+      # is ~17 GB, so on MODHS staging (23 GB, 9 in use) the warm-up was
+      # killed and TEI restarted every ~25 s from the first deploy on, memory
+      # search on keywords only (2026-11-13). 4096 is ~1 GB; anything longer
+      # is cut to it (auto-truncate), far past a stored chunk or a search.
+      MAX_BATCH_TOKENS: "4096"
     # The model's weights, downloaded once and kept across restarts.
     volumes:
       - /data/quickmind/tei:/data

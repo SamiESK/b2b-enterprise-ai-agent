@@ -267,6 +267,8 @@ describe('the Compose override', () => {
     expect(api).toMatchObject({ EMBEDDINGS_PROVIDER: 'tei', EMBEDDINGS_URL: 'http://tei:80', EMBEDDINGS_MODEL: '${TEI_MODEL}', EMBEDDINGS_DIMS: '${EMBEDDINGS_DIMS}' });
     expect(api.EMBEDDINGS_BATCH).toBe(tei.environment.MAX_CLIENT_BATCH_SIZE);
     expect(tei.environment.MODEL_ID).toBe('${TEI_MODEL}');
+    // TEI's default (16384) warms up on ~17 GB of attention and was killed in a loop.
+    expect(Number(tei.environment.MAX_BATCH_TOKENS)).toBeLessThanOrEqual(4096);
     expect(tei.volumes).toEqual(['/data/quickmind/tei:/data']);
   });
 
