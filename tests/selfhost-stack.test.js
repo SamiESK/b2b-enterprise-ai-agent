@@ -280,10 +280,24 @@ describe('the Compose override', () => {
     expect(g.GOTRUE_URI_ALLOW_LIST).toMatch(/http:\/\/127\.0\.0\.1:43110\/oauth-callback/);
   });
 
-  it('overrides only services production has, plus TEI', () => {
+  it('overrides only services production has, plus TEI and the two operators\' views', () => {
     for (const name of Object.keys(over.services)) {
-      if (name !== 'tei') expect(base.services, name).toHaveProperty(name);
+      if (!['tei', 'netdata', 'dozzle'].includes(name)) expect(base.services, name).toHaveProperty(name);
     }
+  });
+
+  it('Netdata and Dozzle listen on the machine only, pinned, and read Docker read-only', () => {
+    const { netdata, dozzle } = over.services;
+    expect(netdata.image).toMatch(/^netdata\/netdata:v\d+\.\d+\.\d+$/);
+    expect(dozzle.image).toMatch(/^amir20\/dozzle:v\d+\.\d+\.\d+$/);
+    // Netdata is on the host's network, so its own config must bind it to localhost.
+    expect(netdata.network_mode).toBe('host');
+    expect(netdata).not.toHaveProperty('ports');
+    expect(read('infra/selfhost/stack/netdata/netdata.conf')).toMatch(/^\s*bind to = 127\.0\.0\.1:19999$/m);
+    expect(netdata.volumes).toContain('./netdata/netdata.conf:/etc/netdata/netdata.conf:ro');
+    expect(dozzle.ports).toEqual(['127.0.0.1:8080:8080']);
+    for (const s of [netdata, dozzle]) expect(s.volumes).toContain('/var/run/docker.sock:/var/run/docker.sock:ro');
+    expect(read('infra/selfhost/stack/bin/deploy.sh')).toMatch(/dc up -d --quiet-pull netdata dozzle/);
   });
 
   it('every variable either file reads is written by write_compose_env', () => {

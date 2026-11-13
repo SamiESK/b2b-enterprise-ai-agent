@@ -167,3 +167,22 @@ next to the company's production app.
 `/etc/quickmind/generated.env` is the one file besides the data to keep safe:
 its `GOTRUE_JWT_SECRET` signs everyone in and its `INTEGRATION_ENCRYPTION_KEY`
 decrypts every stored AI key and connection. Keep a copy somewhere safe.
+
+## Watching the server
+
+Two dashboards run on the server, both listening on the server itself only
+(127.0.0.1), never on the internet. Open them through an SSH tunnel from your
+Mac, then use the address in your browser while the tunnel is open:
+
+```bash
+ssh -N -L 19999:127.0.0.1:19999 -L 8080:127.0.0.1:8080 root@<server IP>
+```
+
+| | Address | What it shows |
+|---|---|---|
+| Netdata | http://localhost:19999 | CPU, memory, disk, network traffic in and out, each container (api, gotrue, tei, postgres, caddy) |
+| Dozzle | http://localhost:8080 | every container's logs, live: the API's requests, GoTrue's sign-ins, Caddy's errors |
+
+Close the tunnel with Ctrl+C. The requests a company's people make (who,
+which feature, errors, spend; never the words) are in the company's own app,
+Admin → Activity.

@@ -10,7 +10,10 @@
 #   · memory search runs on TEI beside the API (no Voyage, no text leaves);
 #   · the API image comes from GitHub's registry, not ECR (bin/deploy.sh);
 #   · sign-in is a company's: an emailed code or Microsoft, no Google, and
-#     the only addresses GoTrue sends people back to are the app's own.
+#     the only addresses GoTrue sends people back to are the app's own;
+#   · operators watch it with Netdata (traffic, CPU, memory, each container)
+#     and Dozzle (every container's live logs), on 127.0.0.1 only: reached
+#     through an SSH tunnel, never from the internet.
 
 x-logging: &logging
   driver: local
@@ -60,4 +63,42 @@ services:
       - /data/quickmind/tei:/data
     # NOT published: only the API reaches it, over Compose's private network.
     stop_grace_period: 10s
+    logging: *logging
+
+  # The server's health, live: CPU, memory, disk, network traffic in and out,
+  # each container. On the host's network to see the real network cards, so
+  # netdata.conf binds it to 127.0.0.1:19999. No Netdata Cloud, no telemetry.
+  netdata:
+    image: netdata/netdata:v2.12.3
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    cap_add: [SYS_PTRACE, SYS_ADMIN]
+    security_opt: [apparmor:unconfined]
+    environment:
+      DO_NOT_TRACK: "1"
+      NETDATA_DISABLE_CLOUD: "1"
+    volumes:
+      - ./netdata/netdata.conf:/etc/netdata/netdata.conf:ro
+      - /data/quickmind/netdata/lib:/var/lib/netdata
+      - /data/quickmind/netdata/cache:/var/cache/netdata
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging: *logging
+
+  # Every container's logs, live, in the browser (the API's requests, GoTrue,
+  # Caddy). Read-only on Docker; 127.0.0.1:8080 only.
+  dozzle:
+    image: amir20/dozzle:v11.4.3
+    restart: unless-stopped
+    environment:
+      DOZZLE_NO_ANALYTICS: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     logging: *logging

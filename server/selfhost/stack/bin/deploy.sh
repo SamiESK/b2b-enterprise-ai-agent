@@ -50,6 +50,8 @@ dc exec -T postgres psql -U qm_admin -d postgres -v ON_ERROR_STOP=1 -q \
 
 log "start tei + gotrue + api"
 dc up -d --quiet-pull tei gotrue api
+# What operators watch the server with (127.0.0.1 only, through SSH).
+dc up -d --quiet-pull netdata dozzle
 
 # The edge takes public traffic and gets the certificate. Caddy starts only
 # once the domain points here: started earlier, its certificate requests fail

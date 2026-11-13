@@ -16,7 +16,7 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
 fi
 docker compose version >/dev/null
 
-mkdir -p "$DATA/env" "$DATA/pg" "$DATA/tei" "$DATA/backups" "$DATA/caddy/data" "$DATA/caddy/config"
+mkdir -p "$DATA/env" "$DATA/pg" "$DATA/tei" "$DATA/netdata/lib" "$DATA/netdata/cache" "$DATA/backups" "$DATA/caddy/data" "$DATA/caddy/config"
 chmod 700 "$DATA/env" "$DATA/backups"
 
 # live-restore: when the system updates docker.io and restarts the daemon, the
