@@ -62,7 +62,7 @@ on:
         type: choice
         options:
           # Companies: .github/enterprise-companies.json (company-picker.test.js holds the two equal).
-          - "MODHS AI Agent Staging"
+          - "MODHS AI Agent"
           - "All companies"
       company_id:
         description: Or a company not in the list yet, by its id (License Manager → the company). Blank = the one picked above.

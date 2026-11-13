@@ -1,6 +1,6 @@
 {
   "about": "The companies the enterprise build's Run workflow dropdown offers (enterprise-build.yml, input 'company'). GitHub lists only options written in the workflow file, so the names are there too; add a company with `npm run company:add -- <id>` in desktop/ (`--api <its server>` for a company on its own server, ADR 0046), which writes both. company-picker.test.js holds them equal.",
   "companies": [
-    { "name": "MODHS AI Agent Staging", "id": "2acd33e7-24e4-4153-b161-20ed17958be1", "api": "https://modhs-staging.tryquickmind.com" }
+    { "name": "MODHS AI Agent", "id": "2acd33e7-24e4-4153-b161-20ed17958be1", "api": "https://modhs-staging.tryquickmind.com" }
   ]
 }
