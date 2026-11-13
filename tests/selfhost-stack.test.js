@@ -330,6 +330,13 @@ describe('the host scripts a company server keeps', () => {
     expect(init).toMatch(/ALTER DATABASE quickmind OWNER TO quickmind_app;/);
     expect(init).toMatch(/CREATE EXTENSION IF NOT EXISTS vector;/);
     expect(init).toMatch(/CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION quickmind_app;/);
+    // GoTrue's 20240612123726 grants "to postgres"; this database's superuser is
+    // qm_admin, so every deploy (not only a fresh database's) makes that role
+    // before GoTrue starts. Measured with GoTrue v2.196.0: 49 of 70 without, 70 with.
+    const deploy = read('infra/selfhost/stack/bin/deploy.sh');
+    const role = deploy.indexOf("<<< 'DO $$ BEGIN CREATE ROLE postgres NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;'");
+    expect(role).toBeGreaterThan(0);
+    expect(role).toBeLessThan(deploy.indexOf('dc up -d --quiet-pull tei gotrue api'));
     // Only on an empty database: one with tables was restored or set up before.
     expect(init).toMatch(/already holds \$\{tables\} tables: not setting it up again/);
   });

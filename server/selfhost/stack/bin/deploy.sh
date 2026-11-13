@@ -41,6 +41,12 @@ wait_pg
 . "$DATA/env/db.env"
 dc exec -T postgres psql -U qm_admin -d postgres -v ON_ERROR_STOP=1 -q \
   <<< "ALTER ROLE quickmind_app WITH BYPASSRLS PASSWORD '${APP_DB_PASSWORD}';" >/dev/null
+# GoTrue's migration 20240612123726 grants on its tables "to postgres", a role
+# every stock and Supabase database has and this one does not (its superuser
+# is qm_admin): without it GoTrue stopped there, 49 of 70, restarting every
+# minute, and every sign-in got a 502 (2026-11-13). A role no one can log in as.
+dc exec -T postgres psql -U qm_admin -d postgres -v ON_ERROR_STOP=1 -q \
+  <<< 'DO $$ BEGIN CREATE ROLE postgres NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;' >/dev/null
 
 log "start tei + gotrue + api"
 dc up -d --quiet-pull tei gotrue api
