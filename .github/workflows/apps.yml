@@ -62,8 +62,7 @@ on:
         type: choice
         options:
           # Companies: .github/enterprise-companies.json (company-picker.test.js holds the two equal).
-          - "GOFSCO"
-          - "MODHS"
+          - "MODHS AI Agent Staging"
           - "All companies"
       company_id:
         description: Or a company not in the list yet, by its id (License Manager → the company). Blank = the one picked above.
@@ -79,7 +78,7 @@ on:
           - windows
         default: both
       api_url:
-        description: Server the app is for, e.g. https://modhs-staging.tryquickmind.com (its API and sign-in; blank = production)
+        description: Server the app is for, e.g. https://modhs-staging.tryquickmind.com (its API and sign-in; blank = the company's own from the list, else production)
         required: false
         type: string
         default: ''
@@ -135,7 +134,7 @@ jobs:
       QM_REQUIRE_SIGNING: '1'
       QM_REQUIRE_BACKDROP: '1'
       COMPANY_ID: ${{ matrix.company.id }}
-      API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -193,7 +192,7 @@ jobs:
       - name: Build Windows
         working-directory: desktop
         env:
-          AUTH_URL: ${{ inputs.api_url || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
           QM_REQUIRE_CLIENT_ENV: '1'
         # build:win:company ends in electron-builder, so the config lands on it.
         run: npm run build:win:company -- --config build/company/electron-builder.json
@@ -314,7 +313,7 @@ jobs:
         company: ${{ fromJSON(needs.companies.outputs.list) }}
     env:
       COMPANY_ID: ${{ matrix.company.id }}
-      API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -377,7 +376,7 @@ jobs:
           QM_REQUIRE_BACKDROP: '1'
           QM_BACKDROP_ARCH: arm64
           QM_KEEP_VERSION: '1'
-          AUTH_URL: ${{ inputs.api_url || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
           QM_REQUIRE_CLIENT_ENV: '1'
           CSC_LINK: ${{ secrets.APPLE_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CSC_KEY_PASSWORD }}
