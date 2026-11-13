@@ -188,7 +188,8 @@ jobs:
 
       # host.conf is read by the server's scripts with `.`, so every value is
       # shell-quoted here; the settings go in a root-only file, never on a
-      # command line.
+      # command line. put.sh writes each whole: never `install /dev/stdin`,
+      # which Ubuntu's Rust coreutils refuses once the file exists (put.sh).
       - name: Write the server's settings
         env:
           SERVER_SETTINGS: ${{ secrets.SERVER_SETTINGS }}
@@ -205,8 +206,8 @@ jobs:
             printf 'EMBEDDINGS_DIMS=%q\n' "$EMBEDDINGS_DIMS"
             printf 'BUCKET=%q\n' "$R2_BUCKET"
             printf 'R2_ENDPOINT=%q\n' "$R2_ENDPOINT"
-          } | ssh server 'mkdir -p /etc/quickmind && chmod 755 /etc/quickmind && install -m 644 /dev/stdin /etc/quickmind/host.conf'
-          printf '%s\n' "$SERVER_SETTINGS" | ssh server 'install -m 600 /dev/stdin /etc/quickmind/settings.env'
+          } | ssh server 'mkdir -p /etc/quickmind && chmod 755 /etc/quickmind && bash /opt/quickmind/stack/bin/put.sh 644 /etc/quickmind/host.conf'
+          printf '%s\n' "$SERVER_SETTINGS" | ssh server 'bash /opt/quickmind/stack/bin/put.sh 600 /etc/quickmind/settings.env'
 
       # deploy.sh installs Docker on a new machine; the image pull needs it
       # signed in to ghcr.io first, with this run's token, signed out after.

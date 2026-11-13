@@ -158,6 +158,103 @@ describe('a company server\'s settings (secrets.sh, render-env.sh)', () => {
   });
 });
 
+// Every deploy writes host.conf and settings.env over the ones the last wrote.
+// The second deploy to MODHS staging stopped there (2026-11-12): the step read
+// its text with `install -m 600 /dev/stdin <file>`, and the server's coreutils
+// is Ubuntu's Rust one (uutils), whose install looks up the source's real path
+// whenever the file already exists; /dev/stdin from a pipe has none. Measured
+// with Ubuntu 26.04's own builds (0.8.0, 0.10.0): first deploy fine, the second
+// "install: No such file or directory". CI has GNU's, so the install below is a
+// stand-in that refuses as uutils' does; put.sh does not call install at all.
+describe('the deploy\'s settings step, on every deploy after the first (put.sh)', () => {
+  let dir, etc, bin;
+  const STEP = "Write the server's settings";
+  const stepScript = () => {
+    const wf = yaml.load(read('.github/workflows/deploy-selfhost.yml'));
+    for (const job of Object.values(wf.jobs)) {
+      const step = (job.steps || []).find((s) => s.name === STEP);
+      if (step) return step.run;
+    }
+    throw new Error(`no "${STEP}" step`);
+  };
+  const deploy = (settingsText) => spawnSync('bash', ['-e', '-c', stepScript()], {
+    encoding: 'utf8',
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      QM_TEST_ETC: etc,
+      QM_TEST_STACK: path.join(ROOT, 'infra/selfhost/stack'),
+      SERVER_DOMAIN: 'modhs-staging.example.com',
+      IMAGE_REPO: 'ghcr.io/samiesk/quickmind-api',
+      TEI_MODEL: 'Qwen/Qwen3-Embedding-0.6B',
+      EMBEDDINGS_DIMS: '1024',
+      R2_ENDPOINT: '',
+      R2_BUCKET: '',
+      SERVER_SETTINGS: settingsText,
+    },
+  });
+  const mode = (f) => statSync(path.join(etc, f)).mode & 0o777;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'qm-selfhost-put-'));
+    etc = path.join(dir, 'etc/quickmind');
+    bin = path.join(dir, 'bin');
+    mkdirSync(bin);
+    // `ssh server '<command>'` runs the command here, the server's folders in this one.
+    writeFileSync(path.join(bin, 'ssh'), [
+      '#!/bin/bash',
+      'shift',
+      'cmd="$*"',
+      'cmd="${cmd//\\/etc\\/quickmind/$QM_TEST_ETC}"',
+      'cmd="${cmd//\\/opt\\/quickmind\\/stack/$QM_TEST_STACK}"',
+      'exec bash -c "$cmd"',
+      '',
+    ].join('\n'), { mode: 0o755 });
+    writeFileSync(path.join(bin, 'install'), [
+      '#!/bin/bash',
+      'for a in "$@"; do src="${dest:-}"; dest="$a"; done',
+      'if [ "$src" = /dev/stdin ] && [ -e "$dest" ]; then echo "install: No such file or directory" >&2; exit 1; fi',
+      'PATH="${PATH#*:}" exec install "$@"',
+      '',
+    ].join('\n'), { mode: 0o755 });
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('replaces both files on the second deploy, whole, with their modes, and leaves no scraps', () => {
+    const first = deploy('OPENROUTER_API_KEY=first');
+    expect(first.stderr).toBe('');
+    expect(first.status).toBe(0);
+    const second = deploy('OPENROUTER_API_KEY=second\nDEEPGRAM_API_KEY=dg');
+    expect(second.stderr).toBe('');
+    expect(second.status).toBe(0);
+    expect(readFileSync(path.join(etc, 'settings.env'), 'utf8')).toBe('OPENROUTER_API_KEY=second\nDEEPGRAM_API_KEY=dg\n');
+    expect(readFileSync(path.join(etc, 'host.conf'), 'utf8')).toMatch(/^DOMAIN=modhs-staging\.example\.com$/m);
+    expect(mode('host.conf')).toBe(0o644);
+    expect(mode('settings.env')).toBe(0o600);
+    expect(spawnSync('ls', ['-A', etc], { encoding: 'utf8' }).stdout.trim().split('\n').sort()).toEqual(['host.conf', 'settings.env']);
+  });
+
+  it('put.sh refuses a missing or odd mode and leaves the file as it was', () => {
+    mkdirSync(etc, { recursive: true });
+    writeFileSync(path.join(etc, 'settings.env'), 'KEEP=1\n', { mode: 0o600 });
+    for (const args of [['u+rw', path.join(etc, 'settings.env')], ['600']]) {
+      const r = spawnSync('bash', [path.join(BIN, 'put.sh'), ...args], { input: 'NEW=1\n', encoding: 'utf8' });
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/usage: put\.sh MODE FILE/);
+    }
+    expect(readFileSync(path.join(etc, 'settings.env'), 'utf8')).toBe('KEEP=1\n');
+  });
+
+  it('nothing the deploy runs reads /dev/stdin as a file', () => {
+    const code = (rel) => read(rel).split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    const files = ['.github/workflows/deploy-selfhost.yml',
+      ...['infra/selfhost/stack/bin', 'infra/host/stack/bin'].flatMap((d) =>
+        spawnSync('ls', [path.join(ROOT, d)], { encoding: 'utf8' }).stdout.trim().split('\n')
+          .filter((f) => f.endsWith('.sh')).map((f) => `${d}/${f}`))];
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) expect(code(f), f).not.toMatch(/\/dev\/stdin/);
+  });
+});
+
 describe('the Compose override', () => {
   const over = yaml.load(read('infra/selfhost/stack/compose.selfhost.yaml'));
   const base = yaml.load(read('infra/host/stack/compose.yaml'));
