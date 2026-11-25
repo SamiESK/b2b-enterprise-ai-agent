@@ -62,6 +62,7 @@ on:
         type: choice
         options:
           # Companies: .github/enterprise-companies.json (company-picker.test.js holds the two equal).
+          - "GOFSCO"
           - "MODHS AI Agent"
           - "All companies"
       company_id:
