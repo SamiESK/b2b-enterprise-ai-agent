@@ -13,6 +13,19 @@
 # host.conf API_IMAGE_REPO), pulled with no GitHub token — see qm-onprem.
 
 services:
+  api:
+    # The API verifies every sign-in by calling GoTrue through the public address
+    # (AUTH_URL, resolved to this host via extra_hosts → Caddy, as on production).
+    # On-prem the edge serves the SELF-SIGNED certificate, so the API's own Node
+    # fetch to GoTrue must trust it, or sign-in/verify fails with "fetch failed"
+    # (sign-in/start works — it never calls GoTrue). A plain Node process honors
+    # NODE_EXTRA_CA_CERTS (additive: public hosts keep validating), unlike the
+    # Electron desktop which cannot and pins the cert by hand (apiClient.js).
+    volumes:
+      - /data/quickmind/onprem/cert.pem:/etc/quickmind/server-cert.pem:ro
+    environment:
+      NODE_EXTRA_CA_CERTS: /etc/quickmind/server-cert.pem
+
   caddy:
     # Always on (the self-hosted file leaves it in the `edge` profile, which
     # waits for public DNS; there is none here). Our own Caddyfile and the
