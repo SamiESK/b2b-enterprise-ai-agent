@@ -88,6 +88,11 @@ on:
         required: false
         type: string
         default: ''
+      brand_api:
+        description: "On-prem only: where to read the company's name + logo at build time (the runner can't reach a private api_url). Blank = production (api.tryquickmind.com)."
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: enterprise-build-${{ inputs.company_id || inputs.company }}
@@ -142,6 +147,7 @@ jobs:
       COMPANY_ID: ${{ matrix.company.id }}
       API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
       SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
+      BRAND_API: ${{ inputs.brand_api }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -193,7 +199,16 @@ jobs:
         shell: bash
         working-directory: desktop
         run: |
-          node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+          # The app's server (API_BASE_URL) may be a private on-prem address the
+          # runner cannot reach; the company's name + logo must come from a
+          # reachable server. For an on-prem build (a pinned cert) read them from
+          # BRAND_API, else production; otherwise the app's own server has them.
+          SRC="$BRAND_API"
+          if [ -z "$SRC" ]; then
+            if [ -n "$SERVER_CERT_PEM" ]; then SRC="https://api.tryquickmind.com"; else SRC="$API_BASE_URL"; fi
+          fi
+          echo "Brand (name + logo) from: $SRC"
+          node scripts/company-build.js --company "$COMPANY_ID" --api "$SRC"
           echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
 
       - name: Build Windows
@@ -322,6 +337,7 @@ jobs:
       COMPANY_ID: ${{ matrix.company.id }}
       API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
       SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
+      BRAND_API: ${{ inputs.brand_api }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -370,7 +386,14 @@ jobs:
         id: company
         working-directory: desktop
         run: |
-          node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+          # See the Windows job: the brand comes from a reachable server, not a
+          # private on-prem api_url.
+          SRC="$BRAND_API"
+          if [ -z "$SRC" ]; then
+            if [ -n "$SERVER_CERT_PEM" ]; then SRC="https://api.tryquickmind.com"; else SRC="$API_BASE_URL"; fi
+          fi
+          echo "Brand (name + logo) from: $SRC"
+          node scripts/company-build.js --company "$COMPANY_ID" --api "$SRC"
           echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
 
       - name: Build macOS (signed + notarized)
