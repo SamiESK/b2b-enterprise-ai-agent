@@ -46,7 +46,7 @@ jobs:
           EXTRA: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          build() { docker build --platform linux/amd64 \
+          build() { docker build --platform linux/amd64 --provenance=false --sbom=false \
                       --build-arg PROTECT_CODE=1 --build-arg "GIT_COMMIT=${TAG}" "$@" \
                       --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
                       -t "${IMAGE_REPO}:${TAG}" -t "${IMAGE_REPO}:latest" .; }
@@ -63,7 +63,7 @@ jobs:
           trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
           # main entry and a route must be bytecode stubs, not source.
           for f in server/index.js server/routes/ai.js; do
-            if docker cp "$cid:/app/$f" - 2>/dev/null | tar -xO 2>/dev/null | grep -q "require(\"../qm-bytecode"; then
+            if docker cp "$cid:/app/$f" - 2>/dev/null | tar -xO 2>/dev/null | grep -qE 'require\("\.\.?/[^"]*qm-bytecode'; then
               echo "ok: /app/$f is a bytecode stub"
             else
               echo "::error::/app/$f is not a bytecode stub — PROTECT_CODE did not run"; exit 1
