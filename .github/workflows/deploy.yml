@@ -1,0 +1,239 @@
+# Deploy to a company's own server (ADR 0046, infra/selfhost).
+#
+# Every push to `staging` that touches the server is tested, built and
+# deployed to the MODHS staging server. Production is deploy-api.yml (main →
+# AWS) and never runs from here; this never runs from main and holds no AWS
+# access. One repository, one codebase: a change reaches this server first
+# and production only once `staging` is merged into main.
+#
+# THE SERVER'S GITHUB ENVIRONMENT (Settings → Environments → modhs-staging)
+# is all this workflow knows about the server. docs/runbooks/company-server.md
+# walks through filling it in:
+#   Variables  SERVER_HOST       the address SSH reaches (its IP)
+#              SERVER_DOMAIN     its public address, e.g. modhs-staging.tryquickmind.com
+#              SERVER_SSH_USER   blank = root
+#              TEI_MODEL         blank = Qwen/Qwen3-Embedding-0.6B
+#              EMBEDDINGS_DIMS   blank = 1024 (that model's size)
+#              R2_ENDPOINT       https://<account id>.r2.cloudflarestorage.com (backups; blank = on the server only)
+#              R2_BUCKET         the bucket backups go to
+#   Secrets    SERVER_SSH_KEY         a private key whose public half is in the server's authorized_keys
+#              SERVER_SSH_KNOWN_HOSTS the server's host key line (ssh-keyscan); blank = trust the first answer
+#              SERVER_SETTINGS        the server's keys, one KEY=value a line (OPENROUTER_API_KEY, ...)
+#
+# The image goes to GitHub's registry (ghcr.io), pulled by the server with
+# this run's own short-lived token: no registry password lives on the server.
+
+name: Deploy company server
+
+on:
+  push:
+    branches: [staging]
+    paths:
+      - 'server/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.npmrc'
+      - 'Dockerfile'
+      - 'infra/host/stack/**'
+      - 'infra/selfhost/**'
+      - '.github/workflows/deploy-selfhost.yml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which company server
+        type: choice
+        options: [modhs-staging]
+        default: modhs-staging
+
+permissions:
+  contents: read
+
+# One deploy at a time per server; a burst of pushes converges on the newest.
+concurrency:
+  group: deploy-selfhost-${{ inputs.environment || 'modhs-staging' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Server tests (with a real database, built from nothing)
+    runs-on: ubuntu-latest
+    # The real-database tests (*-db.test.js) skip without one, and main's CI
+    # has none. A company server starts from an EMPTY database, so here they
+    # run: migrations-fresh-db.test.js builds one from nothing.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg16-bookworm
+        env:
+          POSTGRES_USER: qm
+          POSTGRES_PASSWORD: qm
+          POSTGRES_DB: qmtest
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qm -d qmtest"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install root dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run server tests
+        env:
+          QM_TEST_DATABASE_URL: postgres://qm:qm@127.0.0.1:5432/qmtest
+        run: npm test
+
+  deploy:
+    name: Deploy to ${{ inputs.environment || 'modhs-staging' }}
+    needs: test
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'modhs-staging' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_REPO: ghcr.io/samiesk/quickmind-api
+      SERVER_HOST: ${{ vars.SERVER_HOST }}
+      SERVER_DOMAIN: ${{ vars.SERVER_DOMAIN }}
+      SSH_USER: ${{ vars.SERVER_SSH_USER || 'root' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Is the server's environment filled in?
+        env:
+          HAS_KEY: ${{ secrets.SERVER_SSH_KEY != '' }}
+          HAS_SETTINGS: ${{ secrets.SERVER_SETTINGS != '' }}
+        run: |
+          missing=()
+          [ -n "$SERVER_HOST" ] || missing+=("the SERVER_HOST variable")
+          [ -n "$SERVER_DOMAIN" ] || missing+=("the SERVER_DOMAIN variable")
+          [ "$HAS_KEY" = true ] || missing+=("the SERVER_SSH_KEY secret")
+          [ "$HAS_SETTINGS" = true ] || missing+=("the SERVER_SETTINGS secret")
+          if [ ${#missing[@]} -gt 0 ]; then
+            list="$(printf '%s, ' "${missing[@]}")"
+            echo "::error::The ${{ inputs.environment || 'modhs-staging' }} environment is missing ${list%, }. See docs/runbooks/company-server.md."
+            exit 1
+          fi
+
+      - name: Resolve the image tag
+        id: tag
+        run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The same build as production's (infra/scripts/deploy.sh): the Dockerfile,
+      # the commit baked in for /health, and one more try from Google's mirror
+      # of the base image when the first registry refuses the runner.
+      - name: Build and push the image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          build() { docker build --platform linux/amd64 --build-arg "GIT_COMMIT=${TAG}" "$@" \
+                      --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+                      -t "${IMAGE_REPO}:${TAG}" .; }
+          if ! build; then
+            echo "build failed; trying the base image from Google's mirror"
+            build --build-arg "NODE_IMAGE=mirror.gcr.io/library/node:22-bookworm-slim"
+          fi
+          docker push "${IMAGE_REPO}:${TAG}"
+          docker logout ghcr.io >/dev/null
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SERVER_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_server && chmod 600 ~/.ssh/id_server
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::SERVER_SSH_KNOWN_HOSTS is not set: trusting the key the server shows now. Save this line as that secret:"
+            ssh-keyscan -t ed25519 "$SERVER_HOST" 2>/dev/null | tee ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CFG
+          Host server
+            HostName ${SERVER_HOST}
+            User ${SSH_USER}
+            IdentityFile ~/.ssh/id_server
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          CFG
+          ssh server true
+
+      # QuickMind's host stack, this folder laid over it: what the server runs.
+      - name: Copy the stack
+        run: |
+          set -euo pipefail
+          tree="$(mktemp -d)"
+          cp -a infra/host/stack/. "$tree/"
+          cp -a infra/selfhost/stack/. "$tree/"
+          tar czf - -C "$tree" . | ssh server 'set -e
+            d=/opt/quickmind; mkdir -p "$d"
+            rm -rf "$d/stack.new"; mkdir "$d/stack.new"; tar xzf - -C "$d/stack.new"
+            chmod +x "$d/stack.new/bin/"*.sh
+            rm -rf "$d/stack.old"; if [ -d "$d/stack" ]; then mv "$d/stack" "$d/stack.old"; fi
+            mv "$d/stack.new" "$d/stack"'
+
+      # host.conf is read by the server's scripts with `.`, so every value is
+      # shell-quoted here; the settings go in a root-only file, never on a
+      # command line. put.sh writes each whole: never `install /dev/stdin`,
+      # which Ubuntu's Rust coreutils refuses once the file exists (put.sh).
+      - name: Write the server's settings
+        env:
+          SERVER_SETTINGS: ${{ secrets.SERVER_SETTINGS }}
+          TEI_MODEL: ${{ vars.TEI_MODEL || 'Qwen/Qwen3-Embedding-0.6B' }}
+          EMBEDDINGS_DIMS: ${{ vars.EMBEDDINGS_DIMS || '1024' }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          {
+            printf 'DOMAIN=%q\n' "$SERVER_DOMAIN"
+            printf 'API_IMAGE_REPO=%q\n' "$IMAGE_REPO"
+            printf 'TEI_MODEL=%q\n' "$TEI_MODEL"
+            printf 'EMBEDDINGS_DIMS=%q\n' "$EMBEDDINGS_DIMS"
+            printf 'BUCKET=%q\n' "$R2_BUCKET"
+            printf 'R2_ENDPOINT=%q\n' "$R2_ENDPOINT"
+          } | ssh server 'mkdir -p /etc/quickmind && chmod 755 /etc/quickmind && bash /opt/quickmind/stack/bin/put.sh 644 /etc/quickmind/host.conf'
+          printf '%s\n' "$SERVER_SETTINGS" | ssh server 'bash /opt/quickmind/stack/bin/put.sh 600 /etc/quickmind/settings.env'
+
+      # deploy.sh installs Docker on a new machine; the image pull needs it
+      # signed in to ghcr.io first, with this run's token, signed out after.
+      - name: Deploy
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ssh server 'bash /opt/quickmind/stack/bin/install.sh'
+          echo "$GH_TOKEN" | ssh server "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
+          rc=0
+          # shellcheck disable=SC2029 # the tag is this run's, expanded here on purpose
+          ssh server "bash /opt/quickmind/stack/bin/deploy.sh '${TAG}'" || rc=$?
+          ssh server 'docker logout ghcr.io >/dev/null' || true
+          exit "$rc"
+
+      # deploy.sh already proved the build on the machine; this asks the public
+      # address, once the domain points at the server.
+      - name: Check the public address
+        env:
+          EXPECTED: ${{ steps.tag.outputs.tag }}
+        run: |
+          for _ in $(seq 1 12); do
+            got="$(curl -fsS --max-time 10 "https://${SERVER_DOMAIN}/health" 2>/dev/null | jq -r '.commit // empty' || true)"
+            if [ "$got" = "$EXPECTED" ]; then echo "https://${SERVER_DOMAIN} is serving ${got}"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::https://${SERVER_DOMAIN}/health did not answer with ${EXPECTED}. If the DNS record is new, the certificate may still be on its way; the server itself is serving it (see Deploy)."

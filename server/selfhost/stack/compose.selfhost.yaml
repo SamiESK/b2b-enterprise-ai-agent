@@ -1,0 +1,104 @@
+# A company's own server (ADR 0046): QuickMind's single-host stack
+# (../../host/stack/compose.yaml, ADR 0019) with what only AWS gave it
+# replaced. Compose merges this file over that one (bin/common.sh `dc`): a key
+# set here wins, everything else is production's, so the two cannot drift.
+#
+# Run ONLY through bin/deploy.sh, which writes the interpolation file
+# (/data/quickmind/compose.env: API_IMAGE, DOMAIN, TEI_MODEL, EMBEDDINGS_DIMS).
+#
+# What is different here:
+#   · memory search runs on TEI beside the API (no Voyage, no text leaves);
+#   · the API image comes from GitHub's registry, not ECR (bin/deploy.sh);
+#   · sign-in is a company's: an emailed code or Microsoft, no Google, and
+#     the only addresses GoTrue sends people back to are the app's own;
+#   · operators watch it with Netdata (traffic, CPU, memory, each container)
+#     and Dozzle (every container's live logs), on 127.0.0.1 only: reached
+#     through an SSH tunnel, never from the internet.
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 20m
+    max-file: "5"
+
+services:
+  gotrue:
+    environment:
+      # A company's app signs in with an emailed code or with Microsoft through
+      # the API (ADR 0043), never Google through GoTrue.
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "false"
+      # Production's list names api.tryquickmind.com; this server's is its own.
+      GOTRUE_URI_ALLOW_LIST: "http://127.0.0.1:43110,http://127.0.0.1:43110/callback,http://127.0.0.1:43110/oauth-callback,https://${DOMAIN}/auth/desktop-callback,https://${DOMAIN}"
+
+  api:
+    environment:
+      EMBEDDINGS_PROVIDER: tei
+      EMBEDDINGS_URL: http://tei:80
+      EMBEDDINGS_MODEL: ${TEI_MODEL}
+      EMBEDDINGS_DIMS: ${EMBEDDINGS_DIMS}
+      # Equal to TEI's MAX_CLIENT_BATCH_SIZE below.
+      EMBEDDINGS_BATCH: "32"
+    # No depends_on tei: a new server downloads the model first (minutes), and
+    # the API serves meanwhile, memory search falling back to keywords.
+
+  tei:
+    # Hugging Face's Text Embeddings Inference, CPU build. An exact version, as
+    # for postgres and caddy: a floating tag re-pulls on a new upstream build.
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    restart: unless-stopped
+    environment:
+      MODEL_ID: ${TEI_MODEL}
+      PORT: "80"
+      HUGGINGFACE_HUB_CACHE: /data
+      MAX_CLIENT_BATCH_SIZE: "32"
+      # TEI warms up on one input of this many tokens, and Qwen3's attention
+      # for it is tokens² × 16 heads × 4 bytes: at TEI's default (16384) that
+      # is ~17 GB, so on MODHS staging (23 GB, 9 in use) the warm-up was
+      # killed and TEI restarted every ~25 s from the first deploy on, memory
+      # search on keywords only (2026-11-13). 4096 is ~1 GB; anything longer
+      # is cut to it (auto-truncate), far past a stored chunk or a search.
+      MAX_BATCH_TOKENS: "4096"
+    # The model's weights, downloaded once and kept across restarts.
+    volumes:
+      - /data/quickmind/tei:/data
+    # NOT published: only the API reaches it, over Compose's private network.
+    stop_grace_period: 10s
+    logging: *logging
+
+  # The server's health, live: CPU, memory, disk, network traffic in and out,
+  # each container. On the host's network to see the real network cards, so
+  # netdata.conf binds it to 127.0.0.1:19999. No Netdata Cloud, no telemetry.
+  netdata:
+    image: netdata/netdata:v2.12.3
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    cap_add: [SYS_PTRACE, SYS_ADMIN]
+    security_opt: [apparmor:unconfined]
+    environment:
+      DO_NOT_TRACK: "1"
+      NETDATA_DISABLE_CLOUD: "1"
+    volumes:
+      - ./netdata/netdata.conf:/etc/netdata/netdata.conf:ro
+      - /data/quickmind/netdata/lib:/var/lib/netdata
+      - /data/quickmind/netdata/cache:/var/cache/netdata
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging: *logging
+
+  # Every container's logs, live, in the browser (the API's requests, GoTrue,
+  # Caddy). Read-only on Docker; 127.0.0.1:8080 only.
+  dozzle:
+    image: amir20/dozzle:v11.4.3
+    restart: unless-stopped
+    environment:
+      DOZZLE_NO_ANALYTICS: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging: *logging

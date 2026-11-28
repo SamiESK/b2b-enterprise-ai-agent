@@ -1,0 +1,22 @@
+# /etc/quickmind/onprem.conf — a fully on-prem server (ADR 0047 addendum).
+# Not secret. The keys live in settings.env beside it (root only).
+
+# The addresses this server answers to, space-separated. The FIRST is what the
+# company app connects to and what sign-in tokens are issued for; it is usually
+# the IP. Add an internal hostname too if the PCs resolve one to this machine.
+# The certificate covers exactly these.
+ADDRESSES="192.168.0.101"
+
+# QuickMind's on-prem image (bytecode, public; pulled with no GitHub sign-in).
+# Leave as is unless told otherwise.
+API_IMAGE_REPO=ghcr.io/samiesk/quickmind-onprem
+API_TAG=latest
+
+# Memory search model (runs on this machine; downloaded once on first start).
+TEI_MODEL=Qwen/Qwen3-Embedding-0.6B
+EMBEDDINGS_DIMS=1024
+
+# Backups: left on this server's disk by default. To also copy them to an R2
+# bucket, set these and the R2_ keys in settings.env.
+BUCKET=
+R2_ENDPOINT=

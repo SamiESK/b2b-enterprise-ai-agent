@@ -44,6 +44,13 @@ name: Company app (enterprise build)
 # R2_SECRET_ACCESS_KEY). The Mac job does not need ENABLE_MAC_UPDATES (that
 # switch is QuickMind's own Mac feed's).
 #
+# ANOTHER SERVER (ADR 0046): api_url builds the app for a company's own server,
+# e.g. the MODHS staging server: the company is read from that server, and the
+# app sends its requests AND its sign-ins there (a company server serves GoTrue
+# at its own address, /auth/v1, as production's single host does). Type the
+# company's id from that server's License Manager in company_id. Blank keeps
+# production's addresses, as before.
+#
 # Manual only: a Mac build costs about ten times a Linux minute.
 
 on:
@@ -56,7 +63,7 @@ on:
         options:
           # Companies: .github/enterprise-companies.json (company-picker.test.js holds the two equal).
           - "GOFSCO"
-          - "MODHS"
+          - "MODHS AI Agent"
           - "All companies"
       company_id:
         description: Or a company not in the list yet, by its id (License Manager → the company). Blank = the one picked above.
@@ -72,7 +79,27 @@ on:
           - windows
         default: both
       api_url:
-        description: API to read the company from and to build into the app (blank = production)
+        description: Server the app is for, e.g. https://modhs-staging.tryquickmind.com (its API and sign-in; blank = the company's own from the list, else production)
+        required: false
+        type: string
+        default: ''
+      server_cert_b64:
+        description: "On-prem only: base64 of the server's self-signed certificate (qm-onprem fingerprint's cert) — the app trusts exactly it. Blank for a real-certificate server."
+        required: false
+        type: string
+        default: ''
+      brand_api:
+        description: "On-prem fallback: a REACHABLE server to read the company's name + logo from (not a private api_url). Only used when company_name/company_logo are blank."
+        required: false
+        type: string
+        default: ''
+      company_name:
+        description: "On-prem: the company's display name, baked in directly (the runner can't reach a private server for it). With company_logo."
+        required: false
+        type: string
+        default: ''
+      company_logo:
+        description: "On-prem: repo path to the company's logo PNG, e.g. .github/company-brand/gofsco.png. With company_name. When both set, no brand server is contacted."
         required: false
         type: string
         default: ''
@@ -128,7 +155,11 @@ jobs:
       QM_REQUIRE_SIGNING: '1'
       QM_REQUIRE_BACKDROP: '1'
       COMPANY_ID: ${{ matrix.company.id }}
-      API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
+      BRAND_API: ${{ inputs.brand_api }}
+      COMPANY_NAME: ${{ inputs.company_name }}
+      COMPANY_LOGO: ${{ inputs.company_logo }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -180,13 +211,33 @@ jobs:
         shell: bash
         working-directory: desktop
         run: |
-          node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+          # The app's server (API_BASE_URL) may be a private on-prem address the
+          # runner cannot reach, so the company's name + logo cannot be read from
+          # it. Three ways, in order:
+          #   1. company_name + company_logo given → bake them directly (on-prem).
+          #   2. brand_api given → read them from that reachable server.
+          #   3. otherwise read them from the app's own server (a reachable
+          #      company server, e.g. staging). An on-prem build (a pinned cert)
+          #      with none of the above cannot fetch them and stops.
+          if [ -n "$COMPANY_NAME" ] && [ -n "$COMPANY_LOGO" ]; then
+            echo "Brand baked from files: $COMPANY_NAME, $COMPANY_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$COMPANY_NAME" --logo "$GITHUB_WORKSPACE/$COMPANY_LOGO"
+          elif [ -n "$BRAND_API" ]; then
+            echo "Brand (name + logo) from: $BRAND_API"
+            node scripts/company-build.js --company "$COMPANY_ID" --api "$BRAND_API"
+          elif [ -n "$SERVER_CERT_PEM" ]; then
+            echo "::error::On-prem build: the runner cannot reach the private server for the brand. Provide company_name + company_logo (a committed PNG), or brand_api (a reachable server)."
+            exit 1
+          else
+            echo "Brand (name + logo) from: $API_BASE_URL"
+            node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+          fi
           echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
 
       - name: Build Windows
         working-directory: desktop
         env:
-          AUTH_URL: ${{ vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
           QM_REQUIRE_CLIENT_ENV: '1'
         # build:win:company ends in electron-builder, so the config lands on it.
         run: npm run build:win:company -- --config build/company/electron-builder.json
@@ -307,7 +358,11 @@ jobs:
         company: ${{ fromJSON(needs.companies.outputs.list) }}
     env:
       COMPANY_ID: ${{ matrix.company.id }}
-      API_BASE_URL: ${{ inputs.api_url || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
+      BRAND_API: ${{ inputs.brand_api }}
+      COMPANY_NAME: ${{ inputs.company_name }}
+      COMPANY_LOGO: ${{ inputs.company_logo }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -356,7 +411,14 @@ jobs:
         id: company
         working-directory: desktop
         run: |
-          node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+          # See the Windows job: the brand comes from a reachable server, not a
+          # private on-prem api_url.
+          SRC="$BRAND_API"
+          if [ -z "$SRC" ]; then
+            if [ -n "$SERVER_CERT_PEM" ]; then SRC="https://api.tryquickmind.com"; else SRC="$API_BASE_URL"; fi
+          fi
+          echo "Brand (name + logo) from: $SRC"
+          node scripts/company-build.js --company "$COMPANY_ID" --api "$SRC"
           echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
 
       - name: Build macOS (signed + notarized)
@@ -370,7 +432,7 @@ jobs:
           QM_REQUIRE_BACKDROP: '1'
           QM_BACKDROP_ARCH: arm64
           QM_KEEP_VERSION: '1'
-          AUTH_URL: ${{ vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
           QM_REQUIRE_CLIENT_ENV: '1'
           CSC_LINK: ${{ secrets.APPLE_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CSC_KEY_PASSWORD }}
