@@ -40,14 +40,12 @@ jobs:
         id: tag
         run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Build (bytecode) and push
+      - name: Build (bytecode)
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           EXTRA: ${{ inputs.tag }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
           build() { docker build --platform linux/amd64 \
                       --build-arg PROTECT_CODE=1 --build-arg "GIT_COMMIT=${TAG}" "$@" \
                       --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
@@ -57,9 +55,6 @@ jobs:
             build --build-arg "NODE_IMAGE=mirror.gcr.io/library/node:22-bookworm-slim"
           fi
           if [ -n "${EXTRA}" ]; then docker tag "${IMAGE_REPO}:${TAG}" "${IMAGE_REPO}:${EXTRA}"; fi
-          docker push --all-tags "${IMAGE_REPO}"
-          docker logout ghcr.io >/dev/null
-          echo "Pushed ${IMAGE_REPO}:${TAG} and :latest. If this is the first push, make the package PUBLIC in its GitHub settings."
 
       - name: Confirm the image ships no readable server source
         run: |
@@ -76,3 +71,32 @@ jobs:
           done
           # the bytecode itself exists
           docker cp "$cid:/app/server/routes/ai.jsc" /tmp/ai.jsc && test -s /tmp/ai.jsc && echo "ok: server/routes/ai.jsc present"
+
+      # Publish to the registry when the token is allowed to (first-time package
+      # creation can be denied). Never fails the job: the downloadable image below
+      # is the path a customer's server uses anyway (qm-onprem `docker load`).
+      - name: Push to the registry (best-effort)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          docker push --all-tags "${IMAGE_REPO}" && echo "Pushed. If this is the first push, make the package PUBLIC in its GitHub settings." || echo "::warning::registry push denied (first-time package creation); use the downloadable image instead."
+          docker logout ghcr.io >/dev/null
+
+      # The image as a file, to carry to a server with no registry access.
+      - name: Save the image as a downloadable file
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker save "${IMAGE_REPO}:${TAG}" "${IMAGE_REPO}:latest" | gzip > quickmind-onprem-image.tar.gz
+          ls -lh quickmind-onprem-image.tar.gz
+
+      - name: Upload the image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quickmind-onprem-image
+          path: quickmind-onprem-image.tar.gz
+          retention-days: 14
