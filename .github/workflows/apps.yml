@@ -411,14 +411,21 @@ jobs:
         id: company
         working-directory: desktop
         run: |
-          # See the Windows job: the brand comes from a reachable server, not a
-          # private on-prem api_url.
-          SRC="$BRAND_API"
-          if [ -z "$SRC" ]; then
-            if [ -n "$SERVER_CERT_PEM" ]; then SRC="https://api.tryquickmind.com"; else SRC="$API_BASE_URL"; fi
+          # See the Windows job for the three ways the brand is sourced (the
+          # runner cannot reach a private on-prem api_url).
+          if [ -n "$COMPANY_NAME" ] && [ -n "$COMPANY_LOGO" ]; then
+            echo "Brand baked from files: $COMPANY_NAME, $COMPANY_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$COMPANY_NAME" --logo "$GITHUB_WORKSPACE/$COMPANY_LOGO"
+          elif [ -n "$BRAND_API" ]; then
+            echo "Brand (name + logo) from: $BRAND_API"
+            node scripts/company-build.js --company "$COMPANY_ID" --api "$BRAND_API"
+          elif [ -n "$SERVER_CERT_PEM" ]; then
+            echo "::error::On-prem build: the runner cannot reach the private server for the brand. Provide company_name + company_logo (a committed PNG), or brand_api (a reachable server)."
+            exit 1
+          else
+            echo "Brand (name + logo) from: $API_BASE_URL"
+            node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
           fi
-          echo "Brand (name + logo) from: $SRC"
-          node scripts/company-build.js --company "$COMPANY_ID" --api "$SRC"
           echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
 
       - name: Build macOS (signed + notarized)
