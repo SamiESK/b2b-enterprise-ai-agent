@@ -83,8 +83,16 @@ cmd_install() {
   write_compose_env
 
   log "pull ${API_IMAGE_REPO}:${API_TAG} (QuickMind's on-prem image; no GitHub sign-in)"
-  docker pull --quiet "${API_IMAGE_REPO}:${API_TAG}" >/dev/null \
-    || die "could not pull the image. Is this server's outbound internet up, and the image published?"
+  if ! docker pull --quiet "${API_IMAGE_REPO}:${API_TAG}" >/dev/null 2>&1; then
+    # Fall back to an image already loaded on the machine (docker load), so a
+    # server with no access to the registry can still be installed by carrying
+    # the image over. Only then; otherwise the pull error stands.
+    if docker image inspect "${API_IMAGE_REPO}:${API_TAG}" >/dev/null 2>&1; then
+      log "could not reach the registry; using the image already loaded on this machine"
+    else
+      die "could not pull ${API_IMAGE_REPO}:${API_TAG}, and it is not loaded here. Publish it, or 'docker load' it onto this server first."
+    fi
+  fi
   printf 'API_TAG=%s\n' "$API_TAG" > "$DATA/image.env"
   write_compose_env
 
