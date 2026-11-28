@@ -1,0 +1,78 @@
+name: On-prem image
+
+# QuickMind's server image for a customer's OWN machine (ADR 0047 addendum):
+# the same Dockerfile as production and the self-hosted server, but built with
+# PROTECT_CODE=1 so the server code ships as scrambled V8 bytecode. Pushed to a
+# PUBLIC package, ghcr.io/samiesk/quickmind-onprem, so a customer's server pulls
+# it with no GitHub sign-in (no token to read our repository). A pulled image is
+# useless without a valid, active license (server/onpremLicense.js): the
+# protection is the bytecode plus the signed license, not secrecy of the pull.
+#
+# Run by hand (the server pulls `latest`, or a commit tag). Make the package
+# PUBLIC once, in the package's settings on GitHub, after the first push.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Extra tag to publish besides the commit sha and latest (optional)
+        required: false
+        type: string
+
+concurrency:
+  group: build-onprem-image
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_REPO: ghcr.io/samiesk/quickmind-onprem
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Resolve the image tag
+        id: tag
+        run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build (bytecode) and push
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          EXTRA: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          build() { docker build --platform linux/amd64 \
+                      --build-arg PROTECT_CODE=1 --build-arg "GIT_COMMIT=${TAG}" "$@" \
+                      --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+                      -t "${IMAGE_REPO}:${TAG}" -t "${IMAGE_REPO}:latest" .; }
+          if ! build; then
+            echo "build failed; trying the base image from Google's mirror"
+            build --build-arg "NODE_IMAGE=mirror.gcr.io/library/node:22-bookworm-slim"
+          fi
+          if [ -n "${EXTRA}" ]; then docker tag "${IMAGE_REPO}:${TAG}" "${IMAGE_REPO}:${EXTRA}"; fi
+          docker push --all-tags "${IMAGE_REPO}"
+          docker logout ghcr.io >/dev/null
+          echo "Pushed ${IMAGE_REPO}:${TAG} and :latest. If this is the first push, make the package PUBLIC in its GitHub settings."
+
+      - name: Confirm the image ships no readable server source
+        run: |
+          set -euo pipefail
+          cid="$(docker create "${IMAGE_REPO}:${{ steps.tag.outputs.tag }}")"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          # main entry and a route must be bytecode stubs, not source.
+          for f in server/index.js server/routes/ai.js; do
+            if docker cp "$cid:/app/$f" - 2>/dev/null | tar -xO 2>/dev/null | grep -q "require(\"../qm-bytecode"; then
+              echo "ok: /app/$f is a bytecode stub"
+            else
+              echo "::error::/app/$f is not a bytecode stub — PROTECT_CODE did not run"; exit 1
+            fi
+          done
+          # the bytecode itself exists
+          docker cp "$cid:/app/server/routes/ai.jsc" /tmp/ai.jsc && test -s /tmp/ai.jsc && echo "ok: server/routes/ai.jsc present"

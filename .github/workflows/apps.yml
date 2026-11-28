@@ -83,6 +83,11 @@ on:
         required: false
         type: string
         default: ''
+      server_cert_b64:
+        description: "On-prem only: base64 of the server's self-signed certificate (qm-onprem fingerprint's cert) — the app trusts exactly it. Blank for a real-certificate server."
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: enterprise-build-${{ inputs.company_id || inputs.company }}
@@ -136,6 +141,7 @@ jobs:
       QM_REQUIRE_BACKDROP: '1'
       COMPANY_ID: ${{ matrix.company.id }}
       API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -315,6 +321,7 @@ jobs:
     env:
       COMPANY_ID: ${{ matrix.company.id }}
       API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

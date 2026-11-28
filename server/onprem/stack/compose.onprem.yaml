@@ -1,0 +1,25 @@
+# A fully on-prem server (ADR 0047 addendum): the self-hosted stack
+# (../../selfhost/stack/compose.selfhost.yaml) with the two things a customer's
+# own machine changes. Compose merges this file LAST (qm-onprem `dc`), over the
+# host and self-hosted files, so only these keys differ.
+#
+#   · the edge serves a self-signed certificate (onprem-cert.sh), always on,
+#     never Let's Encrypt — the customer has no public IP or DNS;
+#   · the API obeys QuickMind's signed license and may reach the customer's own
+#     internal data sources (QM_ONPREM_LICENSE_KEY, QM_PRIVATE_HOSTS come from
+#     settings.env through render-env.sh; set here is nothing but the edge).
+#
+# The image comes from QuickMind's on-prem registry (public, bytecode;
+# host.conf API_IMAGE_REPO), pulled with no GitHub token — see qm-onprem.
+
+services:
+  caddy:
+    # Always on (the self-hosted file leaves it in the `edge` profile, which
+    # waits for public DNS; there is none here). Our own Caddyfile and the
+    # certificate directory; the certificate renews on the server, no ACME.
+    profiles: []
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /data/quickmind/caddy/data:/data
+      - /data/quickmind/caddy/config:/config
+      - /data/quickmind/onprem:/data/onprem:ro
