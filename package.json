@@ -1,0 +1,14 @@
+{
+  "name": "b2b-enterprise-ai-agent",
+  "private": true,
+  "description": "Clients, company servers, on-prem installs and builds for QuickMind's enterprise edition. The product code is SamiESK/QuickMind.",
+  "scripts": {
+    "check": "node scripts/clients.js check",
+    "test": "vitest run",
+    "pack:onprem": "bash server/onprem/scripts/pack-stack.sh"
+  },
+  "devDependencies": {
+    "js-yaml": "4.1.0",
+    "vitest": "4.1.11"
+  }
+}

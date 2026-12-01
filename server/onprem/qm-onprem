@@ -18,7 +18,7 @@
 # Two files the operator provides, both under /etc/quickmind:
 #   onprem.conf    the server's addresses and which image to run (not secret)
 #   settings.env   the keys, incl. QM_ONPREM_LICENSE_KEY and QM_PRIVATE_HOSTS
-#                  (root only; made by infra/onprem/scripts/onprem-settings.sh)
+#                  (root only; made by server/onprem/scripts/onprem-settings.sh)
 set -euo pipefail
 
 STACK="${QM_STACK:-/opt/quickmind/stack}"
@@ -29,7 +29,7 @@ ONPREM_CONF="$ETC/onprem.conf"
 die() { echo "qm-onprem: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run with sudo"
 
-[ -f "$ONPREM_CONF" ] || die "no $ONPREM_CONF — see infra/onprem/README.md"
+[ -f "$ONPREM_CONF" ] || die "no $ONPREM_CONF — see server/onprem/README.md"
 # shellcheck disable=SC1090
 . "$ONPREM_CONF"
 : "${ADDRESSES:?set ADDRESSES in onprem.conf (the server IP, and a hostname if any)}"

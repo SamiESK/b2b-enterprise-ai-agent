@@ -1,0 +1,54 @@
+name: CI
+
+# Every push and pull request: the client folders are valid, the dropdowns
+# match them, and the self-hosted stack's tests pass against QuickMind's host
+# stack (checked out at the branch this repo's branch follows).
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Clients and stack tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Which QuickMind
+        id: core
+        env:
+          BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: node scripts/clients.js core-ref >> "$GITHUB_OUTPUT"
+
+      - name: Check out QuickMind's host stack at ${{ steps.core.outputs.ref }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SamiESK/QuickMind
+          ref: ${{ steps.core.outputs.ref }}
+          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+          path: .core
+          sparse-checkout: infra/host
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Clients
+        run: node scripts/clients.js check
+
+      - name: Shell syntax
+        run: |
+          set -euo pipefail
+          for f in server/onprem/qm-onprem $(git ls-files '*.sh'); do bash -n "$f" && echo "ok $f"; done
+
+      - name: Tests
+        env:
+          QUICKMIND_DIR: .core
+        run: npx vitest run

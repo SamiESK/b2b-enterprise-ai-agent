@@ -7,14 +7,22 @@ import path from 'node:path';
 import os from 'node:os';
 
 // A company's own server (ADR 0046): QuickMind's host stack with
-// infra/selfhost/stack laid over it, no AWS anywhere. These run the real
+// server/selfhost/stack laid over it, no AWS anywhere. These run the real
 // scripts that make its secrets and write its containers' settings, in a
 // scratch folder, and hold the Compose override to what the API expects.
 const require = createRequire(import.meta.url);
 const yaml = require('js-yaml');
-const ROOT = path.resolve(__dirname, '..', '..');
-const BIN = path.join(ROOT, 'infra/selfhost/stack/bin');
-const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
+// This repo holds server/selfhost; QuickMind holds the host stack it lays
+// over (infra/host/stack). QUICKMIND_DIR names a QuickMind checkout (CI checks
+// one out; locally a sibling folder named QuickMind is the default).
+const ROOT = path.resolve(__dirname, '..');
+const CORE = path.resolve(process.env.QUICKMIND_DIR || path.join(ROOT, '..', 'QuickMind'));
+const at = (rel) => (rel.startsWith('infra/host/') ? path.join(CORE, rel) : path.join(ROOT, rel));
+const BIN = at('server/selfhost/stack/bin');
+const read = (rel) => readFileSync(at(rel), 'utf8');
+if (!existsSync(at('infra/host/stack/compose.yaml'))) {
+  throw new Error(`No QuickMind checkout at ${CORE} (set QUICKMIND_DIR): these tests read its host stack.`);
+}
 const envFile = (p) => Object.fromEntries(readFileSync(p, 'utf8').trim().split('\n').map((l) => {
   const i = l.indexOf('=');
   return [l.slice(0, i), l.slice(i + 1).replace(/^'(.*)'$/, '$1')];
@@ -170,7 +178,7 @@ describe('the deploy\'s settings step, on every deploy after the first (put.sh)'
   let dir, etc, bin;
   const STEP = "Write the server's settings";
   const stepScript = () => {
-    const wf = yaml.load(read('.github/workflows/deploy-selfhost.yml'));
+    const wf = yaml.load(read('.github/workflows/deploy.yml'));
     for (const job of Object.values(wf.jobs)) {
       const step = (job.steps || []).find((s) => s.name === STEP);
       if (step) return step.run;
@@ -182,7 +190,7 @@ describe('the deploy\'s settings step, on every deploy after the first (put.sh)'
     env: {
       PATH: `${bin}:${process.env.PATH}`,
       QM_TEST_ETC: etc,
-      QM_TEST_STACK: path.join(ROOT, 'infra/selfhost/stack'),
+      QM_TEST_STACK: at('server/selfhost/stack'),
       SERVER_DOMAIN: 'modhs-staging.example.com',
       IMAGE_REPO: 'ghcr.io/samiesk/quickmind-api',
       TEI_MODEL: 'Qwen/Qwen3-Embedding-0.6B',
@@ -246,9 +254,9 @@ describe('the deploy\'s settings step, on every deploy after the first (put.sh)'
 
   it('nothing the deploy runs reads /dev/stdin as a file', () => {
     const code = (rel) => read(rel).split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
-    const files = ['.github/workflows/deploy-selfhost.yml',
-      ...['infra/selfhost/stack/bin', 'infra/host/stack/bin'].flatMap((d) =>
-        spawnSync('ls', [path.join(ROOT, d)], { encoding: 'utf8' }).stdout.trim().split('\n')
+    const files = ['.github/workflows/deploy.yml',
+      ...['server/selfhost/stack/bin', 'infra/host/stack/bin'].flatMap((d) =>
+        spawnSync('ls', [at(d)], { encoding: 'utf8' }).stdout.trim().split('\n')
           .filter((f) => f.endsWith('.sh')).map((f) => `${d}/${f}`))];
     expect(files.length).toBeGreaterThan(10);
     for (const f of files) expect(code(f), f).not.toMatch(/\/dev\/stdin/);
@@ -256,7 +264,7 @@ describe('the deploy\'s settings step, on every deploy after the first (put.sh)'
 });
 
 describe('the Compose override', () => {
-  const over = yaml.load(read('infra/selfhost/stack/compose.selfhost.yaml'));
+  const over = yaml.load(read('server/selfhost/stack/compose.selfhost.yaml'));
   const base = yaml.load(read('infra/host/stack/compose.yaml'));
 
   it('runs memory search on TEI beside the API, pinned, private, sized as the API asks it in batches', () => {
@@ -293,18 +301,18 @@ describe('the Compose override', () => {
     // Netdata is on the host's network, so its own config must bind it to localhost.
     expect(netdata.network_mode).toBe('host');
     expect(netdata).not.toHaveProperty('ports');
-    expect(read('infra/selfhost/stack/netdata/netdata.conf')).toMatch(/^\s*bind to = 127\.0\.0\.1:19999$/m);
+    expect(read('server/selfhost/stack/netdata/netdata.conf')).toMatch(/^\s*bind to = 127\.0\.0\.1:19999$/m);
     expect(netdata.volumes).toContain('./netdata/netdata.conf:/etc/netdata/netdata.conf:ro');
     expect(dozzle.ports).toEqual(['127.0.0.1:8080:8080']);
     for (const s of [netdata, dozzle]) expect(s.volumes).toContain('/var/run/docker.sock:/var/run/docker.sock:ro');
-    expect(read('infra/selfhost/stack/bin/deploy.sh')).toMatch(/dc up -d --quiet-pull netdata dozzle/);
+    expect(read('server/selfhost/stack/bin/deploy.sh')).toMatch(/dc up -d --quiet-pull netdata dozzle/);
   });
 
   it('every variable either file reads is written by write_compose_env', () => {
-    const common = read('infra/selfhost/stack/bin/common.sh');
+    const common = read('server/selfhost/stack/bin/common.sh');
     const written = new Set([...common.match(/cat > "\$DATA\/compose\.env" <<ENV\n([\s\S]*?)\nENV/)[1].matchAll(/^([A-Z_]+)=/gm)].map((m) => m[1]));
     const used = new Set();
-    for (const f of ['infra/selfhost/stack/compose.selfhost.yaml', 'infra/host/stack/compose.yaml']) {
+    for (const f of ['server/selfhost/stack/compose.selfhost.yaml', 'infra/host/stack/compose.yaml']) {
       const body = read(f).split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
       for (const m of body.matchAll(/\$\{([A-Z_]+)\}/g)) used.add(m[1]);
     }
@@ -313,7 +321,7 @@ describe('the Compose override', () => {
 });
 
 describe('the host scripts a company server keeps', () => {
-  const common = read('infra/selfhost/stack/bin/common.sh');
+  const common = read('server/selfhost/stack/bin/common.sh');
   const defined = new Set([...common.matchAll(/^([a-z_0-9]+)\(\)\s*\{/gm)].map((m) => m[1]));
 
   it('find every function they call in this server\'s common.sh', () => {
@@ -329,17 +337,17 @@ describe('the host scripts a company server keeps', () => {
   });
 
   it('turns on the backup, watchdog and heartbeat timers, never Sign in with Apple\'s', () => {
-    const install = read('infra/selfhost/stack/bin/install.sh');
+    const install = read('server/selfhost/stack/bin/install.sh');
     expect(install).toMatch(/for name in qm-backup qm-watchdog qm-heartbeat; do/);
     expect(install).not.toMatch(/qm-apple-secret/);
     for (const unit of ['qm-backup', 'qm-watchdog', 'qm-heartbeat']) {
-      expect(existsSync(path.join(ROOT, `infra/host/stack/systemd/${unit}.service`))).toBe(true);
-      expect(existsSync(path.join(ROOT, `infra/host/stack/systemd/${unit}.timer`))).toBe(true);
+      expect(existsSync(at(`infra/host/stack/systemd/${unit}.service`))).toBe(true);
+      expect(existsSync(at(`infra/host/stack/systemd/${unit}.timer`))).toBe(true);
     }
   });
 
   it('prepares an empty database the way GoTrue and the API need it, and never as a superuser app', () => {
-    const init = read('infra/selfhost/stack/bin/init-db.sh');
+    const init = read('server/selfhost/stack/bin/init-db.sh');
     expect(init).toMatch(/ALTER ROLE quickmind_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS/);
     expect(init).toMatch(/ALTER DATABASE quickmind OWNER TO quickmind_app;/);
     expect(init).toMatch(/CREATE EXTENSION IF NOT EXISTS vector;/);
@@ -347,7 +355,7 @@ describe('the host scripts a company server keeps', () => {
     // GoTrue's 20240612123726 grants "to postgres"; this database's superuser is
     // qm_admin, so every deploy (not only a fresh database's) makes that role
     // before GoTrue starts. Measured with GoTrue v2.196.0: 49 of 70 without, 70 with.
-    const deploy = read('infra/selfhost/stack/bin/deploy.sh');
+    const deploy = read('server/selfhost/stack/bin/deploy.sh');
     const role = deploy.indexOf("<<< 'DO $$ BEGIN CREATE ROLE postgres NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;'");
     expect(role).toBeGreaterThan(0);
     expect(role).toBeLessThan(deploy.indexOf('dc up -d --quiet-pull tei gotrue api'));

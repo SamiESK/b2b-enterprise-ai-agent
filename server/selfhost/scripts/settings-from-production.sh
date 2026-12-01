@@ -4,10 +4,10 @@
 # AWS CLI signed in to QuickMind's account (as for infra/host/scripts) and,
 # for the last step, the GitHub CLI (`gh auth login`).
 #
-#   infra/selfhost/scripts/settings-from-production.sh [environment]   (default modhs-staging)
+#   server/selfhost/scripts/settings-from-production.sh [environment]   (default modhs-staging)
 #
 # It copies, from production's SSM parameters, the keys a company server uses
-# as production does (the decisions in docs/runbooks/company-server.md):
+# as production does (the decisions in docs/company-server.md):
 #   OPENROUTER_API_KEY   dictation cleanup and the API's own small jobs; a
 #                        company's answers run on its own key, set by its admin
 #   DEEPGRAM_*           dictation
@@ -34,7 +34,7 @@ param() { # name -> value, or nothing
 umask 077
 : > "$OUT"
 chmod 600 "$OUT"
-echo "# ${ENVIRONMENT}: SERVER_SETTINGS, made $(date -u +%Y-%m-%d) from ${SRC} (infra/selfhost/scripts/settings-from-production.sh)" >> "$OUT"
+echo "# ${ENVIRONMENT}: SERVER_SETTINGS, made $(date -u +%Y-%m-%d) from ${SRC} (server/selfhost/scripts/settings-from-production.sh)" >> "$OUT"
 
 copy() { # group key [required]
   local v

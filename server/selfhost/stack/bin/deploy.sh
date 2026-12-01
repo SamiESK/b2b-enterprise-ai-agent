@@ -4,7 +4,7 @@
 #
 #   deploy.sh [image-tag]     (no tag = keep whatever tag is live)
 #
-# Run over SSH by .github/workflows/deploy-selfhost.yml, which has just copied
+# Run over SSH by .github/workflows/deploy.yml, which has just copied
 # the stack, written /etc/quickmind/host.conf and settings.env from the
 # server's GitHub environment, and signed Docker in to ghcr.io for the pull.
 # The first run on a new machine installs Docker and sets up the empty

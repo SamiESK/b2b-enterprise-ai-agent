@@ -2,12 +2,14 @@
 
 QuickMind's backend on a company's own machine (ADR 0046): the same API,
 GoTrue, Postgres and Caddy as production's single host, plus TEI for memory
-search. Deployed from the `staging` branch by
-`.github/workflows/deploy-selfhost.yml`; production (`main` → AWS) is not
-touched by any of this.
+search. Deployed by this repo's `.github/workflows/deploy.yml` (its `dev`
+branch, building QuickMind's `staging`); QuickMind's production (`main` →
+AWS) is not touched by any of this.
 
 This page is the setup, in order. Steps 1 to 4 are done once; after that,
-every push to `staging` that changes the server deploys it.
+every push to QuickMind's `staging` (once QuickMind sends the
+`quickmind-updated` signal, README.md) and every push to this repo's `dev`
+that changes the stack deploys it.
 
 ## What you decide first
 
@@ -85,7 +87,7 @@ changing them (step 6).
 QuickMind's account and `gh` signed in to GitHub:
 
 ```bash
-infra/selfhost/scripts/settings-from-production.sh modhs-staging
+server/selfhost/scripts/settings-from-production.sh modhs-staging
 ```
 
 It copies production's OpenRouter, Deepgram and Resend keys (it prints only
@@ -102,7 +104,7 @@ from growing.
 
 ## 4. The first deploy
 
-Actions → **Deploy company server** → Run workflow (or push to `staging`).
+Actions → **Deploy company server** → Run workflow (or push to this repo's `dev`).
 It runs the server's tests against a real Postgres, builds the API image into
 GitHub's registry, and over SSH: installs Docker (first time), makes the
 server's own secrets (`/etc/quickmind/generated.env`, kept there), sets up the

@@ -33,7 +33,7 @@ image — never the repository.
 On your laptop, in a checkout of this repo:
 
 ```bash
-infra/onprem/scripts/pack-stack.sh            # → qm-onprem-bundle.tar.gz
+server/onprem/scripts/pack-stack.sh            # → qm-onprem-bundle.tar.gz
 scp qm-onprem-bundle.tar.gz <user>@<server>:/tmp/
 ssh <user>@<server> 'cd /tmp && tar xzf qm-onprem-bundle.tar.gz && sudo ./bootstrap.sh'
 ```
@@ -49,7 +49,7 @@ On your laptop (AWS CLI signed in to QuickMind's account, as for
 `infra/host/scripts`):
 
 ```bash
-infra/onprem/scripts/onprem-settings.sh <license-key> "<private-hosts>"
+server/onprem/scripts/onprem-settings.sh <license-key> "<private-hosts>"
 ```
 
 `<private-hosts>` is the customer's data sources, comma-separated (names and/or

@@ -8,18 +8,28 @@ name: On-prem image
 # useless without a valid, active license (server/onpremLicense.js): the
 # protection is the bytecode plus the signed license, not secrecy of the pull.
 #
+# The code is QuickMind's (SamiESK/QuickMind), checked out at core_ref, or by
+# default the branch this repo's branch builds (dev → staging, prod → main).
+# The image's tag is that QuickMind commit, so /health on the server names it.
+#
 # Run by hand (the server pulls `latest`, or a commit tag). Make the package
-# PUBLIC once, in the package's settings on GitHub, after the first push.
+# PUBLIC once, in the package's settings on GitHub, after the first push, and
+# give this repository write access to it (README.md, "Setup").
 on:
   workflow_dispatch:
     inputs:
+      core_ref:
+        description: QuickMind branch, tag or commit to build (blank = staging from dev, main from prod)
+        required: false
+        type: string
+        default: ''
       tag:
         description: Extra tag to publish besides the commit sha and latest (optional)
         required: false
         type: string
 
 concurrency:
-  group: build-onprem-image
+  group: image-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -34,14 +44,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Check out this repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: enterprise
+
+      - name: Which QuickMind
+        id: core
+        env:
+          BRANCH: ${{ github.ref_name }}
+          CORE_REF: ${{ inputs.core_ref }}
+        run: node enterprise/scripts/clients.js core-ref >> "$GITHUB_OUTPUT"
+
+      # QuickMind at the root: the Dockerfile builds from there. This checkout
+      # cleans the folder first, so it comes after the one above, which it
+      # would otherwise delete: move this repository aside.
+      - name: Keep this repository aside
+        run: mv enterprise "$RUNNER_TEMP/enterprise"
+
+      - name: Check out QuickMind at ${{ steps.core.outputs.ref }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SamiESK/QuickMind
+          ref: ${{ steps.core.outputs.ref }}
+          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
 
       - name: Resolve the image tag
         id: tag
         run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
+      # `latest` is what a client's `qm-onprem update` pulls, so only prod
+      # makes it; a dev build is tagged `dev` (and its commit).
       - name: Build (bytecode)
         env:
+          CHANNEL: ${{ github.ref_name == 'prod' && 'latest' || 'dev' }}
           TAG: ${{ steps.tag.outputs.tag }}
           EXTRA: ${{ inputs.tag }}
         run: |
@@ -49,7 +85,7 @@ jobs:
           build() { docker build --platform linux/amd64 --provenance=false --sbom=false \
                       --build-arg PROTECT_CODE=1 --build-arg "GIT_COMMIT=${TAG}" "$@" \
                       --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-                      -t "${IMAGE_REPO}:${TAG}" -t "${IMAGE_REPO}:latest" .; }
+                      -t "${IMAGE_REPO}:${TAG}" -t "${IMAGE_REPO}:${CHANNEL}" .; }
           if ! build; then
             echo "build failed; trying the base image from Google's mirror"
             build --build-arg "NODE_IMAGE=mirror.gcr.io/library/node:22-bookworm-slim"
@@ -86,11 +122,14 @@ jobs:
           docker logout ghcr.io >/dev/null
 
       # The image as a file, to carry to a server with no registry access.
+      # The file is always tagged `latest` locally: qm-onprem installs that
+      # tag. Only carry a dev build's file to a test machine.
       - name: Save the image as a downloadable file
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
+          docker tag "${IMAGE_REPO}:${TAG}" "${IMAGE_REPO}:latest"
           docker save "${IMAGE_REPO}:${TAG}" "${IMAGE_REPO}:latest" | gzip > quickmind-onprem-image.tar.gz
           ls -lh quickmind-onprem-image.tar.gz
 

@@ -1,75 +1,62 @@
-name: Company app (enterprise build)
+name: Company app
 
-# Builds ONE company's own app (ADR 0037): the company's name and icon, its
-# company file in the app's Resources, and nothing a person sees that says
-# QuickMind.
+# Builds a client's own app (QuickMind ADR 0037): the client's name and icon,
+# its company file in the app's Resources, and nothing a person sees that says
+# QuickMind. The product code is QuickMind's (SamiESK/QuickMind), checked out at
+# the version the client's folder names; everything about the CLIENT comes from
+# its folder here (clients/<slug>/: client.json, logo.png, server-cert.pem).
 #
-# ITS OWN UPDATE FEED (2026-11-02): each build is published to
-# companies/<company id>/ in the update bucket (lib/companyFeed.js), and the
-# company's installed apps update from there by themselves, as QuickMind's do
-# from the bucket root. Nothing here ever writes outside that folder: the root
-# is QuickMind's own feed, and a company build there would replace QuickMind
-# with the company's app for everyone. Apps built before company feeds have
-# no feed and need this build installed once by hand. The folder also keeps
+# How a run is laid out: QuickMind is checked out at the workspace root (so its
+# build scripts run as they do in QuickMind), and this repository goes in
+# enterprise/.
+#
+# WHICH QUICKMIND: clients/<slug>/client.json "core" names a QuickMind branch,
+# tag or commit per branch of THIS repo (dev → staging, prod → main by
+# default). core_ref below overrides it for one run.
+#
+# VERSION: 1.0.<run number + VERSION_OFFSET>. The offset keeps this repo's
+# builds above the ones QuickMind's own enterprise build published (its run
+# numbers reached the 40s), or installed apps would never update to them.
+#
+# ITS OWN UPDATE FEED: only from a branch in the client's "feed" (default
+# prod only), so a dev build of a live client's app never reaches its people;
+# it stays under Artifacts. From such a branch, each build is published to companies/<company id>/ in
+# the update bucket (QuickMind desktop/lib/companyFeed.js), and the company's
+# installed apps update from there by themselves. Nothing here ever writes
+# outside that folder: the root is QuickMind's own feed. The folder also keeps
 # the newest installers under fixed names (download/windows.exe,
-# download/mac.dmg), a first-install link that never changes; the installers
-# also stay on the run's page under Artifacts, as before.
+# download/mac.dmg); they also stay on the run's page under Artifacts.
 #
-# Before a run:
-#   1. The API is deployed with ADR 0037 (main), so the company exists.
-#   2. The company is set up in the License Manager, WITH its logo: the logo
-#      becomes the app icon and the installer's pictures, and a company with
-#      no logo stops the build at the first step.
-# Then Run workflow → pick the company (or "All companies") and which app. The
-# dropdown is .github/enterprise-companies.json: GitHub lists only options
-# written here, so a new company is added once with `npm run company:add --
-# <id>` in desktop/ (it writes both files; commit them). A company not in the
-# list yet can still be built by typing its id. scripts/company-build.js reads
-# the name and logo from the API and writes desktop/build/company/; the build
-# is QuickMind's own with that config appended, so the two never drift:
-# build:mac:company / build:win:company are build:mac / build:win without
-# staging the meeting engine (company-build.test.js holds them so). Each
-# company is its own pair of jobs (a matrix).
+# BRAND: a client with clients/<slug>/logo.png has its name and logo baked in
+# from its folder (an on-prem client must: the runner cannot reach its private
+# server). Without one, both are read from the client's server (api).
 #
-# NO MEETINGS, NO MAGICDOT (2026-11-08): a company's app has neither
-# (desktop/lib/companyFeatures.js), so its package has no whisper.cpp helper,
-# speech models or Mac transcriber. Nothing here stages, caches or requires
-# them, and each job checks the package has none.
+# ON-PREM TRUST: clients/<slug>/server-cert.pem (or server_cert_b64 for one
+# run) is the server's self-signed certificate, which the app pins.
 #
-# Signing is the same as auto-update.yml's, with the same secrets, and is
-# required: a Drive download that is not signed and notarized opens to
-# "damaged" on a Mac, an unsigned installer is what SmartScreen and
-# CrowdStrike stop, and the updater installs only what win.publisherName
-# signed. Publishing needs auto-update.yml's R2 secrets (R2_ACCESS_KEY_ID,
-# R2_SECRET_ACCESS_KEY). The Mac job does not need ENABLE_MAC_UPDATES (that
-# switch is QuickMind's own Mac feed's).
+# NO MEETINGS, NO MAGICDOT: a company's app has neither (QuickMind
+# desktop/lib/companyFeatures.js), so its package has no whisper.cpp helper,
+# speech models or Mac transcriber; each job checks.
 #
-# ANOTHER SERVER (ADR 0046): api_url builds the app for a company's own server,
-# e.g. the MODHS staging server: the company is read from that server, and the
-# app sends its requests AND its sign-ins there (a company server serves GoTrue
-# at its own address, /auth/v1, as production's single host does). Type the
-# company's id from that server's License Manager in company_id. Blank keeps
-# production's addresses, as before.
+# Signing is required and the same as QuickMind's auto-update.yml, with the
+# same secrets (see README.md, "Secrets"). Publishing needs R2_ACCESS_KEY_ID
+# and R2_SECRET_ACCESS_KEY.
 #
 # Manual only: a Mac build costs about ten times a Linux minute.
 
 on:
   workflow_dispatch:
     inputs:
-      company:
-        description: Which company's app (add one with npm run company:add -- <id>)
+      client:
+        description: Which client's app (a folder under clients/)
         required: true
         type: choice
         options:
-          # Companies: .github/enterprise-companies.json (company-picker.test.js holds the two equal).
-          - "GOFSCO"
-          - "MODHS AI Agent"
-          - "All companies"
-      company_id:
-        description: Or a company not in the list yet, by its id (License Manager → the company). Blank = the one picked above.
-        required: false
-        type: string
-        default: ''
+          # clients-dropdown-start (scripts/clients.js check holds this equal to clients/)
+          - gofsco
+          - modhs
+          - all
+          # clients-dropdown-end
       platform:
         description: Which app to build
         type: choice
@@ -78,71 +65,60 @@ on:
           - mac
           - windows
         default: both
+      core_ref:
+        description: QuickMind branch, tag or commit to build (blank = the client's own for this branch)
+        required: false
+        type: string
+        default: ''
       api_url:
-        description: Server the app is for, e.g. https://modhs-staging.tryquickmind.com (its API and sign-in; blank = the company's own from the list, else production)
+        description: For one run only, a different server for the app (blank = the client's api)
         required: false
         type: string
         default: ''
       server_cert_b64:
-        description: "On-prem only: base64 of the server's self-signed certificate (qm-onprem fingerprint's cert) — the app trusts exactly it. Blank for a real-certificate server."
-        required: false
-        type: string
-        default: ''
-      brand_api:
-        description: "On-prem fallback: a REACHABLE server to read the company's name + logo from (not a private api_url). Only used when company_name/company_logo are blank."
-        required: false
-        type: string
-        default: ''
-      company_name:
-        description: "On-prem: the company's display name, baked in directly (the runner can't reach a private server for it). With company_logo."
-        required: false
-        type: string
-        default: ''
-      company_logo:
-        description: "On-prem: repo path to the company's logo PNG, e.g. .github/company-brand/gofsco.png. With company_name. When both set, no brand server is contacted."
+        description: For one run only, base64 of an on-prem server's certificate (blank = clients/<slug>/server-cert.pem)
         required: false
         type: string
         default: ''
 
 concurrency:
-  group: enterprise-build-${{ inputs.company_id || inputs.company }}
+  group: apps-${{ inputs.client }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
+env:
+  VERSION_OFFSET: '100'
+
 jobs:
-  # The dropdown (or a typed id) → the companies this run builds, as the build
-  # jobs' matrix: [{ "name": …, "id": … }, …].
-  companies:
-    name: Which companies
+  # The dropdown → the clients this run builds, as the build jobs' matrix.
+  clients:
+    name: Which clients
     runs-on: ubuntu-latest
     outputs:
       list: ${{ steps.pick.outputs.list }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          sparse-checkout: |
-            .github
-            desktop/scripts
 
-      - name: Pick the companies
+      - name: Pick the clients
         id: pick
         env:
-          COMPANY: ${{ inputs.company }}
-          COMPANY_ID: ${{ inputs.company_id }}
-        run: node desktop/scripts/enterprise-companies.js pick >> "$GITHUB_OUTPUT"
+          CLIENT: ${{ inputs.client }}
+          BRANCH: ${{ github.ref_name }}
+          CORE_REF: ${{ inputs.core_ref }}
+        run: node scripts/clients.js pick >> "$GITHUB_OUTPUT"
 
   windows:
-    name: Windows installer (${{ matrix.company.name }})
-    needs: companies
+    name: Windows installer (${{ matrix.client.name }})
+    needs: clients
     # Pinned for the same reason as auto-update.yml: node-gyp knows VS 2019/2022 only.
     runs-on: windows-2022
     if: inputs.platform != 'mac'
     strategy:
       fail-fast: false
       matrix:
-        company: ${{ fromJSON(needs.companies.outputs.list) }}
+        client: ${{ fromJSON(needs.clients.outputs.list) }}
     env:
       AZURE_TENANT_ID:          ${{ secrets.AZURE_TENANT_ID }}
       AZURE_CLIENT_ID:          ${{ secrets.AZURE_CLIENT_ID }}
@@ -154,14 +130,31 @@ jobs:
       # company's app does not have: a signature, the glass.
       QM_REQUIRE_SIGNING: '1'
       QM_REQUIRE_BACKDROP: '1'
-      COMPANY_ID: ${{ matrix.company.id }}
-      API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      COMPANY_ID: ${{ matrix.client.id }}
+      API_BASE_URL: ${{ inputs.api_url || matrix.client.api }}
       SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
-      BRAND_API: ${{ inputs.brand_api }}
-      COMPANY_NAME: ${{ inputs.company_name }}
-      COMPANY_LOGO: ${{ inputs.company_logo }}
+      CLIENT_NAME: ${{ matrix.client.name }}
+      CLIENT_LOGO: ${{ matrix.client.logo }}
+      CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # QuickMind at the root (its build scripts run as they do there), this
+      # repository in enterprise/.
+      - name: Check out QuickMind at ${{ matrix.client.coreRef }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SamiESK/QuickMind
+          ref: ${{ matrix.client.coreRef }}
+          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+
+      - name: Check out this repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: enterprise
+
+      - name: The on-prem certificate, from the client's folder
+        if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
+        shell: bash
+        run: echo "SERVER_CERT_PEM=$(base64 < "enterprise/$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -183,7 +176,7 @@ jobs:
         working-directory: desktop
         run: |
           BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
-          VER="${BASE}.${{ github.run_number }}"
+          VER="${BASE}.$(( ${{ github.run_number }} + VERSION_OFFSET ))"
           echo "Building version $VER"
           echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
           npm version "$VER" --no-git-tag-version --allow-same-version
@@ -211,22 +204,14 @@ jobs:
         shell: bash
         working-directory: desktop
         run: |
-          # The app's server (API_BASE_URL) may be a private on-prem address the
-          # runner cannot reach, so the company's name + logo cannot be read from
-          # it. Three ways, in order:
-          #   1. company_name + company_logo given → bake them directly (on-prem).
-          #   2. brand_api given → read them from that reachable server.
-          #   3. otherwise read them from the app's own server (a reachable
-          #      company server, e.g. staging). An on-prem build (a pinned cert)
-          #      with none of the above cannot fetch them and stops.
-          if [ -n "$COMPANY_NAME" ] && [ -n "$COMPANY_LOGO" ]; then
-            echo "Brand baked from files: $COMPANY_NAME, $COMPANY_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$COMPANY_NAME" --logo "$GITHUB_WORKSPACE/$COMPANY_LOGO"
-          elif [ -n "$BRAND_API" ]; then
-            echo "Brand (name + logo) from: $BRAND_API"
-            node scripts/company-build.js --company "$COMPANY_ID" --api "$BRAND_API"
+          # A logo in the client's folder → name and logo baked in from there
+          # (an on-prem client always: the runner cannot reach its server).
+          # Otherwise both come from the client's server.
+          if [ -n "$CLIENT_LOGO" ]; then
+            echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/enterprise/$CLIENT_LOGO"
           elif [ -n "$SERVER_CERT_PEM" ]; then
-            echo "::error::On-prem build: the runner cannot reach the private server for the brand. Provide company_name + company_logo (a committed PNG), or brand_api (a reachable server)."
+            echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1
           else
             echo "Brand (name + logo) from: $API_BASE_URL"
@@ -237,7 +222,7 @@ jobs:
       - name: Build Windows
         working-directory: desktop
         env:
-          AUTH_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || matrix.client.api }}
           QM_REQUIRE_CLIENT_ENV: '1'
         # build:win:company ends in electron-builder, so the config lands on it.
         run: npm run build:win:company -- --config build/company/electron-builder.json
@@ -280,6 +265,7 @@ jobs:
       # The company's own feed: companies/<id>/ and nothing else (see the top).
       # The same upload as auto-update.yml's Windows job, one folder down.
       - name: Publish to the company's update feed
+        if: matrix.client.publish
         shell: bash
         working-directory: desktop/dist-company
         env:
@@ -345,8 +331,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   mac:
-    name: Mac app, signed + notarized (${{ matrix.company.name }})
-    needs: companies
+    name: Mac app, signed + notarized (${{ matrix.client.name }})
+    needs: clients
     # Takes turns between macos-26 and macos-15 by attempt, as auto-update.yml's
     # Mac job does (see the comment there); mac-runner-retry.yml re-runs it
     # (every Mac job GitHub never started, so each company's too).
@@ -355,16 +341,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        company: ${{ fromJSON(needs.companies.outputs.list) }}
+        client: ${{ fromJSON(needs.clients.outputs.list) }}
     env:
-      COMPANY_ID: ${{ matrix.company.id }}
-      API_BASE_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_API_BASE_URL || 'https://api.tryquickmind.com' }}
+      COMPANY_ID: ${{ matrix.client.id }}
+      API_BASE_URL: ${{ inputs.api_url || matrix.client.api }}
       SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
-      BRAND_API: ${{ inputs.brand_api }}
-      COMPANY_NAME: ${{ inputs.company_name }}
-      COMPANY_LOGO: ${{ inputs.company_logo }}
+      CLIENT_NAME: ${{ matrix.client.name }}
+      CLIENT_LOGO: ${{ matrix.client.logo }}
+      CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # QuickMind at the root (its build scripts run as they do there), this
+      # repository in enterprise/.
+      - name: Check out QuickMind at ${{ matrix.client.coreRef }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SamiESK/QuickMind
+          ref: ${{ matrix.client.coreRef }}
+          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+
+      - name: Check out this repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: enterprise
+
+      - name: The on-prem certificate, from the client's folder
+        if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
+        shell: bash
+        run: echo "SERVER_CERT_PEM=$(base64 < "enterprise/$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -389,7 +392,7 @@ jobs:
         working-directory: desktop
         run: |
           BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
-          VER="${BASE}.${{ github.run_number }}"
+          VER="${BASE}.$(( ${{ github.run_number }} + VERSION_OFFSET ))"
           echo "Building version $VER"
           echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
           npm version "$VER" --no-git-tag-version --allow-same-version
@@ -411,16 +414,14 @@ jobs:
         id: company
         working-directory: desktop
         run: |
-          # See the Windows job for the three ways the brand is sourced (the
-          # runner cannot reach a private on-prem api_url).
-          if [ -n "$COMPANY_NAME" ] && [ -n "$COMPANY_LOGO" ]; then
-            echo "Brand baked from files: $COMPANY_NAME, $COMPANY_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$COMPANY_NAME" --logo "$GITHUB_WORKSPACE/$COMPANY_LOGO"
-          elif [ -n "$BRAND_API" ]; then
-            echo "Brand (name + logo) from: $BRAND_API"
-            node scripts/company-build.js --company "$COMPANY_ID" --api "$BRAND_API"
+          # A logo in the client's folder → name and logo baked in from there
+          # (an on-prem client always: the runner cannot reach its server).
+          # Otherwise both come from the client's server.
+          if [ -n "$CLIENT_LOGO" ]; then
+            echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/enterprise/$CLIENT_LOGO"
           elif [ -n "$SERVER_CERT_PEM" ]; then
-            echo "::error::On-prem build: the runner cannot reach the private server for the brand. Provide company_name + company_logo (a committed PNG), or brand_api (a reachable server)."
+            echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1
           else
             echo "Brand (name + logo) from: $API_BASE_URL"
@@ -439,7 +440,7 @@ jobs:
           QM_REQUIRE_BACKDROP: '1'
           QM_BACKDROP_ARCH: arm64
           QM_KEEP_VERSION: '1'
-          AUTH_URL: ${{ inputs.api_url || matrix.company.api || vars.CLIENT_AUTH_URL || secrets.CLIENT_AUTH_URL }}
+          AUTH_URL: ${{ inputs.api_url || matrix.client.api }}
           QM_REQUIRE_CLIENT_ENV: '1'
           CSC_LINK: ${{ secrets.APPLE_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CSC_KEY_PASSWORD }}
@@ -476,6 +477,7 @@ jobs:
       # The company's own feed (see the Windows job). An update reads
       # latest-mac.yml and downloads the zip; the dmg is for the first install.
       - name: Publish to the company's update feed
+        if: matrix.client.publish
         working-directory: desktop/dist-company
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

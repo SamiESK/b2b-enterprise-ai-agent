@@ -1,14 +1,26 @@
-# Deploy to a company's own server (ADR 0046, infra/selfhost).
+# Deploy to a company server we run over SSH (QuickMind ADR 0046), e.g. the
+# MODHS staging server. An on-prem client (GOFSCO) is never deployed from here:
+# its IT runs qm-onprem (server/onprem).
 #
-# Every push to `staging` that touches the server is tested, built and
-# deployed to the MODHS staging server. Production is deploy-api.yml (main →
-# AWS) and never runs from here; this never runs from main and holds no AWS
-# access. One repository, one codebase: a change reaches this server first
-# and production only once `staging` is merged into main.
+# WHICH SERVERS: clients/<slug>/client.json "servers" maps this repo's branch
+# to a GitHub environment ({ "dev": "modhs-staging" }); a run reaches every
+# client with a server for its branch (or the one picked by hand).
+#
+# WHICH CODE: QuickMind (SamiESK/QuickMind) at the client's "core" for this
+# branch (dev → staging by default), or core_ref for one run. QuickMind's host
+# stack (infra/host/stack) with this repo's server/selfhost/stack laid over it
+# is what the server runs.
+#
+# WHEN:
+#   - a push to dev that changes the stack, a client or this workflow;
+#   - by hand (Run workflow);
+#   - when QuickMind's branch moves: QuickMind sends a repository_dispatch
+#     "quickmind-updated" with { "ref": "staging", "branch": "dev" }, and every
+#     client whose core for that branch is that ref is deployed.
 #
 # THE SERVER'S GITHUB ENVIRONMENT (Settings → Environments → modhs-staging)
-# is all this workflow knows about the server. docs/runbooks/company-server.md
-# walks through filling it in:
+# is all this workflow knows about the server. docs/company-server.md walks
+# through filling it in:
 #   Variables  SERVER_HOST       the address SSH reaches (its IP)
 #              SERVER_DOMAIN     its public address, e.g. modhs-staging.tryquickmind.com
 #              SERVER_SSH_USER   blank = root
@@ -19,6 +31,7 @@
 #   Secrets    SERVER_SSH_KEY         a private key whose public half is in the server's authorized_keys
 #              SERVER_SSH_KNOWN_HOSTS the server's host key line (ssh-keyscan); blank = trust the first answer
 #              SERVER_SETTINGS        the server's keys, one KEY=value a line (OPENROUTER_API_KEY, ...)
+# And one repository secret, QUICKMIND_DEPLOY_KEY: read access to QuickMind.
 #
 # The image goes to GitHub's registry (ghcr.io), pulled by the server with
 # this run's own short-lived token: no registry password lives on the server.
@@ -27,36 +40,68 @@ name: Deploy company server
 
 on:
   push:
-    branches: [staging]
+    branches: [dev, prod]
     paths:
-      - 'server/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.npmrc'
-      - 'Dockerfile'
-      - 'infra/host/stack/**'
-      - 'infra/selfhost/**'
-      - '.github/workflows/deploy-selfhost.yml'
+      - 'server/selfhost/**'
+      - 'clients/**'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
     inputs:
-      environment:
-        description: Which company server
+      client:
+        description: Which client's server
         type: choice
-        options: [modhs-staging]
-        default: modhs-staging
+        options:
+          # clients-dropdown-start (scripts/clients.js check: the clients with a server)
+          - modhs
+          - all
+          # clients-dropdown-end
+        default: modhs
+      core_ref:
+        description: QuickMind branch, tag or commit to deploy (blank = the client's own for this branch)
+        required: false
+        type: string
+        default: ''
+  repository_dispatch:
+    types: [quickmind-updated]
 
 permissions:
   contents: read
 
-# One deploy at a time per server; a burst of pushes converges on the newest.
-concurrency:
-  group: deploy-selfhost-${{ inputs.environment || 'modhs-staging' }}
-  cancel-in-progress: false
+env:
+  BRANCH: ${{ github.event.client_payload.branch || github.ref_name }}
 
 jobs:
-  test:
-    name: Server tests (with a real database, built from nothing)
+  # The servers this run reaches, as the next jobs' matrix.
+  targets:
+    name: Which servers
     runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+      any: ${{ steps.pick.outputs.any }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.BRANCH }}
+
+      - name: Pick the servers
+        id: pick
+        env:
+          CLIENT: ${{ inputs.client }}
+          CORE_REF: ${{ inputs.core_ref }}
+          DISPATCH_REF: ${{ github.event.client_payload.ref }}
+        run: |
+          node scripts/clients.js deploys >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  test:
+    name: Server tests (${{ matrix.target.name }}, QuickMind ${{ matrix.target.coreRef }})
+    needs: targets
+    if: needs.targets.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.list) }}
     # The real-database tests (*-db.test.js) skip without one, and main's CI
     # has none. A company server starts from an EMPTY database, so here they
     # run: migrations-fresh-db.test.js builds one from nothing.
@@ -72,7 +117,12 @@ jobs:
           --health-cmd "pg_isready -U qm -d qmtest"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Check out QuickMind at ${{ matrix.target.coreRef }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SamiESK/QuickMind
+          ref: ${{ matrix.target.coreRef }}
+          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -91,10 +141,18 @@ jobs:
         run: npm test
 
   deploy:
-    name: Deploy to ${{ inputs.environment || 'modhs-staging' }}
-    needs: test
+    name: Deploy ${{ matrix.target.name }} to ${{ matrix.target.environment }}
+    needs: [targets, test]
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment || 'modhs-staging' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.list) }}
+    environment: ${{ matrix.target.environment }}
+    # One deploy at a time per server; a burst of pushes converges on the newest.
+    concurrency:
+      group: deploy-${{ matrix.target.environment }}
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write
@@ -104,7 +162,20 @@ jobs:
       SERVER_DOMAIN: ${{ vars.SERVER_DOMAIN }}
       SSH_USER: ${{ vars.SERVER_SSH_USER || 'root' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # QuickMind at the root (its Dockerfile and host stack), this repository
+      # in enterprise/.
+      - name: Check out QuickMind at ${{ matrix.target.coreRef }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SamiESK/QuickMind
+          ref: ${{ matrix.target.coreRef }}
+          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+
+      - name: Check out this repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.BRANCH }}
+          path: enterprise
 
       - name: Is the server's environment filled in?
         env:
@@ -118,7 +189,7 @@ jobs:
           [ "$HAS_SETTINGS" = true ] || missing+=("the SERVER_SETTINGS secret")
           if [ ${#missing[@]} -gt 0 ]; then
             list="$(printf '%s, ' "${missing[@]}")"
-            echo "::error::The ${{ inputs.environment || 'modhs-staging' }} environment is missing ${list%, }. See docs/runbooks/company-server.md."
+            echo "::error::The ${{ matrix.target.environment }} environment is missing ${list%, }. See docs/company-server.md."
             exit 1
           fi
 
@@ -172,13 +243,14 @@ jobs:
           CFG
           ssh server true
 
-      # QuickMind's host stack, this folder laid over it: what the server runs.
+      # QuickMind's host stack, this repo's server/selfhost/stack laid over it:
+      # what the server runs.
       - name: Copy the stack
         run: |
           set -euo pipefail
           tree="$(mktemp -d)"
           cp -a infra/host/stack/. "$tree/"
-          cp -a infra/selfhost/stack/. "$tree/"
+          cp -a enterprise/server/selfhost/stack/. "$tree/"
           tar czf - -C "$tree" . | ssh server 'set -e
             d=/opt/quickmind; mkdir -p "$d"
             rm -rf "$d/stack.new"; mkdir "$d/stack.new"; tar xzf - -C "$d/stack.new"

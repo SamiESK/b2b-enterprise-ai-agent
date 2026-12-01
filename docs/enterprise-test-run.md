@@ -58,15 +58,14 @@ rest of the team from inside the app.
 
    Create it. Copy the license key it shows (shown once; a per-company app does
    not ask for it, but keep it). Open the company and copy its **id**.
-3. **Put it in the build's dropdown, once.** In `desktop/`:
-   `npm run company:add -- <id>`. It reads the company's name from the API and
-   adds it to `.github/enterprise-companies.json` and to the workflow's company
-   dropdown (GitHub's dropdowns list only what the workflow file says). Commit
-   both files and push to main. Until then a build can still be run by typing
-   the id in the workflow's second box.
-4. **Build the app.** GitHub → Actions → **Company app (enterprise build)** →
-   Run workflow → pick the company (or **All companies**: a pair of jobs per
-   company), **both**. The Mac half takes the longest (notarization). If the
+3. **Give it a folder in this repo.** Add `clients/<slug>/client.json` (copy
+   `clients/modhs/client.json` and change the name, the company id, its server
+   and edition), add `<slug>` to the `client` dropdown in
+   `.github/workflows/apps.yml` (and `deploy.yml` if we deploy its server), and
+   run `npm run check`. Commit to `dev`.
+4. **Build the app.** GitHub → Actions → **Company app** → Run workflow →
+   pick the client (or **all**), **both**. From `dev` the app stays on the
+   run's page; from `prod` it also goes to the client's update feed. The Mac half takes the longest (notarization). If the
    company has no logo, its build stops at the first step and says so.
    The run publishes the build to the company's own update feed,
    `companies/<id>/` in the update bucket, and its summary prints two links

@@ -1,8 +1,9 @@
 #!/bin/bash
 # Assemble the on-prem bundle to copy to a customer's server (ADR 0047
-# addendum). Run on your own machine, in a checkout of this repo:
+# addendum). Run on your own machine, in a checkout of this repo, with a
+# QuickMind checkout beside it (or QUICKMIND_DIR naming one) for the host stack:
 #
-#   infra/onprem/scripts/pack-stack.sh            → qm-onprem-bundle.tar.gz
+#   server/onprem/scripts/pack-stack.sh            → qm-onprem-bundle.tar.gz
 #
 # The bundle is the stack (host + self-hosted + on-prem, laid in that order,
 # so on-prem wins), the qm-onprem command and a bootstrap. It is ONLY shell
@@ -15,8 +16,11 @@
 # then fill /etc/quickmind/onprem.conf, copy settings.env (onprem-settings.sh),
 # and run `sudo qm-onprem install`.
 set -euo pipefail
-cd "$(dirname "$0")/../../.."              # repo root
+cd "$(dirname "$0")/../../.."              # this repo's root
 ROOT="$PWD"
+CORE="$(cd "${QUICKMIND_DIR:-$ROOT/../QuickMind}" 2>/dev/null && pwd)" \
+  || { echo "no QuickMind checkout at ${QUICKMIND_DIR:-$ROOT/../QuickMind} (set QUICKMIND_DIR)" >&2; exit 1; }
+[ -d "$CORE/infra/host/stack" ] || { echo "$CORE has no infra/host/stack" >&2; exit 1; }
 OUT="${1:-$ROOT/qm-onprem-bundle.tar.gz}"
 
 work="$(mktemp -d)"
@@ -25,13 +29,13 @@ stack="$work/stack"
 mkdir -p "$stack"
 
 # Host stack first, then the self-hosted overlay, then the on-prem overlay.
-cp -r "$ROOT/infra/host/stack/." "$stack/"
-cp -r "$ROOT/infra/selfhost/stack/." "$stack/"
-cp -r "$ROOT/infra/onprem/stack/." "$stack/"
+cp -r "$CORE/infra/host/stack/." "$stack/"
+cp -r "$ROOT/server/selfhost/stack/." "$stack/"
+cp -r "$ROOT/server/onprem/stack/." "$stack/"
 chmod +x "$stack"/bin/*.sh
 
-cp "$ROOT/infra/onprem/qm-onprem" "$work/qm-onprem"
-cp "$ROOT/infra/onprem/scripts/onprem.conf.example" "$work/onprem.conf.example"
+cp "$ROOT/server/onprem/qm-onprem" "$work/qm-onprem"
+cp "$ROOT/server/onprem/scripts/onprem.conf.example" "$work/onprem.conf.example"
 chmod +x "$work/qm-onprem"
 
 cat > "$work/bootstrap.sh" <<'BOOT'

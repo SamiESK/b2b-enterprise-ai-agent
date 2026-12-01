@@ -1,7 +1,7 @@
 # A company's own server
 
 QuickMind's backend on a company's own machine (ADR 0046). The first is the
-MODHS staging server; the steps are `docs/runbooks/company-server.md`.
+MODHS staging server; the steps are `docs/company-server.md`.
 
 It is production's single host (`../host`, ADR 0019) with what only AWS gave
 it replaced, and nothing else changed:
@@ -14,7 +14,7 @@ it replaced, and nothing else changed:
 | Database | restored from a copy | built from nothing (`bin/init-db.sh`, then the migrations) |
 | Secrets | SSM Parameter Store | made on the server (`bin/secrets.sh`) + the `SERVER_SETTINGS` secret |
 | Image | ECR | GitHub's registry (ghcr.io) |
-| Deploy | SSM from `deploy-api.yml` (`main`) | SSH from `deploy-selfhost.yml` (`staging`) |
+| Deploy | SSM from `deploy-api.yml` (`main`) | SSH from `deploy.yml` (this repo's `dev`, QuickMind `staging`) |
 | Backups | S3 | the server's disk, and R2 when set up |
 | Sign in with Apple | yes | no (a company's app has none) |
 
