@@ -1,0 +1,24 @@
+# Only the server ships in the container (see Dockerfile / docs/adr/0007).
+# The clients have their own build pipelines and their trees are huge.
+desktop
+mobile
+docs
+scripts
+infra
+website
+
+node_modules
+npm-debug.log*
+.git
+.github
+.env
+.env.*
+*.md
+Dockerfile
+.dockerignore
+
+# Server-side test/dev artifacts
+server/__tests__
+server/scripts/*
+# ...except the one script the on-prem image build runs (Dockerfile PROTECT_CODE).
+!server/scripts/protect-image.js

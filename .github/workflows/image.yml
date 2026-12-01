@@ -1,6 +1,6 @@
 name: On-prem image
 
-# QuickMind's server image for a customer's OWN machine (ADR 0047 addendum):
+# The server image for a customer's OWN machine (docs/adr/0047, addendum):
 # the same Dockerfile as production and the self-hosted server, but built with
 # PROTECT_CODE=1 so the server code ships as scrambled V8 bytecode. Pushed to a
 # PUBLIC package, ghcr.io/samiesk/quickmind-onprem, so a customer's server pulls
@@ -8,9 +8,8 @@ name: On-prem image
 # useless without a valid, active license (server/onpremLicense.js): the
 # protection is the bytecode plus the signed license, not secrecy of the pull.
 #
-# The code is QuickMind's (SamiESK/QuickMind), checked out at core_ref, or by
-# default the branch this repo's branch builds (dev → staging, prod → main).
-# The image's tag is that QuickMind commit, so /health on the server names it.
+# Built from the branch the run is on; the image's tag is its commit, so
+# /health on the server names it.
 #
 # Run by hand (the server pulls `latest`, or a commit tag). Make the package
 # PUBLIC once, in the package's settings on GitHub, after the first push, and
@@ -18,11 +17,6 @@ name: On-prem image
 on:
   workflow_dispatch:
     inputs:
-      core_ref:
-        description: QuickMind branch, tag or commit to build (blank = staging from dev, main from prod)
-        required: false
-        type: string
-        default: ''
       tag:
         description: Extra tag to publish besides the commit sha and latest (optional)
         required: false
@@ -44,30 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Check out this repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          path: enterprise
-
-      - name: Which QuickMind
-        id: core
-        env:
-          BRANCH: ${{ github.ref_name }}
-          CORE_REF: ${{ inputs.core_ref }}
-        run: node enterprise/scripts/clients.js core-ref >> "$GITHUB_OUTPUT"
-
-      # QuickMind at the root: the Dockerfile builds from there. This checkout
-      # cleans the folder first, so it comes after the one above, which it
-      # would otherwise delete: move this repository aside.
-      - name: Keep this repository aside
-        run: mv enterprise "$RUNNER_TEMP/enterprise"
-
-      - name: Check out QuickMind at ${{ steps.core.outputs.ref }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: SamiESK/QuickMind
-          ref: ${{ steps.core.outputs.ref }}
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Resolve the image tag
         id: tag

@@ -1,0 +1,397 @@
+/* ═══════════════════════════════════════
+   TRANSCRIPT SECTION
+═══════════════════════════════════════ */
+.transcript-section {
+  padding:10px 12px 10px 14px;
+  border-bottom:1px solid var(--bdr);
+  flex-shrink:0;
+  display:none;
+  animation:sec-in 0.24s var(--ease) both;
+}
+.transcript-section.show { display:block; }
+
+.sec-label {
+  font-size:9px; font-weight:700;
+  text-transform:uppercase; letter-spacing:0.09em;
+  color:var(--t3); margin-bottom:6px;
+  display:flex; align-items:center; gap:4px;
+}
+
+/* Editable transcript textarea */
+.transcript-input {
+  width:100%;
+  background:var(--surf); border:1px solid var(--bdr);
+  border-radius:var(--r-sm);
+  padding:8px 10px;
+  font-family:var(--font); font-size:12px; color:var(--t1);
+  outline:none; resize:none; line-height:1.55;
+  height:80px; min-height:80px; max-height:80px;
+  transition:border-color 0.18s, box-shadow 0.18s;
+  overflow-y:auto;
+}
+.transcript-input::placeholder { color:var(--t3); }
+.transcript-input:focus { border-color:var(--ac-bdr); box-shadow:0 0 0 3px rgba(123,110,246,0.08); }
+
+/* ═══════════════════════════════════════
+   COMMAND ROW
+═══════════════════════════════════════ */
+.command-section {
+  padding:6px 12px 18px;
+  margin-bottom:0;
+  border-top:none;
+  border-bottom:none;
+  flex-shrink:0;
+  display:none;
+  flex-direction:column;
+  gap:0;
+  animation:sec-in 0.24s var(--ease) 0.05s both;
+}
+.command-section.show { display:flex; }
+
+/* Hide the old "COMMAND" label — replaced by clean layout */
+.sec-label { display:none !important; }
+
+
+.command-row {
+  display:flex; align-items:center; gap:8px;
+  background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.1);
+  border-radius:30px; padding:4px 4px 4px 6px;
+  transition:border-color 0.18s, box-shadow 0.18s;
+}
+.command-row:focus-within {
+  border-color:rgba(0,0,0,0.12);
+  box-shadow:none;
+}
+.command-row [contenteditable] {
+  flex:1; background:transparent; border:none; outline:none;
+  font-family:var(--font); font-size:14px; color:var(--t1);
+  min-height:45px; max-height:120px; padding:12px 4px;
+  overflow-y:auto; line-height:1.5;
+  word-wrap:break-word; white-space:pre-wrap;
+  overflow-wrap:break-word;
+}
+.command-row [contenteditable]:empty::before {
+  content: attr(data-placeholder);
+  color:rgba(255,255,255,0.55); pointer-events:none;
+  display:block;
+}
+/* Rich paste formatting — constrained to input size */
+.command-row [contenteditable] * { font-size:inherit !important; font-family:inherit !important; color:inherit !important; line-height:inherit !important; margin:0; padding:0; }
+.command-row [contenteditable] strong, .command-row [contenteditable] b { font-weight:700; }
+.command-row [contenteditable] em, .command-row [contenteditable] i { font-style:italic; }
+.command-row [contenteditable] ul, .command-row [contenteditable] ol { margin:2px 0 2px 16px !important; padding:0; }
+.command-row [contenteditable] li { margin-bottom:1px; }
+.command-row [contenteditable] a { color:var(--ac); text-decoration:underline; }
+.command-row [contenteditable] p { margin:0 0 2px; }
+.command-row [contenteditable] img, .command-row [contenteditable] video, .command-row [contenteditable] iframe { display:none !important; }
+
+.cmd-mic-btn {
+  width:38px; height:38px;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.13);
+  border-radius:50%; cursor:pointer; color:rgba(255,255,255,0.8);
+  transition:all 0.14s; flex-shrink:0;
+  margin-left:2px; margin-right:-2px;
+}
+.cmd-mic-btn:hover { background:rgba(255,255,255,0.16); border-color:rgba(255,255,255,0.2); }
+.cmd-mic-btn.active {
+  background:var(--green-bg); border:1px solid var(--green-bdr); color:var(--green);
+  animation:mic-pulse 1.4s ease-in-out infinite;
+}
+.cmd-mic-btn svg { width:38px; height:38px; }
+.cmd-mic-btn img { filter: brightness(0) invert(1); opacity:0.8; }
+@keyframes mic-pulse { 0%,100%{box-shadow:none;} 50%{box-shadow:0 0 0 4px rgba(52,211,153,0.12);} }
+
+.cmd-send-btn {
+  width:38px; height:38px;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,0.18);
+  border:none; border-radius:50%; cursor:pointer; color:rgba(255,255,255,0.85);
+  transition:background 0.45s ease, color 0.45s ease, transform 0.15s var(--ease), box-shadow 0.15s var(--ease); flex-shrink:0;
+  position:relative; overflow:hidden;
+  margin-left:-2px; margin-right:2px;
+}
+.cmd-send-btn::after { content:''; position:absolute; inset:0; background:rgba(255,255,255,0); transition:.14s; border-radius:50%; }
+.cmd-send-btn:hover::after { background:rgba(255,255,255,0.08); }
+.cmd-send-btn:hover { transform:scale(1.05); }
+.cmd-send-btn:disabled { background:rgba(255,255,255,0.12); transform:none; }
+.cmd-send-btn svg { width:15px; height:15px; position:relative; z-index:1; }
+
+/* Has-text mode — send button turns command-blue when cmdInput is non-empty */
+.cmd-send-btn.has-text {
+  background: #1d4ed8;
+  color: #fff;
+}
+.cmd-send-btn.has-text:disabled { background: rgba(255,255,255,0.12); }
+
+/* Stop mode — send button becomes a red stop square */
+.cmd-send-btn.stop-mode {
+  background:var(--red, #f87171); color:#fff;
+  box-shadow:0 1px 8px rgba(248,113,113,0.25);
+  animation: stop-pulse 1.5s ease-in-out infinite;
+}
+.cmd-send-btn.stop-mode svg,
+.cmd-send-btn.stop-mode img { display:none; transform:none; }
+.cmd-send-btn.stop-mode::before {
+  content:''; display:block;
+  width:10px; height:10px;
+  background:#fff; border-radius:2px;
+  position:relative; z-index:1;
+}
+@keyframes stop-pulse {
+  0%,100% { box-shadow:0 1px 8px rgba(248,113,113,0.25); }
+  50% { box-shadow:0 1px 14px rgba(248,113,113,0.45); }
+}
+
+/* ── Listening pill — matches command-row layout ── */
+.listening-pill {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 30px;
+  padding: 4px 4px 4px 6px;
+}
+
+/* Blue confirm/done button — left, same footprint as mic btn */
+.listen-cancel-btn {
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+  background: #1d4ed8; border: none;
+  border-radius: 50%; cursor: pointer; color: #fff;
+  transition: all 0.14s; flex-shrink: 0;
+  margin-left: 2px; margin-right: -2px;
+  box-shadow: 0 1px 8px rgba(29,78,216,0.35);
+}
+.listen-cancel-btn:hover { background: #2563eb; transform: scale(1.06); }
+.listen-cancel-btn svg { width: 15px; height: 15px; }
+
+/* Center: bars + label */
+.listen-center {
+  flex: 1;
+  /* A flex item will not shrink below its content unless told to. Without this
+     a long label pushes the clock off the end instead of being clipped. */
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  min-height: 45px;
+}
+
+.listen-label {
+  font-size: 14px;
+  font-weight: 400;
+  color: rgba(255,255,255,0.50);
+  font-family: var(--font);
+  /* THE REAL BOUND. mic.js caps the app name too, but a cap is a guess about
+     how many characters fit and this is the guarantee: whatever lands here, it
+     is one line and it ends inside the capsule. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ── "It is recording RIGHT NOW" ──
+   The bars answer "can it hear me?" (they are analyser-driven), but bars alone
+   read as decoration when the room is quiet. A pulsing red dot is the one
+   unambiguous recording signal, and it is the same dot the main app's chat
+   composer uses, so the two surfaces say the same thing the same way. */
+.listen-label::before {
+  content: '';
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  margin-right: 7px;
+  vertical-align: 1px;
+  animation: listen-live 1.4s ease-in-out infinite;
+}
+@keyframes listen-live { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+/* Transcribing: the mic is already off, so a red "live" dot would be a lie. */
+.listening-pill.processing .listen-label::before,
+.listening-pill.done .listen-label::before {
+  background: rgba(255,255,255,0.35);
+  animation: none;
+}
+.listen-time {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255,255,255,0.42);
+  font-family: var(--font);
+}
+/* Nothing to count once the recording has stopped. */
+.listening-pill.processing .listen-time,
+.listening-pill.done .listen-time { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .listen-label::before { animation: none; }
+}
+
+.listen-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+}
+.listen-bars span {
+  display: block;
+  width: 3px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.65);
+  animation: listen-bar 0.85s ease-in-out infinite;
+}
+.listen-bars span:nth-child(1) { height: 8px;  animation-delay: 0s;    }
+.listen-bars span:nth-child(2) { height: 14px; animation-delay: 0.18s; }
+.listen-bars span:nth-child(3) { height: 10px; animation-delay: 0.32s; }
+.listen-bars span:nth-child(4) { height: 6px;  animation-delay: 0.46s; }
+@keyframes listen-bar {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.5; }
+  50%       { transform: scaleY(1);   opacity: 1;   }
+}
+
+/* Processing state — pill stays visible while transcribing */
+.listening-pill.processing .listen-bars span {
+  animation: listen-proc 1.2s ease-in-out infinite;
+  opacity: 0.5;
+}
+.listening-pill.processing .listen-bars span:nth-child(1) { animation-delay: 0s; }
+.listening-pill.processing .listen-bars span:nth-child(2) { animation-delay: 0.15s; }
+.listening-pill.processing .listen-bars span:nth-child(3) { animation-delay: 0.3s; }
+.listening-pill.processing .listen-bars span:nth-child(4) { animation-delay: 0.45s; }
+@keyframes listen-proc {
+  0%, 100% { transform: scaleY(0.3); opacity: 0.3; }
+  50%      { transform: scaleY(0.8); opacity: 0.6; }
+}
+/* Confirm button becomes a spinner while processing */
+.listening-pill.processing .listen-cancel-btn {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: none;
+  cursor: default;
+  pointer-events: none;
+}
+.listening-pill.processing .listen-cancel-btn svg { display: none; }
+.listening-pill.processing .listen-cancel-btn::after {
+  content: '';
+  display: block;
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.18);
+  border-top-color: rgba(255,255,255,0.85);
+  border-radius: 50%;
+  animation: listen-spin 0.7s linear infinite;
+}
+/* Cancel button disabled while processing */
+.listening-pill.processing .listen-stop-btn {
+  opacity: 0.3;
+  pointer-events: none;
+}
+@keyframes listen-spin { to { transform: rotate(360deg); } }
+
+/* ── Dictation variant — the same capsule, declared as DICTATION ──
+   Command's listening pill wears the brand blue (the command identity across
+   the app). Dictation's identity everywhere else is the neutral/dark pill, so
+   the confirm button swaps blue for white-on-dark and the label carries the
+   one load-bearing difference: WHERE the text will land ("Dictating into
+   Safari…"). Same bars, same ✓/× semantics — one vocabulary for "the mic is
+   live", two identities. */
+.listening-pill.dictation .listen-cancel-btn {
+  background: rgba(255,255,255,0.92);
+  color: #0a0a0b;
+  box-shadow: 0 1px 8px rgba(255,255,255,0.18);
+}
+.listening-pill.dictation .listen-cancel-btn:hover { background: #ffffff; }
+.listening-pill.dictation .listen-label { color: rgba(255,255,255,0.66); }
+
+/* ── Paste confirmation beat ──
+   The RESULT of a dictation is invisible from the strip — the text landed in
+   another window — so without this beat, finishing one looks like nothing
+   happened. ~1.5s ("Pasted into Safari"), green check, then the command row
+   returns. Both buttons retire: there is nothing left to confirm or cancel. */
+.listening-pill.done .listen-bars { display: none; }
+.listening-pill.done .listen-label { color: rgba(255,255,255,0.78); }
+.listening-pill.done .listen-cancel-btn {
+  background: #16a34a;
+  color: #fff;
+  box-shadow: 0 1px 8px rgba(22,163,74,0.35);
+  pointer-events: none;
+}
+.listening-pill.done .listen-cancel-btn svg { display: block; }
+.listening-pill.done .listen-cancel-btn::after { display: none; }
+.listening-pill.done .listen-stop-btn { display: none; }
+
+/* Grey cancel/X button — right, same footprint as send btn */
+.listen-stop-btn {
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.13);
+  border-radius: 50%; cursor: pointer; color: rgba(255,255,255,0.70);
+  transition: all 0.14s; flex-shrink: 0;
+  position: relative;
+  margin-left: -2px; margin-right: 2px;
+}
+.listen-stop-btn:hover { background: rgba(255,255,255,0.18); color: #fff; transform: scale(1.06); }
+.listen-stop-btn svg { width: 15px; height: 15px; }
+
+/* ── File attachment ── */
+.cmd-attach-btn {
+  width:28px; height:28px;
+  display:flex; align-items:center; justify-content:center;
+  background:transparent; border:1px solid transparent;
+  border-radius:8px; cursor:pointer; color:var(--t3);
+  transition:all 0.14s; flex-shrink:0;
+}
+.cmd-attach-btn:hover { background:var(--elev); border-color:var(--bdr); color:var(--t1); }
+.cmd-attach-btn.has-file {
+  background:rgba(34,211,238,0.1);
+  border-color:rgba(34,211,238,0.35);
+  color:#22d3ee;
+}
+.cmd-attach-btn svg { width:13px; height:13px; }
+
+/* File preview card — shown below the input when a file is attached */
+.file-badge-row {
+  display:flex; padding:0 2px;
+  animation: fileBadgeIn 0.18s ease;
+}
+@keyframes fileBadgeIn {
+  from { opacity:0; transform:translateY(-4px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.file-badge {
+  display:flex; align-items:center; gap:9px;
+  background:rgba(34,211,238,0.06);
+  border:1px solid rgba(34,211,238,0.2);
+  border-radius:10px; padding:8px 10px;
+}
+.file-badge-icon {
+  flex-shrink:0; width:30px; height:30px;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(34,211,238,0.1); border-radius:7px;
+  color:#22d3ee;
+}
+.file-badge-icon svg, .file-badge-icon img {
+  width:16px; height:16px;
+}
+.file-badge-info {
+  flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;
+}
+.file-badge-name {
+  font-size:12px; font-weight:600; color:var(--t1);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.file-badge-type {
+  font-size:10px; color:rgba(34,211,238,0.7);
+  font-weight:600; letter-spacing:0.04em; text-transform:uppercase;
+}
+.file-badge-remove {
+  flex-shrink:0; width:22px; height:22px;
+  display:flex; align-items:center; justify-content:center;
+  background:none; border:none; cursor:pointer;
+  color:rgba(255,255,255,0.3); border-radius:6px;
+  transition:color 0.12s, background 0.12s;
+}
+.file-badge-remove:hover { color:rgba(255,255,255,0.8); background:rgba(255,255,255,0.08); }
+

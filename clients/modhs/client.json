@@ -3,7 +3,6 @@
   "companyId": "2acd33e7-24e4-4153-b161-20ed17958be1",
   "edition": "cloud",
   "api": "https://modhs-staging.tryquickmind.com",
-  "core": { "dev": "staging", "prod": "main" },
   "feed": ["dev", "prod"],
   "servers": { "dev": "modhs-staging" }
 }

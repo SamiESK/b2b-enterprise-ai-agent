@@ -1,0 +1,67 @@
+/* ── Integrations ─────────────────────────────────────────────────────────── */
+.int-grid { display: flex; flex-direction: column; gap: 24px; }
+
+.int-category {}
+.int-cat-label {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--t3);
+  margin: 0 0 10px;
+}
+.int-row {
+  display: flex; flex-direction: column; gap: 8px;
+}
+.int-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  background: var(--card-bg, rgba(128,128,128,0.06));
+  border: 1px solid var(--bdr, rgba(128,128,128,0.18));
+  border-radius: 12px;
+  transition: border-color 0.15s;
+}
+.int-card--connected {
+  border-color: rgba(34,197,94,0.35);
+  background: rgba(34,197,94,0.04);
+}
+/* Not-yet-available integrations: greyed out and inert. */
+.int-card--soon {
+  opacity: 0.5;
+  filter: grayscale(1);
+  cursor: default;
+}
+.int-soon-badge {
+  flex-shrink: 0;
+  font-size: 11px; font-weight: 600;
+  padding: 5px 12px; border-radius: 8px;
+  color: var(--t3);
+  background: var(--card-bg, rgba(128,128,128,0.08));
+  border: 1px solid var(--bdr, rgba(128,128,128,0.2));
+  white-space: nowrap;
+}
+.int-card-logo {
+  width: 36px; height: 36px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800; flex-shrink: 0;
+  letter-spacing: -0.02em;
+}
+.int-card-body { flex: 1; min-width: 0; }
+.int-card-name { font-size: 13px; font-weight: 600; color: var(--t1); }
+.int-card-desc { font-size: 11px; color: var(--t3); margin-top: 1px; }
+
+.int-btn {
+  flex-shrink: 0;
+  font-size: 12px; font-weight: 600;
+  padding: 6px 14px; border-radius: 8px;
+  cursor: pointer; border: 1px solid transparent;
+  transition: opacity 0.15s;
+}
+.int-btn:disabled { opacity: 0.5; cursor: default; }
+.int-btn--connect {
+  background: var(--accent, #7c6af7);
+  color: #fff; border-color: transparent;
+}
+.int-btn--disconnect {
+  background: transparent;
+  color: var(--t3);
+  border-color: var(--bdr, rgba(128,128,128,0.25));
+}
+.int-btn--disconnect:hover { color: #ef4444; border-color: rgba(239,68,68,0.4); }

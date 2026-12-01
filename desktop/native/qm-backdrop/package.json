@@ -1,0 +1,25 @@
+{
+  "name": "qm-backdrop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Animated Windows acrylic hosted on a Windows.UI.Composition visual behind an Electron window's web content — shape and per-corner radii animate on the DWM compositor thread, the OS window never resizes.",
+  "main": "index.js",
+  "os": [
+    "win32",
+    "darwin",
+    "linux"
+  ],
+  "scripts": {
+    "//install": "No-op ON PURPOSE. npm auto-runs `node-gyp rebuild` for any package with a binding.gyp, and that builds against the local NODE headers — the resulting binary then fails to load in Electron with a NODE_MODULE_VERSION mismatch, which presents as 'the backdrop silently does nothing'. The build must target ELECTRON's headers, so it gets its own script. Making the wrong build impossible to trigger accidentally is the whole point.",
+    "install": "node -e \"console.log('[qm-backdrop] skipping auto-build (it would target Node headers, not Electron). Run: npm run build')\"",
+    "build": "node scripts/build.js",
+    "rebuild": "node scripts/build.js --clean",
+    "clean": "node scripts/build.js --clean-only"
+  },
+  "dependencies": {
+    "node-addon-api": "^8.2.0"
+  },
+  "devDependencies": {
+    "node-gyp": "^10.2.0"
+  }
+}

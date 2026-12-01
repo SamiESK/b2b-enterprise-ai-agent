@@ -1,0 +1,830 @@
+/* ===========================================================================
+   QuickMind — Onboarding stylesheet
+   High-fidelity port of the inline-styled React prototype. The frosted card is
+   the OS window itself: the body is transparent and native acrylic (macOS
+   vibrancy / Windows WCA) provides the blur behind the rounded card — exactly
+   like the overlay/dashboard. No CSS desktop gradient.
+   =========================================================================== */
+
+/* ───────────────────────── Design tokens ───────────────────────── */
+:root {
+  --ob-desktop:   #060a06;
+  --ob-card:      rgba(18,19,24,0.62);   /* app window + command panel fill */
+  --ob-glass:     rgba(255,255,255,0.06);
+  --ob-glass2:    rgba(255,255,255,0.10);
+  --ob-ink:       rgba(255,255,255,0.96); /* primary text */
+  --ob-ink2:      rgba(255,255,255,0.62); /* secondary text */
+  --ob-ink3:      rgba(255,255,255,0.42); /* tertiary / hints */
+  --ob-ink4:      rgba(255,255,255,0.26); /* disabled */
+  --ob-line:      rgba(255,255,255,0.12);
+  --ob-line-soft: rgba(255,255,255,0.07);
+  --ob-field:     rgba(255,255,255,0.06);
+  --ob-accent:    #2563EB;
+  --ob-accent-dk: #1d4ed8;
+  --ob-navy:      #15296b;
+  --ob-danger:    #EF4444;
+  --ob-green:     #22C55E;
+  --ob-bubble:    rgba(255,255,255,0.09);
+  --ob-black:     #0a0a0d;
+  --ob-display:   'Funnel Display', 'DM Sans', system-ui, sans-serif;
+  --ob-sans:      'DM Sans', system-ui, sans-serif;
+}
+
+/* ───────────────────────── Base / stage ───────────────────────── */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; width: 100%; }
+body {
+  font-family: var(--ob-sans);
+  background: transparent;        /* native acrylic shows through */
+  overflow: hidden;
+  color: var(--ob-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, input { font-family: inherit; }
+#root { position: fixed; inset: 0; }
+
+/* Stage = full-viewport letterbox; canvas = fixed 1320×920 design, scaled to fit.
+   JS sets the scale on .ob-canvas. The window is sized so the scaled canvas
+   fills it edge-to-edge. */
+.ob-stage  { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.ob-canvas { position: relative; width: 1320px; height: 920px; flex-shrink: 0; }
+
+/* The frosted app window that holds every screen — this IS the visible card.
+   The blur comes from the native window glass (macOS vibrancy / Windows WCA),
+   NOT a CSS backdrop-filter (which hazes the scaled text). */
+.ob-window {
+  width: 100%; height: 100%;
+  background: var(--ob-card);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 26px;
+  overflow: hidden; position: relative;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+}
+/* macOS rounds the OS window natively (~10px); match it so the card edge sits
+   flush with the rounded window — no square vibrancy ring at the corners. */
+.is-mac .ob-window { border-radius: 10px; border-color: rgba(255,255,255,0.06); }
+/* Windows rounds the window natively via DWMWCP_ROUND at the system radius
+   (~8–10px); match it so the card edge sits flush — no square acrylic corner.
+   The ground is the main window's own (css/overlay/01-tokens.css win32
+   --bg-base), not --ob-card's 0.62: the acrylic under it already carries the
+   Glass tint slider (0 by default), so the sign-in window is the app's
+   material, as on macOS (liquidGlass.onboardingCardCss). */
+.is-win .ob-window { border-radius: 10px; background: rgba(24, 24, 27, 0.3); }
+
+/* per-screen entrance + hidden scrollbars */
+.ob-screen { width: 100%; height: 100%; animation: obFadeIn 0.42s cubic-bezier(0.22,1,0.36,1); }
+.ob-scroll { scrollbar-width: none; }
+.ob-scroll::-webkit-scrollbar { width: 0; height: 0; }
+
+/* ───────────────────────── Window chrome (frameless) ───────────────────────── */
+/* Thin top drag strip so the frameless window can be moved. Interactive
+   controls below opt out with -webkit-app-region: no-drag. */
+.ob-drag {
+  position: absolute; top: 0; left: 0; right: 0; height: 30px; z-index: 20;
+  -webkit-app-region: drag;
+}
+.ob-controls {
+  position: absolute; top: 18px; right: 20px; z-index: 40;
+  display: flex; gap: 8px; -webkit-app-region: no-drag;
+}
+.ob-ctrl {
+  width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.06); color: var(--ob-ink2); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+.ob-ctrl:hover { background: rgba(255,255,255,0.14); color: var(--ob-ink); }
+.ob-ctrl--close:hover { background: var(--ob-danger); color: #fff; border-color: transparent; }
+
+/* ───────────────────────── Buttons ───────────────────────── */
+/* PrimaryBtn — pill, accent fill, lift on hover */
+.ob-btn {
+  border: none; cursor: pointer; -webkit-app-region: no-drag;
+  background: var(--ob-accent); color: #fff;
+  font-family: var(--ob-sans); font-weight: 600; font-size: 15px;
+  border-radius: 999px; padding: 13px 34px;            /* md */
+  box-shadow: 0 2px 8px rgba(37,99,235,0.16);
+  transition: background 0.16s, transform 0.16s, box-shadow 0.16s;
+}
+.ob-btn:hover { background: var(--ob-accent-dk); transform: translateY(-1px); box-shadow: 0 8px 22px rgba(37,99,235,0.32); }
+.ob-btn--lg   { padding: 15px 0; }       /* full-width forms */
+.ob-btn--sm   { padding: 9px 22px; }
+.ob-btn--full { width: 100%; }
+.ob-btn--navy { background: var(--ob-navy); }
+.ob-btn:disabled,
+.ob-btn--inactive { background: rgba(255,255,255,0.07); color: var(--ob-ink4); cursor: default; box-shadow: none; transform: none; }
+.ob-btn:disabled:hover { background: rgba(255,255,255,0.07); transform: none; box-shadow: none; }
+
+/* GhostLink — underlined text button */
+.ob-link {
+  background: none; border: none; cursor: pointer; padding: 0; -webkit-app-region: no-drag;
+  color: var(--ob-ink); font-family: var(--ob-sans); font-weight: 700; font-size: 14px;
+  white-space: nowrap; text-decoration: underline; text-underline-offset: 3px;
+}
+.ob-link--plain { text-decoration: none; }
+.ob-link--ink2 { color: var(--ob-ink2); }
+
+/* Global Back button (top-left of the window) */
+.ob-back {
+  position: absolute; top: 26px; left: 28px; z-index: 30; -webkit-app-region: no-drag;
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-radius: 999px; padding: 9px 16px 9px 12px; cursor: pointer;
+  font-family: var(--ob-sans); font-size: 14px; font-weight: 600; color: var(--ob-ink);
+  transition: background 0.15s;
+}
+.ob-back:hover { background: rgba(255,255,255,0.13); }
+/* Skip tour: Back's twin on the right, level with it and clear of the window
+   controls (20px in, two 30px buttons and their 8px gap: 88px, then 16px).
+   Quieter ink than Back: the tour is the path, skipping is the way out. */
+.ob-skip {
+  position: absolute; top: 26px; right: 104px; z-index: 30; -webkit-app-region: no-drag;
+  display: flex; align-items: center;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-radius: 999px; padding: 9px 16px; cursor: pointer;
+  font-family: var(--ob-sans); font-size: 14px; font-weight: 600; color: var(--ob-ink2);
+  transition: background 0.15s, color 0.15s;
+}
+.ob-skip:hover { background: rgba(255,255,255,0.13); color: var(--ob-ink); }
+
+/* ───────────────────────── Auth screens ───────────────────────── */
+.auth { display: flex; width: 100%; height: 100%; }
+
+/* left brand panel (42%) with rotating tagline */
+.auth__brand {
+  width: 42%; flex-shrink: 0; position: relative; overflow: hidden;
+  background: rgba(255,255,255,0.035); border-right: 1px solid var(--ob-line-soft);
+}
+.auth__tagline-wrap {
+  position: absolute; left: 0; right: 0; bottom: 60px; padding: 0 44px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 24px;
+}
+.auth__tagline {
+  font-family: var(--ob-display); font-weight: 700; font-size: 30px; line-height: 1.12;
+  color: var(--ob-ink); white-space: pre-line; text-align: center; transition: opacity 0.4s ease;
+}
+.auth__tagline-sub {
+  font-size: 14px; line-height: 1.45; color: var(--ob-ink2); text-align: center; max-width: 300px;
+  transition: opacity 0.4s ease; margin-top: -8px;
+}
+.auth__tagline-wrap { gap: 18px; }
+
+/* ── feature slides: the mockup that sits above the tagline ── */
+.auth__scene {
+  position: absolute; left: 0; right: 0; top: 36px; bottom: 200px; padding: 0 40px 36px;
+  display: flex; align-items: flex-end; justify-content: center; transition: opacity 0.4s ease;
+}
+.sc { width: 100%; max-width: 470px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+/* ── full-bleed slides (memory, insights): the screen fills the whole column,
+   translucent over the window's acrylic — no card, no solid fill. The tagline
+   block stays on top, over a soft fade so it reads. ── */
+.auth__brand .auth__scene--bleed { top: 0; bottom: 0; padding: 0; align-items: stretch; }
+/* absolute, not flex-sized: nothing from the card layout (padding, flex-end,
+   gaps) can shift a full-bleed screen */
+.auth__scene--bleed .sc { position: absolute; inset: 0; max-width: none; height: auto; display: block; }
+.auth__scene--bleed .sc > .sc-atlas, .auth__scene--bleed .sc > .sc-ins { position: absolute; inset: 0; width: auto; height: auto; }
+.auth__tagline-wrap { z-index: 3; }
+.auth__scene--bleed::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 300px; pointer-events: none; z-index: 2;
+  background: linear-gradient(to bottom, rgba(10,10,13,0) 0%, rgba(10,10,13,0.55) 45%, rgba(10,10,13,0.8) 100%);
+}
+/* memory: the star-field becomes the column */
+.auth__scene--bleed .sc-atlas {
+  width: 100%; height: 100%; border-radius: 0; border: none; box-shadow: none; animation: obFade 0.6s ease both;
+  background: radial-gradient(ellipse at 50% 42%, rgba(20,24,40,0.55) 0%, rgba(8,9,12,0.3) 55%, rgba(5,5,7,0.15) 100%);
+}
+.auth__scene--bleed .sc-atlas__spin { animation-duration: 90s; }
+.auth__scene--bleed .sc-atlas__hero { left: 44px; top: 54px; }
+.auth__scene--bleed .sc-atlas__eyebrow { font-size: 11px; letter-spacing: 1.5px; }
+.auth__scene--bleed .sc-atlas__title { font-size: 40px; letter-spacing: -1.5px; margin-top: 10px; }
+.auth__scene--bleed .sc-atlas__legend { left: 44px; bottom: 236px; width: 210px; gap: 11px; }
+.auth__scene--bleed .sc-atlas__row-top { font-size: 13.5px; }
+.auth__scene--bleed .sc-atlas__row-top b { font-size: 12.5px; }
+/* insights: the page laid out over the column */
+.auth__scene--bleed .sc-ins {
+  width: 100%; height: 100%; border-radius: 0; border: none; box-shadow: none; background: transparent;
+  padding: 54px 44px 0; animation: obFade 0.6s ease both;
+}
+.auth__scene--bleed .sc-ins__eyebrow { font-size: 11px; letter-spacing: 1.5px; }
+.auth__scene--bleed .sc-ins__title { font-size: 30px; letter-spacing: -0.9px; margin: 8px 0 22px; }
+.sc-word { animation: obFade 0.35s ease both; }
+/* a message entering the panel body — same slide-up the tour uses */
+.sc-in { animation: obSlideUp 0.45s cubic-bezier(0.22,1,0.36,1) both; }
+
+/* 1 · dictation — words landing in a mail compose window, the black listening
+   pill (the mini strip's own) floating over it */
+.sc-target {
+  width: 100%; border-radius: 16px; overflow: hidden; background: var(--ob-card); border: 1px solid var(--ob-line);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.5); animation: obSlideUp 0.5s cubic-bezier(0.22,1,0.36,1) both;
+}
+.sc-target__bar { display: flex; align-items: center; gap: 6px; padding: 11px 14px; border-bottom: 1px solid var(--ob-line-soft); font-size: 12px; color: var(--ob-ink3); }
+.sc-target__bar i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+.sc-target__bar i:first-child { background: #ff5f57; } .sc-target__bar i:nth-child(2) { background: #febc2e; } .sc-target__bar i:nth-child(3) { background: #28c840; }
+.sc-target__bar span { margin-left: 8px; font-weight: 500; color: var(--ob-ink2); }
+.sc-target__field { display: flex; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--ob-line-soft); font-size: 13.5px; }
+.sc-target__field span { width: 58px; color: var(--ob-ink3); }
+.sc-target__field b { font-weight: 500; color: var(--ob-ink); }
+.sc-target__body { min-height: 170px; padding: 16px 16px 20px; font-size: 16px; line-height: 1.55; color: var(--ob-ink); }
+.sc--dictate .sc-pill { margin-top: -6px; }
+.sc-pill { animation: obFloat 2.6s ease-in-out infinite; }
+
+/* 2 · the summon scene: contract window → command pill + spoken question →
+   the strip pops up over the document with the answer */
+.sc--summon { position: relative; width: 100%; max-width: 470px; height: 600px; display: block; }
+.sc-doc {
+  position: absolute; left: 0; right: 0; top: 0; bottom: 64px; border-radius: 16px; overflow: hidden;
+  background: rgba(255,255,255,0.055); border: 1px solid var(--ob-line); box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+  animation: obSlideUp 0.5s cubic-bezier(0.22,1,0.36,1) both; transition: filter 0.5s ease, opacity 0.5s ease;
+}
+.sc-doc__bar { display: flex; align-items: center; gap: 6px; padding: 11px 14px; border-bottom: 1px solid var(--ob-line-soft); font-size: 12px; color: var(--ob-ink3); }
+.sc-doc__bar i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+.sc-doc__bar i:first-child { background: #ff5f57; } .sc-doc__bar i:nth-child(2) { background: #febc2e; } .sc-doc__bar i:nth-child(3) { background: #28c840; }
+.sc-doc__bar span { margin-left: 8px; font-weight: 500; color: var(--ob-ink2); }
+.sc-doc__body { padding: 20px 22px; display: flex; flex-direction: column; gap: 9px; }
+.sc-doc__h { font-size: 13px; font-weight: 700; color: var(--ob-ink); margin-bottom: 2px; }
+.sc-doc__line { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); }
+.sc-doc__clause { font-size: 13px; line-height: 1.55; color: var(--ob-ink2); margin: 4px 0; }
+.sc-doc__clause mark { color: var(--ob-ink); background: rgba(37,99,235,0.28); box-shadow: 0 0 0 2px rgba(37,99,235,0.28); border-radius: 3px; animation: obFade 0.4s ease 0.6s both; }
+.sc-summon__pill { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); animation: obPop 0.35s cubic-bezier(0.22,1,0.36,1) 0.5s both; }
+.sc-summon__say { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; font-size: 17px; font-weight: 500; color: var(--ob-ink); text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
+.sc-summon__panel { position: absolute; right: 0; bottom: 0; transform-origin: 70% 100%; animation: obSummon 0.75s cubic-bezier(0.22,1,0.36,1) both; }
+/* over a document the strip must be SOLID — the tour's translucent card (a
+   backdrop blur that does not always take inside the vibrancy window) let the
+   contract text bleed through */
+.sc-summon__panel .cmd-panel { background: rgba(18,19,24,0.97); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 30px 80px rgba(0,0,0,0.65); }
+.sc-summon__panel { z-index: 3; }
+.sc-summon__pill, .sc-summon__say { transition: opacity 0.3s ease; }
+.is-summoned .sc-doc { filter: brightness(0.55) saturate(0.8); }
+.is-summoned .sc-summon__pill, .is-summoned .sc-summon__say { opacity: 0; pointer-events: none; }
+
+/* 3–4 · the command panel replica at its real proportions */
+.sc--panel { gap: 12px; }
+.sc-panel { animation: obSummon 0.7s cubic-bezier(0.22,1,0.36,1) both; }
+.sc-panel .cmd-panel { box-shadow: 0 24px 60px rgba(0,0,0,0.5); }
+
+/* 5 · the Memory atlas — ink mood: star-field stage, field hero, legend */
+.sc-atlas {
+  position: relative; width: 470px; height: 430px; border-radius: 18px; overflow: hidden;
+  background: radial-gradient(ellipse at 56% 50%, #0E1018 0%, #070809 55%, #050507 100%);
+  border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  animation: obSlideUp 0.5s cubic-bezier(0.22,1,0.36,1) both;
+}
+.sc-atlas__field { position: absolute; inset: 0; }
+.sc-atlas__spin { transform-origin: 262px 215px; animation: scSpin 60s linear infinite; }
+.sc-atlas__field circle { animation: scTwinkle 2.4s ease-in-out infinite; }
+@keyframes scSpin { to { transform: rotate(360deg); } }
+@keyframes scTwinkle { 0%,100% { opacity: 0.55; } 50% { opacity: 1; } }
+.sc-atlas__hero { position: absolute; left: 24px; top: 22px; z-index: 2; pointer-events: none; animation: obFade 0.5s ease 0.4s both; }
+.sc-atlas__eyebrow { font-size: 10px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; color: rgba(242,239,233,0.42); }
+.sc-atlas__title { margin-top: 8px; font-size: 30px; font-weight: 600; line-height: 1.05; letter-spacing: -1.1px; color: #F2EFE9; white-space: pre-line; }
+.sc-atlas__legend { position: absolute; left: 24px; bottom: 20px; z-index: 2; width: 180px; display: flex; flex-direction: column; gap: 9px; }
+.sc-atlas__row { animation: obFade 0.4s ease both; }
+.sc-atlas__row-top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #F2EFE9; }
+.sc-atlas__row-top i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.sc-atlas__row-top span { flex: 1; }
+.sc-atlas__row-top b { font-weight: 500; font-size: 11.5px; color: rgba(242,239,233,0.42); font-variant-numeric: tabular-nums; }
+.sc-atlas__track { height: 2px; margin: 5px 0 0 15px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.sc-atlas__track div { height: 100%; border-radius: 2px; }
+
+/* 6 · the Insights page as it is: the time talking gave back, your time
+   with QuickMind as a clock, and two totals with their weeks */
+.sc-ins {
+  width: 470px; padding: 20px 22px 18px; border-radius: 18px; background: var(--ob-card);
+  border: 1px solid var(--ob-line); box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  animation: obSlideUp 0.5s cubic-bezier(0.22,1,0.36,1) both;
+}
+.sc-ins__eyebrow { font-size: 10px; font-weight: 600; letter-spacing: 1.3px; text-transform: uppercase; color: rgba(255,255,255,0.4); }
+.sc-ins__title { margin: 4px 0 14px; font-size: 20px; font-weight: 600; letter-spacing: -0.4px; color: rgba(255,255,255,0.95); }
+.sc-ins__kicker { font-size: 10px; font-weight: 600; letter-spacing: 1.1px; text-transform: uppercase; color: rgba(255,255,255,0.5); }
+.sc-ins__hero {
+  display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 22px; align-items: center;
+  padding: 20px 22px; margin-bottom: 14px; border-radius: 16px;
+  border: 1px solid rgba(52,211,153,0.22); background: rgba(16,185,129,0.07);
+  animation: obSlideUp 0.45s cubic-bezier(0.22,1,0.36,1) both;
+}
+.sc-ins__hero .sc-ins__kicker { color: #6EE7B7; }
+.sc-ins__headline { display: flex; align-items: baseline; gap: 7px; margin: 6px 0 4px; }
+.sc-ins__big { font-size: 44px; font-weight: 600; letter-spacing: -1.6px; line-height: 1; color: #fff; }
+.sc-ins__noun { font-size: 16px; color: rgba(255,255,255,0.78); }
+.sc-ins__sub { font-size: 12px; line-height: 1.45; color: rgba(255,255,255,0.6); }
+.sc-ins__hero-r { display: flex; flex-direction: column; gap: 11px; }
+.sc-ins__tb { animation: obFade 0.35s ease both; }
+.sc-ins__tb-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: rgba(255,255,255,0.75); margin-bottom: 5px; }
+.sc-ins__tb-top b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+.sc-ins__tb:last-child .sc-ins__tb-top { color: #6EE7B7; font-weight: 600; }
+.sc-ins__tb:last-child .sc-ins__tb-top b { color: #6EE7B7; }
+.sc-ins__tb-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+.sc-ins__tb-track div { height: 100%; border-radius: 999px; }
+.sc-ins__row { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; }
+.sc-ins__clock, .sc-ins__kpi { border-radius: 16px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.035); animation: obSlideUp 0.4s cubic-bezier(0.22,1,0.36,1) both; }
+.sc-ins__clock { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+.sc-ins__clock svg { display: block; margin: auto 0; font-family: inherit; }
+.sc-ins__cap { font-size: 11.5px; line-height: 1.4; color: rgba(255,255,255,0.55); text-align: center; }
+.sc-ins__kpis { display: flex; flex-direction: column; gap: 14px; }
+.sc-ins__kpi { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 12px; }
+.sc-ins__kpi-top { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.sc-ins__kpi-top b { font-size: 11.5px; letter-spacing: 0; color: #6EE7B7; font-variant-numeric: tabular-nums; }
+.sc-ins__kpi-num { font-size: 26px; font-weight: 600; letter-spacing: -0.9px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.sc-ins__spark { display: block; width: 100%; height: 34px; }
+.sc-ins__months { display: flex; justify-content: space-between; font-size: 10px; color: rgba(255,255,255,0.5); }
+
+/* 4 · connected apps — the real integration marks flowing into the panel */
+/* the scaled panel leaves ~46px of dead space above itself (origin: bottom) —
+   the chips sit clear of it */
+.sc-apps { display: flex; gap: 8px; z-index: 1; }
+.sc-panel .sc-mail { padding: 8px 10px; gap: 5px; }
+.sc-app {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px 6px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--ob-ink); background: rgba(255,255,255,0.07); border: 1px solid var(--ob-line);
+  animation: obPop 0.35s cubic-bezier(0.22,1,0.36,1) both;
+}
+.sc-app img { width: 15px; height: 15px; object-fit: contain; display: block; }
+.sc-mail { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.06); border: 1px solid var(--ob-line-soft); font-size: 13px; line-height: 1.45; }
+.sc-mail__hd { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--ob-ink3); }
+.sc-mail__hd b { color: var(--ob-ink); font-weight: 600; font-size: 13px; }
+.sc-mail__att {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: 12px; color: var(--ob-ink2);
+  padding: 4px 9px; border-radius: 8px; background: rgba(255,255,255,0.06); border: 1px solid var(--ob-line-soft);
+}
+
+/* right form column. The canvas is 1320×920 zoomed to fit the screen (often
+   to ~0.7 on a laptop), so these sizes are set for that: at the old 15px a
+   field read as 10.5px and was hard to read. */
+.auth__form { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 64px; position: relative; }
+.auth__form-inner { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 440px; margin: 0 auto; }
+.auth__title { font-family: var(--ob-display); font-weight: 700; font-size: 28px; color: var(--ob-ink); line-height: 1.15; }
+.auth__sub { font-size: 17px; color: var(--ob-ink2); line-height: 1.45; }
+.auth__sub b, .auth__sub strong { color: var(--ob-ink); font-weight: 600; }
+.auth__sub2 { font-size: 16px; color: var(--ob-ink3); margin-top: 10px; }
+.auth__logo { height: 50px; width: auto; display: block; margin-bottom: 6px; object-fit: contain; user-select: none; }
+.auth__row { display: flex; justify-content: space-between; align-items: center; }
+.auth__footer { text-align: center; font-size: 16.5px; color: var(--ob-ink2); font-weight: 500; }
+.auth__fields { display: flex; flex-direction: column; gap: 14px; }
+.auth__form .ob-link { font-size: 16.5px; }
+.auth__form .ob-btn { font-size: 17.5px; }
+.auth__form .ob-btn--lg { padding: 17px 0; }
+.auth__form .ob-err { font-size: 15px; min-height: 19px; }
+.auth__form .ob-check__label { font-size: 16px; }
+.auth__form .ob-check__box { width: 20px; height: 20px; }
+
+/* text fields — pill inputs */
+.ob-field {
+  width: 100%; background: var(--ob-field); border: 1px solid transparent; border-radius: 999px;
+  padding: 15px 22px; font-size: 15px; color: var(--ob-ink); outline: none; -webkit-app-region: no-drag;
+  transition: border-color 0.15s, background 0.15s;
+}
+.auth__form .ob-field { padding: 17px 24px; font-size: 17.5px; }
+.ob-field::placeholder { color: var(--ob-ink3); }
+.ob-field:focus { background: rgba(255,255,255,0.10); border-color: var(--ob-line); }
+
+/* social row + divider */
+.auth__social { display: flex; gap: 14px; }
+.auth__social-btn {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 11px; -webkit-app-region: no-drag;
+  background: rgba(255,255,255,0.06); border: 1px solid var(--ob-line); border-radius: 999px;
+  padding: 14px 0; cursor: pointer; font-family: var(--ob-sans); font-size: 17px; font-weight: 500; color: var(--ob-ink);
+  transition: background 0.15s, border-color 0.15s;
+}
+.auth__social-btn svg { width: 21px; height: 21px; }
+.auth__social-btn:hover { background: rgba(255,255,255,0.1); }
+.auth__social-btn:disabled { opacity: 0.6; cursor: wait; }
+.auth__or { display: flex; align-items: center; gap: 14px; color: var(--ob-ink3); font-size: 15px; }
+.auth__or::before, .auth__or::after { content: ""; flex: 1; height: 1px; background: var(--ob-line); }
+
+/* checkbox (round) */
+.ob-check { display: flex; align-items: flex-start; gap: 10px; background: none; border: none; cursor: pointer; text-align: left; padding: 0; -webkit-app-region: no-drag; }
+.ob-check__box {
+  width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; margin-top: 1px;
+  border: 1.5px solid rgba(255,255,255,0.3); background: transparent;
+  display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+}
+.ob-check__box--on { border: none; background: var(--ob-accent); }
+.ob-check__label { font-size: 13.5px; color: var(--ob-ink2); font-weight: 500; line-height: 1.4; }
+.ob-check__label b { color: var(--ob-ink); font-weight: 700; }
+.ob-check__link {
+  color: var(--ob-ink); font-weight: 700; cursor: pointer; text-decoration: underline;
+  text-decoration-color: rgba(255,255,255,0.35); text-underline-offset: 3px; border-radius: 3px;
+  transition: text-decoration-color 0.15s;
+}
+.ob-check__link:hover { text-decoration-color: var(--ob-ink); }
+.ob-check__link:focus-visible { outline: 2px solid var(--ob-accent); outline-offset: 2px; }
+
+/* OTP code inputs */
+/* Cells flex to fill the form width so any OTP length (6 or 8) fits without
+   overflowing — width auto-shrinks, capped so short codes don't look huge. */
+.ob-otp { display: flex; gap: 10px; width: 100%; }
+.ob-otp__cell {
+  flex: 1 1 0; min-width: 0; max-width: 64px; height: 60px;
+  border-radius: 14px; border: 1.5px solid var(--ob-line); -webkit-app-region: no-drag;
+  text-align: center; font-family: var(--ob-sans); font-size: 27px; font-weight: 500; color: var(--ob-ink);
+  outline: none; background: rgba(255,255,255,0.05); transition: border-color 0.15s;
+}
+.ob-otp__cell--filled { border-color: rgba(255,255,255,0.5); }
+.ob-otp__cell:focus { border-color: var(--ob-accent); }
+
+.ob-err { color: var(--ob-danger); font-size: 13px; min-height: 16px; margin: 0; }
+
+/* permissions — one per screen (onboarding.js PermissionsScreen): where you
+   are, what it unlocks, one button, and it moves on by itself. */
+.perm-step { display: flex; flex-direction: column; gap: 18px; }
+.perm-step__progress { display: flex; flex-direction: column; gap: 8px; }
+.perm-step__count { font-size: 14px; font-weight: 600; color: var(--ob-ink2); }
+.perm-step__segs { display: flex; gap: 6px; }
+.perm-step__seg { width: 54px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.14); transition: background 0.25s; }
+.perm-step__seg.is-done { background: var(--ob-accent); }
+.perm-step__seg.is-current { background: #93C5FD; }
+.perm-step__icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 68px; height: 68px; border-radius: 20px; background: rgba(37,99,235,0.16);
+}
+.perm-step__text { display: flex; flex-direction: column; gap: 10px; }
+.perm-step__actions { display: flex; align-items: center; gap: 14px; min-height: 56px; }
+.perm-step__actions .ob-btn--lg { padding: 16px 34px; }
+.perm-step__on, .perm-step__waiting {
+  display: inline-flex; align-items: center; gap: 9px; padding: 13px 20px; border-radius: 999px;
+  font-size: 15.5px; font-weight: 600;
+}
+.perm-step__on { background: rgba(34,197,94,0.14); color: #86EFAC; }
+.perm-step__waiting { background: rgba(255,255,255,0.06); color: var(--ob-ink); }
+.perm-step__dots { display: inline-flex; gap: 4px; }
+.perm-step__dots i { width: 6px; height: 6px; border-radius: 50%; background: #60A5FA; animation: permDot 1.2s ease-in-out infinite; }
+.perm-step__dots i:nth-child(2) { animation-delay: 0.2s; }
+.perm-step__dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes permDot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .perm-step__dots i { animation: none; opacity: 0.8; } }
+.perm-step__links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+.perm-step__note {
+  margin: 0; padding: 11px 14px; border-radius: 12px; background: rgba(255,255,255,0.05);
+  font-size: 14.5px; line-height: 1.45; color: var(--ob-ink);
+}
+.perm-step__foot { margin: 0; font-size: 14px; color: var(--ob-ink2); }
+
+/* the last screen: what setup turned on, and the one reopen */
+.perm-final { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.perm-final__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.perm-final__chips[hidden], .perm-final__note[hidden] { display: none; }
+.perm-final__chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  font-size: 13.5px; font-weight: 600;
+}
+.perm-final__chip.is-on { background: rgba(34,197,94,0.14); color: #86EFAC; }
+.perm-final__chip.is-reopen { background: rgba(96,165,250,0.16); color: #BFDBFE; }
+.perm-final__chip.is-off { background: rgba(255,255,255,0.08); color: var(--ob-ink2); }
+.perm-final__note { margin: 12px 0 0; font-size: 14px; color: var(--ob-ink2); text-align: center; }
+
+/* progress dots (auth left panel) */
+.ob-dots { display: flex; gap: 8px; align-items: center; }
+.ob-dots__d { height: 4px; width: 26px; border-radius: 999px; background: rgba(255,255,255,0.18); transition: all 0.3s; }
+.ob-dots__d--on { width: 34px; background: var(--ob-ink); }
+/* navigable dots (auth slides): real buttons with a taller hit area, no chrome */
+.ob-dots--nav .ob-dots__d { border: none; padding: 0; cursor: pointer; box-shadow: 0 8px 0 8px transparent; -webkit-app-region: no-drag; }
+.ob-dots--nav .ob-dots__d:hover { background: rgba(255,255,255,0.45); }
+.ob-dots--nav .ob-dots__d--on:hover { background: var(--ob-ink); }
+.ob-dots--nav .ob-dots__d:focus-visible { outline: 2px solid var(--ob-accent); outline-offset: 4px; }
+/* the brand panel is swipeable — a drag must not select text or move the window */
+.auth__brand { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-app-region: no-drag; touch-action: pan-y; }
+.auth__brand:active { cursor: grabbing; }
+
+/* ───────────────────────── Activation Pill ───────────────────────── */
+.ob-pill {
+  display: flex; width: 156px; height: 50px; border-radius: 999px; overflow: hidden; position: relative;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.28);
+}
+.ob-pill--float { animation: obFloat 2.6s ease-in-out infinite; }
+.ob-pill__half {
+  flex: 1; height: 100%; padding: 0; border: none;
+  display: flex; align-items: center; justify-content: center;
+  transition: filter 0.15s; position: relative; -webkit-app-region: no-drag;
+}
+.ob-pill__half--mic   { background: var(--ob-black); }
+.ob-pill__half--brain { background: #1c50c8; }           /* dim AI side */
+.ob-pill__half--brain.is-active { background: var(--ob-accent); }  /* lit AI side */
+.ob-pill__half:disabled { cursor: default; }
+.ob-pill__half:not(:disabled) { cursor: pointer; }
+.ob-pill__half.is-dim { opacity: 0.92; }
+
+/* Recording strip (expanded pill) */
+.ob-rec {
+  display: flex; align-items: center; gap: 10px; border-radius: 999px; padding: 8px 9px;
+  background: var(--ob-black); box-shadow: 0 10px 28px rgba(0,0,0,0.4);
+  animation: obPop 0.28s cubic-bezier(0.22,1,0.36,1);
+}
+.ob-rec--ai { background: var(--ob-accent); }
+.ob-rec__x {
+  width: 26px; height: 26px; border-radius: 50%; border: none; cursor: pointer; flex-shrink: 0; -webkit-app-region: no-drag;
+  background: rgba(255,255,255,0.14); display: flex; align-items: center; justify-content: center;
+}
+.ob-rec--ai .ob-rec__x { background: rgba(0,0,0,0.22); }
+.ob-rec__stop {
+  width: 26px; height: 26px; border-radius: 50%; border: none; cursor: pointer; flex-shrink: 0; -webkit-app-region: no-drag;
+  background: #f1f1f1; display: flex; align-items: center; justify-content: center;
+}
+.ob-rec__stop > span { width: 9px; height: 9px; border-radius: 2px; background: var(--ob-danger); display: block; }
+
+/* animated waveform bars */
+.ob-wave { display: flex; align-items: center; gap: 2.4px; }
+.ob-wave > i { width: 2.6px; border-radius: 2px; background: #fff; transform-origin: center; display: block;
+  animation: obWave 0.75s ease-in-out infinite; }
+
+/* Hotkey chip (⌥ + Z) */
+.ob-chip {
+  display: inline-flex; align-items: center; gap: 9px; border-radius: 999px;
+  background: var(--ob-field); padding: 9px 20px; border: 1px solid transparent;
+  font-family: var(--ob-sans); color: var(--ob-ink); font-weight: 500; font-size: 16px; line-height: 1;
+  transition: box-shadow 0.2s, background 0.15s; -webkit-app-region: no-drag;
+}
+.ob-chip--big   { padding: 12px 26px; font-size: 19px; }
+.ob-chip--glow  { box-shadow: 0 0 0 3px rgba(37,99,235,0.16); }
+.ob-chip--editable { border-color: rgba(255,255,255,0.14); cursor: pointer; }
+.ob-chip--editable:hover { background: rgba(255,255,255,0.12); }
+.ob-chip--capturing { border-color: var(--ob-accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.22); }
+.ob-chip__plus { color: var(--ob-ink3); font-weight: 400; }
+.ob-chip__key { font-weight: 600; }
+.ob-chip__key--word { font-weight: 500; }
+.ob-chip__edit { margin-left: 4px; display: flex; opacity: 0.55; transition: opacity 0.15s; }
+.ob-chip--editable:hover .ob-chip__edit { opacity: 1; }
+
+/* ───────────────────────── Command Panel (Mini Strip) ───────────────────────── */
+.cmd-panel {
+  background: var(--ob-card); border-radius: 26px; border: 1px solid var(--ob-line);
+  backdrop-filter: blur(60px) saturate(180%); -webkit-backdrop-filter: blur(60px) saturate(180%);
+  box-shadow: 0 30px 80px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
+}
+.cmd-panel__dim { position: absolute; inset: 0; background: rgba(20,20,24,0.42); border-radius: 26px; pointer-events: none; }
+
+/* header */
+.cmd-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px;
+  border-bottom: 1px solid var(--ob-line-soft); flex-shrink: 0; }
+.cmd-head__left  { display: flex; align-items: center; gap: 16px; }
+.cmd-head__mid   { display: flex; align-items: center; }
+.cmd-head__right { display: flex; align-items: center; gap: 8px; }
+.cmd-head__logo  { height: 32px; width: auto; display: block; object-fit: contain; margin: 0 auto; }
+.cmd-head__circle {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.05);
+  display: flex; align-items: center; justify-content: center;
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+.cmd-head__circle.is-active { border-color: var(--ob-accent); background: rgba(37,99,235,0.18); box-shadow: 0 0 0 4px rgba(37,99,235,0.22); }
+.cmd-head__rec-dot { width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2.5px rgba(255,255,255,0.18); }
+
+/* message body */
+.cmd-body { flex: 1; overflow: hidden; padding: 18px 16px; display: flex; flex-direction: column; gap: 16px; }
+.msg-user { display: flex; justify-content: flex-end; }
+.msg-user__bubble {
+  max-width: 88%; background: var(--ob-bubble); border: 1px solid var(--ob-line-soft);
+  border-radius: 16px 16px 4px 16px; padding: 11px 18px; font-size: 14px; color: var(--ob-ink); font-weight: 500; line-height: 1.5;
+}
+.msg-ai { font-size: 14px; line-height: 1.6; color: var(--ob-ink); }
+.msg-ai p { margin-bottom: 12px; }
+.msg-ai ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+.msg-ai li { display: flex; gap: 9px; }
+.msg-ai li::before { content: "•"; color: var(--ob-ink3); line-height: 1.6; }
+
+/* input bar + floating + button */
+.cmd-input-wrap { flex-shrink: 0; padding: 0 14px 14px; position: relative; }
+.cmd-input {
+  display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.05);
+  border: 1px solid var(--ob-line); border-radius: 999px; padding: 8px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+}
+.cmd-input__mic { width: 38px; height: 38px; border-radius: 50%; background: var(--ob-black);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cmd-input__placeholder { flex: 1; font-size: 15px; color: var(--ob-ink3); }
+/* send is idle-grey until there is text (the strip only lights it blue then) */
+.cmd-input__send { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.12);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* context row: the "+" and the auto "Screen Context" chip, above the input */
+.cmd-ctx-row { display: flex; align-items: center; gap: 10px; padding: 0 2px 10px; }
+.cmd-ctx-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 8px; border-radius: 999px;
+  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.12);
+  font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.75); white-space: nowrap;
+}
+.cmd-ctx-chip__icon { width: 16px; height: 16px; border-radius: 4px; background: #F97316; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cmd-plus {
+  width: 34px; height: 34px; border-radius: 50%; cursor: pointer; flex-shrink: 0;
+  border: 1.5px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.06);
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.25); -webkit-app-region: no-drag;
+}
+/* answer meta row: timestamp · regenerate · copy · read aloud */
+.msg-ai__meta { display: flex; align-items: center; gap: 14px; margin-top: 4px; font-size: 12px; color: var(--ob-ink3); }
+.msg-ai__meta svg { display: block; }
+.cmd-plus.is-highlight { border-color: var(--ob-accent); box-shadow: 0 0 0 5px rgba(37,99,235,0.22); animation: obPulseRing 1.8s ease-out infinite; }
+
+/* context sheet (the "+" menu) */
+.ctx-sheet {
+  position: absolute; left: 16px; bottom: 80px; width: 286px; z-index: 5; padding: 8px;
+  background: rgba(22,22,30,0.72); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
+  border-radius: 18px; border: 1px solid var(--ob-line); box-shadow: 0 18px 50px rgba(0,0,0,0.5);
+  animation: obPop 0.18s cubic-bezier(0.4,0,0.2,1); transform-origin: bottom left;
+}
+.ctx-seg { display: flex; gap: 4px; background: rgba(255,255,255,0.06); border-radius: 11px; padding: 4px; margin-bottom: 4px; }
+.ctx-seg__btn { flex: 1; padding: 7px 8px; border-radius: 8px; border: none; cursor: pointer; background: transparent;
+  color: var(--ob-ink3); font-size: 13px; font-weight: 600; font-family: var(--ob-sans); transition: all 0.15s; }
+.ctx-seg__btn.is-active { background: rgba(255,255,255,0.13); color: var(--ob-ink); }
+.ctx-row { display: flex; align-items: center; gap: 11px; width: 100%; border: none; background: transparent; cursor: pointer; padding: 9px 8px; border-radius: 9px; }
+.ctx-row:hover { background: rgba(255,255,255,0.04); }
+.ctx-row__name { flex: 1; text-align: left; font-size: 13px; color: var(--ob-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-row__strong { background: rgba(255,255,255,0.06); }
+.ctx-check { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; border: 1.5px solid rgba(255,255,255,0.25);
+  display: flex; align-items: center; justify-content: center; }
+.ctx-check.is-on { background: var(--ob-green); border-color: var(--ob-green); }
+.ctx-clear { background: none; border: none; cursor: pointer; font-size: 12.5px; color: var(--ob-accent); font-weight: 600; font-family: var(--ob-sans); }
+.ctx-clear-row { display: flex; justify-content: flex-end; padding: 2px 8px 8px; }
+.ctx-foot { border-top: 1px solid var(--ob-line-soft); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ───────────────────────── Quick-spin screens ───────────────────────── */
+.spin { width: 100%; height: 100%; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.spin__body { width: 100%; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
+/* centered hero (intro / final / meet-the-pill) */
+.spin-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 18px; max-width: 720px; }
+.spin-hero__title { font-family: var(--ob-display); font-weight: 700; font-size: 38px; color: var(--ob-ink); line-height: 1.05; }
+.spin-hero__sub   { font-family: var(--ob-sans); font-size: 18px; color: var(--ob-ink); line-height: 1.5; max-width: 620px; }
+
+/* split layout (left copy / right device) */
+.spin-split { display: flex; align-items: center; justify-content: center; gap: 80px; width: 100%; padding: 0 72px; }
+.spin-split__left  { width: 326px; flex-shrink: 0; }
+.spin-split__right { position: relative; flex-shrink: 0; }
+.left-block { display: flex; flex-direction: column; gap: 16px; }
+.left-block__icon { color: var(--ob-ink); }
+.left-block__title { font-family: var(--ob-display); font-weight: 700; font-size: 24px; color: var(--ob-ink); line-height: 1.12; }
+.left-block__body  { font-family: var(--ob-sans); font-size: 15.5px; color: var(--ob-ink2); line-height: 1.55; display: flex; flex-direction: column; gap: 12px; }
+.left-block__body b { color: var(--ob-ink); }
+.left-block__cta { margin-top: 6px; }
+
+/* bottom chapter progress (Pill · AI · Dictation · Hotkey) */
+.spin-tabs { position: absolute; bottom: 30px; left: 0; right: 0; display: flex; justify-content: center; gap: 56px; }
+.spin-tab { display: flex; flex-direction: column; align-items: center; gap: 9px; width: 92px; }
+.spin-tab__label { font-family: var(--ob-sans); font-weight: 600; font-size: 15px; color: var(--ob-ink4); transition: color 0.3s; }
+.spin-tab__label.is-lit { color: var(--ob-ink); }
+.spin-tab__track { width: 100%; height: 2.5px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.spin-tab__fill  { height: 100%; width: 0; background: var(--ob-ink); transition: width 0.4s; }
+
+/* feature callout pointer (used on the AI capture step) */
+.mini-callout { position: absolute; transform: translateX(50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 8; }
+.mini-callout__label {
+  background: rgba(37,99,235,0.95); color: #fff; font-family: var(--ob-sans); font-weight: 600; font-size: 12px;
+  padding: 5px 11px; border-radius: 999px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.18); box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+}
+.mini-callout__line { width: 1.5px; background: var(--ob-accent); }
+.mini-callout__dot  { width: 7px; height: 7px; border-radius: 50%; background: var(--ob-accent); margin-top: -1px; }
+
+/* "Click Here" pointer (AI capture, w1) */
+.cmd-clickhere { position: absolute; left: -128px; bottom: 82px; display: flex; align-items: center; gap: 9px; }
+.cmd-clickhere__label { font-family: var(--ob-display); font-weight: 700; font-size: 17px; color: var(--ob-ink); white-space: nowrap; }
+.cmd-clickhere__arrow { animation: obArrow 1.4s ease-in-out infinite; }
+
+/* dictation target bubble */
+.dict-bubble {
+  width: 560px; height: 168px; flex-shrink: 0; background: var(--ob-bubble); border: 1px solid var(--ob-line);
+  border-radius: 26px; padding: 22px 26px; overflow: hidden;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  display: flex; align-items: flex-start; justify-content: flex-start;
+}
+.dict-bubble p { font-family: var(--ob-sans); font-size: 17px; color: #fff; line-height: 1.5; }
+.dict-caret { display: inline-block; width: 2px; height: 18px; background: #fff; margin-left: 2px; vertical-align: middle; animation: obCaret 0.9s steps(1) infinite; }
+
+/* hotkeys grid column */
+.hotkey-col { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 220px; }
+.hotkey-col__head { display: flex; align-items: center; gap: 9px; }
+.hotkey-col__label { font-family: var(--ob-display); font-weight: 700; font-size: 19px; color: var(--ob-ink); }
+.hotkey-col__sub   { font-family: var(--ob-sans); font-size: 14.5px; color: var(--ob-ink2); }
+
+/* Hold to talk · double-tap for hands-free (onboarding.js gestureGuide): the two
+   ways every voice key works, each with the key's timeline. The command
+   practice draws the key in the AI's blue, dictation in white. */
+.ob-gestures { display: flex; gap: 16px; justify-content: center; }
+.ob-gesture {
+  --tl-key: rgba(255,255,255,0.34);
+  width: 292px; padding: 15px 18px 14px; border-radius: 18px; text-align: left;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10);
+  display: flex; flex-direction: column; gap: 11px;
+  transition: border-color 0.2s, background 0.2s, opacity 0.2s, box-shadow 0.2s;
+}
+.ob-gesture--ai { --tl-key: var(--ob-accent); }
+.ob-gesture__title { font-family: var(--ob-display); font-weight: 700; font-size: 17px; color: var(--ob-ink); }
+.ob-gesture__text { font-family: var(--ob-sans); font-size: 14px; line-height: 1.45; color: var(--ob-ink2); }
+.ob-gesture__text b { color: var(--ob-ink); font-weight: 600; }
+.ob-gesture.is-lit { border-color: rgba(255,255,255,0.55); background: rgba(255,255,255,0.10); box-shadow: 0 0 0 3px rgba(255,255,255,0.08); }
+.ob-gesture--ai.is-lit { border-color: rgba(96,165,250,0.85); background: rgba(37,99,235,0.16); box-shadow: 0 0 0 3px rgba(37,99,235,0.18); }
+.ob-gesture.is-dim { opacity: 0.42; }
+
+/* the key's timeline: held the whole time, or tap tap … tap */
+.ob-tl { position: relative; height: 40px; }
+.ob-tl__hold, .ob-tl__tap, .ob-tl__free { position: absolute; top: 2px; height: 20px; border-radius: 6px; }
+.ob-tl__hold { left: 0; right: 0; background: var(--tl-key); display: flex; align-items: center; justify-content: center; }
+.ob-tl__tap { width: 9%; background: var(--tl-key); }
+.ob-tl__tap--1 { left: 0; }
+.ob-tl__tap--2 { left: 12%; }
+.ob-tl__tap--3 { right: 0; }
+.ob-tl__free {
+  left: 25%; right: 13%; border: 1.5px dashed rgba(255,255,255,0.32);
+  display: flex; align-items: center; justify-content: center;
+}
+.ob-tl__talk { font-family: var(--ob-sans); font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: rgba(255,255,255,0.88); }
+.ob-tl__cap { position: absolute; bottom: 0; font-family: var(--ob-sans); font-size: 11.5px; color: var(--ob-ink3); white-space: nowrap; }
+.ob-tl__cap--a { left: 0; }
+.ob-tl__cap--z { right: 0; }
+.ob-gesture.is-lit .ob-tl__talk { animation: obTalk 1.2s ease-in-out infinite; }
+@keyframes obTalk { 50% { opacity: 0.45; } }
+
+/* The practice key, changeable in place (onboarding.js keyControls). */
+.ob-keyctl { display: flex; flex-direction: column; align-items: center; gap: 7px; transition: opacity 0.2s; }
+.ob-keyctl__row { display: flex; align-items: center; gap: 14px; min-height: 36px; }
+.ob-keyctl__label { font-family: var(--ob-sans); font-size: 14px; color: var(--ob-ink3); }
+.ob-keyctl__note { font-family: var(--ob-sans); font-size: 13px; line-height: 1.4; color: var(--ob-ink3); min-height: 18px; max-width: 560px; text-align: center; }
+.ob-keyctl__note.is-ok { color: #86EFAC; }
+.ob-keyctl__note.is-warn { color: #FCA5A5; }
+.ob-keyctl.is-busy { opacity: 0.35; pointer-events: none; }
+
+/* the note QuickMind writes on the command practice (CmdAI panelChat) */
+.msg-ai__draft { border-left: 2px solid var(--ob-line); padding-left: 12px; margin: 0 0 12px; }
+.msg-ai__draft p { margin-bottom: 8px; }
+.msg-ai__draft p:last-child { margin-bottom: 0; }
+.msg-ai__foot { font-size: 12.5px; color: var(--ob-ink3); }
+
+/* generic centered column used by several spin screens */
+.spin-col { display: flex; flex-direction: column; align-items: center; }
+
+/* ───────────────────────── Keyframes ───────────────────────── */
+@keyframes obFadeIn  { from { transform: translateY(12px); } to { transform: translateY(0); } }
+@keyframes obFade    { from { opacity: 0; } to { opacity: 1; } }
+@keyframes obPop     { from { transform: scale(0.94); } to { transform: scale(1); } }
+@keyframes obSlideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes obWave    { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+/* Real-pill waveform — bars grow from ~4px to full (matches the live app pill) */
+@keyframes obWaveReal { 0%, 100% { transform: scaleY(0.22); } 50% { transform: scaleY(1); } }
+@keyframes obRecDot  { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.18); } }
+@keyframes obSpin    { to { transform: rotate(360deg); } }
+@keyframes obPulseRing {
+  0%   { box-shadow: 0 0 0 0 rgba(37,99,235,0.45); }
+  70%  { box-shadow: 0 0 0 12px rgba(37,99,235,0); }
+  100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); }
+}
+@keyframes obCaret  { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes obFloat  { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes obArrow  { 0%,100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
+@keyframes obSummon {
+  0%   { opacity: 0; transform: translateY(46px) scale(0.46); filter: blur(7px); }
+  55%  { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes obVanish {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.4) translateY(30px); filter: blur(4px); }
+}
+
+.auth__logo-wrap{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
+.auth__logo-wrap .auth__logo{margin-bottom:0;}
+
+/* ── About you: the three optional questions (onboarding.js ABOUT_STEPS) ──
+   One question per screen, in the tour's own language: progress dots, pill
+   buttons, the frosted glass the permission cards use. */
+.about { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; width: 100%; max-width: 860px; padding: 0 40px; }
+.about__title { font-size: 36px; margin-top: 10px; }
+.about__sub { font-size: 17px; color: var(--ob-ink2); margin-top: -4px; }
+.about__actions { display: flex; align-items: center; gap: 22px; margin-top: 8px; min-height: 44px; }
+.about__note { margin-top: 6px; font-size: 13px; color: var(--ob-ink3); }
+
+.about-q { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; margin-top: 8px; }
+.about-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 760px; }
+.about-chip { display: inline-flex; align-items: center; gap: 9px; padding: 12px 18px; border-radius: 999px; cursor: pointer;
+  font: 500 15px/1 var(--ob-sans); color: var(--ob-ink); background: var(--ob-glass); border: 1px solid var(--ob-line);
+  transition: background .15s, border-color .15s, transform .15s; -webkit-app-region: no-drag; }
+.about-chip svg { opacity: .78; flex: 0 0 auto; }
+.about-chip:hover { background: var(--ob-glass2); transform: translateY(-1px); }
+.about-chip.is-on { background: rgba(37,99,235,0.34); border-color: rgba(120,160,255,0.9); }
+.about-chip.is-on svg { opacity: 1; }
+.about-chip:focus-visible, .about-tile:focus-visible { outline: 2px solid rgba(120,160,255,0.9); outline-offset: 2px; }
+
+.about-other { display: none; align-items: center; gap: 12px; width: 100%; max-width: 480px; }
+.about-other.is-open { display: flex; }
+.about-other .ob-field { flex: 1; padding: 12px 20px; }
+
+.about-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 820px; margin-top: 8px; }
+.about-tile { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 16px; text-align: left; cursor: pointer;
+  font-family: var(--ob-sans); color: var(--ob-ink); background: var(--ob-glass); border: 1px solid var(--ob-line);
+  transition: background .15s, border-color .15s, transform .15s; -webkit-app-region: no-drag; }
+.about-tile:hover { background: var(--ob-glass2); transform: translateY(-1px); }
+.about-tile__ic { flex: 0 0 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: rgba(255,255,255,0.08); border: 1px solid var(--ob-line); }
+.about-tile__t { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-right: 18px; }
+.about-tile__t b { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.about-tile__t span { font-size: 13px; line-height: 1.35; color: var(--ob-ink2); }
+.about-tile__check { position: absolute; top: 12px; right: 12px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(255,255,255,0.3); }
+.about-tile__check svg { opacity: 0; }
+.about-tile.is-on { background: rgba(37,99,235,0.24); border-color: rgba(120,160,255,0.85); }
+.about-tile.is-on .about-tile__check { background: var(--ob-accent); border-color: var(--ob-accent); }
+.about-tile.is-on .about-tile__check svg { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .about-chip, .about-tile { transition: none; } .about-chip:hover, .about-tile:hover { transform: none; } }
+
+/* ── A company's app (ADR 0037): "Invite your team", an admin's last step ── */
+.ent-team { width: min(560px, 100%); margin-top: 8px; text-align: left; }
+.ent-team__emails { width: 100%; box-sizing: border-box; min-height: 104px; resize: vertical; line-height: 1.5; font-family: inherit; border-radius: 18px; }
+.ent-team__done { margin: 10px 0 0; font-size: 14px; color: #86EFAC; }

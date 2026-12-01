@@ -1,0 +1,567 @@
+/* ═══════════════════════════════════════
+   HEADER
+═══════════════════════════════════════ */
+.strip-header {
+  display:grid;
+  grid-template-columns:1fr auto 1fr;
+  align-items:center;
+  padding: clamp(8px, calc(5px + var(--qm-vwb) * 1.1 / 100), 24px) clamp(12px, calc(8px + var(--qm-vwb) * 1.3 / 100), 28px);
+  border-bottom:1px solid rgba(255,255,255,0.06);
+  flex-shrink:0;
+  -webkit-app-region: drag;
+  cursor: grab;
+  background:transparent;
+  border-radius:var(--r) var(--r) 0 0;
+}
+[data-theme="dark"] .strip-header { background:transparent; }
+.strip-header:active { cursor: grabbing; }
+.strip-header .hdr-btn { -webkit-app-region: no-drag; }
+/* THE HEADER'S DRAG REGION IS WINDOW-LEVEL AND IGNORES INVISIBILITY. The strip
+   layer stays mounted (opacity 0) inside the COLLAPSED window so the morph can
+   cross-fade — and Chromium's app-region hit-test does not care that it is
+   invisible. At the TOP anchors the resting pill sits exactly under this
+   phantom handle, so dragging the pill body invoked the OS-native window drag:
+   no grid, no snap, "I can place it anywhere" (field log: the window at
+   591,413 with zero drag-start receipts). Draggable ONLY while expanded. */
+body:not(.qm-expanded) .strip-header { -webkit-app-region: no-drag !important; }
+.strip-logo { pointer-events: none; }
+.strip-header-left { display:flex; align-items:center; gap:8px; justify-self:start; }
+.strip-header-right { display:flex; align-items:center; gap:8px; justify-self:end; }
+.strip-logo { display:flex; align-items:center; justify-self:center; }
+
+@keyframes blink-dot { 0%,100%{opacity:0.45;} 50%{opacity:1;} }
+
+/* Wrapper for convo picker button + active dot */
+.convo-picker-wrap {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+/* Small dot on picker button when a conversation is active */
+.convo-active-dot {
+  display:none;
+  position:absolute;
+  top:2px;
+  right:2px;
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 5px rgba(52,211,153,0.6);
+  pointer-events:none;
+}
+
+/* Active conversation bar — sits below header */
+.active-convo-bar {
+  display:none;
+  align-items:center;
+  gap:8px;
+  padding:7px 12px 7px 14px;
+  background:var(--green-bg);
+  border-bottom:1px solid var(--green-bdr);
+  flex-shrink:0;
+  animation:sec-in 0.2s var(--ease) both;
+}
+.active-convo-icon {
+  width:22px;
+  height:22px;
+  border-radius:5px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  box-shadow:0 1px 4px rgba(0,0,0,0.25);
+}
+.active-convo-info {
+  flex:1;
+  min-width:0;
+  display:flex;
+  align-items:baseline;
+  gap:5px;
+  overflow:hidden;
+}
+.active-convo-source {
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:0.04em;
+  text-transform:uppercase;
+  flex-shrink:0;
+}
+.active-convo-title {
+  font-size:10px;
+  font-weight:500;
+  color:var(--t2);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  min-width:0;
+}
+.active-convo-clear {
+  width:18px;
+  height:18px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:transparent;
+  border:none;
+  border-radius:4px;
+  color:var(--t3);
+  cursor:pointer;
+  transition:all 0.14s;
+  flex-shrink:0;
+}
+.active-convo-clear:hover { background:var(--hovr); color:var(--t1); }
+.active-convo-clear svg { width:9px; height:9px; }
+/* Convo picker button — larger hit area, dot positioned inside */
+.convo-picker-btn {
+  width:  clamp(24px, calc(15px + var(--qm-vwb) * 2.9 / 100), 56px);
+  height: clamp(24px, calc(15px + var(--qm-vwb) * 2.9 / 100), 56px);
+  border-radius:7px;
+  position:relative;
+}
+.convo-picker-btn svg {
+  width:  clamp(11px, calc(7px + var(--qm-vwb) * 1.3 / 100), 26px) !important;
+  height: clamp(11px, calc(7px + var(--qm-vwb) * 1.3 / 100), 26px) !important;
+}
+.hdr-btn {
+  width:  clamp(28px, calc(18px + var(--qm-vwb) * 3.1 / 100), 64px);
+  height: clamp(28px, calc(18px + var(--qm-vwb) * 3.1 / 100), 64px);
+  display:flex; align-items:center; justify-content:center;
+  background:transparent; border:none; border-radius:50%;
+  color:#1a1a1a; cursor:pointer; transition:all 0.14s;
+}
+
+.hdr-btn-ring {
+  width:  clamp(26px, calc(17px + var(--qm-vwb) * 2.9 / 100), 60px);
+  height: clamp(26px, calc(17px + var(--qm-vwb) * 2.9 / 100), 60px);
+  border:1px solid rgba(255,255,255,0.4);
+  background:transparent !important;
+  color:rgba(255,255,255,0.7) !important;
+}
+.hdr-btn-ring:hover {
+  border-color:rgba(255,255,255,0.7);
+  background:rgba(255,255,255,0.08) !important;
+}
+[data-theme="dark"] .hdr-btn-ring { border-color:rgba(255,255,255,0.35); }
+[data-theme="dark"] .hdr-btn-ring:hover { border-color:rgba(255,255,255,0.6); }
+
+/* Disabled state — shown while AI is generating */
+#discardBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .hdr-btn { color:var(--t2); }
+[data-theme="dark"] .hdr-btn img { filter:brightness(0) invert(1); opacity:0.7; }
+[data-theme="dark"] .hdr-btn:hover img { opacity:1; }
+.hdr-btn:hover { background:rgba(0,0,0,0.06); color:#000; }
+[data-theme="dark"] .hdr-btn:hover { background:var(--hovr); color:var(--t1); }
+.hdr-btn svg {
+  width:  clamp(15px, calc(9px + var(--qm-vwb) * 2.2 / 100), 40px);
+  height: clamp(15px, calc(9px + var(--qm-vwb) * 2.2 / 100), 40px);
+}
+/* Override inline width/height styles on <img> tags inside header buttons */
+.hdr-btn img {
+  width:  clamp(15px, calc(9px + var(--qm-vwb) * 2.2 / 100), 40px) !important;
+  height: clamp(15px, calc(9px + var(--qm-vwb) * 2.2 / 100), 40px) !important;
+}
+/* Same for SVGs with inline styles (e.g. discardBtn) */
+.hdr-btn-ring svg {
+  width:  clamp(15px, calc(9px + var(--qm-vwb) * 2.2 / 100), 40px) !important;
+  height: clamp(15px, calc(9px + var(--qm-vwb) * 2.2 / 100), 40px) !important;
+}
+[data-theme="dark"] .hdr-btn svg { opacity:0.7; }
+[data-theme="dark"] .hdr-btn:hover svg { opacity:1; }
+
+/* ═══════════════════════════════════════
+   MEETING NOTES — HEADER BUTTON STATES
+═══════════════════════════════════════ */
+
+/* ── Meeting pill: fixed-width wrapper, cross-fade between states ── */
+.meeting-pill-wrap {
+  position: relative;
+  /* Default: compact circle matching other header buttons */
+  width:  clamp(26px, calc(15px + var(--qm-vwb) * 3.3 / 100), 56px);
+  height: clamp(26px, calc(15px + var(--qm-vwb) * 3.3 / 100), 56px);
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+  transition: width 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+/* Stay expanded during recording / processing / done / starting */
+.meeting-pill-wrap.meeting-expanded {
+  width: clamp(110px, calc(74px + var(--qm-vwb) * 12.9 / 100), 260px);
+}
+
+/* "Record Meeting" text — hidden by default, shown during starting transition */
+.meeting-idle-text {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+}
+.meeting-pill-wrap.meeting-starting .meeting-idle-text {
+  max-width: 200px;
+  opacity: 1;
+}
+
+/* Black fade overlay — used during start transition */
+.meeting-pill-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease;
+  z-index: 20;
+}
+.meeting-pill-wrap.meeting-fading::after {
+  opacity: 1;
+}
+
+/* All states share the same footprint; only the active one is visible */
+.meeting-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 20px;
+  font-size: clamp(10px, calc(7px + var(--qm-vwb) * 0.9 / 100), 18px); font-weight: 600;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.meeting-state.meeting-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Idle — compact circle dot */
+.meeting-idle-btn {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.28);
+  color: rgba(255,255,255,0.65);
+  cursor: pointer;
+  padding: 0;
+  gap: 0; /* no gap so hidden text sibling doesn't push dot off-center */
+  justify-content: center;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, opacity 0.2s ease;
+}
+/* Restore gap when text is visible during starting transition */
+.meeting-pill-wrap.meeting-starting .meeting-idle-btn {
+  gap: 7px;
+}
+.meeting-idle-btn:hover {
+  background: rgba(255,255,255,0.06);
+  border-color: rgba(255,255,255,0.45);
+  color: rgba(255,255,255,0.9);
+}
+.meeting-dot-icon {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: rgba(255,255,255,0.65);
+  flex-shrink: 0;
+  transition: background 0.14s;
+}
+.meeting-idle-btn:hover .meeting-dot-icon { background: rgba(255,255,255,0.9); }
+
+/* Recording — red tint, pulsing dot + timer + stop */
+.meeting-rec-pill {
+  background: rgba(180,40,40,0.25);
+  border: 1px solid rgba(220,60,60,0.4);
+  padding: 0 4px 0 10px;
+  justify-content: space-between;
+}
+.meeting-rec-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #ef4444; flex-shrink: 0;
+  animation: recPulse 1.2s ease-in-out infinite;
+}
+@keyframes recPulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+.meeting-rec-timer {
+  font-size: clamp(11px, calc(7.5px + var(--qm-vwb) * 1 / 100), 20px); font-weight: 600; color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.meeting-rec-stop {
+  width:  clamp(18px, calc(11px + var(--qm-vwb) * 2.4 / 100), 40px);
+  height: clamp(18px, calc(11px + var(--qm-vwb) * 2.4 / 100), 40px);
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid rgba(255,255,255,0.3);
+  border-radius: 50%; cursor: pointer; transition: all 0.14s;
+}
+.meeting-rec-stop:hover { border-color: rgba(255,255,255,0.55); background: rgba(255,255,255,0.08); }
+.meeting-stop-icon {
+  width:  clamp(6px, calc(3.5px + var(--qm-vwb) * 0.8 / 100), 14px);
+  height: clamp(6px, calc(3.5px + var(--qm-vwb) * 0.8 / 100), 14px);
+  border-radius: 1.5px;
+  background: rgba(255,255,255,0.7);
+}
+
+/* Processing — spinner + text */
+.meeting-proc-pill {
+  border: 1px solid rgba(255,255,255,0.15);
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.7);
+}
+.meeting-proc-spinner {
+  width: 10px; height: 10px; flex-shrink: 0;
+  border: 1.5px solid rgba(255,255,255,0.2);
+  border-top-color: rgba(255,255,255,0.7);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Done — green "View Notes" */
+.meeting-done-pill {
+  border: 1px solid var(--green-bdr);
+  background: var(--green-bg);
+  color: var(--green);
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, opacity 0.2s ease;
+}
+.meeting-done-pill:hover { background: rgba(52,211,153,0.15); border-color: var(--green); }
+
+/* ═══════════════════════════════════════
+   MEETING CONFIRMATION OVERLAY
+═══════════════════════════════════════ */
+.meeting-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(0,0,0,0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: meetingConfirmFade 0.18s ease-out;
+}
+@keyframes meetingConfirmFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.meeting-confirm-modal {
+  background: #1c1c21;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 18px;
+  padding: 28px 22px 22px;
+  width: 88%; max-width: 320px;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 10px;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+  animation: meetingConfirmSlide 0.22s cubic-bezier(0.16,1,0.3,1);
+}
+@keyframes meetingConfirmSlide {
+  from { transform: scale(0.93) translateY(10px); opacity: 0; }
+  to   { transform: scale(1) translateY(0);       opacity: 1; }
+}
+.meeting-confirm-icon {
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12);
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 4px;
+}
+.meeting-confirm-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: #3b82f6;
+  flex-shrink: 0;
+}
+.meeting-confirm-title {
+  font-size: 16px; font-weight: 700;
+  color: rgba(255,255,255,0.95);
+  text-align: center;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  line-height: 1.3;
+}
+.meeting-confirm-sub {
+  font-size: 13px; line-height: 1.55;
+  color: rgba(255,255,255,0.5);
+  text-align: center;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  margin-bottom: 4px;
+}
+.meeting-confirm-btns {
+  display: flex; gap: 10px; width: 100%;
+}
+.meeting-confirm-cancel-btn {
+  flex: 1; padding: 11px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.82);
+  font-size: 13px; font-weight: 500;
+  cursor: pointer;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  transition: background 0.14s;
+}
+.meeting-confirm-cancel-btn:hover { background: rgba(255,255,255,0.13); }
+.meeting-confirm-start-btn {
+  flex: 1.4; padding: 11px 14px;
+  border-radius: 10px;
+  background: #2563eb; border: none;
+  color: #fff;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background 0.14s;
+}
+.meeting-confirm-start-btn:hover { background: #1d4ed8; }
+.meeting-confirm-start-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%; background: #fff; flex-shrink: 0;
+}
+
+/* ═══════════════════════════════════════
+   HEADER REDESIGN (design: header bar spec)
+   Override layer — keeps the cross-fade machinery above untouched.
+═══════════════════════════════════════ */
+/* Single source of truth for the header geometry. The overlay panels
+   (settings/history/etc.) start exactly at --strip-header-h so their content
+   sits BELOW the divider instead of overlapping the toolbar. Change the logo
+   size here and the panel offset follows automatically. */
+:root {
+  /* Named for a logo that is no longer in the header. It stays because it is the
+     single source of truth for the header's HEIGHT — --strip-header-h below is
+     derived from it, and the settings/history panels offset their content by
+     that so they start under the divider instead of over the toolbar. Renaming
+     it is a rename across those panels, not a tidy-up. */
+  --strip-logo-size:    40px;
+  --strip-header-pad-y: 16px;
+  --strip-header-h:     calc(var(--strip-logo-size) + var(--strip-header-pad-y) * 2 + 1px);
+}
+.strip-header {
+  /* Flex row (not grid): the logo fills the leftover space and shrinks as the
+     recording pill expands, so the right cluster stays inside the window
+     instead of the grid overflowing and pushing the + button out of bounds. */
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  /* trim the left padding so the minimize/settings/history trio sits closer to
+     the edge — frees center room so things don't crush during "Processing" */
+  padding: var(--strip-header-pad-y) 18px var(--strip-header-pad-y) 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.strip-header-left  { flex-shrink: 0; gap: 16px; }
+.strip-header-right { flex-shrink: 0; gap: 8px; }
+.strip-logo { flex: 1; min-width: 0; display: flex; justify-content: center; }
+
+/* Left trio — bare icon buttons */
+.strip-header-left .hdr-btn {
+  width: auto; height: auto;
+  background: none; border: none;
+  padding: 4px; border-radius: 6px;
+  transition: background 0.15s;
+}
+.strip-header-left .hdr-btn:hover { background: rgba(255,255,255,0.08); }
+.strip-header-left .hdr-btn img { width: 15px; height: 15px; }
+
+/* Right cluster — 32px glass circles (notes + plus) */
+.hdr-btn-ring {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.05);
+  border: 1.5px solid rgba(255,255,255,0.2);
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+.hdr-btn-ring:hover { background: rgba(255,255,255,0.1); }
+[data-theme="dark"] .hdr-btn-ring { border-color: rgba(255,255,255,0.2); }
+[data-theme="dark"] .hdr-btn-ring:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.1); }
+.hdr-btn-ring.active {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.4) !important;
+}
+#notesBtn svg { width: 15px; height: 15px; }
+.hdr-btn-ring#discardBtn svg { width: 14px; height: 14px; }
+
+/* ── Record pill — wrap morphs 32px circle → 132px → 122px ── */
+.meeting-pill-wrap {
+  width: 32px; height: 32px;
+  border-radius: 16px;
+  transition: width 0.3s cubic-bezier(0.4,0,0.2,1);
+}
+.meeting-pill-wrap.meeting-expanded { width: 132px; }
+.meeting-pill-wrap.meeting-expanded:has(.meeting-rec-pill.meeting-active) { width: 106px; }
+.meeting-pill-wrap.meeting-expanded:has(.meeting-proc-pill.meeting-active) { width: 112px; }
+.meeting-pill-wrap.meeting-expanded:has(.meeting-done-pill.meeting-active) { width: 122px; }
+.meeting-pill-wrap::after { border-radius: 16px; }
+
+.meeting-state {
+  border-radius: 16px;
+  gap: 6px;
+  font-size: 12px; font-weight: 500;
+}
+
+/* idle — 32px circle, single white dot */
+.meeting-idle-btn {
+  background: rgba(255,255,255,0.05);
+  border: 1.5px solid rgba(255,255,255,0.2);
+}
+.meeting-idle-btn:hover {
+  background: rgba(255,255,255,0.1);
+  border-color: rgba(255,255,255,0.2);
+}
+/* gap:0 — the zero-width "Record Meeting" text sibling is still in the flexbox;
+   any gap shifts the dot off-center. (.meeting-starting restores gap for the text.) */
+.meeting-idle-btn { gap: 0; }
+.meeting-dot-icon { width: 8px; height: 8px; background: #fff; }
+.meeting-idle-btn:hover .meeting-dot-icon { background: #fff; }
+.meeting-idle-text { font-size: 11px; font-weight: 500; color: #fff; }
+
+/* recording — red dot + tabular timer + stop circle */
+.meeting-rec-pill {
+  background: rgba(239,68,68,0.14);
+  border: 1.5px solid rgba(239,68,68,0.5);
+  padding: 0 8px 0 10px;
+}
+.meeting-rec-dot {
+  width: 8px; height: 8px; background: #EF4444;
+  animation: recDotPulseHdr 1.2s ease-in-out infinite;
+}
+@keyframes recDotPulseHdr { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.meeting-rec-timer {
+  flex: 1; text-align: center;
+  font-size: 12px; font-weight: 500; color: #fff;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.5px;
+}
+.meeting-rec-stop {
+  width: 20px; height: 20px;
+  background: rgba(255,255,255,0.05);
+  border: 1.5px solid rgba(255,255,255,0.2);
+}
+.meeting-rec-stop:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); }
+.meeting-stop-icon { width: 7px; height: 7px; border-radius: 1.5px; background: #fff; }
+
+/* processing — spinner + label */
+.meeting-proc-pill {
+  background: rgba(255,255,255,0.08);
+  border: 1.5px solid rgba(255,255,255,0.18);
+  color: #fff;
+  font-size: 12px; font-weight: 500; letter-spacing: 0.2px;
+}
+
+/* ready — green "View Note" */
+.meeting-done-pill {
+  background: rgba(34,197,94,0.15);
+  border: 1.5px solid rgba(34,197,94,0.55);
+  color: #DCFCE7;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.2px;
+}
+.meeting-done-pill:hover { background: rgba(34,197,94,0.22); border-color: rgba(34,197,94,0.7); }

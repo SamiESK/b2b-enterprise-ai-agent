@@ -1,14 +1,54 @@
 {
   "name": "b2b-enterprise-ai-agent",
+  "version": "1.0.0",
   "private": true,
-  "description": "Clients, company servers, on-prem installs and builds for QuickMind's enterprise edition. The product code is SamiESK/QuickMind.",
   "scripts": {
+    "dev": "node server/index.js",
+    "start": "node server/index.js",
+    "desktop": "npm start --prefix desktop",
+    "test": "vitest run --root server && vitest run --root tests",
+    "analytics": "node server/scripts/analytics.js",
+    "lint": "eslint .",
+    "test:server": "vitest run --root server",
     "check": "node scripts/clients.js check",
-    "test": "vitest run",
-    "pack:onprem": "bash server/onprem/scripts/pack-stack.sh"
+    "pack:onprem": "bash infra/onprem/scripts/pack-stack.sh"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.128.0",
+    "@aws-sdk/client-secrets-manager": "^3.1129.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@sentry/node": "^8.55.1",
+    "cors": "^2.8.5",
+    "docx": "^9.7.1",
+    "dotenv": "^16.6.1",
+    "drizzle-orm": "^0.45.1",
+    "drizzle-zod": "^0.8.3",
+    "exceljs": "^4.4.0",
+    "express": "^4.22.1",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.10.1",
+    "jose": "^5.9.6",
+    "jpeg-js": "^0.4.4",
+    "koffi": "^2.15.5",
+    "multer": "^1.4.5-lts.1",
+    "p-limit": "^7.3.0",
+    "p-retry": "^7.1.1",
+    "pdfkit": "^0.19.0",
+    "pg": "^8.20.0",
+    "rate-limit-redis": "^4.3.1",
+    "resend": "^6.10.0",
+    "stripe": "^22.3.1",
+    "umap-js": "^1.4.0",
+    "undici": "^7.30.0",
+    "voyageai": "^0.0.5",
+    "zod": "^4.3.6",
+    "zod-validation-error": "^5.0.0"
   },
   "devDependencies": {
-    "js-yaml": "4.1.0",
-    "vitest": "4.1.11"
-  }
+    "eslint": "^9.39.4",
+    "globals": "^15.15.0",
+    "vitest": "^4.1.4"
+  },
+  "description": "The enterprise AI agent: server, desktop app, client folders, company servers and on-prem installs."
 }

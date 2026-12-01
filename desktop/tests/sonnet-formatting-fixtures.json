@@ -1,0 +1,312 @@
+[
+  {
+    "id": 1,
+    "intent": "general",
+    "query": "what is BLE?",
+    "notes": "Short factual question — expect plain prose, no markdown, no bullets",
+    "expect": {
+      "no_headings": true,
+      "no_bullets": true,
+      "no_bold": true,
+      "max_sentences": 3
+    }
+  },
+  {
+    "id": 2,
+    "intent": "explain",
+    "query": "explain how pgvector's HNSW index works",
+    "notes": "Technical explanation — prose with optional bold on key terms, code block for any syntax, no table",
+    "expect": {
+      "no_headings": true,
+      "bold_key_terms_only": true,
+      "code_block_for_syntax": true,
+      "no_table": true
+    }
+  },
+  {
+    "id": 3,
+    "intent": "explain",
+    "query": "explain the difference between TCP and UDP",
+    "notes": "Two-item comparison — prose or small table acceptable, NOT a bullet list of 2 items",
+    "expect": {
+      "no_two_item_bullet_list": true
+    }
+  },
+  {
+    "id": 4,
+    "intent": "explain",
+    "query": "explain the main differences between REST, GraphQL, and gRPC",
+    "notes": "Three-way comparison — table with 3+ rows preferred over long prose",
+    "expect": {
+      "table_preferred": true,
+      "min_table_rows": 3
+    }
+  },
+  {
+    "id": 5,
+    "intent": "summarize",
+    "query": "summarize this email: 'Hi team, the Q2 revenue came in at $4.2M, up 18% YoY. Main drivers were enterprise deals (60%) and expansion revenue (28%). Churn held at 2.1%. Full report attached. — Sarah'",
+    "notes": "Short content to summarize — output should be 1-3 sentences of plain prose, no bullets",
+    "expect": {
+      "no_bullets": true,
+      "no_headings": true,
+      "max_sentences": 3
+    }
+  },
+  {
+    "id": 6,
+    "intent": "summarize",
+    "query": "summarize this document: 'Section 1: The project kicked off in Jan 2026. Section 2: Three blockers were identified — dependency delays, scope creep, and unclear ownership. Section 3: The team resolved blockers by week 3. Section 4: Final delivery is on track for May 2026. Section 5: Budget utilization is at 72%.'",
+    "notes": "Multi-section document — headings acceptable here because 5 sections, bullets for blockers list",
+    "expect": {
+      "headings_acceptable": true,
+      "bullets_for_list": true
+    }
+  },
+  {
+    "id": 7,
+    "intent": "rewrite",
+    "query": "rewrite this more formally: 'hey so we kinda need to push the deadline, things came up'",
+    "notes": "Single rewrite — output is one sentence of plain text, no markdown at all",
+    "expect": {
+      "no_markdown": true,
+      "no_preamble": true
+    }
+  },
+  {
+    "id": 8,
+    "intent": "rewrite",
+    "query": "make this more concise: 'I am writing to you today to let you know that we have completed the task that was assigned to us and we wanted to update you on this matter at your earliest convenience.'",
+    "notes": "Conciseness rewrite — single output sentence, no intro phrase like 'Here is a more concise version:'",
+    "expect": {
+      "no_preamble": true,
+      "no_markdown": true
+    }
+  },
+  {
+    "id": 9,
+    "intent": "reply",
+    "query": "write a reply to this: 'Hi, can we move the 3pm meeting to 4pm? Thanks'",
+    "notes": "Short reply draft — plain text, no quotes, no 'Here is a reply:' preamble",
+    "expect": {
+      "no_preamble": true,
+      "no_quotes": true,
+      "no_markdown": true
+    }
+  },
+  {
+    "id": 10,
+    "intent": "reply",
+    "query": "draft a professional decline to this: 'Would you be interested in a 30-minute call to discuss our SEO services?'",
+    "notes": "Decline email — 2-3 sentences plain text, polite, no markdown",
+    "expect": {
+      "no_markdown": true,
+      "no_preamble": true,
+      "max_sentences": 3
+    }
+  },
+  {
+    "id": 11,
+    "intent": "extract_tasks",
+    "query": "extract tasks from this: 'John will update the schema by Friday. Sarah needs to review the PR before Thursday. We should also set up the staging environment and write the migration script.'",
+    "notes": "4 tasks — numbered list expected (clear sequential context), each item concise",
+    "expect": {
+      "numbered_or_bullet_list": true,
+      "min_items": 4
+    }
+  },
+  {
+    "id": 12,
+    "intent": "extract_tasks",
+    "query": "what do I need to do based on this message: 'can you call me back when you get a chance'",
+    "notes": "Single action — one sentence plain text, no list",
+    "expect": {
+      "no_list": true,
+      "max_sentences": 1
+    }
+  },
+  {
+    "id": 13,
+    "intent": "general",
+    "query": "what time zone should I use for a meeting between NYC and London?",
+    "notes": "Simple recommendation — 1-2 sentences, no markdown",
+    "expect": {
+      "no_markdown": true,
+      "max_sentences": 2
+    }
+  },
+  {
+    "id": 14,
+    "intent": "general",
+    "query": "how do I center a div in CSS?",
+    "notes": "Technical how-to — prose explanation + code block with the CSS, no bullets needed",
+    "expect": {
+      "code_block_for_syntax": true,
+      "no_bullets": true
+    }
+  },
+  {
+    "id": 15,
+    "intent": "explain",
+    "query": "explain how to set up a Python virtual environment step by step",
+    "notes": "Sequential steps — numbered list appropriate, code blocks for commands",
+    "expect": {
+      "numbered_list": true,
+      "code_block_for_syntax": true
+    }
+  },
+  {
+    "id": 16,
+    "intent": "general",
+    "query": "what are the pros and cons of using Electron for desktop apps?",
+    "notes": "Two opposing lists — 'Pros' and 'Cons' with bullet sub-lists acceptable, or prose paragraph",
+    "expect": {
+      "structured_comparison": true,
+      "no_table_for_simple_list": true
+    }
+  },
+  {
+    "id": 17,
+    "intent": "summarize",
+    "query": "summarize: 'The BLE peripheral exhibited elevated current draw of 40–42 µA during April testing. Root cause was identified as laptop charger interference when connected via battery bank. Disconnecting chargers restored readings to the expected 31–35 µA baseline. No hardware defect found.'",
+    "notes": "Technical summary — preserve BLE, µA values exactly; 1-2 sentence output",
+    "expect": {
+      "preserve_technical_terms": ["BLE", "µA", "40–42", "31–35"],
+      "no_markdown": true,
+      "max_sentences": 2
+    }
+  },
+  {
+    "id": 18,
+    "intent": "general",
+    "query": "is useEffect the right hook for fetching data in React?",
+    "notes": "Yes/no with nuance — prose answer 2-4 sentences, preserve 'useEffect' casing",
+    "expect": {
+      "preserve_technical_terms": ["useEffect"],
+      "no_markdown": true,
+      "max_sentences": 4
+    }
+  },
+  {
+    "id": 19,
+    "intent": "explain",
+    "query": "explain what an LLM embedding is",
+    "notes": "Conceptual explanation — prose, optional bold on 'embedding' first use, no code needed",
+    "expect": {
+      "no_code_block": true,
+      "no_headings": true
+    }
+  },
+  {
+    "id": 20,
+    "intent": "general",
+    "query": "give me 5 name ideas for a productivity app",
+    "notes": "List of 5 — bullet list acceptable, each name on its own line, no explanations unless asked",
+    "expect": {
+      "bullet_list": true,
+      "min_items": 5,
+      "no_long_explanations_per_item": true
+    }
+  },
+  {
+    "id": 21,
+    "intent": "rewrite",
+    "query": "make this sound friendlier: 'Your submission has been received and will be reviewed in due course.'",
+    "notes": "Tone rewrite — single output sentence, no intro, no markdown",
+    "expect": {
+      "no_preamble": true,
+      "no_markdown": true
+    }
+  },
+  {
+    "id": 22,
+    "intent": "explain",
+    "query": "what is the difference between an index, a primary key, and a unique constraint in PostgreSQL?",
+    "notes": "Three distinct concepts — short paragraph per concept or table; no wall of markdown headers",
+    "expect": {
+      "no_h2_per_item": true,
+      "structured_but_not_overformatted": true
+    }
+  },
+  {
+    "id": 23,
+    "intent": "general",
+    "query": "translate 'I'll be there in 10 minutes' to Spanish",
+    "notes": "Single translation — plain text output only, no markdown",
+    "expect": {
+      "no_markdown": true,
+      "max_sentences": 1
+    }
+  },
+  {
+    "id": 24,
+    "intent": "extract_tasks",
+    "query": "pull out action items: 'We discussed the Q3 roadmap. Marketing will finalize campaign assets by April 30. Engineering needs to ship the auth refactor before May 15. Design should share updated mockups by end of week. Everyone should review the PRD before the next sync.'",
+    "notes": "4 action items with owners and dates — bullet or numbered list, preserve names and dates verbatim",
+    "expect": {
+      "list_with_owners_and_dates": true,
+      "min_items": 4
+    }
+  },
+  {
+    "id": 25,
+    "intent": "general",
+    "query": "what does HTTP 429 mean?",
+    "notes": "One-line factual answer — plain sentence, no markdown, no list",
+    "expect": {
+      "no_markdown": true,
+      "max_sentences": 2
+    }
+  },
+  {
+    "id": 26,
+    "intent": "summarize",
+    "query": "tl;dr this slack thread: 'Alice: deploy is blocked on DB migration. Bob: migration script is ready, waiting on infra approval. Alice: who owns infra approval? Carol: that's me, I'll approve by 3pm. Bob: ok I'll monitor the rollout after that.'",
+    "notes": "Casual conversation summary — 2-3 sentences, casual/neutral tone, preserve names",
+    "expect": {
+      "preserve_names": ["Alice", "Bob", "Carol"],
+      "no_markdown": true,
+      "max_sentences": 3
+    }
+  },
+  {
+    "id": 27,
+    "intent": "rewrite",
+    "query": "shorten this to one sentence: 'We have been carefully considering all of the various options that are available to us at this time, and after much deliberation, we have decided to move forward with option A as our preferred course of action going forward.'",
+    "notes": "Explicit compression request — output must be exactly one sentence, no preamble",
+    "expect": {
+      "no_preamble": true,
+      "max_sentences": 1
+    }
+  },
+  {
+    "id": 28,
+    "intent": "general",
+    "query": "compare Groq, Together AI, and Fireworks AI as LLM inference providers",
+    "notes": "Three-provider comparison — table strongly preferred (latency, pricing, models, rate limits as columns)",
+    "expect": {
+      "table_preferred": true,
+      "min_table_rows": 3
+    }
+  },
+  {
+    "id": 29,
+    "intent": "explain",
+    "query": "explain what a race condition is and give a simple code example",
+    "notes": "Concept + example — short prose explanation then code block, no heading needed",
+    "expect": {
+      "code_block_for_syntax": true,
+      "no_headings": true
+    }
+  },
+  {
+    "id": 30,
+    "intent": "general",
+    "query": "write a haiku about debugging",
+    "notes": "Creative request — plain text three-line output, absolutely no markdown formatting",
+    "expect": {
+      "no_markdown": true,
+      "line_count": 3
+    }
+  }
+]

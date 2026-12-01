@@ -1,0 +1,98 @@
+[
+  {
+    "id": 1,
+    "description": "Casual message — punctuation inferred, no commands spoken",
+    "raw": "yeah man thats fine just leave it at the door",
+    "expected_prefix": "C",
+    "expected_output": "Yeah man that's fine just leave it at the door",
+    "notes": "Comma after 'man' optional; no period at end (casual). No spoken commands."
+  },
+  {
+    "id": 2,
+    "description": "Casual with filler — filler stripped pre-LLM, time formatted",
+    "raw": "hey babe um could you please call waseem im gonna come at like around eight pm",
+    "expected_prefix": "C",
+    "expected_output": "Hey babe, could you please call Waseem? I'm gonna come at like around 8pm",
+    "notes": "'um' stripped by removeFillers before LLM. Question mark inferred."
+  },
+  {
+    "id": 3,
+    "description": "Formal — numbers formatted, punctuation inferred",
+    "raw": "so um the quarterly numbers came in and uh revenue is up twelve percent from last quarter I think we should schedule a review",
+    "expected_prefix": "F",
+    "expected_output": "The quarterly numbers came in and revenue is up 12% from last quarter. I think we should schedule a review.",
+    "notes": "Fillers pre-stripped. Sentence break after 'last quarter' inferred."
+  },
+  {
+    "id": 4,
+    "description": "Formal — OOO message, proper nouns capitalized",
+    "raw": "ill be out of office next monday through wednesday please forward any urgent items to lisa",
+    "expected_prefix": "F",
+    "expected_output": "I'll be out of office next Monday through Wednesday. Please forward any urgent items to Lisa.",
+    "notes": "Sentence break and Monday/Wednesday/Lisa capitalization inferred."
+  },
+  {
+    "id": 5,
+    "description": "Question inferred from sentence structure — no 'question mark' spoken",
+    "raw": "can we reschedule the standup to two thirty instead of two because I have a conflict",
+    "expected_prefix": "F",
+    "expected_output": "Can we reschedule the standup to 2:30 instead of 2 because I have a conflict?",
+    "notes": "Question mark inferred from 'Can we'. Time formatted."
+  },
+  {
+    "id": 6,
+    "description": "Technical — API path, identifiers, error code preserved",
+    "raw": "the api endpoint is returning a four oh four error when we hit slash users slash profile we need to check the route config and make sure the middleware is applied correctly",
+    "expected_prefix": "F",
+    "expected_output": "The API endpoint is returning a 404 error when we hit /users/profile. We need to check the route config and make sure the middleware is applied correctly.",
+    "notes": "API uppercased, 404 formatted, /users/profile preserved. Sentence break inferred."
+  },
+  {
+    "id": 7,
+    "description": "Vocabulary preservation — pgvector, HNSW",
+    "raw": "we need to add pgvector support to the embeddings table and the hnsw index needs to be rebuilt after migration",
+    "expected_prefix": "F",
+    "expected_output": "We need to add pgvector support to the embeddings table and the HNSW index needs to be rebuilt after migration.",
+    "notes": "pgvector lowercase preserved, HNSW uppercased. Period inferred."
+  },
+  {
+    "id": 8,
+    "description": "Email with inferred greeting and closing paragraph breaks",
+    "raw": "hey sarah just wanted to let you know the meeting got moved to four pm tomorrow can you confirm by end of day thanks",
+    "expected_prefix": "C",
+    "expected_output": "Hey Sarah,\n\nJust wanted to let you know the meeting got moved to 4 PM tomorrow. Can you confirm by end of day?\n\nThanks",
+    "notes": "Greeting paragraph break, question mark, closing paragraph break all inferred from natural speech."
+  },
+  {
+    "id": 9,
+    "description": "List inferred from explicit enumeration — no 'bullet point' spoken",
+    "raw": "there are three things we need to fix before the release first the login page is broken on mobile second the export button throws an error and third the dark mode colors are wrong",
+    "expected_prefix": "F",
+    "expected_output": "There are three things we need to fix before the release:\n\n1. The login page is broken on mobile.\n2. The export button throws an error.\n3. The dark mode colors are wrong.",
+    "notes": "'first... second... third' triggers numbered list inference. No spoken commands."
+  },
+  {
+    "id": 10,
+    "description": "Multi-paragraph — topic shift inferred",
+    "raw": "so the BLE tests came back clean all units passed we think the elevated readings last week were just charger interference on the other hand the firmware update is still blocked because legal needs to sign off on the new OTA terms",
+    "expected_prefix": "F",
+    "expected_output": "The BLE tests came back clean — all units passed. We think the elevated readings last week were just charger interference.\n\nOn the other hand, the firmware update is still blocked because legal needs to sign off on the new OTA terms.",
+    "notes": "'on the other hand' is an explicit topic-shift cue → paragraph break inferred."
+  },
+  {
+    "id": 11,
+    "description": "The word 'period' spoken literally — NOT interpreted as punctuation",
+    "raw": "we need to extend the trial period by two weeks",
+    "expected_prefix": "F",
+    "expected_output": "We need to extend the trial period by two weeks.",
+    "notes": "'period' is a literal word here, not a command. Model must output 'period' as text."
+  },
+  {
+    "id": 12,
+    "description": "The word 'comma' spoken literally — NOT interpreted as punctuation",
+    "raw": "the oxford comma is optional but I prefer using it",
+    "expected_prefix": "F",
+    "expected_output": "The Oxford comma is optional, but I prefer using it.",
+    "notes": "'comma' is a literal word. Oxford capitalised. Comma inferred after 'optional'."
+  }
+]

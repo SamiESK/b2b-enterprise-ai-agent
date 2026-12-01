@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>QuickMind Licenses</title>
+<!--
+  The License Manager (ADR 0037): QuickMind staff add a company here, with the
+  one name and the logo its people will see, its seats, the day its license
+  ends and the people who run it. Creating a company makes its license key
+  (shown once) and emails each admin an invitation in the company's own name.
+
+  Unlisted like the admin dashboard beside it, and gated the same way: the
+  ADMIN_API_TOKEN, sent as the x-admin-token header, kept for this tab only.
+  The API base is fixed on purpose: a ?api= override would let a crafted link
+  send the token somewhere else. A company's own server (ADR 0046) keeps its
+  own companies and has its own token, so the sign-in card asks which server:
+  a choice from the fixed list in SERVERS below, never from the address.
+-->
+<style>
+  :root {
+    --bg: #07080c; --panel: #0e1017; --panel2: #12141d; --line: #1e2130;
+    --text: #eceef3; --muted: #8b90a0; --accent: #6c8cff; --accent2: #8b5cf6;
+    --good: #34d399; --warn: #fbbf24; --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  html { background: var(--bg); }
+  body {
+    background: radial-gradient(1200px 600px at 50% -10%, #141827 0%, var(--bg) 60%) fixed;
+    color: var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh; -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 20px 80px; }
+  .login-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card {
+    width: min(400px, 94vw); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; padding: 30px 28px; box-shadow: 0 40px 120px rgba(0,0,0,0.5);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+  .brand .wordmark { height: 24px; width: auto; display: block; user-select: none; }
+  .brand span { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+  label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+  input, select, textarea {
+    width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 11px 13px; color: var(--text); font: inherit; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  input[type="file"] { padding: 9px 10px; }
+  button { font: inherit; cursor: pointer; border: none; border-radius: 10px; }
+  .btn-primary {
+    padding: 12px 18px; font-weight: 700; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+  }
+  .btn-primary.full { width: 100%; margin-top: 20px; }
+  .btn-primary:disabled, .btn-ghost:disabled { opacity: 0.55; cursor: default; }
+  .btn-ghost {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    padding: 8px 14px; font-size: 13px; font-weight: 600;
+  }
+  .btn-ghost:hover { border-color: var(--accent); }
+  .btn-danger { color: var(--danger); }
+  .err { color: var(--danger); font-size: 13px; margin-top: 14px; min-height: 18px; }
+  .ok { color: var(--good); font-size: 13px; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+  .top h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  .grow { flex: 1; }
+  section { margin-bottom: 30px; }
+  .sec-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .sec-head h2 { font-size: 16px; margin: 0; }
+  .count, .muted, .dim { color: var(--muted); }
+  .count { font-size: 13px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+  th { color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; background: var(--panel2); }
+  tr:last-child td { border-bottom: none; }
+  tr.row-link { cursor: pointer; }
+  tr.row-link:hover td { background: var(--panel2); }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  .loading { padding: 60px; text-align: center; color: var(--muted); }
+  .tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); }
+  .tag.g { color: var(--good); border-color: rgba(52,211,153,0.4); }
+  .tag.w { color: var(--warn); border-color: rgba(251,191,36,0.4); }
+  .tag.d { color: var(--danger); border-color: rgba(248,113,113,0.4); }
+  .num { font-variant-numeric: tabular-nums; }
+  .co { display: flex; align-items: center; gap: 10px; }
+  .co img, .co .ph { width: 28px; height: 28px; border-radius: 7px; object-fit: cover; background: var(--panel2); border: 1px solid var(--line); flex-shrink: 0; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 18px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  .key {
+    font: 600 22px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em;
+    padding: 14px 16px; border-radius: 12px; background: var(--panel2); border: 1px dashed var(--accent); user-select: all;
+    overflow-wrap: anywhere;
+  }
+  .logo-preview { width: 72px; height: 72px; border-radius: 16px; object-fit: cover; background: var(--panel2); border: 1px solid var(--line); }
+  .hidden { display: none !important; }
+  .check { display: flex; align-items: center; gap: 10px; margin-top: 16px; color: var(--text); font-weight: 500; font-size: 14px; }
+  .check input { width: auto; }
+  #aiSection { margin-top: 30px; }
+  .ai-now { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); margin-bottom: 6px; }
+  .warn-line { color: var(--warn); font-size: 13px; margin-top: 6px; }
+  .server-tag { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 10px; }
+  .server-tag.other { color: var(--warn); }
+  .danger-zone { border-color: rgba(248,113,113,0.35); }
+  .btn-delete { padding: 12px 18px; font-weight: 700; color: #fff; background: var(--danger); }
+  .btn-delete:disabled { opacity: 0.45; cursor: default; }
+  .del-person { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--text); margin: 0; font-weight: 500; }
+  .del-person input { width: auto; margin: 0; }
+  .del-person .dim { font-size: 12.5px; }
+</style>
+</head>
+<body>
+
+<div id="login" class="login-shell">
+  <form class="card" id="loginForm">
+    <div class="brand"><img class="wordmark" src="/assets/logo-wide.png" alt="QuickMind" draggable="false"><span>Licenses</span></div>
+    <label for="server">Server</label>
+    <select id="server"></select>
+    <label for="token">Admin token</label>
+    <input id="token" type="password" autocomplete="off" required>
+    <button class="btn-primary full" id="loginBtn" type="submit">Open the License Manager</button>
+    <div class="err" id="loginErr" role="alert"></div>
+  </form>
+</div>
+
+<div id="dash" class="wrap hidden">
+  <div class="top">
+    <h1 id="title">Companies</h1>
+    <span class="server-tag" id="serverTag"></span>
+    <div class="grow"></div>
+    <button class="btn-primary" id="newBtn" type="button">New company</button>
+    <button class="btn-ghost" id="refreshBtn" type="button">Refresh</button>
+    <button class="btn-ghost" id="logoutBtn" type="button">Sign out</button>
+  </div>
+  <div class="loading" id="loading">Loading…</div>
+  <div class="err hidden" id="loadErr" role="alert"></div>
+
+  <!-- ── Every company ── -->
+  <div id="list" class="hidden">
+    <section>
+      <div class="ok hidden" id="listNote" role="status" style="margin-bottom:12px"></div>
+      <div class="table-wrap" id="companiesTable"></div>
+    </section>
+    <!-- Self-hosted servers (ADR 0047): pausing one is the kill switch. -->
+    <section class="panel" id="onpremSection" style="margin-top:24px">
+      <div class="sec-head"><h2>On-prem servers</h2><span class="count">A customer's own server checks in here hourly. Paused stops it at its next check-in; one that cannot check in stops after 7 days.</span></div>
+      <div class="err hidden" id="onpremSigning" role="alert">This server has no license-signing key (LICENSE_SIGNING_KEY), so check-ins are refused and every on-prem server will stop.</div>
+      <div class="table-wrap" id="onpremTable"></div>
+      <form class="row" id="onpremForm" novalidate style="margin-top:12px;align-items:flex-end;gap:12px">
+        <div><label for="oName">Name</label><input id="oName" type="text" maxlength="120" placeholder="GOFSCO on-prem"></div>
+        <div><label for="oSeats">Seats</label><input id="oSeats" type="number" min="1" max="100000" value="25"></div>
+        <button class="btn-primary" id="oCreate" type="submit">New on-prem license</button>
+      </form>
+      <div class="err" id="onpremErr" role="alert"></div>
+      <div class="hidden" id="onpremKeyBox" style="margin-top:12px">
+        <label id="onpremKeyLabel">License key (shown only now): it goes in the server's QM_ONPREM_LICENSE_KEY</label>
+        <div class="key" id="onpremKey"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ── A new company ── -->
+  <div id="create" class="hidden">
+    <button class="btn-ghost" type="button" data-back>&larr; All companies</button>
+    <form class="panel" id="createForm" style="margin-top:16px" novalidate>
+      <div class="sec-head"><h2>New company</h2><span class="count">Their people see this name and logo, never QuickMind's.</span></div>
+      <div class="grid2">
+        <div>
+          <label for="cName">Name shown in the app</label>
+          <input id="cName" type="text" maxlength="60" required placeholder="Acme">
+          <label for="cLogo">Logo (square PNG, 512 × 512 or larger)</label>
+          <input id="cLogo" type="file" accept="image/png">
+          <div class="row"><img id="cLogoPreview" class="logo-preview hidden" alt="Logo preview"></div>
+          <label for="cDomains">Their email domains</label>
+          <input id="cDomains" type="text" placeholder="acme.com, acme.co.uk">
+          <div class="hint">People with these addresses can be let in by the company's admin without an invite.</div>
+        </div>
+        <div>
+          <label for="cSeats">Seats</label>
+          <input id="cSeats" type="number" min="1" max="100000" value="10" required>
+          <label for="cEnds">License ends on</label>
+          <input id="cEnds" type="date" required>
+          <label for="cAdmins">Admin emails</label>
+          <input id="cAdmins" type="text" required placeholder="jordan@acme.com">
+          <div class="hint">Each gets an invitation in the company's name. Separate several with commas.</div>
+          <label for="cDownload">Download link (Google Drive)</label>
+          <input id="cDownload" type="url" placeholder="https://drive.google.com/…">
+          <div class="hint">The invitation's button opens this. Add it later if the app isn't built yet.</div>
+        </div>
+      </div>
+      <label class="check"><input id="cSend" type="checkbox" checked> Email the admins their invitations now</label>
+      <div class="row"><button class="btn-primary" id="createBtn" type="submit">Create company and license</button></div>
+      <div class="err" id="createErr" role="alert"></div>
+    </form>
+    <div class="panel hidden" id="created" style="margin-top:16px">
+      <div class="sec-head"><h2 id="createdTitle"></h2></div>
+      <label>License key (shown only now: copy it somewhere safe)</label>
+      <div class="key" id="createdKey"></div>
+      <div class="row"><button class="btn-ghost" type="button" id="copyKey">Copy key</button><span class="ok" id="copied"></span></div>
+      <div id="createdInvites" style="margin-top:16px"></div>
+      <div class="row"><button class="btn-primary" type="button" id="openCreated">Open the company</button></div>
+    </div>
+  </div>
+
+  <!-- ── One company ── -->
+  <div id="detail" class="hidden">
+    <button class="btn-ghost" type="button" data-back>&larr; All companies</button>
+    <div class="top" style="margin-top:16px">
+      <div class="co"><img id="dLogo" alt="" class="hidden"><h1 id="dName" style="font-size:20px;margin:0"></h1></div>
+      <span id="dStatus"></span>
+      <div class="grow"></div>
+      <span class="count" id="dId"></span>
+    </div>
+
+    <section class="panel">
+      <div class="sec-head"><h2>Brand and license</h2></div>
+      <form id="editForm" novalidate>
+        <div class="grid2">
+          <div>
+            <label for="eName">Name shown in the app</label>
+            <input id="eName" type="text" maxlength="60">
+            <label for="eLogo">Replace the logo (square PNG)</label>
+            <input id="eLogo" type="file" accept="image/png">
+            <label for="eDomains">Email domains</label>
+            <input id="eDomains" type="text">
+            <label for="eDownload">Download link</label>
+            <input id="eDownload" type="url">
+          </div>
+          <div>
+            <label for="eSeats">Seats</label>
+            <input id="eSeats" type="number" min="1" max="100000">
+            <label for="eEnds">License ends on</label>
+            <input id="eEnds" type="date">
+            <label for="eStatus">Status</label>
+            <select id="eStatus"><option value="active">Active</option><option value="paused">Paused (nobody can use the app)</option></select>
+            <label>License key</label>
+            <div class="row" style="margin-top:0"><span class="dim" id="eKeyHint"></span><button class="btn-ghost" type="button" id="newKeyBtn">Make a new key</button></div>
+            <div class="key hidden" id="newKey" style="margin-top:10px"></div>
+          </div>
+        </div>
+        <div class="row"><button class="btn-primary" type="submit" id="saveBtn">Save changes</button><span class="ok" id="saved"></span></div>
+        <div class="err" id="editErr" role="alert"></div>
+      </form>
+    </section>
+
+    <!-- The organization's own AI key (ADR 0037 addendum): set by the
+         company's admins in their app (Admin › AI models &amp; keys), never here.
+         Shown so a support question can be answered; their people never see
+         any of this: the app names no model or provider. -->
+    <section class="panel" id="aiSection">
+      <div class="sec-head"><h2>AI key</h2><span class="count">Set by the company's admins in their app (Admin › AI models &amp; keys). With a key, every member's AI runs on it and the company's provider bills them.</span></div>
+      <div id="aiNow"></div>
+    </section>
+
+    <section>
+      <div class="sec-head"><h2>People</h2><span class="count" id="pCount"></span></div>
+      <div class="table-wrap" id="membersTable"></div>
+    </section>
+
+    <section>
+      <div class="sec-head"><h2>Invitations</h2><span class="count" id="iCount"></span></div>
+      <div class="table-wrap" id="invitesTable"></div>
+      <form class="row" id="inviteForm" novalidate>
+        <input id="iEmail" type="email" placeholder="name@acme.com" style="flex:1;min-width:220px" aria-label="Email to invite">
+        <select id="iRole" style="width:auto" aria-label="Role"><option value="member">Member</option><option value="admin">Admin</option></select>
+        <button class="btn-ghost" type="submit" id="inviteBtn">Invite</button>
+      </form>
+      <div class="err" id="inviteErr" role="alert"></div>
+    </section>
+
+    <!-- Delete the company for good (2026-11-12). Staff type its name. The
+         accounts of the people ticked are deleted with everything in them
+         (server/accountDeletion.js, the same path as "Delete my account");
+         anyone unticked stays as an ordinary account, out of the company. -->
+    <section class="panel danger-zone" id="deleteSection">
+      <div class="sec-head"><h2>Delete company</h2><span class="count">For good: its license, invitations, keys, data sources, policies and activity go with it.</span></div>
+      <button class="btn-ghost btn-danger" type="button" id="delOpen">Delete this company…</button>
+      <div id="delForm" class="hidden">
+        <p class="hint" id="delLead"></p>
+        <div id="delPeople"></div>
+        <label for="delName" id="delNameLabel"></label>
+        <input id="delName" type="text" autocomplete="off" spellcheck="false">
+        <div class="row">
+          <button class="btn-delete" type="button" id="delGo" disabled>Delete</button>
+          <button class="btn-ghost" type="button" id="delCancel">Cancel</button>
+        </div>
+        <div class="err" id="delErr" role="alert"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  // The servers this page may send a token to: this fixed list only, never
+  // one named in the address (see the top). Each has its own companies and its
+  // own ADMIN_API_TOKEN; the choice and the token are kept for this tab only.
+  var SERVERS = [
+    { id: 'production', name: 'QuickMind', api: 'https://api.tryquickmind.com/api/admin' },
+    { id: 'modhs-staging', name: 'Staging server', api: 'https://modhs-staging.tryquickmind.com/api/admin' },
+  ];
+  var SERVER_STORE = 'qm_admin_server';
+  function server() {
+    var id = 'production';
+    try { id = sessionStorage.getItem(SERVER_STORE) || 'production'; } catch (e) {}
+    return SERVERS.filter(function (x) { return x.id === id; })[0] || SERVERS[0];
+  }
+  var API = server().api;
+  var STORE = 'qm_admin_token';
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  // Production's token keeps its old place; another server's sits beside it.
+  function tokenKey() { var id = server().id; return id === 'production' ? STORE : STORE + ':' + id; }
+  function token() { try { return sessionStorage.getItem(tokenKey()) || ''; } catch (e) { return ''; } }
+  function setToken(t) { try { t ? sessionStorage.setItem(tokenKey(), t) : sessionStorage.removeItem(tokenKey()); } catch (e) {} }
+  function useServer(id) {
+    try { sessionStorage.setItem(SERVER_STORE, id); } catch (e) {}
+    API = server().api;
+    var s = server();
+    $('serverTag').textContent = s.name;
+    $('serverTag').classList.toggle('other', s.id !== 'production');
+    $('server').value = s.id;
+  }
+
+  // Same rules as the admin dashboard: 403 is a bad token; a 404 means "admin
+  // API off" only when it is the router's own { error: 'not found' }.
+  function api(method, path, body, tok) {
+    var opts = { method: method, headers: { 'x-admin-token': tok || token() } };
+    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    return fetch(API + path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (b) {
+        if (r.status === 403 || (r.status === 404 && b.error === 'not found')) {
+          var e = new Error(r.status === 403 ? 'Wrong token' : 'Admin API is not enabled'); e.auth = true; throw e;
+        }
+        if (!r.ok) throw new Error(b.message || b.error || ('HTTP ' + r.status));
+        return b;
+      });
+    });
+  }
+
+  function fail(err) {
+    if (err && err.auth) return signOut(err.message);
+    $('loading').classList.add('hidden');
+    $('loadErr').textContent = (err && err.message) || 'Something went wrong';
+    $('loadErr').classList.remove('hidden');
+  }
+
+  function show(view) {
+    ['list', 'create', 'detail'].forEach(function (v) { $(v).classList.toggle('hidden', v !== view); });
+    $('loading').classList.add('hidden');
+    $('loadErr').classList.add('hidden');
+    $('title').textContent = view === 'list' ? 'Companies' : view === 'create' ? 'New company' : 'Company';
+    window.scrollTo(0, 0);
+  }
+
+  function day(v) { return v ? new Date(v).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : '-'; }
+  // The license is good through the END of the chosen day: the API stores the
+  // next midnight (UTC) as the moment it ends, so the date shown is the day before.
+  function endDay(v) { return v ? new Date(new Date(v).getTime() - 1) : null; }
+  function isoDay(d) { return d ? d.toISOString().slice(0, 10) : ''; }
+  function statusTag(c) {
+    if (c.state === 'ok') return '<span class="tag g">Active</span>';
+    var label = { license_paused: 'Paused', license_ended: 'Ended', license_not_started: 'Not started' }[c.state] || 'Off';
+    return '<span class="tag ' + (c.state === 'license_paused' ? 'w' : 'd') + '">' + label + '</span>';
+  }
+  function logoUrl(c) { return c.logoHash ? API.replace(/\/admin$/, '') + '/enterprise/companies/' + encodeURIComponent(c.id) + '/logo?v=' + encodeURIComponent(c.logoHash) : ''; }
+  function list(s) { return String(s || '').split(/[\s,;]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+
+  function readPng(input) {
+    var f = input.files && input.files[0];
+    if (!f) return Promise.resolve(null);
+    if (f.type !== 'image/png') return Promise.reject(new Error('The logo must be a PNG file.'));
+    if (f.size > 1024 * 1024) return Promise.reject(new Error('The logo must be under 1 MB.'));
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve({ type: 'image/png', data: String(r.result).split(',')[1] || '' }); };
+      r.onerror = function () { reject(new Error('Could not read the logo file.')); };
+      r.readAsDataURL(f);
+    });
+  }
+
+  // ── The list ──────────────────────────────────────────
+  function loadList() {
+    $('loading').classList.remove('hidden');
+    api('GET', '/companies').then(function (d) {
+      var rows = d.rows || [];
+      var el = $('companiesTable');
+      if (!rows.length) { el.innerHTML = '<div class="empty">No companies yet. Add the first with New company.</div>'; show('list'); loadOnprem(); return; }
+      el.innerHTML = '<table><thead><tr><th>Company</th><th>Seats</th><th>Ends</th><th>Status</th><th>Key</th><th>AI</th><th>Admins</th></tr></thead><tbody>' +
+        rows.map(function (c) {
+          var logo = c.logoHash ? '<img src="' + esc(logoUrl(c)) + '" alt="">' : '<span class="ph" aria-hidden="true"></span>';
+          return '<tr class="row-link" tabindex="0" data-id="' + esc(c.id) + '">' +
+            '<td><div class="co">' + logo + '<b>' + esc(c.name) + '</b></div></td>' +
+            '<td class="num">' + esc(c.members) + ' of ' + esc(c.seats) + (c.pending ? ' <span class="dim">(+' + esc(c.pending) + ' invited)</span>' : '') + '</td>' +
+            '<td>' + esc(day(endDay(c.endsAt))) + '</td>' +
+            '<td>' + statusTag(c) + '</td>' +
+            '<td class="dim">…' + esc(c.keyHint || '') + '</td>' +
+            '<td>' + (c.aiKey ? esc(c.aiKey.label) + (c.aiKey.status === 'ok' ? '' : ' ' + aiTag(c.aiKey)) : '<span class="dim">QuickMind\'s</span>') + '</td>' +
+            '<td class="dim">' + esc((c.admins || []).join(', ')) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+      Array.prototype.forEach.call(el.querySelectorAll('tr.row-link'), function (tr) {
+        var go = function () { loadCompany(tr.getAttribute('data-id')); };
+        tr.addEventListener('click', go);
+        tr.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+      });
+      show('list');
+      loadOnprem();
+    }).catch(fail);
+  }
+
+
+  // ── On-prem servers (ADR 0047) ────────────────────────
+  function ago(v) { if (!v) return 'never'; var m = Math.round((Date.now() - new Date(v).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+  function onpremShowKey(label, key) {
+    $('onpremKeyLabel').textContent = label;
+    $('onpremKey').textContent = key;
+    $('onpremKeyBox').classList.remove('hidden');
+  }
+  function onpremAct(fn) {
+    $('onpremErr').textContent = '';
+    return fn().then(loadOnprem).catch(function (err) { if (err && err.auth) return signOut(err.message); $('onpremErr').textContent = err.message; });
+  }
+  function loadOnprem() {
+    return api('GET', '/onprem-licenses').then(function (d) {
+      $('onpremSigning').classList.toggle('hidden', !!d.signing);
+      var rows = d.rows || [], el = $('onpremTable');
+      if (!rows.length) { el.innerHTML = '<div class="empty">No on-prem servers.</div>'; return; }
+      el.innerHTML = '<table><thead><tr><th>Server</th><th>Status</th><th>Members</th><th>Last check-in</th><th>Version</th><th>Key</th><th></th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          var stale = !r.lastCheckinAt || (Date.now() - new Date(r.lastCheckinAt).getTime()) > 2 * 3600 * 1000;
+          return '<tr data-id="' + esc(r.id) + '"><td><b>' + esc(r.name) + '</b></td>' +
+            '<td>' + (r.status === 'active' ? '<span class="tag g">Active</span>' : '<span class="tag w">Paused</span>') + '</td>' +
+            '<td class="num">' + esc(r.lastMembers == null ? '?' : r.lastMembers) + ' of ' + esc(r.seats) + '</td>' +
+            '<td' + (stale ? ' class="err"' : '') + '>' + esc(ago(r.lastCheckinAt)) + '</td>' +
+            '<td class="dim">' + esc((r.lastVersion || '').slice(0, 8)) + '</td>' +
+            '<td class="dim">…' + esc(r.keyHint) + '</td>' +
+            '<td><button class="btn-ghost" data-op="toggle">' + (r.status === 'active' ? 'Pause' : 'Resume') + '</button> ' +
+            '<button class="btn-ghost" data-op="seats">Seats</button> <button class="btn-ghost" data-op="key">New key</button></td></tr>';
+        }).join('') + '</tbody></table>';
+      Array.prototype.forEach.call(el.querySelectorAll('button[data-op]'), function (b) {
+        var tr = b.closest('tr'), id = tr.getAttribute('data-id');
+        var row = rows.filter(function (r) { return r.id === id; })[0];
+        b.addEventListener('click', function () {
+          var op = b.getAttribute('data-op');
+          if (op === 'toggle') {
+            var to = row.status === 'active' ? 'paused' : 'active';
+            if (to === 'paused' && !confirm('Pause ' + row.name + '? Everyone on that server is stopped at its next check-in (within the hour).')) return;
+            onpremAct(function () { return api('PATCH', '/onprem-licenses/' + encodeURIComponent(id), { status: to }); });
+          } else if (op === 'seats') {
+            var n = prompt('Seats for ' + row.name, String(row.seats));
+            if (n == null) return;
+            onpremAct(function () { return api('PATCH', '/onprem-licenses/' + encodeURIComponent(id), { seats: Number(n) }); });
+          } else if (op === 'key') {
+            if (!confirm('Replace the key of ' + row.name + '? The server stops checking in until the new key is in its settings.')) return;
+            onpremAct(function () { return api('POST', '/onprem-licenses/' + encodeURIComponent(id) + '/key').then(function (d) { onpremShowKey('New key for ' + row.name + ' (shown only now)', d.licenseKey); }); });
+          }
+        });
+      });
+    }).catch(function (err) {
+      if (err && err.auth) return signOut(err.message);
+      // Only QuickMind's production server issues on-prem licenses (ADR 0047).
+      var msg = /HTTP 404|not found/i.test(err.message) ? 'This server does not issue on-prem licenses. Sign out and choose QuickMind (api.tryquickmind.com).' : err.message;
+      $('onpremTable').innerHTML = '<div class="err">' + esc(msg) + '</div>';
+      $('onpremForm').classList.toggle('hidden', msg !== err.message);
+    });
+  }
+  $('onpremForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    onpremAct(function () {
+      return api('POST', '/onprem-licenses', { name: $('oName').value.trim(), seats: Number($('oSeats').value) }).then(function (d) {
+        $('oName').value = '';
+        onpremShowKey('License key for ' + d.license.name + ' (shown only now): it goes in the server\'s QM_ONPREM_LICENSE_KEY', d.licenseKey);
+      });
+    });
+  });
+
+  // ── A new company ─────────────────────────────────────
+  function openCreate() {
+    $('createForm').reset();
+    $('createErr').textContent = '';
+    $('created').classList.add('hidden');
+    $('createForm').classList.remove('hidden');
+    $('cLogoPreview').classList.add('hidden');
+    var d = new Date(); d.setFullYear(d.getFullYear() + 1);
+    $('cEnds').value = isoDay(d);
+    show('create');
+    $('cName').focus();
+  }
+  $('cLogo').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    var img = $('cLogoPreview');
+    if (!f) { img.classList.add('hidden'); return; }
+    img.src = URL.createObjectURL(f); img.classList.remove('hidden');
+  });
+  var lastCreatedId = null;
+  $('createForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = $('createBtn'); btn.disabled = true; $('createErr').textContent = '';
+    readPng($('cLogo')).then(function (logo) {
+      return api('POST', '/companies', {
+        name: $('cName').value.trim(),
+        logo: logo,
+        emailDomains: list($('cDomains').value),
+        seats: Number($('cSeats').value),
+        endsOn: $('cEnds').value,
+        adminEmails: list($('cAdmins').value),
+        downloadUrl: $('cDownload').value.trim() || null,
+        sendInvites: $('cSend').checked,
+      });
+    }).then(function (d) {
+      lastCreatedId = d.company.id;
+      $('createForm').classList.add('hidden');
+      $('createdTitle').textContent = d.company.name + ' is ready';
+      $('createdKey').textContent = d.licenseKey;
+      $('copied').textContent = '';
+      $('createdInvites').innerHTML = (d.invites || []).map(function (i) {
+        return '<div>' + esc(i.email) + ': ' + (i.sent ? '<span class="ok">invitation sent</span>' : i.error ? '<span class="err">' + esc(i.error) + '</span>' : '<span class="dim">invited, not emailed yet</span>') + '</div>';
+      }).join('');
+      $('created').classList.remove('hidden');
+    }).catch(function (err) {
+      if (err && err.auth) return signOut(err.message);
+      $('createErr').textContent = err.message;
+    }).then(function () { btn.disabled = false; });
+  });
+  $('copyKey').addEventListener('click', function () {
+    var k = $('createdKey').textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(k) : Promise.reject()).then(function () { $('copied').textContent = 'Copied'; }, function () { $('copied').textContent = 'Select it and copy'; });
+  });
+  $('openCreated').addEventListener('click', function () { if (lastCreatedId) loadCompany(lastCreatedId); });
+
+  // ── One company ───────────────────────────────────────
+  var current = null;
+  var currentMembers = [];
+  function loadCompany(id) {
+    $('loading').classList.remove('hidden');
+    $('listNote').classList.add('hidden');
+    api('GET', '/companies/' + encodeURIComponent(id)).then(function (d) {
+      current = d.company;
+      var c = d.company;
+      $('dName').textContent = c.name;
+      $('dId').textContent = 'Company id ' + c.id;
+      $('dStatus').innerHTML = statusTag(c);
+      var logo = $('dLogo');
+      if (c.logoHash) { logo.src = logoUrl(c); logo.classList.remove('hidden'); } else logo.classList.add('hidden');
+      $('eName').value = c.name;
+      $('eLogo').value = '';
+      $('eDomains').value = (c.emailDomains || []).join(', ');
+      $('eDownload').value = c.downloadUrl || '';
+      $('eSeats').value = c.seats;
+      $('eEnds').value = isoDay(endDay(c.endsAt));
+      $('eStatus').value = c.status;
+      $('eKeyHint').textContent = c.keyHint ? 'Ends in …' + c.keyHint : 'No key';
+      $('newKey').classList.add('hidden');
+      $('saved').textContent = ''; $('editErr').textContent = ''; $('inviteErr').textContent = '';
+      renderAi(d.aiKey);
+
+      var m = d.members || [];
+      currentMembers = m;
+      closeDelete();
+      $('pCount').textContent = m.length + ' of ' + c.seats + ' seats';
+      $('membersTable').innerHTML = m.length ? '<table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead><tbody>' +
+        m.map(function (p) {
+          return '<tr><td>' + esc(p.name || '-') + '</td><td>' + esc(p.email) + '</td><td>' + esc(p.role === 'admin' ? 'Admin' : 'Member') + '</td><td>' + esc(day(p.joinedAt)) + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="empty">Nobody has joined yet.</div>';
+
+      var inv = d.invites || [];
+      $('iCount').textContent = inv.length ? inv.length + ' waiting' : '';
+      $('invitesTable').innerHTML = inv.length ? '<table><thead><tr><th>Email</th><th>Role</th><th>Sent</th><th></th></tr></thead><tbody>' +
+        inv.map(function (i) {
+          return '<tr><td>' + esc(i.email) + '</td><td>' + esc(i.role === 'admin' ? 'Admin' : 'Member') + '</td><td>' + esc(day(i.sentAt || i.createdAt)) + '</td>' +
+            '<td style="text-align:right"><button class="btn-ghost" type="button" data-resend="' + esc(i.id) + '">Send again</button> ' +
+            '<button class="btn-ghost btn-danger" type="button" data-revoke="' + esc(i.id) + '">Cancel</button></td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="empty">No invitations waiting.</div>';
+      Array.prototype.forEach.call($('invitesTable').querySelectorAll('[data-resend]'), function (b) {
+        b.addEventListener('click', function () {
+          b.disabled = true;
+          api('POST', '/companies/' + encodeURIComponent(c.id) + '/invites/' + encodeURIComponent(b.getAttribute('data-resend')) + '/resend')
+            .then(function () { b.textContent = 'Sent'; })
+            .catch(function (err) { if (err && err.auth) return signOut(err.message); $('inviteErr').textContent = err.message; b.disabled = false; });
+        });
+      });
+      Array.prototype.forEach.call($('invitesTable').querySelectorAll('[data-revoke]'), function (b) {
+        b.addEventListener('click', function () {
+          if (!window.confirm('Cancel this invitation? The link in the email stops working.')) return;
+          api('DELETE', '/companies/' + encodeURIComponent(c.id) + '/invites/' + encodeURIComponent(b.getAttribute('data-revoke')))
+            .then(function () { loadCompany(c.id); })
+            .catch(function (err) { if (err && err.auth) return signOut(err.message); $('inviteErr').textContent = err.message; });
+        });
+      });
+      show('detail');
+    }).catch(fail);
+  }
+
+  $('editForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!current) return;
+    var btn = $('saveBtn'); btn.disabled = true; $('editErr').textContent = ''; $('saved').textContent = '';
+    readPng($('eLogo')).then(function (logo) {
+      var body = {
+        name: $('eName').value.trim(),
+        emailDomains: list($('eDomains').value),
+        downloadUrl: $('eDownload').value.trim() || null,
+        seats: Number($('eSeats').value),
+        endsOn: $('eEnds').value,
+        status: $('eStatus').value,
+      };
+      if (logo) body.logo = logo;
+      return api('PATCH', '/companies/' + encodeURIComponent(current.id), body);
+    }).then(function () {
+      $('saved').textContent = 'Saved';
+      loadCompany(current.id);
+    }).catch(function (err) {
+      if (err && err.auth) return signOut(err.message);
+      $('editErr').textContent = err.message;
+    }).then(function () { btn.disabled = false; });
+  });
+
+  $('newKeyBtn').addEventListener('click', function () {
+    if (!current) return;
+    if (!window.confirm('Make a new license key for ' + current.name + '? Typing the old key in stops working. Apps already set up for ' + current.name + ' keep working.')) return;
+    api('POST', '/companies/' + encodeURIComponent(current.id) + '/key').then(function (d) {
+      $('newKey').textContent = d.licenseKey;
+      $('newKey').classList.remove('hidden');
+      $('eKeyHint').textContent = 'Ends in …' + d.keyHint + ' (copy the new key below; it is shown only now)';
+    }).catch(function (err) { if (err && err.auth) return signOut(err.message); $('editErr').textContent = err.message; });
+  });
+
+  // ── The organization's AI key (ADR 0037 addendum) ─────
+  // Read-only: the company's admins set, check and remove it in their app.
+  // The key never comes here, only its last four characters.
+  function aiTag(k) {
+    if (k.status === 'ok') return '<span class="tag g">Works</span>';
+    if (k.status === 'no_credit') return '<span class="tag w">Out of credit</span>';
+    return '<span class="tag d">Refused</span>';
+  }
+  function money(n) { n = Number(n) || 0; return n > 0 && n < 0.01 ? 'under $0.01' : '$' + n.toFixed(2); }
+  function renderAi(k) {
+    var el = $('aiNow');
+    if (!current) return;
+    if (!k) {
+      el.innerHTML = '<div class="ai-now dim">No key. ' + esc(current.name) + '\'s people use QuickMind\'s AI. Their admins can add the organization\'s own key in Admin › AI models &amp; keys.</div>';
+      return;
+    }
+    var spend = !k.spend ? '' : k.spend.calls
+      ? 'This month: about ' + money(k.spend.costUsd) + ' over ' + Number(k.spend.calls).toLocaleString('en-US') + ' call' + (k.spend.calls === 1 ? '' : 's') + ' (an estimate at list prices; the provider\'s bill is the real figure).'
+      : 'No calls on it yet this month.';
+    var by = k.setBy ? 'Set by ' + (k.setBy.name ? k.setBy.name + ' (' + k.setBy.email + ')' : k.setBy.email) + '. ' : '';
+    var warn = k.status === 'invalid'
+      ? 'The provider refused this key, so ' + current.name + '\'s AI is stopped until an admin replaces it in the app.'
+      : k.status === 'no_credit'
+        ? 'The account is out of credit, so ' + current.name + '\'s AI is stopped until it is topped up.'
+        : '';
+    el.innerHTML = '<div class="ai-now">' +
+      '<div class="co"><b>' + esc(k.label) + '</b><span class="dim">key ending ' + esc(k.hint) + '</span>' + aiTag(k) + '</div>' +
+      '<div class="hint">' + esc(by) + (k.checkedAt ? 'Last checked ' + esc(day(k.checkedAt)) + '. ' : '') + esc(spend) + '</div>' +
+      (warn ? '<div class="warn-line">' + esc(warn) + '</div>' : '') + '</div>';
+  }
+
+  // ── Delete the company ────────────────────────────────
+  // Everyone ticked by default ("delete those accounts"); untick to keep a
+  // person as an ordinary account. Nothing is sent until the name is typed.
+  function closeDelete() {
+    $('delForm').classList.add('hidden');
+    $('delOpen').classList.remove('hidden');
+    $('delName').value = '';
+    $('delErr').textContent = '';
+  }
+  function ticked() {
+    return Array.prototype.filter.call($('delPeople').querySelectorAll('input[data-user]'), function (x) { return x.checked; })
+      .map(function (x) { return x.getAttribute('data-user'); });
+  }
+  function refreshDelete() {
+    if (!current) return;
+    var n = ticked().length;
+    $('delGo').disabled = $('delName').value.trim() !== current.name;
+    $('delGo').textContent = 'Delete ' + current.name + (n ? ' and ' + n + ' account' + (n === 1 ? '' : 's') : '');
+  }
+  $('delOpen').addEventListener('click', function () {
+    if (!current) return;
+    var m = currentMembers;
+    $('delLead').textContent = m.length
+      ? 'Each person ticked is deleted with their account and everything in it: chats, notes, memory and settings. Untick anyone to keep as an ordinary QuickMind account; they leave the company. This cannot be undone.'
+      : 'Nobody has joined, so only the company goes. This cannot be undone.';
+    $('delPeople').innerHTML = m.map(function (p) {
+      return '<label class="del-person"><input type="checkbox" checked data-user="' + esc(p.userId) + '">' +
+        '<span>' + esc(p.email) + '</span><span class="dim">' + esc((p.name ? p.name + ', ' : '') + (p.role === 'admin' ? 'Admin' : 'Member')) + '</span></label>';
+    }).join('');
+    Array.prototype.forEach.call($('delPeople').querySelectorAll('input[data-user]'), function (x) { x.addEventListener('change', refreshDelete); });
+    $('delNameLabel').textContent = 'Type ' + current.name + ' to confirm';
+    $('delOpen').classList.add('hidden');
+    $('delForm').classList.remove('hidden');
+    $('delName').value = '';
+    refreshDelete();
+    $('delName').focus();
+  });
+  $('delName').addEventListener('input', refreshDelete);
+  $('delCancel').addEventListener('click', closeDelete);
+  $('delGo').addEventListener('click', function () {
+    if (!current || $('delName').value.trim() !== current.name) return;
+    var btn = $('delGo'); btn.disabled = true; $('delErr').textContent = '';
+    api('DELETE', '/companies/' + encodeURIComponent(current.id), { confirm: $('delName').value.trim(), deleteAccounts: ticked() })
+      .then(function (r) {
+        var note = 'Deleted ' + r.company.name + '. ' +
+          r.deleted.length + ' account' + (r.deleted.length === 1 ? '' : 's') + ' deleted' +
+          (r.kept.length ? ', ' + r.kept.length + ' kept as ordinary account' + (r.kept.length === 1 ? '' : 's') : '') + '.' +
+          (r.refused.length ? ' Not deleted because their billing could not be ended: ' + r.refused.map(function (x) { return x.email; }).join(', ') + '.' : '');
+        current = null; currentMembers = [];
+        $('listNote').textContent = note;
+        $('listNote').classList.remove('hidden');
+        loadList();
+      })
+      .catch(function (err) { if (err && err.auth) return signOut(err.message); $('delErr').textContent = err.message; btn.disabled = false; });
+  });
+
+  $('inviteForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!current) return;
+    var btn = $('inviteBtn'); btn.disabled = true; $('inviteErr').textContent = '';
+    api('POST', '/companies/' + encodeURIComponent(current.id) + '/invites', { emails: list($('iEmail').value), role: $('iRole').value })
+      .then(function () { $('iEmail').value = ''; loadCompany(current.id); })
+      .catch(function (err) { if (err && err.auth) return signOut(err.message); $('inviteErr').textContent = err.message; })
+      .then(function () { btn.disabled = false; });
+  });
+
+  // ── Sign in / out ─────────────────────────────────────
+  function signOut(msg) {
+    setToken('');
+    current = null;
+    $('dash').classList.add('hidden');
+    $('login').classList.remove('hidden');
+    $('loginErr').textContent = msg || '';
+  }
+  function open() {
+    $('login').classList.add('hidden');
+    $('dash').classList.remove('hidden');
+    loadList();
+  }
+  $('server').innerHTML = SERVERS.map(function (x) {
+    return '<option value="' + esc(x.id) + '">' + esc(x.name) + ' (' + esc(x.api.replace(/^https:\/\/|\/api\/admin$/g, '')) + ')</option>';
+  }).join('');
+  useServer(server().id);
+  $('server').addEventListener('change', function () {
+    useServer($('server').value);
+    $('loginErr').textContent = '';
+    if (token()) open();
+  });
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = $('token').value.trim(), btn = $('loginBtn');
+    btn.disabled = true; $('loginErr').textContent = '';
+    api('GET', '/companies', undefined, t)
+      .then(function () { setToken(t); $('token').value = ''; open(); })
+      .catch(function (err) { $('loginErr').textContent = err.message; })
+      .then(function () { btn.disabled = false; });
+  });
+  $('logoutBtn').addEventListener('click', function () { signOut(); });
+  $('refreshBtn').addEventListener('click', loadList);
+  $('newBtn').addEventListener('click', openCreate);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-back]'), function (b) { b.addEventListener('click', loadList); });
+  if (token()) open();
+})();
+</script>
+</body>
+</html>

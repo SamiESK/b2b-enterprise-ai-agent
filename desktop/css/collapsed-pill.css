@@ -1,0 +1,1802 @@
+/* ══ COLLAPSED PILL VIEW ══
+   Ported from the standalone floating-btn.html (retired — see mini-strip.html).
+   This is the collapsed visual state of the single pill⇄strip window; the
+   expanded visual state is the strip's own existing css/strip/*.css.
+
+   Token dedup vs css/strip/01-tokens.css (both loaded on the same page now):
+     --red, --ease, --ease-back  — DROPPED here; the strip's tokens file
+       already defines identical values (#f87171 / cubic-bezier(0.22,1,0.36,1)
+       / cubic-bezier(0.34,1.56,0.64,1)) and this file's rules below already
+       read var(--red)/var(--ease)/var(--ease-back), so nothing changes.
+     --bg  — DROPPED. The standalone pill's :root declared --bg:#0a0a0b, but
+       no rule in this stylesheet ever reads var(--bg) (the pill's regions
+       use hardcoded colors) — it was dead. The strip's own --bg is very much
+       alive (`.strip{background:var(--bg)}`), and re-declaring it here at
+       :root would have silently overridden it wherever this stylesheet's
+       :root block happened to win the cascade.
+     --mic-bg, --ai-bg  — KEPT, real pill-only tokens, no collision.
+*/
+
+:root {
+  --mic-bg:    #1e1e20;
+  --ai-bg:     #1d4ed8;
+}
+
+/* ── View swap: only one of #collapsedView / .strip is ever shown ──
+   Default (no JS yet, or before the first setViewMode call) is collapsed —
+   matches the window booting collapsed (see windowManager.js createPillWindow).
+   See src/strip/state-machine.js setViewMode(). */
+#collapsedView {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding-bottom: 8px;
+  position: relative;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+/* The old display:none view-swap is GONE. #collapsedView stays mounted as the
+   surface's bottom-centre anchor, and the strip is a LAYER inside the surface
+   (see surface-morph.css) that cross-fades via .show — display:none would kill
+   the transition and give a hard cut, which is exactly what the morph engine
+   exists to prevent. */
+
+/* ── Hotkey badges ── */
+.hotkey-badge {
+  position: absolute;
+  bottom: 58px;
+  opacity: 0; pointer-events: none;
+  display: flex; align-items: center; gap: 5px;
+  white-space: nowrap;
+  background: #111113;
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 8px;
+  padding: 5px 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.65);
+  transform: translateY(6px);
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+  font-size: 10px; font-weight: 600;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+}
+.badge-left  { left: 55px; }
+.badge-right { right: 55px; cursor: pointer; }
+.hotkey-badge.visible { opacity: 1; transform: translateY(0); pointer-events: all; }
+/* The centre badge belongs to the app icon between the other two. Its own
+   transform has to carry the centring AND the rise, and both rules below must
+   come after `.hotkey-badge.visible` — same specificity, so source order is
+   what decides which transform survives. */
+.badge-center         { left: 50%; transform: translateX(-50%) translateY(6px); }
+.badge-center.visible { transform: translateX(-50%) translateY(0); }
+.hotkey-badge .badge-text { margin-right: 2px; }
+.hotkey-badge kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-bottom-width: 2px;
+  border-radius: 4px; padding: 1px 5px;
+  font-family: inherit; font-size: 8px; font-weight: 600;
+  color: #ffffff; letter-spacing: 0.03em;
+}
+.hotkey-badge .key-sep { font-size: 8px; color: rgba(255,255,255,0.20); }
+
+/* ── Hidden open pill button (kept for strip compat) ── */
+.open-pill-btn { display: none !important; }
+
+/* ── Pill wrap entrance ── */
+.pill-wrap { position: relative; animation: wrap-enter 0.45s var(--ease-back) both; }
+@keyframes wrap-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Main pill ──
+   EVERY opaque fill in this file is the NO-GLASS baseline. When the
+   composition backdrop is live behind the collapsed pill, main sets
+   body.qm-glass and the translucent twins at the end of css/surface-morph.css
+   ("THE COLLAPSED PILL ON GLASS") take over. Change a colour here and change
+   it there, or the pill looks like two different products depending on the
+   machine. These stay as-is because they are what paints on Windows 10, with
+   QM_BACKDROP=0, with the addon absent, on macOS, and under the kill switch. */
+.pill {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 999px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-drag: none;
+  /* Resting-vs-hover affordance, pill-only. NOTE: opacity < 1 isolates the
+     surface into its own group — harmless over an opaque fill, but over
+     acrylic it ghosts the glass through the glyphs (the bug the panel already
+     had). surface-morph.css pins it to 1 on the glass path and expresses the
+     affordance as a tint step instead. */
+  opacity: 0.93;
+  transition:
+    width  0.40s var(--ease),
+    height 0.40s var(--ease),
+    background 0.28s var(--ease),
+    box-shadow 0.28s var(--ease),
+    border-color 0.28s var(--ease),
+    opacity 0.22s var(--ease);
+
+}
+.pill:not(.collapsed):hover { opacity: 1; }
+
+/* ── Bubble morph reactions ──
+   The strip morphs out of / back into the pill (see windowManager's
+   expandStrip/collapseStrip → _morphInStrip/_morphOutStrip). The pill
+   squashes when it releases the bubble and bulges when it swallows it back —
+   transform only, so it never fights the width/height transitions above.
+   Triggered by window._qm_pillBubble(dir), called from the morph tween code
+   in src/strip/ipc-handlers.js (see that file for exactly when). */
+@keyframes qm-bubble-release {
+  0%   { transform: scale(1, 1); }
+  30%  { transform: scale(0.90, 0.84); }
+  62%  { transform: scale(1.06, 1.08); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes qm-bubble-absorb {
+  0%   { transform: scale(1, 1); }
+  35%  { transform: scale(1.12, 1.16); }
+  68%  { transform: scale(0.95, 0.93); }
+  100% { transform: scale(1, 1); }
+}
+.pill.bubble-release { animation: qm-bubble-release 0.40s cubic-bezier(0.34,1.56,0.64,1); }
+.pill.bubble-absorb  { animation: qm-bubble-absorb  0.44s cubic-bezier(0.34,1.56,0.64,1); }
+
+/* ── COLLAPSED (resting) ──
+   The no-glass sliver. Its glass twin is `body.qm-glass … .surface.is-bar` in
+   surface-morph.css, which keeps the hairline (2 of these 7 pixels are border)
+   and swaps the near-opaque fill for a heavy tint. */
+.pill.collapsed {
+  width: 45px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(22, 22, 25, 0.82);
+  border: 1px solid rgba(255,255,255,0.35) !important;
+  box-shadow: none;
+  cursor: default;
+}
+.pill.collapsed .region,
+.pill.collapsed .region.visible,
+.pill.collapsed .proc-shimmer,
+.pill.collapsed .click-ring { display: none !important; }
+
+/* ── EXPANDED IDLE ── */
+/* NOTE the :not(.state-busy) — without it this rule still matched the busy
+   pill AND outranked `.pill.state-busy` on specificity (four :not(.class)
+   selectors = 5 classes vs 2), pinning it to 135px and clipping the label
+   mid-word ("Using Gemini F…"). Any future pill state must be excluded here
+   too, or it inherits this fixed width.
+   The :not() chain is mirrored verbatim by the glass twin in surface-morph.css
+   — keep them identical, or the saturated LISTENING/PROCESSING/ERROR fills
+   (which are signals, not chrome, and must stay opaque) start going
+   translucent on the glass path. */
+.pill:not(.collapsed):not(.state-listening):not(.state-processing):not(.state-error):not(.state-busy) {
+  /* box comes from the size ladder (.is-pill) — see surface-morph.css */
+  background: #0a0a0b;
+  /* No silhouette from the page here. On glass the edge is the GLASS's, and it
+     covers this rung too (windowManager STRIP_EDGE.pill); see the note by
+     `.bar-edge`. */
+  box-shadow: none;
+}
+
+/* ── LISTENING ── */
+.pill.state-listening {
+  width: 135px; height: 38px;
+  border-radius: 999px;
+  border: none !important;
+}
+/* ── ONE GROUND FOR EVERY STATE ──
+   The black (#09090b) and brand-blue (#1d4ed8) STATE FILLS are gone, at the
+   source. Dictation and command sit on the same ground as the idle pill; the
+   MODE is carried by content and by LIGHT — command's blue is a luminous rim +
+   glow, never a filled box. (On glass the cascade in surface-morph.css zeroes
+   this ground entirely and the veil takes over; this is the no-glass baseline,
+   which must paint SOMETHING or the pill is invisible.) */
+.pill.state-listening { background: #0a0a0b; }
+.pill.mode-command.state-listening {
+  box-shadow: inset 0 0 0 1.5px rgba(96, 165, 250, 0.60), 0 0 14px rgba(59, 130, 246, 0.35) !important;
+}
+
+/* ── PROCESSING ── */
+/* FIXED 132px, by request — the "Polishing…" pill is the same capsule as the
+   active recording pill (`.surface.is-dictation`, 132x46), not a rung that grows
+   to its label. It only ever carries "Polishing…" / "Transcribing…" /
+   "Restoring…" / "Cleaning…", so there is nothing to measure and processing is
+   off surfaceGeometry.MEASURED_RUNGS. The label that DOES need to grow — the
+   "Using Gemini Pro…" model narration — is a BUSY label (`.pill.state-busy`).
+   CENTRED, with a 7px gap (#regionProcessing): at 132 the old left-aligned
+   row (14px in, 10px gap) left "Transcribing…" 4px from the right end. Centred
+   it keeps 11px at each end, measured in the real page with DM Sans. */
+.pill.state-processing {
+  width: 132px;
+  height: 44px;
+  padding: 0 6px;
+  gap: 10px;
+  justify-content: center;
+  border-radius: 999px;
+  background: #0a0a0b;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.60);
+}
+.pill.mode-command.state-processing {
+  /* Same ground as every state (the base .state-processing above); the blue is
+     LIGHT — rim + glow — never a fill. */
+  border-color: rgba(37, 99, 235, 0.35) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(96, 165, 250, 0.55), 0 4px 14px rgba(0, 0, 0, 0.55), 0 0 14px rgba(37, 99, 235, 0.30);
+}
+
+/* ── ERROR ── */
+/* NO DECLARED BOX — the ladder owns it (`.surface.is-error`, surface-morph.css),
+   exactly like dictation and command. This rule used to set 135x44 itself while
+   the ladder called the rung `is-pill` and the glass mask fell back to the bar:
+   three different answers to how big the pill is, and the visible result was an
+   unglassed ghost capsule with the × floating inside it. */
+.pill.state-error {
+  border-radius: 999px;
+  background: #0a0a0b;
+  border: 1px solid rgba(248,113,113,0.30) !important;
+  animation: shake 0.38s var(--ease) both;
+  box-shadow: 0 0 10px rgba(248,113,113,0.13);
+}
+@keyframes shake {
+  0%{transform:translateX(0);} 20%{transform:translateX(-4px);}
+  40%{transform:translateX(4px);} 60%{transform:translateX(-3px);}
+  80%{transform:translateX(3px);} 100%{transform:translateX(0);}
+}
+
+/* ── Shimmer ── */
+.proc-shimmer {
+  position: absolute; bottom: 0; left: 0; right: 0; height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+  background-size: 200% 100%;
+  animation: shimmer-slide 1.3s ease-in-out infinite;
+  border-radius: 0 0 999px 999px; z-index: 6;
+}
+.pill.mode-command .proc-shimmer {
+  background: linear-gradient(90deg, transparent, rgba(147,197,253,0.70), rgba(37,99,235,0.50), transparent);
+  background-size: 200% 100%;
+}
+@keyframes shimmer-slide { from{background-position:200% 0;} to{background-position:-200% 0;} }
+
+/* ── Pill fill (click flood) ──
+   A GPU-composited circle that scales up from the mic/AI origin. Uses
+   transform:scale (NOT a size-relative clip-path %) so it never re-references
+   the pill's box mid-animation. The pill is usually resizing (collapsed→
+   expanded / idle→listening) exactly when this plays, and a clip-path circle
+   recomputes against that changing box every frame — which jitters and
+   "spazzes" over macOS's vibrancy compositor. `overflow:hidden` on .pill
+   clips this circle to the pill's shape; `will-change` gives it its own
+   layer for flicker-free compositing. */
+.pill-fill {
+  /* DEAD — the flood was the black/blue box over the acrylic (see
+     floating-btn.js animateFill). display:none is the kill-switch no inline
+     style can override. */
+  display: none !important;
+  position: absolute;
+  left: var(--ox, 19%); top: 50%;
+  width: 320px; height: 320px;
+  border-radius: 50%;
+  pointer-events: none; z-index: 2;
+  transform: translate(-50%, -50%) scale(0);
+  transform-origin: center;
+  will-change: transform;
+  transition: transform 0.44s cubic-bezier(0.22,1,0.36,1);
+}
+.pill-fill.active { transform: translate(-50%, -50%) scale(1); }
+
+/* ── Click ring ── */
+.click-ring {
+  position: absolute;
+  width: 44px; height: 44px;
+  top: 50%; left: var(--rx, 19%);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.55);
+  pointer-events: none; z-index: 20; opacity: 0;
+}
+.click-ring.burst {
+  animation: ring-burst 0.52s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+@keyframes ring-burst {
+  0%   { transform: translate(-50%,-50%) scale(0.15); opacity: 0.85; }
+  100% { transform: translate(-50%,-50%) scale(3.8);  opacity: 0; }
+}
+
+/* ── Spring bounce ── */
+@keyframes pill-spring {
+  0%   { transform: scale(1); }
+  18%  { transform: scale(0.93); }
+  52%  { transform: scale(1.05); }
+  76%  { transform: scale(0.98); }
+  100% { transform: scale(1); }
+}
+.pill.spring { animation: pill-spring 0.48s cubic-bezier(0.36,0.07,0.19,0.97) both; }
+
+/* ── Particles ── */
+.click-particle {
+  position: absolute; border-radius: 50%;
+  pointer-events: none; z-index: 50;
+  transform: translate(-50%,-50%);
+}
+@keyframes particle-out {
+  0%   { transform: translate(-50%,-50%) translate(0,0) scale(1.3); opacity: 1; }
+  100% { transform: translate(-50%,-50%) translate(var(--tx),var(--ty)) scale(0); opacity: 0; }
+}
+
+/* ── Regions (all absolutely fill the pill) ── */
+.region {
+  display: none;
+  position: absolute; inset: 0;
+  align-items: center; justify-content: center;
+  z-index: 4;
+}
+.region.visible { display: flex !important; }
+
+/* ── THE LISTENING PILL BELONGS TO THE SETTLED BOX, NOT THE MOVING ONE ──
+   #regionListening (the waveform + ✓/✕) is `inset:0` of #pill, so while the
+   surface is MORPHING it is laid out at the panel's size and travels with the
+   shrinking box: the waveform sits at the wrong place and the two buttons
+   appear long before the box has landed — the janky "minimize into the active
+   pill" (a collapse to the LISTENING rung, which is new; a bar collapse ends
+   empty and never showed this).
+
+   So hold the region transparent for the whole morph and fade it in once the
+   box is still — the reveal-on-a-motionless-surface contract the panel already
+   gets on expand (surface-morph.css). Scoped to the listening region alone:
+   idle has its own fade above, and the status regions that hard-cut are not
+   reached on a collapse. `qm-morphing` is set for the length of either engine's
+   morph and dropped at its `end`. */
+body.qm-morphing #pill > #regionListening.visible { opacity: 0; transition: none; }
+body:not(.qm-morphing) #pill > #regionListening.visible {
+  opacity: 1;
+  transition: opacity 0.16s var(--qm-ease) 0.06s;
+}
+
+/* ── The idle icons FADE with the pill, they don't snap in ──
+   The bar hides every region with `display:none` (line ~156), and display
+   cannot animate — so on hover the mic / logo / command icons popped in the
+   instant the pill grew. For the IDLE region only (the resting chrome, not the
+   status states, which are signals and should hard-cut) keep it laid out even
+   while collapsed but at opacity 0, and cross-fade to 1 when the pill opens.
+   The ID selector (1,3,x) outranks `.pill.collapsed .region.visible` (0,4,0),
+   so it wins the display back; pointer-events:none keeps the invisible icons
+   from catching clicks on the 7px bar. */
+/* .26s: done with the box (the ladder's .30s, surface-morph.css), not after it.
+
+   THE ROW SCALES WITH THE BOX, ON THE BOX'S OWN CURVE. The three controls are
+   36+28+36px plus 12px of padding — 112px — and the capsule is narrower than
+   that for the first ~130ms of an open and the last ~130ms of a close, so a
+   row at full size is sliced by the box's edge (measured on the real page:
+   20px cut off the right-hand control at 66% opacity, five frames, both
+   ways). Scaled about its centre from 0.4 at rest to 1 open, on the SAME
+   curve and clock as the box (--qm-ladder-ease, .30s), it fits at every
+   instant: 112·(0.4 + 0.6·e) ≤ 52 + 80·e for every e in [0,1]. The fade
+   keeps --ease, so the controls are legible early inside a box that already
+   holds them. */
+#regionIdle {
+  transition: opacity 0.26s var(--ease), transform .30s var(--qm-ladder-ease);
+  transform-origin: 50% 50%;
+}
+/* THE WAY BACK IS QUICK. Fading out over the same .26s as the way in left the
+   controls at 15–35% opacity while the box closed around them; at .12s they
+   are gone before the eye can see them shrink. The transform keeps the box's
+   clock, so they recede with it for the frames they are still visible. */
+.pill.collapsed #regionIdle.visible {
+  display: flex !important; opacity: 0; pointer-events: none;
+  transform: scale(0.4);
+  transition-duration: 0.12s, .30s;
+}
+.pill:not(.collapsed) #regionIdle.visible { opacity: 1; transform: none; }
+
+/* ── IDLE REGION: 3-circle layout ── */
+/* CENTRED with a 10px gap, not space-between. At the open pill's 132px the two
+   are the same layout to the pixel (120 of content box, 100 of controls, two
+   10px gaps). They differ while the box is NARROWER than the row — every frame
+   of an open and a close — where space-between lays the overflow out from the
+   LEFT and the box slices the right-hand control alone; centred, what little
+   overflows is split evenly, and with the scale above there is none. */
+#regionIdle {
+  padding: 4px 6px;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ── Circle buttons ── */
+.circle-btn {
+  width: 36px; height: 36px;
+  flex: 0 0 36px;
+  border-radius: 50%;
+  border: none;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+  position: relative; z-index: 3;
+  transition: transform 0.20s var(--ease), filter 0.15s, box-shadow 0.20s;
+  outline: none;
+}
+.circle-btn:hover  { transform: scale(1.08); }
+.circle-btn:active { transform: scale(0.93); }
+
+.btn-mic {
+  background: var(--mic-bg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 2px 8px rgba(0,0,0,0.40);
+}
+.btn-mic:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 4px 12px rgba(0,0,0,0.50); }
+
+.btn-ai {
+  background: var(--ai-bg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.15), 0 2px 10px rgba(29,78,216,0.45);
+}
+.btn-ai:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 4px 16px rgba(29,78,216,0.55); }
+
+.circle-btn img { pointer-events: none; width: 18px; height: 18px; object-fit: contain; }
+
+/* ── Center app icon — raw logo, no container ── */
+.app-icon-wrap {
+  flex: 0 0 28px;
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; z-index: 3;
+  background: transparent;
+  overflow: visible;
+  cursor: pointer;
+  border: none; padding: 0; outline: none;
+  transition: transform 0.18s var(--ease), opacity 0.15s;
+}
+.app-icon-wrap:hover { transform: scale(1.10); opacity: 1; }
+.app-icon-wrap:active { transform: scale(0.93); }
+.app-icon-wrap img {
+  width: 22px; height: 22px;
+  object-fit: contain;
+  border-radius: 0;
+  transition: opacity 0.18s;
+  transition: opacity 0.22s, transform 0.22s var(--ease);
+}
+.app-icon-wrap img.pop { animation: none; }
+.app-icon-fallback {
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity 0.18s;
+}
+
+/* ── LISTENING REGION ── */
+#regionListening { padding: 0 10px; gap: 6px; }
+
+.cancel-btn {
+  width: 22px; height: 22px; border-radius: 50%; border: none;
+  background: rgba(255,255,255,0.22); color: rgba(255,255,255,0.90);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; opacity: 0; pointer-events: none; transform: scale(0.7);
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease), background 0.15s;
+  flex-shrink: 0; z-index: 6;
+}
+.cancel-btn svg { width: 11px; height: 11px; }
+.cancel-btn:hover { background: rgba(255,255,255,0.38); }
+.cancel-btn.visible { opacity: 1; pointer-events: all; transform: scale(1); }
+
+.stop-btn {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: rgba(255,255,255,0.22); border: none;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: #22c55e; flex-shrink: 0;
+  transition: background 0.14s; z-index: 6;
+}
+.stop-btn:hover { background: rgba(255,255,255,0.38); }
+.stop-btn svg { width: 12px; height: 12px; }
+
+/* Waveform */
+.waveform { display: flex; align-items: center; gap: 3px; flex: 1; justify-content: center; }
+.wave-bar {
+  width: 2.5px; border-radius: 99px;
+  background: rgba(255,255,255,0.95);
+  min-height: 4px; height: 4px;
+  transition: height 0.06s ease-out;
+}
+/* Relay mode: pill shows strip mic activity — animate bars via CSS since no local audio stream */
+@keyframes wave-relay {
+  0%,100% { height: 4px; }
+  50%      { height: 18px; }
+}
+.pill.relay-mode .wave-bar:nth-child(1)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.00s; }
+.pill.relay-mode .wave-bar:nth-child(2)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.08s; }
+.pill.relay-mode .wave-bar:nth-child(3)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.16s; }
+.pill.relay-mode .wave-bar:nth-child(4)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.24s; }
+.pill.relay-mode .wave-bar:nth-child(5)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.32s; }
+.pill.relay-mode .wave-bar:nth-child(6)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.24s; }
+.pill.relay-mode .wave-bar:nth-child(7)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.16s; }
+.pill.relay-mode .wave-bar:nth-child(8)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.08s; }
+.pill.relay-mode .wave-bar:nth-child(9)  { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.00s; }
+.pill.relay-mode .wave-bar:nth-child(10) { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.08s; }
+.pill.relay-mode .wave-bar:nth-child(11) { animation: wave-relay 0.90s ease-in-out infinite; animation-delay: 0.16s; }
+
+/* ── PROCESSING REGION ── */
+.spinner-ring {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.14);
+  border-top-color: rgba(255,255,255,0.82);
+  animation: spin 0.65s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── ERROR REGION ── */
+.error-icon {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: rgba(248,113,113,0.16); border: 1px solid rgba(248,113,113,0.28);
+  display: flex; align-items: center; justify-content: center; color: var(--red);
+}
+.error-icon svg { width: 10px; height: 10px; }
+
+/* ── Pulse bg (processing) ── */
+@keyframes pulse-bg { 0%,100%{opacity:0.75;} 50%{opacity:1;} }
+
+/* ══ Meeting recording pill (sits above the main pill) ══ */
+/* ── The RESTING (hidden) state, and therefore the EXIT ────────────────────
+ *
+ * A transition to a state is the animation INTO that state, so everything here
+ * is what the timer does on its way OUT — and out is the half that was broken.
+ *
+ * It used to fade over 300ms while sliding 8px DOWN over 420ms on `--ease-back`,
+ * an overshoot curve. The moment that runs is the moment the surface starts
+ * collapsing to the 52x11 sliver, so a 92px capsule was still travelling
+ * downward, still two-thirds opaque, into a window that no longer had room for
+ * it. It got clipped mid-fade and read as a broken half-pill hanging off the
+ * bar — "it should not show halfway like that".
+ *
+ * So the exit is fast and IN PLACE: 120ms, linear, no transform in the
+ * transition list at all. It is gone long before the ladder moves. The rise is
+ * still there, but it belongs to the entry alone — see `mp-rise` below.
+ */
+.meeting-pill {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  /* NO translateY here. A resting offset is a distance the element has to
+     travel on the way out, and that travel is the artefact. */
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  width: 92px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: 999px;
+  background: linear-gradient(rgba(220,60,60,0.14), rgba(220,60,60,0.14)), #121216;
+  border: 1px solid rgba(248,113,113,0.42);
+  box-shadow: 0 5px 18px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.04);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s linear,
+              width 0.34s var(--ease), background 0.3s var(--ease), border-color 0.3s var(--ease);
+  z-index: 5;
+}
+
+/* ── ON — hover has asked for it while a meeting records ──────────────────
+ *
+ * The rise is an ANIMATION, not a transition, so it plays on the way in and has
+ * no reverse to play on the way out. Dropping `.show` cancels it and the
+ * element is already at its resting transform — nothing to travel back.
+ */
+.meeting-pill.show {
+  opacity: 1;
+  pointer-events: auto;
+  animation: mp-rise 0.34s var(--ease-back) both;
+  transition: opacity 0.2s var(--ease),
+              width 0.34s var(--ease), background 0.3s var(--ease), border-color 0.3s var(--ease);
+}
+
+@keyframes mp-rise {
+  from { transform: translateX(-50%) translateY(8px); }
+  to   { transform: translateX(-50%) translateY(0); }
+}
+
+/* Someone who asked for less motion gets the fade and no travel. */
+@media (prefers-reduced-motion: reduce) {
+  .meeting-pill.show { animation: none; }
+}
+
+/* Blinking red record dot */
+.mp-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 7px rgba(239,68,68,0.8);
+  flex-shrink: 0;
+  animation: mp-blink 1.4s ease-in-out infinite;
+}
+@keyframes mp-blink { 0%,100%{opacity:1;} 50%{opacity:0.32;} }
+
+/* Tabular timer (00:07) */
+.mp-timer {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+/* Stop button */
+.mp-stop {
+  width: 20px; height: 20px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,0.10);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+  outline: none;
+}
+.mp-stop:hover { background: rgba(255,255,255,0.18); }
+.mp-stop svg { width: 8px; height: 8px; }
+
+/* ── Processing bits are hidden in the recording state ── */
+.mp-spinner, .mp-text { display: none; }
+.mp-text {
+  font-size: 12px; font-weight: 600; color: #fff;
+  letter-spacing: 0.02em; white-space: nowrap; user-select: none;
+}
+
+/* ── STARTING ("Recording Meeting" while connecting) ── */
+.meeting-pill.starting {
+  width: 150px;
+  padding: 0 14px;
+  gap: 8px;
+  justify-content: center;
+}
+.meeting-pill.starting .mp-timer,
+.meeting-pill.starting .mp-stop { display: none; }
+.meeting-pill.starting .mp-text-start { display: inline-flex; }
+
+/* ── PROCESSING (gray, spinner) ── */
+.meeting-pill.processing {
+  width: 124px;
+  padding: 0 14px;
+  gap: 8px;
+  justify-content: center;
+  background: linear-gradient(rgba(40,40,46,0.62), rgba(40,40,46,0.62)), #121216;
+  border-color: rgba(255,255,255,0.16);
+}
+.meeting-pill.processing .mp-dot,
+.meeting-pill.processing .mp-timer,
+.meeting-pill.processing .mp-stop { display: none; }
+.meeting-pill.processing .mp-spinner { display: inline-block; }
+.meeting-pill.processing .mp-text-proc { display: inline-flex; }
+.mp-spinner {
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.25);
+  border-top-color: #fff;
+  animation: mp-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes mp-spin { to { transform: rotate(360deg); } }
+
+/* The green "✓ View Note" done state that used to live here is GONE, with its
+   `.mp-check` glyph. It appeared the moment the notes landed — which is the
+   same moment the finish notification appears, in the surface DIRECTLY BELOW
+   it. Two View buttons stacked one above the other, both opening the same note.
+   The notification wins on every count: it names the duration, it says what
+   happened, and it is already the surface that reports the other outcomes
+   (nothing heard, notes failed). See lib/meetingNotify.js. */
+
+/* The `.ptoast` overlay that used to live here is GONE, with its `.d-tile`,
+   `.undo-btn` and `.countbar`. It was the pill's second notification design —
+   a 13px box with its own colours and its own purple drain bar, drawn whenever
+   `window.QMNotify` was not up — so a dictionary undo could arrive looking like
+   nothing else in the app, detached from the pill it should have grown out of.
+   Every notification is a rung of the ladder below (`.qn-card`) or the shade
+   band, and there is no third thing to fall back to. */
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PILL NOTIFICATIONS — the pill IS the toast
+   Driven by lib/pillNotify.js. Four tiers, one surface:
+
+     AMBIENT        `.qn-amb` — no growth at all. The bar tints to the tier
+                    colour and one light sweep crosses it, ~1.4s.
+     INFORMATIONAL  the `is-notify` rung — the shell swells to a box sized to
+                    ITS OWN TEXT, holds ~2.6s, returns. Hover pauses.
+     ACTIONABLE     same rung, with buttons, and no timer.
+     FAILURE        same rung, ~4.2s, plus `.qn-res` — the object itself wears
+                    the tier colour for as long as the toast is up.
+
+   THE TWO RULES THIS FILE HAS TO HONOUR:
+     1. Never reveal content into a box that cannot contain it yet. The card is
+        faded in at 88% of the swell (a JS timer, because the delay is a
+        function of the swell duration below — see TIMING in lib/pillNotify.js)
+        and faded OUT before the box narrows on the way back.
+     2. Everything degrades. Without the composition backdrop the pill keeps its
+        opaque chrome and the toasts work identically — the `body.qm-glass`
+        twins at the end of this block are additive, exactly like the pill's
+        own chrome/glass pair.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Tier/tone palette. One vocabulary for the tile, the sweep, the failure tint
+   and the rail rows, so a failure looks like a failure wherever it lands. */
+.pill, .strip {
+  --qn-neutral: 255,255,255;
+  --qn-success:  94,231,208;   /* #5ee7d0 — ambient */
+  --qn-info:    109,155,255;   /* #6d9bff — informational */
+  --qn-amber:   245,185,113;   /* #f5b971 — actionable */
+  --qn-failure: 240,112,154;   /* #f0709a — failure */
+  --qn-action:  167,139,250;   /* #a78bfa — the violet accent */
+}
+.tone-neutral { --qn: var(--qn-neutral); }
+.tone-info    { --qn: var(--qn-info); }
+.tone-success { --qn: var(--qn-success); }
+.tone-amber   { --qn: var(--qn-amber); }
+.tone-action  { --qn: var(--qn-action); }
+.tone-failure { --qn: var(--qn-failure); }
+/* The SHELL's copy of the tone, set by the driver ~370ms before the text
+   arrives so the tier is legible from the edge alone in the meantime. Same
+   vocabulary, different prefix, because `#pill` also carries the size ladder
+   and its own `state-*` classes and must not be given a bare `.tone-*`. */
+.qn-tone-neutral { --qn: var(--qn-neutral); }
+.qn-tone-info    { --qn: var(--qn-info); }
+.qn-tone-success { --qn: var(--qn-success); }
+.qn-tone-amber   { --qn: var(--qn-amber); }
+.qn-tone-action  { --qn: var(--qn-action); }
+.qn-tone-failure { --qn: var(--qn-failure); }
+
+/* ── The shell on the notify rung ──
+   NO DECLARED WIDTH OR HEIGHT — the box is measured from the card's own text
+   and written inline by the driver (see surface-state.js's `notify` exception,
+   which is why the inline size survives the state swap). The same contract the
+   busy rung already has.
+
+   The transition is redeclared at (0,2,0) so it CANNOT be won by `.pill`
+   (0,1,0) here or `.surface` (0,1,0) in surface-morph.css, whose .40s/.50s
+   would silently desync from TIMING.swellMs in lib/pillNotify.js — and the
+   content reveal is timed off that number. */
+.pill.is-notify {
+  border-radius: 999px;
+  padding: 0;
+  justify-content: center;
+  cursor: default;
+  background: #0a0a0b !important;
+  border: 1px solid rgba(255,255,255,0.07) !important;
+  box-shadow: 0 10px 34px rgba(0,0,0,0.60), 0 2px 8px rgba(0,0,0,0.38) !important;
+  transition:
+    width         0.384s var(--ease),
+    height        0.384s var(--ease),
+    border-radius 0.384s var(--ease),
+    background    0.28s var(--ease),
+    box-shadow    0.28s var(--ease),
+    border-color  0.28s var(--ease);
+}
+/* THE TIER RIDES ON THE GLASS EDGE, never on a chip inside it — the artifact's
+   `.surface.sev-*`, which is a border-colour rule and nothing else. The toast
+   is legible as "a failure" before it is legible as a sentence, because the box
+   arrives ~340ms ahead of the text.
+   One rule, driven by `--qn` from the `.qn-tone-*` map above: three hardcoded
+   colours here is how the shell's palette drifts from the card's. */
+.pill.is-notify[class*="qn-tone-"] {
+  border-color: rgba(var(--qn, var(--qn-neutral)), 0.34) !important;
+}
+
+/* ── The region ──
+   `.region` is already `position:absolute; inset:0`, which is exactly the trap
+   the measurement has to dodge: an absolutely-positioned box shrink-to-fits
+   against its containing block, and at measure time that block is the RESTING
+   BAR. The CARD therefore carries `width: max-content` and is measured before
+   the shell grows.
+
+   `#regionNotify.qn-measure` is an ID selector on purpose: it has to outrank
+   `.pill.collapsed .region.visible { display:none !important }` (0,3,0), or the
+   card is measured while `display:none` and every dimension comes back 0. */
+/* NO PADDING. There is exactly ONE horizontal inset on a toast and it is the
+   card's own `padding: 0 15px`.
+   This was 6px a side, and the shell knew nothing about it: `measureCard` reads
+   the card's max-content width W, `sizeShell` makes the shell W — and then the
+   card is laid out inside THIS box, whose content width is W - 12, where
+   `max-width: 100%` squeezes it. `.qn-text` is the only child that can shrink
+   (`min-width: 0`), so it absorbed all 12px and clipped the sentence by about
+   two characters. Every message, always, no matter how much room the window
+   had: "…to your dictiona", "…used to be lo", "…retrying in 30".
+   Two boxes describing one inset, and the one doing the arithmetic could not
+   see the other. Same shape of bug as the rest of this subsystem's history —
+   so the inset lives in one place now, and `fitToContent` below verifies the
+   result against the browser's own layout rather than against my arithmetic. */
+.qn-region { padding: 0; }
+#regionNotify.qn-measure {
+  display: flex !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+#regionNotify.qn-measure .qn-card { max-width: none; }
+
+/* THE CARD IS THE TOAST — `.toast{height:46px;padding:0 15px;gap:11px;
+   white-space:nowrap;width:max-content}` in the artifact, verbatim. It is 46px
+   TALL, not "however tall its text plus padding turns out to be": 46 is the
+   hovered pill's own height, so the toast is the pill grown sideways rather
+   than a card that appeared. `BOX.padY` is 0 for the same reason — the shell
+   takes this height exactly. */
+.qn-card {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  /* ── THE CARD IS NEVER SHRUNK BY ITS REGION ──────────────────────────────
+     `.qn-card` is a FLEX ITEM of `#regionNotify`, and at measure time that
+     region is `inset:0` of the RESTING 46px BAR. `width: max-content` only sets
+     the flex BASE size; `flex-shrink: 1` (the default) then squeezes it back
+     down to the 46px line. What normally stops that is the automatic minimum
+     size — `min-width: auto` resolves to the item's min-content width, and
+     min-content of a `nowrap` sentence is the whole sentence.
+     `overflow: hidden` below CANCELS that protection. Per the flexbox spec the
+     automatic minimum is content-based only while `overflow` is `visible`;
+     hidden makes it 0. So adding the overflow (for the capsule clip) silently
+     let the card collapse during its own measurement — every toast came back
+     at the `BOX.minW` floor, which is why they were all the same width with
+     their text clipped and only the `flex-shrink:0` buttons surviving.
+     `flex: 0 0 auto` is the fix and the invariant: this card's width is JS-
+     owned in both directions — measured at max-content, then pinned to the
+     shell — and no flex line is ever entitled to renegotiate it. */
+  flex: 0 0 auto;
+  height: 46px;
+  display: flex; align-items: center; gap: 11px;
+  padding: 0 15px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  /* The card is pinned to the shell's own width, so inheriting the capsule and
+     clipping to it makes the countdown bar END where the pill ends. Square, its
+     2px line ran straight across the bottom and out through both rounded
+     corners — a rule drawn under the capsule instead of a deadline inside it. */
+  border-radius: inherit;
+  overflow: hidden;
+  /* ── THE FEATHER LIVES INSIDE THE PADDING ────────────────────────────────
+     A safety net for the ~340ms of every swell when the box is genuinely
+     narrower than its sentence — NEVER a thing you see at rest. At rest the
+     shell is measured to fit, so the outer 8px on each side is `padding`, with
+     nothing drawn in it: the ramp fades empty space and the whole sentence
+     reads at full opacity, ends included.
+     8px, not the reference's 10px, precisely so it stays inside the 15px
+     padding. Any wider and it reaches the last glyph — and a mask sized to the
+     TEXT (which shrink-to-fits its content, so its edge IS the last letter)
+     fades the end of every message no matter how much room the box has. That
+     is the version to avoid; it looks deliberate and it is not. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  /* Hidden until the box can hold it. The class is added by a timer at 88% of
+     the swell (TIMING.revealAt) and removed BEFORE the return narrows the box —
+     the same rule read backwards. */
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.qn-card.in { opacity: 1; transform: none; }
+
+/* The tier dot — `.tdot`, 7px with a 10px bloom of its own colour. This is the
+   ENTIRE iconography of a toast in the artifact. It is not an icon that got
+   smaller; it is the absence of an icon, which is what lets a two-word message
+   still look like the pill talking. */
+.qn-dot {
+  width: 7px; height: 7px; flex: 0 0 7px;
+  border-radius: 50%;
+  background: rgb(var(--qn, var(--qn-neutral)));
+  color: rgb(var(--qn, var(--qn-neutral)));
+  box-shadow: 0 0 10px currentColor;
+}
+
+/* ONE LINE. `.qn-text` is a row, not a column: the sub follows the title in the
+   same sentence rather than stacking under it. Stacked, a two-line card in a
+   46px capsule has 11px of leading and reads as a notification widget; inline,
+   it reads as a sentence with a quiet second clause. */
+/* `min-width: 0` lets this shrink below its content when the box is momentarily
+   too narrow — and WITHOUT `overflow: hidden` the nowrap sentence then paints
+   straight out of its own box and over `.qn-acts`, which is `flex-shrink: 0`.
+   That is "Ad[Undo]rmWeav": not a clipped card, a sentence drawn on top of a
+   button. Clipping here is what makes the card's feather the only thing that
+   ever hides text. */
+.qn-text { display: flex; align-items: baseline; gap: 7px; min-width: 0; overflow: hidden; }
+.qn-title {
+  font-size: 13px; font-weight: 500; line-height: 1.35;
+  color: #eceaf5; white-space: nowrap;
+}
+/* The one word the line is about (`.ttext b`). Painted as a text node by the
+   driver's `paintTitle`, never as markup. */
+.qn-title b { font-weight: 640; color: #fff; }
+.qn-sub {
+  font-size: 12.5px; font-weight: 500; line-height: 1.35;
+  color: #9d9ab4; white-space: nowrap;
+}
+/* Once the card is pinned to its measured width a long sentence has to wrap
+   rather than run past the shell — the driver clamps the measured width at the
+   cap and re-measures the height there. Wrapping is the ONLY case where the
+   toast stops being 46px tall, and it stacks then because two clauses on one
+   wrapped line have no shape at all. */
+/* A WRAPPED card is the only multi-line toast, so it is the only one whose
+   padding is felt as a box rather than a capsule's end-caps. `10px 15px` left
+   the two/three stacked lines crowding all four edges — the last line sat right
+   on the bottom radius and the long line ran up against the right. Both axes are
+   measured live off this DOM (measureCard applies `.qn-wrap` first), so the
+   width and height simply follow the padding — nothing to keep in sync. More
+   even room on every side, and a hair more air between title and sub so the
+   second clause reads as its own line rather than a wrapped tail. */
+.qn-card.qn-wrap {
+  height: auto; min-height: 46px;
+  padding: 13px 17px;
+  align-items: flex-start;
+}
+/* The dot centres on the whole wrapped block, not the title line. The card
+   aligns its children to the top (so the text column starts at the top), but
+   the dot alone is re-centred against the full text height with `align-self`
+   — a two- or three-line toast then has its dot at the vertical middle rather
+   than pinned up by the first line. `align-self` beats the card's
+   `align-items: flex-start` for this one child, and tracks whatever height the
+   text wraps to on its own. */
+.qn-card.qn-wrap .qn-dot { align-self: center; margin-top: 0; }
+/* The action button (e.g. "View" on "Meeting notes saved") likewise centres on
+   the whole wrapped block rather than pinning to the first line. */
+.qn-card.qn-wrap .qn-acts { align-self: center; }
+.qn-card.qn-wrap .qn-text { flex-direction: column; align-items: flex-start; gap: 4px; }
+.qn-card.qn-wrap .qn-title,
+.qn-card.qn-wrap .qn-sub { white-space: normal; }
+
+/* "+N" — how many notifications are still queued behind this one. The queue
+   swaps text in place rather than collapsing and re-swelling between items, so
+   without this the user has no way to tell one message from four. */
+.qn-card[data-more]:not([data-more=""])::after {
+  content: attr(data-more);
+  flex-shrink: 0;
+  font-size: 10px; font-weight: 600;
+  color: rgba(255,255,255,0.42);
+  padding-left: 2px;
+}
+
+.qn-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: 6px; }
+.qn-btn {
+  cursor: pointer;
+  /* Smaller than it was (11.5px, 5px 11px): "the buttons are too massive" —
+     beside a one-line notice the button should be the quieter part. */
+  font-family: inherit; font-size: 10.5px; font-weight: 600; line-height: 1.2;
+  padding: 3px 9px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.20);
+  background: rgba(255,255,255,0.07);
+  color: #eceaf5;
+  transition: background 0.15s, border-color 0.15s;
+}
+.qn-btn:hover { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.30); }
+/* THE PRIMARY IS SOLID — `.tact button.y{background:var(--am);color:#1a1206}`.
+   A tinted-translucent primary next to a tinted-translucent secondary is two
+   buttons of the same weight, and the choice the toast is waiting on stops
+   being obvious. Dark ink on the tier colour, because every tier colour here is
+   a light one. */
+.qn-btn.primary {
+  background: rgb(var(--qn, var(--qn-neutral)));
+  border-color: transparent;
+  color: #14121a;
+}
+.qn-btn.primary:hover { background: rgba(var(--qn, var(--qn-neutral)), 0.86); }
+
+/* The soft-timed ACTIONABLE keeps a VISIBLE deadline (the dictionary auto-add's
+   old countdown bar). Without it an "actionable" that also expires is a pill
+   that silently decides to go home; with it the deadline is the affordance. */
+.qn-bar {
+  position: absolute; left: 0; bottom: 0;
+  height: 2px; width: 100%;
+  background: rgba(var(--qn, var(--qn-neutral)), 0.85);
+  border-radius: 0 0 999px 999px;
+  display: none;
+}
+@keyframes qn-countbar { from { width: 100%; } to { width: 0%; } }
+
+/* ── AMBIENT: tint + one sweep, no growth ──
+   Deliberately NOT a `.region`: `.surface.is-bar > .region { display:none
+   !important }` (surface-morph.css) blanks the resting sliver, and the sliver is
+   exactly where an ambient notification has to read. Inheriting the radius keeps
+   the sweep inside the capsule at every rung, including mid-transition. */
+.qn-amb, .qn-res {
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 0.20s var(--ease);
+}
+.qn-amb { background: rgba(var(--qn, var(--qn-neutral)), 0.22); }
+.qn-amb.on { opacity: 1; }
+.qn-amb .qn-sweep {
+  position: absolute; top: -20%; bottom: -20%;
+  width: 45%; left: -55%;
+  background: linear-gradient(90deg,
+    rgba(255,255,255,0) 0%,
+    rgba(var(--qn, var(--qn-neutral)), 0.55) 50%,
+    rgba(255,255,255,0) 100%);
+}
+.qn-amb.on .qn-sweep { animation: qn-sweep 1.4s var(--ease) 1 both; }
+@keyframes qn-sweep { from { left: -55%; } to { left: 110%; } }
+
+/* ── FAILURE's tint ──
+   Lives exactly as long as the toast does — armed when the failure arrives and
+   cleared with the sentence on the way out (lib/pillNotify.js `_armTint` /
+   `_clearTint`). Weaker than the ambient tint because it has ~4.2s to be read,
+   not 1.4. */
+/* AN EDGE TINT, NOT A FILL. This used to be a flat 20% wash across the whole
+   surface, which is the same mistake the icon tile was: a coloured rectangle
+   drawn ON the pill instead of the pill itself being tinted. Caught during the
+   return — text already faded, box still wide — a wash is an empty red capsule
+   with nothing in it, and it reads as a notification that failed to render.
+   A rim plus a faint inner bloom tints the OBJECT at every size it passes
+   through, which is what "the failure tints the pill" actually means.
+   Where the glass draws the strip's white edge, it draws it on the toast too
+   ("it should be the same"), so the rim steps aside (`--qm-css-edge` is 0
+   there) and the bloom alone carries the red. */
+.qn-res {
+  background: transparent;
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--qn, var(--qn-failure)), calc(0.30 * var(--qm-css-edge, 1))),
+    inset 0 0 10px rgba(var(--qn, var(--qn-failure)), 0.10);
+  z-index: 5;
+}
+/* ── THE TINT BELONGS TO ITS OWN NOTIFICATION, AND TO NOTHING ELSE ───────────
+   `.qn-res` is `inset: 0` on the surface, so with nothing scoping it, it drew
+   the failure rim around WHATEVER rung the pill was on — captured in the field
+   as the dictation waveform pill wearing a red silhouette, telling the user
+   their dictation was failing when nothing was wrong with it.
+
+   It is scoped to `notify` — the toast — and that is the whole list. The pill's
+   RESTING state is the app saying nothing, and this used to sit on it as an
+   unread marker for a failure you might have missed; reported twice as a
+   defect, because a red sliver on the resting bar is the app saying something
+   with no way to read it.
+
+   JS clears it at the top of the close so it fades with the sentence over its
+   own 0.20s. This rule is the belt to that braces: even a tint left on by a
+   bug cannot paint itself onto a rung the user drove. */
+.qn-res.on { opacity: 0; }
+.surface.is-notify .qn-res.on { opacity: 1; }
+
+/* ── THE GLASS TWINS ──
+   Same contract as the rest of this file: everything above is the NO-GLASS
+   baseline (Windows 10, QM_BACKDROP=0, addon absent, macOS, kill switch), and
+   these take over only once main confirms the composition backdrop is actually
+   live. Heavier than `--bg` for the same reason the busy rung is: this rung
+   carries TEXT, and a 12.5px label over unblurred wallpaper at 30% is
+   unreadable.
+
+   `!important` + (0,5,1): it has to beat BOTH `.pill.is-notify`'s own
+   `!important` baseline above AND surface-morph.css's generic
+   `body.qm-glass … .surface:not(.is-bar):not(.is-panel)…` rule, which matches
+   this rung too and would otherwise paint it at `--bg` (.30). */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface.is-notify {
+  background: transparent !important;
+  /* WIDTH kept, COLOUR cleared: the three qn-tone-* rules below are more specific
+     and still paint their tier colour, so a failure/action/amber toast keeps the
+     coloured rim that makes its tier legible before the sentence is. A tint on the
+     glass edge reads as one object with a coloured edge; a filled box on top of
+     the glass reads as two. */
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+}
+/* …UNLESS THE GLASS DRAWS THE EDGE. Then the toast wears the strip's white
+   edge, the same as the sliver it grew from ("notifications from the pill
+   should have this white border; it should be the same"), and a tier-coloured
+   rim here would sit exactly on its light line, tinting it. `--qm-css-edge` is
+   0 where the glass draws the edge (windowManager STRIP_EDGE.notify) and 1
+   where it cannot, so the tier rim is only what a window without that engine
+   wears. The tier is still the dot's colour. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface.is-notify[class*="qn-tone-"] {
+  border-color: rgba(var(--qn, var(--qn-neutral)), calc(0.40 * var(--qm-css-edge, 1))) !important;
+}
+
+/* ── THE STRIP-EXPANDED PRESENTATION: BUD ──
+   A notification arriving while the strip is open cannot be a pill toast:
+   surface-state.js refuses every collapsed rung under `body.qm-expanded`, and a
+   pill behind the panel is invisible.
+
+   It used to be a card that FADED IN at bottom:96px — which read as a second
+   object arriving over the strip. It now SWELLS OUT OF THE PANEL'S BOTTOM EDGE:
+   a 46px sliver rises from below the edge, widens to fit its own sentence, and
+   settles just above it. `.strip` is `overflow:hidden`, so the lower half is
+   genuinely clipped by the panel edge for the first half of the travel — the
+   capsule looks extruded rather than placed.
+
+   Same 46px capsule, 7px tier dot and one-line sentence as the pill's own
+   toast (see lib/pillNotify.js "WHAT A TOAST LOOKS LIKE"), so the strip and the
+   pill are visibly the same object saying the same kind of thing.
+
+   Why it rises INTO the panel rather than dropping out of it: the strip window
+   is the panel (`.surface.is-panel` is `calc(100vh - 8px)`), so there is no
+   room outside to fall into, and macOS vibrancy paints across the whole window
+   rect — a taller window would render the lane as a flat glass slab. Dropping
+   clear of the strip needs the composition backdrop to mask the EXPANDED panel
+   first (tasks 27/28). Rising is the same choreography within today's geometry. */
+.qn-rail {
+  position: absolute;
+  left: 0; right: 0;
+  /* ── THE SEAM, NOT THE WINDOW EDGE ──
+     bottom:0 put the capsule on top of the composer — the bottom edge of this
+     window is where the input lives, so "emerging from the edge" and "covering
+     the thing you type into" were the same placement.
+
+     It now sits on the seam ABOVE the bottom furniture (the app-context bar's
+     border-top), measured at dispatch by _positionRail() rather than hard-coded:
+     the composer grows with what you type, the context bar comes and goes, and
+     the whole strip scales 80–140% from Settings. A constant here would be
+     wrong in all three cases. */
+  bottom: var(--qn-rail-bottom, 96px);
+  z-index: 25;
+  /* ── THE CLIP IS WHAT SELLS THE EMERGENCE ──
+     The furniture below is TRANSPARENT (the glass shows through it), so the
+     capsule cannot simply hide behind it. This box does the hiding: the row
+     starts translated past this bottom edge and is genuinely clipped, then
+     slides up into view. Same trick the window edge was doing before, moved to
+     where the seam actually is. */
+  max-height: 168px;
+  overflow: hidden;
+  display: flex;
+  /* Newest nearest the seam it came out of; older rows get pushed up. */
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 2px;
+  pointer-events: none;
+}
+.qn-row {
+  /* The pill toast's shell, exactly: 46px tall, fully round. */
+  height: 46px;
+  flex: 0 0 46px;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 17px;
+  border-radius: 23px;
+  white-space: nowrap;
+  overflow: hidden;
+  background: rgba(24,24,30,0.97);
+  border: 1px solid rgba(var(--qn, var(--qn-neutral)), 0.34);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 0 1px rgba(var(--qn, var(--qn-neutral)), 0.06);
+  pointer-events: auto;
+
+  /* Resting BELOW the panel edge, as narrow as the bar. `width` is set inline
+     from a measurement before `.in` lands — a capsule cannot be sized by its
+     content and animated at the same time. */
+  width: 46px;
+  opacity: 0;
+  transform: translateY(58px);
+  transition:
+    width   384ms var(--ease),
+    transform 384ms var(--ease),
+    opacity 140ms linear;
+}
+.qn-row.in { opacity: 1; transform: translateY(0); }
+/* The sentence waits for the box that has to contain it — the same rule the
+   pill toast follows. Revealing text mid-swell shows it clipped. */
+.qn-row .qn-row-body,
+.qn-row .qn-row-acts { opacity: 0; transition: opacity 130ms linear; }
+.qn-row.in .qn-row-body,
+.qn-row.in .qn-row-acts { opacity: 1; transition-delay: 190ms; }
+
+/* The 7px tier dot. No icon tile: a tile is a second object inside the first,
+   and the tier is already carried by the dot and the glass edge. */
+.qn-row-dot {
+  width: 7px; height: 7px; flex: 0 0 7px;
+  border-radius: 50%;
+  background: rgb(var(--qn, var(--qn-neutral)));
+  box-shadow: 0 0 12px rgba(var(--qn, var(--qn-neutral)), 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qn-row { transition: opacity 130ms linear; transform: none; }
+  .qn-row.in { transform: none; }
+}
+
+/* Legacy tile — the rail now uses .qn-row-dot; kept for the pill card. */
+.qn-row-tile {
+  width: 22px; height: 22px; flex: 0 0 22px;
+  border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(var(--qn, var(--qn-neutral)), 0.14);
+  color: rgb(var(--qn, var(--qn-neutral)));
+}
+.qn-row-tile svg { width: 12px; height: 12px; }
+.qn-row-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.qn-row-title { font-size: 12.5px; font-weight: 500; color: #eceaf5; line-height: 1.3; }
+.qn-row-title b { font-weight: 640; color: #fff; }
+.qn-row-sub { font-size: 10.5px; font-weight: 500; color: rgba(255,255,255,0.60); line-height: 1.3; }
+.qn-row-acts { display: flex; gap: 6px; flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pill.is-notify { transition: none; }
+  .qn-card, .qn-row { transition: none; }
+  .qn-amb.on .qn-sweep { animation: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   BUSY — phase narration in the pill
+   The pill narrates the work (context → memory → thinking → model handoff)
+   INSTEAD of the strip expanding first: the strip only opens once there's an
+   actual answer to stream (see ipc/pill.js — expand is deferred to the first
+   content chunk). Drops the 3-circle row for ONE glyph + ONE label, sized to
+   content so "Recalling what I know…" isn't truncated. Classes are scoped
+   under .pill so they can't collide with the strip DOM in the same document.
+   ══════════════════════════════════════════════════════════════════════════ */
+.pill.state-busy {
+  /* max-content = the pill grows/shrinks with the label. The cap is the
+     VIEWPORT, not a fixed number: main grows the window to fit the measured
+     content (setPillBusyWidth, up to 560px), so a hardcoded 286px here would
+     just re-clip the label inside a window that had already made room. */
+  width: max-content;
+  max-width: calc(100vw - 8px);
+  height: 46px;
+  padding: 0 17px 0 8px;
+  gap: 9px;
+  justify-content: flex-start;
+  /* No-glass fill. Glass twin: `body.qm-glass … .surface.is-busy` in
+     surface-morph.css — tinted heavier than the panel's --bg because this rung
+     carries a text label. The WIDTH is JS-driven either way (setPillBusyWidth),
+     and main mirrors it into state.pillRung so the glass capsule tracks it. */
+  background: #0a0a0b;
+  border: 1px solid rgba(255,255,255,.07) !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,.58), 0 2px 8px rgba(0,0,0,.36);
+  cursor: default;
+}
+/* IN FLOW — not absolute like the other regions. The pill sizes itself with
+   width:max-content, and an absolutely-positioned child contributes NOTHING to
+   its parent's intrinsic width, so the busy pill stayed stuck at one width and
+   ellipsised the label. Static positioning puts the glyph+label back in the
+   flow that max-content measures. Padding lives on .pill.state-busy only —
+   duplicating it here would double-count it in that measurement. */
+#regionBusy {
+  position: static;
+  inset: auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  flex: 0 0 auto;
+  min-width: 0;   /* still allows ellipsis if a label ever hits the hard cap */
+}
+/* PROCESSING gets the identical treatment, for the identical reason — it is now
+   a spinner PLUS a label and is sized to it. An absolutely-positioned child
+   contributes nothing to `max-content`, so leaving this one absolute would give
+   a pill that is `max-content` of nothing: the 0-width case of the very bug the
+   comment above describes. Padding stays on `.pill.state-processing` alone. */
+#regionProcessing {
+  position: static;
+  inset: auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+#regionProcessing .spinner-ring { flex: 0 0 auto; }
+
+/* ── phase glyph — 30px here vs 22px in the strip's status line ── */
+.pill .pg {
+  width: 30px; height: 30px; flex-shrink: 0;
+  border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+}
+.pill .pg svg { width: 16px; height: 16px; }
+
+/* tint = WHERE the work happens (same vocabulary as the strip status line:
+   violet = reading what you gave it, blue = QuickMind's own memory/output,
+   teal = reaching outside) */
+.pill .pg.v { background: rgba(124,92,245,.15); border: 1px solid rgba(124,92,245,.34); color: #b3a1fb; }
+.pill .pg.b { background: rgba(37,99,235,.15);  border: 1px solid rgba(37,99,235,.34);  color: #93b4ff; }
+.pill .pg.t { background: rgba(45,212,191,.13); border: 1px solid rgba(45,212,191,.32); color: #5eead4; }
+
+/* thinking — breathing dot, no icon (nothing to depict) */
+.pill .pg.pulse { background: transparent; border: none; }
+.pill .pg.pulse i {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #93b4ff;
+  animation: qmp-breathe 1.6s cubic-bezier(.22,1,.36,1) infinite;
+}
+@keyframes qmp-breathe { 0%,100% { transform: scale(.72); opacity: .45; } 50% { transform: scale(1); opacity: 1; } }
+
+/* orbiting arc — ONLY for phases waiting on the network (search, file_gen).
+   Conic-gradient + border-box mask so the arc follows the rounded-rect edge
+   instead of spinning a square corner. */
+.pill .pg.ring::before,
+.pill .pg.ring::after {
+  content: ""; position: absolute; inset: -3.5px;
+  border-radius: 12px; padding: 1.5px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.pill .pg.ring::before { background: currentColor; opacity: .14; }
+.pill .pg.ring::after {
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 170deg, currentColor 340deg, currentColor 360deg);
+  animation: qmp-orbit 1.15s linear infinite;
+}
+@keyframes qmp-orbit { to { transform: rotate(360deg); } }
+
+/* ── QuickMind Assistant (ADR 0025): Buddy, the step it is on, and Stop ──
+   floating-btn.js setPillAssistant. The run is the pill's turn until it ends;
+   on the user's turn the pill glows and a tap opens the strip on the question. */
+.pill.qm-assist { cursor: pointer; }
+.pill.qm-assist.state-busy { padding-right: 9px; }
+.pill .pm.qm-assist-glyph { width: 26px; height: 26px; overflow: visible; }
+.pill .pm.qm-assist-glyph svg { width: 26px; height: 26px; display: block; }
+.pill .pill-assist-stop { width: 24px; height: 24px; flex: 0 0 auto; margin-left: 4px; }
+.pill .pill-assist-stop[hidden] { display: none; }
+.pill.qm-assist-turn { box-shadow: 0 0 0 1.5px rgba(59,130,246,.75), 0 0 18px rgba(59,130,246,.45), 0 8px 28px rgba(0,0,0,.58); }
+
+/* ── model mark replaces the glyph on handoff — unboxed, logo stands alone ── */
+.pill .pm {
+  width: 26px; height: 26px; flex-shrink: 0; margin-left: 2px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.pill .pm img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pill .pm.web {
+  border-radius: 8px;
+  background: linear-gradient(135deg, #2dd4bf, #0d9488);
+  color: #fff; font-size: 13px; font-weight: 700;
+}
+.pill .pm.web svg { width: 15px; height: 15px; }
+
+/* ── label — shimmer never stops, so a slow phase still reads as alive ── */
+.pill .plabel {
+  font-size: 12.5px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: rgba(255,255,255,.78);
+}
+.pill .plabel .sh {
+  background: linear-gradient(90deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,.95) 50%, rgba(255,255,255,.5) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: qmp-sh 1.9s linear infinite;
+}
+@keyframes qmp-sh { to { background-position: -200% 0; } }
+
+/* ── travelling underline on the pill's bottom edge ──
+   The one cue that persists across EVERY phase swap — keep it alive through
+   swaps or the pill looks frozen between labels. Tint matches the glyph. */
+.pill .pshim {
+  position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, transparent, rgba(147,197,253,.85), rgba(37,99,235,.5), transparent);
+  background-size: 200% 100%;
+  animation: qmp-shimmer 1.1s linear infinite;
+  z-index: 5;
+}
+@keyframes qmp-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.pill .pshim.teal   { background: linear-gradient(90deg, transparent, rgba(94,234,212,.85), rgba(13,148,136,.5), transparent); background-size: 200% 100%; }
+.pill .pshim.violet { background: linear-gradient(90deg, transparent, rgba(179,161,251,.85), rgba(124,92,245,.5), transparent); background-size: 200% 100%; }
+
+/* ── file generation only: determinate fill ──
+   7s of indeterminate shimmer reads as broken, so this job gets a real bar.
+   Stops at 94% and waits for the completion event. */
+.pill .pfill {
+  position: absolute; left: 0; bottom: 0; height: 2px;
+  border-radius: 99px; background: #2563eb;
+  animation: qmp-fill 7s cubic-bezier(.22,1,.36,1) forwards;
+  z-index: 5;
+}
+@keyframes qmp-fill { 0% { width: 4%; } 70% { width: 82%; } 100% { width: 94%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pill .pg.pulse i, .pill .pg.ring::after, .pill .plabel .sh, .pill .pshim, .pill .pfill { animation: none; }
+  .pill .pg.ring::after { background: currentColor; opacity: .4; }
+  .pill .plabel .sh { -webkit-text-fill-color: rgba(255,255,255,.9); }
+}
+
+/* ══ THE SCREEN ANCHOR — which corner/edge of the window the pill hugs ══
+   Main pushes body.qm-anch-h-{left|center|right} + body.qm-anch-v-{top|middle|bottom}
+   (see floating-btn.js onPillAnchor). The default — no classes, or the explicit
+   centre/bottom pair — is the historical bottom-centred layout above, untouched.
+   These flips mirror lib/surfaceGeometry.shapeForRung's anchored placement, so
+   where CSS lays the pill out and where the glass capsule is clipped stay one
+   and the same rect at every anchor. */
+body.qm-anch-v-top    #collapsedView { align-items: flex-start; padding-bottom: 0; padding-top: 8px; }
+body.qm-anch-v-middle #collapsedView { align-items: center; padding-bottom: 0; }
+body.qm-anch-h-left   #collapsedView { justify-content: flex-start; padding-left: 8px; }
+body.qm-anch-h-right  #collapsedView { justify-content: flex-end; padding-right: 8px; }
+
+/* Hotkey badges stack on the pill's SCREEN-CENTRE side: above a bottom-anchored
+   pill (the default rules above), below a top-anchored one — and their slide-in
+   flips with them. At a middle anchor the pill sits mid-window, so the badges
+   keep the default above-the-pill spot, just higher. */
+body.qm-anch-v-top .hotkey-badge { bottom: auto; top: 58px; transform: translateY(-6px); }
+body.qm-anch-v-top .hotkey-badge.visible { transform: translateY(0); }
+/* …and the centre badge's transform has to be restated at this anchor too, or
+   the rule above wins on specificity and it loses its translateX(-50%) —
+   sitting half its own width to the right of the icon it belongs to. Placed
+   after, so equal specificity resolves in its favour. */
+body.qm-anch-v-top .badge-center         { transform: translateX(-50%) translateY(-6px); }
+body.qm-anch-v-top .badge-center.visible { transform: translateX(-50%) translateY(0); }
+body.qm-anch-v-middle .hotkey-badge { bottom: 92px; }
+
+/* The meeting pill rides the same flip: above the pill by default, below it at
+   a top anchor (`bottom: calc(100% + 9px)` is relative to .pill itself). */
+body.qm-anch-v-top .meeting-pill { bottom: auto; top: calc(100% + 9px); transform: translateX(-50%) translateY(-8px); }
+body.qm-anch-v-top .meeting-pill.show { transform: translateX(-50%) translateY(0); }
+
+/* ══ VERTICAL DOCK — the side-centre anchors (body.qm-vertical) ══
+   The RESTING sliver stands on end (a thin line against the screen edge), and
+   so do dictation/command, which carry no text. The HOVERED pill does NOT: it
+   opens horizontally at every anchor, because its three controls are meant to
+   be read and hit in a row. */
+/* No child of the collapsed view is natively draggable — the app-icon <img>
+   was (user-drag doesn't inherit), and its browser image-drag broke the
+   pill-drag hand-off. The JS twin is floating-btn's document dragstart
+   preventDefault. */
+#collapsedView img, #collapsedView button, #collapsedView .app-icon-wrap { -webkit-user-drag: none; }
+/* …and the images are fully INERT: no mouse events reach them, so they can
+   never be a drag, right-click-save, or click target — every event lands on
+   the BUTTON that wraps them, which keeps working. */
+#collapsedView img { pointer-events: none; }
+
+body.qm-vertical .pill.collapsed { width: 7px; height: 45px; }
+/* #regionIdle keeps its ROW layout here — the hovered pill is horizontal at
+   every anchor now, so the three controls sit side by side as they always do.
+   (This used to be `flex-direction: column` for the on-end hover pill.) */
+/* HOTKEY BADGES AT THE SIDE ANCHORS.
+   These used to be `display: none` here, on the grounds that their left/right
+   layout had no room beside the screen edge. That was true of a pill that stood
+   ON END — and it no longer does: the note above records that the hovered pill
+   opens horizontally at every anchor now. The rule outlived the layout it was
+   written for, and the only symptom was silence: dock the pill to a side and the
+   hotkeys simply stopped being discoverable.
+
+   They cannot keep their bottom-anchor coordinates, though. `bottom: 58px` and
+   `left/right: 55px` are measured against #collapsedView, which is the whole
+   window — tuned for a pill sitting at the bottom centre. Docked to a side the
+   pill is vertically centred and hard against the edge, so those offsets put the
+   badge nowhere near it.
+
+   ONE SLOT FOR ALL THREE, because only one is ever shown: floating-btn's
+   _showBadge toggles `visible` on exactly one and off on the others, so they can
+   share a position without ever colliding. It sits above the hovered pill and
+   hugs the SAME edge the pill does, so it opens inward and cannot be clipped by
+   the window — which is what "no room beside the edge" was really about.
+
+   The 33px is geometry, not taste: the pill is centred, `is-pill` is 46px tall
+   (surface-morph.css), so its top edge is 23px above centre and the badge clears
+   it by 10. */
+body.qm-vertical .hotkey-badge {
+  bottom: calc(50% + 33px);
+  top: auto;
+  left: auto;
+  right: auto;
+}
+body.qm-vertical.qm-anch-h-right .hotkey-badge { right: 8px; }
+body.qm-vertical.qm-anch-h-left  .hotkey-badge { left: 8px; }
+/* The centre badge's translateX(-50%) centres it on a pill that is no longer
+   centred; here it is edge-aligned like its neighbours and only the rise should
+   survive. Both rules outrank the unprefixed `.badge-center` pair on
+   specificity, and `.visible` outranks its own base — so the rise still wins
+   when the badge is up, without depending on source order the way the
+   bottom-anchor pair does. */
+body.qm-vertical .badge-center         { transform: translateY(6px); }
+body.qm-vertical .badge-center.visible { transform: translateY(0); }
+/* Vertical LISTENING (dictation/command): confirm on top, waveform centred,
+   cancel below. The waveform keeps its row layout and is PAINTED rotated —
+   the bars' JS-driven `height` then reads as horizontal length, so the level
+   animation needs no changes. */
+/* #regionListening keeps its ROW layout and an unrotated waveform here too:
+   dictation/command are horizontal at every anchor now, so confirm / waveform /
+   cancel read left-to-right exactly as they do at the bottom. */
+
+/* ══ A MEETING IS RECORDING ══════════════════════════════════════════════════
+   Two states, because the pill has two rungs and they are asked different
+   questions.
+
+   AT REST (the 46x7 sliver) the pill is the only thing on screen, and the
+   floating meeting pill is now hidden — so the sliver has to carry the whole
+   message: a recording is live. It gets a red wash and a slow breath.
+
+   HOVERED (the 132px pill) the meeting pill appears above with the timer and
+   Stop, so the capsule itself says nothing extra — it would be three red things
+   at once. What it DOES do is stop lying about its buttons: dictation and
+   command are refused while a meeting holds the microphone
+   (floating-btn.js raises "Mic disabled during meeting recording"), and until
+   now they looked exactly as pressable as they do when they work. Only the
+   centre app icon is live, so only it stays at full strength. */
+
+/* THE RED WASH IS GONE. A 0.30 red over the resting sliver was reported as
+   "remove that red background when a meeting is taking place — it is a
+   problem": at 46x7 it is not a tint, it is a red object sitting on the
+   desktop, and it also drowned the amber mic-blocked notice that has to be
+   readable on the same bar. The recording now announces itself where it can
+   carry detail — the meeting pill on hover, which finally works now that it is
+   no longer clipped by #pill (see mini-strip.html). `.mtg-rec` stays: it is
+   what dims the two buttons the meeting has taken away. */
+
+/* The two buttons the meeting has taken away. Not `disabled` — the click
+   handlers still run and still raise the ambient "Mic disabled during meeting
+   recording" tint, which is how you find out WHY. This only stops them
+   claiming to work. */
+.pill.mtg-rec .btn-mic,
+.pill.mtg-rec .btn-ai {
+  opacity: 0.26;
+  filter: saturate(0.15);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+/* The blue on .btn-ai is the loudest thing on the pill; desaturating it is most
+   of what makes the flank read as unavailable. Killing the hover lift is the
+   rest — a control that still springs under the cursor reads as live however
+   faint it is. */
+.pill.mtg-rec .btn-mic:hover,
+.pill.mtg-rec .btn-ai:hover { transform: none; }
+
+
+/* ══ THE RESTING SLIVER'S EDGE ═══════════════════════════════════════════════
+   At 46x7 with the fill handed to the native material, the bar is blurred
+   desktop against blurred desktop — the edge is the entire silhouette, and
+   without one the app looks like it is not running.
+
+   A CHILD, because `.surface` may not paint on the glass path: a fill, border
+   or shadow there is a second object in front of the glass that finishes its
+   collapse while the glass is still animating (strip-paint-stack.test.js
+   enforces this, and dictation-as-a-solid-black-box is what it prevents). This
+   element has NO fill, sits inside the surface, and moves with it exactly.
+
+   TWO-TONE, because one tone cannot survive an arbitrary wallpaper: a bright
+   hairline alone disappears on a pale desktop, a dark one alone disappears on
+   a dark desktop. So the outermost half-pixel is dark and the hairline just
+   inside it is light — 2 of the sliver's 7 pixels, which is where the comment
+   in surface-morph.css always said its contrast came from.
+
+   INSET only. `.pill` is `overflow: hidden`, so an outer glow would be clipped
+   to nothing — the ring has to live inside the box. */
+.bar-edge {
+  position: absolute;
+  /* inset: 0, and it now genuinely reaches the pill's edge — the BORDER that
+     used to steal that pixel is zeroed on this path (`.surface.is-bar` in
+     surface-morph.css). Measured at rest before that:
+         glass   13x54 @280,123   ← what is actually on screen
+         surface 11x52 @281,124
+         edge     9x50 @282,125   ← where inset:0 landed
+     `inset: 0` resolves against the containing block's PADDING box, and a
+     transparent border still occupies space. On an 11px-wide bar, being a
+     pixel short all round is most of the bar — a ring around something in the
+     middle rather than around the pill.
+
+     -2px was tried instead and the silhouette vanished outright. `.pill` is
+     `overflow: hidden` (the note above this rule has always said so), so a
+     child cannot extend past the padding box at all: the rim lives in the
+     element's outermost pixel, which is exactly what got clipped. */
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  /* ── IT CANNOT FADE IN DURING THE COLLAPSE. PROVEN, NOT ASSUMED. ─────────
+     Three arrivals have been tried. A 220ms fade starting at the settle read
+     as a late flash; no transition at all read as a pop; and fading through
+     the collapse — which is what was actually asked for — produced this, on
+     video: a large rounded rectangle appearing mid-animation, shrinking, and
+     vanishing.
+
+     The reason is structural. During a strip→bar collapse `.surface` stands in
+     for the WHOLE WINDOW (see `body.qm-winmorph.qm-morphing .surface.is-bar`
+     in surface-morph.css), so an `inset: 0` child is window-sized for the whole
+     animation. Any opacity it has is a ghost of the window, not of the sliver.
+     A delay only moves when the ghost appears; it cannot make it small.
+
+     So: suppressed while the surface is standing in for the window, then a
+     short 140ms ease at the settle — long enough not to snap, short enough not
+     to trail the geometry it belongs to. Arriving genuinely WITH the collapse
+     needs the edge pinned to the bar's own rect and anchor for the duration of
+     the morph rather than inset to the surface; that is a real change and is
+     not this one. */
+  /* 260ms on an EASE-IN-OUT, not `--ease`. Three lengths have been tried at
+     this one moment: 220ms felt late, 140ms felt instant. `--ease` is
+     cubic-bezier(.22,1,.36,1) — almost all of its travel is in the first
+     third, so it reaches visible immediately and then crawls, which is why a
+     longer duration on it still read as a pop followed by a lag. A symmetric
+     curve spends its time in the middle, so the sliver materialises evenly. */
+  transition: opacity 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+  /* NO FILL. This element only ever paints on the GLASS path (its opacity is 0
+     otherwise), and on that path the material behind it already IS the body of
+     the sliver. A tint here was a second surface in front of it — which is what
+     read as two nested rounded rectangles: the glass shape, and a darker plate
+     sitting inside it. Same doctrine the rest of the file follows, and the same
+     reason `.surface.is-bar` is forbidden a box-shadow: one object, lit.
+
+     (The 0.55 tint was chosen off a specimen page against a 0.86 one — the
+     argument then was how heavy to make the plate, when the answer was not to
+     have a plate.) */
+  background: transparent;
+  /* A WHITE SILHOUETTE, the same shape command mode's blue one has: rim, then
+     glow, never a fill. Command gets it while it is listening; the pill at rest
+     had a bare 1px hairline and nothing around it, so it read as a dark chip
+     rather than as a lit edge. The outer halo is modest here on purpose — at
+     52x11 the sliver is mostly edge, and command's 20px bloom would swallow it.
+
+     BOTH LAYERS ARE INSET, and that is forced, not stylistic: the note above
+     this rule says an outer glow is clipped to nothing by `overflow: hidden`,
+     and the `0 0 10px` halo that shipped here was indeed never drawn — the 1px
+     rim was the whole silhouette. The halo is inset now, so the glow suffuses
+     inward from the edge instead of being thrown away.
+
+     Here, not on the hovered capsule: this page-drawn rim marks the pill while
+     it is SILENT. The glass-drawn edge below covers the hovered capsule as
+     well ("add that same silhouette here when the pill is opened"); this
+     fallback still marks only the sliver and the open strip.
+     The OPEN STRIP wears its own, quieter version (see "THE OPEN STRIP'S EDGE"
+     below): its glass is masked too, so it has no edge of its own either.
+     (This is a child element, not the surface: a box-shadow on `.surface.is-bar`
+     is a second object in front of the glass — see surface-morph.css.)
+
+     THE EDGE IS THE GLASS'S WHERE THE GLASS CAN DRAW IT. Every opacity this
+     element takes is multiplied by `--qm-css-edge`, which main sets to 0 once
+     the native glass draws the edge itself (windowManager STRIP_EDGE,
+     native/qm-backdrop setEdge): one recipe for the sliver and the open strip
+     — two tones and a glow — riding every morph. Drawn here, the line was a
+     frame or two behind the glass in motion and the glow popped in after it;
+     these rims are now only what a window without that engine wears. */
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.40),
+    inset 0 0 7px rgba(255, 255, 255, 0.15);
+}
+/* Only where the problem is: the glass path, at rest, not mid-morph — the same
+   guard as the rule it compensates for. Off-glass the surface draws its own
+   opaque bar and needs no help. */
+/* `:not(.qm-morphing)` IS LEAD, not habit — removing it is what put a
+   window-sized ghost in the middle of every collapse. */
+/* THE ARRIVAL IS AN ANIMATION, NOT THE TRANSITION ABOVE. The 0.26s fade never
+   ran on a collapse: the frame the morph ends in is the frame the strip adds
+   `qm-nosnap`, whose `body.qm-nosnap #collapsedView * { transition: none
+   !important }` (surface-morph.css) covers this element, so the edge went
+   0 → 1 in one frame and the silhouette appeared the instant the strip
+   minimised. A transition-off rule does not touch animations, and an
+   animation starts exactly when this rule starts to match, which is after the
+   morph (`:not(.qm-morphing)`), so it cannot bring the ghost back.
+   The shape: the rim fades in over the first half, the inner glow swells a
+   little past its resting strength, then settles. 0.9s on the same symmetric
+   curve, so it materialises rather than pops, and is done before the eye
+   moves on. The resting values below are the 100% keyframe, so nothing jumps
+   when it ends. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface.is-bar > .bar-edge {
+  opacity: var(--qm-css-edge, 1);
+  animation: qm-bar-edge-in 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes qm-bar-edge-in {
+  0% {
+    opacity: 0;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0),
+      inset 0 0 0 rgba(255, 255, 255, 0);
+  }
+  45% {
+    opacity: var(--qm-css-edge, 1);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.40),
+      inset 0 0 5px rgba(255, 255, 255, 0.10);
+  }
+  70% {
+    opacity: var(--qm-css-edge, 1);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.46),
+      inset 0 0 9px rgba(255, 255, 255, 0.26);
+  }
+  100% {
+    opacity: var(--qm-css-edge, 1);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.40),
+      inset 0 0 7px rgba(255, 255, 255, 0.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface.is-bar > .bar-edge { animation: none; }
+}
+/* Leaving is quick and undelayed: the edge is on its way out and nothing is
+   landing underneath it, so it should not linger into the expand. */
+body.qm-glass.qm-expanded .surface > .bar-edge,
+body.qm-glass .surface:not(.is-bar) > .bar-edge {
+  opacity: 0;
+  transition: opacity 0.12s var(--ease) 0s;
+}
+
+/* ══ THE OPEN STRIP'S EDGE ═══════════════════════════════════════════════════
+   Field report: "the white silhouette is invisible on the edges of the strip."
+   The main window's glass is the whole window, so macOS draws its own bright
+   rim around it. The strip's glass is cut to the panel's shape by a mask, and
+   the mask cuts that rim off: blurred desktop against blurred desktop, no edge.
+   So the open strip wears the sliver's silhouette too, scaled for a panel: a
+   lit hairline, a little brighter along the top where the light falls, and a
+   faint glow suffusing inward.
+
+   The SAME element, on purpose. `.bar-edge` is a child of the surface with
+   inset:0 and the surface's radius, so it is exactly the glass's shape on every
+   side. A rim on `.strip.layer` would miss the bottom: the layer is 100vh tall
+   inside a 100vh - 8px surface, so its lowest pixels are clipped away. No fill,
+   inset only, for the reasons in the note above `.bar-edge`.
+
+   Not mid-morph (`:not(.qm-morphing)`): the surface stands in for the window
+   then, and the edge would be a window-sized ghost. It arrives once the strip
+   has opened, and leaves through the quick fade-out rule above. */
+body.qm-glass.qm-expanded:not(.qm-morphing) .surface.is-panel > .bar-edge {
+  opacity: calc(var(--qm-panel-edge-on, 1) * var(--qm-css-edge, 1));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 10px rgba(255, 255, 255, 0.08);
+  animation: qm-panel-edge-in 0.5s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+/* `--qm-panel-edge-on` is 0 when the Liquid Glass is fitted to the panel
+   (windowManager, at the expand settle): macOS draws its own rim there, and
+   two edges on one outline would read as a double line. That is this
+   fallback only. The glass-drawn edge stays on over the fitted glass, because
+   the system's rim alone is a faint grey line and the strip's white edge
+   "changes to be lighter when it's fully expanded". */
+@keyframes qm-panel-edge-in {
+  from { opacity: 0; }
+  to   { opacity: calc(var(--qm-panel-edge-on, 1) * var(--qm-css-edge, 1)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.qm-glass.qm-expanded:not(.qm-morphing) .surface.is-panel > .bar-edge { animation: none; }
+}
+
+/* ══ GONE THE FRAME A MERCURY MORPH BEGINS ═══════════════════════════════════
+   The fade-out above is .12s, and in a Mercury morph the surface becomes the
+   whole STAGE in the very frame the morph begins — so for those 120ms the
+   leaving edge was a stage-sized outline (the panel's, on an open) fading over
+   a glass still the size of the pill. Out at once instead. Nothing is lost:
+   where the glass draws the hairline (STRIP_EDGE), it carries on through the
+   morph unbroken; where it cannot, the line was leaving anyway. !important
+   because the sliver's arrival is an animation and must not outrank it. */
+body.qm-mercury.qm-morphing .surface > .bar-edge {
+  opacity: 0 !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+
+/* ══ THE PILL DURING A MEETING (.mtg-controls, floating-btn.js) ═══════════════════
+   While a meeting records, the two flanks stop being dictation and command
+   (which the meeting has taken) and say what is happening instead:
+     left  — the others' voices as a live waveform (meeting:level); click opens
+             the strip, like the app icon it sits beside
+     right — Stop, red; the running time is its tooltip
+   The app icon in the middle is untouched. `.mtg-rec` (above) still dims the
+   flanks while the meeting is STARTING; `.mtg-controls` takes over once it records. */
+.btn-mic .mtg-wave,
+.btn-ai  .mtg-stop { display: none; }
+
+.pill.mtg-controls .btn-mic,
+.pill.mtg-controls .btn-ai {
+  opacity: 1;
+  filter: none;
+  cursor: pointer;
+}
+.pill.mtg-controls .btn-mic:hover,
+.pill.mtg-controls .btn-ai:hover { transform: scale(1.08); }
+
+.pill.mtg-controls .btn-mic img,
+.pill.mtg-controls .btn-ai img { display: none; }
+
+/* The waveform is just the waveform — no circle behind it (the dictation
+   button keeps its circle the rest of the time). */
+.pill.mtg-controls .btn-mic {
+  background: transparent;
+  box-shadow: none;
+}
+.pill.mtg-controls .btn-mic:hover { box-shadow: none; }
+.pill.mtg-controls .btn-mic .mtg-wave {
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  width: 22px; height: 18px;
+}
+.mtg-wave i {
+  display: block; width: 2.5px; border-radius: 2px;
+  height: var(--h, 3px);
+  background: rgba(255,255,255,0.92);
+  transition: height 0.09s linear;
+}
+/* No level has arrived yet (the cloud engine sends none): a slow idle breath
+   instead of a flat line, so it never reads as "nothing heard". */
+.pill.mtg-controls .mtg-wave.idle i { animation: mtgIdle 1.6s ease-in-out infinite; }
+.mtg-wave.idle i:nth-child(2) { animation-delay: -0.3s; }
+.mtg-wave.idle i:nth-child(3) { animation-delay: -0.6s; }
+.mtg-wave.idle i:nth-child(4) { animation-delay: -0.9s; }
+.mtg-wave.idle i:nth-child(5) { animation-delay: -1.2s; }
+@keyframes mtgIdle { 0%, 100% { height: 3px; } 50% { height: 7px; } }
+
+/* Stop (the right flank) is styled by css/stop-button.css: one stop button
+   across the pill, the strip and the main app. Only its glyph is shown here. */
+.pill.mtg-controls .btn-ai .mtg-stop { display: block; }
+@media (prefers-reduced-motion: reduce) {
+  .mtg-wave i { transition: none; }
+  .pill.mtg-controls .mtg-wave.idle i { animation: none; height: 5px; }
+}

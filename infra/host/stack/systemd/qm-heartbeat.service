@@ -1,0 +1,7 @@
+[Unit]
+Description=QuickMind heartbeat to the outside uptime check (bin/heartbeat.sh)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/quickmind/stack/bin/heartbeat.sh

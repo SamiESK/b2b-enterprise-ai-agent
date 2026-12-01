@@ -1,0 +1,148 @@
+/* THE hidden ATTRIBUTE MUST WIN. The UA's [hidden]{display:none} loses to any
+   class that sets display — which is how the notes dictation chip sat on screen
+   permanently while its `hidden` attribute said otherwise: `.notes-dictation
+   { display:inline-flex }` outranked it silently. One page-wide rule ends the
+   whole category; without it, every displayed element that ever toggles
+   `hidden` is this bug waiting to re-happen. */
+[hidden] { display: none !important; }
+
+/* ── Custom tooltips ────────────────────────────────────────────────────────── */
+.qm-tooltip {
+  position: fixed;
+  z-index: 99999;
+  pointer-events: none;
+  background: #0f0f11;
+  color: rgba(255,255,255,0.92);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  animation: qm-tip-in 0.12s ease-out;
+}
+@keyframes qm-tip-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+html,body {
+  width:100%; height:100%;
+  margin:0; padding:0;
+  overflow:hidden;
+  background:rgba(0,0,0,0) !important;
+  font-family:var(--font);
+  font-size:13px;
+  -webkit-font-smoothing:antialiased;
+  color:var(--t1);
+}
+body {
+  display:flex;
+  flex-direction:column;
+}
+
+
+/* ═══════════════════════════════════════
+   STRIP — glass panel
+═══════════════════════════════════════ */
+.strip {
+  width:100%;
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+
+  background:var(--bg);
+  border:none;
+  border-radius:0;
+  box-shadow:none;
+  position:relative;
+
+}
+
+
+
+/* Top shimmer — disabled to prevent double-bezel appearance */
+.strip::before {
+  display:none;
+}
+
+
+@keyframes bar-pulse { 0%,100%{opacity:0.65;} 50%{opacity:1;} }
+
+/* ═══════════════════════════════════════
+   AUTO-DISMISS COUNTDOWN — THE EDGE TRACE
+   The open strip's own white top edge
+   brightens and shrinks toward the centre
+   over the dismiss delay; the cursor on the
+   strip glides it back to full and holds
+   it, dimmer (.held). Monochrome on purpose:
+   it is part of the silhouette
+   (`.bar-edge`, css/collapsed-pill.css),
+   not a second object on the panel.
+
+   A child of the SURFACE, beside .bar-edge,
+   so `top:0` is the glass's top edge; the
+   24px insets clear the panel's rounded
+   corners. Driven by an inline transform +
+   transition in src/strip/fade.js.
+   Only on the settled open panel: never on
+   the collapsed pill, never mid-morph (the
+   surface stands in for the window then).
+═══════════════════════════════════════ */
+.fade-timer {
+  position:absolute; top:0; left:24px; right:24px; height:1.5px;
+  background:linear-gradient(90deg,
+    rgba(255,255,255,0) 0%, rgba(255,255,255,0.95) 18%,
+    rgba(255,255,255,0.95) 82%, rgba(255,255,255,0) 100%);
+  box-shadow:0 0 8px rgba(255,255,255,0.55), 0 0 2px rgba(255,255,255,0.8);
+  transform-origin:center center;
+  transform:scaleX(1);
+  opacity:0;
+  transition:opacity 0.3s ease;
+  pointer-events:none; z-index:6;
+  border-radius:2px;
+}
+body.qm-expanded:not(.qm-morphing) .surface.is-panel > .fade-timer.running { opacity:1; }
+body.qm-expanded:not(.qm-morphing) .surface.is-panel > .fade-timer.held    { opacity:0.45; }
+
+/* ═══════════════════════════════════════
+   SHARED ANIMATIONS
+═══════════════════════════════════════ */
+@keyframes sec-in {
+  0%   { opacity:0; transform:translateY(8px) scale(0.98); }
+  100% { opacity:1; transform:translateY(0) scale(1); }
+}
+
+/* ═══════════════════════════════════════
+   SECTION ORDER — result floats above command
+═══════════════════════════════════════ */
+.result-section  { order:2; }
+.app-context-bar { order:3; }
+.command-section { order:4; }
+.action-bar      { order:5; }
+
+/* ═══════════════════════════════════════
+   BOTTOM DOCK — groups tabs + input
+   Subtle separator from result area
+═══════════════════════════════════════ */
+.app-context-bar,
+.command-section {
+  background: transparent;
+}
+
+/* macOS: vibrancy handles the blur — CSS adds dark tint + border only */
+:root[data-platform="darwin"] .app-context-bar,
+:root[data-platform="darwin"] .command-section {
+  background: transparent;
+}
+.app-context-bar {
+  border-top: 1px solid rgba(255,255,255,0.12);
+}
+.command-section {
+  padding-bottom: 18px;
+  position: relative;
+  z-index: 20;
+}

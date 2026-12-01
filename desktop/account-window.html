@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" />
+  <!-- Reset + unified custom scrollbar (overlay tokens) -->
+  <link rel="stylesheet" href="css/overlay/01-tokens.css" />
+  <!-- Tag the platform (data-platform / .platform-mac) before paint. -->
+  <script src="platform-detect.js"></script>
+  <style>
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'DM Sans', sans-serif;
+      -webkit-user-select: none; user-select: none; cursor: default;
+    }
+    /* The account menu (src/overlay/account-menu.js): you, your plan at a
+       glance, two shortcuts, your account. Its natural height; the window
+       sizes itself to it (account-window.js). Translucent so the window's
+       material shows through, the same shade the bell's popup takes from the
+       tint slider (notif-window.html). */
+    #acctRoot.acct-pop {
+      box-sizing: border-box;
+      width: 100%; height: auto;
+      background: var(--qm-glass-shade, rgba(22,22,30,0.5));
+      border-radius: 16px;
+      overflow: hidden;
+      color: rgba(255,255,255,0.94);
+    }
+    /* macOS: the window's material is the surface, rounded by the OS (and on
+       Liquid Glass given the app's ground, liquidGlass.popupCss). No CSS shade
+       and no CSS radius, or the corners show a second outline. */
+    .platform-mac #acctRoot.acct-pop { background: transparent; border-radius: 0; }
+
+    .acct-pop__sec { padding: 14px 16px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .acct-pop__sec:first-child { border-top: none; }
+
+    /* You */
+    .acct-pop__who { display: flex; align-items: center; gap: 12px; }
+    .acct-pop__photo {
+      width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+      background: #2b3240 center / cover no-repeat;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.85);
+    }
+    .acct-pop__id { flex: 1; min-width: 0; }
+    .acct-pop__id b { display: block; font-size: 14.5px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .acct-pop__id span { display: block; margin-top: 1px; font-size: 12px; color: rgba(255,255,255,0.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .acct-pop__badge {
+      align-self: flex-start; flex-shrink: 0; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600;
+      color: #bfdbfe; background: rgba(37,99,235,0.24); border: 1px solid rgba(96,165,250,0.32);
+    }
+    .acct-pop__badge.is-free { color: rgba(255,255,255,0.82); background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.14); }
+
+    /* Your plan */
+    .acct-pop__plan-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .acct-pop__plan-h b { font-size: 13.5px; font-weight: 600; color: #fff; }
+    .acct-pop__plan-h span { font-size: 12px; color: rgba(255,255,255,0.62); text-align: right; }
+    .acct-pop__plan-h span.is-ending { color: #fcd34d; }
+    .acct-pop__meter { margin-top: 10px; }
+    .acct-pop__meter-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: rgba(255,255,255,0.74); }
+    .acct-pop__meter-row em { font-style: normal; color: rgba(255,255,255,0.92); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .acct-pop__meter-row.is-warn em { color: #fca5a5; }
+    .acct-pop__bar { margin-top: 5px; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .acct-pop__bar i { display: block; height: 100%; border-radius: 999px; background: #3b82f6; }
+    .acct-pop__bar.is-out i { background: #f87171; }
+    .acct-pop__hint { margin-top: 8px; font-size: 11.5px; color: rgba(255,255,255,0.58); }
+    .acct-pop__loading { font-size: 12.5px; color: rgba(255,255,255,0.58); }
+    .acct-pop__btn {
+      display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box;
+      margin-top: 12px; padding: 8px 12px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.94); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .acct-pop__btn:hover { background: rgba(255,255,255,0.13); }
+    .acct-pop__btn.is-primary { background: #2563EB; border-color: #2563EB; color: #fff; }
+    .acct-pop__btn.is-primary:hover { background: #1d4ed8; }
+
+    /* A company's own app (ADR 0037): the company where the plan is. */
+    .acct-pop__org { display: flex; align-items: center; gap: 11px; }
+    .acct-pop__logo { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; flex-shrink: 0; }
+    .acct-pop__org-id { flex: 1; min-width: 0; }
+    .acct-pop__org-id b { display: block; font-size: 13.5px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .acct-pop__org-id span { display: block; margin-top: 2px; font-size: 12px; color: rgba(255,255,255,0.62); }
+    .acct-pop__org-id span.is-warn { color: #fcd34d; }
+
+    /* Shortcuts and your account */
+    .acct-pop__rows { padding: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .acct-pop__row {
+      display: flex; align-items: center; gap: 11px; width: 100%; box-sizing: border-box;
+      padding: 9px 10px; border: none; border-radius: 9px; background: none;
+      font: inherit; font-size: 13px; color: rgba(255,255,255,0.9); text-align: left; cursor: pointer;
+    }
+    .acct-pop__row:hover { background: rgba(255,255,255,0.08); }
+    .acct-pop__row svg { flex-shrink: 0; opacity: 0.78; }
+    .acct-pop__label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .acct-pop__tag { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.78); background: rgba(255,255,255,0.1); }
+    .acct-pop__chev { flex-shrink: 0; display: flex; opacity: 0.5; }
+  </style>
+</head>
+<body>
+  <div id="acctRoot" class="acct-pop" role="dialog" aria-label="Your account"></div>
+  <script src="account-window.js"></script>
+</body>
+</html>

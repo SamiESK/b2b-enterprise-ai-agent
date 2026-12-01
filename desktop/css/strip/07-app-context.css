@@ -1,0 +1,611 @@
+/* ═══════════════════════════════════════
+   APP CONTEXT BAR
+   Always-visible footer row showing which
+   apps the user has recently visited
+═══════════════════════════════════════ */
+.app-context-bar {
+  order: 3;
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid rgba(255,255,255,0.12);
+  padding: 10px 14px 10px 14px;
+  min-height: 34px;
+  position: relative;
+  z-index: 20;
+  margin-top: auto; /* Push to bottom — anchors app bar + input at bottom of strip */
+}
+
+.app-context-scroll {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px; /* prevent icon clipping */
+  cursor: grab;
+  flex: 1;
+  min-width: 0;
+}
+.app-context-scroll:active { cursor: grabbing; }
+.app-context-scroll::-webkit-scrollbar { display: none; }
+
+@keyframes chipAppear {
+  from { opacity: 0; }
+}
+
+.app-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px 6px 9px;
+  border-radius: var(--r-pill);
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.08);
+  flex-shrink: 0;
+  cursor: default;
+  opacity: 0.4;
+  transition: background 0.2s, border-color 0.2s, opacity 0.2s;
+  max-width: 180px;
+}
+.app-chip.chip-bounce {
+  animation: chipAppear 0.22s ease;
+}
+.app-chip:hover {
+  background: var(--hovr);
+  border-color: var(--bdr-hi);
+}
+.app-chip-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;  flex-shrink: 0;
+}
+.app-chip-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Selected chip — full opacity, bright */
+.app-chip.selected {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.15);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* Active-focus chip — full opacity, elevated to signal the currently tracked app */
+.app-chip.active-focus {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.22);
+  opacity: 1;
+}
+
+/* × remove button */
+.app-chip-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 3px;
+  background: transparent;
+  border: none;
+  color: rgba(255,255,255,0.45);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.12s;
+}
+.app-chip-remove:hover { color: rgba(255,255,255,0.9); }
+
+/* Image attachment — clean thumbnail preview (no filename), remove on hover */
+.app-chip.file-chip--image {
+  padding: 3px;
+  gap: 0;
+  border-radius: 9px;
+  max-width: none;
+  position: relative;
+  opacity: 1;
+}
+.file-chip--image .app-chip-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.file-chip--image .app-chip-name { display: none; }
+.file-chip--image .app-chip-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border-radius: 50%;
+  background: rgba(18,18,22,0.94);
+  border: 1px solid rgba(255,255,255,0.18);
+  color: rgba(255,255,255,0.85);
+  font-size: 13px;
+  opacity: 0;
+}
+.file-chip--image:hover .app-chip-remove { opacity: 1; }
+
+/* + add-app button */
+.app-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid rgba(255,255,255,0.28);
+  cursor: pointer;
+  transition: all 0.14s;
+  position: relative;
+}
+/* Draw the + with CSS — no icon dependency */
+.app-add-btn::before,
+.app-add-btn::after {
+  content: '';
+  position: absolute;
+  background: rgba(255,255,255,0.55);
+  border-radius: 1px;
+}
+.app-add-btn::before { width: 11px; height: 1.5px; }
+.app-add-btn::after  { width: 1.5px; height: 11px; }
+.app-add-btn img { display: none; }
+.app-add-btn:hover {
+  background: rgba(255,255,255,0.07);
+  border-color: rgba(255,255,255,0.50);
+}
+.app-add-btn:hover::before,
+.app-add-btn:hover::after { background: rgba(255,255,255,0.85); }
+
+/* Open-apps picker — floats above the app context bar */
+.app-add-popover--inline {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 14px;
+  right: auto;
+  width: 62%;
+  height: 370px;
+  background: #FFFFFF;
+  border: 1px solid rgba(0,0,0,0.1);
+  border-radius: var(--r);
+  overflow: hidden;
+  z-index: 200;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.13);
+  display: flex;
+  flex-direction: column;
+  font-family: 'DM Sans', sans-serif;
+  /* Closed state — matches settings-panel transition style */
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+  pointer-events: none;
+  transition:
+    opacity   0.06s ease,
+    transform 0.08s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.app-add-popover--inline.open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* ── Tab switcher ─────────────────────────────────────────────────────── */
+.picker-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: none;
+}
+
+.picker-tab {
+  padding: 5px 20px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: #999;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.picker-tab.active {
+  background: #DADADA;
+  border: 1.5px solid #ABABAB;
+  color: #1A1A1A;
+}
+.picker-tab:not(.active):hover { color: #555; }
+
+/* ── Picker slide animations ──────────────────────────────────────────── */
+@keyframes pickerSlideInRight {
+  from { transform: translateX(18px); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+@keyframes pickerSlideInLeft {
+  from { transform: translateX(-18px); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+.picker-slide-in-right { animation: pickerSlideInRight 0.08s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.picker-slide-in-left  { animation: pickerSlideInLeft  0.08s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* ── Items list ───────────────────────────────────────────────────────── */
+.picker-items {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  border: none;
+  scroll-behavior: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.picker-loading {
+  padding: 14px 12px;
+  font-size: 12px;
+  color: #666;
+  text-align: center;
+}
+
+/* ── Still loading: a ring and what it is waiting for ─────────────────────
+   The context-picker window's last row while open apps or a browser's tabs
+   are still being read (context-picker.js loadingRow). The same 32px row as
+   .ctx-item, so the menu does not jump when it goes. The arc fills as stages
+   finish; the spin says it is alive in between. */
+.ctx-loading {
+  display: flex; align-items: center; gap: 9px;
+  padding: 5px 7px;
+  pointer-events: none;
+  animation: ctxLoadingIn 0.2s ease both;
+}
+.ctx-loading__ring {
+  width: 22px; height: 22px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.ctx-loading__ring svg {
+  width: 16px; height: 16px;
+  animation: ctxLoadingSpin 0.9s linear infinite;
+}
+.ctx-loading__track { stroke: rgba(255,255,255,0.14); }
+.ctx-loading__arc {
+  stroke: rgba(255,255,255,0.9);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.35s ease;
+}
+.ctx-loading__label {
+  flex: 1; min-width: 0;
+  font-size: 12.5px; color: rgba(255,255,255,0.62);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ctx-loading__count {
+  flex-shrink: 0;
+  font-size: 11px; color: rgba(255,255,255,0.4);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes ctxLoadingSpin { to { transform: rotate(360deg); } }
+@keyframes ctxLoadingIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ctx-loading__ring svg { animation-duration: 2.4s; }
+}
+
+/* ── Skeleton loading rows ────────────────────────────────────────────── */
+@keyframes pickerShimmer {
+  0%   { background-position: -200px 0; }
+  100% { background-position: 200px 0; }
+}
+.picker-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  pointer-events: none;
+}
+.picker-skeleton-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%);
+  background-size: 400px 100%;
+  animation: pickerShimmer 1.2s infinite linear;
+}
+.picker-skeleton-name {
+  height: 11px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%);
+  background-size: 400px 100%;
+  animation: pickerShimmer 1.2s infinite linear;
+}
+.picker-skeleton-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.06);
+}
+
+.picker-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.picker-item:hover { background: var(--hovr); }
+
+.picker-item-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.picker-item-icon--ph {
+  background: var(--bdr);
+  border-radius: 4px;
+}
+
+.picker-item-name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Status dot */
+.picker-item-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bdr-hi);
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.picker-item-dot.focused  { background: #22C55E; }
+.picker-item-dot.selected { background: #22C55E; }
+
+/* ── Footer ───────────────────────────────────────────────────────────── */
+.picker-footer {
+  border-top: 1px solid rgba(0,0,0,0.07);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px 7px;
+}
+
+.picker-clear-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 14px 6px;
+  border: none;
+  outline: none;
+}
+
+.picker-clear-btn {
+  font-size: 13px;
+  font-weight: 500;
+  color: #3B82F6;
+  cursor: pointer;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent;
+  transition: opacity 0.1s;
+}
+/* Action buttons */
+.picker-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 6px 12px;
+  border-radius: 6px !important;
+  border: none !important;
+  background: #F3F3F3;
+  color: #1A1A1A;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background 0.1s;
+  text-align: left;
+}
+.picker-action-btn:hover { background: #EBEBEB; }
+
+.picker-action-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1A1A1A;
+  flex-shrink: 0;
+}
+.picker-action-icon svg,
+.picker-action-icon img { width: 14px !important; height: 14px !important; }
+.picker-action-label { flex: 1; }
+.picker-action-arrow {
+  margin-left: auto;
+  color: #999;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ── Context picker popover ─────────────────────────────────── */
+.ctx-popover {
+  position: fixed;
+  width: 280px;
+  height: 380px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 9998;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.14);
+  /* Near-solid dark panel. backdrop-filter blur is a no-op on the strip's
+     transparent Electron window, so a translucent tint just lets the AI text
+     behind bleed through unreadably — keep it nearly opaque for legibility. The
+     blur is retained as a harmless bonus for builds/GPUs that do honor it. */
+  background: rgba(20,20,28,0.96);
+  backdrop-filter: blur(30px) saturate(1.4);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(255,255,255,0.06) inset;
+}
+
+/* ── DENSITY ──────────────────────────────────────────────────────────────
+   The picker grew to fit its content and the content is "every running app",
+   so with eight of them it hit its cap at ~497px — TALLER THAN THE 470px strip
+   it belongs to. It could then no longer fit above the "+" button, so _place()
+   flipped it below and it hung off the bottom of the strip, playing its
+   grow-upward animation downward.
+   Two thirds of that height was the list (8 rows x 42px) and one third was
+   chrome. Both are tightened here — the row is a 26px icon inside 8px of
+   padding, which is a menu row's worth of air for a list that is only ever
+   scanned. Same information, ~24% less window.
+
+   These classes are shared with the in-strip popover (src/strip/app-context.js
+   renders the same ctx-* markup), which is deliberate: it is the same picker
+   and it should not be two densities. */
+
+/* Segmented tabs */
+.ctx-tabs { flex-shrink: 0; padding: 8px 10px 6px; display: flex; align-items: center; gap: 8px; }
+.ctx-tabs__group {
+  display: flex; gap: 4px; padding: 3px;
+  border-radius: 9px; background: rgba(255,255,255,0.06);
+  /* Yield the width the close button takes, rather than overflowing the row.
+     min-width:0 so the segmented control may actually shrink — a flex item
+     defaults to min-width:auto and would push the button off the edge. */
+  flex: 1 1 auto; min-width: 0;
+}
+/* Close — the affordance the menu did not have. margin-left:auto rather than
+   relying on the group's flex, because the meetings sub-view's header holds a
+   fixed-width Back button instead and this has to sit right in both. */
+.ctx-close {
+  flex-shrink: 0; margin-left: auto;
+  width: 24px; height: 24px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 7px; background: transparent; cursor: pointer;
+  color: rgba(255,255,255,0.42);
+  transition: background 0.12s, color 0.12s;
+}
+.ctx-close:hover { background: rgba(255,255,255,0.10); color: rgba(255,255,255,0.92); }
+.ctx-close:active { background: rgba(255,255,255,0.16); }
+.ctx-tab {
+  flex: 1; padding: 4px 10px; border: none; border-radius: 7px;
+  background: transparent; color: rgba(255,255,255,0.45);
+  font-family: inherit; font-size: 12px; font-weight: 500;
+  cursor: pointer; transition: all 0.15s; text-align: center;
+}
+.ctx-tab.is-active { background: rgba(255,255,255,0.13); color: rgba(255,255,255,0.95); }
+
+/* Scrollable list */
+.ctx-list {
+  height: 200px; overflow-y: auto; padding: 2px 6px 4px;
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent 100%);
+}
+/* THE FADE IS A SCROLL CUE, and it was painted whether or not there was
+   anything to scroll to — so the last app in a list that fits was always
+   greyed out, reading as disabled. Visible in every screenshot of this menu.
+   The picker adds this class when the list does not overflow. */
+.ctx-list.no-fade { -webkit-mask-image: none; mask-image: none; }
+.ctx-item {
+  display: flex; align-items: center; gap: 9px;
+  /* 5px + 22px icon + 5px = a 32px row, down from 42. */
+  padding: 5px 7px; border-radius: 7px; cursor: pointer; transition: background 0.1s;
+}
+.ctx-item:hover { background: rgba(255,255,255,0.04); }
+.ctx-item__icon {
+  width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.ctx-item__icon img { width: 100%; height: 100%; object-fit: contain; border-radius: 7px; }
+.ctx-item__icon--letter {
+  background: rgba(255,255,255,0.08);
+  font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.7);
+}
+.ctx-item__label {
+  flex: 1; font-size: 12.5px; color: #fff;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Brief shake when the user tries to select more than the 4-app cap. */
+.ctx-item--cap { animation: ctxCapFlash 0.3s ease; }
+@keyframes ctxCapFlash {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-3px); }
+  75%      { transform: translateX(3px); }
+}
+/* Badge for browser tabs suspended by the memory saver (content unreadable). */
+.ctx-item__badge {
+  flex-shrink: 0;
+  font-size: 9.5px; font-weight: 600; line-height: 1;
+  letter-spacing: 0.3px; text-transform: uppercase;
+  color: rgba(255,255,255,0.55);
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 5px;
+  padding: 3px 5px; margin-left: 6px;
+}
+/* "Show your Safari tabs  [Allow]" — a browser QuickMind may not read yet. */
+.ctx-item--access .ctx-item__label { color: rgba(255,255,255,0.75); }
+.ctx-item__allow {
+  flex-shrink: 0; font-family: inherit;
+  font-size: 11.5px; font-weight: 600; line-height: 1;
+  color: #fff; background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.18); border-radius: 7px;
+  padding: 5px 9px; margin-left: 6px; cursor: pointer;
+}
+.ctx-item__allow:hover:not(:disabled) { background: rgba(255,255,255,0.2); }
+.ctx-item__allow:disabled { opacity: 0.6; cursor: default; }
+.ctx-item__radio {
+  width: 16px; height: 16px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.25);
+  background: transparent; transition: background 0.15s, border-color 0.15s;
+}
+.ctx-item__radio.is-selected { background: #22C55E; border-color: #22C55E; }
+
+/* Clear All */
+.ctx-clear { display: flex; justify-content: flex-end; flex-shrink: 0; padding: 2px 12px 4px; }
+.ctx-clear button {
+  border: none; background: none; padding: 2px; font-family: inherit;
+  font-size: 12px; color: rgba(255,255,255,0.55); cursor: pointer;
+}
+.ctx-clear button:disabled { color: rgba(255,255,255,0.25); cursor: default; }
+
+/* Bottom actions */
+.ctx-actions {
+  flex-shrink: 0; margin-top: auto; display: flex; flex-direction: column;
+  gap: 5px; padding: 8px 10px 10px; border-top: 1px solid rgba(255,255,255,0.06);
+}
+.ctx-action {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 11px; border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 9px; background: rgba(255,255,255,0.05);
+  color: #fff; font-family: inherit; font-size: 12.5px; cursor: pointer;
+}
+.ctx-action:hover { background: rgba(255,255,255,0.10); }
+.ctx-action--between { justify-content: space-between; }
+.ctx-action--selected { background: rgba(255,255,255,0.12); }
+.ctx-action svg { flex-shrink: 0; color: rgba(255,255,255,0.6); }
+.ctx-action__chevron { color: rgba(255,255,255,0.35); }

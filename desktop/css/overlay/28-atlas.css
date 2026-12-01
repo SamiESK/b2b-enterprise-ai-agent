@@ -1,0 +1,444 @@
+/* ============================================================================
+   QuickMind — Memory Atlas styles
+   ============================================================================ */
+
+/* ── Mood tokens ─────────────────────────────────────────────────────────── */
+.mood-ink {
+  /* Transparent — the .app acrylic surface + orbs show through (matches the app). */
+  --atlas-bg: transparent;
+  --atlas-panel: rgba(18,19,24,0.72);
+  --atlas-border: rgba(255,255,255,0.10);
+  --atlas-text: rgba(247,245,240,0.95);
+  --atlas-text2: rgba(247,245,240,0.55);
+  --atlas-text3: rgba(247,245,240,0.40);
+  --atlas-chip: rgba(255,255,255,0.05);
+  --atlas-surface-hover: rgba(255,255,255,0.045);
+  --atlas-toggle-active: rgba(255,255,255,0.12);
+  --atlas-track: rgba(255,255,255,0.07);
+  --atlas-accent: #8AA6FF;
+  --atlas-danger: #E8897F;
+  --atlas-shadow-panel: 0 30px 70px rgba(0,0,0,0.5);
+  --atlas-shadow-tip: 0 12px 34px rgba(0,0,0,0.5);
+  --t-product: #79B7AE; --t-eng: #8AA0E2; --t-voice: #B79CDA;
+  --t-story: #D8A98C;  --t-health: #9BBE8E; --t-you: #E0C28E;
+  --t-rules: #E08AB0;
+}
+.mood-amber {
+  --atlas-bg: transparent;
+  --atlas-panel: rgba(24,18,12,0.74);
+  --atlas-border: rgba(255,236,210,0.12);
+  --atlas-text: rgba(246,238,228,0.96);
+  --atlas-text2: rgba(246,238,228,0.55);
+  --atlas-text3: rgba(246,238,228,0.40);
+  --atlas-chip: rgba(255,236,210,0.05);
+  --atlas-surface-hover: rgba(255,255,255,0.045);
+  --atlas-toggle-active: rgba(255,255,255,0.12);
+  --atlas-track: rgba(255,255,255,0.07);
+  --atlas-accent: #EAA968;
+  --atlas-danger: #E8897F;
+  --atlas-shadow-panel: 0 30px 70px rgba(0,0,0,0.5);
+  --atlas-shadow-tip: 0 12px 34px rgba(0,0,0,0.5);
+  --t-product: #C7AB8C; --t-eng: #AE9E88; --t-voice: #C9A484;
+  --t-story: #DC9D74;  --t-health: #AFB487; --t-you: #E2BC7C;
+  --t-rules: #D79AAE;
+}
+.mood-bone {
+  --atlas-bg: transparent;
+  --atlas-panel: rgba(248,245,238,0.82);
+  --atlas-border: rgba(30,26,20,0.12);
+  --atlas-text: rgba(26,23,18,0.95);
+  --atlas-text2: rgba(26,23,18,0.60);
+  --atlas-text3: rgba(26,23,18,0.42);
+  --atlas-chip: rgba(30,26,20,0.05);
+  --atlas-surface-hover: rgba(255,255,255,0.72);
+  --atlas-toggle-active: rgba(30,26,20,0.10);
+  --atlas-track: rgba(30,26,20,0.08);
+  --atlas-accent: #3A4CC0;
+  --atlas-danger: #B0392F;
+  --atlas-shadow-panel: 0 30px 70px rgba(40,36,28,0.18);
+  --atlas-shadow-tip: 0 12px 30px rgba(40,36,28,0.15);
+  --t-product: #2C7A70; --t-eng: #3C58A6; --t-voice: #6E54A0;
+  --t-story: #A85C3C;  --t-health: #4C7A3C; --t-you: #97682C;
+  --t-rules: #B0407A;
+}
+
+/* ── Root ─────────────────────────────────────────────────────────────────── */
+.atlas-root {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  /* TRANSPARENT — show the same acrylic surface (WCA glass + ambient orbs) the
+     .app shell paints, so the Memory view matches every other screen instead of
+     being a flat black panel. The dock floats over this as its own glass element. */
+  background: var(--atlas-bg);
+  color: var(--atlas-text); overflow: hidden;
+  font-family: 'DM Sans', sans-serif; transition: background 0.4s;
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+.atlas-topbar {
+  position: relative; z-index: 30; display: flex; align-items: center; gap: 18px;
+  height: 56px; padding: 0 26px; flex-shrink: 0;
+}
+.atlas-brand { display: none; }
+.atlas-spacer { flex: 1; }
+
+.atlas-search { display: flex; align-items: center; gap: 9px; height: 34px; width: 190px; background: transparent; }
+.atlas-search svg { opacity: 0.45; flex-shrink: 0; }
+.atlas-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--atlas-text); font-family: inherit; font-size: 13px; }
+.atlas-search input::placeholder { color: var(--atlas-text3); }
+
+.atlas-seg { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid rgba(255,255,255,0.09); }
+.atlas-seg__btn { padding: 7px 13px; border: none; border-radius: 7px; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; background: transparent; color: var(--atlas-text3); transition: color .15s, background .15s; }
+.atlas-seg__btn:hover { color: var(--atlas-text2); }
+.atlas-seg__btn.is-active { background: rgba(138,166,255,0.20); color: #cdd9ff; }
+
+.atlas-moods { display: flex; gap: 4px; }
+.atlas-mood { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 11.5px; font-weight: 600; white-space: nowrap; background: transparent; border: 1px solid transparent; color: var(--atlas-text3); }
+.atlas-mood.is-active { background: var(--atlas-chip); border-color: var(--atlas-accent); color: var(--atlas-text); }
+.atlas-mood__swatch { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--atlas-border); }
+
+/* ── Stage ────────────────────────────────────────────────────────────────── */
+.atlas-stage {
+  flex: 1; position: relative; min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Loading: a grey nebula that pulses in waves until the memories arrive ──
+   The map's own shape (one big cloud, three small) in faint dots; each pulses
+   a little after the one nearer the middle, so waves run outward, and the
+   whole turns slowly. Fades out as the map draws (memory.js _hideLoading). */
+.atlas-loading {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 300px; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  pointer-events: none; transition: opacity .28s ease;
+}
+.atlas-loading[hidden] { display: none; }
+.atlas-loading.is-done { opacity: 0; }
+.atlas-loading__cloud { width: min(460px, 64%); aspect-ratio: 450 / 420; animation: atlasNebulaTurn 60s linear infinite; }
+.atlas-loading__cloud svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.atlas-loading__cloud circle {
+  fill: var(--atlas-text); opacity: .06; transform-box: fill-box; transform-origin: center;
+  animation: atlasNebulaPulse 2.8s ease-in-out infinite; animation-delay: var(--d, 0s);
+}
+.atlas-loading__label { font-size: 12.5px; letter-spacing: .2px; color: var(--atlas-text2); animation: atlasNebulaLabel 2.8s ease-in-out infinite; }
+@keyframes atlasNebulaPulse { 0%, 100% { opacity: .08; transform: scale(.75); } 45% { opacity: .55; transform: scale(1.2); } }
+@keyframes atlasNebulaTurn { to { transform: rotate(360deg); } }
+@keyframes atlasNebulaLabel { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .atlas-loading__cloud, .atlas-loading__cloud circle, .atlas-loading__label { animation: none; }
+  .atlas-loading__cloud circle { opacity: .22; }
+}
+/* the topics, shimmering where they will be */
+.atlas-legend__skel { display: flex; flex-direction: column; gap: 9px; padding: 10px; }
+.atlas-legend__skel .atlas-skel-line { height: 10px; }
+.atlas-legend__skel .atlas-skel-line--track { height: 2px; margin-left: 17px; width: calc(100% - 17px); }
+.atlas-hero__sub .atlas-skel-line { display: block; width: 190px; height: 12px; margin-top: 4px; }
+
+/* ── 3D canvas ────────────────────────────────────────────────────────────── */
+.atlas-canvas-wrap { position: absolute; inset: 0; border-radius: inherit; }
+.atlas-canvas-wrap canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.atlas-canvas-wrap canvas:active { cursor: grabbing; }
+
+/* ── The left column: the title, and the topics right under it ─────────────
+   The topics used to sit at the bottom of the window, a gap away from a 44 px
+   title (2026-10-22: "no gap"). Now one column: a smaller title, then the
+   topics, then a line on what they do; the room on the right goes to the
+   reading panel. atlas-canvas.js measures where this column ends. */
+.atlas-side {
+  position: absolute; left: 34px; top: 26px; bottom: 26px; z-index: 12; width: 250px;
+  display: flex; flex-direction: column; gap: 20px; pointer-events: none;
+}
+.atlas-hero { pointer-events: none; }
+.atlas-hero__eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--atlas-text3); }
+.atlas-hero__title { margin: 9px 0 0; font-size: 30px; font-weight: 600; line-height: 1.08; letter-spacing: -0.9px; color: var(--atlas-text); }
+.atlas-hero__sub { margin: 9px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--atlas-text2); }
+
+/* ── Legend: the topics, and New this week above them ─────────────────────── */
+.atlas-legend { min-height: 0; overflow-y: auto; margin: 0 -10px; pointer-events: auto; scrollbar-width: none; }
+.atlas-legend__list { display: flex; flex-direction: column; gap: 1px; }
+.atlas-legend__row {
+  display: block; width: 100%; padding: 8px 10px; border: none; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: opacity .15s, background .15s;
+}
+.atlas-legend__row:hover { background: var(--atlas-surface-hover); }
+.atlas-legend__row.is-open { background: var(--atlas-toggle-active); }
+.atlas-legend__row:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; }
+/* a hovered row lights its topic on the map; the other rows step back with theirs */
+.atlas-legend__list:hover .atlas-legend__row:not(:hover) { opacity: 0.5; }
+.atlas-legend__row-top { display: flex; align-items: center; gap: 9px; }
+.atlas-legend__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.atlas-legend__ring { width: 7px; height: 7px; margin: 0 0.5px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 1.5px var(--atlas-text); }
+.atlas-legend__label { flex: 1; font-size: 13px; color: var(--atlas-text); letter-spacing: -0.1px; }
+.atlas-legend__count { font-size: 12px; color: var(--atlas-text2); font-variant-numeric: tabular-nums; }
+.atlas-legend__count.is-new { font-weight: 600; color: var(--atlas-accent); }
+.atlas-legend__track { display: block; height: 2px; margin: 6px 0 0 17px; border-radius: 2px; background: var(--atlas-track); overflow: hidden; }
+.atlas-legend__fill { display: block; height: 100%; border-radius: 2px; transition: width .3s; }
+.atlas-legend__sep { height: 1px; margin: 6px 10px; background: var(--atlas-border); }
+.atlas-legend__hint { margin: 10px 10px 0; font-size: 12px; line-height: 1.5; color: var(--atlas-text2); }
+
+/* ── Stacked layout (stage narrower than 760px — atlas-canvas.js flags the
+   root): the title on top, the topics as a row of chips beneath it, the
+   constellation centred in the full width below. Two columns cannot fit. ── */
+.atlas--stacked .atlas-side { left: 24px; right: 24px; top: 16px; bottom: auto; width: auto; gap: 10px; }
+.atlas--stacked .atlas-hero { max-width: none; }
+.atlas--stacked .atlas-hero__title { font-size: 24px; letter-spacing: -0.7px; margin-top: 4px; }
+.atlas--stacked .atlas-hero__title br { display: none; }
+.atlas--stacked .atlas-hero__sub { display: none; }
+.atlas--stacked .atlas-legend { margin: 0; overflow: visible; }
+.atlas--stacked .atlas-legend__list { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.atlas--stacked .atlas-legend__row {
+  display: inline-flex; align-items: center; width: auto; height: 26px; padding: 0 10px 0 8px; border-radius: 999px;
+  border: 1px solid var(--atlas-border); background: rgba(255,255,255,0.04);
+}
+.atlas--stacked .atlas-legend__row.is-open { background: var(--atlas-toggle-active); }
+.atlas--stacked .atlas-legend__row-top { gap: 6px; }
+.atlas--stacked .atlas-legend__label { font-size: 11.5px; flex: none; }
+.atlas--stacked .atlas-legend__count { font-size: 10.5px; }
+.atlas--stacked .atlas-legend__track,
+.atlas--stacked .atlas-legend__sep,
+.atlas--stacked .atlas-legend__hint { display: none; }
+
+/* ── View bar (top): Map / List tabs + search ─────────────────────────────────
+   Editorial, not a floating box: two underlined text tabs and a search field on
+   one hairline across the top of the page, above the stage, so nothing sits
+   over the map. The active tab's underline is the "You" topic's gold. It
+   replaced a bottom-centre dock (a solid box with blue "3D Map" / "List"
+   buttons) that read as a separate control parked on the map. */
+.atlas-bar {
+  flex: none; position: relative; z-index: 25;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+  margin: 0 34px; padding-top: 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.09);
+}
+.atlas-tabs { display: flex; gap: 24px; }
+.atlas-tab {
+  position: relative; padding: 0 0 11px; border: none; background: none; cursor: pointer;
+  font-family: inherit; font-size: 13.5px; font-weight: 600; letter-spacing: -0.1px;
+  color: var(--atlas-text3); transition: color .15s;
+}
+.atlas-tab:hover { color: var(--atlas-text2); }
+.atlas-tab.is-active { color: var(--atlas-text); }
+.atlas-tab.is-active::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px;
+  background: #e9c27e;
+}
+.atlas-tab:focus-visible { outline: none; color: var(--atlas-text); }
+.atlas-bar .atlas-search { height: auto; width: 240px; padding-bottom: 10px; cursor: text; }
+.atlas-bar .atlas-search:focus-within svg { opacity: 0.8; }
+
+/* Windows: the in-page dock is replaced by a native acrylic window. Keep it laid
+   out (so its box gives the native window its position) but invisible. */
+/* Detail panel: same deal — kept laid out (is-open) but invisible as the anchor. */
+.atlas-detail.native-detailed { visibility: hidden; pointer-events: none; animation: none; }
+
+/* ── Hint ─────────────────────────────────────────────────────────────────── */
+.atlas-hint { position: absolute; right: 30px; bottom: 30px; z-index: 12; font-size: 11px; color: var(--atlas-text3); letter-spacing: 0.3px; pointer-events: none; }
+/* The panels paint nothing (they are panes of the window), so the hint would
+   read through them: it moves to the left of whichever is open. */
+.atlas-stage:has(.atlas-read:not([hidden]), .atlas-detail.is-open) .atlas-hint { right: 392px; }
+
+/* ── Tooltip ──────────────────────────────────────────────────────────────── */
+.atlas-tip {
+  position: absolute; max-width: 250px; padding: 11px 14px; border-radius: 12px; pointer-events: none; z-index: 22; display: none;
+  /* Solid, same as the detail panel and the dock: the filter frosts nothing here. */
+  background: #181a20; border: 1px solid var(--atlas-border); box-shadow: var(--atlas-shadow-tip);
+}
+.atlas-tip__eyebrow { font-size: 9.5px; font-weight: 600; letter-spacing: 0.7px; text-transform: uppercase; margin-bottom: 5px; }
+.atlas-tip__text { font-size: 13.5px; font-weight: 500; line-height: 1.45; color: var(--atlas-text); }
+.atlas-tip__meta { margin-top: 6px; font-size: 11.5px; color: var(--atlas-text2); }
+.atlas-tip__meta:empty { display: none; }
+
+/* ── Reading panel: a topic, a search, or what is new, beside the map ───────
+   The same pane of the window as the detail panel below (main.js cuts the
+   map away under both), at the same place; the detail opens over it and
+   closing the detail shows it again. Rows ring their dot on the map (hover),
+   open the memory (click), and carry Edit and Forget. */
+.atlas-read {
+  position: absolute; right: 22px; top: 22px; bottom: 30px; width: 340px; z-index: 19;
+  display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
+  background: transparent;
+  border: 1px solid var(--glass-panel-edge); box-shadow: var(--atlas-shadow-panel);
+}
+.atlas-read[hidden] { display: none; }
+.atlas-read > * { animation: glassContentIn 0.2s ease both; }
+.atlas-read__head { display: flex; flex-direction: column; gap: 5px; padding: 16px 14px 12px 18px; border-bottom: 1px solid var(--atlas-border); }
+.atlas-read__title-row { display: flex; align-items: center; gap: 9px; }
+.atlas-read__title { flex: 1; min-width: 0; margin: 0; font-size: 15.5px; font-weight: 600; letter-spacing: -0.2px; color: var(--atlas-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-read__count { font-size: 12.5px; color: var(--atlas-text2); font-variant-numeric: tabular-nums; }
+.atlas-read__close { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: 4px; border: none; border-radius: 8px; background: transparent; color: var(--atlas-text2); cursor: pointer; }
+.atlas-read__close:hover { background: var(--atlas-chip); color: var(--atlas-text); }
+.atlas-read__sub { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--atlas-text2); }
+.atlas-read__list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+.atlas-read__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 4px 4px 4px 0; border-radius: 10px; }
+.atlas-read__row:hover, .atlas-read__row:focus-within { background: var(--atlas-surface-hover); }
+.atlas-read__open {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 6px 4px 6px 12px;
+  border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.atlas-read__open:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; border-radius: 8px; }
+.atlas-read__text { font-size: 13.5px; line-height: 1.45; color: var(--atlas-text); overflow-wrap: anywhere; }
+.atlas-read__text mark { padding: 0 2px; border-radius: 3px; background: rgba(138,166,255,0.3); color: inherit; }
+.atlas-read__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--atlas-text2); }
+.atlas-read__dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.atlas-read__new { padding: 1px 6px; border-radius: 999px; background: rgba(138,166,255,0.16); color: var(--atlas-accent); font-size: 10.5px; font-weight: 600; }
+.atlas-read__acts { display: flex; gap: 4px; padding-top: 6px; opacity: 0; transition: opacity .12s; }
+.atlas-read__row:hover .atlas-read__acts, .atlas-read__row:focus-within .atlas-read__acts { opacity: 1; }
+.atlas-read__btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: 8px; background: var(--atlas-chip); color: var(--atlas-text2); cursor: pointer; }
+.atlas-read__btn:hover { background: var(--atlas-toggle-active); color: var(--atlas-text); }
+.atlas-read__btn.is-danger:hover { color: var(--atlas-danger); }
+.atlas-read__btn svg { width: 13px; height: 13px; }
+.atlas-read__edit { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 6px 4px 6px 12px; }
+.atlas-read__edit textarea {
+  width: 100%; box-sizing: border-box; min-height: 76px; resize: vertical; padding: 9px 10px;
+  border-radius: 9px; border: 1px solid var(--atlas-border); background: var(--atlas-chip);
+  color: var(--atlas-text); font: inherit; font-size: 13.5px; line-height: 1.45;
+}
+.atlas-read__edit textarea:focus { outline: none; border-color: var(--atlas-accent); }
+.atlas-read__edit-row { display: flex; align-items: center; gap: 8px; }
+.atlas-read__edit-hint { flex: 1; font-size: 11.5px; color: var(--atlas-text2); }
+.atlas-read__cancel, .atlas-read__save { height: 30px; padding: 0 13px; border-radius: 8px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.atlas-read__cancel { border: 1px solid var(--atlas-border); background: transparent; color: var(--atlas-text); }
+.atlas-read__save { border: none; background: var(--atlas-accent); color: #0b0d12; }
+.atlas-read__save[disabled] { opacity: 0.6; cursor: default; }
+.atlas-read__empty { padding: 28px 18px; font-size: 13px; line-height: 1.5; color: var(--atlas-text2); text-align: center; }
+.atlas-read__foot { padding: 11px 18px; border-top: 1px solid var(--atlas-border); font-size: 12px; color: var(--atlas-text2); }
+.atlas-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── Detail panel ─────────────────────────────────────────────────────────── */
+.atlas-detail {
+  position: absolute; right: 22px; top: 22px; bottom: 30px; width: 340px; z-index: 20;
+  display: none; flex-direction: column; border-radius: 16px; overflow: hidden;
+  /* A PANE OF THE WINDOW. It was a 0.78 veil the memory list read straight
+     through (a CSS backdrop-filter frosts nothing over this transparent page:
+     the only glass is native, behind the whole window), then a solid #181a20
+     box. Now the list and the map are cut away beneath it
+     (src/shared/glass-holes.js) and it paints nothing at all: what shows is
+     the window's own glass and tint, the very ground .app paints, which the
+     Glass tint slider moves. The same pane as the dialogs (04-glass.css).
+     Windows never shows this element (it floats a native acrylic window over
+     the spot — ipc/memoryDetail.js — and hides this one via .native-detailed).
+
+     IT NO LONGER SLIDES IN: the cut is made where the panel is laid out, so a
+     moving panel would show the list through it. Its content fades in. */
+  background: transparent;
+  border: 1px solid var(--glass-panel-edge); box-shadow: var(--atlas-shadow-panel);
+}
+.atlas-detail > * { animation: glassContentIn 0.2s ease both; }
+.atlas-detail.is-open { display: flex; }
+.atlas-detail__head { padding: 20px 22px 18px; }
+.atlas-detail__eyebrow-row { display: flex; align-items: center; gap: 9px; }
+.atlas-detail__topic { font-size: 10.5px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--atlas-text2); }
+.atlas-detail__close { border: none; background: none; color: var(--atlas-text3); cursor: pointer; display: flex; padding: 2px; margin-left: auto; }
+.atlas-detail__text {
+  margin-top: 16px; font-size: 18px; font-weight: 500; line-height: 1.42; letter-spacing: -0.2px;
+  color: var(--atlas-text);
+  max-height: 140px; overflow-y: auto;
+}
+.atlas-detail__body { flex: 1; overflow-y: auto; padding: 0 22px; }
+
+.atlas-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--atlas-border); }
+/* No divider line before Connected — the last info row drops its border and the
+   heading carries the spacing instead (was a doubled line here). */
+.atlas-row:has(+ .atlas-detail__connhead) { border-bottom: none; }
+.atlas-row__label { font-size: 11px; color: var(--atlas-text3); letter-spacing: 0.2px; }
+.atlas-row__value { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--atlas-text); text-align: right; }
+
+.atlas-conf { padding: 14px 0 16px; }
+.atlas-conf__head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.atlas-conf__label { font-size: 11px; color: var(--atlas-text3); letter-spacing: 0.2px; }
+.atlas-conf__value { font-size: 12px; font-weight: 600; color: var(--atlas-text); }
+.atlas-conf__track { height: 3px; border-radius: 3px; background: var(--atlas-track); overflow: hidden; }
+.atlas-conf__fill { height: 100%; border-radius: 3px; }
+
+.atlas-detail__divider { height: 1px; background: var(--atlas-border); margin: 6px 0 16px; }
+.atlas-detail__connhead { font-size: 10.5px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--atlas-text3); margin-top: 18px; margin-bottom: 12px; }
+.atlas-detail__conn { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
+
+.atlas-rel { display: flex; gap: 11px; align-items: flex-start; width: 100%; padding: 11px 10px; border: none; border-bottom: 1px solid var(--atlas-border); border-radius: 9px; background: transparent; cursor: pointer; text-align: left; font-family: inherit; }
+.atlas-rel:hover { background: rgba(128,128,128,0.08); }
+.atlas-rel__dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+.atlas-rel__text { font-size: 12.5px; line-height: 1.45; color: var(--atlas-text2); }
+
+.atlas-detail__foot { display: flex; gap: 8px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--atlas-border); }
+.atlas-forget { border: none; background: none; padding: 7px 4px; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 500; letter-spacing: 0.2px; color: var(--atlas-danger); }
+.atlas-forget:hover { text-decoration: underline; }
+
+/* ── Index view ──────────────────────────────────────────────────────────── */
+.atlas-index { position: absolute; inset: 0; overflow-y: auto; background: var(--atlas-bg); display: none; }
+.atlas-index.is-active { display: block; }
+.atlas-index__inner { max-width: 1080px; margin: 0 auto; padding: 44px 40px 120px; }
+.atlas-index__eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--atlas-text3); }
+.atlas-index__title { margin: 12px 0 0; font-size: 40px; font-weight: 600; letter-spacing: -1.2px; color: var(--atlas-text); }
+.atlas-index__sub { margin: 12px 0 0; font-size: 13.5px; color: var(--atlas-text2); }
+
+.atlas-section { margin-top: 52px; }
+.atlas-section:first-of-type { margin-top: 44px; }
+.atlas-section__head { padding-bottom: 14px; border-bottom: 1px solid var(--atlas-border); }
+.atlas-section__head-row { display: flex; align-items: center; gap: 13px; }
+.atlas-section__num { width: 24px; flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: var(--atlas-text3); }
+.atlas-section__dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.atlas-section__title { font-size: 20px; font-weight: 600; letter-spacing: -0.4px; color: var(--atlas-text); white-space: nowrap; }
+.atlas-section__count { margin-left: auto; font-size: 12.5px; color: var(--atlas-text3); font-variant-numeric: tabular-nums; }
+.atlas-section__blurb { margin: 4px 0 0 46px; font-size: 12.5px; color: var(--atlas-text3); }
+
+.atlas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); background: var(--atlas-bg); border-top: 1px solid var(--atlas-border); border-left: 1px solid var(--atlas-border); }
+
+/* ── Memory card ─────────────────────────────────────────────────────────── */
+.atlas-card {
+  position: relative; display: flex; flex-direction: column; padding: 20px 22px 18px; cursor: pointer;
+  background: var(--atlas-bg); border-right: 1px solid var(--atlas-border); border-bottom: 1px solid var(--atlas-border);
+  transition: background 0.18s;
+}
+.atlas-card:hover, .atlas-card.is-selected { background: var(--atlas-surface-hover); }
+.atlas-card__accent { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width 0.18s; background: var(--tint); }
+.atlas-card.is-selected .atlas-card__accent { width: 2.5px; }
+
+/* ── Loading skeleton (shown while the index builds) ──────────────────────── */
+.atlas-skel-head { padding: 0 0 14px; }
+.atlas-skel-card {
+  display: flex; flex-direction: column; gap: 12px; min-height: 118px;
+  padding: 20px 22px 18px; background: var(--atlas-bg);
+  border-right: 1px solid var(--atlas-border); border-bottom: 1px solid var(--atlas-border);
+}
+.atlas-skel-line {
+  height: 11px; border-radius: 6px;
+  background: linear-gradient(90deg, var(--atlas-track) 25%, var(--atlas-surface-hover) 37%, var(--atlas-track) 63%);
+  background-size: 200% 100%;
+  animation: atlas-skel-shimmer 1.4s ease-in-out infinite;
+}
+.atlas-skel-line--eyebrow { width: 64px; height: 8px; opacity: 0.7; }
+.atlas-skel-line--title   { height: 15px; }
+.atlas-skel-line--lg      { width: 92%; }
+.atlas-skel-line--md      { width: 68%; }
+.atlas-skel-line--foot    { width: 46%; height: 8px; margin-top: 6px; opacity: 0.7; }
+@keyframes atlas-skel-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .atlas-skel-line { animation: none; } }
+
+.atlas-card__eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; }
+.atlas-card__cat-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tint); }
+.atlas-card__cat { font-size: 9.5px; font-weight: 600; letter-spacing: 0.9px; text-transform: uppercase; color: var(--atlas-text3); }
+.atlas-card__conf-label { margin-left: auto; font-size: 9.5px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--atlas-text3); opacity: 0; transition: opacity 0.18s; }
+.atlas-card:hover .atlas-card__conf-label, .atlas-card.is-selected .atlas-card__conf-label { opacity: 1; }
+
+.atlas-card__dots { display: inline-flex; gap: 3px; }
+.atlas-card__dots span { width: 4px; height: 4px; border-radius: 50%; background: var(--atlas-border); }
+.atlas-card__dots span.on { background: var(--tint, var(--atlas-accent)); }
+
+.atlas-card__text {
+  font-size: 14px; font-weight: 400; line-height: 1.5; letter-spacing: -0.1px;
+  color: var(--atlas-text); margin-bottom: 16px;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.atlas-card__foot { display: flex; align-items: center; gap: 7px; margin-top: auto; font-size: 10.5px; color: var(--atlas-text3); letter-spacing: 0.2px; }
+.atlas-card__source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.atlas-card__links { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--tint); }
+
+/* ── Scrollbars + animation ──────────────────────────────────────────────── */
+.atlas-root .scrollArea, .atlas-detail__text { scrollbar-width: thin; scrollbar-color: rgba(128,128,128,0.3) transparent; }
+.atlas-root .scrollArea::-webkit-scrollbar, .atlas-detail__text::-webkit-scrollbar { width: 8px; }
+.atlas-root .scrollArea::-webkit-scrollbar-thumb, .atlas-detail__text::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.28); border-radius: 4px; }
+.atlas-root .scrollArea::-webkit-scrollbar-track, .atlas-detail__text::-webkit-scrollbar-track { background: transparent; }
+

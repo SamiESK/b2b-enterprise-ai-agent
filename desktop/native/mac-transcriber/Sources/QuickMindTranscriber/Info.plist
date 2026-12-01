@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Embedded into the helper's Mach-O as the __TEXT,__info_plist section (see
+  Package.swift's linker flags). A spawned command-line tool has no bundle, so
+  without this its TCC identity — and its privacy usage strings — come from the
+  RESPONSIBLE process (the app that launched it). In a packaged, signed build
+  that is QuickMind.app, which carries these keys; but a `swift build` binary
+  run from a terminal, or spawned by the dev Electron binary, is attributed to a
+  parent that does NOT, so the first Speech/microphone access SIGABRTs the
+  helper ("attempted to access privacy-sensitive data without a usage
+  description"). It exits code=null and the meeting silently falls back to the
+  whisper engine.
+
+  Carrying its own usage strings makes the helper self-describing, so it prompts
+  (or reports speech-not-authorized) cleanly regardless of who spawned it.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.quickmind.transcriber</string>
+    <key>CFBundleName</key>
+    <string>QuickMindTranscriber</string>
+    <key>CFBundleExecutable</key>
+    <string>QuickMindTranscriber</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>QuickMind transcribes your meetings on-device using on-device speech recognition — no audio leaves your Mac.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>QuickMind records your meetings so it can transcribe and summarize them on-device.</string>
+</dict>
+</plist>

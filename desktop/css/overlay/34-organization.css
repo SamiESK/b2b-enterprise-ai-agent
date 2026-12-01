@@ -1,0 +1,466 @@
+/* ══ Settings → Organization (a company's own app, its admins only — ADR 0037) ══
+   Built from the Settings page's own pieces (qm-heading, qm-row, qm-toggle,
+   qm-btn-connect, qm-btn-ghost): same type, same glass, no new colours. */
+.qm-org__head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.qm-org__brand { display: flex; align-items: center; gap: 14px; }
+.qm-org__logo { width: 44px; height: 44px; border-radius: 11px; object-fit: contain; flex-shrink: 0; }
+.qm-org__name { font-size: 18px; font-weight: 600; color: var(--qm-text-1, rgba(255,255,255,0.95)); }
+.qm-org__seats { font-size: 12.5px; color: rgba(255,255,255,0.62); margin-top: 2px; }
+.qm-org__note { margin: 4px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.56); }
+
+.qm-org__invite { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.qm-org__emails {
+  width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.95);
+  font-family: inherit; font-size: 13.5px; font-weight: 500; line-height: 1.5; outline: none;
+}
+.qm-org__emails:focus { border-color: rgba(99,140,255,0.55); }
+.qm-org__invite-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qm-org__role-label { font-size: 13px; color: rgba(255,255,255,0.72); }
+/* The role dropdowns are the app's own .qm-select (07-settings.css), sized to
+   their two words; in the table, a little shorter to sit in a row. */
+.qm-org__role { width: 132px; flex: none; }
+.qm-org__table .qm-org__role select { padding-top: 7px; padding-bottom: 7px; }
+.qm-org__invite-row .qm-btn-connect { margin-left: auto; }
+.qm-org__msg { margin: 6px 0 0; min-height: 18px; font-size: 12.5px; color: rgba(255,255,255,0.72); }
+.qm-org__msg.is-bad { color: #fca5a5; }
+
+.qm-org__table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); }
+.qm-org__table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px; }
+.qm-org__table th { text-align: left; padding: 10px 12px; font-size: 11.5px; font-weight: 600; color: rgba(255,255,255,0.62); border-bottom: 1px solid rgba(255,255,255,0.08); }
+.qm-org__table td { padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,0.06); color: rgba(255,255,255,0.92); vertical-align: middle; }
+.qm-org__table tr:last-child td { border-bottom: none; }
+.qm-org__dim { color: rgba(255,255,255,0.66) !important; }
+.qm-org__you { color: rgba(255,255,255,0.56); }
+.qm-org__invited { color: var(--qm-accent-text, #9DB8FF) !important; }
+.qm-org__actions { text-align: right; white-space: nowrap; }
+.qm-org__actions .qm-btn-ghost { padding: 6px 11px; font-size: 12px; margin-left: 6px; }
+.qm-org__danger { color: #fca5a5 !important; }
+.qm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+
+/* The organization's data sources (org-sources.js, ADR 0040): the Connect
+   tab's own rows (.qm-app-row), a status dot, and the tools an admin turns on
+   or off under each. Shared by Settings › Organization and Settings › Connect. */
+.qm-org__sources { margin-bottom: 8px; max-width: 760px; }
+.qm-src { border-bottom: 1px solid var(--qm-border-1); }
+.qm-src .qm-app-row { border-bottom: none; flex-wrap: wrap; }
+.qm-src .qm-app-row__name-row, #orgSourcesConnect .qm-app-row__name-row { flex-wrap: wrap; row-gap: 4px; }
+.qm-src .qm-app-row__cat, #orgSourcesConnect .qm-app-row__cat { white-space: nowrap; }
+.qm-src__tile { font-size: 15px; }
+.qm-src__about { color: rgba(255,255,255,0.62); }
+.qm-src__err { margin-top: 4px; font-size: 12px; line-height: 1.4; color: #fca5a5; overflow-wrap: anywhere; }
+.qm-src__status { white-space: nowrap; }
+.qm-src__dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.qm-src__status--ok { color: #34D399; }
+.qm-src__status--warn { color: #FBBF24; }
+.qm-src__status--bad { color: #fca5a5; }
+.qm-src__actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.qm-src__actions .qm-btn-ghost, .qm-src__tools-foot .qm-btn-ghost { padding: 6px 11px; font-size: 12px; }
+.qm-src__tools { margin: 0 4px 12px 56px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); padding: 4px 12px; }
+.qm-src__tool { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.qm-src__tool-main { flex: 1; min-width: 0; }
+.qm-src__tool-name { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.92); }
+.qm-src__tool-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.qm-src__ro { padding: 1px 6px; border-radius: 6px; background: var(--qm-surface-3); font-size: 10.5px; font-weight: 500; color: var(--qm-text-4); }
+.qm-src__tool-desc { margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--qm-text-3); }
+.qm-src__tools-foot { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0 8px; }
+.qm-src__hint { flex: 1; margin: 0; font-size: 12px; line-height: 1.45; color: rgba(255,255,255,0.56); }
+.qm-src__empty { margin: 4px 0 10px; font-size: 13px; color: rgba(255,255,255,0.56); }
+.qm-src__empty.is-bad { color: #fca5a5; }
+.qm-src__why { color: #FBBF24; }
+.qm-src__add { margin-top: 12px; }
+.qm-src__section-head { margin-top: 24px; margin-bottom: 6px; font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.92); }
+
+.qm-src__form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding: 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.03); }
+.qm-src__field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: rgba(255,255,255,0.72); }
+.qm-src__field input {
+  padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.95);
+  font-family: inherit; font-size: 13.5px; outline: none;
+}
+.qm-src__field input:focus { border-color: rgba(99,140,255,0.55); }
+.qm-src__choices { display: flex; flex-direction: column; gap: 8px; }
+.qm-src__choice { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); cursor: pointer; }
+.qm-src__choice:has(input:checked) { border-color: rgba(99,140,255,0.55); background: rgba(99,140,255,0.08); }
+.qm-src__choice input { margin-top: 3px; accent-color: var(--qm-accent); }
+.qm-src__choice-label { display: block; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.92); }
+.qm-src__choice-sub { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: rgba(255,255,255,0.6); }
+.qm-src__form-row { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Microsoft 365 (org-sources.js, ADR 0043 addendum 2026-11-08): the
+   organization's own Microsoft app. What IT registers, to copy, and the form
+   for its three values, under the card like a source's tools. */
+.qm-ms__needs, .qm-ms__form { margin: 0 4px 12px 56px; }
+.qm-ms__needs { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); }
+.qm-ms__need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+.qm-ms__need-label { min-width: 160px; color: rgba(255,255,255,0.6); }
+.qm-ms__need-value { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: rgba(255,255,255,0.88); overflow-wrap: anywhere; }
+.qm-ms__need .qm-btn-ghost { padding: 5px 10px; font-size: 12px; }
+.qm-ms__form { margin-top: 0; }
+
+/* ══ Admin pages (the sidebar's Admin group — ADR 0037 addendum 2026-11-06) ══
+   What was Settings › Organization, one page per job, on the Settings page's
+   own pieces and tokens (.qm-settings). */
+.qm-admin-scroll { padding-top: 28px; padding-bottom: 84px; }
+.qm-settings.qm-admin { height: auto; }
+.qm-admin__lede { margin: 2px 0 0; max-width: 660px; font-size: 13px; line-height: 1.5; color: var(--qm-text-3); }
+.qm-admin__body { max-width: 860px; }
+
+/* Policies (src/overlay/admin-policies.js): one card per switch, four choices. */
+.qm-pol { display: flex; flex-wrap: wrap; gap: 16px 24px; padding: 18px 20px; margin-bottom: 12px;
+  border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-pol__text { flex: 1 1 240px; min-width: 0; }
+.qm-pol__title { margin: 0; font-size: 15px; font-weight: 600; color: var(--qm-text-1); }
+.qm-pol__desc { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--qm-text-3); }
+.qm-pol__choices { flex: 1 1 380px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.qm-pol__choice { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 54px; padding: 10px 12px;
+  border-radius: 12px; border: 1px solid var(--qm-border-3); background: transparent; color: var(--qm-text-1);
+  text-align: left; cursor: pointer; font: inherit; transition: border-color .15s var(--qm-ease), background .15s var(--qm-ease); }
+.qm-pol__choice:hover { background: var(--qm-hover); }
+.qm-pol__choice.is-on { border: 1.5px solid var(--qm-accent-ring); background: var(--qm-accent-soft); padding: 9.5px 11.5px; }
+.qm-pol__choice:focus-visible { outline: 2px solid var(--qm-accent-ring); outline-offset: 2px; }
+.qm-pol__choice:disabled { cursor: progress; }
+.qm-pol__label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.qm-pol__hint { font-size: 12px; color: var(--qm-text-3); }
+.qm-pol__foot { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--qm-text-3); }
+
+/* Admin › AI models & keys (src/overlay/admin-ai.js, ADR 0037 addendum
+   2026-11-06, phase 2): a key per provider, a model per task, the monthly
+   budget. The personal key screen's form pieces (31-own-key.css: .qm-ok-input,
+   .qm-ok-ack, .qm-ok__error) on the Settings page's tokens. */
+.qm-admin__only { align-self: flex-start; margin-top: 6px; padding: 3px 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; color: var(--qm-text-3); background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-ai__section { margin-bottom: 30px; }
+.qm-ai__text { margin: 12px 0 0; max-width: 640px; font-size: 13px; line-height: 1.55; color: var(--qm-text-2); }
+.qm-ai__fine { margin: 10px 0 0; max-width: 680px; font-size: 12px; line-height: 1.5; color: var(--qm-text-3); }
+.qm-ai .qm-btn-primary[disabled] { opacity: .45; cursor: default; }
+.qm-ai .qm-btn-primary, .qm-ai .qm-btn-ghost { padding: 7px 14px; font-size: 12.5px; }
+.qm-ai-load { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 14px;
+  background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-ai-load p { flex: 1; margin: 0; font-size: 13px; color: var(--qm-text-3); }
+.qm-ai-load.is-bad p { color: #fca5a5; }
+
+/* Provider keys: one row each, a form under its row while adding. Every row
+   is two lines on one grid, whatever its state: the provider and how its key
+   stands, then what that means and what can be done. In a narrow window the
+   actions take a line of their own. */
+.qm-ai-keys { container-type: inline-size; display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--qm-border-2); background: var(--qm-surface-2); }
+.qm-ai-key { padding: 14px 18px; border-top: 1px solid var(--qm-border-1); }
+.qm-ai-key:first-child { border-top: none; border-radius: 14px 14px 0 0; }
+.qm-ai-key:last-child { border-radius: 0 0 14px 14px; }
+.qm-ai-key--warn { background: rgba(251,191,36,0.04); }
+.qm-ai-key.is-busy { opacity: .7; pointer-events: none; }
+.qm-ai-key__main { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "icon name state" "icon info act";
+  column-gap: 16px; row-gap: 10px; align-items: center; }
+.qm-ai-key__main > .qm-ok__icon { grid-area: icon; align-self: start; }
+.qm-ai-key__name { grid-area: name; display: flex; flex-direction: column; min-width: 0; }
+.qm-ai-key__name b { font-size: 14px; font-weight: 600; color: var(--qm-text-1); }
+.qm-ai-key__name span { margin-top: 1px; font-size: 12px; color: var(--qm-text-3); }
+.qm-ai-key__state { grid-area: state; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.qm-ai-key__info { grid-area: info; min-width: 0; }
+.qm-ai-key__facts { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; }
+.qm-ai-key__facts > div { min-width: 0; }
+.qm-ai-key__facts dt { font-size: 11px; color: var(--qm-text-3); }
+.qm-ai-key__facts dd { margin: 1px 0 0; font-size: 12.5px; color: var(--qm-text-1); overflow-wrap: anywhere; }
+.qm-ai-key__why { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--qm-text-3); }
+.qm-ai-key__problem { margin: 0 0 8px; font-size: 12.5px; line-height: 1.5; color: var(--amber, #fbbf24); }
+.qm-ai-key__actions { grid-area: act; justify-self: end; display: flex; align-items: center; gap: 4px; }
+.qm-ai-key__busy { font-size: 12.5px; color: var(--qm-text-3); }
+.qm-ai-key > .qm-ok__error { margin-left: 52px; }
+@container (max-width: 640px) {
+  .qm-ai-key__main { grid-template-areas: "icon name state" "icon info info" "icon act act"; }
+  .qm-ai-key__actions { justify-self: start; flex-wrap: wrap; }
+}
+.qm-ai-pill { padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+  color: var(--qm-text-3); background: var(--qm-surface-3); box-shadow: inset 0 0 0 1px var(--qm-border-2); }
+.qm-ai-pill--ok { color: var(--green, #34d399); background: var(--green-bg, rgba(52,211,153,0.09)); box-shadow: inset 0 0 0 1px var(--green-bdr, rgba(52,211,153,0.22)); }
+.qm-ai-pill--warn { color: var(--amber, #fbbf24); background: var(--amber-bg, rgba(251,191,36,0.10)); box-shadow: inset 0 0 0 1px rgba(251,191,36,0.3); }
+.qm-ai-mono { font-family: var(--qm-mono); font-size: 12px; color: var(--qm-text-2); overflow-wrap: anywhere; }
+.qm-ai-form { max-width: 560px; margin: 14px 0 4px 52px; padding: 16px; border-radius: 12px; background: rgba(0,0,0,0.18); border: 1px solid var(--qm-border-2); }
+.qm-ai-form.is-busy { opacity: .75; }
+.qm-ai-form__actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.qm-ai-form__note { font-size: 12px; color: var(--qm-text-3); }
+
+/* Models: Automatic or a model per task. */
+.qm-ai-seg { display: inline-flex; gap: 2px; margin-top: 12px; padding: 3px; border-radius: 11px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-ai-seg__opt { padding: 7px 16px; border: none; border-radius: 8px; background: transparent; color: var(--qm-text-3);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s var(--qm-ease), color .15s var(--qm-ease); }
+.qm-ai-seg__opt:hover:not(:disabled) { color: var(--qm-text-1); }
+.qm-ai-seg__opt.is-on { color: var(--qm-text-1); background: var(--qm-accent-soft); box-shadow: inset 0 0 0 1px var(--qm-accent-ring); }
+.qm-ai-seg__opt:disabled { opacity: .45; cursor: default; }
+.qm-ai-seg__opt:focus-visible { outline: 2px solid var(--qm-accent-ring); outline-offset: 2px; }
+.qm-ai-uses { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.qm-ai-uses__label { margin-right: 4px; font-size: 12px; color: var(--qm-text-3); }
+.qm-ai-chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--qm-text-1); background: var(--qm-surface-3); border: 1px solid var(--qm-border-2); }
+.qm-ai-tasks-wrap { margin-top: 14px; overflow-x: auto; border-radius: 12px; border: 1px solid var(--qm-border-2); }
+.qm-ai-tasks { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 13px; }
+.qm-ai-tasks th { padding: 9px 14px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--qm-text-3); border-bottom: 1px solid var(--qm-border-2); }
+.qm-ai-tasks td { padding: 10px 14px; vertical-align: middle; color: var(--qm-text-1); border-bottom: 1px solid var(--qm-border-1); }
+.qm-ai-tasks tr:last-child td { border-bottom: none; }
+.qm-ai-tasks__task b { display: block; font-weight: 600; }
+.qm-ai-tasks__task span { display: block; margin-top: 1px; font-size: 12px; color: var(--qm-text-3); }
+.qm-ai-tasks__model { width: 250px; }
+.qm-ai-tasks__model select { padding-top: 7px; padding-bottom: 7px; }
+.qm-ai-tasks__runs { white-space: nowrap; color: var(--qm-text-2) !important; }
+.qm-ai-warn { color: var(--amber, #fbbf24); white-space: normal; }
+.qm-ai-cost { font-weight: 600; letter-spacing: .04em; color: var(--qm-text-1); white-space: nowrap; }
+.qm-ai-cost__off { color: rgba(255,255,255,0.22); }
+
+/* The monthly budget: what was spent, the line, when admins are emailed. */
+.qm-ai-budget { margin-top: 12px; padding: 16px 18px; border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-ai-budget__top { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--qm-text-2); }
+.qm-ai-budget__spent b { font-size: 16px; font-weight: 700; color: var(--qm-text-1); }
+.qm-ai-budget__reset { font-size: 12px; color: var(--qm-text-3); }
+.qm-ai-meter { height: 6px; margin-top: 10px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.qm-ai-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--qm-accent); }
+.qm-ai-budget.is-warn .qm-ai-meter > span { background: var(--amber, #fbbf24); }
+.qm-ai-budget.is-over .qm-ai-meter > span { background: #f87171; }
+.qm-ai-budget__notice { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--amber, #fbbf24); }
+.qm-ai-budget__fields { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 16px; }
+.qm-ai-field { display: flex; flex-direction: column; gap: 6px; flex: 0 1 230px; min-width: 180px; }
+.qm-ai-field__label { font-size: 12.5px; font-weight: 600; color: var(--qm-text-1); }
+.qm-ai-money { display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--qm-border-2); background: var(--qm-surface-3); }
+.qm-ai-money:focus-within { border-color: var(--qm-accent-ring); }
+.qm-ai-money > span { font-size: 13px; color: var(--qm-text-3); }
+.qm-ai-money input { flex: 1; min-width: 0; padding: 9px 0; border: none; background: transparent; outline: none;
+  color: rgba(255,255,255,0.92); font-family: inherit; font-size: 13px; }
+
+/* If a key stops working, and Save. */
+.qm-ai-note { max-width: 760px; padding: 14px 18px; border-radius: 14px; border: 1px dashed var(--qm-border-3); }
+.qm-ai-note b { font-size: 13px; color: var(--qm-text-1); }
+.qm-ai-note p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--qm-text-3); }
+.qm-ai-save { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding-top: 4px; }
+.qm-ai-save .qm-btn-primary { padding: 9px 18px; font-size: 13px; }
+.qm-ai-save__msg { font-size: 12.5px; color: var(--qm-text-3); }
+.qm-ai-save__msg.is-bad { color: #fca5a5; }
+
+/* Admin › Activity (src/overlay/admin-activity.js, ADR 0037 addendum
+   2026-11-06, phase 3): totals, a chart, bars, tables and a detail panel, on
+   the Settings page's tokens. Details of requests only: no text anyone wrote. */
+.qm-admin__body--wide { max-width: 1180px; }
+/* The activity console is tables and a chart, not reading: its page column is
+   the design's 1180px where the window allows, not the app's 960px. Only the
+   variable the scroller's padding reads changes (02-layout.css), so the
+   gutters and the scrollbar stay where every page has them. */
+#adminActivityView { --content-col: 1180px; }
+.qm-admin__lede--icon { display: flex; align-items: center; gap: 8px; }
+.qm-admin__lede--icon svg { flex-shrink: 0; }
+.qm-act { min-width: 0; container-type: inline-size; }
+.qm-act-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.qm-act-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-act-seg__opt { min-height: 32px; padding: 0 13px; border: none; border-radius: 8px; background: transparent; color: var(--qm-text-2);
+  font: inherit; font-size: 13px; cursor: pointer; transition: background .15s var(--qm-ease), color .15s var(--qm-ease); }
+.qm-act-seg__opt:hover { color: var(--qm-text-1); }
+.qm-act-seg__opt.is-on { color: var(--qm-text-1); font-weight: 600; background: var(--qm-accent-soft); box-shadow: inset 0 0 0 1px var(--qm-accent-ring); }
+.qm-act-seg__opt:focus-visible, .qm-act-btn:focus-visible, .qm-act-tab:focus-visible, .qm-act-link:focus-visible,
+.qm-act-who:focus-visible, .qm-act-time:focus-visible, .qm-act-bar:focus-visible, .qm-act-chip button:focus-visible {
+  outline: 2px solid var(--qm-accent-ring); outline-offset: 2px; }
+.qm-act-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid var(--qm-border-3); background: transparent; color: var(--qm-text-1); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.qm-act-btn:hover:not(:disabled) { background: var(--qm-hover); }
+.qm-act-btn:disabled { opacity: .55; cursor: default; }
+.qm-act-btn--sm { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+.qm-act-btn--block { width: 100%; }
+.qm-act-export__msg { font-size: 12.5px; color: var(--qm-text-3); }
+.qm-act-export__msg.is-bad { color: #fca5a5; }
+.qm-act-link { padding: 0; border: none; background: none; color: var(--qm-accent-text); font: inherit; font-size: 13px; cursor: pointer; }
+.qm-act-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.qm-act-tabs { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 18px; border-bottom: 1px solid var(--qm-border-2); }
+.qm-act-tab { margin-bottom: -1px; padding: 10px 0; border: none; border-bottom: 2px solid transparent; background: transparent;
+  color: var(--qm-text-3); font: inherit; font-size: 14px; cursor: pointer; }
+.qm-act-tab:hover { color: var(--qm-text-1); }
+.qm-act-tab.is-on { color: var(--qm-text-1); font-weight: 600; border-bottom-color: var(--qm-accent); }
+.qm-act-panel { margin-top: 20px; }
+.qm-act .is-loading { opacity: .6; transition: opacity .15s var(--qm-ease); }
+
+.qm-act-state { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-act-state p { flex: 1; margin: 0; font-size: 13px; color: var(--qm-text-3); }
+.qm-act-state.is-bad p { color: #fca5a5; }
+.qm-act-empty { margin: 0; font-size: 13px; color: var(--qm-text-3); }
+.qm-act-empty--pad { padding: 28px 20px; text-align: center; }
+.qm-act-fine { margin: 0; font-size: 12px; line-height: 1.5; color: var(--qm-text-3); }
+.qm-act-fine--top { margin-bottom: 12px; }
+.qm-act-dim { color: var(--qm-text-3) !important; }
+.qm-act-dim2 { color: var(--qm-text-2); }
+.qm-act-mono { font-family: var(--qm-mono); font-size: 12px; color: var(--qm-text-3); overflow-wrap: anywhere; }
+
+/* Overview: six totals (six across, else three, else two: never one left on
+   a row of its own), then the chart, then four cards. */
+.qm-act-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@container (min-width: 520px) { .qm-act-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 880px) { .qm-act-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Each total's label, figure and note share rows with its neighbours', so a
+   label that wraps ("Spend on your keys") never pushes its figure out of line. */
+.qm-act-tile { min-width: 0; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start;
+  padding: 16px; border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-act-tile__k { font-size: 13px; color: var(--qm-text-3); }
+.qm-act-tile__v { margin-top: 6px; font-size: 24px; font-weight: 650; letter-spacing: -0.01em; color: var(--qm-text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qm-act-tile__sub { margin-top: 4px; font-size: 12px; color: var(--qm-text-3); }
+.qm-act-card { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-act-overview > .qm-act-card { margin-top: 16px; }
+.qm-act-card__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 10px; }
+.qm-act-h { margin: 0; font-size: 15px; font-weight: 600; color: var(--qm-text-1); }
+.qm-act-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--qm-text-3); }
+.qm-act-card__head > .qm-act-sub { margin: 0; font-size: 12px; }
+.qm-act-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
+
+/* The chart: three lines at a whole step, a bar per day (per hour today);
+   today's bar is lighter, being only part of a day. */
+.qm-act-chart { display: flex; gap: 10px; }
+.qm-act-chart__y { display: flex; flex-direction: column; justify-content: space-between; width: 34px; height: 200px; font-size: 11px; color: var(--qm-text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.qm-act-chart__y span:first-child { transform: translateY(-6px); }
+.qm-act-chart__y span:last-child { transform: translateY(6px); }
+.qm-act-chart__main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.qm-act-chart__plot { position: relative; height: 200px; }
+.qm-act-chart__line { position: absolute; left: 0; right: 0; border-top: 1px dashed rgba(255,255,255,0.08); }
+.qm-act-chart__base { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid rgba(255,255,255,0.18); }
+.qm-act-chart__bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px; }
+.qm-act-bar { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: none; background: transparent; display: flex; align-items: flex-end; cursor: default; }
+.qm-act-bar > span { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--qm-accent); transition: background .12s var(--qm-ease); }
+.qm-act-bar.is-partial > span { opacity: .45; }
+.qm-act-bar.is-hover > span { background: var(--qm-accent-text); }
+.qm-act-chart__x { display: flex; gap: 2px; }
+.qm-act-chart__x span { flex: 1 1 0; min-width: 0; overflow: visible; white-space: nowrap; font-size: 11px; color: var(--qm-text-3); }
+/* A few days (early in a month, a week): bars of a sensible width, centred
+   in their day, with the day under each. */
+.qm-act-chart--few .qm-act-bar { justify-content: center; }
+.qm-act-chart--few .qm-act-bar > span { max-width: 44px; }
+.qm-act-chart--few .qm-act-chart__x span { text-align: center; }
+.qm-act-tip { position: absolute; z-index: 2; width: 140px; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; pointer-events: none;
+  background: rgba(28,29,36,0.97); border: 1px solid var(--qm-border-3); box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+.qm-act-tip__t { font-size: 12px; color: var(--qm-text-3); }
+.qm-act-tip__v { margin-top: 2px; font-size: 14px; font-weight: 600; color: var(--qm-text-1); }
+.qm-act-tip__e { margin-top: 2px; font-size: 12px; color: var(--qm-text-2); }
+.qm-act-daytable { max-height: 260px; overflow-y: auto; border-radius: 10px; border: 1px solid var(--qm-border-2); }
+
+/* Bars with a label and a value (features, models, a person's mix). */
+.qm-act-row { display: grid; grid-template-columns: 130px minmax(0, 1fr) 64px; align-items: center; gap: 12px; font-size: 13px; }
+.qm-act-row--wide { grid-template-columns: 150px minmax(0, 1fr) 72px; }
+.qm-act-row--sm { grid-template-columns: 124px minmax(0, 1fr) 36px; gap: 10px; font-size: 12px; }
+.qm-act-row__k { color: var(--qm-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-act-row__v { text-align: right; color: var(--qm-text-1); font-variant-numeric: tabular-nums; }
+.qm-act-meter { display: block; height: 10px; border-radius: 0 4px 4px 0; background: rgba(255,255,255,0.05); overflow: hidden; }
+.qm-act-row--sm .qm-act-meter { height: 8px; }
+.qm-act-meter > span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--qm-accent); }
+
+/* Needs attention. */
+.qm-act-attn { display: flex; align-items: flex-start; gap: 12px; }
+.qm-act-ico { display: inline-flex; flex-shrink: 0; margin-top: 1px; }
+.qm-act-ico--bad { color: #fca5a5; }
+.qm-act-ico--warn { color: var(--qm-amber, #fbbf24); }
+.qm-act-ico--info { color: var(--qm-accent-text); }
+.qm-act-ico--ok { color: var(--qm-green, #34d399); }
+.qm-act-attn__t { font-size: 14px; font-weight: 600; color: var(--qm-text-1); }
+.qm-act-attn--bad .qm-act-attn__t { color: #fecaca; }
+.qm-act-attn__d { margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--qm-text-3); }
+
+/* Tables. */
+.qm-act-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.qm-act-table th { padding: 11px 12px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--qm-text-3); border-bottom: 1px solid var(--qm-border-2); white-space: nowrap; }
+.qm-act-table td { padding: 8px 12px; color: var(--qm-text-1); border-top: 1px solid var(--qm-border-1); vertical-align: middle; }
+.qm-act-table tbody tr:first-child td { border-top: none; }
+.qm-act-table th:first-child, .qm-act-table td:first-child { padding-left: 16px; }
+.qm-act-table th:last-child, .qm-act-table td:last-child { padding-right: 16px; }
+.qm-act-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.qm-act-table tr.is-on td { background: var(--qm-accent-soft); }
+.qm-act-table--plain th { padding: 6px 0; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.qm-act-table--plain td { padding: 9px 0; }
+.qm-act-table--plain th:first-child, .qm-act-table--plain td:first-child { padding-left: 0; }
+.qm-act-table--plain th:last-child, .qm-act-table--plain td:last-child { padding-right: 0; }
+.qm-act-table--people { min-width: 640px; }
+.qm-act-table--log { min-width: 740px; }
+.qm-act-table--log td:nth-child(2), .qm-act-table--log td:nth-child(3) { white-space: nowrap; }
+/* A narrow page keeps the columns that matter in view rather than scrolling
+   them off the side: what the details panel also shows goes first. */
+@container (max-width: 759px) {
+  .qm-act-c-model, .qm-act-c-tokens { display: none; }
+  .qm-act-table--log { min-width: 0; }
+}
+@container (max-width: 679px) {
+  .qm-act-c-spend { display: none; }
+  .qm-act-table--people { min-width: 0; }
+}
+@container (max-width: 520px) {
+  .qm-act-c-took, .qm-act-c-last { display: none; }
+  .qm-act-table th, .qm-act-table td { padding-left: 8px; padding-right: 8px; }
+  .qm-act-table th:first-child, .qm-act-table td:first-child { padding-left: 12px; }
+  .qm-act-table th:last-child, .qm-act-table td:last-child { padding-right: 12px; }
+  .qm-act-table--log td:nth-child(2), .qm-act-why { white-space: normal; }
+}
+.qm-act-table--changes { min-width: 560px; }
+.qm-act-table--changes td:first-child { white-space: nowrap; color: var(--qm-text-2); }
+.qm-act-table--changes td:nth-child(2) { white-space: nowrap; }
+.qm-act-tablewrap { flex: 999 1 560px; min-width: 0; overflow-x: auto; border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-act-more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--qm-border-1); }
+.qm-act-who { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; border: none; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.qm-act-who b { display: block; font-size: 14px; font-weight: 500; color: var(--qm-text-1); }
+.qm-act-who span span { display: block; font-size: 12px; color: var(--qm-text-3); }
+.qm-act-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%;
+  background: #23324D; color: #C7DBFF; font-size: 12px; font-weight: 600; }
+.qm-act-avatar--big { width: 44px; height: 44px; font-size: 15px; }
+.qm-act-app { display: block; color: var(--qm-text-2); white-space: nowrap; }
+.qm-act-status { display: inline-block; margin-top: 2px; font-size: 12px; white-space: nowrap; }
+.qm-act-status--ok { color: var(--qm-green, #6ee7b7); }
+.qm-act-status--warn { color: var(--qm-amber, #fcd34d); font-weight: 600; }
+.qm-act-status--bad { color: #fca5a5; font-weight: 600; }
+.qm-act-status--info { color: var(--qm-accent-text); }
+.qm-act-status--none { color: var(--qm-text-3); }
+.qm-act-why { display: block; margin-top: 1px; font-size: 11.5px; color: var(--qm-text-3); white-space: nowrap; }
+.qm-act-time { min-height: 34px; padding: 0; border: none; background: transparent; color: var(--qm-text-1); font: inherit; font-size: 13px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.25); text-underline-offset: 3px; }
+
+/* Filters above the tables. */
+.qm-act-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.qm-act-input { flex: 1 1 220px; max-width: 320px; min-height: 38px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; outline: none;
+  background: var(--qm-surface-3); color: var(--qm-text-1); border: 1px solid var(--qm-border-2); font: inherit; font-size: 13.5px; }
+.qm-act-input:focus { border-color: var(--qm-accent-ring); }
+.qm-act-select { width: auto; flex: 0 0 auto; }
+.qm-act-select select { padding-top: 8px; padding-bottom: 8px; }
+.qm-act-count { margin-left: auto; font-size: 13px; color: var(--qm-text-3); }
+.qm-act-live { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--qm-text-2); }
+.qm-act-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--qm-green, #34d399); animation: qm-act-live 2s ease-in-out infinite; }
+@keyframes qm-act-live { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .qm-act-live i { animation: none; } }
+.qm-act-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12.5px;
+  color: var(--qm-text-1); background: var(--qm-accent-soft); border: 1px solid var(--qm-accent-ring); }
+.qm-act-chip button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; border-radius: 50%;
+  background: transparent; color: var(--qm-text-2); cursor: pointer; }
+.qm-act-chip button:hover { background: var(--qm-hover); color: var(--qm-text-1); }
+
+/* A table beside its detail panel. The table keeps the room its columns need
+   (the log's seven, the people's five); when the window can't give both, the
+   panel goes under it rather than squeezing a column off the side. Beside a
+   long table, the panel stays in view as it scrolls. */
+.qm-act-split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin-top: 14px; }
+.qm-act-split--log > .qm-act-tablewrap { flex-basis: 740px; }
+.qm-act-split--people > .qm-act-tablewrap { flex-basis: 600px; }
+.qm-act-aside { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px;
+  position: sticky; top: 12px;
+  border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
+.qm-act-aside__who { display: flex; align-items: center; gap: 12px; }
+.qm-act-aside__name { margin: 0; font-size: 16px; font-weight: 600; color: var(--qm-text-1); overflow-wrap: anywhere; }
+.qm-act-aside__mail { font-size: 13px; color: var(--qm-text-2); overflow-wrap: anywhere; }
+.qm-act-aside__meta { margin-top: 2px; font-size: 12px; color: var(--qm-text-3); }
+.qm-act-aside__sec { display: flex; flex-direction: column; gap: 8px; }
+.qm-act-aside__sec h4 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--qm-text-3); }
+.qm-act-aside__device { font-size: 13px; color: var(--qm-text-1); }
+.qm-act-aside__id { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.qm-act-aside__id .qm-act-link { font-size: 12px; white-space: nowrap; }
+.qm-act-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.qm-act-stat { padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,0.2); }
+.qm-act-stat div { font-size: 12px; color: var(--qm-text-3); }
+.qm-act-stat b { display: block; margin-top: 2px; font-size: 17px; font-weight: 600; color: var(--qm-text-1); font-variant-numeric: tabular-nums; }
+.qm-act-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 13px; }
+.qm-act-facts dt { color: var(--qm-text-3); white-space: nowrap; }
+.qm-act-facts dd { margin: 0; color: var(--qm-text-1); overflow-wrap: anywhere; }
+.qm-act-note { padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; color: var(--qm-text-2); background: var(--qm-surface-3); border: 1px solid var(--qm-border-2); }
+.qm-act-note b { display: block; margin-bottom: 4px; font-weight: 600; }
+.qm-act-note--warn { color: #fde68a; background: rgba(251,191,36,0.08); border-color: rgba(251,191,36,0.3); }
+.qm-act-note--bad { color: #fecaca; background: rgba(248,113,113,0.08); border-color: rgba(248,113,113,0.3); }
+.qm-act-note--info { color: #c7dbff; background: rgba(76,141,255,0.08); border-color: rgba(76,141,255,0.28); }
+.qm-act-private { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding-top: 14px; border-top: 1px solid var(--qm-border-2);
+  font-size: 12px; line-height: 1.5; color: var(--qm-text-3); }
+.qm-act-private svg { flex-shrink: 0; margin-top: 2px; }

@@ -1,0 +1,276 @@
+/* ============================================================================
+   QuickMind — "Styles & Rules" → Rules tab
+   Faithful CSS translation of the inline-styled React (dashboard/rules.jsx +
+   the SRTab tabs in dashboard/style.jsx). Class names are descriptive and NOT
+   present in the source — add them to the JSX, or use this as the spec.
+   Dark dashboard theme; lavender (#A78BFA / #C7B8FF) is the Rules accent.
+   ============================================================================ */
+
+:root {
+  --rl-surface:   rgba(22,22,28,0.95);   /* modal fill */
+  --rl-text:      rgba(255,255,255,0.95);
+  --rl-text-2:    rgba(255,255,255,0.72);
+  --rl-text-3:    rgba(255,255,255,0.58);
+  --rl-text-4:    rgba(255,255,255,0.4);
+  --rl-line:      rgba(255,255,255,0.06);
+  --rl-line-2:    rgba(255,255,255,0.1);
+  --rl-field:     rgba(255,255,255,0.04);
+  --rl-accent:    #A78BFA;               /* lavender */
+  --rl-accent-2:  #C7B8FF;
+  --rl-focus:     rgba(165,180,252,0.45);
+  --rl-danger:    rgba(239,68,68,0.95);
+  --rl-white-btn: rgba(255,255,255,0.95);
+}
+
+/* ── Section header (shared with Styles tab) ────────────────────────────── */
+.sr-eyebrow {
+  font-size: 11.5px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase;
+  color: var(--rl-text-4);
+}
+.sr-title {            /* "Styles & Rules" */
+  font-size: 26px; font-weight: 500; letter-spacing: -0.3px; line-height: 1.1;
+  color: var(--rl-text); margin: 0;
+}
+
+/* ── Header row: title + "Add Rule" (Rules tab only) ─────────────────────── */
+/* Mirrors Dictionary/Snippets' .dv-header: the Add action sits beside the
+   page title, not stacked below as its own full-width row. */
+.sr-head-row {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 24px; margin-bottom: 14px;
+}
+
+/* ── Tabs row: Styles | Rules + search (Rules tab only) ──────────────────── */
+/* Mirrors Dictionary/Snippets' .dv-tabs-row: tabs on the left, a narrow
+   search box on the right of the SAME row — not a separate full-width row. */
+.sr-tabs-row {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--rl-line);
+  padding-bottom: 14px; margin-bottom: 22px;
+}
+.sr-tabs {
+  display: flex; align-items: center; gap: 4px;
+}
+.sr-tab {
+  position: relative; padding: 8px 14px;
+  background: transparent; border: none; cursor: pointer; font-family: inherit;
+  font-size: 13.5px; font-weight: 500; color: var(--rl-text-3);
+  transition: color 0.12s;
+}
+.sr-tab[aria-selected="true"] { color: var(--rl-text); font-weight: 600; }
+.sr-tab[aria-selected="true"]::after {   /* active underline */
+  content: ""; position: absolute; left: 8px; right: 8px; bottom: -15px;
+  height: 2px; border-radius: 1px; background: rgba(255,255,255,0.92);
+}
+
+/* ── Search box (sits in .sr-tabs-row, right of the Styles/Rules tabs) ───── */
+/* Sized like Dictionary's .dv-search-inner — a fixed-width pill, not a
+   flex-grown bar — since it now shares a row with the tabs instead of
+   spanning the full width on its own. */
+.rl-search {
+  display: flex; align-items: center; gap: 8px;
+  min-width: 240px; padding: 6px 12px; border-radius: 10px;
+  background: var(--rl-field); border: 1px solid rgba(255,255,255,0.07);
+  transition: background 0.15s, border-color 0.15s;
+}
+.rl-search:focus-within {
+  background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.14);
+}
+.rl-search input {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: rgba(255,255,255,0.92); font-size: 12.5px; font-family: inherit;
+}
+.rl-search input::placeholder { color: var(--rl-text-4); }
+.rl-add {
+  height: 36px; padding: 0 16px; border-radius: 10px; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--rl-white-btn); border: 1px solid rgba(255,255,255,0.2);
+  color: #0a0a0d; font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+
+/* ── Explainer banner ─────────────────────────────────────────────────────── */
+.rl-banner {
+  position: relative; overflow: hidden;
+  border-radius: 18px; padding: 20px; margin-bottom: 18px;
+  display: flex; flex-direction: column; gap: 14px;
+  border: 1px solid var(--rl-line-2);
+  background: linear-gradient(135deg, rgba(167,139,250,0.14) 0%, rgba(96,165,250,0.10) 50%, rgba(110,231,183,0.10) 100%);
+}
+.rl-banner__orb {            /* two soft radial orbs, position-tuned per instance */
+  position: absolute; border-radius: 50%; pointer-events: none;
+}
+.rl-banner__orb--1 { top: -30px; right: -20px; width: 160px; height: 160px;
+  background: radial-gradient(circle, rgba(167,139,250,0.26), transparent 70%); }
+.rl-banner__orb--2 { bottom: -40px; left: 160px; width: 180px; height: 180px;
+  background: radial-gradient(circle, rgba(96,165,250,0.20), transparent 70%); }
+.rl-banner__dismiss {
+  position: absolute; top: 12px; right: 12px; z-index: 1;
+  width: 24px; height: 24px; border-radius: 6px; border: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.55);
+}
+.rl-banner__dismiss:hover { background: rgba(255,255,255,0.14); }
+.rl-banner__head { position: relative; display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.rl-banner__title {
+  display: flex; align-items: center; gap: 9px;
+  font-size: 19px; font-weight: 500; letter-spacing: -0.3px; line-height: 1.25;
+  color: rgba(255,255,255,0.97); margin: 0;
+}
+.rl-banner__title svg { color: var(--rl-accent-2); flex-shrink: 0; }   /* sparkle glyph */
+.rl-banner__body { font-size: 13px; line-height: 1.55; color: var(--rl-text-2); margin: 0; text-wrap: pretty; }
+.rl-banner__body b { color: rgba(255,255,255,0.92); font-weight: 500; }
+.rl-banner__chips { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
+.rl-banner__add {            /* "Add new rule" pill */
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  background: rgba(255,255,255,0.92); border: 1px solid rgba(255,255,255,0.2);
+  color: #0a0a0d; font-size: 12.5px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.rl-chip {                   /* example rule chips */
+  display: inline-flex; align-items: center; max-width: 280px;
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.82); font-size: 11.5px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ── Rules list ──────────────────────────────────────────────────────────── */
+.rl-list {
+  background: rgba(255,255,255,0.02); border: 1px solid var(--rl-line);
+  border-radius: 14px; overflow: hidden;
+}
+.rl-list__divider { height: 1px; background: rgba(255,255,255,0.04); margin: 0 16px; }
+
+.rl-row {
+  position: relative; display: flex; align-items: center; gap: 14px;
+  padding: 13px 16px; transition: background 0.12s;
+  /* No cursor:pointer / whole-row click — matches Dictionary/Snippets, where
+     only the Edit/Delete icon buttons are interactive. */
+}
+.rl-row:hover { background: rgba(255,255,255,0.04); }
+.rl-row__icon {              /* lavender sparkle tile */
+  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(167,139,250,0.14); border: 1px solid rgba(167,139,250,0.28);
+  color: var(--rl-accent-2);
+}
+.rl-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rl-row__name {
+  font-size: 13.5px; font-weight: 600; color: var(--rl-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rl-row__instructions {
+  font-size: 12.5px; line-height: 1.4; color: var(--rl-text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* "Only on Slack" — shown when a rule is scoped to a specific app; the server
+   only treats it as active/mandatory while the user is actually in that app. */
+.rl-row__scope {
+  display: inline-flex; align-items: center; margin-left: 7px;
+  padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
+  background: rgba(167,139,250,0.14); border: 1px solid rgba(167,139,250,0.28);
+  color: var(--rl-accent-2); white-space: nowrap; vertical-align: middle;
+}
+/* hover actions (edit / delete) — hidden until row hover. Absolutely
+   positioned to the exact same spot as .rl-row__time below (matches
+   Dictionary's .dv-word-actions/.dv-word-time and Snippets' equivalents) so
+   the buttons sit precisely where they visually appear — a real flex-flow
+   position here previously left a gap between where the button LOOKED like
+   it was and its actual hit target, which is what made delete hard to hit. */
+.rl-row__actions {
+  position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 4px;
+  opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+.rl-row:hover .rl-row__actions { opacity: 1; pointer-events: auto; }
+.rl-row__btn {
+  width: 28px; height: 28px; border-radius: 7px; border: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: rgba(255,255,255,0.75);
+  transition: background 0.12s, color 0.12s;
+}
+.rl-row__btn:hover { background: rgba(255,255,255,0.1); }
+.rl-row__btn--danger:hover { background: rgba(248,113,113,0.18); color: #FCA5A5; }
+/* "Added 2 days ago" — shown when NOT hovering (actions take its place) */
+.rl-row__time {
+  position: absolute; right: 16px; flex-shrink: 0;
+  font-size: 11px; color: var(--rl-text-4); font-variant-numeric: tabular-nums;
+  opacity: 1; transition: opacity 0.12s;
+}
+.rl-row:hover .rl-row__time { opacity: 0; }
+
+/* empty / no-results states */
+.rl-noresults {
+  padding: 60px 24px; text-align: center; font-size: 13px; color: rgba(255,255,255,0.45);
+  background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.08); border-radius: 14px;
+}
+
+/* ── Modals (Add/Edit + Delete) ──────────────────────────────────────────── */
+/* The scrim and the panel's material, and how both come in: 04-glass.css
+   (glass panels). */
+.rl-modal-backdrop {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+}
+.rl-modal {
+  padding: 22px; border-radius: var(--glass-panel-radius); font-family: inherit;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.rl-modal--edit   { width: 520px; }
+.rl-modal--delete { width: 420px; gap: 14px; }
+.rl-modal__head { display: flex; align-items: center; justify-content: space-between; }
+.rl-modal__title { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; color: var(--rl-text); margin: 0; }
+.rl-modal__close {
+  width: 24px; height: 24px; border-radius: 6px; border: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: rgba(255,255,255,0.5);
+}
+.rl-modal__close:hover { background: rgba(255,255,255,0.08); }
+
+/* form fields */
+.rl-field { display: flex; flex-direction: column; gap: 6px; }
+.rl-field__label {
+  font-size: 11px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase;
+  color: rgba(255,255,255,0.5);
+}
+.rl-field__input, .rl-field__textarea {
+  padding: 12px 14px; border-radius: 10px;
+  background: var(--rl-field); color: var(--rl-text); font-family: inherit; outline: none;
+}
+.rl-field__input    { font-size: 14px;   border: 1px solid var(--rl-focus); }  /* Name (autofocus) */
+.rl-field__textarea { font-size: 13.5px; border: 1px solid var(--rl-line-2);
+  resize: vertical; min-height: 120px; line-height: 1.55; }
+.rl-field__textarea:focus { border-color: var(--rl-focus); }
+.rl-field__hint {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; line-height: 1.5; color: var(--rl-text-4);
+}
+.rl-field__hint svg { color: rgba(167,139,250,0.8); flex-shrink: 0; }
+
+/* actions */
+.rl-modal__actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 2px; }
+.rl-btn {
+  height: 34px; border-radius: 10px; font-size: 13px; font-family: inherit; cursor: pointer;
+}
+.rl-btn--ghost {
+  padding: 0 16px; font-weight: 500; color: rgba(255,255,255,0.85);
+  background: var(--rl-field); border: 1px solid var(--rl-line-2);
+}
+.rl-btn--ghost:hover { background: rgba(255,255,255,0.08); }
+.rl-btn--primary {
+  padding: 0 18px; font-weight: 600; color: #0a0a0d;
+  background: white; border: none;
+}
+.rl-btn--primary:disabled { background: rgba(255,255,255,0.2); color: rgba(255,255,255,0.5); cursor: not-allowed; }
+.rl-btn--danger {
+  padding: 0 18px; font-weight: 600; color: white;
+  background: var(--rl-danger); border: 1px solid rgba(239,68,68,0.8);
+}
+.rl-btn--danger:hover { background: rgba(220,38,38,1); }
+
+.rl-modal__body { font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.65); margin: 0; text-wrap: pretty; }
+.rl-modal__body b { color: var(--rl-text); font-weight: 500; }
+
+/* shared backdrop keyframe (already defined globally in the dashboard) */
+@keyframes coBackdropIn { from { opacity: 0; } to { opacity: 1; } }

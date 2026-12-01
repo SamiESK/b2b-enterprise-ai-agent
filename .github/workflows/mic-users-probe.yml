@@ -1,0 +1,62 @@
+name: Mic users probe (Windows)
+
+# Does the helper's `mic-users` / `mic-watch` (QuickMindUIA.exe) build and ask
+# Windows' audio engine without failing? Meeting detection reads it to know
+# which programs hold a microphone (desktop/lib/winMicLive.js, 2026-11-16): the
+# registry list it read before had gone stale on a tester's PC. GitHub's
+# Windows machines have no microphone, so the list is empty here; this proves
+# the build, the COM calls and the output shape. The real list is the
+# `[mic-live] audio engine answering: …` line in a user's quickmind.log.
+#
+# Runs by hand, or on a push to a dev branch that changes the helper.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'desktop/native/uia/QuickMindUIA.cs'
+      - '.github/workflows/mic-users-probe.yml'
+
+jobs:
+  probe:
+    name: Ask the audio engine (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Build the helper
+        run: node scripts/build-uia-helper.js
+        working-directory: desktop
+
+      - name: mic-users, mic-watch and caps answer as the app expects
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $exe = Resolve-Path 'native/uia/QuickMindUIA.exe'
+          $caps = & $exe caps
+          Write-Host "caps: $caps"
+          if (-not ($caps -match 'mic-users')) { throw 'caps does not list mic-users' }
+
+          $one = & $exe mic-users
+          Write-Host "mic-users: $one"
+          $j = $one | ConvertFrom-Json
+          if ($j.error) { throw "mic-users failed: $($j.error)" }
+          if ($null -eq $j.apps) { throw 'mic-users gave no apps list' }
+
+          # mic-watch: a line every tick until stdin closes, then it exits.
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $exe; $psi.Arguments = 'mic-watch 500'
+          $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
+          $p = [System.Diagnostics.Process]::Start($psi)
+          Start-Sleep -Seconds 3
+          $p.StandardInput.Close()
+          if (-not $p.WaitForExit(5000)) { $p.Kill(); throw 'mic-watch did not exit when stdin closed' }
+          $lines = @($p.StandardOutput.ReadToEnd() -split "`n" | Where-Object { $_.Trim() })
+          Write-Host "mic-watch: $($lines.Count) line(s): $($lines[0])"
+          if ($lines.Count -lt 3) { throw "mic-watch wrote $($lines.Count) line(s) in 3 s at 500 ms" }
+          foreach ($l in $lines) { $w = $l | ConvertFrom-Json; if ($w.error) { throw "mic-watch failed: $($w.error)" } }

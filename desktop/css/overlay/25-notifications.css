@@ -1,0 +1,407 @@
+/* ══════════════════════════════════════════
+   NOTIFICATIONS
+══════════════════════════════════════════ */
+
+/* ── Bell trigger ── (36px with a 20px glyph, 2026-10-23: the pair with the
+   photo beside it read small in the top bar) */
+.notif-bell {
+  position: relative;
+  width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px;
+  background: transparent; color: rgba(255,255,255,0.55);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+.notif-bell:hover,
+.notif-bell.is-open { background: rgba(255,255,255,0.08); color: #fff; }
+
+/* Unread badge — small blue dot */
+.notif-bell__badge {
+  position: absolute; top: 7px; right: 8px;
+  min-width: 8px; height: 8px; border-radius: 50%;
+  background: #3B82F6;
+  border: 1.5px solid rgba(0,0,0,0.4);
+  display: none;
+}
+.notif-bell__badge.has-unread { display: block; }
+
+/* ── Popover shell ── */
+.notif-pop {
+  position: fixed;
+  width: 320px; max-height: 400px;
+  display: flex; flex-direction: column;
+  /* Translucent so the overlay window's native acrylic (desktop blur) shows
+     through — matches the context-picker glass. The overlay body is transparent
+     and the window uses backgroundMaterial:'acrylic', so this region IS acrylic. */
+  background: rgba(22,22,30,0.5);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 16px;
+  box-shadow: 0 18px 46px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(255,255,255,0.04) inset;
+  overflow: hidden;
+  animation: notifPopIn 0.16s ease;
+  font-family: 'DM Sans', sans-serif;
+  z-index: 9990;
+}
+@keyframes notifPopIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Header ── (2026-10-23, a bigger panel after Wispr Flow's: the title, then
+   two tools. Show picks New or Archived; More holds Mark all as read and
+   Archive all. Their menus open in the window, notif-window.js.) */
+.notif-pop__head {
+  flex-shrink: 0;
+  padding: 16px 14px 10px 20px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.notif-pop__titlewrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.notif-pop__title { font-size: 16px; font-weight: 600; color: #fff; letter-spacing: -0.2px; }
+.notif-pop__count {
+  min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; color: #fff; background: #3B82F6;
+  font-variant-numeric: tabular-nums;
+}
+.notif-pop__tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.notif-pop__tool {
+  width: 32px; height: 32px; padding: 0; border: none; border-radius: 8px;
+  background: transparent; color: rgba(255,255,255,0.68); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.12s, color 0.12s;
+}
+.notif-pop__tool:hover,
+.notif-menu.is-open > .notif-pop__tool { background: rgba(255,255,255,0.09); color: #fff; }
+.notif-pop__tool.is-on { color: #93c5fd; }   /* showing Archived */
+
+.notif-menu { position: relative; }
+.notif-menu__list {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 5;
+  min-width: 200px; padding: 5px; box-sizing: border-box;
+  display: none; flex-direction: column; gap: 1px;
+  background: #22232b;   /* solid: the rows under it must not show through */
+  border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(0,0,0,0.45);
+}
+.notif-menu.is-open > .notif-menu__list { display: flex; animation: notifPopIn 0.12s ease; }
+.notif-menu__item {
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+  padding: 8px 10px; border: none; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 13px; color: rgba(255,255,255,0.9);
+  text-align: left; white-space: nowrap; cursor: pointer;
+}
+.notif-menu__item:hover:not(:disabled) { background: rgba(255,255,255,0.08); }
+.notif-menu__item:disabled { color: rgba(255,255,255,0.35); cursor: default; }
+.notif-menu__item > svg { flex-shrink: 0; opacity: 0.8; }
+.notif-menu__item > span { flex: 1; }
+.notif-menu__item > .notif-menu__check { color: #60a5fa; opacity: 1; }
+
+/* ── List ── */
+.notif-pop__list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 8px; }
+
+/* Empty: the sleeping bell and "You're all caught up!" (Archived: its box) */
+.notif-empty {
+  min-height: 100%; box-sizing: border-box; padding: 8px 36px 36px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+}
+.notif-empty__art {
+  width: 148px; height: 148px; border-radius: 28px; flex-shrink: 0;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.06);
+  display: flex; align-items: center; justify-content: center;
+}
+.notif-empty__art > svg { width: 118px; height: 118px; }
+.notif-empty__title { margin-top: 22px; font-size: 16px; font-weight: 600; color: #fff; letter-spacing: -0.2px; }
+.notif-empty__text { margin-top: 6px; max-width: 290px; font-size: 13px; line-height: 1.5; color: rgba(255,255,255,0.62); text-wrap: balance; }
+.notif-empty--small .notif-empty__art { width: 84px; height: 84px; border-radius: 22px; color: rgba(255,255,255,0.5); }
+.notif-empty--small .notif-empty__art > svg { width: 30px; height: 30px; }
+.notif-empty--small .notif-empty__title { margin-top: 18px; font-size: 14.5px; }
+
+/* ── Row ── */
+.notif-row {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 12px 40px 12px 10px; border-radius: 12px;
+  position: relative; cursor: pointer;
+  transition: background 0.15s, opacity 0.2s;
+}
+.notif-row + .notif-row { margin-top: 2px; }
+.notif-row:hover { background: rgba(255,255,255,0.05); }
+.notif-row.is-read { opacity: 0.62; cursor: default; }
+
+/* Unread dot */
+.notif-row__dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #3B82F6; margin-top: 11px; flex-shrink: 0;
+  transition: background 0.2s;
+}
+.notif-row.is-read .notif-row__dot { background: transparent; }
+
+/* Kind icon tile */
+.notif-row__icon {
+  width: 30px; height: 30px; border-radius: 9px; margin-top: 1px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.notif-row__icon--reminder {
+  background: rgba(245,158,11,0.14);
+  border: 1px solid rgba(245,158,11,0.3);
+  color: #FCD34D;
+}
+.notif-row__icon--update {
+  background: rgba(37,99,235,0.18);
+  border: 1px solid rgba(37,99,235,0.32);
+  color: #60a5fa;
+}
+/* Ready-to-restart: green refresh tile (design Group F) */
+.notif-row__icon--update-ready {
+  background: rgba(34,197,94,0.15);
+  border: 1px solid rgba(34,197,94,0.32);
+  color: #4ade80;
+}
+
+/* Text column */
+.notif-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.notif-row__top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.notif-row__title {
+  font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.95);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1;
+}
+.notif-row__ago {
+  font-size: 11px; color: rgba(255,255,255,0.42); flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.notif-row__text {
+  font-size: 12.5px; color: rgba(255,255,255,0.62); line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ── Update action button (inside an update notification row) ── */
+.notif-row__action {
+  margin-top: 7px; align-self: flex-start;
+  border: none; cursor: pointer; border-radius: 7px;
+  padding: 5px 13px; font-family: inherit; font-size: 12px; font-weight: 600;
+  background: linear-gradient(90deg, #2563eb, #6366f1); color: #fff;
+  transition: filter 0.12s, transform 0.12s, opacity 0.12s;
+}
+.notif-row__action:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.notif-row__action:disabled { opacity: 0.7; cursor: default; transform: none; filter: none; }
+
+/* Design Group F button variants */
+.notif-row__action--download {
+  background: rgba(255,255,255,0.08);
+  color: #60a5fa;
+  border: 1px solid rgba(96,165,250,0.35);
+}
+.notif-row__action--download:hover { background: rgba(96,165,250,0.16); filter: none; }
+.notif-row__action--restart {
+  background: #2563eb;
+  border: none;
+}
+.notif-row__action--restart:hover { background: #1d4ed8; filter: none; }
+
+/* Download progress bar (design .ni-progress) */
+.notif-row__progress {
+  height: 5px; border-radius: 999px;
+  background: rgba(255,255,255,0.10);
+  margin-top: 6px; overflow: hidden;
+}
+.notif-row__progress > i {
+  display: block; height: 100%; border-radius: 999px;
+  background: #3b82f6;
+  transition: width 0.25s ease;
+}
+
+/* ── Inline Reminder Card (in chat/strip responses) ── */
+.qm-reminder-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; margin: 8px 0;
+  background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(245,158,11,0.03));
+  border: 1px solid rgba(245,158,11,0.2);
+  border-radius: 12px;
+  animation: reminderCardIn 0.25s ease;
+}
+@keyframes reminderCardIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.qm-reminder-card__icon {
+  width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+  background: rgba(245,158,11,0.14);
+  border: 1px solid rgba(245,158,11,0.25);
+  color: #FCD34D;
+  display: flex; align-items: center; justify-content: center;
+}
+.qm-reminder-card__body { flex: 1; min-width: 0; }
+.qm-reminder-card__title {
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qm-reminder-card__time {
+  font-size: 11.5px; color: rgba(252,211,77,0.7); margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; gap: 8px;
+}
+.qm-reminder-card__status {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.03em;
+  padding: 1px 6px; border-radius: 4px;
+}
+.qm-reminder-card__status--upcoming {
+  background: rgba(52,211,153,0.15); color: #5ee8b0;
+}
+.qm-reminder-card__status--past {
+  background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.45);
+}
+/* Dimmed style for fired/past reminders */
+.qm-reminder-card--past {
+  background: rgba(255,255,255,0.03);
+  border-color: rgba(255,255,255,0.08);
+}
+.qm-reminder-card--past .qm-reminder-card__icon {
+  background: rgba(255,255,255,0.06);
+  border-color: rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.35);
+}
+.qm-reminder-card--past .qm-reminder-card__title { color: rgba(255,255,255,0.55); }
+.qm-reminder-card--past .qm-reminder-card__time { color: rgba(255,255,255,0.35); }
+
+/* ── Processing indicator (while [REMINDER] streams) ── */
+.qm-reminder-processing {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; margin: 8px 0;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  animation: reminderCardIn 0.2s ease;
+}
+.qm-reminder-processing__icon {
+  width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  animation: reminderPulse 1.5s ease infinite;
+}
+@keyframes reminderPulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+.qm-reminder-processing__text {
+  font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,0.8);
+}
+.qm-reminder-processing__dots::after {
+  content: '';
+  animation: reminderDots 1.4s steps(4, end) infinite;
+}
+@keyframes reminderDots {
+  0%  { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}
+
+/* Dismiss button (Archive, on a reminder) */
+.notif-row__dismiss {
+  position: absolute; top: 10px; right: 10px;
+  width: 24px; height: 24px; border-radius: 6px;
+  background: transparent; border: none;
+  color: rgba(255,255,255,0.3); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity 0.12s, color 0.12s, background 0.12s;
+}
+.notif-row:hover .notif-row__dismiss { opacity: 1; }
+.notif-row__dismiss:hover { color: rgba(255,255,255,0.8); background: rgba(255,255,255,0.08); }
+
+/* ── File Card (AI-generated downloadable file) ── */
+/* Neutral glass styling — matches the mini-strip's file card exactly (white
+   translucent accents; green only for the saved state), not the old cyan. */
+.qm-file-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; margin: 8px 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03));
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 12px;
+  animation: fileCardIn 0.25s ease;
+}
+@keyframes fileCardIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.qm-file-card__icon {
+  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.28);
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.qm-file-card__body { flex: 1; min-width: 0; }
+.qm-file-card__name {
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qm-file-card__meta {
+  font-size: 11px; color: rgba(255,255,255,0.55); margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.qm-file-card__dl {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+  padding: 6px 12px; border-radius: 8px;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.28);
+  color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.qm-file-card__dl:hover { background: rgba(255,255,255,0.22); }
+.qm-file-card__dl:active { transform: scale(0.97); }
+.qm-file-card__dl--done {
+  background: rgba(52,211,153,0.1); border-color: rgba(52,211,153,0.3);
+  color: #5ee8b0; cursor: pointer;
+}
+.qm-file-card__dl--done:hover { background: rgba(52,211,153,0.18); border-color: rgba(52,211,153,0.45); }
+
+/* ── Note action card ([NOTE_CREATE]/[NOTE_UPDATE]/[NOTE_DELETE]) ──
+   Inherits .qm-reminder-card layout; violet accent distinguishes notes. */
+.qm-note-card .qm-reminder-card__icon {
+  background: rgba(124,106,247,0.14);
+  border-color: rgba(124,106,247,0.28);
+  color: #A99EF8;
+}
+.qm-note-card .qm-reminder-card__time { color: rgba(169,158,248,0.75); }
+
+/* Note action card → clickable once its note id is known (opens in Notes) */
+.qm-note-card--clickable { cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.qm-note-card--clickable:hover { background: rgba(169,158,248,0.12); border-color: rgba(169,158,248,0.45); }
+
+/* ── Rule action card ([RULE_SUGGEST]/[RULE_CREATE]/[RULE_UPDATE]/[RULE_DELETE]) ──
+   Inherits .qm-reminder-card layout; rose accent distinguishes rules (matches the
+   "Rules" topic color in the Memory map). */
+.qm-rule-card .qm-reminder-card__icon {
+  background: rgba(224,138,176,0.14);
+  border-color: rgba(224,138,176,0.28);
+  color: #E0A8C4;
+}
+.qm-rule-card .qm-reminder-card__time { color: rgba(224,168,196,0.75); }
+
+/* Rule action card → clickable once its rule id is known (opens Styles & Rules) */
+.qm-rule-card--clickable { cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.qm-rule-card--clickable:hover { background: rgba(224,138,176,0.12); border-color: rgba(224,138,176,0.45); }
+
+/* Suggested-rule card — confirm-first: nothing is saved until "Save" is clicked. */
+.qm-rule-card--suggest { flex-wrap: wrap; }
+.qm-rule-card__actions { display: flex; gap: 8px; width: 100%; margin-top: 2px; }
+.qm-rule-card__btn {
+  flex: 1;
+  padding: 7px 10px; border-radius: 8px;
+  font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.qm-rule-card__btn--save {
+  background: rgba(224,138,176,0.18); border: 1px solid rgba(224,138,176,0.4);
+  color: #F0C4DA;
+}
+.qm-rule-card__btn--save:hover { background: rgba(224,138,176,0.28); border-color: rgba(224,138,176,0.6); }
+.qm-rule-card__btn--dismiss {
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.55);
+}
+.qm-rule-card__btn--dismiss:hover { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.8); }
+.qm-rule-card__btn:disabled { opacity: 0.6; cursor: default; }
+.qm-rule-card--dismissed { opacity: 0.55; }

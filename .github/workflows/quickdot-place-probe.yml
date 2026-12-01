@@ -1,0 +1,54 @@
+name: QuickDot placement probe (Windows)
+
+# Where does QuickDot think a selection ends, in a chat app on Windows? Opens a
+# chat-like page (message list, focused message box) in an Electron window,
+# selects with the REAL mouse and keyboard (double-click, drag, Ctrl+A), asks
+# every probe the app asks through the real QuickMindUIA.exe and compares each
+# answer with where the selection really ends
+# (desktop/scripts/quickdot-place-probe.js). It needs a Windows desktop session.
+#
+# Runs by hand, or on a push to a dev branch that changes the probe, the
+# helper or the dot's placement. Windows minutes bill at 2x Linux: keep it off
+# main's push path.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'desktop/scripts/quickdot-place-probe.js'
+      - '.github/workflows/quickdot-place-probe.yml'
+      - 'desktop/native/uia/QuickMindUIA.cs'
+      - 'desktop/lib/winFocus.js'
+      - 'desktop/lib/quickDotPlace.js'
+      - 'desktop/ipc/magicDot.js'
+
+jobs:
+  probe:
+    name: Place the dot (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Install desktop dependencies (no native builds)
+        run: npm install --no-audit --no-fund --ignore-scripts
+        working-directory: desktop
+
+      - name: Build the UIA helper
+        run: node scripts/build-uia-helper.js
+        working-directory: desktop
+
+      - name: Chat page, Chromium's UIA provider on (current Electron apps)
+        run: npx electron scripts/quickdot-place-probe.js
+        working-directory: desktop
+
+      - name: Chat page, UIA provider off (older Electron apps)
+        if: always()
+        run: npx electron scripts/quickdot-place-probe.js
+        working-directory: desktop
+        env:
+          QD_PLACE_LEGACY: '1'

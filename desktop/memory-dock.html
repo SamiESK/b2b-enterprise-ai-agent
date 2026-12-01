@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: 'DM Sans', system-ui, sans-serif; }
+
+  /* The window itself is the glass panel (WCA acrylic + DWM-rounded corners — see
+     windowManager.applyAcrylic). The dock fills it edge-to-edge: ONE flat tinted
+     surface, no border/shadow/second radius. Inside it there are NO nested boxes —
+     the search is inline and only the active toggle gets a pill — so nothing
+     stacks into visible "layers". */
+  .dock {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px;
+    background: rgba(20,22,28,0.5);
+    border-radius: 8px;
+    opacity: 0; transition: opacity 0.14s ease;
+    color: rgba(255,255,255,0.95);
+  }
+  .dock.in { opacity: 1; }
+
+  /* Search — inline on the bar, no box of its own */
+  .search { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 100%; }
+  .search svg { color: rgba(255,255,255,0.45); flex-shrink: 0; }
+  .search input {
+    flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+    color: rgba(255,255,255,0.95); font-family: inherit; font-size: 13px;
+  }
+  .search input::placeholder { color: rgba(255,255,255,0.4); }
+
+  /* Toggle — two plain buttons, only the active one gets a pill. Thin divider
+     separates it from the search (a 1px line, not a box). */
+  .seg { display: flex; gap: 2px; flex-shrink: 0; padding-left: 8px; border-left: 1px solid rgba(255,255,255,0.09); }
+  .seg__btn {
+    padding: 7px 13px; border: none; border-radius: 7px; cursor: pointer;
+    font-family: inherit; font-size: 12px; font-weight: 600; white-space: nowrap;
+    background: transparent; color: rgba(255,255,255,0.5);
+    transition: color 0.15s, background 0.15s;
+  }
+  .seg__btn:hover { color: rgba(255,255,255,0.85); }
+  .seg__btn.is-active { background: rgba(138,166,255,0.20); color: #cdd9ff; }
+</style>
+</head>
+<body>
+  <div class="dock" id="dock">
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="searchInput" placeholder="Search memories" spellcheck="false">
+    </div>
+    <div class="seg" id="seg">
+      <button class="seg__btn is-active" data-view="field">3D Map</button>
+      <button class="seg__btn" data-view="index">List</button>
+    </div>
+  </div>
+
+  <script>
+    const dock   = document.getElementById('dock');
+    const input  = document.getElementById('searchInput');
+    const segBtns = Array.from(document.querySelectorAll('#seg .seg__btn'));
+
+    function setActive(view) {
+      segBtns.forEach(b => b.classList.toggle('is-active', b.dataset.view === view));
+    }
+
+    input.addEventListener('input', () => window.dockAPI.search(input.value));
+    segBtns.forEach(btn => btn.addEventListener('click', () => {
+      setActive(btn.dataset.view);
+      window.dockAPI.setView(btn.dataset.view);
+    }));
+
+    window.dockAPI.onInit((s) => {
+      if (s && typeof s.query === 'string') input.value = s.query;
+      if (s && s.view) setActive(s.view);
+    });
+    window.dockAPI.onClosing(() => { dock.classList.remove('in'); });
+
+    requestAnimationFrame(() => requestAnimationFrame(() => dock.classList.add('in')));
+  </script>
+</body>
+</html>

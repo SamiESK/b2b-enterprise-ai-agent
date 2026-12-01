@@ -1,0 +1,39 @@
+#!/bin/bash
+# codesign, with one difference: a signing call that fails because Apple's
+# timestamp server did not answer is run again, after a short wait.
+#
+# electron-builder signs a Mac app file by file (@electron/osx-sign calls
+# `codesign --timestamp` on every binary-looking file, the locale .pak files
+# included), and each call asks Apple's timestamp server for a timestamp. One
+# unanswered request among hundreds failed the whole build: company build #23
+# (MODHS, 2026-11-09) stopped on
+#   …/es_419_MASCULINE.lproj/locale.pak: A timestamp was expected but was not found.
+# and a rerun of the job signs the same files fine.
+#
+# build:mac and build:mac:company put this folder first on PATH for
+# electron-builder (osx-sign runs `codesign` by name). Everything else passes
+# through as it is: the arguments, stdout, the exit code, and stderr (replayed
+# once the call ends). Only a timestamp miss is retried, at most 5 tries in all,
+# waiting 5, 10, 15 and 20 s between them. desktop/src/overlay/__tests__/
+# codesign-retry.test.js runs it against a stand-in codesign.
+
+real="${QM_REAL_CODESIGN:-/usr/bin/codesign}"
+step="${QM_CODESIGN_RETRY_WAIT:-5}"
+tries=5
+attempt=1
+while :; do
+  err="$(mktemp "${TMPDIR:-/tmp}/qm-codesign.XXXXXX")"
+  "$real" "$@" 2>"$err"
+  code=$?
+  cat "$err" >&2
+  if [ "$code" -eq 0 ] || [ "$attempt" -ge "$tries" ] \
+     || ! grep -qE 'A timestamp was expected but was not found|timestamp service is not available' "$err"; then
+    rm -f "$err"
+    exit "$code"
+  fi
+  rm -f "$err"
+  wait=$((attempt * step))
+  echo "[codesign-retry] Apple's timestamp server did not answer; signing again in ${wait}s (try $((attempt + 1)) of ${tries})" >&2
+  sleep "$wait"
+  attempt=$((attempt + 1))
+done

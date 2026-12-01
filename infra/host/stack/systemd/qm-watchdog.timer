@@ -1,0 +1,9 @@
+[Unit]
+Description=QuickMind container health watchdog (every minute)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target

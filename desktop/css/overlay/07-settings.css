@@ -1,0 +1,551 @@
+/* ============================================================================
+   QuickMind — Settings page styles
+   Two-pane layout: a left rail of sub-tabs + a scrolling detail pane.
+   Sub-pages: General · Mini Strip · Connect · AI Model.
+   ============================================================================ */
+
+/* ---- Tokens ---------------------------------------------------------------- */
+.qm-settings {
+  --qm-accent:        #2563EB;
+  --qm-accent-hover:  #1d4ed8;
+  --qm-accent-soft:   rgba(37,99,235,0.16);
+  --qm-accent-ring:   rgba(99,140,255,0.55);
+  --qm-accent-text:   #9DB8FF;
+  --qm-text-1: rgba(255,255,255,0.95);
+  --qm-text-2: rgba(255,255,255,0.88);
+  --qm-text-3: rgba(255,255,255,0.5);
+  --qm-text-4: rgba(255,255,255,0.42);
+  --qm-surface-1: rgba(255,255,255,0.02);
+  --qm-surface-2: rgba(255,255,255,0.04);
+  --qm-surface-3: rgba(255,255,255,0.05);
+  --qm-hover:     rgba(255,255,255,0.07);
+  --qm-border-1: rgba(255,255,255,0.06);
+  --qm-border-2: rgba(255,255,255,0.10);
+  --qm-border-3: rgba(255,255,255,0.14);
+  --qm-green:  #22C55E;
+  --qm-amber:  #F59E0B;
+  --qm-red:    #EF4444;
+  --qm-red-text: #FB7185;
+  --qm-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --qm-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.qm-settings {
+  display: flex; flex-direction: column; height: 100%;
+  font-family: 'DM Sans', sans-serif;
+}
+.qm-settings__head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
+.qm-settings__eyebrow {
+  font-size: 11.5px; font-weight: 500; letter-spacing: 0.4px;
+  text-transform: uppercase; color: var(--qm-text-4);
+}
+.qm-settings__title {
+  margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.3px;
+  line-height: 1.1; color: var(--qm-text-1);
+}
+.qm-settings__body {
+  /* 272: the sections rail was 232 and cut its subtitles short ("Audio,
+     shortcuts, features, priva…"); a wider column lets them read. */
+  display: grid; grid-template-columns: 272px 1fr; gap: 28px;
+  flex: 1; min-height: 0;
+}
+.qm-settings__rail { overflow-y: auto; padding-right: 6px; }
+.qm-settings__detail {
+  overflow-y: auto; min-width: 0; max-width: 860px; padding-right: 6px;
+}
+.qm-settings__rail-list { display: flex; flex-direction: column; gap: 2px; }
+
+/* Rail item */
+.qm-rail-item {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s cubic-bezier(0.4,0,0.2,1);
+}
+.qm-rail-item:hover { background: rgba(255,255,255,0.035); }
+.qm-rail-item.is-active { background: rgba(255,255,255,0.07); }
+.qm-rail-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px; height: 18px;
+  border-radius: 0 2px 2px 0;
+  background: rgba(255,255,255,0.9);
+}
+.qm-rail-item__icon { color: rgba(255,255,255,0.55); flex-shrink: 0; }
+.qm-rail-item.is-active .qm-rail-item__icon { color: rgba(255,255,255,0.95); }
+.qm-rail-item__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qm-rail-item__label { font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.78); }
+.qm-rail-item.is-active .qm-rail-item__label { font-weight: 600; color: rgba(255,255,255,0.96); }
+.qm-rail-item__hint {
+  font-size: 11px;
+  color: rgba(255,255,255,0.42);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Import Chats ─────────────────────────────────────────────────────────── */
+.qm-import-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px;
+}
+.qm-import-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 16px; border: 1px solid var(--qm-border-2); border-radius: 12px;
+  background: var(--qm-surface-1); cursor: pointer; text-align: left;
+  font-family: inherit; transition: background 0.15s, border-color 0.15s;
+}
+.qm-import-card:hover { background: var(--qm-surface-3); border-color: rgba(255,255,255,0.22); }
+.qm-import-card__icon {
+  width: 26px; height: 26px; border-radius: 7px; margin-bottom: 6px;
+  display: flex; align-items: center; justify-content: center; object-fit: contain;
+}
+.qm-import-card__icon--svg { color: var(--qm-text-2); }
+.qm-import-card__name { font-size: 13.5px; font-weight: 600; color: var(--qm-text-1); }
+.qm-import-card__hint { font-size: 11.5px; color: var(--qm-text-4); }
+
+.qm-import-listhead { display: flex; align-items: baseline; justify-content: space-between; }
+.qm-import-clear {
+  border: none; background: none; cursor: pointer; font-family: inherit;
+  font-size: 12.5px; font-weight: 500; color: var(--qm-text-4);
+  transition: color 0.15s;
+}
+.qm-import-clear:hover { color: var(--qm-danger, #e8897f); }
+
+.qm-import-empty { font-size: 13px; color: var(--qm-text-4); padding: 16px 0; }
+
+.qm-import-row {
+  display: flex; align-items: center; gap: 12px; padding: 11px 12px;
+  border: 1px solid var(--qm-border-2); border-radius: 10px;
+  background: var(--qm-surface-1); margin-bottom: 8px;
+}
+.qm-import-row__icon {
+  width: 24px; height: 24px; flex-shrink: 0; display: flex;
+  align-items: center; justify-content: center;
+}
+.qm-import-row__icon img { width: 16px; height: 16px; border-radius: 3px; display: block; }
+.qm-import-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.qm-import-row__title {
+  font-size: 13px; font-weight: 500; color: var(--qm-text-1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qm-import-row__meta { font-size: 11.5px; color: var(--qm-text-4); }
+.qm-import-row__del {
+  flex-shrink: 0; border: none; background: none; cursor: pointer; padding: 5px;
+  color: var(--qm-text-4); opacity: 0.7; transition: color 0.15s, opacity 0.15s;
+}
+.qm-import-row__del:hover { color: var(--qm-danger, #e8897f); opacity: 1; }
+
+.qm-import-footer { font-size: 11.5px; color: var(--qm-text-4); margin-top: 6px; }
+
+/* Section heading */
+.qm-heading {
+  margin: 30px 0 4px; font-size: 16px; font-weight: 600;
+  letter-spacing: -0.2px; color: var(--qm-text-1);
+}
+.qm-heading--first { margin-top: 0; }
+.qm-intro {
+  margin: 0 0 16px; max-width: 600px; font-size: 12.5px;
+  line-height: 1.5; color: var(--qm-text-3);
+}
+
+/* Setting row */
+.qm-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  padding: 15px 0; border-bottom: 1px solid var(--qm-border-1);
+}
+.qm-row--top { border-top: 1px solid var(--qm-border-1); }
+.qm-row__main { min-width: 0; }
+.qm-row__label { font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.92); }
+/* A quiet tag beside a label, e.g. "Experimental" on the Liquid Glass row. */
+.qm-row__badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 500; letter-spacing: .02em; vertical-align: 1px;
+  color: rgba(255,255,255,0.62); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.10); }
+.qm-row__sub {
+  margin-top: 3px; font-size: 12.5px; line-height: 1.45;
+  color: var(--qm-text-3); text-wrap: pretty;
+}
+.qm-row__control { flex-shrink: 0; display: flex; align-items: center; gap: 10px; }
+/* A control that shows names (Settings › Microphone): a width of its own, so a
+   long line under the label wraps beside it instead of squeezing the dropdown
+   down to its arrow, and no 240px cap (14-profile.css) cutting the names. A
+   row too narrow for both puts the control on a line of its own, under the
+   text, rather than narrowing either. */
+.qm-row--wrap { flex-wrap: wrap; row-gap: 12px; }
+.qm-row--wrap > .qm-row__main { flex: 1 1 280px; }
+.qm-row__control--wide { flex: 0 0 340px; max-width: 100%; }
+.qm-row__control--wide .qm-select { flex: 1; min-width: 0; max-width: none; }
+/* A line under the label that warns (a Bluetooth headset as the mic): the
+   yellow the app's other warning text uses (14-profile.css .is-warn). */
+.qm-row__sub--warn { color: #FCD34D; }
+
+/* QuickMind Assistant (Settings › Assistant): Buddy beside the switch's
+   label, and the options under it dimmed while the switch is off. */
+.qm-assist__label { display: flex; align-items: center; gap: 8px; }
+.qm-assist__buddy { flex: 0 0 auto; overflow: visible; }
+.qm-assist__eyes { transform-box: fill-box; transform-origin: center; animation: qmAssistBlink 4.2s ease-in-out infinite; }
+@keyframes qmAssistBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.12); } }
+@media (prefers-reduced-motion: reduce) { .qm-assist__eyes { animation: none; } }
+#qmAssistantOptions.is-off { opacity: 0.45; }
+#qmAssistantOptions.is-off .qm-toggle,
+#qmAssistantOptions.is-off button { pointer-events: none; }
+
+/* Toggle */
+.qm-toggle {
+  position: relative; width: 42px; height: 24px; padding: 0; border: none;
+  border-radius: 999px; background: rgba(255,255,255,0.14); flex-shrink: 0;
+  cursor: pointer; transition: background 0.2s var(--qm-ease);
+}
+.qm-toggle.is-on { background: var(--qm-accent); }
+.qm-toggle:disabled { opacity: 0.4; cursor: not-allowed; }
+.qm-toggle__thumb {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  transition: left 0.2s var(--qm-ease);
+}
+.qm-toggle.is-on .qm-toggle__thumb { left: 21px; }
+
+/* Keyboard combo chip */
+.qm-kbd {
+  padding: 5px 12px; border: 1px solid var(--qm-border-3); border-radius: 8px;
+  background: var(--qm-surface-3); font-family: var(--qm-mono); font-size: 12.5px;
+  letter-spacing: 0.2px; white-space: nowrap; color: rgba(255,255,255,0.92);
+}
+
+/* Select */
+.qm-select { position: relative; }
+.qm-select select {
+  appearance: none; -webkit-appearance: none; width: 100%;
+  padding: 9px 34px 9px 12px; border: 1px solid var(--qm-border-2);
+  border-radius: 9px; background: var(--qm-surface-3);
+  color: rgba(255,255,255,0.92); font-family: inherit; font-size: 13px; cursor: pointer;
+}
+.qm-select select option { background: #16161c; color: #fff; }
+.qm-select__caret {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; color: rgba(255,255,255,0.5);
+}
+
+/* Ghost icon button */
+.qm-icon-btn {
+  width: 38px; height: 38px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--qm-border-2); border-radius: 9px;
+  background: var(--qm-surface-2); color: rgba(255,255,255,0.7);
+  cursor: pointer; transition: background 0.15s var(--qm-ease);
+}
+.qm-icon-btn:hover { background: rgba(255,255,255,0.08); }
+
+/* Shortcut block */
+.qm-shortcuts { display: flex; flex-direction: column; gap: 18px; margin-top: 12px; }
+.qm-shortcut { display: flex; flex-direction: column; gap: 7px; }
+.qm-shortcut__label { font-size: 13px; font-weight: 500; color: var(--qm-text-2); }
+.qm-shortcut__value {
+  padding: 11px 14px; border: 1px solid var(--qm-border-2); border-radius: 10px;
+  background: var(--qm-surface-2); font-family: var(--qm-mono); font-size: 13px;
+  letter-spacing: 0.3px; color: rgba(255,255,255,0.9); cursor: pointer;
+  transition: border-color 0.15s var(--qm-ease);
+}
+.qm-shortcut__value:hover { border-color: rgba(255,255,255,0.22); }
+.qm-shortcut__hint { font-size: 12px; line-height: 1.4; color: var(--qm-text-4); }
+
+/* Mic test */
+.qm-mictest { display: flex; flex-direction: column; gap: 9px; }
+.qm-mictest__row { display: flex; align-items: center; gap: 14px; }
+.qm-mictest__btn {
+  flex-shrink: 0; display: flex; align-items: center; gap: 7px;
+  padding: 7px 14px; border: 1px solid var(--qm-border-3); border-radius: 9px;
+  background: var(--qm-surface-2); color: rgba(255,255,255,0.85);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  cursor: pointer; transition: all 0.15s var(--qm-ease);
+}
+.qm-mictest__btn.is-active {
+  background: rgba(37,99,235,0.18); border-color: rgba(99,140,255,0.55);
+  color: var(--qm-accent-text);
+}
+.qm-mictest__dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--qm-red);
+  animation: qm-rec-pulse 1.2s ease-in-out infinite;
+}
+.qm-mictest__bar {
+  flex: 1; height: 8px; border-radius: 999px;
+  background: rgba(255,255,255,0.08); overflow: hidden;
+}
+.qm-mictest__fill {
+  height: 100%; border-radius: 999px; background: var(--qm-green);
+  transition: width 0.08s linear, background 0.2s;
+}
+.qm-mictest__pct {
+  width: 38px; text-align: right; font-family: var(--qm-mono); font-size: 12px;
+  font-variant-numeric: tabular-nums; color: var(--qm-text-3);
+}
+
+/* Range slider */
+.qm-range { width: 150px; accent-color: var(--qm-accent); cursor: pointer; }
+.qm-range-value {
+  /* Wide enough for "140%". At 26px a three-digit value grew the label, the
+     flex row re-distributed, and the description beside it re-wrapped — the
+     text visibly jittering the moment the number crossed 100. tabular-nums
+     keeps the digits from shifting within that width too. */
+  min-width: 42px; text-align: right; font-size: 12.5px; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.92);
+}
+.qm-range-wrap { display: flex; align-items: center; gap: 12px; transition: opacity 0.2s; }
+.qm-range-wrap.is-disabled { opacity: 0.4; pointer-events: none; }
+
+/* Danger button */
+.qm-danger-btn {
+  padding: 8px 16px; border: 1px solid rgba(239,68,68,0.4); border-radius: 9px;
+  background: rgba(239,68,68,0.06); color: var(--qm-red-text); font-family: inherit;
+  font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background 0.15s var(--qm-ease);
+}
+.qm-danger-btn:hover { background: rgba(239,68,68,0.14); }
+
+/* AI model row */
+.qm-models { display: flex; flex-direction: column; gap: 10px; }
+.qm-model {
+  /* Radio + model tile center vertically against the multi-line body. */
+  width: 100%; display: flex; align-items: center; gap: 14px;
+  padding: 15px 18px; border: none; border-radius: 14px;
+  background: var(--qm-surface-1); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.07);
+  text-align: left; font-family: inherit; cursor: pointer;
+  transition: background 0.12s, box-shadow 0.12s;
+}
+.qm-model:hover { background: var(--qm-surface-2); }
+.qm-model.is-active {
+  background: rgba(37,99,235,0.10);
+  box-shadow: inset 0 0 0 1.5px var(--qm-accent-ring);
+}
+.qm-model__radio {
+  width: 18px; height: 18px; margin-top: 9px; flex-shrink: 0; border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.3); background: transparent;
+  transition: all 0.15s var(--qm-ease);
+}
+/* Selected: a plain WHITE DOT, drawn as a radial fill inside the same thin
+   outline the unselected rows wear — so the control still reads as a radio and
+   the dot keeps the ~9px weight it had before.
+   No blue ring. The selected row already carries a blue border and a blue tint;
+   a third blue ring inside them was one accent too many, and it used to be built
+   as a 5px blue BORDER over a panel-coloured centre, which read as a hole
+   punched through the ring rather than a mark. */
+.qm-model.is-active .qm-model__radio {
+  border-color: rgba(255,255,255,0.45);
+  background: radial-gradient(circle at 50% 50%, #fff 0 4.5px, transparent 4.5px);
+}
+.qm-model__tile {
+  width: 36px; height: 36px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; color: #fff; font-weight: 700; font-size: 15px;
+  letter-spacing: -0.5px;
+}
+.qm-model__tile--auto { background: linear-gradient(135deg, #6EE7B7, #818CF8); color: rgba(10,12,20,0.9); }
+.qm-model__body { flex: 1; min-width: 0; }
+.qm-model__name-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.qm-model__name { font-size: 14.5px; font-weight: 600; color: rgba(255,255,255,0.88); }
+.qm-model.is-active .qm-model__name { color: rgba(255,255,255,0.97); }
+.qm-model__provider { font-size: 11.5px; color: var(--qm-text-4); }
+.qm-model__desc {
+  margin: 5px 0 0; font-size: 12.5px; line-height: 1.5;
+  color: rgba(255,255,255,0.58); text-wrap: pretty;
+}
+.qm-model__meta { display: flex; align-items: center; gap: 18px; margin-top: 11px; }
+.qm-model__metric {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11.5px; color: var(--qm-text-3);
+}
+.qm-model__ctx { font-size: 11.5px; color: var(--qm-text-4); }
+.qm-badge {
+  padding: 2px 8px; border: 1px solid rgba(99,140,255,0.4); border-radius: 999px;
+  background: rgba(37,99,235,0.18); color: var(--qm-accent-text);
+  font-size: 10px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+}
+.qm-dots { display: inline-flex; align-items: center; gap: 3px; }
+.qm-dots__dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.15); }
+.qm-dots__dot.is-on { background: #6EE7B7; }
+.qm-dots--quality .qm-dots__dot.is-on { background: var(--qm-accent-text); }
+
+/* Cost metric — $ glyphs, lit = price tier, dim = scale ceiling */
+.qm-cost { display: inline-flex; gap: 1px; font-size: 10.5px; font-weight: 700; line-height: 1; }
+.qm-cost__d { color: rgba(255,255,255,0.15); }
+.qm-cost__d.is-on { color: #FBBF24; }
+
+/* Connect: search + app rows */
+.qm-search {
+  display: flex; align-items: center; gap: 9px; margin-bottom: 22px;
+  padding: 9px 13px; border: 1px solid var(--qm-border-2); border-radius: 10px;
+  background: var(--qm-surface-2);
+}
+.qm-search input {
+  flex: 1; border: none; outline: none; background: transparent;
+  color: rgba(255,255,255,0.9); font-family: inherit; font-size: 13px;
+}
+.qm-search input::placeholder { color: var(--qm-text-4); }
+.qm-app-row {
+  display: flex; align-items: center; gap: 14px; padding: 14px 4px;
+  border-bottom: 1px solid var(--qm-border-1);
+}
+.qm-app-row__tile {
+  width: 38px; height: 38px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; color: #fff; font-weight: 700; font-size: 16px;
+  letter-spacing: -0.5px;
+}
+.qm-app-row__body { flex: 1; min-width: 0; }
+.qm-app-row__name-row { display: flex; align-items: center; gap: 8px; }
+.qm-app-row__name { font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,0.92); }
+.qm-app-row__cat {
+  padding: 2px 7px; border-radius: 6px; background: var(--qm-surface-3);
+  font-size: 10.5px; font-weight: 500; letter-spacing: 0.3px;
+  text-transform: uppercase; color: var(--qm-text-4);
+}
+.qm-app-row__desc {
+  margin-top: 3px; font-size: 12.5px; line-height: 1.45;
+  color: var(--qm-text-3); text-wrap: pretty;
+}
+.qm-app-row__status {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: #34D399;
+}
+.qm-btn-connect {
+  flex-shrink: 0; padding: 8px 16px; border: 1px solid transparent; border-radius: 8px;
+  background: var(--qm-accent); color: #fff; font-family: inherit;
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s var(--qm-ease);
+}
+.qm-btn-connect:hover { background: var(--qm-accent-hover); }
+/* Not-yet-available integrations: greyed out and inert, with a "Coming Soon" badge. */
+.qm-app-row--soon { opacity: 0.45; filter: grayscale(1); }
+.qm-app-row__soon {
+  flex-shrink: 0; padding: 7px 13px; border-radius: 8px;
+  border: 1px solid var(--qm-border-2); background: var(--qm-surface-3);
+  color: var(--qm-text-4); font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.qm-btn-disconnect {
+  padding: 7px 13px; border: 1px solid var(--qm-border-2); border-radius: 8px;
+  background: transparent; color: rgba(255,255,255,0.7); font-family: inherit;
+  font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: background 0.15s var(--qm-ease);
+}
+.qm-btn-disconnect:hover { background: rgba(255,255,255,0.08); }
+
+/* Scrollbars */
+.qm-settings__rail, .qm-settings__detail { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
+.qm-settings__rail::-webkit-scrollbar, .qm-settings__detail::-webkit-scrollbar { width: 8px; }
+.qm-settings__rail::-webkit-scrollbar-thumb, .qm-settings__detail::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.08); border-radius: 4px;
+  border: 2px solid transparent; background-clip: content-box;
+}
+
+/* Keyframes */
+@keyframes qm-rec-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.4; transform: scale(0.8); }
+}
+
+/* Responsive */
+@media (max-width: 760px) {
+  .qm-settings__body { grid-template-columns: 1fr; gap: 18px; }
+  .qm-settings__rail-list { flex-direction: row; flex-wrap: wrap; }
+}
+
+/* Sub-panel visibility */
+.qm-settings__panel { display: none; }
+.qm-settings__panel.is-active { display: block; }
+
+/* "Claude on the web & phone" (src/overlay/ai-apps.js): the connector address
+   to paste into Claude, selectable, with its Copy button beside it. */
+.ai-apps-url { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ai-apps-url code {
+  flex: 1; min-width: 0; padding: 6px 10px; border-radius: 8px;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  font-family: var(--qm-mono, ui-monospace, monospace); font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all;
+}
+
+/* "All other apps" (src/overlay/ai-apps.js): three numbered steps around the
+   connection URL, for any MCP app without its own button. */
+.ai-apps-other {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; margin-top: 4px;
+  border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03);
+}
+.ai-apps-other .ai-apps-url { margin: 0 0 4px 30px; }
+.ai-apps-step { display: flex; align-items: center; gap: 10px; font-size: 13px; color: rgba(255,255,255,0.86); }
+.ai-apps-num {
+  flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 11px; font-weight: 600;
+  background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7);
+}
+
+/* Voice profiles (Settings → Data & Privacy, ADR 0016): the people this
+   machine recognises by voice — names and counts only, one Remove each. */
+.qm-voice-list { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.qm-voice-empty { font-size: 12.5px; color: rgba(255,255,255,0.45); }
+.qm-voice-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); }
+.qm-voice-name { font-size: 13px; color: rgba(255,255,255,0.9); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-voice-meta { font-size: 11.5px; color: rgba(255,255,255,0.45); white-space: nowrap; }
+.qm-voice-remove { font: inherit; font-size: 12px; color: rgba(239,68,68,0.9); background: transparent; border: 1px solid rgba(239,68,68,0.35); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.qm-voice-remove:hover { background: rgba(239,68,68,0.14); }
+
+/* ── Footer: version + the update control, pinned to the bottom-left corner ── */
+/* Pinned, not at the end of the scroll: it sits in the corner of the content
+   area — under the sections rail — whatever panel is open and however far it
+   is scrolled. (`.view.active` keeps a transform, so `fixed` resolves against
+   the content area, not the whole window — the sidebar is never under it.)
+   The settings scroll carries extra bottom padding so the last row can clear
+   it. */
+.qm-settings__footer {
+  position: fixed; left: 22px; bottom: 16px; z-index: 5;
+  display: flex; align-items: center; justify-content: flex-start; gap: 12px;
+  margin: 0; padding: 0; border: 0;
+}
+.qm-version { font-size: 12px; color: var(--qm-text-3); font-variant-numeric: tabular-nums; }
+.qm-update-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,0.8);
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+  padding: 6px 11px; cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.qm-update-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+.qm-update-btn:disabled { cursor: default; opacity: 0.8; }
+.qm-update-btn.is-ok { color: #6ee7a8; border-color: rgba(110,231,168,0.35); background: rgba(110,231,168,0.08); }
+.qm-update-btn.is-available { color: #fff; background: var(--qm-accent); border-color: var(--qm-accent); }
+.qm-update-btn.is-available:hover { background: var(--qm-accent-hover); }
+.qm-update-btn.is-busy svg { animation: qm-spin 1s linear infinite; }
+/* Downloading: the button fills with the accent, left to right, under a still
+   icon and the percentage (update-button.js). At 100% it is the accent button
+   "Restart now" is next. It was is-busy, whose spin turned the arrow round.
+   min-width so the digits ticking up do not widen it. */
+.qm-update-btn.is-downloading { position: relative; overflow: hidden; min-width: 152px; color: #fff; cursor: default; }
+.qm-update-btn.is-downloading:disabled { opacity: 1; }
+.qm-update-btn.is-downloading:hover { background: rgba(255,255,255,0.06); }
+.qm-update-btn.is-downloading > svg,
+.qm-update-btn__label { position: relative; font-variant-numeric: tabular-nums; }
+.qm-update-btn__fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--qm-accent); transition: width 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .qm-update-btn__fill { transition: none; } }
+.qm-update-btn.is-error { color: #fca5a5; border-color: rgba(252,165,165,0.35); }
+.qm-update-btn.is-muted { color: var(--qm-text-3); }
+@keyframes qm-spin { to { transform: rotate(360deg); } }
+
+/* A switch a company's admins locked (src/overlay/company-settings.js, ADR 0037
+   addendum 2026-11-06): a quiet line under the label says who set it. */
+.qm-row__lock {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px;
+  font-size: 12px; color: rgba(255,255,255,0.72);
+}
+.qm-row__lock::before {
+  content: ""; width: 12px; height: 12px; flex-shrink: 0; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='11' width='16' height='10' rx='2'/><path d='M8 11V7a4 4 0 0 1 8 0v4'/></svg>") center / contain no-repeat;
+          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='11' width='16' height='10' rx='2'/><path d='M8 11V7a4 4 0 0 1 8 0v4'/></svg>") center / contain no-repeat;
+}
+.qm-row__lock[hidden] { display: none; }

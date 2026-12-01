@@ -1,0 +1,176 @@
+# The whole of QuickMind's backend on one machine (ADR 0019).
+#
+# Run ONLY through bin/deploy.sh, which supplies the interpolation file
+# (/data/quickmind/compose.env: API_IMAGE, AWS_REGION, ENVIRONMENT, DOMAIN) and
+# renders the secret env files from SSM first. `docker compose up` by hand
+# without those fails loudly on the missing variables, which is intended.
+#
+# Persistent state is all under /data (the separate EBS volume): Postgres,
+# Caddy's certificates, the rendered env files. Containers are disposable.
+
+name: quickmind
+
+# Logs stay ON the instance: Docker's `local` driver, compressed, rotated at
+# 5 x 20 MB per container, so they can neither fill the disk nor bill per GB
+# the way CloudWatch Logs does. Read them with scripts/logs.sh.
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 20m
+    max-file: "5"
+
+services:
+  postgres:
+    # pgvector on the same major version RDS ran (16), so the dump restores as-is.
+    # An EXACT tag, not `pg16`: a floating tag re-pulls on a new upstream build
+    # and an ordinary API deploy would then restart the database.
+    image: pgvector/pgvector:0.8.7-pg16-bookworm
+    restart: unless-stopped
+    env_file: [/data/quickmind/env/db.env] # POSTGRES_PASSWORD
+    environment:
+      POSTGRES_USER: qm_admin
+      POSTGRES_DB: quickmind
+      PGDATA: /var/lib/postgresql/data/pgdata
+    # Sized for a 4 GB box shared with the API: ~1/8 of RAM for buffers, the
+    # page cache does the rest. maintenance_work_mem is what HNSW index builds
+    # use, so it is the generous one.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - max_connections=100
+      - -c
+      - wal_compression=on
+    volumes:
+      - /data/quickmind/pg:/var/lib/postgresql/data
+    # Loopback only: reachable from a laptop through scripts/db-tunnel.sh (an
+    # SSM port forward), never from the internet.
+    ports: ["127.0.0.1:5432:5432"]
+    shm_size: 256mb
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qm_admin -d quickmind"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  gotrue:
+    # MUST match infra/terraform/variables.tf gotrue_image while both stacks
+    # exist (server/__tests__/host-stack.test.js). A newer GoTrue migrates the
+    # auth schema at boot, which an older one may not read — see ADR 0008.
+    # It connects as quickmind_app, not a superuser: test any version bump
+    # against a restored copy first, since some upstream migrations expect
+    # elevated rights.
+    image: supabase/gotrue:v2.196.0
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    # gotrue.env: GOTRUE_JWT_SECRET, GOTRUE_DB_DATABASE_URL, GOTRUE_SMTP_PASS,
+    # GOTRUE_EXTERNAL_GOOGLE_SECRET, and GOTRUE_EXTERNAL_APPLE_ENABLED +
+    # _SECRET when the Apple key is in SSM (bin/apple-secret.sh).
+    env_file: [/data/quickmind/env/gotrue.env]
+    # Every value below mirrors infra/terraform/gotrue.tf, which explains each
+    # one; the test above keeps them equal. Three deliberate differences:
+    #   · the mail templates are fetched from the API over the private network
+    #     (http://api:5000) rather than through the public hostname;
+    #   · there is no nginx sidecar: Caddy strips /auth/v1 (Caddyfile);
+    #   · Sign in with Apple exists only here (ADR 0027).
+    environment:
+      GOTRUE_API_HOST: "0.0.0.0"
+      PORT: "9998"
+      API_EXTERNAL_URL: "https://${DOMAIN}"
+      GOTRUE_API_EXTERNAL_URL: "https://${DOMAIN}"
+      GOTRUE_SITE_URL: "https://tryquickmind.com"
+      GOTRUE_URI_ALLOW_LIST: "http://127.0.0.1:43110,http://127.0.0.1:43110/callback,http://127.0.0.1:43110/oauth-callback,quickmind://callback,quickmind://oauth-callback,https://api.tryquickmind.com/auth/desktop-callback,https://tryquickmind.com,https://api.tryquickmind.com,https://api.tryquickmind.com/connector/authorize/google/return**"
+      GOTRUE_DB_DRIVER: "postgres"
+      GOTRUE_JWT_AUD: "authenticated"
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: "authenticated"
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: "http://api:5000/email-templates/recovery"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "{{ .Token }} — Your QuickMind password reset code"
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: "http://api:5000/email-templates/confirmation"
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "{{ .Token }} — Confirm your QuickMind account"
+      GOTRUE_MAILER_OTP_LENGTH: "8"
+      GOTRUE_SMTP_HOST: "smtp.resend.com"
+      GOTRUE_SMTP_PORT: "587"
+      GOTRUE_SMTP_USER: "resend"
+      GOTRUE_SMTP_ADMIN_EMAIL: "noreply@tryquickmind.com"
+      GOTRUE_SMTP_SENDER_NAME: "QuickMind"
+      GOTRUE_MFA_ENABLED: "true"
+      GOTRUE_MFA_TOTP_ENROLL_ENABLED: "true"
+      GOTRUE_MFA_TOTP_VERIFY_ENABLED: "true"
+      GOTRUE_MFA_MAX_ENROLLED_FACTORS: "3"
+      GOTRUE_MFA_RATE_LIMIT_CHALLENGE_AND_VERIFY: "15"
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "true"
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: "12137136258-dq0c1tpmah33bv08ufl98pjggrui64sl.apps.googleusercontent.com"
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: "https://${DOMAIN}/auth/v1/callback"
+      # Sign in with Apple (ADR 0027). The web flow uses the FIRST client ID,
+      # so the Services ID leads. Whether it is on, and its client secret,
+      # come from gotrue.env: set here, ENABLED would override that file and
+      # switch Apple on with no secret behind it.
+      GOTRUE_EXTERNAL_APPLE_CLIENT_ID: "com.tryquickmind.signin"
+      GOTRUE_EXTERNAL_APPLE_REDIRECT_URI: "https://${DOMAIN}/auth/v1/callback"
+      GOTRUE_LOG_LEVEL: "info"
+    ports: ["127.0.0.1:9998:9998"] # bin/watchdog.sh probes /health here
+    stop_grace_period: 30s
+    logging: *logging
+
+  api:
+    image: ${API_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: [/data/quickmind/env/api.env] # the app's secrets, incl. DATABASE_URL
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      # Same-host Postgres over Docker's private network speaks no TLS
+      # (server/db.js). Nothing else may set this.
+      DB_SSL: "false"
+      # Not on ECS any more, so the ECS-metadata signal is gone: say it outright.
+      RUN_MIGRATIONS: "true"
+      API_BASE_URL: "https://${DOMAIN}"
+      PUBLIC_BASE_URL: "https://${DOMAIN}"
+      ALLOWED_ORIGINS: "https://tryquickmind.com,https://www.tryquickmind.com,https://${DOMAIN}"
+    # The image's CMD runs node as PID 1 so SIGTERM reaches the graceful drain
+    # (Dockerfile). Do not add `init: true` or a command override here.
+    ports: ["127.0.0.1:5000:5000"] # deploy.sh / watchdog.sh probe /health here
+    # The API verifies every sign-in token against AUTH_URL, which is the
+    # public hostname. This resolves it to the host itself, so that call goes
+    # straight to Caddy on this machine instead of out to the internet and back.
+    # Consequence: before the cutover (Caddy not running yet) signed-in
+    # requests cannot be checked on the host — the rehearsal proves /health,
+    # the restored data and GoTrue, and sign-in is proven at cutover step 4.
+    extra_hosts: ["${DOMAIN}:host-gateway"]
+    # server/index.js drains for up to 30s on SIGTERM; give it that, plus slack.
+    stop_grace_period: 35s
+    logging: *logging
+
+  caddy:
+    # The edge: TLS (Let's Encrypt, automatic), HTTP->HTTPS, /auth/v1 routing.
+    # In a profile so it starts ONLY once DNS points here (bin/deploy.sh checks
+    # /data/quickmind/edge-enabled). Started earlier, its certificate requests
+    # fail against the old address and back off for hours.
+    image: caddy:2.11.4
+    profiles: [edge]
+    restart: unless-stopped
+    depends_on: [api, gotrue]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /data/quickmind/caddy/data:/data
+      - /data/quickmind/caddy/config:/config
+    logging: *logging

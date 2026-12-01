@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=DM+Mono:wght@400;500&display=swap');
+@import url('css/overlay/01-tokens.css');
+@import url('css/overlay/02-layout.css');
+@import url('css/overlay/03-sidebar.css');
+@import url('css/overlay/04-glass.css');
+@import url('css/overlay/04b-banner.css');
+@import url('css/overlay/05-home.css');
+@import url('css/overlay/06-history.css');
+@import url('css/overlay/07-settings.css');
+@import url('css/overlay/08-mini-strip-view.css');
+@import url('css/overlay/09-import.css');
+@import url('css/overlay/10-help.css');
+@import url('css/overlay/11-buttons.css');
+@import url('css/overlay/12-toast.css');
+@import url('css/overlay/13-modal.css');
+@import url('css/overlay/14-profile.css');
+@import url('css/overlay/15-integrations.css');
+@import url('css/overlay/16-memory.css');
+@import url('css/overlay/17-context-picker.css');
+@import url('css/overlay/18-meetings.css');
+@import url('css/overlay/19-dictations.css');
+@import url('css/overlay/20-dictionary.css');
+@import url('css/overlay/21-snippets.css');
+@import url('css/overlay/22-quickdot.css');
+@import url('css/overlay/23-notes.css');
+@import url('css/overlay/24-style.css');
+@import url('css/overlay/25-notifications.css');
+@import url('css/overlay/26-tooltips.css');
+@import url('css/overlay/27-insights.css');
+@import url('css/overlay/28-atlas.css');
+@import url('css/overlay/29-dialogs.css');
+@import url('css/overlay/30-rules.css');
+@import url('css/overlay/31-own-key.css');
+@import url('css/overlay/32-tasks.css');
+@import url('css/overlay/33-setup.css');
+@import url('css/overlay/34-organization.css');
+@import url('css/action-cards.css');
+@import url('css/write-out.css');     /* the AI's typewriter: meeting notes and notes */
+@import url('css/liquid-slider.css');
+@import url('css/stop-button.css');   /* ONE stop button everywhere — must stay last */
+
+/* Same rule as the strip (css/strip/02-layout.css): the UA's [hidden] loses to
+   any class that sets display, and the notes dictation chip carries one. */
+[hidden] { display: none !important; }

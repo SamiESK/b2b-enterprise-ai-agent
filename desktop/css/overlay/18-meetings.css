@@ -1,0 +1,874 @@
+/* ══════════════════════════════════════════
+   MEETINGS VIEW
+══════════════════════════════════════════ */
+
+.mtg-panel{
+  display:flex;flex-direction:column;
+  height:100%;overflow:hidden;
+  position:relative;
+}
+
+/* ── List panel header ── */
+.mtg-list-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:28px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 14px;flex-shrink:0;
+}
+.mtg-section-label{
+  font-size:11.5px;font-weight:500;text-transform:uppercase;
+  letter-spacing:0.4px;color:rgba(255,255,255,0.4);margin-bottom:2px;
+}
+.mtg-title{
+  font-size:26px;font-weight:500;letter-spacing:-0.3px;color:rgba(255,255,255,0.95);
+  line-height:1.1;margin:0 0 4px;
+}
+.mtg-subtitle{
+  font-size:13px;color:rgba(255,255,255,0.4);
+}
+
+/* ── Record Meeting pill — base ── */
+.record-pill {
+  height: 36px;
+  width: 150px;            /* fixed across all states so it never resizes/jumps */
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center; /* center content so idle isn't left-aligned with dead space */
+  overflow: hidden;
+  flex-shrink: 0;
+  padding: 0 14px;
+  gap: 8px;
+  font-family: 'DM Sans', sans-serif;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+/* ── State: idle (default) ── */
+.record-pill.idle {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.10);
+  cursor: pointer;
+}
+.record-pill.idle:hover { background: rgba(255,255,255,0.07); }
+.record-pill.idle .label {
+  font-size: 12.5px; font-weight: 500;
+  color: rgba(255,255,255,0.95); white-space: nowrap;
+}
+.record-pill.idle .dot {            /* the small white "record" dot */
+  width: 8px; height: 8px; border-radius: 50%; background: #fff; flex-shrink: 0;
+}
+
+/* ── State: starting ("Recording Meeting" while connecting) ── */
+.record-pill.starting {
+  background: rgba(239,68,68,0.14);
+  border: 1px solid rgba(239,68,68,0.5);
+  cursor: default;
+}
+.record-pill.starting .rec-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #EF4444; flex-shrink: 0;
+  animation: recDotPulse 1.2s ease-in-out infinite;
+}
+.record-pill.starting .label {
+  font-size: 12.5px; font-weight: 500; color: #fff; white-space: nowrap;
+}
+
+/* ── State: recording ── */
+.record-pill.recording {
+  background: rgba(239,68,68,0.14);
+  border: 1px solid rgba(239,68,68,0.5);
+  padding: 0 6px 0 12px;
+  gap: 0;
+  cursor: default;
+}
+.record-pill.recording .rec-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #EF4444; flex-shrink: 0;
+  animation: recDotPulse 1.2s ease-in-out infinite;
+}
+.record-pill.recording .timer {
+  flex: 1; text-align: center;
+  font-size: 12.5px; font-weight: 500; color: #fff;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.5px;
+}
+.record-pill .stop-btn {            /* the square stop button */
+  width: 22px; height: 22px; border-radius: 50%; padding: 0;
+  background: rgba(255,255,255,0.05);
+  border: 1.5px solid rgba(255,255,255,0.2);
+  cursor: pointer; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.record-pill .stop-btn:hover { background: rgba(255,255,255,0.12); }
+.record-pill .stop-btn > span {     /* the white square glyph */
+  width: 7px; height: 7px; border-radius: 1.5px; background: #fff;
+}
+
+/* ── State: processing ── */
+.record-pill.processing {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.16);
+  cursor: default;
+}
+.record-pill.processing .label { font-size: 12.5px; font-weight: 500; color: #fff; }
+.record-pill.processing svg { animation: spin 0.9s linear infinite; flex-shrink: 0; }
+
+/* ── State: ready (View Note) ── */
+.record-pill.ready {
+  background: rgba(34,197,94,0.14);
+  border: 1px solid rgba(34,197,94,0.55);
+  cursor: pointer;
+}
+.record-pill.ready .label {
+  font-size: 12.5px; font-weight: 600; color: #DCFCE7; letter-spacing: 0.2px;
+}
+
+/* ── Keyframes ── */
+@keyframes recDotPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── List scroll area ── */
+/* The 140px was this view's own hand-rolled centring, from before there was
+   a shared one — a fixed inset, so it centred at exactly one window width and
+   drifted at every other. */
+.mtg-list-scroll{
+  padding-top:0;padding-bottom:24px;
+}
+
+/* ── Date separator ── */
+.mtg-date-sep{
+  padding:16px 4px 6px;
+  font-size:10.5px;font-weight:600;
+  letter-spacing:0.9px;text-transform:uppercase;
+  color:rgba(255,255,255,0.4);
+}
+.mtg-date-sep:first-child{padding-top:2px;}
+
+/* ── Meeting list item ── */
+.mtg-item{
+  display:flex;align-items:center;gap:14px;
+  padding:13px 14px;border-radius:12px;
+  cursor:pointer;transition:background 0.15s;
+}
+.mtg-item:hover{background:rgba(255,255,255,0.04);}
+.mtg-item:hover .mtg-item-del{opacity:1;}
+.mtg-item-del{
+  flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;
+  width:28px;height:28px;border-radius:8px;border:none;
+  background:transparent;color:rgba(255,90,90,0.55);cursor:pointer;
+  opacity:0;transition:opacity 0.15s,background 0.15s,color 0.15s;
+}
+.mtg-item-del:hover{background:rgba(255,70,70,0.1);color:rgba(255,90,90,0.9);}
+.mtg-item-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;}
+.mtg-item-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;}
+.mtg-item-top{display:flex;align-items:center;gap:8px;justify-content:space-between;}
+.mtg-item-title{
+  font-size:14px;font-weight:500;color:rgba(255,255,255,0.95);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-width:0;flex:1;
+}
+.mtg-item-meta{
+  display:flex;align-items:center;gap:14px;
+  color:rgba(255,255,255,0.55);
+}
+.mtg-item-meta svg{flex-shrink:0;opacity:0.6;}
+.mtg-item-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;}
+.mtg-item-attendees{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;}
+.mtg-item-time{
+  font-size:11px;color:rgba(255,255,255,0.4);
+  font-variant-numeric:tabular-nums;
+  flex-shrink:0;white-space:nowrap;
+}
+
+/* ── Attendee avatars ── */
+.mtg-avatars{display:inline-flex;align-items:center;}
+.mtg-avatars > * + * { margin-left:-7px; }
+.mtg-avatar{
+  width:22px;height:22px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-family:'DM Sans',sans-serif;
+  font-size:8.8px;font-weight:600;color:#fff;letter-spacing:0.2px;
+  flex-shrink:0;
+  box-shadow:0 0 0 2px rgba(0,0,0,0.4),0 0 0 1px rgba(255,255,255,0.1);
+}
+.mtg-avatar-more{
+  width:22px;height:22px;border-radius:50%;flex-shrink:0;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,0.1);
+  border:1.5px solid rgba(0,0,0,0.4);
+  color:rgba(255,255,255,0.85);
+  font-size:9px;font-weight:600;
+}
+
+/* ── Empty state ── */
+.mtg-empty{
+  padding:60px 0;text-align:center;
+  color:rgba(255,255,255,0.3);font-size:13px;
+}
+.mtg-empty svg{margin:0 auto 12px;display:block;opacity:0.25;}
+
+/* ── Detail panel ── */
+.mtg-detail-topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:20px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 0;flex-shrink:0;
+}
+.mtg-detail-backnav{
+  /* Aligned to the column the detail body below it uses, so the back link
+     sits over the content rather than 108px to its left. */
+  padding:12px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 0;flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.mtg-back-btn{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 10px;border-radius:8px;
+  background:transparent;border:none;
+  color:rgba(255,255,255,0.65);font-size:12.5px;font-weight:500;
+  font-family:var(--font);cursor:pointer;transition:background 0.15s,color 0.15s;
+}
+.mtg-back-btn:hover{background:rgba(255,255,255,0.05);color:#fff;}
+.mtg-delete-btn{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 10px;border-radius:8px;
+  background:transparent;border:none;
+  color:rgba(255,90,90,0.6);font-size:12.5px;font-weight:500;
+  font-family:var(--font);cursor:pointer;transition:background 0.15s,color 0.15s;
+}
+.mtg-delete-btn:hover{background:rgba(255,70,70,0.08);color:rgba(255,90,90,0.95);}
+
+/* Share actions (Copy notes / PDF) sit left of Delete in the detail header */
+.mtg-detail-actions{display:flex;align-items:center;gap:4px;}
+.mtg-share-btn{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 10px;border-radius:8px;
+  background:transparent;border:none;
+  color:rgba(255,255,255,0.65);font-size:12.5px;font-weight:500;
+  font-family:var(--font);cursor:pointer;transition:background 0.15s,color 0.15s;
+}
+.mtg-share-btn:hover{background:rgba(255,255,255,0.06);color:#fff;}
+.mtg-share-btn:disabled{opacity:0.5;cursor:default;}
+
+.mtg-detail-scroll{
+  padding-top:20px;padding-bottom:40px;
+}
+.mtg-detail-title{
+  font-size:24px;font-weight:500;letter-spacing:-0.3px;color:rgba(255,255,255,0.96);
+  margin:0 0 12px;line-height:1.2;
+}
+.mtg-detail-meta{
+  display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  font-size:12.5px;color:rgba(255,255,255,0.6);margin-bottom:24px;
+}
+.mtg-detail-meta-item{display:inline-flex;align-items:center;gap:6px;}
+.mtg-detail-meta svg{flex-shrink:0;opacity:0.6;}
+.mtg-detail-meta .mtg-avatars{margin:0 2px;}
+
+/* ── Chat button (glossy white pill) ── */
+.mtg-chat-btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:11px 18px;border-radius:999px;
+  background:rgba(255,255,255,0.95);
+  border:1px solid rgba(255,255,255,0.4);
+  box-shadow:0 0 0 0.5px rgba(255,255,255,0.2) inset,
+              0 1px 0 rgba(255,255,255,0.35) inset,
+              0 6px 24px rgba(0,0,0,0.2);
+  color:#111;font-size:13px;font-weight:600;font-family:var(--font);
+  cursor:pointer;transition:background 0.15s;
+  margin-bottom:28px;
+}
+.mtg-chat-btn:hover{background:#fff;}
+
+/* ── Detail body sections ──
+   Each section carries a data-kind and ONE accent colour (--sec) that the
+   header, the icon, the bullet markers, the notes-heading bar and the
+   action-item rail all read — so a page of white text gains a scannable
+   colour per kind (violet = summary, teal = notes, amber = key points,
+   green = action items, blue = transcript) without any element shouting.
+   Text stays white; only the structure is tinted. */
+.mtg-section{margin-bottom:28px;display:flex;flex-direction:column;gap:10px;--sec:rgba(255,255,255,0.5);--sec-soft:rgba(255,255,255,0.08);}
+.mtg-section[data-kind="summary"]   {--sec:#A78BFA;--sec-soft:rgba(167,139,250,0.14);}
+.mtg-section[data-kind="notes"]     {--sec:#2DD4BF;--sec-soft:rgba(45,212,191,0.14);}
+.mtg-section[data-kind="points"]    {--sec:#FBBF24;--sec-soft:rgba(251,191,36,0.14);}
+.mtg-section[data-kind="actions"]   {--sec:#34D399;--sec-soft:rgba(52,211,153,0.14);}
+.mtg-section[data-kind="transcript"]{--sec:#60A5FA;--sec-soft:rgba(96,165,250,0.14);}
+.mtg-section-hdr{
+  display:flex;align-items:center;gap:8px;
+  margin-bottom:2px;
+  font-size:10.5px;font-weight:700;
+  letter-spacing:1.2px;text-transform:uppercase;
+  color:var(--sec);
+}
+.mtg-section-hdr svg{flex-shrink:0;width:14px;height:14px;opacity:0.95;}
+/* A hairline under the header, fading from the accent — reads as a tab. */
+.mtg-section-hdr::after{
+  content:'';flex:1;height:1px;margin-left:6px;
+  background:linear-gradient(90deg,var(--sec-soft),transparent 70%);
+}
+
+.mtg-summary-text{
+  font-size:14.5px;line-height:1.65;color:rgba(255,255,255,0.92);
+  margin:0;text-wrap:pretty;
+  padding:12px 16px;border-radius:12px;
+  background:linear-gradient(135deg,var(--sec-soft),rgba(255,255,255,0.02) 60%);
+  border:1px solid rgba(255,255,255,0.06);
+  border-left:2px solid var(--sec);
+}
+/* Detailed notes (preserved live-notes sections) on the saved meeting page */
+.mtg-notes-group{margin-bottom:16px;}
+.mtg-notes-group:last-child{margin-bottom:0;}
+.mtg-notes-heading{
+  display:flex;align-items:center;gap:8px;
+  font-size:13.5px;font-weight:600;color:rgba(255,255,255,0.92);
+  letter-spacing:-0.1px;margin-bottom:8px;
+}
+.mtg-notes-heading::before{
+  content:'';width:3px;height:14px;border-radius:2px;flex-shrink:0;
+  background:var(--sec);
+}
+.mtg-bullet-list{
+  list-style:none;margin:0;padding-left:18px;
+  display:flex;flex-direction:column;gap:6px;
+}
+.mtg-bullet-list li{
+  position:relative;
+  font-size:14px;line-height:1.6;color:rgba(255,255,255,0.88);
+}
+.mtg-bullet-list li::before{
+  content:'';position:absolute;left:-14px;top:0.68em;
+  width:5px;height:5px;border-radius:50%;
+  background:var(--sec);opacity:0.85;
+}
+
+/* ── Action items ── */
+.mtg-action-items{
+  display:flex;flex-direction:column;gap:8px;
+}
+.mtg-action-item{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:10px 12px;border-radius:10px;
+  background:rgba(255,255,255,0.03);
+  border:1px solid rgba(255,255,255,0.06);
+  border-left:2px solid var(--sec);
+  font-size:13.5px;line-height:1.55;color:rgba(255,255,255,0.9);
+}
+.mtg-action-owner{
+  flex-shrink:0;margin-top:1px;
+  padding:2px 8px;border-radius:999px;
+  background:var(--sec-soft);
+  border:1px solid var(--sec);
+  color:var(--sec);font-size:10.5px;font-weight:600;letter-spacing:0.2px;
+  white-space:nowrap;
+}
+
+/* ── Transcript ── */
+.mtg-transcript{
+  display:flex;flex-direction:column;gap:16px;
+}
+.mtg-segment{
+  display:flex;align-items:flex-start;gap:12px;
+}
+.mtg-seg-avatar{
+  width:30px;height:30px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-family:'DM Sans',sans-serif;
+  font-size:12px;font-weight:600;color:#fff;letter-spacing:0.2px;
+  flex-shrink:0;
+}
+.mtg-seg-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
+.mtg-seg-name-row{
+  display:flex;align-items:baseline;gap:8px;
+}
+.mtg-seg-name{font-size:12.5px;font-weight:600;color:rgba(255,255,255,0.92);}
+.mtg-seg-time{font-size:10.5px;color:rgba(255,255,255,0.4);font-variant-numeric:tabular-nums;}
+.mtg-seg-text{font-size:13.5px;line-height:1.6;color:rgba(255,255,255,0.85);}
+
+/* ── Record confirm modal ── */
+.mtg-confirm-backdrop{
+  position:absolute;inset:0;z-index:50;
+  background:rgba(0,0,0,0.75);
+  animation:coBackdropIn 0.16s ease;
+}
+.mtg-confirm-modal{
+  position:absolute;z-index:51;
+  left:50%;top:110px;transform:translateX(-50%);
+  width:calc(100% - 32px);max-width:360px;
+  background:rgba(20,20,28,0.45);
+  backdrop-filter:blur(40px) saturate(180%);
+  -webkit-backdrop-filter:blur(40px) saturate(180%);
+  border:1px solid rgba(255,255,255,0.12);
+  border-radius:20px;
+  box-shadow:0 30px 80px rgba(0,0,0,0.55),0 0 0 0.5px rgba(255,255,255,0.06) inset;
+  padding:20px 18px 14px;
+  display:flex;flex-direction:column;gap:14px;
+  animation:recordConfirmIn 0.18s cubic-bezier(0.4,0,0.2,1);
+}
+@keyframes recordConfirmIn{from{opacity:0;transform:translateX(-50%) translateY(8px) scale(0.96);}to{opacity:1;transform:translateX(-50%) translateY(0) scale(1);}}
+@keyframes coBackdropIn{from{opacity:0;}to{opacity:1;}}
+
+.mtg-confirm-head{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;}
+.mtg-confirm-icon{
+  width:40px;height:40px;border-radius:50%;
+  background:rgba(37,99,235,0.16);
+  border:1px solid rgba(37,99,235,0.4);
+  display:flex;align-items:center;justify-content:center;
+}
+.mtg-confirm-icon>span{width:10px;height:10px;border-radius:50%;background:#2563EB;}
+.mtg-confirm-title{font-size:15px;font-weight:600;color:#fff;letter-spacing:-0.1px;}
+.mtg-confirm-text{font-size:12.5px;color:rgba(255,255,255,0.6);line-height:1.5;max-width:280px;}
+
+.mtg-confirm-actions{display:flex;gap:8px;margin-top:4px;}
+.mtg-confirm-btn{
+  flex:1;height:36px;border-radius:10px;
+  font-size:13px;font-family:var(--font);cursor:pointer;
+  transition:background 0.15s;
+}
+.mtg-confirm-btn--cancel{
+  background:rgba(255,255,255,0.05);
+  border:1px solid rgba(255,255,255,0.1);
+  color:rgba(255,255,255,0.9);font-weight:500;
+}
+.mtg-confirm-btn--cancel:hover{background:rgba(255,255,255,0.09);}
+.mtg-confirm-btn--start{
+  background:#2563EB;border:1px solid rgba(37,99,235,0.9);
+  color:#fff;font-weight:600;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+}
+.mtg-confirm-btn--start:hover{background:#1d4ed8;}
+.mtg-confirm-btn--start>span{width:7px;height:7px;border-radius:50%;background:#fff;}
+
+/* ── Skeleton loading ── */
+@keyframes mtgSkelShimmer{
+  0%{background-position:-200% 0;}
+  100%{background-position:200% 0;}
+}
+.mtg-skel{
+  border-radius:6px;
+  background:linear-gradient(90deg,
+    rgba(255,255,255,0.04) 25%,
+    rgba(255,255,255,0.10) 50%,
+    rgba(255,255,255,0.04) 75%);
+  background-size:200% 100%;
+  animation:mtgSkelShimmer 1.5s ease-in-out infinite;
+}
+.mtg-skel-h1{height:26px;width:55%;}
+.mtg-skel-meta{height:13px;width:42%;margin-top:4px;}
+.mtg-skel-lbl{height:9px;width:52px;margin-bottom:12px;border-radius:4px;}
+.mtg-skel-line{height:13px;border-radius:4px;}
+.mtg-skel-card{height:46px;border-radius:10px;}
+.mtg-skel-title{height:14px;border-radius:4px;}
+.mtg-skel-sub{height:11px;border-radius:4px;}
+.mtg-skel-circle{border-radius:50% !important;}
+.mtg-skel-time{height:11px;width:42px;border-radius:4px;flex-shrink:0;}
+
+/* ═══════════════ LIVE MEETING ═══════════════ */
+
+/* Full-bleed container (replaces the Meetings body while recording).
+   Fill the .mtg-panel edge-to-edge via absolute inset — no magic negative
+   margins to guess the section padding (there is none on .mtg-panel), which
+   was cropping the left text and the chat's send button. */
+.live-meeting {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+.lm-header {
+  flex-shrink: 0;
+  padding: 20px 30px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.lm-header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* Mic-only banner under the header (meeting:degraded). Amber, not red: the
+   meeting IS recording — it is just recording one side. */
+.lm-notice {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 10px;
+  margin: 10px 30px 0;
+  padding: 9px 12px 9px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 12.5px; line-height: 1.35;
+}
+.lm-notice[hidden] { display: none; }
+.lm-notice__dot { width: 7px; height: 7px; border-radius: 50%; background: #F59E0B; flex-shrink: 0; }
+.lm-notice__text { flex: 1; min-width: 0; }
+.lm-notice__btn {
+  flex-shrink: 0; border: none; border-radius: 8px; cursor: pointer;
+  padding: 6px 11px; font: inherit; font-size: 12px; font-weight: 600;
+  background: rgba(245, 158, 11, 0.22); color: #FCD34D;
+  transition: background 0.15s;
+}
+.lm-notice__btn:hover { background: rgba(245, 158, 11, 0.34); }
+/* What QuickMind can see of the call (meeting:eyes). One quiet line while it
+   watches; amber, with what to do, when it cannot see. */
+.lm-eyes {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 8px;
+  margin: 8px 30px 0;
+  padding: 6px 10px 6px 11px;
+  border-radius: 9px;
+  font-size: 12px; line-height: 1.35;
+  color: rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.lm-eyes[hidden] { display: none; }
+.lm-eyes__icon { flex-shrink: 0; opacity: 0.7; }
+.lm-eyes__text { flex: 1; min-width: 0; }
+.lm-eyes[data-tone="ok"] { color: rgba(255, 255, 255, 0.72); }
+.lm-eyes[data-tone="ok"] .lm-eyes__icon { color: #34D399; opacity: 0.9; }
+.lm-eyes[data-tone="warn"] {
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(245, 158, 11, 0.10);
+  border-color: rgba(245, 158, 11, 0.28);
+}
+.lm-eyes[data-tone="warn"] .lm-eyes__icon { color: #F59E0B; opacity: 1; }
+.lm-eyes__btn {
+  flex-shrink: 0; border: none; border-radius: 7px; cursor: pointer;
+  padding: 5px 10px; font: inherit; font-size: 11.5px; font-weight: 600;
+  background: rgba(245, 158, 11, 0.22); color: #FCD34D;
+  transition: background 0.15s;
+}
+.lm-eyes__btn:hover { background: rgba(245, 158, 11, 0.34); }
+.lm-eyes__btn[hidden] { display: none; }
+.lm-back {
+  width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; border: none;
+  background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.lm-back:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.95); }
+.lm-live-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #EF4444;
+  box-shadow: 0 0 0 4px rgba(239,68,68,0.16);
+  animation: recDotPulse 1.2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+.lm-title {
+  font-size: 20px; font-weight: 600;
+  color: rgba(255,255,255,0.97);
+  letter-spacing: -0.3px; margin: 0;
+}
+.lm-timer {
+  font-size: 13.5px; color: rgba(255,255,255,0.5);
+  font-variant-numeric: tabular-nums; letter-spacing: 0.3px;
+}
+/* Icon-only stop button — the square "stop recording" glyph used across the pill
+   and mini-strip (no "Stop" text). */
+.lm-stop {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border-radius: 50%; flex-shrink: 0;
+  background: rgba(239,68,68,0.14);
+  border: 1px solid rgba(239,68,68,0.5);
+  cursor: pointer; transition: background 0.15s;
+}
+.lm-stop:hover { background: rgba(239,68,68,0.24); }
+.lm-stop-square { width: 11px; height: 11px; border-radius: 2.5px; background: #FCA5A5; }
+
+/* ── Body: notes (left) + chat (right) ── */
+.lm-body { flex: 1; display: flex; min-height: 0; }
+
+/* ── Notes column: summary + key points scroll; transcript docks at the bottom ── */
+.lm-notes {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column;
+}
+.lm-notes-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 22px 28px 20px;
+  display: flex; flex-direction: column; gap: 26px;
+}
+/* Anchored transcript — stays pinned at the bottom, scrolls inside itself, so it
+   never slides down as summary/key points grow above it. */
+.lm-transcript-dock {
+  position: relative;
+  flex-shrink: 0;
+  border-top: 1px solid rgba(255,255,255,0.07);
+  background: rgba(255,255,255,0.02);
+  padding: 14px 28px 18px;
+  gap: 10px;
+}
+/* The dock's top edge is a grip. The hit area straddles the border (10px tall,
+   so it can actually be grabbed); the visible line brightens on hover and while
+   dragging so the affordance is discoverable without a permanent handle. */
+.lm-dock-grip {
+  position: absolute; left: 0; right: 0; top: -5px; height: 10px;
+  cursor: row-resize; z-index: 2;
+}
+.lm-dock-grip::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 2px;
+  background: rgba(255,255,255,0);
+  transition: background 0.15s ease;
+}
+.lm-dock-grip:hover::after,
+.lm-transcript-dock.is-resizing .lm-dock-grip::after { background: rgba(138,180,255,0.55); }
+.lm-transcript-dock.is-resizing,
+.lm-transcript-dock.is-resizing * { user-select: none !important; -webkit-user-select: none !important; }
+/* "New lines" pill: shown when the user scrolled up to read and speech kept
+   arriving below. Sits over the bottom of the transcript; a click rejoins. */
+.lm-tx-newer {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+  padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(138,180,255,0.35);
+  background: rgba(30,41,59,0.92); color: #BFD3FF;
+  font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.4; cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+  animation: coBackdropIn 0.25s ease;
+}
+.lm-tx-newer:hover { background: rgba(37,99,235,0.35); }
+
+.lm-section { display: flex; flex-direction: column; gap: 10px; }
+.lm-section-label-row { display: flex; align-items: center; gap: 10px; }
+.lm-section-label {
+  font-size: 10.5px; font-weight: 600;
+  color: rgba(255,255,255,0.5);
+  letter-spacing: 1px; text-transform: uppercase;
+}
+.lm-section-icon { color: rgba(255,255,255,0.5); }
+
+/* "Refining" pill */
+.lm-refining {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(37,99,235,0.16);
+  border: 1px solid rgba(37,99,235,0.35);
+  font-size: 10.5px; font-weight: 600; color: #C7D9FF; letter-spacing: 0.2px;
+}
+.lm-refining-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #7BA4FF; animation: recDotPulse 1.2s ease-in-out infinite;
+}
+
+/* Summary text (re-animates each time it refines via key change) */
+.lm-summary-text {
+  font-size: 14.5px; line-height: 1.65;
+  color: rgba(255,255,255,0.92);
+  margin: 0; text-wrap: pretty;
+  animation: coBackdropIn 0.5s ease;
+}
+
+/* Key points, grouped */
+#lmKeypoints { display: flex; flex-direction: column; gap: 22px; }  /* space between topic groups */
+.lm-group { display: flex; flex-direction: column; gap: 10px; }
+.lm-group-title {
+  font-size: 13.5px; font-weight: 600;
+  color: rgba(255,255,255,0.9); letter-spacing: -0.1px;
+}
+.lm-group ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; }
+.lm-group li {
+  font-size: 13.5px; line-height: 1.55;
+  color: rgba(255,255,255,0.86);
+  padding-left: 2px;
+  animation: coBackdropIn 0.4s ease;      /* each bullet fades in as revealed */
+}
+
+/* Rendered markdown inside live-chat bubbles — keep block spacing tight. */
+.lm-msg-text p { margin: 0 0 8px; }
+.lm-msg-text p:last-child { margin-bottom: 0; }
+.lm-msg-text ul, .lm-msg-text ol { margin: 4px 0 8px; padding-left: 18px; }
+.lm-msg-text li { margin: 2px 0; }
+.lm-msg-text h1, .lm-msg-text h2, .lm-msg-text h3, .lm-msg-text h4 {
+  font-size: 13px; font-weight: 600; margin: 10px 0 4px;
+}
+.lm-msg-text code {
+  font-size: 11.5px; background: rgba(255,255,255,0.08);
+  padding: 1px 4px; border-radius: 4px;
+}
+
+/* The typewriter caret (.lm-caret) lives in css/write-out.css: the notes
+   editors write AI changes out behind the same one. */
+
+/* Live transcript */
+.lm-transcript {
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: 168px; overflow-y: auto; padding-right: 6px;
+}
+/* Once the user has dragged the grip the transcript takes the height they gave
+   it (a fixed height, not a cap — the dock should not shrink back when the
+   diarizer merges lines). --lm-tx-h is set inline by meetings.js. */
+.lm-transcript-dock.is-sized .lm-transcript { height: var(--lm-tx-h); max-height: none; }
+.lm-tx-line {
+  display: flex; gap: 10px; align-items: flex-start;
+  opacity: 0.82; animation: coBackdropIn 0.4s ease;
+}
+.lm-tx-line.is-latest { opacity: 1; }     /* newest line at full strength */
+/* An in-progress (streaming) partial — the text is still settling, so it reads
+   a touch lighter with a soft blinking caret until the engine finalizes it. */
+.lm-tx-line.is-interim .lm-tx-text { color: rgba(255,255,255,0.62); }
+.lm-tx-line.is-interim .lm-tx-text::after {
+  content: '▍'; margin-left: 1px; color: rgba(255,255,255,0.4);
+  animation: lmCaretBlink 1s steps(1) infinite;
+}
+@keyframes lmCaretBlink { 50% { opacity: 0; } }
+.lm-tx-speaker {
+  font-size: 11px; font-weight: 600;
+  color: rgba(255,255,255,0.5);
+  width: 52px; flex-shrink: 0; padding-top: 1px;
+}
+/* Distinct colors per speaker so who-said-what reads at a glance. */
+.lm-tx-line.is-me .lm-tx-speaker     { color: #8AB4FF; }   /* Me — blue */
+.lm-tx-line.is-others .lm-tx-speaker { color: #6FD3A3; }   /* Others — green */
+.lm-tx-text { flex: 1; font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.82); }
+/* A far-end window the live diarizer split at a speaker change (liveRelabel.js):
+   the line becomes a stack of pieces, one per speaker, each laid out exactly
+   like a line of its own — the same 10px gap the transcript uses between lines,
+   so a split reads as consecutive turns, not as one odd block. */
+.lm-tx-line.is-split { flex-direction: column; }
+.lm-tx-piece { display: flex; gap: 10px; align-items: flex-start; }
+
+/* typing indicator (transcript + chat) */
+.lm-typing { display: flex; gap: 5px; }
+.lm-typing.in-transcript { align-items: center; padding-left: 62px; }
+.lm-typing span {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: rgba(255,255,255,0.45);
+  animation: recDotPulse 1s ease-in-out infinite;
+}
+.lm-typing span:nth-child(2) { animation-delay: 0.15s; }
+.lm-typing span:nth-child(3) { animation-delay: 0.30s; }
+
+/* ── AI chat column ── */
+.lm-chat {
+  width: 372px; flex-shrink: 0;
+  max-width: 40%;               /* cap on narrow windows so notes keep the majority */
+  display: flex; flex-direction: column;
+  border-left: 1px solid rgba(255,255,255,0.07);
+  background: rgba(255,255,255,0.015);
+}
+.lm-chat-head {
+  flex-shrink: 0; padding: 16px 18px 14px;
+  display: flex; align-items: center; gap: 9px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.lm-chat-badge {
+  width: 26px; height: 26px; border-radius: 8px;
+  background: rgba(37,99,235,0.16);
+  border: 1px solid rgba(37,99,235,0.35);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #93B4FF;
+}
+.lm-chat-title { font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,0.95); }
+.lm-chat-sub   { font-size: 11px; color: rgba(255,255,255,0.45); }
+
+.lm-chat-scroll {
+  flex: 1; overflow-y: auto; padding: 16px 16px 8px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.lm-msg {
+  max-width: 86%; padding: 9px 12px;
+  font-size: 12.5px; line-height: 1.55;
+  animation: coBackdropIn 0.3s ease;
+}
+.lm-msg.ai {
+  align-self: flex-start;
+  border-radius: 12px 12px 12px 4px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.9);
+}
+.lm-msg.user {
+  align-self: flex-end;
+  border-radius: 12px 12px 4px 12px;
+  background: #2563EB;
+  border: 1px solid rgba(37,99,235,0.9);
+  color: #fff;
+}
+
+/* Generated file card inside an AI message */
+.lm-file-card {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-top: 8px; padding: 7px 11px; border-radius: 10px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.92); font-size: 12px; font-family: inherit;
+  cursor: pointer; transition: background 0.15s; max-width: 100%;
+}
+.lm-file-card:hover { background: rgba(255,255,255,0.11); }
+.lm-file-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-file-card em { font-style: normal; color: #8AB4FF; font-weight: 600; flex-shrink: 0; }
+
+/* Image results grid inside an AI message */
+.lm-img-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px;
+}
+.lm-img-grid img {
+  width: 100%; height: 74px; object-fit: cover; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+/* chat input */
+.lm-chat-input-wrap { flex-shrink: 0; padding: 10px 14px 16px; }
+.lm-chat-input {
+  display: flex; align-items: flex-end; gap: 8px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 14px; padding: 8px 8px 8px 14px;
+}
+.lm-chat-input textarea {
+  flex: 1; resize: none; border: none; outline: none; background: transparent;
+  color: rgba(255,255,255,0.92); font-size: 12.5px; font-family: inherit;
+  line-height: 1.5; max-height: 80px; padding-bottom: 4px;
+}
+.lm-send {
+  width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; border: none;
+  background: rgba(255,255,255,0.06); cursor: default;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background 0.15s;
+}
+.lm-send.is-active { background: #2563EB; cursor: pointer; }  /* when input has text */
+
+/* ── Text selection ───────────────────────────────────────────────────────────
+   The global * { user-select:none } reset (01-tokens.css) makes every page
+   unselectable by default. Meeting content is the user's own record — live
+   notes, the live chat sidebar, the live transcript ticker, and the saved
+   meeting detail (summary / decisions / action items / notes / transcript)
+   must all be highlightable and copyable. */
+.lm-notes-scroll, .lm-notes-scroll *,
+.lm-tx-line, .lm-tx-line *,
+.lm-msg-text, .lm-msg-text *,
+.mtg-section, .mtg-section *,
+.mtg-segment, .mtg-segment *,
+.mtg-detail-meta, .mtg-detail-meta * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ── Transcript confidence + one-click speaker fix (transcriptAudit.js) ──── */
+.mtg-segment.is-low .mtg-seg-text { color: rgba(255,255,255,0.72); }
+.mtg-seg-doubt {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; margin-left: 5px; border-radius: 50%;
+  font-size: 10px; font-weight: 600; line-height: 1;
+  color: rgba(251,191,36,0.95); background: rgba(251,191,36,0.14); border: 1px solid rgba(251,191,36,0.4);
+}
+.mtg-seg-name--fix {
+  font: inherit; font-size: inherit; font-weight: inherit; color: inherit;
+  background: transparent; border: none; padding: 0 2px; margin: 0 -2px; border-radius: 4px; cursor: pointer;
+}
+.mtg-seg-name--fix:hover { background: rgba(255,255,255,0.08); }
+.mtg-seg-name-row { position: relative; }
+.mtg-fix-menu {
+  position: absolute; z-index: 20; top: 100%; left: 0; margin-top: 6px; min-width: 220px;
+  padding: 8px; border-radius: 10px;
+  background: rgba(28,28,32,0.98); border: 1px solid rgba(255,255,255,0.12);
+  box-shadow: 0 12px 32px rgba(0,0,0,0.45); display: flex; flex-direction: column; gap: 4px;
+}
+.mtg-fix-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: rgba(255,255,255,0.45); padding: 2px 6px 4px; }
+.mtg-fix-opt {
+  font: inherit; font-size: 13px; text-align: left; color: rgba(255,255,255,0.9);
+  background: transparent; border: none; border-radius: 6px; padding: 6px 8px; cursor: pointer;
+}
+.mtg-fix-opt:hover { background: rgba(255,255,255,0.08); }
+.mtg-fix-new { display: flex; gap: 6px; padding: 4px 6px; }
+.mtg-fix-hint { font-size: 11px; color: rgba(255,255,255,0.4); padding: 0 6px 6px; }
+.mtg-fix-title--sub { margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+.mtg-fix-input {
+  flex: 1; min-width: 0; font: inherit; font-size: 13px; color: #fff;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; padding: 5px 8px;
+}
+.mtg-fix-add { font: inherit; font-size: 12px; color: #fff; background: rgba(255,255,255,0.12); border: none; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.mtg-fix-all { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,0.6); padding: 4px 6px 2px; cursor: pointer; }

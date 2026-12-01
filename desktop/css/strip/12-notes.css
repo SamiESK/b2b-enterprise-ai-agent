@@ -1,0 +1,271 @@
+/* ══ STRIP NOTES (design: NotesView — editor + viewer) ══ */
+
+/* ── Sub-header (Back + Auto Saved) ── */
+.notes-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  flex-shrink: 0;
+  /* Anchor for the dictation chip, which is absolutely positioned — see it. */
+  position: relative;
+}
+.notes-back {
+  background: none; border: none; cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
+  color: #fff; font-size: 14px; font-family: inherit;
+}
+/* Same icon treatment as .history-back-btn — the SVG asset is dark, whiten it */
+[data-theme="dark"] .notes-back img { filter: brightness(0) invert(1); opacity: 0.7; }
+[data-theme="dark"] .notes-back:hover img { opacity: 1; }
+.notes-saved {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500;
+  color: rgba(255,255,255,0.55);
+}
+
+/* ── Editor body wrapper ── */
+.notes-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px 16px 0;
+}
+
+/* ── Formatting toolbar ── */
+.notes-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  padding: 5px;
+  margin-bottom: 8px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.fmt-btn {
+  width: 30px; height: 30px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(255,255,255,0.82);
+  cursor: pointer; flex-shrink: 0;
+  font-family: inherit;
+  transition: background 0.12s, color 0.12s;
+}
+.fmt-btn:hover { background: rgba(255,255,255,0.06); }
+.fmt-btn.active {
+  background: rgba(255,255,255,0.13);
+  color: #fff;
+}
+.fmt-divider {
+  width: 1px; height: 18px;
+  background: rgba(255,255,255,0.1);
+  margin: 0 3px; flex-shrink: 0;
+}
+
+/* ── Title input ── */
+.notes-title {
+  background: transparent; border: none; outline: none;
+  color: rgba(255,255,255,0.98);
+  font-size: 20px; font-weight: 600; letter-spacing: -0.3px;
+  font-family: inherit;
+  padding: 4px 2px 6px;
+  flex-shrink: 0;
+}
+.notes-title::placeholder { color: rgba(255,255,255,0.25); }
+
+/* ── Body (contentEditable) ── */
+.noteBody {
+  flex: 1;
+  overflow-y: auto;
+  color: rgba(255,255,255,0.92);
+  font-size: 15px;
+  line-height: 1.65;
+  outline: none;
+  padding-bottom: 16px;
+  /* SHIFT-LEFT-AND-BACK, KILLED. The window is provably fixed at dictation
+     stop (the [strip-geom] probe stayed silent through it), so the "jitter"
+     was content reflowing INSIDE the box: the scrollbar toggling as the note
+     grew shoved the text left by its width, then back when it settled. This is
+     the classic symptom, and it fires whenever macOS is set to show scrollbars
+     "Always" (or Chromium promotes the styled bar to a classic, space-taking
+     one). Reserving the gutter permanently means the text never moves whether
+     the bar is there or not. */
+  scrollbar-gutter: stable;
+}
+.noteBody:focus { outline: none; }
+
+/* placeholder for the empty body */
+.noteBody:empty:before {
+  content: attr(data-placeholder);
+  color: rgba(255,255,255,0.3);
+  pointer-events: none;
+}
+
+/* rich-text content styles */
+.noteBody h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; margin: 14px 0 6px; color: #fff; }
+.noteBody h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.2px; margin: 12px 0 5px; color: #fff; }
+.noteBody p  { margin: 0 0 8px; }
+.noteBody ul,
+.noteBody ol { padding-left: 22px; margin: 6px 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.noteBody li { padding-left: 2px; }
+
+/* ── Viewer ── */
+.note-viewer-body { padding: 14px 18px 8px; font-size: 14px; line-height: 1.6; color: rgba(255,255,255,0.92); }
+.note-viewer-date {
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em;
+  color: rgba(255,255,255,0.4); margin-bottom: 8px;
+}
+.note-viewer-title {
+  font-size: 20px; font-weight: 600; letter-spacing: -0.3px;
+  color: #fff; margin: 0 0 10px;
+}
+.note-viewer-content h1 { font-size: 18px; font-weight: 600; margin: 12px 0 6px; color: #fff; }
+.note-viewer-content h2 { font-size: 16px; font-weight: 600; margin: 10px 0 5px; color: #fff; }
+.note-viewer-content ul, .note-viewer-content ol { padding-left: 20px; margin: 6px 0 10px; }
+.note-viewer-content li { margin: 3px 0; }
+.note-viewer-content p { margin: 0 0 8px; }
+
+/* ── Dictation indicator ──────────────────────────────────────────────────────
+   The strip's notes editor is the one people dictate into — it floats over
+   whatever they are working on — and nothing here said whether it was
+   listening. The pill's own recording chrome is not visible while this panel
+   is open, so the surface being spoken into was the one surface with no signal.
+
+   It is a waveform and nothing else. A dot, a word and a clock were all tried
+   here first; each of them labels the state rather than showing it, and the
+   bars already show it. Shares the sub-header with the saved chip and is
+   `hidden` unless dictation is actually landing in THIS note. */
+.notes-dictation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* OUT OF FLOW, on purpose. In the row's flex flow the chip is taller than the
+     Back button's line, so appearing inflated the sub-header by a few pixels
+     and disappearing deflated it — and the strip's height-fitting turned that
+     into the whole window twitching at the start and end of every dictation.
+     Absolutely positioned, it changes nothing when it comes and goes: no
+     reflow, no adjustHeight, no jitter. */
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  /* Animation, not transition: it becomes display:none via [hidden], and a
+     transition cannot run from an unrendered element — an animation fires the
+     moment it renders again. Appearing softly matters here precisely because
+     nothing else moves any more. */
+  animation: noteDictationIn 0.18s ease-out;
+  /* White, not red. Red is the app's RECORDING colour — the pill's own dot, the
+     meeting timer — and it is used there to mean "this is being captured and
+     will cost you something". A note taking dictation is neither alarming nor
+     billable; it is just the field doing its job, and a red chip beside a
+     half-written note reads as a warning about the note. */
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+/* ── Command mode: the pill's blue ─────────────────────────────────────────────
+   The same hotkey chip shows for a COMMAND spoken over the note, and it looked
+   exactly like dictation into it. The pill tells the two apart by light: a
+   command is a luminous blue rim, an inner glow and an outer glow, never a fill
+   (css/surface-morph.css, `.pill.mode-command.state-listening`). The chip wears
+   that light, at its own size; dictation keeps the neutral chip above. */
+.notes-dictation.is-command {
+  background: transparent;
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(96, 165, 250, 0.60),
+    inset 0 0 14px rgba(37, 99, 235, 0.45),
+    0 0 14px rgba(59, 130, 246, 0.45);
+}
+
+/* ── The waveform ─────────────────────────────────────────────────────────────
+   Bars, not a pulsing dot and not a clock. A dot says "on", which the user
+   already suspects; a clock answers a question nobody has mid-sentence. Bars
+   moving with the voice answer the one that actually matters while dictating —
+   CAN IT HEAR ME — and a dead microphone is visible instantly instead of at the
+   end, when the note is empty.
+
+   Driven by lib/waveform.js: the pill already calls QMWave.drive() with its
+   analyser while recording, and any number of bar rows bind to that SAME rms on
+   the SAME frame. This row costs no second analyser and cannot drift out of
+   step with the pill's own waveform, because it is the pill's waveform. */
+.notes-dictation-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+.notes-dictation-bars i {
+  display: block;
+  width: 2px;
+  height: 3px;              /* resting height; QMWave paints height in px */
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+/* ── "Auto Saved", relocated ──────────────────────────────────────────────────
+   It lives in the header's elastic middle (.strip-logo) rather than the notes
+   sub-header, which leaves the Back row to the waveform alone. That spacer was
+   already the one box in the header with width to spare — it exists to absorb
+   leftover space — so nothing had to move to make room.
+
+   It is centred in that box and shrinks with it: the spacer narrows when the
+   recording pill expands, and a chip that refused to shrink would push the
+   right-hand cluster out of the window, which is the exact behaviour the spacer
+   comment warns about. */
+/* Sub-header, right edge, DIRECTLY ABOVE the dictation waveform — both are
+   absolute and share `right`, and the waveform sits at the row's vertical
+   centre, so anchoring this to the row's top stacks it cleanly over the bars.
+   Out of flow: fading in and out moves nothing; mouse-transparent. */
+.notes-subhead .notes-saved {
+  position: absolute;
+  right: 18px;
+  top: 8px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 12px;
+}
+/* …and nudge the waveform below centre so the two never overlap when a save
+   lands mid-dictation. */
+.notes-subhead .notes-dictation { top: auto; bottom: 8px; transform: none; }
+
+/* ── The chip fades ───────────────────────────────────────────────────────────
+   It used to snap in and out via an inline visibility flip — a light switch on
+   a surface where everything else eases. Opacity carries the fade; visibility
+   still flips, DELAYED on the way out so the chip stays interactive-invisible
+   for exactly as long as it is fading, and instant on the way in so the fade
+   starts from an element that exists. The JS toggles only `.show`; no inline
+   style, so this rule owns the transition end to end. */
+.notes-saved {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, visibility 0s linear 0.28s;
+}
+.notes-saved.show {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.22s ease;
+}
+/* The failure chip is amber, not red: the text is still on screen and in a
+   local draft, and it is being retried. Red would say "gone"; it is not. */
+.notes-saved.notes-unsaved { color: rgba(251, 191, 36, 0.92); }
+
+@keyframes noteDictationIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notes-dictation { animation: none; }
+}

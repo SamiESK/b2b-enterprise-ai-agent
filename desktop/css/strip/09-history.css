@@ -1,0 +1,296 @@
+/* ════════════════════════════════════════
+   HISTORY PANEL
+════════════════════════════════════════ */
+
+/* ── Skeleton loading ── */
+@keyframes histSkelShimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+.hist-skel {
+  border-radius: 5px;
+  background: linear-gradient(90deg,
+    rgba(255,255,255,0.04) 25%,
+    rgba(255,255,255,0.10) 50%,
+    rgba(255,255,255,0.04) 75%);
+  background-size: 200% 100%;
+  animation: histSkelShimmer 1.4s ease-in-out infinite;
+}
+
+/* ── Panel header ──────────────────────────────────────────── */
+.history-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 12px 10px;
+  margin-top: 0;
+  border-top: 1px solid rgba(255,255,255,0.10);
+  border-bottom: 1px solid rgba(255,255,255,0.10);
+  flex-shrink: 0;
+  background: transparent;
+  position: relative;
+}
+[data-theme="dark"] .history-back-btn img { filter:brightness(0) invert(1); opacity:0.7; }
+[data-theme="dark"] .history-back-btn:hover img { opacity:1; }
+
+.history-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 4px 8px 4px 4px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--font);
+  color: var(--t1);
+  cursor: pointer;
+  transition: background 0.12s;
+  outline: none;
+}
+.history-back-btn:hover {
+  background: transparent;
+}
+
+.history-panel-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--t1);
+  letter-spacing: -0.01em;
+}
+
+/* Viewer title — absolutely centered in the header */
+.history-viewer-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: calc(100% - 120px);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ── List body ──────────────────────────────────────────────── */
+.history-list-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 4px 0 14px;
+}
+
+/* ── Individual history row ─────────────────────────────────── */
+.hist-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  border-radius: 0;
+  padding: 13px 16px;
+  cursor: pointer;
+  transition: background 0.12s;
+  position: relative;
+}
+.hist-card:last-child { border-bottom: none; }
+.hist-card:hover { background: rgba(255,255,255,0.04); }
+.hist-card-local { cursor: default; opacity: 0.55; }
+
+.hist-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hist-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hist-card-meta {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--t3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hist-card-del {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s, opacity 0.12s;
+  outline: none;
+  opacity: 0;
+}
+.hist-card:hover .hist-card-del { opacity: 1; }
+.hist-card-del:hover { background: var(--red-bg); }
+.hist-card-del img { pointer-events: none; }
+.hist-card-del-placeholder { width: 28px; flex-shrink: 0; }
+
+/* Dark theme */
+[data-theme="dark"] .hist-card-title  { color: rgba(255,255,255,0.88); }
+[data-theme="dark"] .hist-card-meta   { color: rgba(255,255,255,0.42); }
+[data-theme="dark"] .hist-card-subtitle { color: rgba(255,255,255,0.38); }
+[data-theme="dark"] .hist-section-label { color: rgba(255,255,255,0.32); }
+[data-theme="dark"] .hist-card-del img { filter: brightness(0) invert(1); opacity: 0.7; }
+[data-theme="dark"] .hist-card-del:hover img { opacity: 1; }
+
+/* Light theme */
+[data-theme="light"] .hist-card:hover { background: rgba(0,0,0,0.03); }
+[data-theme="light"] .hist-card { border-bottom-color: rgba(0,0,0,0.06); }
+
+/* ── Section headers ────────────────────────────────────────── */
+.hist-section-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 6px;
+}
+.hist-section-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--t3);
+  text-transform: uppercase;
+}
+.hist-see-all {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.40);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--font);
+  transition: color 0.12s;
+}
+.hist-see-all:hover { color: rgba(255,255,255,0.75); }
+
+.hist-empty-section {
+  font-size: 12px;
+  color: var(--t3);
+  padding: 8px 16px 4px;
+}
+
+/* ── Empty state — mirrors the overlay's .qm-empty design ─────── */
+.hist-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 30px 24px;
+  text-align: center;
+}
+.hist-empty__icon { display: flex; color: rgba(255,255,255,0.2); }
+.hist-empty__icon svg { width: 42px; height: 42px; }
+.hist-empty__title { font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.85); margin: 0; }
+.hist-empty__sub { font-size: 12.5px; color: rgba(255,255,255,0.45); max-width: 280px; line-height: 1.5; margin: 0; }
+
+/* Compact per-section variant — icon + title only, smaller footprint */
+.hist-empty--compact { padding: 16px 24px; gap: 7px; }
+.hist-empty--compact .hist-empty__icon svg { width: 30px; height: 30px; }
+.hist-empty--compact .hist-empty__title { font-size: 12.5px; }
+
+/* Light theme */
+[data-theme="light"] .hist-empty__icon  { color: rgba(0,0,0,0.18); }
+[data-theme="light"] .hist-empty__title { color: rgba(0,0,0,0.82); }
+[data-theme="light"] .hist-empty__sub   { color: rgba(0,0,0,0.45); }
+
+/* ── Meeting card ────────────────────────────────────────────── */
+.hist-meeting-card {
+  gap: 10px;
+}
+.hist-meeting-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.07);
+  flex-shrink: 0;
+}
+.hist-meeting-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hist-card-subtitle {
+  font-size: 11px;
+  color: var(--t3);
+}
+
+/* ── Meeting viewer content ──────────────────────────────────── */
+.viewer-meeting-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.92);
+  padding: 4px 0 2px;
+}
+.viewer-meeting-meta {
+  font-size: 11px;
+  color: rgba(255,255,255,0.45);
+  padding: 0 0 14px;
+}
+.viewer-meeting-block {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: rgba(255,255,255,0.82);
+  margin-bottom: 14px;
+}
+.viewer-meeting-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.88);
+  margin: 12px 0 5px;
+}
+.viewer-meeting-list {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: rgba(255,255,255,0.82);
+}
+.viewer-meeting-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.viewer-meeting-tag {
+  font-size: 13px;
+  font-weight: 400;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.09);
+  color: rgba(255,255,255,0.75);
+}
+
+

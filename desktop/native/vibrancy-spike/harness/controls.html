@@ -1,0 +1,195 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>vibrancy spike — controls</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f0f14; color: #e6e6ea;
+               font: 13px/1.5 ui-monospace, monospace; }
+  body { padding: 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; }
+  h1 { font-size: 13px; margin: 0 0 2px; }
+  p.hint { margin: 0 0 8px; color: #9a9aa8; font-size: 11.5px; }
+  .env { color: #7a7a88; font-size: 11px; margin-bottom: 10px; }
+  .env.bad { color: #ff6b6b; font-weight: 700; }
+  .grp { border-top: 1px solid #262632; padding-top: 7px; margin-top: 5px; }
+  .grp > .lbl { color: #6a6a78; font-size: 10.5px; text-transform: uppercase;
+                letter-spacing: .06em; margin-bottom: 5px; }
+  .row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
+  button { font: inherit; font-size: 11.5px; background: #23232e; color: #e6e6ea;
+           border: 1px solid #3a3a48; border-radius: 7px; padding: 5px 9px; cursor: pointer; }
+  button:hover { background: #2c2c3a; }
+  button.key { border-color: #5b7cfa; }
+  button.star { border-color: #f0b429; color: #ffd479; }
+  pre { margin: 0; padding: 9px; background: #08080c; border-radius: 8px;
+        flex: 1; min-height: 120px; overflow: auto; font-size: 10.5px; white-space: pre-wrap; }
+  .rad label { display: block; margin-bottom: 4px; color: #9a9aa8; font-size: 11.5px; }
+  .rad b { color: #e6e6ea; }
+  .rad input[type=range] { width: 100%; margin-top: 3px; }
+  .ok { color: #4ade80; } .no { color: #ff6b6b; }
+</style>
+
+<h1>vibrancy spike — controls</h1>
+<p class="hint">
+  Watch the OTHER window. The pink “WEB CONTENT” box is the z-order oracle:
+  still readable over the blur = our view is behind the page.
+</p>
+<div class="env" id="env">…</div>
+
+<div class="grp">
+  <div class="lbl">1 · attach — is our view visible, and behind the page?</div>
+  <div class="row">
+    <button class="key" onclick="go('attach-below')">1. attach (below)</button>
+    <button onclick="go('attach-above')">1b. attach ABOVE</button>
+    <button onclick="go('detach')">detach</button>
+    <button onclick="go('diagnostics')">diagnostics</button>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">2 · material — is it real desktop blur?</div>
+  <div class="row">
+    <button class="key" onclick="go('mat-hud')">2. behindWindow + HUD</button>
+    <button onclick="go('mat-within')">2b. withinWindow</button>
+    <button onclick="go('mat-underwindow')">2c. underWindow</button>
+    <button onclick="go('mat-sidebar')">2d. sidebar</button>
+    <button onclick="go('magenta')">back to magenta</button>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">3 · mask — THE central question. Run 3b first, as the control.</div>
+  <div class="row">
+    <button class="key" onclick="go('mask-layer')">3. layer.mask on effect view</button>
+    <button onclick="go('mask-corner')">3b. cornerRadius (CONTROL)</button>
+    <button onclick="go('mask-container')">3c. mask on CONTAINER</button>
+    <button onclick="go('mask-image')">3d. maskImage</button>
+    <button onclick="go('mask-none')">3e. none</button>
+  </div>
+</div>
+
+<div class="grp rad">
+  <div class="lbl">4 · shape</div>
+  <label>corner radius <b id="radval">24</b> px
+    <input id="rad" type="range" min="0" max="340" value="24" step="1" />
+  </label>
+  <div class="row">
+    <button onclick="setR(0)">0</button>
+    <button onclick="setR(8)">8</button>
+    <button onclick="setR(16)">16</button>
+    <button onclick="setR(24)">24</button>
+    <button onclick="setR(32)">32</button>
+    <button onclick="setR(48)">48</button>
+    <button onclick="setR(96)">96</button>
+    <button onclick="setR(320)">MAX</button>
+  </div>
+  <div class="row">
+    <button onclick="go('shape-pill')">4b. the collapsed pill</button>
+    <button class="star" onclick="go('shape-asym')">4c. asymmetric TOP-left (Y-FLIP oracle)</button>
+    <button onclick="go('shape-bottom')">4d. asymmetric BOTTOM-left</button>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">5 · the morph — real Mercury table from lib/surfaceGeometry.js</div>
+  <div class="row">
+    <button class="key" onclick="go('mercury-expand')">5. Mercury expand 620ms</button>
+    <button onclick="go('mercury-collapse')">5b. collapse</button>
+    <button onclick="go('mercury-slow')">5e. expand @1000ms (watch LAST frame)</button>
+  </div>
+  <div class="row">
+    <button onclick="go('resume-drop')">5c. resume (drop frame 0)</button>
+    <button onclick="go('resume-rebuild')">5d. resume (reconstructed frame 0)</button>
+  </div>
+  <div class="row">
+    <button class="star" onclick="go('lopsided')">★ 3-frame LOPSIDED easing</button>
+    <button class="star" onclick="go('radius-only')">★ radius-only keyframes</button>
+    <button onclick="go('frames-dump')">dump frames</button>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">
+    5½ · MEASUREMENT — animateShape can only report what it SUBMITTED.
+    These two are what prove motion.
+  </div>
+  <div class="row">
+    <button class="star" onclick="go('measure')">★ MEASURE (samples the presentation layer)</button>
+    <button class="star" onclick="go('block-proof')">★ BLOCK PROOF (freeze the main thread)</button>
+  </div>
+  <div class="row">
+    <button onclick="go('probe')">probe() once</button>
+    <button onclick="go('block')">blockMain(400)</button>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">6 · the app's real hazards — does the glass survive?</div>
+  <div class="row">
+    <button onclick="go('focusable-off')">focusable(false)</button>
+    <button onclick="go('focusable-on')">focusable(true)</button>
+    <button onclick="go('opacity-half')">opacity .5</button>
+    <button onclick="go('opacity-full')">opacity 1</button>
+    <button onclick="go('resize-big')">resize 1200x800</button>
+    <button onclick="go('resize-small')">resize back</button>
+  </div>
+  <div class="row">
+    <button onclick="go('evib-on')">Electron setVibrancy('hud')</button>
+    <button onclick="go('evib-off')">setVibrancy(null)</button>
+    <button onclick="go('state-follows')">state=follows</button>
+    <button onclick="go('appearance-light')">appearance=light</button>
+  </div>
+  <div class="row">
+    <button class="key" onclick="go('reassert')">reassert()</button>
+    <button onclick="go('rebuild')">rebuild()</button>
+    <button onclick="go('churn')">attach/detach x100</button>
+  </div>
+</div>
+
+<pre id="log">ready.</pre>
+
+<script>
+  // Newest first, capped — a spike session generates a lot of results and the
+  // useful one is always the last thing clicked.
+  const MAX = 30;
+  const lines = [];
+  const log = document.getElementById('log');
+
+  function paint() { log.textContent = lines.join('\n\n'); }
+
+  function push(label, result) {
+    const ok = result && result.ok === true;
+    lines.unshift(`${ok ? '✓' : '✗'} ${label}\n${JSON.stringify(result, null, 2)}`);
+    if (lines.length > MAX) lines.length = MAX;
+    paint();
+  }
+
+  async function go(action, arg) {
+    const r = await window.spike.run(action, arg);
+    push(action, r);
+  }
+
+  const rad = document.getElementById('rad');
+  const radval = document.getElementById('radval');
+  rad.addEventListener('input', () => {
+    radval.textContent = rad.value;
+    // Quiet channel — continuous input. Failures still surface (main logs them).
+    window.spike.radius(Number(rad.value));
+  });
+  function setR(v) {
+    rad.value = v; radval.textContent = v;
+    window.spike.run('shape-full', Number(v));
+  }
+
+  window.spike.onResult(({ label, result }) => push(label, result));
+  window.spike.onEnv((e) => {
+    const el = document.getElementById('env');
+    if (e.loadError) {
+      el.className = 'env bad';
+      el.textContent = `ADDON NOT LOADED — ${e.loadError}`;
+      return;
+    }
+    // js-arch vs addon-arch: a mismatch is the "incompatible architecture" error
+    // that reads as a corrupt build. Printing both makes a screenshot conclusive.
+    el.textContent = `electron ${e.electron} · chrome ${e.chrome} · macOS ${e.os}`
+      + ` · js-arch ${e.jsArch} · addon-arch ${e.addonArch} · window ${e.W}x${e.H}`;
+    if (e.jsArch !== e.addonArch && e.addonArch !== '?') el.className = 'env bad';
+  });
+</script>

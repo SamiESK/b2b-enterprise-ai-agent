@@ -1,0 +1,19 @@
+{
+  "name": "quickmind-acrylic-spike",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway experiment: can Electron host its own Windows.UI.Composition visual behind the web content, with animated real acrylic? Not shipped, not required by the app.",
+  "main": "harness/main.js",
+  "scripts": {
+    "//install": "No-op ON PURPOSE. npm auto-runs `node-gyp rebuild` for any package with a binding.gyp, which builds against the local NODE headers — the resulting binary then fails to load in Electron with a NODE_MODULE_VERSION mismatch. The build must target Electron's headers, so it gets its own script below.",
+    "install": "node -e \"console.log('[spike] skipping auto-build — run: npm run build (targets Electron headers, not Node)')\"",
+    "build": "node-gyp rebuild --target=43.7.7 --dist-url=https://electronjs.org/headers --arch=x64",
+    "spike": "electron harness/main.js"
+  },
+  "dependencies": {
+    "node-addon-api": "^8.2.0"
+  },
+  "devDependencies": {
+    "node-gyp": "^10.2.0"
+  }
+}

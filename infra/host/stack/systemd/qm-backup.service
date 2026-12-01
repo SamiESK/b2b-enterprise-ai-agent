@@ -1,0 +1,8 @@
+[Unit]
+Description=QuickMind pg_dump to S3 (every 6 hours)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/quickmind/stack/bin/backup-db.sh

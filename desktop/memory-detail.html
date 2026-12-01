@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Reuse the real Atlas styles so the panel renders identically to in-page. -->
+<link rel="stylesheet" href="css/overlay/28-atlas.css">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+  * { -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: 'DM Sans', system-ui, sans-serif; }
+
+  /* The window IS the panel, and WCA acrylic / vibrancy supplies the real frost.
+     Override the in-page panel's absolute positioning + slide animation so it
+     fills the window, and lean on the acrylic (lighter tint) instead of the
+     heavier in-page fill so the frosted glass reads through. */
+  .atlas-detail#panel {
+    position: static; right: auto; top: auto; bottom: auto; width: 100%; height: 100%;
+    display: flex; border-radius: 16px; animation: none;
+    background: linear-gradient(180deg, rgba(22,23,30,0.55) 0%, rgba(16,17,22,0.50) 100%);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.05) inset;
+    opacity: 0; transition: opacity 0.16s ease;
+  }
+  .atlas-detail#panel.in { opacity: 1; }
+  /* selectable body text */
+  .atlas-detail__text, .atlas-rel__text, .atlas-row__value { -webkit-user-select: text; user-select: text; }
+</style>
+</head>
+<body class="mood-ink">
+  <div class="atlas-root">
+    <div class="atlas-detail is-open" id="panel"></div>
+  </div>
+
+  <script>
+    const panel = document.getElementById('panel');
+
+    window.detailAPI.onRender(({ html, tint }) => {
+      if (tint) panel.style.setProperty('--tint', tint);
+      panel.innerHTML = html || '';
+      requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('in')));
+    });
+    window.detailAPI.onClosing(() => panel.classList.remove('in'));
+
+    // Relay clicks back to the overlay (event delegation — markup is re-injected).
+    panel.addEventListener('click', (e) => {
+      if (e.target.closest('#atlasDetailCloseBtn'))  { window.detailAPI.close();  return; }
+      if (e.target.closest('#atlasDetailForgetBtn')) { window.detailAPI.forget(); return; }
+      const rel = e.target.closest('.atlas-rel[data-memory-id]');
+      if (rel) window.detailAPI.open(rel.dataset.memoryId);
+    });
+
+    // Relay hover over a connected memory → highlight its node in the map.
+    let _lastHover;
+    panel.addEventListener('mouseover', (e) => {
+      const rel = e.target.closest('.atlas-rel[data-memory-id]');
+      const id = rel ? rel.dataset.memoryId : null;
+      if (id !== _lastHover) { _lastHover = id; window.detailAPI.hoverRelated(id); }
+    });
+    panel.addEventListener('mouseleave', () => {
+      if (_lastHover != null) { _lastHover = null; window.detailAPI.hoverRelated(null); }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "quickmind-whisper-transcriber",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cross-platform on-device meeting STT (whisper.cpp) — the Windows / older-macOS 'Local' engine. Reads one PCM channel on stdin, emits the same JSON segments as the macOS SpeechAnalyzer helper.",
+  "main": "transcribe.js",
+  "bin": { "quickmind-whisper-transcriber": "transcribe.js" },
+  "onnxruntimeNote": "onnxruntime-node is PINNED EXACTLY, and the pin must equal the version @huggingface/transformers depends on. TWO consumers load ORT in this one process: vad.js requires onnxruntime-node directly for Silero, and the WavLM speaker embedder reaches it through transformers. transformers pins an EXACT version, so a RANGE here (it was ^1.20.1, resolving to 1.27.0) installs a SECOND native onnxruntime_binding.node beside it — and loading two ORT builds in one process crashes the 'others' helper. That crash is the reason meeting diarization shipped behind a flag defaulting to off. Matching the pin makes npm dedupe to one copy. When bumping transformers, read its onnxruntime-node pin and change this in the same commit; diarization-enabled.test.js fails if they drift.",
+  "dependencies": {
+    "@huggingface/transformers": "^4.2.0",
+    "onnxruntime-node": "1.24.3",
+    "sherpa-onnx-node": "1.13.7",
+    "smart-whisper": "^0.8.1"
+  }
+}

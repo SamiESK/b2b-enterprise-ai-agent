@@ -1,0 +1,802 @@
+/* ============================================================
+   QuickMind — Action Cards  (shared: Mini Strip + Dashboard chat)
+   Result cards for created/updated/deleted files, reminders,
+   notes, rules, email. Classes are namespaced `qmac-*` so they
+   never collide with the legacy `qm-*` cards. Color = kind.
+   Green is reserved for the success check + status chips.
+   Imported by desktop/mini-strip.css and desktop/overlay.css.
+   ============================================================ */
+
+/* Variables reuse the app's --qm-* palette where present; these
+   fallbacks keep the cards correct even if loaded standalone. */
+:root {
+  --qmac-ease: cubic-bezier(.22,1,.36,1);
+  --qmac-blue-l: #93b4ff;
+  --qmac-green:  #34d399;
+}
+
+/* ─────────────────────────── CARD ─────────────────────────── */
+.qmac-card {
+  /* Wraps: when the name and the buttons don't both fit (the strip is ~430px
+     and a file card has Download + Save to Drive), the buttons drop to a row
+     of their own instead of squeezing the name to one letter per line. */
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 13px;
+  padding: 13px; border-radius: 15px;
+  background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  transition: border-color .2s, background .2s, transform .2s var(--qmac-ease);
+}
+.qmac-card:hover { border-color: rgba(255,255,255,.13); background: rgba(255,255,255,.06); transform: translateY(-1px); }
+.qmac-card.qmac-busy { border-style: dashed; border-color: rgba(255,255,255,.14); }
+.qmac-card.qmac-clickable { cursor: pointer; }
+
+/* ─────────────────────────── TILE ─────────────────────────── */
+.qmac-tile {
+  position: relative; flex: 0 0 44px; width: 44px; height: 44px;
+  border-radius: 12px; display: flex; align-items: center; justify-content: center;
+}
+.qmac-tile svg { width: 20px; height: 20px; }
+.qmac-tile.qmac-file { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.13); color: rgba(255,255,255,.62); }
+.qmac-tile.qmac-note { background: rgba(124,92,245,.15); border: 1px solid rgba(124,92,245,.34); color: #b3a1fb; }
+.qmac-tile.qmac-rem  { background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.34); color: #fbbf24; }
+.qmac-tile.qmac-mail { background: rgba(37,99,235,.15);  border: 1px solid rgba(37,99,235,.34);  color: var(--qmac-blue-l); }
+.qmac-tile.qmac-rule { background: rgba(45,212,191,.13); border: 1px solid rgba(45,212,191,.32); color: #5eead4; }
+.qmac-tile.qmac-task { background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.34); color: #7dd3fc; }
+.qmac-tile.qmac-gone { background: rgba(255,255,255,.04);border: 1px solid rgba(255,255,255,.08);color: rgba(255,255,255,.28); }
+
+/* corner badges — qmac-done = created/finished, qmac-edit = updated */
+.qmac-tile.qmac-done::after,
+.qmac-tile.qmac-edit::after {
+  content: ""; position: absolute; right: -4px; bottom: -4px;
+  width: 17px; height: 17px; border-radius: 50%;
+  border: 2.5px solid #0a0a0d;
+  background-size: 9px; background-position: center; background-repeat: no-repeat;
+}
+.qmac-tile.qmac-done::after {
+  background-color: var(--qmac-green);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23052e1a' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+}
+.qmac-tile.qmac-edit::after {
+  background-color: #2563eb;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E");
+}
+
+/* ────────────────────── BODY / META / ACTIONS ────────────────────── */
+.qmac-cbody { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.qmac-ctitle { font-size: 13.5px; font-weight: 600; letter-spacing: -.1px; color: rgba(255,255,255,.94);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qmac-csub { font-size: 11.5px; color: rgba(255,255,255,.4); display: flex; align-items: center; gap: 6px; }
+.qmac-csub .qmac-d { flex-shrink: 0; width: 3px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.28); }
+
+.qmac-cact { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
+.qmac-cact:empty { display: none; }
+.qmac-csub { white-space: nowrap; }
+
+.qmac-btn {
+  height: 32px; padding: 0 14px; border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.13); background: rgba(255,255,255,.07); color: rgba(255,255,255,.94);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px;
+  transition: background .15s, border-color .15s;
+}
+.qmac-btn:hover { background: rgba(255,255,255,.13); }
+.qmac-btn svg { width: 13px; height: 13px; }
+.qmac-btn.qmac-pri { background: #2563eb; border-color: #2563eb; color: #fff; }
+.qmac-btn.qmac-pri:hover { background: #1d4ed8; }
+.qmac-btn.qmac-gh { background: transparent; }
+.qmac-btn.qmac-gh:hover { background: rgba(255,255,255,.07); }
+.qmac-btn.qmac-danger { background: rgba(239,68,68,.16); border-color: rgba(239,68,68,.45); color: #fca5a5; }
+.qmac-btn.qmac-danger:hover { background: rgba(239,68,68,.24); }
+.qmac-btn.qmac-done { background: rgba(52,211,153,.14); border-color: rgba(52,211,153,.34); color: #6ee7b7; }
+.qmac-btn:disabled { opacity: .7; cursor: default; }
+
+.qmac-iconb {
+  width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.13); background: rgba(255,255,255,.05);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: rgba(255,255,255,.62); cursor: pointer; transition: background .15s;
+}
+.qmac-iconb:hover { background: rgba(255,255,255,.11); }
+.qmac-iconb svg { width: 14px; height: 14px; }
+
+/* ─────────────────────── STATUS CHIPS ─────────────────────── */
+.qmac-chip { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.qmac-chip.qmac-g { color: #6ee7b7;          background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.3); }
+.qmac-chip.qmac-a { color: #fbbf24;          background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.32); }
+.qmac-chip.qmac-b { color: var(--qmac-blue-l); background: rgba(37,99,235,.14);  border: 1px solid rgba(37,99,235,.32); }
+.qmac-chip.qmac-v { color: #c4b5fd;          background: rgba(124,92,245,.14); border: 1px solid rgba(124,92,245,.32); }
+.qmac-chip.qmac-t { color: #5eead4;          background: rgba(45,212,191,.12); border: 1px solid rgba(45,212,191,.3); }
+.qmac-chip.qmac-n { color: rgba(255,255,255,.4); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); }
+
+/* ────────────────── IN-PROGRESS INDICATORS ────────────────── */
+.qmac-bar { height: 3px; margin-top: 8px; border-radius: 99px; background: rgba(255,255,255,.09); overflow: hidden; }
+/* Progressive, single-pass fill that decelerates toward the end and HOLDS there
+   (forwards, no loop) — reads like real progress that slows near completion. The
+   card is removed the moment generation finishes, so it never needs to reach 100%. */
+.qmac-bar > i { display: block; height: 100%; width: 4%; border-radius: 99px; background: #2563eb;
+  animation: qmac-fill 7s var(--qmac-ease) forwards; }
+@keyframes qmac-fill { 0% { width: 4%; } 70% { width: 82%; } 100% { width: 94%; } }
+
+/* Tapered arc masked to a circle — one continuous sweep with a soft tail, the
+   same motion language as the status-line ring. No hard leading edge like a
+   border-spinner, so it reads as a smooth orbit rather than a ticking wheel. */
+.qmac-spin { width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 170deg, var(--qmac-blue-l) 340deg, var(--qmac-blue-l) 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+  animation: qmac-spin .9s linear infinite; }
+@keyframes qmac-spin { to { transform: rotate(360deg); } }
+
+.qmac-dots { display: inline-flex; align-items: center; gap: 3.5px; }
+.qmac-dots i { width: 4px; height: 4px; border-radius: 50%; background: rgba(255,255,255,.4);
+  animation: qmac-blink 1.1s ease-in-out infinite; }
+.qmac-dots i:nth-child(2) { animation-delay: .15s; }
+.qmac-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes qmac-blink { 0%,100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+
+.qmac-think { font-size: 12.5px; color: rgba(255,255,255,.4); display: flex; align-items: center; gap: 8px; }
+.qmac-think .qmac-sh {
+  background: linear-gradient(90deg, rgba(255,255,255,.4) 0%, rgba(255,255,255,.85) 50%, rgba(255,255,255,.4) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: qmac-shimmer 1.9s linear infinite;
+}
+@keyframes qmac-shimmer { to { background-position: -200% 0; } }
+
+/* ───────────── EXPANDED CARD (email, rule, update, delete) ───────────── */
+.qmac-card.qmac-col { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
+.qmac-card.qmac-col .qmac-crow { display: flex; align-items: center; gap: 13px; padding: 13px; }
+.qmac-cdet { padding: 13px 15px; border-top: 1px solid rgba(255,255,255,.08);
+  background: rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 10px; }
+.qmac-fld { display: flex; flex-direction: column; gap: 3px; }
+.qmac-flab { font-size: 10px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.28); }
+.qmac-fval { font-size: 12.5px; line-height: 1.5; color: rgba(255,255,255,.88); }
+.qmac-quote { font-size: 12.5px; line-height: 1.62; color: rgba(255,255,255,.84);
+  border-left: 2px solid rgba(37,99,235,.5); padding-left: 11px; }
+.qmac-foot { display: flex; gap: 8px; justify-content: flex-end;
+  padding: 11px 13px; border-top: 1px solid rgba(255,255,255,.08); }
+
+/* ───────────────────────── DIFF (updates) ───────────────────────── */
+.qmac-diff { display: flex; flex-direction: column; gap: 5px; }
+.qmac-dl { display: flex; gap: 9px; padding: 4px 9px; border-radius: 7px; font-size: 12px; line-height: 1.5; }
+.qmac-dl .qmac-sg { width: 9px; flex-shrink: 0; font-weight: 700; }
+.qmac-dl.qmac-add { background: rgba(52,211,153,.09); }
+.qmac-dl.qmac-add .qmac-sg { color: #6ee7b7; }
+.qmac-dl.qmac-add span:last-child { color: rgba(255,255,255,.86); }
+/* "+3 more" under a note card's preview (src/shared/note-card.js). */
+.qmac-dl.qmac-more span:last-child { color: rgba(255,255,255,.4); font-size: 11.5px; }
+.qmac-dl.qmac-rem { background: rgba(239,68,68,.08); }
+.qmac-dl.qmac-rem .qmac-sg { color: #fca5a5; }
+.qmac-dl.qmac-rem span:last-child { color: rgba(255,255,255,.4); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
+
+/* ───────────────────────── DELETED ───────────────────────── */
+.qmac-card.qmac-gone { background: transparent; border-style: dashed; border-color: rgba(255,255,255,.08); }
+.qmac-card.qmac-gone:hover { transform: none; background: rgba(255,255,255,.02); }
+.qmac-card.qmac-gone .qmac-ctitle { color: rgba(255,255,255,.4); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.28); }
+.qmac-card.qmac-gone .qmac-csub { color: rgba(255,255,255,.28); }
+
+/* ─────────────────────── PLAN LIMIT (src/shared/plan-limit.js) ───────────────────────
+   Replaces the answer when the server refuses on a plan cap. Amber, not red: an
+   account state with a next step, not a crash — but a distinct card, so it can't
+   be mistaken for a reply. Static: nothing on it moves, since movement is what
+   read as "still trying". */
+.qmac-card.qmac-limit { border-color: rgba(245,158,11,.28);
+  background: linear-gradient(180deg, rgba(245,158,11,.075), rgba(245,158,11,.02) 60%, rgba(255,255,255,.02)); }
+.qmac-card.qmac-limit:hover { transform: none; border-color: rgba(245,158,11,.36); }
+.qmac-tile.qmac-limit-tile { background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.36); color: #fbbf24; }
+.qmac-card.qmac-limit .qmac-ctitle { white-space: normal; }
+.qmac-card.qmac-limit .qmac-csub { display: block; line-height: 1.45; color: rgba(255,255,255,.58); }
+/* An answer at its length limit (src/shared/cut-notice.js): its detail is a
+   sentence, and a reason when Continue fails, so it wraps inside the card. */
+.qmac-card.qm-cut-notice .qmac-csub { white-space: normal; }
+.qmac-limit-meter { height: 4px; margin: 0 13px 2px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+.qmac-limit-meter > i { display: block; width: 100%; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, #f59e0b, #f97316); }
+.qmac-limit-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 13px; margin-top: 9px; border-top: 1px solid rgba(255,255,255,.08); }
+.qmac-limit-reset { font-size: 11.5px; color: rgba(255,255,255,.46); font-variant-numeric: tabular-nums; }
+
+/* ──────────────────── MINI STRIP (≤380px) ──────────────────── */
+@media (max-width: 380px) {
+  .qmac-limit-foot { flex-wrap: wrap; }
+  .qmac-limit-foot .qmac-btn { flex: 1 0 100%; justify-content: center; }
+  .qmac-card { flex-wrap: wrap; gap: 11px; padding: 11px; border-radius: 13px; }
+  .qmac-tile { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; }
+  .qmac-tile svg { width: 16px; height: 16px; }
+  .qmac-ctitle { font-size: 12.5px; white-space: normal; }
+  .qmac-csub { font-size: 11px; flex-wrap: wrap; row-gap: 3px; }
+  .qmac-cact { width: 100%; }
+  .qmac-cact .qmac-btn { flex: 1; justify-content: center; }
+  .qmac-foot .qmac-btn { flex: 1; justify-content: center; }
+  /* Busy cards stay a single row — the spinner sits inline on the right, never
+     wrapping to its own line under the tile like the full-width buttons do. */
+  .qmac-card.qmac-busy { flex-wrap: nowrap; }
+  .qmac-card.qmac-busy .qmac-cact { width: auto; align-self: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qmac-bar > i, .qmac-spin, .qmac-dots i, .qmac-think .qmac-sh { animation: none; }
+  .qmac-card:hover { transform: none; }
+}
+
+/* ============================================================
+   STATUS LINE  (streaming phase narration + model handoff)
+   A phase glyph + a shimmering label. The glyph colour says WHERE
+   the work happens: violet (v) = reading what you gave it,
+   teal (t) = reaching outside, blue (b) = QuickMind's own memory/
+   output, neutral (n) = idle. `.qms-ring` orbits while waiting on
+   the network; `.qms-pulse` is the default breathing "thinking" dot.
+   Once tokens arrive the glyph is swapped for the provider mark.
+   Classes are namespaced `qms-*`. Shared by strip + overlay. */
+.qms-glyph {
+  position: relative; flex-shrink: 0;
+  width: 22px; height: 22px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+}
+.qms-glyph svg { width: 13px; height: 13px; }
+.qms-glyph.qms-n { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); color: rgba(255,255,255,.62); }
+.qms-glyph.qms-b { background: rgba(37,99,235,.15);  border: 1px solid rgba(37,99,235,.34);  color: var(--qmac-blue-l); }
+.qms-glyph.qms-v { background: rgba(124,92,245,.15); border: 1px solid rgba(124,92,245,.34); color: #b3a1fb; }
+.qms-glyph.qms-a { background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.34); color: #fbbf24; }
+.qms-glyph.qms-t { background: rgba(45,212,191,.13); border: 1px solid rgba(45,212,191,.32); color: #5eead4; }
+
+/* default "thinking" phase — breathing dot, no icon */
+.qms-glyph.qms-pulse { background: transparent; border: none; }
+.qms-glyph.qms-pulse i { width: 9px; height: 9px; border-radius: 50%; background: var(--qmac-blue-l);
+  animation: qms-breathe 1.6s var(--qmac-ease) infinite; }
+@keyframes qms-breathe { 0%,100% { transform: scale(.72); opacity: .45; } 50% { transform: scale(1); opacity: 1; } }
+
+/* network wait — a tapered arc orbits the glyph on a faint track, following the
+   rounded-rect edge via a border-box mask instead of a spinning square corner. */
+.qms-glyph.qms-ring::before,
+.qms-glyph.qms-ring::after {
+  content: ""; position: absolute; inset: -3.5px; border-radius: 10px; padding: 1.5px; pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.qms-glyph.qms-ring::before { background: currentColor; opacity: .14; }
+.qms-glyph.qms-ring::after {
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 170deg, currentColor 340deg, currentColor 360deg);
+  animation: qms-orbit 1.15s linear infinite;
+}
+@keyframes qms-orbit { to { transform: rotate(360deg); } }
+
+/* model handoff — provider mark (SVG logo) replaces the glyph */
+.qms-mchip { flex-shrink: 0; width: 18px; height: 18px; border-radius: 5px; overflow: hidden; background: transparent;
+  display: flex; align-items: center; justify-content: center; }
+.qms-mchip img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.qms-mchip.qms-web { background: linear-gradient(135deg, #2dd4bf, #0d9488); color: #fff; font-size: 10px; font-weight: 700; }
+.qms-mchip.qms-web svg { width: 11px; height: 11px; }
+
+/* Shimmer applied directly to the label element (two-class rule so it beats the
+   plain `.conv-think-label` / overlay label colour + pulse regardless of import
+   order). The sweep never stops, so a long phase still reads as live. */
+.qms-sh {
+  background: linear-gradient(90deg, rgba(255,255,255,.4) 0%, rgba(255,255,255,.9) 50%, rgba(255,255,255,.4) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  animation: qms-sh 1.9s linear infinite !important;
+}
+@keyframes qms-sh { to { background-position: -200% 0; } }
+.qms-sh q { quotes: '"' '"'; -webkit-text-fill-color: rgba(255,255,255,.82); }
+
+@media (prefers-reduced-motion: reduce) {
+  .qms-glyph.qms-pulse i, .qms-glyph.qms-ring::after, .qms-sh { animation: none; }
+  .qms-glyph.qms-ring::after { background: currentColor; opacity: .4; }
+  .qms-sh { -webkit-text-fill-color: rgba(255,255,255,.6); color: rgba(255,255,255,.6); }
+}
+
+/* ══ INLINE FAVICON CHIPS ══════════════════════════════════════════════════
+   A citation that sits at the END OF THE POINT IT BACKS. The favicon does the
+   identifying, so attribution happens inside the sentence and there is no
+   source list — you never look away from the prose to resolve a number.
+
+   Replaces the old `.qm-sources-row` (a bottom list that was never rendered by
+   anything) and `.qm-cite-chip` (a bare favicon square). */
+
+/* 18px so the chip rides the 14px text baseline without breaking line rhythm.
+   A CONTAINER now, not a link: each source inside it is its own `<a>`. */
+.ichip {
+  display: inline-flex; align-items: center;
+  height: 18px; padding: 0 3px; margin-left: 3px;
+  border-radius: 999px; vertical-align: 1px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  transition: background 0.15s, border-color 0.15s;
+}
+.ichip:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.26); }
+
+/* ── one source ── */
+.isrc {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 14px; padding: 0 2px;
+  border-radius: 999px;
+  text-decoration: none; cursor: pointer;
+  transition: margin-left 0.18s ease, background 0.12s;
+}
+/* Only meaningful once they have separated — before that they overlap and a
+   highlight would sit under its neighbour. */
+.ichip:hover .isrc:hover { background: rgba(255, 255, 255, 0.16); }
+
+.isrc .fav {
+  width: 13px; height: 13px; border-radius: 3.5px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 7.5px; font-weight: 700; line-height: 1;
+  object-fit: cover;
+}
+/* The letter plate for a favicon that failed to load. Its BACKGROUND and INK
+   are set inline per domain — the ink follows plate luminance, because white on
+   an amber plate measures 2.02:1 and fails outright. See _plateInk in
+   src/shared/citations.js. */
+.isrc .fav.qm-fav-letter { background: rgba(255, 255, 255, 0.16); }
+
+/* The domain, with the TLD stripped: `coinmarketcap`, not coinmarketcap.com.
+   Every source is a website; the suffix adds width and says nothing.
+
+   `max-width` rather than `display` so it can be ANIMATED — this is the whole
+   expansion. Collapsed it is zero-width and invisible; on hover it opens. */
+.isrc .dom {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap; overflow: hidden;
+  max-width: 92px;
+  transition: max-width 0.18s ease, opacity 0.14s ease, margin-right 0.18s ease;
+}
+.ichip:hover .isrc .dom { color: rgba(255, 255, 255, 0.85); }
+
+/* ── THE EXPANSION ──
+   At rest a multi-source chip is a stack of overlapped favicons and no names.
+   Hovering opens it: the names take their width, the favicons separate, and
+   each source becomes its own hit target. The chip is the only thing that
+   changes — nothing appears over the answer, so nothing has to be positioned or
+   dismissed, and neither scroll container can clip it. */
+.ichip.multi .isrc + .isrc { margin-left: -5px; }
+.ichip.multi .isrc .dom { max-width: 0; opacity: 0; margin-right: -4px; }
+.ichip.multi:hover .isrc + .isrc,
+.ichip.multi:focus-within .isrc + .isrc { margin-left: 3px; }
+.ichip.multi:hover .isrc .dom,
+.ichip.multi:focus-within .isrc .dom { max-width: 92px; opacity: 1; margin-right: 0; }
+/* The overlapped stack needs a rim to read as separate discs; once open it does
+   not, and keeping it would draw a line through the middle of each name. */
+.ichip.multi .isrc + .isrc .fav { box-shadow: -1px 0 0 rgba(20, 20, 24, 0.9); }
+.ichip.multi:hover .isrc + .isrc .fav,
+.ichip.multi:focus-within .isrc + .isrc .fav { box-shadow: none; }
+
+/* BARE — past three citations the names crowd the line, so a lone chip rests as
+   just its favicon and opens on hover like a merged one. */
+.ichip.bare.solo .isrc .dom { max-width: 0; opacity: 0; margin-right: -4px; }
+.ichip.bare.solo:hover .isrc .dom,
+.ichip.bare.solo:focus-within .isrc .dom { max-width: 92px; opacity: 1; margin-right: 0; }
+
+/* REQUIRED, AND NOT COSMETIC. The chip is an atomic inline box, so the browser
+   takes a break opportunity AFTER it and orphans the trailing comma onto the
+   next line. `white-space: nowrap` on `.ichip` does NOT fix that — the break is
+   after the chip, not inside it — so the figure, its chip and the punctuation
+   must share one nowrap parent. Sentence-ending periods included. */
+.claim { white-space: nowrap; }
+
+/* The superscript a citation KEEPS when its number matched no source — filtered
+   out server-side, or invented by the model. A readable number is the honest
+   outcome; guessing at the nearest source is the misattribution this whole
+   rewrite exists to remove. */
+.qm-cite {
+  font-size: 0.68em; font-weight: 600; line-height: 0;
+  color: rgba(120,170,255,0.9);
+  padding: 0 1px; vertical-align: super;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─────────────────────── STEP TRAIL (ADR 0017) ───────────────────────
+   src/shared/step-trail.js. Finished steps with their result, the one
+   running; folds to "Worked through N steps" once the answer starts. */
+.qmst { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 8px; font-family: 'DM Sans', system-ui, sans-serif; }
+.qmst-list { display: flex; flex-direction: column; gap: 2px; }
+.qmst--folded:not(.qmst--open) .qmst-list { display: none; }
+.qmst-head {
+  display: inline-flex; align-items: center; gap: 7px; align-self: flex-start;
+  background: none; border: 0; padding: 2px 0 4px; cursor: pointer;
+  font: 500 12px 'DM Sans', system-ui, sans-serif; color: rgba(255,255,255,.55);
+}
+.qmst-head:hover { color: rgba(255,255,255,.8); }
+.qmst-head:focus-visible { outline: 2px solid rgba(96,165,250,.8); outline-offset: 2px; border-radius: 4px; }
+.qmst-caret { display: inline-block; font-size: 10px; transition: transform .2s var(--qmac-ease); }
+.qmst--open .qmst-caret { transform: rotate(90deg); }
+.qmst-step {
+  position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 3px 0; font-size: 12.5px; color: rgba(255,255,255,.55);
+  animation: qmstIn .22s var(--qmac-ease) both;
+}
+.qmst-step::before { content: ''; position: absolute; left: 7.5px; top: 20px; bottom: -5px; width: 1px; background: rgba(255,255,255,.12); }
+.qmst-step:last-child::before { display: none; }
+.qmst-ic { width: 16px; height: 16px; display: grid; place-items: center; }
+.qmst-ic i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.25); }
+.qmst-step--done .qmst-ic i { background: var(--qmac-green); }
+.qmst-step--fail .qmst-ic i { background: #f87171; }
+.qmst-step--run .qmst-ic i {
+  width: 11px; height: 11px; background: none;
+  border: 2px solid rgba(96,165,250,.3); border-top-color: #60a5fa; animation: qmstSpin .8s linear infinite;
+}
+.qmst-step--run .qmst-lbl { color: rgba(255,255,255,.92); }
+.qmst-step--done .qmst-lbl, .qmst-step--fail .qmst-lbl { color: rgba(255,255,255,.7); }
+.qmst-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qmst-res {
+  font: 500 10.5px 'DM Mono', 'SF Mono', ui-monospace, monospace; white-space: nowrap;
+  color: rgba(255,255,255,.55); background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+  border-radius: 6px; padding: 1px 6px;
+}
+.qmst-res--warn { color: #fca5a5; border-color: rgba(248,113,113,.3); }
+@keyframes qmstSpin { to { transform: rotate(360deg); } }
+@keyframes qmstIn { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .qmst-step, .qmst-step--run .qmst-ic i { animation: none; } }
+/* The light theme (strip/overlay set data-theme="light" on the root). */
+[data-theme="light"] .qmst-step, [data-theme="light"] .qmst-head { color: rgba(15,23,42,.6); }
+[data-theme="light"] .qmst-step--run .qmst-lbl { color: rgba(15,23,42,.92); }
+[data-theme="light"] .qmst-step--done .qmst-lbl, [data-theme="light"] .qmst-step--fail .qmst-lbl { color: rgba(15,23,42,.72); }
+[data-theme="light"] .qmst-res { color: rgba(15,23,42,.6); background: rgba(15,23,42,.04); border-color: rgba(15,23,42,.1); }
+[data-theme="light"] .qmst-step::before { background: rgba(15,23,42,.14); }
+
+/* Email card: the attached file, and a note to check before sending. */
+.qmac-att { display: inline-flex; align-items: center; gap: 6px; }
+.qmac-att svg { width: 13px; height: 13px; flex-shrink: 0; opacity: .7; }
+.qmac-warn { font-size: 11.5px; line-height: 1.45; color: #fbbf24; }
+[data-theme="light"] .qmac-warn { color: #b45309; }
+/* Step trail: a write step waiting on the user (the email's Send card). */
+.qmst-step--wait .qmst-ic i { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251,191,36,.18); }
+.qmst-step--wait .qmst-lbl { color: rgba(255,255,255,.92); }
+.qmst-res--wait { color: #fcd34d; border-color: rgba(251,191,36,.32); background: rgba(251,191,36,.08); }
+[data-theme="light"] .qmst-step--wait .qmst-lbl { color: rgba(15,23,42,.92); }
+[data-theme="light"] .qmst-res--wait { color: #b45309; border-color: rgba(180,83,9,.3); background: rgba(251,191,36,.12); }
+/* Step trail: announced but not started (a hollow ring), and the "still
+   working" tail row between steps (a small pulsing dot + shimmering label). */
+.qmst-step--queued .qmst-ic i { width: 9px; height: 9px; background: none; border: 1.5px solid rgba(255,255,255,.3); }
+.qmst-step--queued .qmst-lbl { color: rgba(255,255,255,.45); }
+.qmst-step--think .qmst-ic i { width: 7px; height: 7px; background: #60a5fa; animation: qmstPulse 1.2s ease-in-out infinite; }
+.qmst-step--think .qmst-lbl { font-size: 12.5px; }
+@keyframes qmstPulse { 50% { transform: scale(.55); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .qmst-step--think .qmst-ic i { animation: none; } }
+[data-theme="light"] .qmst-step--queued .qmst-ic i { border-color: rgba(15,23,42,.3); }
+[data-theme="light"] .qmst-step--queued .qmst-lbl { color: rgba(15,23,42,.45); }
+
+/* ───────────────────────── RUN CARD (src/shared/run-card.js, ADR 0018) ─────────────────────────
+   One card per request that does real work. Its rows are the qmac cards
+   above, flattened: same buttons, no card-in-card chrome. */
+.qmrun { border: 1px solid rgba(255,255,255,.1); border-radius: 14px; background: rgba(255,255,255,.025);
+  overflow: hidden; margin: 2px 0 10px; font-family: 'DM Sans', system-ui, sans-serif; transition: border-color .3s; }
+.qmrun[data-mode="needs"] { border-color: rgba(251,191,36,.36); }
+.qmrun-head { display: flex; align-items: center; gap: 9px; padding: 10px 12px; min-height: 40px; font-size: 12.5px; color: rgba(255,255,255,.9); }
+.qmrun-st { width: 16px; height: 16px; flex: 0 0 16px; display: grid; place-items: center; }
+.qmrun-st .qmac-spin { width: 14px; height: 14px; }
+.qmrun-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; transition: opacity .11s; }
+.qmrun-txt.qms-sh { background: linear-gradient(90deg, rgba(255,255,255,.45) 0%, rgba(255,255,255,.95) 50%, rgba(255,255,255,.45) 100%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: qmac-shimmer 1.9s linear infinite; }
+.qmrun-txt.qmrun-out { opacity: 0; }
+.qmrun-time { font: 500 11px 'DM Mono', ui-monospace, monospace; color: rgba(255,255,255,.3); font-variant-numeric: tabular-nums; }
+.qmrun-chev { background: none; border: 0; padding: 2px 4px; color: rgba(255,255,255,.45); cursor: pointer; font-size: 11px; transition: transform .2s, color .15s; }
+.qmrun-chev:hover { color: rgba(255,255,255,.85); }
+.qmrun[data-open="true"] .qmrun-chev { transform: rotate(90deg); }
+.qmrun-dot { display: grid; place-items: center; border-radius: 50%; }
+.qmrun-dot--wait { width: 9px; height: 9px; background: #fbbf24; box-shadow: 0 0 0 4px rgba(251,191,36,.18); }
+.qmrun-dot--ok { width: 16px; height: 16px; background: rgba(52,211,153,.16); color: #6ee7b7; font-size: 10px; }
+
+/* grow in from zero height: nothing already on screen moves except by growing */
+.qmrun-grow { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s var(--qmac-ease), opacity .24s ease; }
+.qmrun-grow.in { grid-template-rows: 1fr; opacity: 1; }
+.qmrun-grow > div { overflow: hidden; min-height: 0; }
+.qmrun-readsin { padding: 0 12px 6px; }
+.qmrun-reads .qmst-step { padding: 3px 0; }
+
+.qmrun .qmac-card { border: 0; border-top: 1px solid rgba(255,255,255,.07); border-radius: 0; background: transparent;
+  padding: 9px 12px; flex-wrap: nowrap; gap: 10px; transform: none; }
+.qmrun .qmac-card:hover { transform: none; background: rgba(255,255,255,.025); border-color: rgba(255,255,255,.07); }
+.qmrun .qmac-card.qmac-busy { border-style: solid; }
+.qmrun .qmac-tile { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 8px; }
+.qmrun .qmac-tile svg { width: 15px; height: 15px; }
+.qmrun .qmac-tile.qmac-done::after, .qmrun .qmac-tile.qmac-edit::after { width: 13px; height: 13px; right: -3px; bottom: -3px; border-width: 2px; background-size: 7px; }
+.qmrun .qmac-cbody { flex: 1 1 auto; }
+.qmrun .qmac-ctitle { font-size: 12.5px; }
+.qmrun .qmac-csub { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.qmrun .qmac-cact { flex-wrap: nowrap; gap: 6px; }
+.qmrun .qmac-btn { height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; }
+.qmrun .qmac-chip { display: none; }
+/* a file row: Download and Save to Drive as icon buttons */
+.qmrun [data-file-card] .qmac-cact .qmac-btn { font-size: 0; width: 28px; padding: 0; gap: 0; justify-content: center; }
+.qmrun [data-file-card] .qmac-cact .qmac-btn svg { width: 13px; height: 13px; }
+.qmrun .qmrun-queued .qmac-ctitle { color: rgba(255,255,255,.45); font-weight: 500; }
+.qmrun .qmrun-queued .qmac-tile { opacity: .5; }
+.qmrun .qmac-bar { margin-top: 6px; }
+
+/* the row waiting on the user (email / calendar / Drive confirmation) */
+.qmrun .qmac-card.qmac-col { padding: 0; }
+.qmrun .qmac-card.qmac-col .qmac-crow { padding: 9px 12px; gap: 10px; }
+.qmrun-confirm:not(.qmrun-settled) .qmac-crow { background: rgba(251,191,36,.05); }
+.qmrun-confirm .qmac-cdet { border-top: 0; padding: 2px 12px 12px 52px; background: rgba(251,191,36,.04); gap: 8px; }
+.qmrun-confirm .aef-warn { font-size: 11.5px; color: #fcd34d; }
+.qmrun-att { align-self: flex-start; display: inline-flex; gap: 6px; align-items: center; font-size: 11.5px;
+  border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 3px 8px; color: rgba(255,255,255,.88); }
+.qmrun-dact { display: flex; gap: 8px; flex-wrap: wrap; }
+.qmrun-confirm .action-edit-inp, .qmrun-confirm .action-edit-area { width: 100%; box-sizing: border-box; margin: 0;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 7px 9px;
+  color: rgba(255,255,255,.92); font: 12.5px 'DM Sans', system-ui, sans-serif; outline: none; }
+.qmrun-confirm .action-edit-area { min-height: 110px; resize: vertical; line-height: 1.5; }
+.qmrun-confirm .action-edit-inp:focus, .qmrun-confirm .action-edit-area:focus { border-color: #2563eb; }
+
+/* QuickMind Assistant in the run card (src/shared/assistant-run.js, ADR 0025):
+   Buddy takes the spinner's place, Stop ends the head line, and its question
+   or confirmation is a row that waits like an email's Send. */
+.qmbuddy { display: block; overflow: visible; }
+.qmrun--assistant .qmrun-st { width: 18px; height: 18px; flex-basis: 18px; }
+.qmrun-stop { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; margin-left: 2px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; transition: background .15s;
+  background: var(--qm-stop-bg, rgba(239,68,68,.14)); border: 1px solid var(--qm-stop-border, rgba(239,68,68,.5)); }
+.qmrun-stop:hover { background: var(--qm-stop-bg-hover, rgba(239,68,68,.26)); }
+.qmrun-stop i { width: 7px; height: 7px; border-radius: 2px; background: var(--qm-stop-glyph, #fff); }
+.qmrun--assistant.qmrun--solo .qmrun-head { display: flex; }   /* its head is the run: never folded away */
+.qmrun--assistant.qmrun--solo .qmac-card { border-top: 1px solid rgba(255,255,255,.07); }
+.qmast-buddytile.qmac-tile { background: transparent; border: 0; }
+.qmast-buddytile .qmbuddy { width: 24px; height: 24px; }
+.qmast-more { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 11px 52px; background: rgba(251,191,36,.04); }
+.qmast-more:empty { display: none; }
+.qmast-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.qmast-field { display: flex; align-items: center; gap: 6px; }
+.qmast-input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; outline: none;
+  border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: rgba(255,255,255,.92);
+  font: 500 12.5px 'DM Sans', system-ui, sans-serif; }
+.qmast-input::placeholder { color: rgba(255,255,255,.36); }
+.qmast-input:focus { border-color: #2563eb; background: rgba(255,255,255,.06); }
+.qmrun .qmast-field .qmac-btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
+.qmast-mic { position: relative; }
+.qmast-mic.on { color: #fff; border-color: rgba(59,130,246,.75); background: rgba(59,130,246,.22);
+  box-shadow: 0 0 0 calc(2px + var(--lvl, 0) * 5px) rgba(59,130,246,.22); transition: box-shadow .08s linear; }
+.qmast-hint { font-size: 11.5px; color: rgba(255,255,255,.55); }
+[data-theme="light"] .qmast-hint { color: rgba(15,23,42,.55); }
+.qmast-body { display: flex; flex-direction: column; gap: 8px; }
+.qmast-body .qmac-quote { margin: 0; }
+.qmast-body > div:first-child { display: flex; flex-direction: column; gap: 8px; }
+.qmast-diff { max-height: 168px; overflow: auto; }
+.qmast-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.qmast-keys { font-size: 11px; color: rgba(255,255,255,.36); }
+.qmast-row.qmrun-settled .qmast-more { background: transparent; }
+.qmast-row.qmrun-settled .qmast-body { opacity: .62; }
+/* a finished run: its outcome in full, then what it made and what it could not */
+.qmrun--assistant.qmast-over .qmrun-txt { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
+.qmast-sum { border-top: 1px solid rgba(255,255,255,.07); padding: 4px 12px 8px; }
+.qmast-sum-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 0; background: none; border: 0;
+  cursor: pointer; font: 600 12px 'DM Sans', system-ui, sans-serif; color: rgba(255,255,255,.75); text-align: left; }
+.qmast-sum-ok { color: #6ee7b7; }
+.qmast-sum-no { color: #fca5a5; }
+.qmast-sum-chev { margin-left: auto; font-weight: 500; color: rgba(255,255,255,.45); }
+.qmast-sum-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; padding-bottom: 2px; }
+.qmast-sum-list[hidden] { display: none; }
+.qmast-sum-group { margin-top: 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: rgba(255,255,255,.4); }
+.qmast-sum-row { display: flex; flex-direction: column; gap: 1px; padding: 3px 0; font-size: 12px; line-height: 1.35; }
+.qmast-sum-a { color: rgba(255,255,255,.88); overflow-wrap: anywhere; }
+.qmast-sum-no .qmast-sum-a::before { content: '✕ '; color: #fca5a5; }
+.qmast-sum-ok .qmast-sum-a::before { content: '✓ '; color: #6ee7b7; }
+.qmast-sum-b { padding-left: 16px; font-size: 11.5px; color: rgba(255,255,255,.45); overflow-wrap: anywhere; }
+[data-theme="light"] .qmast-sum { border-top-color: rgba(15,23,42,.08); }
+[data-theme="light"] .qmast-sum-head { color: rgba(15,23,42,.75); }
+[data-theme="light"] .qmast-sum-ok, [data-theme="light"] .qmast-sum-ok .qmast-sum-a::before { color: #059669; }
+[data-theme="light"] .qmast-sum-no, [data-theme="light"] .qmast-sum-no .qmast-sum-a::before { color: #dc2626; }
+[data-theme="light"] .qmast-sum-chev, [data-theme="light"] .qmast-sum-group, [data-theme="light"] .qmast-sum-b { color: rgba(15,23,42,.5); }
+[data-theme="light"] .qmast-sum-a { color: rgba(15,23,42,.88); }
+.qmrun--assistant[data-status="done"] .qmrun-txt { color: #6ee7b7; }
+.qmrun--assistant[data-status="failed"] .qmrun-txt { color: #fca5a5; }
+[data-theme="light"] .qmast-input { background: #fff; border-color: rgba(15,23,42,.14); color: rgba(15,23,42,.92); }
+[data-theme="light"] .qmast-keys { color: rgba(15,23,42,.42); }
+[data-theme="light"] .qmast-more { background: rgba(251,191,36,.08); }
+
+/* one thing, nothing looked up: just the row, no head line */
+.qmrun--solo .qmrun-head { display: none; }
+.qmrun--solo .qmac-card { border-top: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .qmrun-grow, .qmrun-txt { transition: none; }
+  .qmrun-txt.qms-sh { animation: none; -webkit-text-fill-color: currentColor; background: none; }
+}
+[data-theme="light"] .qmrun { border-color: rgba(15,23,42,.12); background: rgba(15,23,42,.02); }
+[data-theme="light"] .qmrun[data-mode="needs"] { border-color: rgba(217,119,6,.45); }
+[data-theme="light"] .qmrun-head { color: rgba(15,23,42,.88); }
+[data-theme="light"] .qmrun-txt.qms-sh { background-image: linear-gradient(90deg, rgba(15,23,42,.4) 0%, rgba(15,23,42,.9) 50%, rgba(15,23,42,.4) 100%); }
+[data-theme="light"] .qmrun-time { color: rgba(15,23,42,.35); }
+[data-theme="light"] .qmrun .qmac-card { border-top-color: rgba(15,23,42,.08); }
+[data-theme="light"] .qmrun .qmac-card:hover { background: rgba(15,23,42,.025); }
+[data-theme="light"] .qmrun .qmrun-queued .qmac-ctitle { color: rgba(15,23,42,.45); }
+[data-theme="light"] .qmrun-confirm:not(.qmrun-settled) .qmac-crow, [data-theme="light"] .qmrun-confirm .qmac-cdet { background: rgba(251,191,36,.08); }
+[data-theme="light"] .qmrun-confirm .action-edit-inp, [data-theme="light"] .qmrun-confirm .action-edit-area { background: #fff; border-color: rgba(15,23,42,.14); color: rgba(15,23,42,.92); }
+
+/* ── NEW ──────────────────────────────────────────────────────────────────
+   A scheduled task's update marks what the previous one did not have
+   (`[NEW]` in the model's text, markdown.js). Here, not in the overlay's
+   sheet, because the strip renders the same markdown. */
+.qt-new {
+  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .04em; line-height: 1.5;
+  color: #22c55e; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.3);
+  vertical-align: 1px; white-space: nowrap;
+}
+
+/* ─────────────────────────── DRAFT ───────────────────────────
+   ADR 0039: the part of a reply that is pasted or sent (an email, a
+   message), drawn by shared/draft-card.js in the strip and the main window
+   alike. The card the user put together on 2026-11-04 from the designs
+   ("a combination of 2, 3 and 5"): who it is to and where it goes, the
+   message, Copy and "Paste into Gmail"; a switch when there are versions
+   to choose from; and a green foot once it was pasted. A new email has its
+   subject and Send via Gmail instead of Paste (the end of this section). */
+.qm-draft {
+  margin: 12px 0 4px;
+  border-radius: 16px;
+  background: rgba(255,255,255,0.055);
+  border: 1px solid rgba(255,255,255,0.09);
+  box-shadow: 0 10px 26px rgba(0,0,0,0.22);
+  overflow: hidden;
+  font-family: 'DM Sans', system-ui, sans-serif;
+}
+.qm-draft-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+}
+.qm-draft-avatar {
+  width: 28px; height: 28px; flex: 0 0 auto;
+  border-radius: 50%;
+  background: #56658c; color: #fff;
+  font: 600 12.5px/1 'DM Sans', system-ui, sans-serif;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.qm-draft-avatar.anon { background: rgba(255,255,255,0.10); color: rgba(255,255,255,0.82); }
+.qm-draft-avatar svg { width: 14px; height: 14px; }
+.qm-draft-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qm-draft-to {
+  font: 600 13.5px/1.25 'DM Sans', system-ui, sans-serif; color: #f2f2f4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Versions to choose from: one card, a switch, Copy takes the one showing. */
+.qm-draft-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px 0;
+}
+.qm-draft-tabs {
+  display: inline-flex; flex-wrap: wrap; gap: 2px; min-width: 0;
+  padding: 3px; border-radius: 10px; background: rgba(0,0,0,0.24);
+}
+.qm-draft-tab {
+  height: 26px; max-width: 150px;
+  border: 0; border-radius: 8px; background: transparent; color: #c9c9ce;
+  padding: 0 12px; font: 600 12.5px/1 'DM Sans', system-ui, sans-serif;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.qm-draft-tab:hover { color: #fff; }
+.qm-draft-tab.on { background: #f2f2f4; color: #1b1b1e; }
+.qm-draft-note {
+  display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto;
+  font: 400 12px/1 'DM Sans', system-ui, sans-serif; color: #a2a2a9; white-space: nowrap;
+}
+
+/* The message, spaced as an email: a paragraph per blank line, a line break
+   kept. The `div` outranks the reply's own paragraph margins in either window
+   (`.conv-md p`, `.chat-msg-ai .chat-msg-bubble p`) whatever order the sheets
+   load in. */
+.qm-draft .qm-draft-body { padding: 13px 16px 14px; line-height: 1.6; color: #f3f3f5; }
+div.qm-draft .qm-draft-body p { margin: 0 0 .7em; }
+.qm-draft .qm-draft-body > :first-child { margin-top: 0; }
+.qm-draft .qm-draft-body > :last-child { margin-bottom: 0; }
+.qm-draft .qm-draft-body[hidden] { display: none; }
+
+/* The foot: Copy (and a new email's Send via Gmail), or, once the reply's
+   automatic paste landed, what happened. A card never pastes (2026-11-04). */
+.qm-draft-foot { transition: opacity .2s ease; }
+.qm-draft-ready {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 12px 12px 14px;
+}
+.qm-draft-ready .qm-draft-copy {
+  height: 32px; border-radius: 10px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 7px;
+  font: 500 13px/1 'DM Sans', system-ui, sans-serif; white-space: nowrap; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s, opacity .15s;
+}
+.qm-draft-ready .qm-draft-copy { border: 1px solid rgba(255,255,255,0.14); background: transparent; color: #e2e2e6; }
+.qm-draft-ready .qm-draft-copy:hover { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.22); }
+.qm-draft-ready svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.qm-draft-ready .qm-draft-copy.done { color: var(--qmac-green, #34d399); border-color: rgba(52,211,153,0.35); }
+.qm-draft-done {
+  display: none; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 6px 6px 14px;
+  background: rgba(52,211,153,0.09);
+  border-top: 1px solid rgba(52,211,153,0.20);
+}
+.qm-draft.is-pasted .qm-draft-ready { display: none; }
+.qm-draft.is-pasted .qm-draft-done { display: flex; }
+.qm-draft-status {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  font: 600 12.5px/1.2 'DM Sans', system-ui, sans-serif; color: #c8f3e0;
+}
+.qm-draft-status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qm-draft-tick {
+  width: 18px; height: 18px; flex: 0 0 auto; border-radius: 50%;
+  background: #34d399; color: #0b2a1d;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.qm-draft-tick svg { width: 11px; height: 11px; }
+.qm-draft-when { font-weight: 400; color: #92cdb3; white-space: nowrap; }
+.qm-draft-done-actions { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.qm-draft-icon {
+  width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 8px; background: transparent; color: #d9f5e8;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background .15s;
+}
+.qm-draft-icon:hover { background: rgba(255,255,255,0.10); }
+.qm-draft-icon svg { width: 15px; height: 15px; }
+.qm-draft-icon .i-check { display: none; color: #34d399; }
+.qm-draft-icon.done .i-main { display: none; }
+.qm-draft-icon.done .i-check { display: inline; }
+.qm-draft-tab:focus-visible, .qm-draft-ready button:focus-visible, .qm-draft-icon:focus-visible {
+  outline: 2px solid rgba(157,184,255,0.7); outline-offset: 2px;
+}
+/* While the reply is still being written there is nothing whole to copy,
+   send or choose: the foot comes in once it is done (the strip marks a
+   reply being written .streaming). */
+.streaming .qm-draft-foot { opacity: 0; pointer-events: none; }
+
+/* A NEW email (2026-11-04): its subject as a field, and "Send via Gmail" with
+   a ▾ for the computer's own mail app where a reply or a message has Paste.
+   The menu hangs from the page, not the card, so the card's rounded clip and
+   the thread's scroll never cut it off (shared/draft-card.js). */
+.qm-draft-subject {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  font: 400 13px/1.4 'DM Sans', system-ui, sans-serif;
+}
+.qm-draft-subject[hidden] { display: none; }
+.qm-draft-subject-k { flex: 0 0 auto; color: #a6a6ac; }
+.qm-draft-subject-v { min-width: 0; color: #f2f2f4; font-weight: 600; overflow-wrap: anywhere; }
+.qm-draft-send { margin-left: auto; display: inline-flex; min-width: 0; }
+.qm-draft-ready .qm-draft-gmail, .qm-draft-ready .qm-draft-more {
+  height: 32px; border: 0; background: #f2f2f4; color: #1b1b1e; cursor: pointer;
+  display: inline-flex; align-items: center;
+  transition: background .15s, color .15s;
+}
+.qm-draft-ready .qm-draft-gmail {
+  gap: 8px; min-width: 0; overflow: hidden; padding: 0 12px;
+  border-radius: 10px 0 0 10px;
+  font: 600 13px/1 'DM Sans', system-ui, sans-serif; white-space: nowrap;
+}
+.qm-draft-ready .qm-draft-gmail span { overflow: hidden; text-overflow: ellipsis; }
+.qm-draft-ready .qm-draft-more {
+  width: 30px; flex: 0 0 auto; justify-content: center; padding: 0;
+  border-radius: 0 10px 10px 0;
+  border-left: 1px solid rgba(27,27,30,0.14);
+}
+.qm-draft-ready .qm-draft-gmail:hover, .qm-draft-ready .qm-draft-more:hover,
+.qm-draft-ready .qm-draft-more[aria-expanded="true"] { background: #fff; }
+.qm-draft-ready .qm-draft-gmail.done { color: #0f7a52; }
+.qm-draft-ready .qm-draft-gmail .i-gmail { width: 17px; height: 13px; }
+.qm-draft-ready .qm-draft-more svg { width: 14px; height: 14px; }
+.qm-draft-menu {
+  position: fixed; z-index: 2147483000;
+  min-width: 188px; padding: 5px;
+  display: flex; flex-direction: column; gap: 2px;
+  border-radius: 12px;
+  background: rgba(38,38,42,0.98);
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 14px 34px rgba(0,0,0,0.38);
+}
+.qm-draft-menu-item {
+  height: 34px; padding: 0 10px;
+  display: flex; align-items: center; gap: 10px;
+  border: 0; border-radius: 8px; background: transparent; color: #ececf0;
+  font: 500 13.5px/1 'DM Sans', system-ui, sans-serif;
+  text-align: left; white-space: nowrap; cursor: pointer;
+}
+.qm-draft-menu-item:hover, .qm-draft-menu-item:focus-visible { background: rgba(255,255,255,0.08); outline: none; }
+.qm-draft-menu-item svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.qm-draft-menu-item .i-gmail { width: 17px; height: 13px; }

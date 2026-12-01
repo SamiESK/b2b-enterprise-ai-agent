@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>spike — controls</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f0f14; color: #e6e6ea;
+               font: 13px/1.5 ui-monospace, monospace; }
+  body { padding: 14px 16px; box-sizing: border-box; }
+  h1 { font-size: 13px; margin: 0 0 2px; }
+  p.hint { margin: 0 0 10px; color: #9a9aa8; font-size: 11.5px; }
+  .env { color: #7a7a88; font-size: 11px; margin-bottom: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  button { font: inherit; background: #23232e; color: #e6e6ea; border: 1px solid #3a3a48;
+           border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: #2c2c3a; }
+  button.key { border-color: #5b7cfa; }
+  pre { margin: 0; padding: 10px; background: #08080c; border-radius: 8px;
+        height: 150px; overflow: auto; font-size: 11px; white-space: pre-wrap; }
+  .rad { border-top: 1px solid #262632; margin: 10px 0; padding-top: 10px; }
+  .rad label { display: block; margin-bottom: 6px; color: #9a9aa8; font-size: 11.5px; }
+  .rad b { color: #e6e6ea; }
+  .rad input[type=range] { width: 100%; margin-top: 4px; }
+</style>
+
+<h1>acrylic spike — controls</h1>
+<p class="hint">
+  Watch the OTHER window. The pink “WEB CONTENT” box is the z-order test:
+  still readable over the blur = the visual is behind the page.
+</p>
+<div class="env" id="env">…</div>
+
+<div class="row">
+  <button class="key" onclick="go('attach-below')">1. attach non-topmost</button>
+  <button onclick="go('attach-above')">1b. attach topmost</button>
+  <button onclick="go('detach')">detach</button>
+</div>
+<div class="row">
+  <button class="key" onclick="go('acrylic-host')">2. HostBackdrop</button>
+  <button onclick="go('acrylic-plain')">2b. Backdrop</button>
+  <button onclick="go('red')">back to red</button>
+</div>
+<div class="row">
+  <button class="key" onclick="go('expand')">3. expand</button>
+  <button onclick="go('collapse')">3b. collapse</button>
+</div>
+
+<div class="rad">
+  <label>corner radius <b id="radval">24</b> px
+    <input id="rad" type="range" min="0" max="340" value="24" step="1" />
+  </label>
+  <div class="row">
+    <button class="key" onclick="go('expand-round')">★ expand with radius 200 (isolation test)</button>
+  </div>
+  <div class="row">
+    <button onclick="setR(0)">0</button>
+    <button onclick="setR(8)">8</button>
+    <button onclick="setR(16)">16</button>
+    <button onclick="setR(24)">24</button>
+    <button onclick="setR(32)">32</button>
+    <button onclick="setR(48)">48</button>
+    <button onclick="setR(96)">96</button>
+    <button onclick="setR(320)">MAX</button>
+  </div>
+  <div class="row">
+    <!-- Per-corner is something DWM window rounding cannot do at all: it has
+         four fixed presets applied uniformly. Useful when the panel is docked
+         to a screen edge and the outer corners should stay square. -->
+    <button onclick="setR({tl:32,tr:32,bl:0,br:0})">top only</button>
+    <button onclick="setR({tl:0,tr:0,bl:32,br:32})">bottom only</button>
+    <button onclick="setR({tl:64,tr:8,bl:8,br:64})">asymmetric</button>
+  </div>
+</div>
+
+<pre id="log">ready.</pre>
+
+<script>
+  const log = document.getElementById('log');
+  let lines = [];
+  window.spike.onEnv((d) => {
+    const env = document.getElementById('env');
+    env.textContent = `electron ${d.electron} · chrome ${d.chrome} · windows ${d.os}`;
+    if (d.loadError) {
+      env.textContent += `  —  ${d.loadError}`;
+      env.style.color = '#ff7a7a';
+      env.style.fontWeight = '700';
+    }
+  });
+  window.spike.onResult(({ label, result }) => {
+    lines.unshift(`${result && result.ok ? '✓' : '✗'} ${label}\n${JSON.stringify(result, null, 2)}\n`);
+    lines = lines.slice(0, 30);
+    log.textContent = lines.join('\n');
+  });
+  async function go(a, arg) { await window.spike.run(a, arg); }
+
+  const rad = document.getElementById('rad');
+  const radval = document.getElementById('radval');
+
+  // Live drag, quiet channel — the point is to FEEL where the radius wants to
+  // sit, which you can't do by typing numbers and re-running.
+  rad.addEventListener('input', () => {
+    radval.textContent = rad.value;
+    window.spike.radius(Number(rad.value));
+  });
+
+  // Presets go through the logged channel so the clamp ceiling is reported.
+  function setR(v) {
+    if (typeof v === 'number') { rad.value = v; radval.textContent = v; }
+    else { radval.textContent = JSON.stringify(v); }
+    go('radius', v);
+  }
+</script>

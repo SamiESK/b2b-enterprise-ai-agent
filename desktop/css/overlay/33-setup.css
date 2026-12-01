@@ -1,0 +1,60 @@
+/* ── Finish setup (src/overlay/setup-checklist.js) ─────────────────────────
+   One quiet row above the account while setup left something off on this Mac,
+   and the small list it opens beside the sidebar. */
+.setup-chip-wrap { padding: 0 10px 6px; flex-shrink: 0; }
+.setup-chip-wrap[hidden] { display: none; }
+.setup-chip {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 8px 10px; border-radius: var(--r-sm, 10px);
+  border: 1px solid rgba(96,165,250,0.32); background: rgba(37,99,235,0.12);
+  color: var(--t1, #fff); font: inherit; font-size: 12.5px; font-weight: 600; text-align: left;
+  cursor: pointer; transition: background 0.14s;
+}
+.setup-chip:hover { background: rgba(37,99,235,0.2); }
+.setup-chip__ring { flex-shrink: 0; }
+.setup-chip__text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup-chip__left {
+  flex-shrink: 0; padding: 1px 7px; border-radius: 999px;
+  background: rgba(255,255,255,0.1); font-size: 11px; color: rgba(255,255,255,0.86);
+}
+/* The collapsed rail: just the ring, centred like the icons below it. */
+.sidebar.collapsed .setup-chip-wrap { padding: 0 6px 4px; }
+.sidebar.collapsed .setup-chip { justify-content: center; padding: 8px 0; }
+.sidebar.collapsed .setup-chip__text,
+.sidebar.collapsed .setup-chip__left { display: none; }
+
+.setup-pop {
+  position: fixed; z-index: 9000; width: 340px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  border-radius: 16px; border: 1px solid rgba(255,255,255,0.12);
+  background: #1d1e24; box-shadow: 0 22px 56px rgba(0,0,0,0.5);
+  color: rgba(255,255,255,0.94);
+}
+.setup-pop__head { display: flex; flex-direction: column; gap: 4px; }
+.setup-pop__title { font-size: 15px; font-weight: 700; color: #fff; }
+.setup-pop__sub { font-size: 12.5px; line-height: 1.45; color: rgba(255,255,255,0.72); }
+.setup-pop__rows { display: flex; flex-direction: column; gap: 6px; }
+.setup-pop__row { display: flex; align-items: center; gap: 10px; }
+.setup-pop__row.is-off { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.05); }
+.setup-pop__row.is-on { padding: 3px 12px; }
+.setup-pop__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.setup-pop__name { font-size: 13.5px; font-weight: 600; color: #fff; }
+.setup-pop__row.is-on .setup-pop__name { flex: 1; font-weight: 500; color: rgba(255,255,255,0.86); }
+.setup-pop__what { font-size: 12px; line-height: 1.35; color: rgba(255,255,255,0.7); }
+.setup-pop__state { font-size: 12px; color: rgba(255,255,255,0.7); }
+.setup-pop__check { color: #86EFAC; flex-shrink: 0; }
+.setup-pop__btn {
+  flex-shrink: 0; border: none; border-radius: 999px; padding: 7px 13px;
+  background: #2563EB; color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.setup-pop__btn:hover { background: #1d4ed8; }
+.setup-pop__btn:disabled { opacity: 0.6; cursor: default; }
+.setup-pop__foot {
+  display: flex; justify-content: space-between; align-items: center;
+  padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.07);
+}
+.setup-pop__link {
+  border: none; background: none; padding: 4px 2px; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,0.74);
+}
+.setup-pop__link:hover { color: #fff; }

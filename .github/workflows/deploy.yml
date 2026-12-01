@@ -1,22 +1,16 @@
-# Deploy to a company server we run over SSH (QuickMind ADR 0046), e.g. the
+# Deploy to a company server we run over SSH (docs/adr/0046), e.g. the
 # MODHS staging server. An on-prem client (GOFSCO) is never deployed from here:
-# its IT runs qm-onprem (server/onprem).
+# its IT runs qm-onprem (infra/onprem).
 #
 # WHICH SERVERS: clients/<slug>/client.json "servers" maps this repo's branch
 # to a GitHub environment ({ "dev": "modhs-staging" }); a run reaches every
 # client with a server for its branch (or the one picked by hand).
 #
-# WHICH CODE: QuickMind (SamiESK/QuickMind) at the client's "core" for this
-# branch (dev → staging by default), or core_ref for one run. QuickMind's host
-# stack (infra/host/stack) with this repo's server/selfhost/stack laid over it
-# is what the server runs.
+# WHICH CODE: the branch the run is on. infra/host/stack with
+# infra/selfhost/stack laid over it is what the server runs.
 #
-# WHEN:
-#   - a push to dev that changes the stack, a client or this workflow;
-#   - by hand (Run workflow);
-#   - when QuickMind's branch moves: QuickMind sends a repository_dispatch
-#     "quickmind-updated" with { "ref": "staging", "branch": "dev" }, and every
-#     client whose core for that branch is that ref is deployed.
+# WHEN: a push to dev or prod that changes the server, its stack, a client or
+# this workflow; or by hand (Run workflow).
 #
 # THE SERVER'S GITHUB ENVIRONMENT (Settings → Environments → modhs-staging)
 # is all this workflow knows about the server. docs/company-server.md walks
@@ -31,8 +25,6 @@
 #   Secrets    SERVER_SSH_KEY         a private key whose public half is in the server's authorized_keys
 #              SERVER_SSH_KNOWN_HOSTS the server's host key line (ssh-keyscan); blank = trust the first answer
 #              SERVER_SETTINGS        the server's keys, one KEY=value a line (OPENROUTER_API_KEY, ...)
-# And one repository secret, DEPLOY_KEY: read-only access to the product code
-# (the SamiESK/QuickMind repository). Not the server's SSH key (SERVER_SSH_KEY).
 #
 # The image goes to GitHub's registry (ghcr.io), pulled by the server with
 # this run's own short-lived token: no registry password lives on the server.
@@ -43,7 +35,13 @@ on:
   push:
     branches: [dev, prod]
     paths:
-      - 'server/selfhost/**'
+      - 'server/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.npmrc'
+      - 'Dockerfile'
+      - 'infra/host/stack/**'
+      - 'infra/selfhost/**'
       - 'clients/**'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
@@ -57,19 +55,12 @@ on:
           - all
           # clients-dropdown-end
         default: modhs
-      core_ref:
-        description: QuickMind branch, tag or commit to deploy (blank = the client's own for this branch)
-        required: false
-        type: string
-        default: ''
-  repository_dispatch:
-    types: [quickmind-updated]
 
 permissions:
   contents: read
 
 env:
-  BRANCH: ${{ github.event.client_payload.branch || github.ref_name }}
+  BRANCH: ${{ github.ref_name }}
 
 jobs:
   # The servers this run reaches, as the next jobs' matrix.
@@ -81,28 +72,20 @@ jobs:
       any: ${{ steps.pick.outputs.any }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ env.BRANCH }}
 
       - name: Pick the servers
         id: pick
         env:
           CLIENT: ${{ inputs.client }}
-          CORE_REF: ${{ inputs.core_ref }}
-          DISPATCH_REF: ${{ github.event.client_payload.ref }}
         run: |
           node scripts/clients.js deploys >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   test:
-    name: Server tests (${{ matrix.target.name }}, QuickMind ${{ matrix.target.coreRef }})
+    name: Server tests (with a real database, built from nothing)
     needs: targets
     if: needs.targets.outputs.any == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        target: ${{ fromJSON(needs.targets.outputs.list) }}
     # The real-database tests (*-db.test.js) skip without one, and main's CI
     # has none. A company server starts from an EMPTY database, so here they
     # run: migrations-fresh-db.test.js builds one from nothing.
@@ -118,12 +101,7 @@ jobs:
           --health-cmd "pg_isready -U qm -d qmtest"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
-      - name: Check out QuickMind at ${{ matrix.target.coreRef }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: SamiESK/QuickMind
-          ref: ${{ matrix.target.coreRef }}
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -163,20 +141,7 @@ jobs:
       SERVER_DOMAIN: ${{ vars.SERVER_DOMAIN }}
       SSH_USER: ${{ vars.SERVER_SSH_USER || 'root' }}
     steps:
-      # QuickMind at the root (its Dockerfile and host stack), this repository
-      # in enterprise/.
-      - name: Check out QuickMind at ${{ matrix.target.coreRef }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: SamiESK/QuickMind
-          ref: ${{ matrix.target.coreRef }}
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
-
-      - name: Check out this repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ env.BRANCH }}
-          path: enterprise
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Is the server's environment filled in?
         env:
@@ -244,14 +209,13 @@ jobs:
           CFG
           ssh server true
 
-      # QuickMind's host stack, this repo's server/selfhost/stack laid over it:
-      # what the server runs.
+      # The host stack, infra/selfhost/stack laid over it: what the server runs.
       - name: Copy the stack
         run: |
           set -euo pipefail
           tree="$(mktemp -d)"
           cp -a infra/host/stack/. "$tree/"
-          cp -a enterprise/server/selfhost/stack/. "$tree/"
+          cp -a infra/selfhost/stack/. "$tree/"
           tar czf - -C "$tree" . | ssh server 'set -e
             d=/opt/quickmind; mkdir -p "$d"
             rm -rf "$d/stack.new"; mkdir "$d/stack.new"; tar xzf - -C "$d/stack.new"

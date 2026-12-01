@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "description": "App name capitalized",
+    "raw": "open quickmind settings",
+    "vocabulary": ["QuickMind"],
+    "expected": "open QuickMind settings",
+    "notes": "Product name 'QuickMind' from vocabulary — all-lowercase → PascalCase."
+  },
+  {
+    "id": 2,
+    "description": "Technical acronym uppercased",
+    "raw": "search for hnsw index in the codebase",
+    "vocabulary": [],
+    "expected": "search for HNSW index in the codebase",
+    "notes": "HNSW is a well-known acronym — should be uppercased regardless of vocabulary."
+  },
+  {
+    "id": 3,
+    "description": "Cloud provider and IaC tool capitalized",
+    "raw": "deploy to aws using terraform",
+    "vocabulary": [],
+    "expected": "deploy to AWS using Terraform",
+    "notes": "AWS is an acronym; Terraform is a proper noun product name."
+  },
+  {
+    "id": 4,
+    "description": "Lowercase-preserved technical term — pgvector stays lowercase",
+    "raw": "add pgvector support to the embeddings table",
+    "vocabulary": [],
+    "expected": "add pgvector support to the embeddings table",
+    "notes": "pgvector is deliberately lowercase by convention — must not be uppercased."
+  },
+  {
+    "id": 5,
+    "description": "Person name from vocabulary and technical acronym",
+    "raw": "schedule a call with waseem about the ble firmware",
+    "vocabulary": ["Waseem"],
+    "expected": "schedule a call with Waseem about the BLE firmware",
+    "notes": "Waseem from vocabulary → capitalized. BLE is an acronym → uppercased."
+  },
+  {
+    "id": 6,
+    "description": "File and endpoint acronyms",
+    "raw": "update the readme with the new api endpoints",
+    "vocabulary": [],
+    "expected": "update the README with the new API endpoints",
+    "notes": "README and API are well-known acronyms."
+  },
+  {
+    "id": 7,
+    "description": "IDE name and path separator",
+    "raw": "open vscode and checkout branch feature slash auth",
+    "vocabulary": [],
+    "expected": "open VSCode and checkout branch feature/auth",
+    "notes": "'slash' spoken as a separator → '/' in technical context. VSCode is a proper noun."
+  },
+  {
+    "id": 8,
+    "description": "DevOps acronym CI/CD",
+    "raw": "whats the status of the ci cd pipeline",
+    "vocabulary": [],
+    "expected": "whats the status of the CI/CD pipeline",
+    "notes": "CI/CD is a compound acronym. No punctuation added to 'whats' — that is not in scope."
+  },
+  {
+    "id": 9,
+    "description": "Design tool proper noun",
+    "raw": "open the figma file for the dashboard redesign",
+    "vocabulary": [],
+    "expected": "open the Figma file for the dashboard redesign",
+    "notes": "Figma is a product proper noun."
+  },
+  {
+    "id": 10,
+    "description": "Platform and feature proper noun",
+    "raw": "set up the github action for the new repo",
+    "vocabulary": [],
+    "expected": "set up the GitHub Action for the new repo",
+    "notes": "GitHub is a proper noun; Action (in GitHub Actions context) is title-cased."
+  },
+  {
+    "id": 11,
+    "description": "Language name proper noun",
+    "raw": "hey can you find the typescript error in the build log",
+    "vocabulary": [],
+    "expected": "hey can you find the TypeScript error in the build log",
+    "notes": "TypeScript is a proper noun product name."
+  },
+  {
+    "id": 12,
+    "description": "Person name from vocabulary and messaging platform",
+    "raw": "ping mike on slack about the oauth issue",
+    "vocabulary": ["Mike"],
+    "expected": "ping Mike on Slack about the OAuth issue",
+    "notes": "Mike from vocabulary; Slack is a product proper noun; OAuth is an acronym."
+  },
+  {
+    "id": 13,
+    "description": "Database language acronym",
+    "raw": "the sql query is running slow can you check the index",
+    "vocabulary": [],
+    "expected": "the SQL query is running slow can you check the index",
+    "notes": "SQL is a well-known acronym."
+  },
+  {
+    "id": 14,
+    "description": "Data format acronym",
+    "raw": "copy the json response from the endpoint",
+    "vocabulary": [],
+    "expected": "copy the JSON response from the endpoint",
+    "notes": "JSON is an acronym — uppercased."
+  },
+  {
+    "id": 15,
+    "description": "No correction needed — input already correct",
+    "raw": "find all TODO comments in the repo",
+    "vocabulary": [],
+    "expected": "find all TODO comments in the repo",
+    "notes": "Input is already correctly cased. Model must return it unchanged."
+  }
+]

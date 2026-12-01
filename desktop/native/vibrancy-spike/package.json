@@ -1,0 +1,21 @@
+{
+  "name": "quickmind-vibrancy-spike",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway experiment: can a real NSVisualEffectView be clipped to an arbitrary rounded rect and keyframe-animated on the Core Animation render server, inside a transparent Electron window, BEHIND the web content? Not shipped, not required by the app.",
+  "main": "harness/main.js",
+  "scripts": {
+    "//install": "No-op ON PURPOSE. npm auto-runs `node-gyp rebuild` for any package with a binding.gyp, which builds against the local NODE headers — the resulting binary then fails to load in Electron with a NODE_MODULE_VERSION mismatch. This is NOT Windows-specific; it bit the acrylic spike identically. The build must target Electron's headers, so it gets its own script below.",
+    "install": "node -e \"console.log('[spike] skipping auto-build — run: npm run build (targets Electron headers, not Node)')\"",
+    "//build": "43.7.7 is what is ACTUALLY INSTALLED (desktop/node_modules/electron/package.json). Do NOT read the ^43.7.7 range from desktop/package.json — a range says nothing about the ABI that runs. --arch is echoed back by the harness's env line so a screenshot proves which slice was built.",
+    "build": "node-gyp rebuild --target=43.7.7 --dist-url=https://electronjs.org/headers --arch=arm64",
+    "build:intel": "node-gyp rebuild --target=43.7.7 --dist-url=https://electronjs.org/headers --arch=x64",
+    "spike": "electron harness/main.js"
+  },
+  "dependencies": {
+    "node-addon-api": "^8.2.0"
+  },
+  "devDependencies": {
+    "node-gyp": "^10.2.0"
+  }
+}

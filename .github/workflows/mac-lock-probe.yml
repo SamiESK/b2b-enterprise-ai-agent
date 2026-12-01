@@ -1,0 +1,150 @@
+name: App protection probe
+
+# Does the Mac app run with its integrity check on, and refuse to run once its
+# code is changed? Builds the app the way a release does (scrambled code,
+# scripts/lock-app.js from adhoc-sign.js, ad-hoc signed), starts it, then
+# rewrites one line of main.js inside app.asar and starts it again. A release
+# with the check on and no working hash would be an app nobody can open, so
+# this is the measurement before one ships (2026-11-25).
+#
+# Both apps also run their main process as V8 bytecode (bytecode-app.js). A
+# .jsc that V8 refuses on a real Mac or PC would be an app that cannot start:
+# each job starts the real build and looks for the app's own log.
+#
+# Runs by hand, or on a push to a dev branch that changes the lock or the
+# scramble. macOS minutes bill at 10x Linux: keep it off main's push path.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'desktop/scripts/lock-app.js'
+      - 'desktop/scripts/adhoc-sign.js'
+      - 'desktop/scripts/scramble-app.js'
+      - 'desktop/scripts/bytecode-app.js'
+      - 'desktop/qm-bytecode.js'
+      - '.github/workflows/mac-lock-probe.yml'
+
+jobs:
+  probe:
+    name: Lock the Mac app, then tamper with it
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Install desktop dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: desktop
+
+      - name: Build the app (ad-hoc signed, as a local build is)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          USE_HARD_LINKS: 'false'
+        run: |
+          npm run build:renderer
+          npm run stage:server
+          npm run scramble
+          npm run bytecode | tee bytecode.log
+          grep -q 'main-process files compiled' bytecode.log || { echo '::error::bytecode did not run'; exit 1; }
+          npx electron-builder --mac dir --arm64 | tee pack.log
+          grep -q 'integrity check on' pack.log || { echo '::error::lock-app did not run'; exit 1; }
+
+      - name: The locked app starts
+        working-directory: desktop
+        run: |
+          APP="$(ls -d dist/mac-arm64/*.app | head -1)"; BIN="$APP/Contents/MacOS/$(basename "$APP" .app)"
+          echo "app: $APP"
+          npx --yes @electron/fuses@2.1.3 read --app "$APP" || true
+          "$BIN" > run-ok.log 2>&1 & PID=$!
+          sleep 25
+          if kill -0 "$PID" 2>/dev/null; then echo 'still running after 25 s: good'; kill "$PID"; else echo '::error::the locked app exited'; cat run-ok.log; exit 1; fi
+          if grep -qi 'integrity' run-ok.log; then echo '::error::integrity complaint from the untouched app'; cat run-ok.log; exit 1; fi
+          if grep -qiE 'this build is broken|refused the bytecode|Uncaught Exception|A JavaScript error' run-ok.log; then echo '::error::the bytecode did not load'; cat run-ok.log; exit 1; fi
+          LOG="$HOME/Library/Application Support/QuickMind/quickmind.log"
+          grep -q 'QuickMind launched' "$LOG" || { echo "::error::main.js never ran (no $LOG)"; cat run-ok.log; exit 1; }
+          grep -c . "$LOG"; tail -20 "$LOG"
+
+      - name: A changed app refuses to start
+        working-directory: desktop
+        run: |
+          APP="$(ls -d dist/mac-arm64/*.app | head -1)"; BIN="$APP/Contents/MacOS/$(basename "$APP" .app)"
+          ASAR="$APP/Contents/Resources/app.asar"
+          rm -rf /tmp/asar-x && npx asar extract "$ASAR" /tmp/asar-x
+          printf '\n// changed by the tamper test\n' >> /tmp/asar-x/main.js
+          npx asar pack /tmp/asar-x "$ASAR" --unpack-dir '{node_modules,native/qm-backdrop/prebuilds,mcp}'
+          "$BIN" > run-tampered.log 2>&1 & PID=$!
+          sleep 15
+          if kill -0 "$PID" 2>/dev/null; then echo '::error::the tampered app is still running'; kill "$PID"; cat run-tampered.log; exit 1; fi
+          echo 'the tampered app stopped, as it should:'; tail -5 run-tampered.log
+
+  windows:
+    name: Windows app runs as bytecode
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Install desktop dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: desktop
+
+      - name: Build the app
+        working-directory: desktop
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm run build:renderer
+          npm run stage:server
+          npm run scramble
+          npm run bytecode | tee bytecode.log
+          grep -q 'main-process files compiled' bytecode.log || { echo '::error::bytecode did not run'; exit 1; }
+          npx electron-builder --win dir --x64 | tee pack.log
+          grep -q 'integrity check on' pack.log || { echo '::error::the Windows lock did not run'; exit 1; }
+
+      - name: The app starts and runs its bytecode
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist/win-unpacked -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          Write-Host "app: $($exe.FullName)"
+          $p = Start-Process $exe.FullName -PassThru -RedirectStandardOutput run-out.log -RedirectStandardError run-err.log
+          Start-Sleep -Seconds 30
+          $alive = -not $p.HasExited
+          $log = Get-ChildItem $env:APPDATA -Recurse -Filter quickmind.log -ErrorAction SilentlyContinue | Select-Object -First 1
+          Get-Process | Where-Object { $_.Path -eq $exe.FullName } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Get-Content run-out.log, run-err.log -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if (-not $alive) { Write-Error 'the app exited'; exit 1 }
+          if (-not $log) { Write-Error 'no quickmind.log: main.js never ran'; exit 1 }
+          $text = Get-Content $log.FullName -Raw
+          Write-Host "log: $($log.FullName)"; ($text -split "`n") | Select-Object -Last 25
+          if ($text -notmatch 'QuickMind launched') { Write-Error 'main.js never ran'; exit 1 }
+          if ($text -match 'this build is broken|refused the bytecode|Uncaught Exception|A JavaScript error') { Write-Error 'the bytecode did not load'; exit 1 }
+          Write-Host 'the bytecode app ran 30 s and logged as it should'
+
+      - name: A changed Windows app refuses to start
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist/win-unpacked -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          $asar = Join-Path $exe.DirectoryName 'resources/app.asar'
+          npx asar extract $asar "$env:RUNNER_TEMP/asar-x"
+          Add-Content "$env:RUNNER_TEMP/asar-x/main.js" "`n// changed by the tamper test"
+          npx asar pack "$env:RUNNER_TEMP/asar-x" $asar --unpack-dir '{node_modules,native/qm-backdrop/prebuilds,mcp}'
+          $p = Start-Process $exe.FullName -PassThru -RedirectStandardOutput tamper-out.log -RedirectStandardError tamper-err.log
+          Start-Sleep -Seconds 15
+          $alive = -not $p.HasExited
+          Get-Process | Where-Object { $_.Path -eq $exe.FullName } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Get-Content tamper-out.log, tamper-err.log -ErrorAction SilentlyContinue | Select-Object -Last 10
+          if ($alive) { Write-Error 'the tampered Windows app is still running'; exit 1 }
+          Write-Host "the tampered Windows app stopped (exit $($p.ExitCode)), as it should"

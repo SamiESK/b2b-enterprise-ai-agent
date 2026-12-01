@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "QuickMind Connector",
+  "version": "1.0.0",
+  "description": "Lets the QuickMind desktop app read the page you're viewing — full text, any profile, any account — without AppleScript or developer toggles.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArrveD0g27LIfHH0FumScR8jEud1RINotDBynAGSXcaDlfY+Jj+NMg9SJ+AmlVH9X4jKSlowgA23HWeEIXbnSKnULQeB+KqCK2losocUgBm1znRFZwUKKUP8iEun/+SMBJdob3r+wl/pVff6UZKaEN6etoGirgxzRiY0OyNhDos29fH2IfCnCxdAAfE9QKzP/5N/6jz7M5icPAxyvGVhtY7FbNPz2GzXfU9/2xLzIYDLSjWRIUtMAdtP9a/yFeQ2h4Rst6CV9R+hNKvG5ZpVT80iY0DBWfMjeedXAXHgWDqcPlK9Fl84JM5/DYJZ/Q8SjaUb3enh0T2sv/8PzUAn/owIDAQAB",
+  "background": { "service_worker": "background.js" },
+  "permissions": ["nativeMessaging", "scripting", "tabs", "alarms"],
+  "host_permissions": ["<all_urls>"]
+}

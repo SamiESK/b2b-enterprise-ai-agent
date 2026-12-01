@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "description": "Formal work context — filler removal, number formatting",
+    "rawTranscript": "um so the quarterly numbers came in and uh revenue is up twelve percent from last quarter I think we should schedule a review",
+    "expectedPrefix": "F:",
+    "expectedOutput": "The quarterly numbers came in and revenue is up 12% from last quarter. I think we should schedule a review.",
+    "notes": "Classic formal case. Removes 'um', 'uh'. Converts 'twelve percent' → '12%'. Adds periods."
+  },
+  {
+    "id": 2,
+    "description": "Casual messaging context — filler removal, preserve informal tone",
+    "rawTranscript": "hey babe um could you please call waseem im gonna come at like around eight pm",
+    "expectedPrefix": "C:",
+    "expectedOutput": "Hey babe could you please call Waseem, I'm gonna come at like around 8pm",
+    "notes": "Casual register. Preserves 'gonna', 'babe'. Proper-cases 'Waseem'. No trailing period for casual."
+  },
+  {
+    "id": 3,
+    "description": "Technical dictation — preserve identifiers exactly",
+    "rawTranscript": "the api endpoint is returning a four oh four error when we hit slash users slash profile we need to check the route config",
+    "expectedPrefix": "F:",
+    "expectedOutput": "The API endpoint is returning a 404 error when we hit /users/profile. We need to check the route config.",
+    "notes": "Technical. 'api' → 'API'. 'four oh four' → '404'. 'slash' → '/'. Preserves 'route config'."
+  },
+  {
+    "id": 4,
+    "description": "Vocabulary preservation — BLE stays BLE, not expanded",
+    "rawTranscript": "the BLE readings were between thirty one and thirty five microamps when uh the charger was disconnected",
+    "expectedPrefix": "F:",
+    "expectedOutput": "The BLE readings were between 31 and 35 microamps when the charger was disconnected.",
+    "notes": "BLE must NOT be expanded to 'Bluetooth Low Energy'. Number words converted to digits."
+  },
+  {
+    "id": 5,
+    "description": "Vocabulary preservation — HNSW stays HNSW",
+    "rawTranscript": "we use HNSW indexes in pgvector for the memory retrieval system",
+    "expectedPrefix": "F:",
+    "expectedOutput": "We use HNSW indexes in pgvector for the memory retrieval system.",
+    "notes": "HNSW and pgvector are technical terms — must not be modified."
+  },
+  {
+    "id": 6,
+    "description": "Casual personal note — preserve slang",
+    "rawTranscript": "gonna grab groceries on the way home do you need anything",
+    "expectedPrefix": "C:",
+    "expectedOutput": "Gonna grab groceries on the way home, do you need anything?",
+    "notes": "Casual. Preserve 'gonna'. Add question mark. No trailing period."
+  },
+  {
+    "id": 7,
+    "description": "Out-of-office formal email",
+    "rawTranscript": "ill be out of office next monday through wednesday please forward any urgent items to lisa",
+    "expectedPrefix": "F:",
+    "expectedOutput": "I'll be out of office next Monday through Wednesday. Please forward any urgent items to Lisa.",
+    "notes": "Formal. Capitalize days and proper nouns. Add periods."
+  },
+  {
+    "id": 8,
+    "description": "Meeting rescheduling — time formatting",
+    "rawTranscript": "can we uh reschedule the standup to two thirty instead of two because I have a conflict",
+    "expectedPrefix": "F:",
+    "expectedOutput": "Can we reschedule the standup to 2:30 instead of 2 because I have a conflict?",
+    "notes": "Formal question. Removes 'uh'. '2:30' time formatting. Adds question mark."
+  },
+  {
+    "id": 9,
+    "description": "Casual reaction message",
+    "rawTranscript": "yeah man thats fine just leave it at the door",
+    "expectedPrefix": "C:",
+    "expectedOutput": "Yeah man that's fine just leave it at the door",
+    "notes": "Casual. Preserve contraction 'that's'. No period. Minimal changes."
+  },
+  {
+    "id": 10,
+    "description": "Code review comment with technical identifiers",
+    "rawTranscript": "the useEffect hook is missing the userId dependency in the array this will cause a stale closure",
+    "expectedPrefix": "F:",
+    "expectedOutput": "The useEffect hook is missing the userId dependency in the array. This will cause a stale closure.",
+    "notes": "useEffect and userId are camelCase identifiers — must be preserved exactly. Adds period after first sentence."
+  }
+]

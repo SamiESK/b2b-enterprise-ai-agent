@@ -1,0 +1,455 @@
+/* ══════════════════════════════════════════════════════
+   SHARED BANNER COMPONENT  →  .qm-banner
+
+   Usage:
+     <div class="qm-banner">
+       <span class="qm-banner__orb qm-banner__orb--green"></span>
+       <span class="qm-banner__orb qm-banner__orb--purple"></span>
+       <button class="qm-banner__close">×</button>
+       <div class="qm-banner__copy">
+         <h2 class="qm-banner__title">Title <em>word</em>.</h2>
+         <p class="qm-banner__text">Desc. <strong>Bold.</strong></p>
+       </div>
+       <div class="qm-banner__chips">
+         <button class="qm-chip qm-chip--primary">+ Action</button>
+         <span class="qm-chip">Example</span>
+       </div>
+     </div>
+
+   Customize orb colors per-page via CSS variables:
+     --orb-1: green orb color   (default: rgba(110,231,183,0.28))
+     --orb-2: purple orb color  (default: rgba(167,139,250,0.22))
+     --bg-stop-1, --bg-stop-2, --bg-stop-3: gradient stops
+══════════════════════════════════════════════════════ */
+
+/* ── Banner shell ── */
+.qm-banner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg,
+    var(--bg-stop-1, rgba(110,231,183,0.14)) 0%,
+    var(--bg-stop-2, rgba(37,99,235,0.10)) 50%,
+    var(--bg-stop-3, rgba(167,139,250,0.10)) 100%);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+  font-family: var(--font);
+}
+
+/* ── Decorative glow orbs ── */
+.qm-banner__orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.qm-banner__orb--green {
+  top: -30px; right: -20px;
+  width: 160px; height: 160px;
+  background: radial-gradient(circle,
+    var(--orb-1, rgba(110,231,183,0.28)), transparent 70%);
+}
+.qm-banner__orb--purple {
+  bottom: -40px; left: 120px;
+  width: 180px; height: 180px;
+  background: radial-gradient(circle,
+    var(--orb-2, rgba(167,139,250,0.22)), transparent 70%);
+}
+
+/* ── Dismiss button ── */
+.qm-banner__close {
+  position: absolute; top: 12px; right: 12px;
+  width: 24px; height: 24px;
+  border: none; border-radius: 6px;
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.55);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; z-index: 1;
+  transition: background 0.15s;
+}
+.qm-banner__close:hover { background: rgba(255,255,255,0.14); }
+
+/* ── Copy block ── */
+.qm-banner__copy {
+  position: relative;
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: 640px;
+}
+
+.qm-banner__title {
+  margin: 0;
+  font-size: 19px; font-weight: 500;
+  letter-spacing: -0.3px; line-height: 1.25;
+  color: rgba(255,255,255,0.97);
+}
+.qm-banner__title em {
+  font-style: italic;
+  color: rgba(255,255,255,0.78);
+}
+
+.qm-banner__text {
+  margin: 0;
+  font-size: 13px; line-height: 1.55;
+  color: rgba(255,255,255,0.72);
+}
+.qm-banner__text strong {
+  font-weight: 500;
+  color: rgba(255,255,255,0.92);
+}
+
+/* ── Chip row ── */
+.qm-banner__chips {
+  position: relative;
+  display: flex; flex-wrap: wrap; gap: 10px 18px;
+}
+
+.qm-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.85);
+  font-size: 12.5px; font-weight: 500;
+  font-family: inherit;
+}
+
+.qm-chip--primary {
+  background: rgba(255,255,255,0.92);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #0a0a0d;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.qm-chip--primary:hover { background: #fff; }
+
+/* ══ GLOW PRESETS ══
+   Add these classes to .qm-banner for different color themes.
+   Default (no class) = teal-green/purple (Dictionary, Snippets)
+═══════════════════════════════════════════════════ */
+
+.qm-banner--blue {
+  --bg-stop-1: rgba(37,99,235,0.14);
+  --bg-stop-2: rgba(56,140,255,0.10);
+  --bg-stop-3: rgba(139,92,246,0.08);
+  --orb-1: rgba(56,140,255,0.28);
+  --orb-2: rgba(139,92,246,0.18);
+}
+
+.qm-banner--purple {
+  --bg-stop-1: rgba(139,92,246,0.14);
+  --bg-stop-2: rgba(120,80,220,0.10);
+  --bg-stop-3: rgba(56,140,255,0.08);
+  --orb-1: rgba(160,120,255,0.28);
+  --orb-2: rgba(56,140,255,0.18);
+}
+
+.qm-banner--amber {
+  --bg-stop-1: rgba(245,158,11,0.14);
+  --bg-stop-2: rgba(200,120,20,0.08);
+  --bg-stop-3: rgba(139,92,246,0.06);
+  --orb-1: rgba(245,180,50,0.25);
+  --orb-2: rgba(167,139,250,0.15);
+}
+
+/* ── Legacy compat: hide old glow div if still in HTML ── */
+.qm-banner-glow { display: none; }
+
+/* ══════════════════════════════════════════════════════
+   HOME HERO BANNER  →  .qm-hero
+   Horizontal layout with stat + detail + CTA button.
+   Same gradient + orb system as .qm-banner.
+══════════════════════════════════════════════════════ */
+
+.qm-hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg,
+    rgba(110,231,183,0.14) 0%,
+    rgba(37,99,235,0.10) 50%,
+    rgba(167,139,250,0.10) 100%);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 20px;
+  padding: 30px 32px;
+  min-height: 132px;   /* stable height so the brief loading above it doesn't leave it cramped */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  font-family: var(--font);
+}
+
+.qm-hero__orb {
+  position: absolute;
+  width: 220px; height: 220px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.qm-hero__orb--green {
+  top: -30px; right: -20px;
+  background: radial-gradient(circle, rgba(110,231,183,0.28), transparent 70%);
+}
+.qm-hero__orb--purple {
+  bottom: -60px; left: 220px;
+  background: radial-gradient(circle, rgba(167,139,250,0.22), transparent 70%);
+}
+/* The hero keeps its wash and orbs over Liquid Glass too: it is the one card on
+   Home with a design of its own (2026-10-22, "you deleted the design that was in
+   it"). The grey glass everywhere else, and the page's ambient orbs being off
+   over Liquid Glass (02-layout.css), are unchanged. */
+
+.qm-hero__copy {
+  position: relative;
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 10px;
+}
+
+.qm-hero__meta {
+  display: flex; align-items: baseline; gap: 8px;
+}
+.qm-hero__tag {
+  display: inline-flex; align-items: center;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.4px; text-transform: uppercase;
+  color: #C7D9FF;
+  background: rgba(37,99,235,0.18);
+  border: 1px solid rgba(37,99,235,0.4);
+}
+.qm-hero__week {
+  font-size: 11px; color: rgba(255,255,255,0.5);
+}
+
+.qm-hero__statline {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+}
+.qm-hero__stat {
+  font-size: 30px; font-weight: 500;
+  letter-spacing: -0.6px; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255,255,255,0.96);
+}
+.qm-hero__label {
+  font-size: 14px; font-weight: 400;
+  color: rgba(255,255,255,0.7);
+}
+
+.qm-hero__detail {
+  margin: 0;
+  font-size: 13px; line-height: 1.55;
+  color: rgba(255,255,255,0.7);
+  max-width: 540px;
+}
+
+.qm-hero__btn {
+  flex-shrink: 0;
+  height: 36px; padding: 0 18px;
+  border: none; border-radius: 18px;
+  background: white; color: #0a0a0d;
+  font-size: 13px; font-weight: 600;
+  font-family: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: opacity 0.12s;
+}
+.qm-hero__btn:hover { opacity: 0.88; }
+
+/* ══════════════════════════════════════════════════════
+   SNIPPETS BANNER  →  .qm-snip
+   Pink→purple→green gradient with trigger→expansion pairs.
+══════════════════════════════════════════════════════ */
+
+.qm-snip {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg,
+    rgba(244,114,182,0.13) 0%,
+    rgba(167,139,250,0.10) 50%,
+    rgba(110,231,183,0.10) 100%);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+  font-family: var(--font);
+}
+
+.qm-snip__orb { position: absolute; border-radius: 50%; pointer-events: none; }
+.qm-snip__orb--pink {
+  top: -30px; right: -20px; width: 160px; height: 160px;
+  background: radial-gradient(circle, rgba(244,114,182,0.25), transparent 70%);
+}
+.qm-snip__orb--purple {
+  bottom: -40px; left: 160px; width: 180px; height: 180px;
+  background: radial-gradient(circle, rgba(167,139,250,0.22), transparent 70%);
+}
+
+.qm-snip__close {
+  position: absolute; top: 12px; right: 12px;
+  width: 24px; height: 24px;
+  border: none; border-radius: 6px;
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.55);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; z-index: 1; transition: background 0.15s;
+}
+.qm-snip__close:hover { background: rgba(255,255,255,0.14); }
+
+.qm-snip__copy {
+  position: relative;
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: 640px;
+}
+.qm-snip__title {
+  margin: 0;
+  font-size: 19px; font-weight: 500;
+  letter-spacing: -0.3px; line-height: 1.25;
+  color: rgba(255,255,255,0.97);
+}
+.qm-snip__text {
+  margin: 0;
+  font-size: 13px; line-height: 1.55;
+  color: rgba(255,255,255,0.72);
+}
+.qm-snip__text strong { font-weight: 500; color: rgba(255,255,255,0.92); }
+
+.qm-snip__chips {
+  position: relative;
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 10px 8px;
+}
+.qm-snip__add {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.92);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #0a0a0d;
+  font-size: 12.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer;
+  transition: background 0.12s;
+}
+.qm-snip__add:hover { background: #fff; }
+
+/* Trigger → expansion pair */
+.qm-pair {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px;
+  margin-right: 10px;
+}
+.qm-pair__trigger {
+  display: inline-flex; align-items: center;
+  height: 24px; padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.14);
+  color: rgba(255,255,255,0.9);
+  font-size: 11.5px; font-weight: 500; font-style: italic;
+}
+.qm-pair__arrow { flex-shrink: 0; }
+
+/* ══════════════════════════════════════════════════════
+   QUICKDOT BANNER  →  .qm-dot
+   Blue-forward gradient with single blue glow orb
+   and pulsing eyebrow dot.
+══════════════════════════════════════════════════════ */
+
+.qm-dot {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 24px;
+  margin-bottom: 22px;
+  background: linear-gradient(120deg,
+    rgba(37,99,235,0.22) 0%,
+    rgba(99,102,241,0.14) 45%,
+    rgba(20,20,28,0.2) 100%);
+  border: 1px solid rgba(255,255,255,0.1);
+  font-family: var(--font);
+}
+
+.qm-dot__orb {
+  position: absolute;
+  top: -50px; right: -20px;
+  width: 220px; height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(59,130,246,0.4), transparent 68%);
+  pointer-events: none;
+}
+
+.qm-dot__copy {
+  position: relative;
+  max-width: 560px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+
+.qm-dot__eyebrow {
+  display: inline-flex; align-items: center; gap: 9px;
+}
+.qm-dot__pulse {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: #2563EB;
+  box-shadow: 0 0 0 4px rgba(59,130,246,0.25), 0 0 14px rgba(59,130,246,0.7);
+  animation: qmPulse 1.8s ease-in-out infinite;
+}
+@keyframes qmPulse {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(59,130,246,0.25), 0 0 14px rgba(59,130,246,0.7); }
+  50%      { box-shadow: 0 0 0 6px rgba(59,130,246,0.12), 0 0 20px rgba(59,130,246,0.9); }
+}
+.qm-dot__eyebrow-text {
+  font-size: 11.5px; font-weight: 600;
+  letter-spacing: 0.6px; text-transform: uppercase;
+  color: rgba(191,219,254,0.9);
+}
+
+.qm-dot__title {
+  margin: 0;
+  font-size: 22px; font-weight: 500;
+  letter-spacing: -0.4px; line-height: 1.2;
+  color: rgba(255,255,255,0.97);
+}
+
+.qm-dot__text {
+  margin: 0;
+  font-size: 13.5px; line-height: 1.6;
+  color: rgba(255,255,255,0.72);
+}
+
+.qm-dot__actions {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 6px;
+}
+.qm-dot__btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 34px; padding: 0 16px;
+  border: none; border-radius: 10px;
+  background: white; color: #0a0a0d;
+  font-size: 13px; font-weight: 600;
+  font-family: inherit; cursor: pointer;
+  text-decoration: none;
+  transition: opacity 0.12s;
+}
+.qm-dot__btn:hover { opacity: 0.88; }
+.qm-dot__btn-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #2563EB;
+}
+.qm-dot__hint {
+  font-size: 12px; color: rgba(255,255,255,0.45);
+}
+.qm-pair__exp {
+  display: inline-flex; align-items: center;
+  max-width: 240px;
+  height: 24px; padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.78);
+  font-size: 11.5px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}

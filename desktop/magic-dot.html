@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: wss:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <title>QuickDot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: 'DM Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Tweakable accent — default dot #6d83e6, ring #3b4a8a.
+       Other options: #3B82F6, #8B5CF6, #22C55E */
+    :root { --qd-accent: #6d83e6; --qd-ring: #3b4a8a; }
+
+    /* ── Floating dot ── */
+    .dot {
+      position: absolute;
+      top: 6px; left: 6px;   /* overridden in flip mode */
+      width: 20px; height: 20px;
+      display: flex; align-items: center; justify-content: center;
+      background: transparent;
+      cursor: pointer;
+      transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1);
+      z-index: 10;
+      animation: qdDotIn 0.18s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    .dot:hover {
+      transform: scale(1.15);
+    }
+    .dot-core {                 /* visible dot with glow ring */
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--qd-accent);
+      border: 4px solid var(--qd-ring);
+      box-sizing: content-box;
+    }
+
+    /* ── Prompt menu (picker) ── */
+    .picker {
+      position: absolute;
+      /* Fill the window edge-to-edge and stay TRANSPARENT — the native acrylic
+         applied to the whole window (while expanded) is the single glass surface.
+         The picker no longer paints its own dark card on top of it (that was the
+         visible "second layer"); it's just a transparent container for the rows.
+         A near-invisible tint is kept only so the panel stays readable on the
+         rare GPU where native acrylic produces no blur.
+         It's ALWAYS a flex column filling the window (not auto-height anchored to
+         an edge) — the window is normally sized to fit content exactly, but if the
+         user drags it bigger via the resize-corner grips, the body area (flex:1
+         below) stretches to fill the extra space instead of leaving the header
+         floating above a void of empty acrylic. */
+      top: 0; left: 0; right: 0; bottom: 0;
+      /* The native NSVisualEffectView (win.setVibrancy('hud'), applied while the
+         picker is open) IS the frosted glass. This layer is just a light tint on
+         top of it so it reads at the app's darkness — backdrop-filter can't blur
+         a fully-transparent window, only native vibrancy can. */
+      background: rgba(18, 16, 22, 0.28);
+      border-radius: 10px;
+      opacity: 0;
+      transform: scale(0.88) translateY(-6px);
+      transform-origin: top left;
+      transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.34,1.56,0.64,1);
+      pointer-events: none;
+      z-index: 20;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      /* Keep the picker on its OWN GPU compositing layer at all times. A
+         transparent Electron window can paint its root surface fully
+         transparent (blank) the instant it becomes the key window — which the
+         dot does on a click. Content on an independent layer survives that,
+         where content on the root surface disappears. This is the structural
+         half of the fix; magic-dot.js also forces a redraw on focus/resize. */
+      will-change: transform;
+    }
+    .picker.open {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: all;
+    }
+
+    /* ── Flip mode: dot at bottom, picker opens upward ── */
+    body.flip .dot {
+      top: auto; bottom: 8px; left: 8px;
+    }
+    body.flip .picker {
+      /* Still fills the window edge-to-edge (see base rule) and keeps the SAME
+         header-on-top layout as normal mode — only the open/close scale animation
+         origin differs. "Flip" only changes where the WINDOW is anchored/grows
+         from (handled in the main process, near the dot), not the picker's
+         internal layout — a header that jumps to the bottom edge depending on
+         flip state was confusing to look at. */
+      transform-origin: bottom left;
+      transform: scale(0.88) translateY(6px);
+    }
+    body.flip .picker.open {
+      transform: scale(1) translateY(0);
+    }
+
+    /* ── Flip-X mode: dot at right, picker opens leftward (near the screen edge) ── */
+    body.flipx:not(.flip) .dot { top: 6px; bottom: auto; left: auto; right: 6px; }
+    body.flip.flipx .dot       { top: auto; bottom: 8px; left: auto; right: 8px; }
+    body.flipx .picker      { transform-origin: top right; }
+    body.flip.flipx .picker { transform-origin: bottom right; }
+
+    /* ── Header ── */
+    .picker-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+      cursor: grab;
+      user-select: none;
+      flex-shrink: 0;
+      /* NATIVE window drag. On macOS this moves the window through AppKit, which
+         respects the non-activating panel — so dragging the header does NOT
+         activate QuickMind (the manual setPosition loop did). On Windows the
+         area is live even in this transparent window: the mouse over it is on
+         a title bar, and the page never hears it (see the rule below). */
+      -webkit-app-region: drag;
+    }
+    .picker-header .picker-close,
+    .picker-header button { -webkit-app-region: no-drag; }
+    /* Not while the picker is closed. The header is invisible then, but its
+       drag area still spanned the window's top ~24px, where the collapsed dot
+       sits: on Windows the dot never heard the mouse, and opened only along its
+       bottom edge, below the header (2026-10-29; scripts/quickdot-hover-probe.js). */
+    .picker:not(.open) .picker-header { -webkit-app-region: no-drag; }
+    .picker-header:active { cursor: grabbing; }
+    .picker-dot-icon {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--qd-accent);
+      box-shadow: 0 0 8px var(--qd-accent);
+      flex-shrink: 0;
+    }
+    .picker-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      color: rgba(255,255,255,0.5);
+      text-transform: uppercase;
+      flex: 1;
+    }
+    .picker-close {
+      background: none; border: none;
+      color: rgba(255,255,255,0.25);
+      cursor: pointer;
+      font-size: 17px;
+      line-height: 1;
+      padding: 0 2px;
+      transition: color 0.12s;
+    }
+    .picker-close:hover { color: rgba(255,255,255,0.65); }
+
+    /* ── Prompt List ── */
+    .picker-list {
+      padding: 4px 0 6px;
+      flex: 1;
+      min-height: 0;     /* let the flex item shrink below content size so overflow scrolls */
+      overflow-y: auto;
+    }
+    /* Same unified scrollbar used everywhere else in the app (strip/css/01-tokens.css
+       and overlay/css/01-tokens.css): 10px, transparent track, brightens on hover. */
+    .picker-list::-webkit-scrollbar, #pickerReadText::-webkit-scrollbar { width: 10px; }
+    .picker-list::-webkit-scrollbar-track, #pickerReadText::-webkit-scrollbar-track { background: transparent; }
+    .picker-list::-webkit-scrollbar-thumb, #pickerReadText::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.22); border-radius: 6px; border: 2px solid transparent;
+      background-clip: content-box; transition: background 0.15s;
+    }
+    .picker-list::-webkit-scrollbar-thumb:hover, #pickerReadText::-webkit-scrollbar-thumb:hover {
+      background: rgba(255,255,255,0.45); border: 2px solid transparent; background-clip: content-box;
+    }
+
+    .picker-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 4px;
+      padding: 9px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .picker-row:hover { background: rgba(255,255,255,0.07); }
+    .picker-row:active { background: rgba(255,255,255,0.10); }
+    /* Keyboard nav (Up/Down + Enter) — same highlight as :hover, so moving the
+       highlight with the keyboard reuses the existing 0.12s background fade
+       instead of needing its own transition. */
+    .picker-row.is-focused { background: rgba(255,255,255,0.07); }
+    /* One row runs (spinner in its tile) or just finished (checkmark) — the
+       rest are disabled so a second click can't start a second run. .qd-tile
+       is a fixed 26x26 box regardless of its icon, so none of this changes
+       row height or window size. */
+    .picker-row.is-running, .picker-row.is-done { cursor: default; }
+    .picker-row.is-disabled { opacity: 0.4; pointer-events: none; }
+
+    /* leading status tile (idle accent dot) */
+    .qd-tile {
+      width: 26px; height: 26px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .qd-tile .idle {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--qd-accent);
+    }
+
+    .picker-row-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .picker-row-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.95);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .picker-row-desc {
+      font-size: 11px;
+      color: rgba(255,255,255,0.45);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* hotkey hint chips (⌥ 1) */
+    .picker-keys { display: inline-flex; gap: 3px; flex-shrink: 0; }
+    .qd-kbd {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 18px; height: 18px; padding: 0 4px;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.13);
+      font-size: 10px; font-weight: 600;
+      color: rgba(255,255,255,0.7);
+    }
+
+    /* ── Loading ── */
+    .picker-state {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 24px 14px;
+      flex: 1;
+      min-height: 0;
+    }
+    .picker-state-text {
+      font-size: 13px;
+      color: rgba(255,255,255,0.55);
+      font-weight: 400;
+    }
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.25);
+      border-top-color: var(--qd-accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes qdDotIn { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
+
+    /* ── Done ── */
+    .done-check {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: rgba(34,197,94,0.16);
+      border: 1.5px solid rgba(34,197,94,0.4);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .picker-state.done .picker-state-text { color: #4ade80; font-weight: 500; }
+
+    /* ── Error ── */
+    .picker-state.error .picker-state-text { color: #f87171; }
+
+    /* ── Read result ── */
+    #pickerReadResult {
+      border-top: 1px solid rgba(255,255,255,0.06);
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #pickerReadText {
+      flex: 1;
+      min-height: 0;
+    }
+    #pickerReadBack {
+      display: flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; flex-shrink: 0;
+      border-radius: 6px; background: transparent; border: none;
+      color: rgba(255,255,255,0.5); cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    #pickerReadBack:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.85); }
+
+    /* ── Resize corner grips ── */
+    .resize-corner {
+      position: absolute;
+      width: 18px; height: 18px;
+      z-index: 100;
+    }
+    .resize-tl { top: 0; left: 0;   cursor: nwse-resize; border-radius: 14px 0 0 0; }
+    .resize-tr { top: 0; right: 0;  cursor: nesw-resize; border-radius: 0 14px 0 0; }
+    .resize-bl { bottom: 0; left: 0;  cursor: nesw-resize; border-radius: 0 0 0 14px; }
+    .resize-br { bottom: 0; right: 0; cursor: nwse-resize; border-radius: 0 0 14px 0; }
+
+    /* Word fade-in for read results */
+    .qd-fade-word { opacity: 0; transition: opacity 0.4s ease-out; display: inline; }
+    .qd-fade-word.qd-visible { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<div class="dot" id="dot">
+  <div class="dot-core"></div>
+</div>
+
+<div class="picker" id="picker">
+  <div class="picker-header">
+    <span class="picker-dot-icon"></span>
+    <span class="picker-title">QuickDot</span>
+    <button class="picker-close" id="pickerClose">&times;</button>
+  </div>
+
+  <div class="picker-list" id="pickerList"></div>
+
+  <div class="picker-state" id="pickerLoading" style="display:none">
+    <div class="spinner"></div>
+    <span class="picker-state-text" id="pickerLoadingText">Running…</span>
+  </div>
+
+  <div class="picker-state done" id="pickerDone" style="display:none">
+    <div class="done-check">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <span class="picker-state-text">Done</span>
+  </div>
+
+  <div class="picker-state error" id="pickerError" style="display:none">
+    <span class="picker-state-text" id="pickerErrorText">Something went wrong</span>
+  </div>
+
+  <div class="resize-corner resize-tl" data-dir="tl"></div>
+  <div class="resize-corner resize-tr" data-dir="tr"></div>
+  <div class="resize-corner resize-bl" data-dir="bl"></div>
+  <div class="resize-corner resize-br" data-dir="br"></div>
+</div>
+
+<script src="magic-dot.js"></script>
+</body>
+</html>

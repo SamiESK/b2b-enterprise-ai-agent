@@ -1,0 +1,359 @@
+/* ─────────────────────────────────────────────────────────────
+   QuickMind — Insights view  (27-insights.css)
+   Covers: shell, tab bar, and the cards insights-view.js draws
+   ───────────────────────────────────────────────────────────── */
+
+/* ── Shell ── */
+.qm-ins { display: flex; flex-direction: column; }
+
+.qm-ins__head {
+  display: flex; align-items: flex-start;
+  justify-content: space-between; margin-bottom: 20px;
+}
+.qm-ins__eyebrow {
+  font-size: 11.5px; font-weight: 500; letter-spacing: 0.4px;
+  text-transform: uppercase; color: rgba(255,255,255,0.58); margin-bottom: 5px;
+}
+.qm-ins__title {
+  margin: 0; font-size: 26px; font-weight: 500;
+  letter-spacing: -0.3px; line-height: 1.1; color: rgba(255,255,255,0.95);
+}
+.qm-ins__share {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 16px; flex-shrink: 0;
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 10px;
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.82); font-family: inherit;
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: background 0.13s;
+}
+.qm-ins__share:hover { background: rgba(255,255,255,0.07); }
+
+/* ── Tab bar ── */
+.qm-ins__tabs {
+  display: flex; gap: 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  margin-bottom: 24px;
+}
+.qm-ins-tab {
+  padding: 9px 18px 12px; border: none; background: none;
+  font-family: inherit; font-size: 14px; font-weight: 500;
+  color: rgba(255,255,255,0.62); cursor: pointer;
+  position: relative; transition: color 0.13s;
+}
+.qm-ins-tab:hover { color: rgba(255,255,255,0.7); }
+.qm-ins-tab.is-active { color: rgba(255,255,255,0.95); font-weight: 600; }
+.qm-ins-tab.is-active::after {
+  content: ''; position: absolute; bottom: -1px;
+  left: 18px; right: 18px; height: 2px; border-radius: 1px;
+  background: rgba(255,255,255,0.9);
+}
+
+/* ── Panel ── */
+.qm-ins__panel { display: none; }
+.qm-ins__panel.is-active { display: block; }
+
+
+/* ─────────────────────────────────────────────────────────────
+   The cards insights-view.js draws. White at set alphas, not the slate
+   tokens: the page has no ground of its own, so the glass (and the wallpaper
+   through it) is right behind every word.
+   ───────────────────────────────────────────────────────────── */
+.qi { display: flex; flex-direction: column; gap: 14px; }
+.qi-row { display: grid; gap: 14px; }
+.qi-row--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qi-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.qi-row--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.qi-row--tight { gap: 10px; }
+@media (max-width: 980px) { .qi-row--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .qi-row--3 { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .qi-row--2 { grid-template-columns: 1fr; } }
+.qi-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.qi-card {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  padding: 20px 22px; border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.035);
+}
+.qi-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.62); }
+.qi-eyebrow--green { color: #6EE7B7; }
+.qi-eyebrow--blue { color: #93C5FD; }
+.qi-h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; color: #fff; }
+.qi-h3 { font-size: 17px; font-weight: 600; line-height: 1.3; color: #fff; }
+.qi-p { margin: 0; font-size: 13.5px; line-height: 1.6; color: rgba(255,255,255,0.75); }
+.qi-p--lg { font-size: 15px; color: rgba(255,255,255,0.8); }
+.qi-muted { font-size: 12.5px; line-height: 1.5; color: rgba(255,255,255,0.65); }
+.qi-cap { font-size: 12px; line-height: 1.45; color: rgba(255,255,255,0.58); }
+.qi-break { overflow-wrap: anywhere; }
+.qi-pill { font-size: 12px; font-weight: 600; color: #C4B5FD; padding: 3px 10px; border-radius: 999px; background: rgba(167,139,250,0.12); border: 1px solid rgba(167,139,250,0.25); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qi-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+.qi-dot--amber { background: #F59E0B; }
+
+/* meters and bars */
+.qi-meter { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.qi-meter > i { display: block; height: 100%; border-radius: 999px; background: #34D399; }
+.qi-meter--big { height: 10px; }
+.qi-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.06); overflow: hidden; }
+.qi-bar > i { display: block; height: 100%; border-radius: 999px; background: rgba(255,255,255,0.5); }
+.qi-split { display: flex; gap: 2px; height: 6px; border-radius: 999px; overflow: hidden; }
+.qi-split--big { height: 10px; }
+.qi-split > i { display: block; height: 100%; }
+.qi-barrow { display: flex; flex-direction: column; gap: 7px; }
+.qi-barrow__top { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: rgba(255,255,255,0.78); }
+.qi-barrow__top b { font-weight: 600; color: rgba(255,255,255,0.92); font-variant-numeric: tabular-nums; }
+.qi-barrow .qi-bar { height: 10px; }
+.qi-barrow--strong .qi-barrow__top, .qi-barrow--strong .qi-barrow__top b { color: #6EE7B7; font-weight: 700; }
+.qi-bars { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.qi-legend { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: rgba(255,255,255,0.78); }
+.qi-legend span { display: flex; align-items: center; gap: 7px; }
+.qi-legend i { width: 8px; height: 8px; border-radius: 2px; }
+
+/* a card not unlocked yet: what unlocks it, and how close */
+.qi-lock { gap: 10px; border-style: dashed; border-color: rgba(255,255,255,0.14); background: rgba(255,255,255,0.02); }
+.qi-lock__title { font-size: 15px; font-weight: 600; color: #fff; }
+.qi-lock__sub { font-size: 12.5px; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums; }
+
+/* day one */
+.qi-dayone { display: flex; flex-direction: column; gap: 14px; }
+.qi-dayone__hero { display: flex; flex-direction: column; gap: 8px; padding: 26px 28px; border-radius: 18px; border: 1px solid rgba(96,165,250,0.26); background: rgba(37,99,235,0.08); }
+.qi-dayone__day { font-size: 44px; font-weight: 600; letter-spacing: -1.5px; line-height: 1.05; color: #fff; }
+.qi-dayone__hero p { margin: 0; font-size: 14.5px; line-height: 1.6; color: rgba(255,255,255,0.8); }
+.qi-firsts__head { display: flex; align-items: baseline; justify-content: space-between; }
+.qi-firsts .qi-meter { margin: 6px 0 4px; }
+.qi-firsts__list { list-style: none; margin: 0; padding: 0; }
+.qi-first { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid rgba(255,255,255,0.07); }
+.qi-first__mark { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.3); color: #062016; }
+.qi-first.is-done .qi-first__mark { background: #34D399; border-color: #34D399; }
+.qi-first__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qi-first__text b { font-size: 14px; font-weight: 600; color: #fff; }
+.qi-first.is-done .qi-first__text b { color: rgba(255,255,255,0.6); }
+.qi-first__text small { font-size: 12.5px; color: rgba(255,255,255,0.62); }
+.qi-first__tag { font-size: 11.5px; font-weight: 600; color: #93C5FD; padding: 4px 10px; border-radius: 999px; background: rgba(96,165,250,0.12); white-space: nowrap; }
+.qi-first.is-done .qi-first__tag { color: #6EE7B7; background: rgba(52,211,153,0.12); }
+
+/* time back */
+.qi-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 36px; align-items: center; padding: 28px 32px; border-radius: 18px; border: 1px solid rgba(52,211,153,0.24); background: rgba(52,211,153,0.07); }
+.qi-hero__main { display: flex; flex-direction: column; gap: 10px; }
+.qi-hero__num { display: flex; align-items: baseline; gap: 10px; }
+.qi-hero__num span { font-size: 64px; font-weight: 600; letter-spacing: -2.5px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-hero__num small { font-size: 21px; font-weight: 500; color: rgba(255,255,255,0.82); }
+.qi-hero p { margin: 0; max-width: 460px; font-size: 14.5px; line-height: 1.6; color: rgba(255,255,255,0.8); }
+.qi-hero p strong { color: #fff; font-weight: 600; }
+.qi-hero__bars { display: flex; flex-direction: column; gap: 16px; }
+
+/* totals */
+.qi-kpi { gap: 8px; padding: 18px 18px 14px; }
+.qi-kpi__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qi-kpi__delta { font-size: 12px; font-weight: 600; color: #6EE7B7; font-variant-numeric: tabular-nums; }
+.qi-kpi__delta.is-down { color: rgba(255,255,255,0.7); }
+.qi-kpi__note { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.72); }
+.qi-kpi__num { font-size: 30px; font-weight: 600; letter-spacing: -1px; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-spark { display: block; width: 100%; height: 40px; }
+/* One hover column per week, centred on its point: a guide line, the week's dot
+   on the line, and its date and amount in the app's tooltip. */
+.qi-spark__wrap { position: relative; }
+.qi-spark__hits { position: absolute; inset: 0; }
+.qi-spark__hit { position: absolute; top: -4px; bottom: -4px; width: 9.1%; transform: translateX(-50%); cursor: default; }
+.qi-spark__hit::before { content: ''; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 1px; background: rgba(255,255,255,0.18); opacity: 0; }
+.qi-spark__hit i { position: absolute; left: 50%; width: 7px; height: 7px; margin: 0 0 -3.5px -3.5px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(15,17,22,0.9); opacity: 0; }
+.qi-spark__hit:hover::before, .qi-spark__hit:hover i, .qi-spark__hit.is-peak i { opacity: 1; }
+/* months along a line or a row of bars: a short tick where each one begins */
+.qi-ticks { position: relative; height: 15px; margin-top: 5px; font-size: 11px; line-height: 15px; color: rgba(255,255,255,0.55); }
+.qi-ticks span { position: absolute; top: 0; padding-left: 5px; white-space: nowrap; }
+.qi-ticks span::before { content: ''; position: absolute; left: 0; top: 3px; width: 1px; height: 9px; background: rgba(255,255,255,0.22); }
+.qi-ticks span.is-end { padding: 0 5px 0 0; transform: translateX(-100%); }
+.qi-ticks span.is-end::before { left: auto; right: 0; }
+.qi-kpi__delta[data-tip], .qi-pill[data-tip] { cursor: help; }
+
+/* conversations, by week */
+.qi-conv__num { display: flex; align-items: baseline; gap: 10px; }
+.qi-conv__num span { font-size: 40px; font-weight: 600; letter-spacing: -1.4px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-conv__num small { font-size: 13.5px; color: rgba(255,255,255,0.68); }
+.qi-conv__bars { display: flex; align-items: flex-end; gap: 6px; height: 96px; margin-top: 8px; }
+.qi-conv__bars i { flex: 1; border-radius: 4px 4px 2px 2px; background: rgba(167,139,250,0.38); transition: background 0.12s; }
+.qi-conv__bars i:hover { background: rgba(196,181,253,0.75); }
+.qi-conv__foot { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.07); font-size: 12.5px; color: rgba(255,255,255,0.72); }
+.qi-conv__foot b { color: #fff; font-weight: 600; }
+.qi-conv--empty { border-style: dashed; border-color: rgba(255,255,255,0.14); }
+
+/* your time as a clock: the ring on the left, what it says on the right */
+.qi-clock { display: grid; grid-template-columns: minmax(0, 470px) minmax(0, 1fr); gap: 32px; align-items: center; padding: 24px 28px; }
+.qi-clock__ring { position: relative; width: 100%; aspect-ratio: 1; }
+.qi-clock__ring svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; font-family: inherit; }
+.qi-clock__tag { position: absolute; padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.qi-clock__tag.is-start { transform: translate(0, -50%); background: rgba(255,255,255,0.12); color: #fff; }
+.qi-clock__tag.is-today { transform: translate(-100%, -50%); background: #fff; color: #0e1015; }
+.qi-clock__ring.is-first .qi-clock__tag.is-today { transform: translate(-50%, -50%); }
+.qi-clock__hit { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; }
+.qi-clock__hit:hover { box-shadow: 0 0 0 2px rgba(255,255,255,0.85); }
+.qi-clock__side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.qi-clock__key { display: flex; flex-direction: column; gap: 11px; padding: 16px 18px; border-radius: 12px; background: rgba(255,255,255,0.04); }
+.qi-clock__key > div { display: flex; align-items: center; gap: 12px; font-size: 14px; color: rgba(255,255,255,0.84); }
+.qi-clock__key svg { flex: 0 0 40px; }
+.qi-clock__legend { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 16px; }
+.qi-clock__legend .qi-cap { flex-basis: 100%; font-size: 13px; }
+.qi-clock__legend span:not(.qi-cap) { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: rgba(255,255,255,0.84); }
+.qi-clock__legend i { width: 16px; height: 4px; border-radius: 2px; }
+@media (max-width: 900px) { .qi-clock { grid-template-columns: 1fr; } .qi-clock__ring { max-width: 470px; margin: 0 auto; } }
+
+/* how your mix has changed: the weeks stacked by kind, the bands named beside them */
+.qi-mix { gap: 16px; padding: 22px 26px; }
+.qi-mix__head { display: flex; flex-direction: column; gap: 6px; }
+.qi-mix__plot { display: grid; grid-template-columns: 34px minmax(0, 1fr) 150px; column-gap: 10px; }
+.qi-mix__axis, .qi-mix__tags, .qi-mix__chart { position: relative; height: 240px; }
+.qi-mix__axis span { position: absolute; right: 0; transform: translateY(-50%); font-size: 11px; color: rgba(255,255,255,0.5); font-variant-numeric: tabular-nums; }
+.qi-mix__chart svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.qi-mix__week { position: absolute; top: 0; bottom: 0; transform: translateX(-50%); }
+.qi-mix__week::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,0.35); opacity: 0; }
+.qi-mix__week:hover::before { opacity: 1; }
+.qi-mix__tags span { position: absolute; left: 0; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: rgba(255,255,255,0.85); white-space: nowrap; }
+.qi-mix__tags i { width: 9px; height: 9px; border-radius: 3px; }
+.qi-mix__tags b { font-weight: 600; color: #fff; }
+
+/* activity, the year */
+.qi-cal__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.qi-cal__head > div:first-child { display: flex; flex-direction: column; gap: 4px; }
+.qi-cal__stats { display: flex; gap: 26px; flex-wrap: wrap; }
+.qi-cal__stats div { display: flex; flex-direction: column; gap: 2px; }
+.qi-cal__stats b { font-size: 17px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-cal__stats small { font-size: 12px; color: rgba(255,255,255,0.6); }
+.qi-cal__scroll { overflow-x: auto; margin-top: 8px; }
+.qi-cal__grid { display: inline-flex; gap: 8px; }
+.qi-cal__days { display: flex; flex-direction: column; gap: 3px; padding-top: 18px; font-size: 10.5px; color: rgba(255,255,255,0.55); }
+.qi-cal__days span { height: 12px; line-height: 12px; }
+.qi-cal__months { display: flex; gap: 3px; height: 13px; margin-bottom: 5px; }
+.qi-cal__months span { width: 12px; font-size: 10.5px; line-height: 13px; white-space: nowrap; color: rgba(255,255,255,0.55); }
+.qi-cal__weeks { display: flex; gap: 3px; }
+.qi-cal__w { display: flex; flex-direction: column; gap: 3px; }
+.qi-cal__d { display: block; width: 12px; height: 12px; border-radius: 3px; }
+.qi-l-0 { background: rgba(255,255,255,0.07); }
+.qi-l-1 { background: rgba(52,211,153,0.25); }
+.qi-l-2 { background: rgba(52,211,153,0.48); }
+.qi-l-3 { background: rgba(52,211,153,0.72); }
+.qi-l-4 { background: #34D399; }
+.qi-l-before { background: rgba(255,255,255,0.03); }
+.qi-l-future { background: transparent; }
+.qi-cal__d.is-today { box-shadow: 0 0 0 1.5px rgba(255,255,255,0.9); }
+.qi-cal__legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 11.5px; color: rgba(255,255,255,0.58); }
+.qi-cal__scale { display: flex; align-items: center; gap: 5px; }
+.qi-cal__scale .qi-cal__d { width: 11px; height: 11px; }
+
+/* when in the week */
+.qi-rhythm__grid { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; }
+.qi-rhythm__row { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); align-items: center; height: 20px; }
+.qi-rhythm__row > span:first-child { font-size: 11px; color: rgba(255,255,255,0.58); }
+.qi-rhythm__c { display: flex; align-items: center; justify-content: center; height: 20px; }
+.qi-rhythm__c i { display: block; border-radius: 50%; background: #34D399; }
+.qi-rhythm__axis { display: grid; grid-template-columns: 34px repeat(4, minmax(0, 1fr)); margin-top: 6px; font-size: 10.5px; color: rgba(255,255,255,0.55); }
+
+/* apps */
+.qi-apps__rows { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.qi-app { display: grid; grid-template-columns: 32px minmax(0, 1fr) 64px; gap: 12px; align-items: center; }
+.qi-app__tile { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.85); }
+/* With the icon main has for the app (insights.js _fillAppIcons): the tile
+   steps aside and the icon sits where the monogram sat. Rounded for the square
+   ones (a site's favicon); a macOS app icon brings its own shape. */
+.qi-app__tile--icon { background: transparent; }
+.qi-app__tile--icon img { display: block; width: 28px; height: 28px; border-radius: 7px; object-fit: contain; }
+.qi-app__mid { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.qi-app__mid span { font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qi-app__mid .qi-bar > i { background: #93C5FD; }
+.qi-app > b { text-align: right; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.88); font-variant-numeric: tabular-nums; }
+
+/* facts */
+.qi-fact { gap: 8px; }
+.qi-fact__num { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-fact b { font-size: 15px; font-weight: 600; color: #fff; }
+.qi-said { font-size: 14.5px; line-height: 1.5; color: rgba(255,255,255,0.88); }
+
+/* voice: milestones, the profile and its research */
+.qi-milestone { gap: 10px; }
+.qi-milestone__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.qi-milestone__head b { color: #fff; }
+.qi-milestone__marks { display: flex; justify-content: flex-end; gap: 18px; font-size: 11.5px; color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
+.qi-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 32px; padding: 26px 28px; }
+/* the profile sits in the middle of its half, however tall the research beside it */
+.qi-profile__main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 10px 8px; text-align: center; }
+.qi-profile__mark { position: relative; display: flex; align-items: center; justify-content: center; width: 108px; height: 108px; margin-bottom: 8px; }
+.qi-profile__ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.qi-profile__badge { display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; flex-shrink: 0; border-radius: 50%; }
+.qi-profile__main h3 { margin: 0 0 4px; font-size: 34px; font-weight: 600; letter-spacing: -0.9px; line-height: 1.1; color: #fff; }
+.qi-profile__main .qi-p--lg { max-width: 440px; margin: 0; text-wrap: pretty; }
+.qi-profile__main .qi-muted { margin-top: 4px; }
+.qi-profile__research { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.qi-spec { display: grid; grid-template-columns: 30px minmax(0, 1fr) 44px; gap: 12px; align-items: center; padding: 7px 10px; border-radius: 10px; }
+.qi-spec.is-mine { background: rgba(96,165,250,0.08); box-shadow: inset 0 0 0 1px rgba(96,165,250,0.28); }
+.qi-spec__ic { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px; }
+.qi-spec__mid { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.qi-spec__top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.qi-spec__top b { font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,0.85); }
+.qi-spec.is-mine .qi-spec__top b { color: #fff; }
+.qi-spec__top small { font-size: 11.5px; color: rgba(255,255,255,0.6); }
+.qi-spec__pct { text-align: right; font-size: 13.5px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-quotes { display: flex; flex-direction: column; margin-top: 8px; }
+.qi-quote { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid rgba(255,255,255,0.07); }
+.qi-quote span { font-size: 14.5px; color: rgba(255,255,255,0.9); overflow-wrap: anywhere; }
+.qi-quote b { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.72); font-variant-numeric: tabular-nums; }
+.qi-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.qi-month { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.07); background: rgba(255,255,255,0.03); }
+.qi-month small { font-size: 11.5px; color: rgba(255,255,255,0.62); }
+.qi-month > small:first-child { font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.qi-month b { font-size: 13px; font-weight: 600; line-height: 1.3; color: #fff; }
+.qi-month .qi-spec__ic { width: 28px; height: 28px; border-radius: 8px; }
+.qi-num-line { display: flex; align-items: baseline; gap: 8px; }
+.qi-num { font-size: 38px; font-weight: 600; letter-spacing: -1.2px; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-num-line small { font-size: 15px; color: rgba(255,255,255,0.75); }
+.qi-words { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+.qi-word { display: grid; grid-template-columns: 22px 110px minmax(0, 1fr) 36px; gap: 10px; align-items: center; font-size: 13px; }
+.qi-word small { color: rgba(255,255,255,0.5); font-variant-numeric: tabular-nums; }
+.qi-word span { font-weight: 500; color: rgba(255,255,255,0.9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qi-word b { text-align: right; font-weight: 600; color: rgba(255,255,255,0.85); font-variant-numeric: tabular-nums; }
+
+/* commands */
+.qi-count { gap: 10px; }
+.qi-count__num { font-size: 50px; font-weight: 600; letter-spacing: -2px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-count .qi-split { margin-top: auto; }
+.qi-donut { flex-direction: row; align-items: center; gap: 24px; }
+.qi-donut__ring { position: relative; width: 160px; height: 160px; flex-shrink: 0; }
+.qi-donut__ring svg { width: 160px; height: 160px; transform: rotate(-90deg); }
+.qi-donut__ring > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.qi-donut__ring b { font-size: 22px; font-weight: 600; color: #fff; }
+.qi-donut__ring small { font-size: 11.5px; color: rgba(255,255,255,0.62); }
+.qi-donut__legend { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.qi-donut__row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 44px 36px; gap: 10px; align-items: center; font-size: 13px; }
+.qi-donut__row i { width: 10px; height: 10px; border-radius: 3px; }
+.qi-donut__row span { color: rgba(255,255,255,0.86); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qi-donut__row small { text-align: right; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums; }
+.qi-donut__row b { text-align: right; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+.qi-topics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.qi-topic { min-width: 96px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid; }
+.qi-topic small { font-size: 12px; font-weight: 600; }
+.qi-topic b { font-size: 22px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+
+/* ── Share (insights-share.js): the card beside what you can do with it ── */
+.qm-dlg.qi-share { width: 800px; flex-direction: row; gap: 24px; padding: 22px; }
+/* the receipt as it will be shared: the slip alone, nothing behind it */
+.qi-share__card { flex: 0 0 auto; display: flex; justify-content: center; align-items: flex-start; width: min(340px, 40vw); }
+.qi-share__card canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(560px, calc(100vh - 150px)); }
+.qi-share__side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.qi-share__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.qi-share__head .m-title { font-size: 18px; }
+.qi-share__x { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: none; border-radius: 9px; background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; }
+.qi-share__x:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.qi-share__x svg { width: 15px; height: 15px; }
+.qi-share__opt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.9); font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; }
+.qi-share__opt:hover { background: rgba(255,255,255,0.07); }
+.qi-share__opt small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: rgba(255,255,255,0.55); }
+.qi-switch { position: relative; flex: 0 0 34px; height: 20px; border-radius: 999px; background: rgba(255,255,255,0.2); transition: background 0.15s; }
+.qi-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.qi-share__opt[aria-checked="true"] .qi-switch { background: #2563EB; }
+.qi-share__opt[aria-checked="true"] .qi-switch::after { transform: translateX(14px); }
+.qi-share__private { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; line-height: 1.5; color: rgba(255,255,255,0.64); }
+.qi-share__private svg { flex: 0 0 15px; width: 15px; height: 15px; margin-top: 2px; color: #6EE7B7; }
+.qi-share__actions { display: flex; flex-direction: column; gap: 9px; margin-top: auto; }
+.qi-share__row { display: flex; gap: 9px; }
+.qi-share__row .mbtn { flex: 1; }
+.qi-share .mbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.qi-share .mbtn svg { width: 15px; height: 15px; }
+.qi-share__main { padding: 11px 16px; font-size: 14px; }
+.qi-share .mbtn.is-busy { opacity: 0.6; pointer-events: none; }
+@media (max-width: 760px) { .qm-dlg.qi-share { flex-direction: column; width: 440px; } .qi-share__card { width: 100%; } .qi-share__card canvas { max-height: 360px; } }

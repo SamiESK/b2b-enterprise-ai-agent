@@ -12,8 +12,10 @@
  *     edition     "cloud" (a company server we run, e.g. MODHS) or
  *                 "onprem" (the client's own machine, e.g. GOFSCO)
  *     api         the server its app talks to (https origin)
- *     core        which QuickMind branch, tag or commit each of this repo's
- *                 branches builds: { "dev": "staging", "prod": "main" }
+ *     feed        the branches whose app builds go to the client's update feed
+ *                 (installed apps update to them by themselves). Default
+ *                 ["prod"]: a dev build of a live client's app stays on the
+ *                 run's page. A test client (MODHS staging) may add "dev".
  *     servers     the GitHub environment each branch deploys to, for a server
  *                 we deploy over SSH: { "dev": "modhs-staging" }. An on-prem
  *                 client has none (the client's IT runs qm-onprem).
@@ -23,9 +25,8 @@
  *                                   on-prem app pins (public, safe to commit)
  *
  * Commands (output is for $GITHUB_OUTPUT unless said otherwise):
- *   node scripts/clients.js pick          CLIENT, BRANCH, CORE_REF → list=[…]
- *   node scripts/clients.js deploys       BRANCH, CLIENT, CORE_REF, DISPATCH_REF → list=[…]
- *   node scripts/clients.js core-ref      BRANCH, CORE_REF, CLIENT → ref=…
+ *   node scripts/clients.js pick          CLIENT, BRANCH → list=[…]
+ *   node scripts/clients.js deploys       BRANCH, CLIENT → list=[…]
  *   node scripts/clients.js check         validates every client (exit 1 on a problem)
  */
 
@@ -38,7 +39,6 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAME_RE = /^[\p{L}\p{N} &'.,()-]{1,60}$/u;
 const API_RE = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i;
-const REF_RE = /^[A-Za-z0-9._/-]{1,100}$/;
 const BRANCHES = ['dev', 'prod'];
 const ALL = 'all';
 
@@ -70,7 +70,6 @@ function problems(c) {
   if (!ID_RE.test(c.companyId || '')) out.push('companyId: the company\'s id (License Manager → the company)');
   if (!['cloud', 'onprem'].includes(c.edition)) out.push('edition: "cloud" or "onprem"');
   if (!API_RE.test(c.api || '')) out.push('api: an https origin, nothing after it');
-  for (const b of BRANCHES) if (!REF_RE.test((c.core || {})[b] || '')) out.push(`core.${b}: the QuickMind branch, tag or commit this repo's ${b} branch builds`);
   if (c.feed !== undefined && (!Array.isArray(c.feed) || c.feed.some((b) => !BRANCHES.includes(b)))) out.push(`feed: a list of ${BRANCHES.join(' / ')}`);
   for (const [b, env] of Object.entries(c.servers || {})) {
     if (!BRANCHES.includes(b)) out.push(`servers.${b}: only ${BRANCHES.join(' or ')}`);
@@ -83,44 +82,32 @@ function problems(c) {
 
 const branchOf = (b) => (String(b || '').replace(/^refs\/heads\//, '') === 'prod' ? 'prod' : 'dev');
 
-function coreRef(c, branch, override) {
-  const o = String(override || '').trim();
-  if (o) {
-    if (!REF_RE.test(o)) throw new Error(`"${o}" is not a QuickMind branch, tag or commit`);
-    return o;
-  }
-  return c.core[branchOf(branch)];
-}
-
 /** One build matrix entry. */
-const entry = (c, branch, override) => ({
+const entry = (c, branch) => ({
   slug: c.slug, name: c.name, id: c.companyId, api: c.api, edition: c.edition,
-  logo: c.logo, cert: c.cert, coreRef: coreRef(c, branch, override),
+  logo: c.logo, cert: c.cert,
   publish: (c.feed || ['prod']).includes(branchOf(branch)),
 });
 
-function pick(all, { client, branch, coreRefOverride }) {
+function pick(all, { client, branch }) {
   const bad = all.filter((c) => problems(c).length);
   if (bad.length) throw new Error(`fix these clients first (node scripts/clients.js check): ${bad.map((c) => c.slug).join(', ')}`);
   const which = String(client || '').trim();
-  if (which === ALL) return all.map((c) => entry(c, branch, coreRefOverride));
+  if (which === ALL) return all.map((c) => entry(c, branch));
   const one = all.find((c) => c.slug === which);
   if (!one) throw new Error(`no client "${which}" (there are ${all.map((c) => c.slug).join(', ')})`);
-  return [entry(one, branch, coreRefOverride)];
+  return [entry(one, branch)];
 }
 
 /**
- * The servers one deploy run reaches: on a push to this repo, every client with
- * a server for this branch; by hand, the one picked; when QuickMind says a
- * branch moved (DISPATCH_REF), every client whose core for this branch IS
- * that branch.
+ * The servers one deploy run reaches: on a push, every client with a server for
+ * this branch; by hand, the one picked.
  */
-function deploys(all, { branch, client, coreRefOverride, dispatchRef }) {
+function deploys(all, { branch, client }) {
   const b = branchOf(branch);
   let list = all.filter((c) => !problems(c).length && (c.servers || {})[b]);
   if (client && client !== ALL) list = list.filter((c) => c.slug === client);
-  if (dispatchRef) list = list.filter((c) => c.core[b] === dispatchRef);
-  return list.map((c) => ({ ...entry(c, b, coreRefOverride), environment: c.servers[b] }));
+  return list.map((c) => ({ ...entry(c, b), environment: c.servers[b] }));
 }
 
 /** The workflow dropdown must offer exactly the client folders and "all". */
@@ -140,14 +127,11 @@ function main() {
   const all = load();
   const env = process.env;
   if (cmd === 'pick') {
-    console.log(`list=${JSON.stringify(pick(all, { client: env.CLIENT, branch: env.BRANCH, coreRefOverride: env.CORE_REF }))}`);
+    console.log(`list=${JSON.stringify(pick(all, { client: env.CLIENT, branch: env.BRANCH }))}`);
   } else if (cmd === 'deploys') {
-    const list = deploys(all, { branch: env.BRANCH, client: env.CLIENT, coreRefOverride: env.CORE_REF, dispatchRef: env.DISPATCH_REF });
+    const list = deploys(all, { branch: env.BRANCH, client: env.CLIENT });
     console.log(`list=${JSON.stringify(list)}`);
     console.log(`any=${list.length ? 'true' : 'false'}`);
-  } else if (cmd === 'core-ref') {
-    const c = all.find((x) => x.slug === env.CLIENT) || { core: { dev: 'staging', prod: 'main' } };
-    console.log(`ref=${coreRef(c, env.BRANCH, env.CORE_REF)}`);
   } else if (cmd === 'check') {
     const out = [];
     for (const c of all) for (const p of problems(c)) out.push(`clients/${c.slug}: ${p}`);
@@ -158,7 +142,7 @@ function main() {
     if (out.length) { for (const p of out) console.error(`✗ ${p}`); process.exit(1); }
     console.log(`✓ ${all.length} client(s): ${all.map((c) => `${c.slug} (${c.edition})`).join(', ')}`);
   } else {
-    console.error('usage: node scripts/clients.js pick|deploys|core-ref|check');
+    console.error('usage: node scripts/clients.js pick|deploys|check');
     process.exit(2);
   }
 }
@@ -167,4 +151,4 @@ if (require.main === module) {
   try { main(); } catch (e) { console.error(`::error::${e.message}`); process.exit(1); }
 }
 
-module.exports = { load, problems, pick, deploys, coreRef, dropdownProblems, branchOf };
+module.exports = { load, problems, pick, deploys, dropdownProblems, branchOf };

@@ -1,0 +1,11 @@
+# node-gyp output (the root .gitignore already covers desktop/native/**/build/,
+# repeated here so this directory is self-contained if it ever moves).
+build/
+
+# Compiled, Electron-ABI-pinned binary. A build artifact, not source: it is tied
+# to one Electron version AND one arch, so committing it guarantees someone will
+# eventually ship a stale one. Produced by `npm run build` on the Windows build
+# machine, same policy as native/uia/QuickMindUIA.exe.
+prebuilds/
+
+node_modules/

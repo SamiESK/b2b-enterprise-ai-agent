@@ -1,0 +1,76 @@
+/* ══ GLASS MIXIN (via shared class) ══ */
+.glass{
+  background:var(--bg-surf);
+  backdrop-filter:blur(28px) saturate(180%);
+  -webkit-backdrop-filter:blur(28px) saturate(180%);
+  border:1px solid var(--bdr);
+}
+.glass-top::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--bdr-top),transparent);pointer-events:none;}
+
+/* ══ SHARED: GLASS CARDS ══ */
+.g-card{
+  background:var(--bg-surf);
+  backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+  border:1px solid var(--bdr);border-radius:var(--r);
+  position:relative;overflow:hidden;
+  transition:border-color 0.18s,box-shadow 0.18s;
+}
+.g-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--bdr-top),transparent);
+  pointer-events:none;
+}
+.g-card:hover{border-color:var(--bdr-hi);}
+
+/* ══ GLASS PANELS — every panel that opens INSIDE the window ══════════════════
+   Add word, New task, snippets, QuickDot and its presets, shortcuts, Rules,
+   the confirm dialogs, the docs. They wear THE WINDOW'S OWN MATERIAL: the
+   native glass behind the page (Liquid Glass, or the vibrancy / acrylic) with
+   the app's tint over it, the very --bg-base and reading plate the Glass tint
+   slider moves. A panel is the same surface as the window around it, and
+   follows the slider with it. The panels' own files keep their layout and
+   leave the material to this rule, so there is one place it is decided.
+
+   THE GLASS IS BEHIND THE WHOLE PAGE, so a panel cannot reach it on its own:
+   anything see-through over the app shows the app's content through it (and
+   a CSS backdrop blur over a transparent page cannot hide that either; it
+   lays the blurred copy over the sharp original). So the app is cut away
+   under each open panel (src/shared/glass-holes.js, a clip-path on .app)
+   and the panel paints the tint where the app was: the same two layers the
+   window has everywhere else. The toasts (12-toast.css) wear the same.
+
+   THE DIM around a panel is the panel's own outset shadow, not the scrim's
+   fill: a filled scrim lies under the panel too and would darken it below the
+   window's tint. The scrim stays, transparent, for the click outside.
+
+   NOTHING ON THE PANEL MOVES. The hole is cut where the panel is laid out, so
+   a scale or a slide on the panel would open a gap at its edges; its content
+   fades in instead. */
+/* The window's own ground, for anything that wears it outside .app (dialogs,
+   toasts): the shade, and over Liquid Glass the reading plate on it, exactly
+   as .app paints itself (02-layout.css). Resolved on <html>, where the Glass
+   tint slider writes --bg-base, so it moves with the slider. */
+:root{--glass-window-ground:var(--bg-base);}
+html.qm-liquid-glass{--glass-window-ground:linear-gradient(var(--qm-plate),var(--qm-plate)),var(--bg-base);}
+:root{
+  --glass-panel-edge:rgba(255,255,255,0.12);
+  --glass-panel-radius:22px;
+  --glass-scrim:rgba(0,0,0,0.30);
+  --glass-panel-shadow:0 0 0 200vmax var(--glass-scrim),0 28px 70px rgba(0,0,0,0.45),0 8px 22px rgba(0,0,0,0.24);
+}
+:is(.sn-modal,.dv-modal,.qd-modal,.qd-preset,.qm-dlg,.rl-modal,.qm-res){
+  background:var(--glass-window-ground);
+  border:1px solid var(--glass-panel-edge);
+  box-shadow:var(--glass-panel-shadow);
+  animation:glassDimIn 0.16s ease;
+}
+:is(.sn-modal,.dv-modal,.qd-modal,.qd-preset,.qm-dlg,.rl-modal,.qm-res) > *{animation:glassContentIn 0.2s ease both;}
+:is(.sn-modal-overlay,.dv-modal-overlay,.qd-modal-backdrop,.qd-preset-backdrop,.qm-dlg-backdrop,.rl-modal-backdrop,.qm-res-overlay){
+  background:transparent;
+}
+@keyframes glassDimIn{from{box-shadow:0 0 0 200vmax rgba(0,0,0,0),0 28px 70px rgba(0,0,0,0),0 8px 22px rgba(0,0,0,0);}}
+@keyframes glassContentIn{from{opacity:0;}}
+@media (prefers-reduced-motion: reduce){
+  :is(.sn-modal,.dv-modal,.qd-modal,.qd-preset,.qm-dlg,.rl-modal,.qm-res),
+  :is(.sn-modal,.dv-modal,.qd-modal,.qd-preset,.qm-dlg,.rl-modal,.qm-res) > *{animation:none;}
+}

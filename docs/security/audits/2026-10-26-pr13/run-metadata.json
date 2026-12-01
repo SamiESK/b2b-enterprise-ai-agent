@@ -1,0 +1,245 @@
+{
+  "run_id": "QuickMind-run-1",
+  "repo": "QuickMind (github.com/SamiESK/QuickMind)",
+  "target": "/home/abe/repos/QuickMind",
+  "source_ref": {
+    "head": "fe936b4188356082d3102a5b18e0dad0366fdbdc",
+    "branch": "nxl/maintain-integration-discovery",
+    "worktree_dirty": false,
+    "base_origin_main": "49200cf06bab4ba610f812cacaa8e72fe6b002b5",
+    "merge_base": "7c714f8fd81f2d4fe3057258d6c44f39a03b210b",
+    "pr": "https://github.com/SamiESK/QuickMind/pull/13",
+    "pr_diff": "git diff 49200cf06bab4ba610f812cacaa8e72fe6b002b5...fe936b4188356082d3102a5b18e0dad0366fdbdc (21 files, +1769/-7)",
+    "note": "origin/main-only commit 49200cf0 (dictation) is outside scope and absent from the feature head.",
+    "stored_pr_diff": "parent-notes/pr13.diff",
+    "diff_sha256": "390c4b53689ce686eaa5d4063ca1ba7ee5506fd010b81da6b2ae6402df02943a",
+    "diff_bytes": 84653
+  },
+  "profile": "standard",
+  "scoped": true,
+  "scope_paths": [
+    "AGENTS.md",
+    "website/README.md",
+    "website/package.json",
+    "website/public/.well-known/",
+    "website/public/_headers",
+    "website/public/claude.html",
+    "website/public/llms.txt",
+    "website/public/openapi.json",
+    "website/scripts/build-openapi.js",
+    "website/scripts/build-site.js",
+    "website/scripts/discovery.test.js",
+    "website/site-src/.well-known/",
+    "website/site-src/_headers",
+    "website/site-src/claude.html",
+    "website/site-src/llms.txt",
+    "website/worker.mjs",
+    "website/wrangler.toml",
+    "server/routes/connectorAuth.js",
+    "server/routes/connectorMcp.js",
+    "server/connectorOAuth.js",
+    "server/connectorPage.js",
+    "server/mcpProtocol.js",
+    "server/aiAppsService.js",
+    "server/aiAppsFormat.js",
+    "server/routes/aiApps.js",
+    "server/routes/authRoutes.js",
+    "server/middleware/authenticate.js",
+    "server/auth.js",
+    "server/authConfig.js",
+    "server/authIssuers.js",
+    "server/planGate.js (aiApps capability)",
+    "server/config.js (PLANS)",
+    "server/migrations.js (connector tables)",
+    "server/index.js (mounts/middleware)",
+    ".github/workflows/ci.yml",
+    ".github/workflows/deploy-api.yml",
+    "server/mfa.js",
+    "server/routes/mfa.js (local recovery and assurance gates)",
+    "server/db/users.js",
+    "server/memory.js (retrieval paths only)"
+  ],
+  "budget": null,
+  "execution_policy": "sandboxed-source-and-local-only",
+  "sandbox_status": {
+    "target_execution": "blocked",
+    "reason": "Required OS-enforced controls unavailable: no bubblewrap/nsjail/firejail; unprivileged user namespaces denied (kernel.apparmor_restrict_unprivileged_userns=1, unshare uid_map write EPERM); systemd --user transient units did not enforce PrivateNetwork/ProtectSystem/ProtectHome (probe saw host interfaces and wrote into the target). No target-controlled build, test, worker, or fixture was executed. The probe wrote one empty file into the target worktree, which the parent removed immediately; worktree verified clean at fe936b41."
+  },
+  "delegation": {
+    "mechanism": "opencode run CLI (no in-process Task tool in parent)",
+    "agent_role_mapping": {
+      "research": "explore",
+      "general": "explore (read-only tools; no target execution possible)",
+      "remaining_hunters_critics_verifiers": "general with explicit read-only/no-execution assignment"
+    },
+    "model": "openai/gpt-6.1-sol#high",
+    "original_model": "claude-code/claude-opus-5-5[1m]#high",
+    "handoff": {
+      "reason": "User explicitly replaced Claude after usage quota exhaustion; resume same run and scope using OpenAI only.",
+      "recovered_results": "Four Claude recon outputs contain progress prose only, not completed structured results; retained unchanged, no coverage credited.",
+      "remaining_helpers": "openai/gpt-6.1-sol#high"
+    },
+    "serialization_correction": "Explore system mandates absolute paths, conflicting with report contracts. Initial returns retained without coverage credit; same hunter sessions continue under general solely to reserialize existing source evidence as repository-relative JSON. No source review is restarted and no new evidence is invented."
+  },
+  "companions_selected": [
+    "ATTACK-CLASSES.md",
+    "WEB-PROTOCOL-AND-AUTH.md",
+    "AI-AND-LLM.md",
+    "CLIENT-SIDE.md",
+    "CLOUD-AND-DEPLOYMENT.md",
+    "SUPPLY-CHAIN-AND-RELEASE.md",
+    "DATA-ISOLATION-AND-LIFECYCLE.md",
+    "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
+    "PROTOCOLS-RPC-AND-MESSAGING.md"
+  ],
+  "companions_excluded": {
+    "MEMORY-SAFETY-AND-BINARY.md": "no native/binary code in scope",
+    "DESKTOP-MOBILE-AND-LOCAL-IPC.md": "desktop/mobile out of scope"
+  },
+  "prior_runs": [],
+  "prior_runs_note": "No prior run under /home/abe/security-audit-skill/QuickMind; no compatible ledger.",
+  "shared_file_owner": "parent (audit coordinator)",
+  "shared_files": [
+    "run-metadata.json",
+    "architecture.md",
+    "coverage-ledger.json",
+    "findings.json",
+    "REPORT.md",
+    "FINDINGS-DETAIL.md",
+    "NEEDS-VALIDATION.md"
+  ],
+  "run_status": "complete",
+  "started": "2026-10-26",
+  "plan": {
+    "budget": null,
+    "bounded_scope": "21 in-scope units and 10 explicit exclusions after post-wave1 critic. Seven hunters over two waves; immediate post-wave critics and a distinct final-clean critic reserved; fresh Phase 3 and Phase 5 verifier per surviving lead; budget unset.",
+    "baseline_recon": 4,
+    "hunter_assignments_planned": 7,
+    "mandatory_critics_reserved": 2,
+    "candidate_validation_reserve": "Twelve unique current leads; reserve twelve fresh Phase 3 verifiers and one distinct fresh Phase 5 verifier per retained needs_validation record, plus any material-replacement referee. Budget remains unset.",
+    "gate": "No strict budget limit; baseline, hunters, two critics and validation are funded in the plan. No dynamic execution permitted.",
+    "in_scope_units": 21,
+    "waves": 2,
+    "wave2_gate": "Budget unset; two fresh hunters plus immediate post-wave critic, distinct final-clean critic and two independent verifiers per existing/new candidate are reserved. Accepted two source-backed scoped gaps, no existing evidence reopened."
+  },
+  "scope_clarifications": [
+    "Initial seed wording was too broad. server/routes/mfa.js:30-31 opts out of the main MFA gate and 101-147 removes factors, so local recovery controls must be reviewed as an alternate authentication path."
+  ],
+  "baseline_recon_status": {
+    "complete": true,
+    "agents": [
+      "o-recon-1a",
+      "o-recon-1b",
+      "o-recon-1c",
+      "o-recon-1d"
+    ],
+    "results": "parent-notes/returns/o-recon-1[a-d].txt",
+    "interrupted_agents": [
+      "recon-1a",
+      "recon-1b",
+      "recon-1c",
+      "recon-1d"
+    ],
+    "interrupted_credit": "none"
+  },
+  "coverage_critic_summary": {
+    "post_wave1": "two scoped gaps accepted (anonymous pending-state admission; memory withdrawal lifecycle); no reassignments",
+    "post_wave2": "clean: no missing units or reassignments",
+    "final_clean": "o-critic-final1: clean; no missing units or reassignments"
+  },
+  "source_integrity": {
+    "reviewed_paths_checked": 97,
+    "all_match_pinned_blobs": true,
+    "record": "parent-notes/reviewed-source-integrity.json"
+  },
+  "verification": {
+    "phase1_complete": true,
+    "phase2_complete": true,
+    "phase3_complete": true,
+    "phase4_complete": true,
+    "phase5_complete": true,
+    "phase6_complete": true,
+    "dynamic_validation": "blocked; no target execution",
+    "phase3_result": "12 needs_validation; no confirmed or rejected records; all target execution remained blocked",
+    "phase5_result": "All retained records independently source-verified by distinct fresh agents; no target execution or confirmed findings.",
+    "validators": [
+      {
+        "command": [
+          "node",
+          "/home/abe/.agents/skills/security-audit/validate-findings.cjs",
+          "/home/abe/security-audit-skill/QuickMind/run-1/findings.json"
+        ],
+        "exit_code": 0,
+        "stdout": "PASS: 12 findings valid",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "node",
+          "/home/abe/.agents/skills/security-audit/validate-coverage-ledger.cjs",
+          "/home/abe/security-audit-skill/QuickMind/run-1/coverage-ledger.json"
+        ],
+        "exit_code": 0,
+        "stdout": "PASS: 31 coverage units valid",
+        "stderr": ""
+      }
+    ],
+    "all_record_trace_and_evidence_lines_exist": true,
+    "final_product_tree": {
+      "head": "fe936b4188356082d3102a5b18e0dad0366fdbdc",
+      "git_status_porcelain": "",
+      "clean": true,
+      "resumed_run_target_writes": false,
+      "original_probe_incident": "Empty x file created and immediately removed before handoff; disclosed, no lasting target changes."
+    },
+    "promoted_artifact_count": 0
+  },
+  "merge_recommendation": "Recommend HOLD for security sign-off, and preferably hold merge until the empty-redirect callback-allowlist lead is safely reproduced and resolved. Its source trace defeats an explicit destination-admission policy if validated, even though the root cause predates PR13. This is a precautionary, evidence-based recommendation, not a claim of a confirmed exploit or a PR-introduced vulnerability. Independently review the conditional deployment-provenance lead before granting deployment trust. Do not use this source-only audit as a blanket safe-to-merge conclusion.",
+  "narrow_recommendations": [
+    "First validate the callback-admission lead. If observed, replace URI truthiness with an explicit invalid-entry test in server/connectorOAuth.js:96-97, and recheck destination policy when authorizing persisted registrations at server/routes/connectorAuth.js:197. Regress empty-only, mixed-order, foreign-only and supported callbacks. Separately assess historical disallowed registrations/grants: deleting a client row alone does not revoke its existing grants. No allowlist expansion, database cleanup or code change was performed.",
+    "For retained cache/assurance leads, validate fake-clock and enrollment-transition cases first. If observed, cap positive-cache validity to verified JWT expiry and bind mutable MFA state to current account security state rather than an old bearer snapshot (server/middleware/authenticate.js). Require intended assurance before enrolled-account recovery-code deletion (server/routes/mfa.js:80). Cover both Redis and in-memory paths, aal1/aal2 controls and an unrelated owner.",
+    "For refresh containment, validate the two-unused-snapshots schedule before changing behavior. If observed, make lost-claim reuse trigger equivalent family revocation or serialize the state transition at server/routes/connectorAuth.js:409-410; prove exactly one issuance and rejection of the winner’s successor after reuse handling. A copied valid refresh token is a required prerequisite, not an outcome of this audit.",
+    "For the conditional conversation race, bind the final message read to the current authenticated owner in server/aiAppsService.js:107 instead of relying only on an earlier query. A regression must cover existing-foreign-ID rejection and the precise delete/recreate schedule; do not assume a victim naturally supplies a known identifier.",
+    "For the distinct memory-withdrawal leads, validate each schedule/fault separately. Candidate invariants are atomic source foreign-key attachment on meeting-chunk insertion, durable deletion-generation checks serialized with every write, import-origin generation propagated through all queued saves, and transactional or durably retried source cleanup before acknowledging forgetting. Test the later delegated-reader response, not only row presence. These are recommendations conditional on validation; unrelated AI, meeting, native-client and billing features were not audited.",
+    "For CI provenance, require an explicitly authorized upstream protected-main push and source-repository binding before privileged checkout/execution or credential setup in .github/workflows/deploy-api.yml; preserve authorized manual dispatch. Validate with harmless event/marker fixtures and inspect actual environment/IAM gates without triggering production workflows. No unauthorized code execution was demonstrated.",
+    "Treat pending-state retention as an operational/resource-bound lead, not an established denial of service. First inspect effective admission and independent cleanup from passive owner records. If ineffective, use bounded traffic-independent reclamation and appropriate aggregate admission/reuse controls; no saturation test or capacity failure was observed."
+  ],
+  "helper_usage": {
+    "completed_openai_review_assignments": 38,
+    "openai_baseline_recon": 4,
+    "openai_hunters": 7,
+    "openai_coverage_critics": 3,
+    "openai_phase3_verifiers": 12,
+    "openai_fresh_phase5_verifiers": 12,
+    "additional_same_hunter_serialization_turns": 10,
+    "interrupted_claude_recon_invocations_no_credit": 4,
+    "total_audit_helper_model_invocations": 52,
+    "budget": null,
+    "note": "Ten serialization turns are not independent reviews. The earlier CLI smoke test is not an audit assignment."
+  },
+  "final_counts": {
+    "confirmed": 0,
+    "needs_validation": 12,
+    "rejected": 0,
+    "confirmed_severities": {},
+    "pr_introduced_confirmed": 0,
+    "pr_introduced_needs_validation": 0,
+    "pre_existing_needs_validation": 12,
+    "coverage": {
+      "candidate": 10,
+      "out_of_scope": 10,
+      "covered": 11
+    }
+  },
+  "output_files": [
+    "/home/abe/security-audit-skill/QuickMind/run-1/REPORT.md",
+    "/home/abe/security-audit-skill/QuickMind/run-1/FINDINGS-DETAIL.md",
+    "/home/abe/security-audit-skill/QuickMind/run-1/NEEDS-VALIDATION.md",
+    "/home/abe/security-audit-skill/QuickMind/run-1/findings.json",
+    "/home/abe/security-audit-skill/QuickMind/run-1/coverage-ledger.json",
+    "/home/abe/security-audit-skill/QuickMind/run-1/run-metadata.json",
+    "/home/abe/security-audit-skill/QuickMind/run-1/architecture.md"
+  ],
+  "completed_at": "2026-10-26T19:00:53.745180+00:00",
+  "completion_meaning": "All six scoped standard-profile source-review workflow phases and report/coverage validators completed. This does not mean behavioural/deployment validation completed; every retained lead remains needs_validation without severity."
+}

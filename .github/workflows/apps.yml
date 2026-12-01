@@ -1,31 +1,22 @@
 name: Company app
 
-# Builds a client's own app (QuickMind ADR 0037): the client's name and icon,
-# its company file in the app's Resources, and nothing a person sees that says
-# QuickMind. The product code is QuickMind's (SamiESK/QuickMind), checked out at
-# the version the client's folder names; everything about the CLIENT comes from
-# its folder here (clients/<slug>/: client.json, logo.png, server-cert.pem).
+# Builds a client's own app: the client's name and icon, its company file in
+# the app's Resources, and nothing a person sees that names the product
+# behind it (docs/adr/0037). The app is this repository's desktop/, built from
+# the branch the run is on; everything about the CLIENT comes from its folder
+# (clients/<slug>/: client.json, logo.png, server-cert.pem).
 #
-# How a run is laid out: QuickMind is checked out at the workspace root (so its
-# build scripts run as they do in QuickMind), and this repository goes in
-# enterprise/.
-#
-# WHICH QUICKMIND: clients/<slug>/client.json "core" names a QuickMind branch,
-# tag or commit per branch of THIS repo (dev → staging, prod → main by
-# default). core_ref below overrides it for one run.
-#
-# VERSION: 1.0.<run number + VERSION_OFFSET>. The offset keeps this repo's
-# builds above the ones QuickMind's own enterprise build published (its run
-# numbers reached the 40s), or installed apps would never update to them.
+# VERSION: 1.0.<run number + VERSION_OFFSET>. The offset keeps these builds
+# above the ones published before this repository existed (their run numbers
+# reached the 40s), or installed apps would never update to them.
 #
 # ITS OWN UPDATE FEED: only from a branch in the client's "feed" (default
 # prod only), so a dev build of a live client's app never reaches its people;
-# it stays under Artifacts. From such a branch, each build is published to companies/<company id>/ in
-# the update bucket (QuickMind desktop/lib/companyFeed.js), and the company's
-# installed apps update from there by themselves. Nothing here ever writes
-# outside that folder: the root is QuickMind's own feed. The folder also keeps
-# the newest installers under fixed names (download/windows.exe,
-# download/mac.dmg); they also stay on the run's page under Artifacts.
+# it stays under Artifacts. From such a branch, each build is published to
+# companies/<company id>/ in the update bucket (desktop/lib/companyFeed.js),
+# and the company's installed apps update from there by themselves. Nothing
+# here ever writes outside that folder. The folder also keeps the newest
+# installers under fixed names (download/windows.exe, download/mac.dmg).
 #
 # BRAND: a client with clients/<slug>/logo.png has its name and logo baked in
 # from its folder (an on-prem client must: the runner cannot reach its private
@@ -34,15 +25,13 @@ name: Company app
 # ON-PREM TRUST: clients/<slug>/server-cert.pem (or server_cert_b64 for one
 # run) is the server's self-signed certificate, which the app pins.
 #
-# NO MEETINGS, NO MAGICDOT: a company's app has neither (QuickMind
-# desktop/lib/companyFeatures.js), so its package has no whisper.cpp helper,
+# NO MEETINGS, NO MAGICDOT: a company's app has neither
+# (desktop/lib/companyFeatures.js), so its package has no whisper.cpp helper,
 # speech models or Mac transcriber; each job checks.
 #
-# Signing is required and the same as QuickMind's auto-update.yml, with the
-# same secrets (see README.md, "Secrets"). Publishing needs R2_ACCESS_KEY_ID
-# and R2_SECRET_ACCESS_KEY.
-#
-# Manual only: a Mac build costs about ten times a Linux minute.
+# Signing is required (README.md, "Setup"). Publishing needs R2_ACCESS_KEY_ID
+# and R2_SECRET_ACCESS_KEY. Manual only: a Mac build costs about ten times a
+# Linux minute.
 
 on:
   workflow_dispatch:
@@ -65,11 +54,6 @@ on:
           - mac
           - windows
         default: both
-      core_ref:
-        description: QuickMind branch, tag or commit to build (blank = the client's own for this branch)
-        required: false
-        type: string
-        default: ''
       api_url:
         description: For one run only, a different server for the app (blank = the client's api)
         required: false
@@ -106,7 +90,6 @@ jobs:
         env:
           CLIENT: ${{ inputs.client }}
           BRANCH: ${{ github.ref_name }}
-          CORE_REF: ${{ inputs.core_ref }}
         run: node scripts/clients.js pick >> "$GITHUB_OUTPUT"
 
   windows:
@@ -137,24 +120,12 @@ jobs:
       CLIENT_LOGO: ${{ matrix.client.logo }}
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
-      # QuickMind at the root (its build scripts run as they do there), this
-      # repository in enterprise/.
-      - name: Check out QuickMind at ${{ matrix.client.coreRef }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: SamiESK/QuickMind
-          ref: ${{ matrix.client.coreRef }}
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
-
-      - name: Check out this repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          path: enterprise
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: The on-prem certificate, from the client's folder
         if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
         shell: bash
-        run: echo "SERVER_CERT_PEM=$(base64 < "enterprise/$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
+        run: echo "SERVER_CERT_PEM=$(base64 < "$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -209,7 +180,7 @@ jobs:
           # Otherwise both come from the client's server.
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/enterprise/$CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/$CLIENT_LOGO"
           elif [ -n "$SERVER_CERT_PEM" ]; then
             echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1
@@ -306,7 +277,7 @@ jobs:
           # files; download/ is a sub-folder it does not descend into). Their
           # blockmaps stay for the 10 versions before this one: a person's
           # first update after installing by hand downloads only what changed
-          # (scripts/feed-prune.js, the same rule as QuickMind's feed).
+          # (desktop/scripts/feed-prune.js).
           aws s3 ls "$DEST/" --endpoint-url "$ENDPOINT" \
             | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' \
             | node ../scripts/feed-prune.js --platform win --current "$APP_VERSION" \
@@ -350,24 +321,12 @@ jobs:
       CLIENT_LOGO: ${{ matrix.client.logo }}
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
-      # QuickMind at the root (its build scripts run as they do there), this
-      # repository in enterprise/.
-      - name: Check out QuickMind at ${{ matrix.client.coreRef }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: SamiESK/QuickMind
-          ref: ${{ matrix.client.coreRef }}
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
-
-      - name: Check out this repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          path: enterprise
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: The on-prem certificate, from the client's folder
         if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
         shell: bash
-        run: echo "SERVER_CERT_PEM=$(base64 < "enterprise/$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
+        run: echo "SERVER_CERT_PEM=$(base64 < "$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -419,7 +378,7 @@ jobs:
           # Otherwise both come from the client's server.
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/enterprise/$CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/$CLIENT_LOGO"
           elif [ -n "$SERVER_CERT_PEM" ]; then
             echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1

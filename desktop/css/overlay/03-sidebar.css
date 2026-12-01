@@ -1,0 +1,306 @@
+/* ══ SIDEBAR ══ */
+/* WIDTH IS CONTENT-DRIVEN, NOT A ROUND NUMBER.
+   It was a flat 270px, chosen before the labels were. The longest of them
+   ("Styles & Rules" at 15px) needs about 180px once the 17px icon, the 10px
+   gap and the two nested paddings are counted — so a third of the rail was
+   dead space to the right of every word.
+   max-content sizes it to the widest row instead, and the clamp is the safety
+   net in both directions: min-width keeps it from collapsing before the
+   webfont loads (fallback metrics are narrower), max-width stops any one long
+   child — the brand lockup, an email address — from reopening the same gap.
+   Children that must NOT drive the width say so themselves with width:0 (see
+   .sidebar-search-input below); everything else contributes honestly. */
+.sidebar{
+  width:max-content;
+  /* 186/224 sat exactly on the longest label; a step wider (2026-09-25, by
+     request) gives the labels air on the right without reopening the old gap. */
+  min-width:206px;
+  max-width:244px;
+  display:flex;flex-direction:column;
+  background:transparent;
+  border-right:1px solid rgba(255,255,255,0.08);
+  position:relative;z-index:2;
+  transition:width 0.22s var(--ease);
+  overflow:hidden;
+}
+/* ── Collapsed state ── */
+/* min/max must be released too, or the 186px floor above wins and the rail
+   never actually collapses. */
+.sidebar.collapsed{width:56px;min-width:56px;max-width:56px;}
+
+/* Hide all text elements. The brand is NOT in this list: it is now an image
+   lockup, and the collapsed rail swaps it for the mark rather than hiding text
+   — see the pair of display rules beside .sidebar-wordmark. */
+.sidebar.collapsed .sidebar-search-input,
+.sidebar.collapsed .sidebar-search-kbd,
+.sidebar.collapsed .nav-text,
+.sidebar.collapsed .nav-count,
+.sidebar.collapsed .nav-section-label{
+  display:none;
+}
+
+/* Header: logo + chevron side by side, centered in 56px */
+.sidebar.collapsed .sidebar-hdr{
+  padding:4px 0 10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+}
+.sidebar.collapsed .sidebar-brand{gap:0;justify-content:center;}
+.sidebar.collapsed .sidebar-collapse-btn{
+  transform:rotate(180deg);width:20px;height:20px;
+}
+
+/* Search: icon-only centered pill */
+.sidebar.collapsed .sidebar-search{
+  justify-content:center;
+  padding:0;margin:0 10px 10px;
+  width:36px;height:36px;border-radius:50%;
+  align-self:center;
+}
+
+/* Nav: center icons */
+.sidebar.collapsed .nav{padding:0 6px;align-items:center;}
+.sidebar.collapsed .nav-btn{
+  width:40px;height:36px;
+  justify-content:center;padding:0;gap:0;
+  border-radius:var(--r-sm);
+}
+
+/* Bottom: Settings and Help, icons centred like the list above. */
+.sidebar.collapsed .sidebar-bottom{padding:6px 6px 8px;gap:2px;align-items:center;}
+.sidebar.collapsed .sidebar-bottom .nav-btn{
+  width:40px;height:36px;
+  justify-content:center;padding:0;gap:0;
+}
+.sidebar-drag{-webkit-app-region:drag;height:20px;flex-shrink:0;}
+.platform-mac .sidebar-drag{height:44px;}
+
+/* ── Brand header ── */
+.sidebar-hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  /* 20 on the left, not 14: that is where the nav icons start (.nav's 10 plus
+     .nav-btn's 10), so the brand now sits on the same rail as everything under
+     it instead of 6px proud of the column. Right stays 14 — it holds the
+     collapse chevron, which lines up with the window chrome, not the nav. */
+  padding:4px 14px 12px 20px;flex-shrink:0;
+}
+.sidebar-brand{display:flex;align-items:center;gap:10px;}
+/* ── ONE OF THESE TWO, NEVER BOTH ──────────────────────────────────────────
+   The wordmark SVG is the real lockup and already contains the mark, so it is
+   the whole brand when the sidebar is open — the PNG icon and the typed
+   "QuickMind" span it replaced were a stand-in for it.
+
+   The icon survives for the collapsed rail, which has no room for the words.
+   That makes its size load-bearing in a place the expanded sidebar never
+   shows, so it is set here and only hidden below, never resized. */
+/* 32, not 26: the SVG is a 720x200 lockup, so most of its height is the mark
+   and the words come out smaller than the 17px text they replaced. At 32 it is
+   ~120px wide (748x200 lockup), which clears the 232px of usable rail. */
+.sidebar-wordmark{height:32px;width:auto;object-fit:contain;display:block;}
+.sidebar-logo-icon{width:36px;height:36px;object-fit:contain;display:none;}
+.sidebar.collapsed .sidebar-wordmark{display:none;}
+.sidebar.collapsed .sidebar-logo-icon{display:block;}
+/* White like the pages under it (.nav-btn), not --t3: on the glass that slate
+   read as a gray arrow nobody could find ("it needs to be white just like all
+   the other tabs", 2026-11-08). */
+.sidebar-collapse-btn{
+  width:24px;height:24px;display:flex;align-items:center;justify-content:center;
+  background:transparent;border:none;color:rgba(255,255,255,0.82);border-radius:var(--r-xs);cursor:pointer;
+  transition:all 0.15s;-webkit-app-region:no-drag;
+}
+.sidebar-collapse-btn:hover{background:var(--bg-hovr);color:#fff;}
+
+/* ── Search ── */
+.sidebar-search{
+  display:flex;align-items:center;gap:8px;
+  margin:0 12px 10px;padding:0 10px;
+  height:32px;border-radius:var(--r-sm);
+  background:var(--bg-surf);border:1px solid var(--bdr);
+  transition:border-color 0.15s;
+}
+.sidebar-search:focus-within{border-color:var(--bdr-hi);}
+.sidebar-search-icon{width:14px;height:14px;color:rgba(255,255,255,0.45);flex-shrink:0;}
+.sidebar-search-input{
+  /* width:0 so the field takes whatever the rail already is instead of
+     helping to SET it — under the sidebar's max-content sizing an input
+     sized by its placeholder would widen the whole column. */
+  flex:1;background:none;border:none;outline:none;
+  color:var(--t1);font-family:var(--font);font-size:12px;
+  width:0;min-width:0;
+}
+.sidebar-search-input::placeholder{color:rgba(255,255,255,0.45);}
+.sidebar-search-kbd{
+  font-family:var(--mono);font-size:10px;color:rgba(255,255,255,0.4);
+  background:var(--bg-elev);border:1px solid var(--bdr);
+  border-radius:4px;padding:1px 5px;flex-shrink:0;line-height:1.4;
+}
+/* Show correct kbd per platform */
+.platform-mac-only{display:none;}
+.platform-mac-only{display:none;}
+.platform-win-only{display:none;}
+.platform-mac .platform-mac-only{display:inline;}
+.platform-win .platform-win-only{display:flex;}
+/* Fallback: if neither class, show mac */
+html:not(.platform-mac):not(.platform-win) .platform-mac-only{display:inline;}
+
+/* ── Navigation ── */
+.nav{display:flex;flex-direction:column;gap:1px;padding:0 10px;flex:1;overflow-y:auto;overflow-x:hidden;}
+/* 0.5, not 0.35: at 0.35 the 10px labels were under 3:1 on the dark glass.
+   18px above the name as before, now 12 of it outside (.nav-section's margin),
+   so a click or a drag takes the name, not the gap above it. */
+.nav-section-label{
+  font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;
+  color:rgba(255,255,255,0.5);padding:6px 10px;
+}
+
+/* ── Sections (src/overlay/nav-sections.js, 2026-11-08) ──
+   ADMIN, WORKSPACE, PERSONALIZE: a click on a name folds its section, and a
+   drag on it moves the section up or down. The name is the handle: a grip on
+   its left and a chevron on its right come up on hover. */
+.nav-sections{display:flex;flex-direction:column;gap:1px;position:relative;}
+.nav-section{display:flex;flex-direction:column;gap:1px;position:relative;margin-top:12px;border-radius:var(--r-sm);}
+/* ADMIN for everyone but a company's admins: its name is hidden, so is it. */
+.nav-section:has(> .nav-section-label[hidden]){display:none;}
+.nav-section > .nav-section-label{
+  display:flex;align-items:center;
+  cursor:pointer;user-select:none;-webkit-user-select:none;
+  border-radius:var(--r-xs);transition:color 0.14s;
+  -webkit-app-region:no-drag;
+}
+.nav-section > .nav-section-label:hover{color:rgba(255,255,255,0.8);}
+.nav-section > .nav-section-label:focus-visible{outline:2px solid rgba(255,255,255,0.5);outline-offset:-2px;}
+/* The grip sits in the gutter left of the name (the nav's own padding), so the
+   word does not move: -15 + 6 + 9 puts the text back on the 10px rail. */
+.nav-section > .nav-section-label::before{
+  content:'';flex-shrink:0;width:6px;height:10px;margin:0 9px 0 -15px;
+  background:currentColor;opacity:0;transition:opacity 0.14s;
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='6' height='10' viewBox='0 0 6 10'><circle cx='1' cy='1' r='1'/><circle cx='5' cy='1' r='1'/><circle cx='1' cy='5' r='1'/><circle cx='5' cy='5' r='1'/><circle cx='1' cy='9' r='1'/><circle cx='5' cy='9' r='1'/></svg>") center / contain no-repeat;
+          mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='6' height='10' viewBox='0 0 6 10'><circle cx='1' cy='1' r='1'/><circle cx='5' cy='1' r='1'/><circle cx='1' cy='5' r='1'/><circle cx='5' cy='5' r='1'/><circle cx='1' cy='9' r='1'/><circle cx='5' cy='9' r='1'/></svg>") center / contain no-repeat;
+}
+/* The chevron: open ▾, folded ▸, and always there on a folded section. */
+.nav-section > .nav-section-label::after{
+  content:'';flex-shrink:0;width:10px;height:10px;margin-left:auto;
+  background:currentColor;opacity:0;transition:opacity 0.14s, transform 0.18s var(--ease);
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>") center / contain no-repeat;
+          mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>") center / contain no-repeat;
+}
+.nav-section > .nav-section-label:hover::before,
+.nav-section > .nav-section-label:hover::after,
+.nav-section > .nav-section-label:focus-visible::after{opacity:0.75;}
+.nav-section.is-folded > .nav-section-label::after{opacity:0.75;transform:rotate(-90deg);}
+/* Folded: the name, and still the open page and a meeting being recorded or
+   written, so folding never hides where you are or that it records. */
+.sidebar:not(.collapsed) .nav-section.is-folded > .nav-btn:not(.active):not(.nav-btn--live):not(.nav-btn--processing){display:none;}
+.nav-section.is-unfolding > .nav-btn{animation:qmNavItemIn 0.22s var(--ease) both;}
+@keyframes qmNavItemIn{from{opacity:0;transform:translateY(-4px);}}
+/* Dragged: the section lifts and follows the pointer; the others glide. */
+.nav-section.is-dragging{
+  z-index:2;
+  background:rgba(255,255,255,0.08);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.10), 0 10px 24px -10px rgba(0,0,0,0.55);
+  -webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);
+}
+.nav-section.is-dragging > .nav-section-label{color:rgba(255,255,255,0.85);}
+.nav-section.is-dragging > .nav-section-label::before{opacity:0.75;}
+.nav-sections.is-sorting .nav-btn{pointer-events:none;}
+html.qm-nav-sorting, html.qm-nav-sorting *{cursor:grabbing !important;user-select:none !important;-webkit-user-select:none !important;}
+/* The rail has no names: nothing folds or moves there, and every page shows. */
+.sidebar.collapsed .nav-sections,
+.sidebar.collapsed .nav-section{align-items:center;}
+.sidebar.collapsed .nav-section{margin-top:0;}
+@media (prefers-reduced-motion:reduce){
+  .nav-section > .nav-section-label::after{transition:none;}
+  .nav-section.is-unfolding > .nav-btn{animation:none;}
+}
+.nav-btn{
+  display:flex;align-items:center;gap:10px;
+  padding:7px 10px;border-radius:var(--r-sm);
+  background:transparent;border:none;
+  color:rgba(255,255,255,0.82);font-family:var(--font);font-size:15px;font-weight:500;
+  cursor:pointer;transition:all 0.14s;text-align:left;
+  -webkit-app-region:no-drag;position:relative;
+}
+.nav-btn:hover{background:var(--bg-hovr);color:#fff;}
+.nav-btn:hover svg{opacity:0.9;}
+.nav-btn svg{width:17px;height:17px;flex-shrink:0;opacity:0.75;transition:opacity 0.14s;}
+.nav-btn.active{background:var(--bg-hovr);color:#fff;}
+.nav-btn.active svg{opacity:0.9;color:#fff;}
+.nav-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.nav-count{
+  font-size:11px;font-weight:500;color:rgba(255,255,255,0.4);
+  font-family:var(--mono);margin-left:auto;flex-shrink:0;
+  opacity:0;transition:opacity 0.15s;
+}
+.nav-btn:hover .nav-count,
+.nav-btn.active .nav-count{opacity:1;}
+.nav-spacer{flex:1;}
+
+/* ── Bottom: Settings and Help, rows like the list above ──
+   2026-10-22 it was ONE ROW (the account, then the two as icons): Settings and
+   Help as full rows above a bordered profile card had taken about 150px, and
+   with twelve items above it the list scrolled at a laptop's window height.
+   2026-10-23 the account's photo moved to the top bar beside the bell, as
+   Wispr Flow has it (14-profile.css .profile-btn), and these went back to rows:
+   two rows without the card are about 75px. */
+.sidebar-bottom{
+  display:flex;flex-direction:column;gap:1px;
+  padding:8px 10px 12px;border-top:1px solid rgba(255,255,255,0.08);
+  flex-shrink:0;
+}
+
+/* ── Meetings item while a meeting records (src/overlay/meeting-live-nav.js) ──
+   A red border and tint, a pulsing dot and the running time. */
+.nav-btn.nav-btn--live{
+  background:rgba(239,68,68,0.10);
+  box-shadow:inset 0 0 0 1px rgba(239,68,68,0.32);
+  color:#fff;
+}
+.nav-btn.nav-btn--live:hover{background:rgba(239,68,68,0.15);}
+.nav-btn--live .nav-count{display:none;}
+.nav-live{
+  margin-left:auto;flex-shrink:0;
+  display:inline-flex;align-items:center;gap:7px;
+  font:500 12px var(--mono);color:#fca5a5;
+}
+.nav-live[hidden]{display:none;}
+.nav-live-dot{
+  width:8px;height:8px;border-radius:50%;background:#ef4444;
+  animation:navLivePulse 1.6s ease-out infinite;
+}
+@keyframes navLivePulse{
+  0%{box-shadow:0 0 0 0 rgba(239,68,68,.55);}
+  70%{box-shadow:0 0 0 6px rgba(239,68,68,0);}
+  100%{box-shadow:0 0 0 0 rgba(239,68,68,0);}
+}
+@media (prefers-reduced-motion:reduce){.nav-live-dot{animation:none;}}
+/* Collapsed rail: the item keeps its border; the dot sits on the icon's corner. */
+.sidebar.collapsed .nav-live{position:absolute;top:5px;right:6px;margin:0;}
+.sidebar.collapsed .nav-live-time{display:none;}
+[data-theme="light"] .nav-btn.nav-btn--live{background:rgba(239,68,68,0.08);box-shadow:inset 0 0 0 1px rgba(220,38,38,0.35);color:#0f172a;}
+[data-theme="light"] .nav-live{color:#b91c1c;}
+
+/* ── Meetings item while the notes are written, after Stop ──
+   Violet (the app accent), not red: nothing is recording. A small spinning
+   ring and the time left ("~2 min"). */
+.nav-btn.nav-btn--processing{
+  background:rgba(123,110,246,0.10);
+  box-shadow:inset 0 0 0 1px rgba(123,110,246,0.30);
+  color:#fff;
+}
+.nav-btn.nav-btn--processing:hover{background:rgba(123,110,246,0.15);}
+.nav-btn--processing .nav-count{display:none;}
+.nav-processing{
+  margin-left:auto;flex-shrink:0;
+  display:inline-flex;align-items:center;gap:7px;
+  font:500 12px var(--mono);color:#c4b5fd;white-space:nowrap;
+}
+.nav-processing[hidden]{display:none;}
+.nav-processing-text:empty{display:none;}
+.nav-processing-ring{
+  width:10px;height:10px;border-radius:50%;box-sizing:border-box;
+  border:1.5px solid rgba(167,139,250,0.28);border-top-color:#a78bfa;
+  animation:navProcSpin .9s linear infinite;
+}
+@keyframes navProcSpin{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce){.nav-processing-ring{animation:none;border-color:#a78bfa;}}
+.sidebar.collapsed .nav-processing{position:absolute;top:5px;right:6px;margin:0;}
+.sidebar.collapsed .nav-processing-text{display:none;}

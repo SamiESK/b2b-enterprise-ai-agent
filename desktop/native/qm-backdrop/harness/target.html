@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>qm-backdrop target</title>
+<style>
+  /* Deliberately mostly transparent. The backdrop lives BEHIND this document,
+     so anything opaque here hides the very thing under test. The label and the
+     grid exist only to prove the web content still renders ON TOP. */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+               font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: #fff; }
+  .label { position: absolute; top: 14px; left: 18px; padding: 6px 10px;
+           border-radius: 8px; background: rgba(0,0,0,.45); letter-spacing: .1em; }
+  .grid { position: absolute; inset: 0;
+          background-image: linear-gradient(rgba(255,255,255,.10) 1px, transparent 1px),
+                            linear-gradient(90deg, rgba(255,255,255,.10) 1px, transparent 1px);
+          background-size: 40px 40px; pointer-events: none; }
+  .edge { position: absolute; inset: 0; border: 1px dashed rgba(255,80,80,.55); }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <!-- The dashed border marks the WINDOW rect. If the morph is working, this
+       never moves while the acrylic shape inside it does. -->
+  <div class="edge"></div>
+  <div class="label" id="label"></div>
+<script>
+  const p = new URLSearchParams(location.search);
+  const el = document.getElementById('label');
+  function paint() {
+    el.textContent = `${p.get('title') || 'TARGET'} · ${window.innerWidth}×${window.innerHeight} css · dpr ${window.devicePixelRatio}`;
+  }
+  paint();
+  window.addEventListener('resize', paint);
+</script>
+</body>
+</html>

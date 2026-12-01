@@ -1,0 +1,1169 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   SURFACE MORPH ENGINE
+   One element (#pill, .surface) that NEVER unmounts. It is the pill and the
+   strip. Every state is a class that changes its box; CSS transitions do the
+   morph. Content lives in absolutely-positioned layers that cross-fade inside
+   it. You are not animating a pill into a panel — you are resizing one box and
+   swapping what is drawn inside.
+
+   THE RULE: never destroy/rebuild or re-parent .surface between states. Every
+   transition depends on it being the same DOM node with a class swapped;
+   re-mounting kills the morph and you get a hard cut.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --qm-ease: cubic-bezier(.22, 1, .36, 1);
+  /* THE LADDER'S OWN CURVE — the collapsed box's size, and the glass that is
+     mirrored to it (windowManager LADDER_EASE / LADDER_MS; keep the three in
+     step). A gentler ease-out than --qm-ease, over 300ms: the hover's 52→132
+     widen on the .50s quint put 60px into six frames and then crept under a
+     pixel a frame for 200ms, which read as "the frame rate is slow… laggy".
+     This one moves no frame more than 10px and is still by ~280ms. The
+     content fades and the panel's rise keep --qm-ease. */
+  --qm-ladder-ease: cubic-bezier(.33, .66, .4, 1);
+}
+
+/* ── 1. The morphing shell ────────────────────────────────────────────────
+   overflow:hidden — the panel's content is full-size from the start; the
+     shrinking box CLIPS it, so it reads as revealed rather than scaled.
+   transform-origin:bottom center — the panel grows UP out of where the pill
+     sat (the surface is bottom-anchored by #collapsedView's flex-end).
+   width/height/radius are TRANSITIONED, not transformed: a scale() morph
+     distorts the content and warps the border radius; animating the box keeps
+     text crisp and corners correct at every frame. */
+.surface {
+  overflow: hidden;
+  transform-origin: bottom center;
+  /* The surface wraps the ENTIRE strip. Without containment the browser
+     re-evaluates that whole subtree on every frame of a width/height
+     animation; `contain: paint` tells it the subtree can't affect anything
+     outside the box, so each frame is a cheap re-clip of already-rasterised
+     content instead of a fresh layout+paint. This is what the spec's
+     "clipped, not scaled" model needs to actually run at 60fps. */
+  contain: paint;
+  will-change: width, height;
+  transition:
+    width         .30s var(--qm-ladder-ease),
+    height        .30s var(--qm-ladder-ease),
+    border-radius .30s var(--qm-ladder-ease),
+    background    .30s var(--qm-ladder-ease),
+    border-color  .30s var(--qm-ladder-ease),
+    box-shadow    .30s var(--qm-ladder-ease),
+    opacity       .30s var(--qm-ease);
+}
+
+/* ── ORIENTATION-FLIP CUT (surface-state.setState) ──
+   The swap between a vertical geometry rung and a horizontal text rung must
+   SNAP: easing both axes drags the box through a giant rounded square (radius
+   999 paints it as a circle blob) while the glass capsule and OS window chase
+   it out of phase. surface-state adds this class for exactly that one swap
+   and removes it two frames later, so every same-orientation change keeps
+   the .30s ladder above. `!important` because it must beat every transition
+   in this file AND `.pill.is-notify`'s own 0.42s in collapsed-pill.css. */
+.surface.qm-cut, .surface.qm-cut * { transition: none !important; }
+
+/* ── 2. The size ladder — each state is just a box. No JS measurement. ──
+   Radius riding 999px → 30px over the SAME .3s as the size is what sells it
+   as one object deforming instead of two objects swapping. */
+.surface.is-bar        { width: 52px;  height: 11px; border-radius: 999px; }
+/* ONE SIZE FOR THE OPEN PILL: 132x46. "When it's just hovered it's a different
+   size, and when we click dictation or command mode it's a different size —
+   can we standardize it?" The hovered pill was 132x46 and every state it leads
+   to 150x46 (the error glyph 135x44), so a click changed the capsule's size as
+   well as its contents. Now hover, dictation, command, processing and error
+   are one 132x46 capsule, the size asked for ("switch it to this: 132x46, the
+   hover and active"), and surfaceGeometry.RUNGS says the same. The busy pill
+   starts there and grows only to fit its label; the toast is sized to its
+   text. Measured in the real page with DM Sans: the waveform and its two
+   buttons keep 9px at each end, and the processing row is centred (collapsed-
+   pill.css) so its longest label, "Transcribing…", keeps 11px. */
+.surface.is-pill       { width: 132px; height: 46px; border-radius: 999px; }
+/* VERTICAL anchors (middle-left/right — body.qm-vertical from floating-btn's
+   onPillAnchor): the geometry-only rungs stand on end, mirroring
+   surfaceGeometry.shapeForRung's rotation so the CSS box and the glass capsule
+   stay one rect. Text rungs (busy/processing/notify/dictation/command) keep
+   their horizontal boxes at every anchor — they grow inward off the edge. */
+body.qm-vertical .surface.is-bar  { width: 11px; height: 52px; }
+/* NOTE: no `is-pill` twin. The hovered pill is horizontal at EVERY anchor —
+   it is the one collapsed rung with three controls to read and hit, and a
+   column of them is worse on both counts. So a side-docked surface rests as a
+   7x46 sliver and OPENS to the 132x46 capsule: same height, pure width ease
+   out of the screen edge. See surfaceGeometry.VERTICAL_RUNGS. */
+/* No vertical twins for dictation/command either: a side dock is vertical only
+   while ASLEEP. The moment it does anything — hover, dictate, run a command —
+   it opens out of the edge as the normal horizontal capsule, so the waveform
+   and its two buttons sit where they do at every other anchor.
+   (surfaceGeometry.VERTICAL_RUNGS is down to ['bar'] for the same reason.) */
+.surface.is-dictation  { width: 132px; height: 46px; border-radius: 999px; }
+/* ERROR — the 2.4s glyph, on the ladder like every other rung. It used to size
+   itself from `.pill.state-error` while the ladder called it `is-pill` and the
+   glass fell back to the bar; one owner now, so box, class and mask agree.
+   The same 132x46 as every other open pill (see `.is-pill` above). */
+.surface.is-error      { width: 132px; height: 46px; border-radius: 999px; }
+.surface.is-command    { width: 132px; height: 46px; border-radius: 999px; }
+/* PROCESSING: width deliberately NOT declared, same as BUSY below — it carries
+   a label ("Polishing…" / "Transcribing…") and is sized to it by
+   floating-btn.js. See surfaceGeometry.MEASURED_RUNGS for the full list and
+   what each member has to opt out of. */
+/* FIXED at the recording pill's width, by request — "Polishing…" is the same
+   132x46 capsule as the active dictation pill, not a rung that grows to its
+   label. Declared here (not measured) now that processing is off
+   MEASURED_RUNGS; the default width-clear in surface-state.js lets this own the
+   box. */
+.surface.is-processing { width: 132px; height: 46px; border-radius: 999px; }
+/* A FLOOR AT THE LADDER'S OWN FALLBACK (surfaceGeometry.RUNGS.busy = 132x46,
+   the open pill's one size, so a short label is the same capsule as the rest)
+   for the one label-measured pill rung left. Entered before its label exists —
+   the bar→busy reroute lands ~500ms before the first phase event — the box was
+   max-content OF NOTHING: the field log's `"rung":"busy","reported":[2,46]`, a
+   2px box tweening up to 200+ while the glass sat at the fallback. Two
+   different widths for one surface is the "double layer". Floored, box and
+   glass START equal and grow together. The inline pin inherits this floor for
+   free: surface-state.naturalWidth() measures the box WITH this rule applied,
+   so paintBusyWidth's Math.max(px, naturalWidth()) can never pin below it —
+   target, rendered and reported width stay one number. */
+.surface.is-busy { min-width: 132px; }
+/* BUSY: height/radius fixed like the other pill states — width is deliberately
+   NOT declared. JS sets it inline per phase label (see setSurfaceState), which
+   is why the "clear inline width" rule below has an exception for this state. */
+.surface.is-busy {
+  height: 46px; border-radius: 999px;
+  background: #0a0a0b;
+  border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 8px 28px rgba(0,0,0,.58);
+}
+/* PANEL: the surface simply BECOMES the window. The strip keeps its own size,
+   layout, chrome and button placement — the morph engine must not restyle it.
+   The surface contributes only the animating box (and the clipping that makes
+   the reveal read), so it goes transparent here and lets the strip paint. */
+.surface.is-panel {
+  width: 100vw;
+  height: calc(100vh - 8px);
+  border-radius: 24px;              /* matches the strip's own radius */
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ── 3. Layer cross-fade ──
+   .22s against the shell's .5s — deliberately faster, so content settles
+   before the box stops moving. */
+.surface > .layer {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .22s var(--qm-ease);
+}
+.surface > .layer.show { opacity: 1; pointer-events: auto; }
+/* .delay is applied ONLY when expanding to panel: the box gets a head start
+   opening before the dense content appears, so it never looks cluttered
+   mid-morph. */
+.surface > .layer.show.delay { transition-delay: .14s; }
+
+/* ── 4. Staggered content on expand ──
+   Panel children rise 8px into place starting .18s in — after the box has
+   committed to opening. Triggered purely by the parent's .is-panel class, so
+   there is no JS orchestration. */
+.panel-fade > * { opacity: 0; transform: translateY(8px); }
+.surface.is-panel .panel-fade > * {
+  opacity: 1; transform: translateY(0);
+  transition: opacity .4s var(--qm-ease) .18s, transform .4s var(--qm-ease) .18s;
+}
+
+/* ── The panel layer itself ──
+   The strip keeps its own glass/typography; the SURFACE owns the box (size,
+   radius, clipping). Inheriting the radius keeps the strip's corners locked to
+   the shell's while the radius animates 999px → 30px. */
+/* The strip fills the surface and is otherwise UNTOUCHED — every rule that
+   defines its design lives in css/strip/*. Only the two properties the morph
+   needs are set here. */
+.surface > .strip.layer {
+  /* FULL-SIZE FROM THE START, clipped by the growing box — that is what makes
+     the morph read as a reveal instead of a squeeze. With inset:0 the strip
+     re-laid-out on every frame of the animation, so its text reflowed as the
+     box grew (visually indistinguishable from scaling, and expensive). Fixed
+     to the window's dimensions and pinned to the surface's bottom centre, it
+     is laid out ONCE and simply uncovered; at full size it aligns exactly with
+     the window because the expanded surface IS the window. */
+  inset: auto;
+  left: 50%;
+  bottom: 0;
+  /* NO translateZ(0) here. Promoting this child to its own compositing layer
+     made Chromium drop the ancestor's ROUNDED overflow clip: the panel rendered
+     outside the morphing box while the surface's own background still painted
+     the rounded shape — the dark circle over the text, mid-morph. The rounded
+     clip IS the reveal, so the child must stay in the surface's paint. The
+     parent's `contain: paint` already gives us the cheap-clip win. */
+  transform: translate(var(--qm-pin-tx, -50%), var(--qm-pin-ty, 0px));
+  width: 100vw;
+  height: 100vh;
+  flex-direction: column;
+}
+/* ── THE PIN FOLLOWS THE SCREEN ANCHOR ──
+   The layer is pinned to whichever corner/edge of the surface the pill is
+   anchored to (main pushes body.qm-anch-* — see floating-btn.js). The default
+   (no class / centre-bottom) is the historical left:50% + bottom:0 +
+   translateX(-50%) above, untouched. --qm-pin-tx/ty carry the centring
+   translate so the morph rule below can compose it with the lift without
+   re-stating eight transforms. */
+body.qm-anch-h-left   .surface > .strip.layer { left: 0;    --qm-pin-tx: 0px; --qm-scale-ox: 0%; }
+body.qm-anch-h-right  .surface > .strip.layer { left: auto; right: 0; --qm-pin-tx: 0px; --qm-scale-ox: 100%; }
+body.qm-anch-v-top    .surface > .strip.layer { bottom: auto; top: 0;   --qm-pin-ty: 0px; --qm-scale-oy: 0%; }
+body.qm-anch-v-middle .surface > .strip.layer { bottom: auto; top: 50%; --qm-pin-ty: -50%; --qm-scale-oy: 50%; }
+
+/* ══ THE SIZE SLIDER'S GESTURE ══
+   ══════════════════════════════
+   The strip's type and spacing are FLUID: 28 rules across css/strip/* read
+   `clamp(a, calc(b + var(--qm-vwb) * k), c)`, and --qm-vwb defaults to 100vw —
+   the window. So every frame of a live rescale re-resolved all 28, re-shaped
+   every control and re-line-broke the whole conversation, sixty times a second
+   on the main thread. That is the jitter, and it is the same "it shows the
+   text and it expands it" symptom the window-tween morph already hit; see the
+   pin note on `.surface > .strip.layer` above, which is the fix that was
+   written for it.
+
+   So a rescale now borrows that fix. The renderer pins the layer's box and
+   freezes --qm-vwb at the size the drag STARTS from, and the size change rides
+   this transform instead: no layout, no reflow, no clamp() sweep, one relayout
+   when the drag ends.
+
+   Composed with the per-anchor pin translate rather than replacing it — the
+   same reason --qm-pin-tx/ty exist, so all eight anchors share one rule. The
+   origin is the anchored corner, so the panel grows away from the edge the
+   window is nailed to, exactly as the window itself does.
+
+   NO `will-change: transform`. Promoting this child to its own compositing
+   layer is what made Chromium drop the ancestor's rounded overflow clip — the
+   dark circle over the text, documented on the layer rule above. A scale
+   transform composites perfectly well without asking. */
+body.qm-scaling .surface > .strip.layer {
+  transform: translate(var(--qm-pin-tx, -50%), var(--qm-pin-ty, 0px))
+             scale(var(--qm-scale-kx, 1), var(--qm-scale-ky, 1));
+  transform-origin: var(--qm-scale-ox, 50%) var(--qm-scale-oy, 100%);
+  /* 1:1 with the thumb. An eased transition here would lag the cursor, which
+     is the opposite of what a live preview is for. */
+  transition: none;
+}
+/* The surface is the window and follows it exactly; nothing about it should
+   ease while the window is being dragged to a new size. */
+body.qm-scaling .surface { transition: none; }
+/* The anchor container NEVER changes between states. An earlier version
+   flipped it to `align-items: stretch; padding-bottom: 0` while expanded — and
+   that reflowed INSTANTLY, before any transition: the wrap stretched to full
+   height and the surface (a normal-flow child) snapped from the bottom to the
+   TOP of the window, then animated from there. That jump at the start of every
+   expand is most of what read as "wonky". The container stays flex-end with
+   its 8px bottom padding in every state, and the panel accounts for that
+   padding in its height, so nothing but the surface's own box ever moves. */
+/* The pill's own regions are already absolute layers (see collapsed-pill.css)
+   — they keep their .region/.visible behaviour and need no changes here. */
+
+@media (prefers-reduced-motion: reduce) {
+  .surface { transition: none; }
+  .surface > .layer { transition: none; }
+  .surface.is-panel .panel-fade > * { transition: none; }
+  .panel-fade > * { opacity: 1; transform: none; }
+}
+
+/* ══ VISIBILITY CONTRACT ═══════════════════════════════════════════════════
+   The engine's .show class ANIMATES; it must not be the only thing that makes
+   the UI visible. body.qm-expanded has been this app's source of truth for
+   which view is live since long before the morph existed, so the contract is
+   restated here in CSS: if the engine misses a beat (a dropped IPC, an init
+   race), the right surface still shows instead of a blank window.
+   Opacity/pointer-events — never display:none, which would kill the morph. */
+body.qm-expanded    .surface > .strip.layer { opacity: 1; pointer-events: auto; }
+body:not(.qm-expanded) .surface > .strip.layer { opacity: 0; pointer-events: none; }
+
+/* The strip is a COLUMN that fills its box (header top, composer bottom). The
+   generic .layer rule centres its children, which would rearrange the strip's
+   entire layout — reset it here. */
+.surface > .strip.layer {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+/* Expanded: the surface (and the anchor chain above it) must fill the window,
+   or the panel renders at pill size inside a large empty window. */
+/* Scoped to .is-panel ON PURPOSE. Keyed on body.qm-expanded alone, a lingering
+   expanded class (engine already back on the bar rung) painted a transparent,
+   full-window surface — a pill you cannot see. Now the transparent treatment
+   only applies while the panel rung is genuinely active; any other rung keeps
+   its own visible chrome no matter what the body class says.
+
+   SIZED IN VIEWPORT UNITS, NOT PERCENT. .pill-wrap is shrink-to-fit, so a
+   percentage here made the surface's width depend on a parent whose width
+   depended on the surface — a circular basis the engine resolved differently
+   frame to frame. That is the jank: the box stuttered instead of gliding.
+   vw/vh resolve against the window, so every frame interpolates px→px. */
+/* ══ THE SHADE ═════════════════════════════════════════════════════════════
+   The strip's bottom edge extending, with the sentence in the new space. Main
+   grows the WINDOW; the panel keeps its own corners — one surface, one
+   material, and no seam to hide because there is nothing to seam.
+
+   ── THE ROW IS DERIVED FROM THE WINDOW, NOT DRIVEN ALONGSIDE IT ──
+   `--qm-shade-base-h` is the window's height BEFORE the shade opened, written
+   once. The row is therefore `100vh - base`, which IS the growth, on every
+   frame — 0 before main resizes, 56 after, and correct at every intermediate
+   size on the no-glass path. There is no message to keep in step and no order
+   of operations to get right.
+
+   THAT IS NOT A TIDINESS POINT. The composer is `margin-top: auto`
+   (css/strip/07-app-context.css), so it sits on the content box's BOTTOM edge —
+   any single frame where the reserved row and the window's height disagree
+   moves it 56px and back. Driving the row over IPC guarantees such a frame at
+   both ends of every notification; deriving it makes one impossible.
+
+   ── AND IT IS `padding-bottom` ──
+   The obvious version shortened the layer and lifted it (`bottom: h`), and
+   `bottom` IS THE ANCHOR PIN — `body.qm-anch-v-top` sets `bottom: auto; top: 0`,
+   `-v-middle` sets `top: 50%` — while this selector is (0,4,0) and outranked
+   all of them. The pin flipped or top+height+bottom over-constrained, and the
+   content landed where `.surface { overflow: hidden }` clips it away: a blank
+   sheet of glass. Padding touches neither the pin nor the layout, and because
+   `100vh` grows by exactly what the padding takes, THE CONTENT BOX NEVER
+   CHANGES SIZE — so there is no per-frame reflow of the strip's column either.
+
+   COMPOUND SELECTOR, not `body.qm-shade` alone. `body.qm-expanded .surface >
+   .strip.layer` is (0,3,0) and comes LATER in this file, so an
+   equal-specificity rule here would lose on source order and do nothing. */
+:root { --qm-shade-row: calc(100vh - var(--qm-shade-base-h, 100vh)); }
+body.qm-expanded.qm-shade .surface > .strip.layer {
+  padding-bottom: var(--qm-shade-row);
+}
+
+/* `-band`, AND THE SUFFIX IS LOAD-BEARING. `qm-shade` is the BODY's state flag
+   (lib/stripShade.js sets it while the shade is out). Naming the element the
+   same thing made this rule match the body as well — so the moment a
+   notification arrived the whole strip got `opacity: 0`, `height: 56px` and
+   `overflow: hidden`, and the panel went blank. Never name an element after a
+   body-level state class; an unscoped rule then hits both. */
+.qm-shade-band {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  /* The same derived number: the band IS the reserved row. */
+  height: var(--qm-shade-row);
+  z-index: 26;
+  display: flex; align-items: center; gap: 11px;
+  padding: 0 22px;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  /* A hairline, the same one the strip rules its own header with — which is
+     what makes this read as a SECTION OF THE PANEL rather than as something
+     arriving underneath it. No fill: the panel paints nothing on glass, and
+     neither does this. */
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+body:not(.qm-expanded) .qm-shade-band { display: none; }
+/* The sentence waits for the space that has to contain it — the same reveal
+   contract the pill toast follows. */
+.qm-shade-band.in { opacity: 1; transition: opacity 150ms linear; }
+/* A second notification into an open band: the sentence crosses over, the band
+   does NOT close and re-open. Here that would be the whole panel bobbing. */
+.qm-shade-band.swapping { opacity: 0; transition: opacity 110ms linear; }
+.qm-shade-dot {
+  width: 7px; height: 7px; flex: 0 0 7px;
+  border-radius: 50%;
+  background: rgb(var(--qn, var(--qn-neutral)));
+  box-shadow: 0 0 12px rgba(var(--qn, var(--qn-neutral)), 0.8);
+}
+.qm-shade-title {
+  font-size: 12.5px; font-weight: 500; color: #eceaf5; line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.qm-shade-title b { font-weight: 640; color: #fff; }
+.qm-shade-sub {
+  font-size: 10.5px; font-weight: 500; color: rgba(255,255,255,0.60);
+  line-height: 1.3; flex-shrink: 0;
+  overflow: hidden; text-overflow: ellipsis;
+}
+/* Pushed to the trailing edge: the sentence reads left to right and the answer
+   is where the eye lands last. The band itself is pointer-events:none so a
+   notification never eats a click meant for the strip — only the buttons take
+   one back. */
+.qm-shade-acts {
+  margin-left: auto; flex-shrink: 0;
+  display: flex; align-items: center; gap: 8px;
+  pointer-events: auto;
+}
+.qm-shade-acts:empty { display: none; }
+
+body.qm-expanded .surface.is-panel {
+  width: 100vw; height: calc(100vh - 8px);
+  border-radius: 24px;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+/* Belt & braces for the resting bar: whenever the bar rung is active it is
+   visible, full stop — regardless of body class or transition state. */
+.surface.is-bar {
+  background: rgba(22, 22, 25, .92) !important;
+  border: 1px solid rgba(255, 255, 255, .38) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .45);
+  opacity: 1 !important;
+}
+/* …and the pill's own regions must not float over the strip. */
+body.qm-expanded .surface > .region { display: none !important; }
+
+/* Collapsed: the pill keeps its resting chrome and its regions work exactly as
+   they always did (.region/.visible, driven by floating-btn.js) — EXCEPT on the
+   resting bar, which shows nothing at all. This rule used to omit that
+   exclusion and, at (0,4,1), outranked collapsed-pill.css's
+   `.pill.collapsed .region.visible` (0,4,0) — so the idle region's icons
+   (the mic glyph) bled through the 46x7 sliver. */
+body:not(.qm-expanded) .surface:not(.is-bar):not(.is-notify) > .region.visible { display: flex !important; }
+
+/* THE NOTIFY RUNG SHOWS ITS OWN REGION AND NOTHING ELSE.
+   `.is-notify` had to join the exclusion above for the same reason `.is-bar` is
+   there: the pill's regions are driven by `.visible` (floating-btn.js) while
+   surface-state.js drives `.show`, so the IDLE region keeps `.visible` across a
+   rung change and that `display:flex !important` re-showed it. The mic glyph,
+   the info dot and the logo painted straight over the toast card — visible in
+   the field as three circles sitting on top of "Added … to Dictionary".
+   One rung, one region. */
+body:not(.qm-expanded) .surface.is-notify > .region { display: none !important; }
+body:not(.qm-expanded) .surface.is-notify > #regionNotify { display: flex !important; }
+
+/* The resting bar is a blank sliver: no regions, no chrome, nothing inside. */
+.surface.is-bar > .region,
+.surface.is-bar > .region.visible,
+.surface.is-bar > .pill-fill,
+.surface.is-bar > .click-ring,
+.surface.is-bar > .proc-shimmer { display: none !important; }
+
+/* ══ PRE-GLASS FILL ════════════════════════════════════════════════════════
+   Native vibrancy/acrylic paints the WHOLE window rect, so it cannot be turned
+   on until the surface actually fills the window — switch it on mid-morph and
+   you get a glass rectangle around a tiny pill (the grey-block/Mica bug).
+   Meanwhile the strip's own background is only ~30% opaque, so the panel spent
+   the morph showing the RAW desktop and then visibly "became acrylic" the
+   instant glass landed.
+
+   So: paint an opaque panel until glass is live, then cross-fade to the
+   translucent value in the same beat the OS effect switches on. The change
+   reads as the panel settling rather than a pop. Main owns the flag
+   (body.qm-glass) because only it knows when the effect was actually applied. */
+/* LONGHAND, not the `transition` shorthand. This selector is (0,3,0) and beats
+   `.surface > .layer { transition: opacity .22s }` (0,2,0) above — so as a
+   shorthand it reset transition-property to background-color alone and KILLED
+   the panel layer's opacity fade. The content then popped to full opacity in
+   one frame at the start of the expand (text appearing before the box opened,
+   then the window wiping it open) and vanished in one frame on collapse,
+   leaving an empty glass rectangle to shrink for 500ms. It also made the .14s
+   `.delay` head-start dead, since it delayed a background-color transition
+   instead of the fade it was written for. */
+.surface > .strip.layer {
+  transition-property: opacity, background-color;
+  transition-duration: .22s, .22s;
+  transition-timing-function: var(--qm-ease), var(--qm-ease);
+}
+/* No glass yet (or none available): the SAME tint, just opaque enough to read
+   over a bare desktop. It was a literal `rgba(26, 26, 32, .88)` — a hue that
+   matched neither platform's --bg nor the overlay's --bg-base, so a strip that
+   had not been told the glass was live looked like a different product beside
+   the main window rather than the same one, dimmer. */
+body:not(.qm-glass) .surface > .strip.layer { background: var(--bg-solid); }
+
+/* ══ PILL CHROME MUST NOT PLAY OVER THE PANEL ══════════════════════════════
+   The pill's click feedback (.pill-fill is a 320px circle that scales from 0,
+   .click-ring bursts, .proc-shimmer, and the busy bar's .pshim/.pfill) lives
+   as direct children of the surface. collapsed-pill.css only suppresses them
+   while `.collapsed` is set — so with the strip open, pressing dictation
+   played the ripple straight over the panel: the big dark circle across the
+   answer text. Suppress the whole set whenever the panel is showing, keyed on
+   BOTH signals so a lingering class on either side can't let one through. */
+body.qm-expanded .surface > .pill-fill,
+body.qm-expanded .surface > .click-ring,
+body.qm-expanded .surface > .proc-shimmer,
+body.qm-expanded .surface > .pshim,
+body.qm-expanded .surface > .pfill,
+.surface.is-panel > .pill-fill,
+.surface.is-panel > .click-ring,
+.surface.is-panel > .proc-shimmer,
+.surface.is-panel > .pshim,
+.surface.is-panel > .pfill { display: none !important; }
+
+/* ── …AND NEITHER MUST THE PILL'S RESTING GROUP OPACITY ──
+   REMOVED LAYER: `.pill { opacity: 0.93 }` (collapsed-pill.css) was leaking
+   onto the expanded panel. It is pill-only chrome ported from the standalone
+   floating-btn window — the resting capsule sits at 93% and lifts to 100% on
+   hover (`.pill:not(.collapsed):hover`), which is why it was written. Nothing
+   ever scoped it off the panel rung: `.pill` is (0,1,0) and no panel rule
+   declared opacity at all, so it WON in the settled expanded state. (The bar
+   rung already needed the same rescue — `.surface.is-bar { opacity: 1
+   !important }` above. The panel was the case that got missed.)
+
+   Why it read as "two things stacked": opacity < 1 makes the surface an
+   isolated group, so the ENTIRE panel — fill, text, icons, buttons — was
+   rasterised and then blended at 93% over the native acrylic. That is a
+   second, whole-panel translucency pass stacked on the one the design
+   actually specifies (`.strip { background: var(--bg) }`,
+   rgba(24,24,27,0.30)), and it ghosts the acrylic through the glyphs rather
+   than only through the fill. It also FLIPPED: the surface fills the window
+   while expanded, so every time the pointer crossed the window edge the whole
+   panel snapped 0.93 ⇄ 1 — and `body.qm-winmorph .surface { transition: none }`
+   means that step is instant, not a fade.
+
+   This removes the extra pass rather than re-tuning it: the surface's own
+   background is already `transparent !important` here, so a transparent box
+   has no fill of its own to soften — the 7% was only ever eating the strip's.
+   Keyed on BOTH signals, like the ripple suppression above, so a lingering
+   class on either side cannot let it back. (0,2,0)/(0,2,1) both clear `.pill`
+   (0,1,0); no !important needed, and the :hover rule agrees at 1. */
+body.qm-expanded .surface,
+.surface.is-panel { opacity: 1; }
+
+/* ══ WINDOW-MORPH MODE ═════════════════════════════════════════════════════
+   The WINDOW is the animating box (main tweens its bounds), so native acrylic
+   covers exactly the visible shape at every frame — glass from the first frame
+   instead of a solid phase. In this mode the surface simply FILLS the window
+   and animates nothing expensive: only radius and colour, both cheap.
+
+   The panel's content is pinned at its FINAL size (inline styles, set by main)
+   and bottom-centred, so the growing window REVEALS it rather than making it
+   relayout 60 times a second. That per-frame relayout is what made the first
+   attempt at this laggy. */
+body.qm-winmorph #collapsedView { padding: 0; align-items: stretch; justify-content: stretch; }
+body.qm-winmorph .pill-wrap { width: 100%; height: 100%; }
+body.qm-winmorph .surface {
+  width: 100% !important;
+  height: 100% !important;
+  /* NOTHING transitions here. The window owns the size, the radius is constant
+     (see the radius note below), and the surface must not paint at all in this
+     mode — native glass is the panel's background.
+
+     The background transition in particular was a real bug: at rest collapsed
+     the surface's computed fill is .surface.is-bar, rgba(22,22,25,.92)
+     !important. Expanding swaps is-bar → is-panel (transparent), so that .92
+     fill CROSS-FADED to transparent over 420ms while width/height:100% had it
+     covering the whole window — stacking a second tint on top of the strip
+     layer's own for the first ~400ms of every open. How muddy it looked
+     depended on frame timing, which is what made it intermittent. */
+  transition: none;
+  /* The base rule hints will-change: width, height — but in this mode the
+     window owns the size and the surface's own box never animates, so the hint
+     is a standing lie for as long as the strip is open. */
+  will-change: auto;
+}
+/* THE CONTENT PIN IS SET IN JS, NOT HERE — see ipc-handlers.js onSurfaceMorph.
+   It sets width/height only, as inline styles, and the layer keeps its inset:0.
+
+   Why pin: it holds the panel at its final size so the growing window reveals
+   already-laid-out content instead of relaying it out 60x/sec (the per-frame
+   reflow that made the first attempt at this laggy).
+
+   Why size but NOT position: an attempt to also anchor the layer to
+   bottom-centre — on the reasoning that main holds the window's bottom edge
+   fixed, so that corner is stationary on screen — displaced the panel badly
+   mid-morph. Those offsets resolve against .surface, which IS the window, and
+   the window is small while it is still growing. Stationary on screen and
+   stationary in the containing block are different things; only the latter is
+   what left/bottom can express.
+
+   Why inline rather than a rule here: it cannot lose a cascade fight with
+   .strip{width:100%} (02-layout.css) or the size ladder, and plain numbers
+   have no calc()/var() chain that can fail to resolve. That failure is silent —
+   an invalid width on an absolutely-positioned box falls back to `auto`, i.e.
+   shrink-to-fit.
+
+   It is applied only for the ~500ms the window is actually moving and removed
+   on 'end' (with a timeout backstop), so it can never strand the settled panel
+   at a stale size. At rest the layer fills the window.
+
+   The rule below is a DECLARATIVE FALLBACK for the same values, so the pin
+   still holds if the JS handler never runs. Making the optimisation depend
+   solely on an IPC message arriving (and on the renderer bundle being rebuilt)
+   was a fragility that cost a round of "why is it suddenly laggy" — the
+   inline styles win the cascade when present, and this catches the case where
+   they are not. */
+body.qm-winmorph.qm-morphing .surface > .strip.layer {
+  width: var(--qm-panel-w, 100vw);
+  height: var(--qm-panel-h, 100vh);
+}
+/* ── Radius: CONSTANT through the morph, deliberately ──
+   The spec's 999px→30px radius sweep is for the CSS-only morph, where the
+   surface is the only shape on screen. In window-morph mode it is not: the
+   WINDOW has its own natively-rounded corners (_applyDwmRoundedCorners, ~8px
+   on Win11) and native acrylic paints the whole window rect. Any CSS radius
+   larger than the native one leaves the corner gap filled with bare glass —
+   and sweeping from 999px (which clamps to min(w,h)/2, i.e. maximally round)
+   made that gap enormous mid-morph: a dark dome floating inside a lighter
+   rounded rect, with bright wedges at every corner.
+
+   Holding the panel's 24px for the whole morph keeps the mismatch at the same
+   small, constant amount the settled panel already has, instead of animating a
+   large one. At bar size 24px clamps to min(52,11)/2 = 5.5px, so the resting
+   sliver still reads as a stadium. */
+body.qm-winmorph .surface { border-radius: 24px; }
+
+/* ── The bar's opaque chrome must not paint the whole window mid-collapse ──
+   Collapsing puts the ladder on the bar rung at the START of the shrink, and
+   .surface.is-bar forces an opaque fill with !important. In window-morph mode
+   the surface fills the WINDOW, so that rule painted the entire shrinking
+   window solid dark over the acrylic — the dark box that shrinks instead of
+   glass gliding down into the pill.
+
+   Suppress it for exactly as long as the window is moving. On 'end' qm-morphing
+   comes off at the same moment main drops native glass and the window reaches
+   the bar's rect, so the resting chrome returns precisely when it should. This
+   is scoped to .qm-morphing (which is bounded — released on 'end' with a 1.2s
+   backstop) rather than .qm-winmorph, which stays on for as long as the strip
+   is open and would leave the resting bar unpainted. */
+body.qm-winmorph.qm-morphing .surface.is-bar {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ── While the WINDOW is the animation, the renderer does nothing ──
+   In this mode the growing window IS the reveal, and native glass is live from
+   frame one — so the layer's opacity fade and its pre-glass background
+   cross-fade are both redundant with it, and neither is free. An active
+   opacity animation is a direct compositing reason in Chromium, so the layer
+   is promoted, fully rastered into a fresh layer, and de-promoted again — on
+   the morph's first and last frames, the two worst moments. Worse, the
+   background-color in the same list is NOT compositable, so it re-rasters that
+   promoted layer every frame for the whole .22s anyway.
+
+   Radius 0 + layout containment for the same reason: a rounded overflow clip
+   on a box that resizes 25-56 times regenerates a mask over the whole window
+   every frame, where a plain rect takes Blink's fast path. The window's own
+   native rounded corners cover the visual for the ~500ms it is set, and layout
+   containment lets Blink skip descendant relayout when the surface's box
+   changes. */
+body.qm-winmorph.qm-morphing .surface > .strip.layer {
+  opacity: 1 !important;
+  transition: none !important;
+}
+body.qm-winmorph.qm-morphing .surface {
+  border-radius: 0 !important;
+  contain: layout paint;
+}
+
+/* ══ MERCURY MODE ══════════════════════════════════════════════════════════
+   The composition-backdrop morph. The WINDOW no longer animates at all: main
+   sizes it ONCE to a STAGE big enough for every key frame (the neck is 2.4x
+   taller than the pill, the flood 4% wider than the panel) and the shape is
+   animated inside it — by the DWM compositor for the glass, and here by a
+   `clip-path` WAAPI animation for the DOM. See ipc-handlers.js `_mercuryStart`
+   and lib/surfaceGeometry.js, which resolves the key frames both engines use.
+
+   A SEPARATE CLASS FROM qm-winmorph, not an extension of it. The fallback
+   (macOS, Windows 10, QM_BACKDROP=0, addon absent, kill switch) keeps
+   qm-winmorph verbatim — and qm-winmorph's `.strip.layer { opacity: 1
+   !important }` would be fatal here: an author `!important` declaration
+   OUTRANKS a WAAPI animation in the cascade, so the content fade could never
+   move. The renderer therefore sets exactly one of the two classes.
+
+   WHY clip-path AND NOT width/height. The surface's box never changes, so the
+   whole subtree costs ZERO layout per frame — the same property the pinned
+   panel exists to protect. It is also the literal CSS twin of the native
+   RectangleClip: both engines then express one geometry instead of two that
+   happen to coincide. `inset()` interpolates numerically including `round`, so
+   the radius rides the identical curve. */
+body.qm-mercury #collapsedView { padding: 0; align-items: stretch; justify-content: stretch; }
+body.qm-mercury .pill-wrap { width: 100%; height: 100%; }
+body.qm-mercury .surface {
+  /* The surface IS the stage. The clip-path animation carves the shape out of
+     it, so the box must fill the window and never move. */
+  width: 100% !important;
+  height: 100% !important;
+  /* NO border-radius: the animated `inset(… round Npx)` owns every corner, and
+     a second static radius on the same box would clip the flood's overshoot
+     back to 24px at exactly the moment the character is meant to read. */
+  border-radius: 0 !important;
+  /* Nothing transitions. Two of these properties are being animated by WAAPI
+     and the rest are constant for the whole morph; a transition here would
+     fight the animation for the same property. */
+  transition: none;
+  will-change: clip-path;
+  contain: layout paint;
+}
+/* Declarative fallback for the content pin, same custom properties as the
+   window-tween mode's — the inline styles _pin() writes still win when they
+   are there, this is for when the IPC never arrived. */
+body.qm-mercury.qm-morphing .surface > .strip.layer {
+  width: var(--qm-panel-w, 100vw);
+  height: var(--qm-panel-h, 100vh);
+  /* The layer's own opacity fade is REPLACED by the WAAPI content fade, which
+     is bracketed to the part of the timeline where the box can actually
+     contain the panel. Deliberately NOT !important: an important author
+     declaration outranks a WAAPI animation, so making this stronger would
+     silently pin the content visible through the neck — the exact "revealed
+     into a box that cannot contain it" failure. */
+  transition: none;
+}
+/* The stage's anchored edge(s) are the panel's in every ordinary morph, so the
+   per-anchor pin lands exactly right and --qm-lift-x/y are 0. They are non-zero
+   only when the two ends do NOT share the anchor point (a strip the user
+   dragged elsewhere, collapsing back into the pill; a work-area clamp), where
+   the pinned layer must ride the SIGNED offset main computed (payload `lift`).
+   A TRANSFORM, not an offset: the offsets on this layer are load-bearing (the
+   per-anchor pin above) and an earlier attempt to re-anchor them threw the
+   panel a full width sideways. Composed with the pin's own centring translate
+   via --qm-pin-tx/ty so all eight anchors share this one rule. */
+body.qm-mercury .surface > .strip.layer {
+  transform: translate(var(--qm-pin-tx, -50%), var(--qm-pin-ty, 0px))
+             translate(var(--qm-lift-x, 0px), var(--qm-lift-y, 0px));
+}
+/* The collapsed ladder's opaque chrome must not paint the whole stage — same
+   reason as the window-tween mode's twin rule, and bounded the same way
+   (qm-morphing is released on 'end' with a backstop).
+
+   EVERY COLLAPSED RUNG, not just the bar. The window-tween twin is scoped to
+   `.is-bar` because that is where a collapse lands, but the surface engine
+   REROUTES a collapse that happens while a turn is running to the BUSY pill
+   (`surface-state.js`: `if ((next === 'pill' || next === 'bar') && turnActive)
+   next = 'busy'`), and hover can leave it on `.is-pill`. Neither matched, so
+   `.surface.is-busy`'s `#0a0a0b` fill and `.pill`'s .93 group opacity painted
+   an opaque near-black slab across the ENTIRE stage — on a box this mode
+   forces to `width/height: 100% !important` — for the whole 620ms. That is the
+   same "dark box that shrinks instead of glass gliding down" failure the
+   `.is-bar` rule was written for, one rung over.
+
+   `opacity: 1` for the group-opacity half of it: `.pill { opacity: .93 }`
+   (collapsed-pill.css) makes the stage an isolated 93% group, and the
+   `:not(.qm-morphing)` rescue rule further down is excluded by definition
+   while the morph is running. The panel rung is left alone — it is the one
+   collapsed-ladder class that is not collapsed. */
+body.qm-mercury.qm-morphing .surface:not(.is-panel) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+/* ══ NATIVE SETTLED MODE ═══════════════════════════════════════════════════
+   qm-mercury's RESTING counterpart, and nothing else.
+
+   Mercury is a morph mode: `_mercRelease` drops the class the instant the
+   morph ends, because a `fill: 'forwards'` clip would otherwise keep carving
+   the settled panel to the last key frame. But the settled EXPANDED panel
+   still needs the surface to fill the window — and the renderer used to get
+   that by re-adding **qm-winmorph**, the fallback engine's class, on the
+   composition path.
+
+   That is what kept the native path half-old. It is not cosmetic: with
+   qm-winmorph on, the very next morph that fails to start Mercury lights up
+   `body.qm-winmorph.qm-morphing .surface > .strip.layer { opacity: 1
+   !important }` — an author `!important` that outranks a WAAPI animation — on
+   top of a clip that may still be live.
+
+   So: the same sizing, none of the morph rules. Deliberately NOT a widened
+   qm-winmorph selector; the fallback block stays verbatim and has its own
+   regression suite. */
+body.qm-native #collapsedView { padding: 0; align-items: stretch; justify-content: stretch; }
+body.qm-native .pill-wrap { width: 100%; height: 100%; }
+body.qm-native .surface {
+  width: 100% !important;
+  height: 100% !important;
+  /* The panel's arc, matching windowManager's PANEL_RADIUS — the composition
+     glass and the CSS panel are two shapes on the same pixels and a mismatch
+     shows as a crescent of bare glass in each corner. (qm-mercury forces 0
+     during the morph, where the animated `inset(… round Npx)` owns the
+     corners; this is the resting value it hands back to.) */
+  border-radius: 24px;
+  /* Nothing transitions: the window owns the size and the radius is constant,
+     so the ladder's width/height/background sweep has nothing to say here. */
+  transition: none;
+  will-change: auto;
+}
+/* NO STAGGERED CONTENT UNDER MERCURY. The .14s layer delay and the .18s
+   panel-fade rise were written for a box that is already opening; at 140/180ms
+   of a 620ms Mercury the box is a 66px-wide column, and anything rising into
+   it is sliced to nothing. The single bracketed WAAPI fade replaces both. */
+body.qm-mercury .surface > .layer.show.delay { transition-delay: 0s; }
+body.qm-mercury .surface.is-panel .panel-fade > * {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+/* ── Hand-off snap ──
+   Leaving window-morph mode hands sizing back to the ladder, and the ladder
+   transitions width/height over .5s. Without this the morph is immediately
+   followed by a SECOND half-second animation, overlapping main's chrome
+   restore and setBounds — the pill appears to vanish and come back, and the
+   whole collapse reads as stuttery. Suppressing transitions for the one frame
+   the hand-off commits in makes it an instant snap, which is what it should
+   have been: the bar's screen position is identical either side of the swap
+   (_barRect sits at pillBottom - 8 - h, and the resting bar sits 8px above the
+   full pill window's bottom), so there is nothing to animate. */
+body.qm-nosnap .surface,
+body.qm-nosnap .surface > .layer,
+body.qm-nosnap .panel-fade > * { transition: none !important; }
+/* An anchor ORIENTATION swap rides the same switch: the pill element carries
+   its own 0.40s width/height transition and the idle region re-lays-out
+   (row ⇄ column), so everything under the collapsed view goes atomic too. */
+body.qm-nosnap .pill,
+body.qm-nosnap #collapsedView,
+body.qm-nosnap #collapsedView * { transition: none !important; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE COLLAPSED PILL ON GLASS
+   The composition backdrop is no longer full-window while collapsed: main
+   clips it to the PILL's own capsule and follows the size ladder rung by rung
+   (windowManager._collapsedGlassShape, re-shaped from the `pill-rung` IPC). So
+   the pill finally has real acrylic behind it — and every opaque fill above
+   would hide it completely.
+
+   These rules are the collapsed twin of the strip's treatment: ONE translucent
+   tint over native glass, the same `--bg` vocabulary, so the pill and the
+   panel read as one material rather than two products.
+
+   ── THE GATE IS NOT OPTIONAL ──
+   `body.qm-glass` is main's statement that the effect was actually applied
+   (see the PRE-GLASS FILL section above, which uses the mirror image of it).
+   There is NO glass behind the pill on Windows 10, with `QM_BACKDROP=0`, when
+   the addon fails to load, on macOS, or under the kill switch — and on those
+   paths every rule here must stay dark, or the pill turns into a 30%-alpha
+   ghost on a light desktop and the user loses the app's only idle affordance.
+   Main clears the flag on exactly those paths (see _clearGlassFlag).
+
+   `:not(.qm-morphing)` for the same reason the transparent-bar rule above
+   exists: while the window is the animating box the surface fills it, so any
+   fill declared here would paint the WHOLE shrinking window. Excluding the
+   morph outright means these rules can never re-introduce that, whatever the
+   source order happens to be.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── The resting 46x7 sliver ──
+   The FILL is the native material's — that is what the composition mask is
+   shaping, and painting a CSS background over it would be a second, flatter
+   pane on top of the real one.
+
+   THE EDGE IS NOT. This rule used to set `border-color: transparent` and
+   `box-shadow: none` while the comment above it promised "its bright hairline
+   … where nearly all of its contrast comes from" — the code had been handed
+   entirely to the material and the comment still described the design before
+   it. Field report: "I can barely see it when it's in silent mode." At 46x7,
+   blurred desktop against blurred desktop is nothing at all; the edge is the
+   whole silhouette.
+
+   THE SURFACE STILL PAINTS NOTHING — that invariant holds, and
+   strip-paint-stack.test.js enforces it: any fill, border or shadow on a
+   `.surface` rung is a second object in front of the glass, and it finishes
+   its collapse while the glass behind it is still animating (that is the bug
+   that rendered dictation as a solid black box). The edge is drawn by a CHILD
+   instead, `.bar-edge` in css/collapsed-pill.css — inside the surface, moving
+   with it exactly, with no fill of its own. Same reason `.qn-amb` is an
+   element. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface.is-bar {
+  /* NO background declaration — the slider reaches the SILENT PILL through the
+     one shade rule below (`body.qm-glass:not(.qm-morphing) .pill.surface`).
+     This rule used to pin `transparent !important`, which predates the shade
+     and out-specified it, making the resting sliver the one rung the tint
+     slider could not touch: set a deep shade and the strip wore it while the
+     sliver stayed bare frost. Dropping the declaration lets the shared rule
+     paint the bar too — one shade rule for every rung, which
+     backdrop-attach.test.js counts and enforces. The no-glass fill
+     (.surface.is-bar, top of file) still loses to it on specificity. */
+  border-color: transparent !important;
+  /* WIDTH, not just colour. A transparent border still occupies space, and
+     `.surface` is `overflow: hidden`, so `.bar-edge` — which draws the silent
+     sliver's white silhouette — could reach only the PADDING box and sat a
+     pixel short of the pill's edge all round. Zeroing the width here makes the
+     padding box the whole surface, so inset:0 is genuinely flush.
+     The box does not move: `.pill.collapsed` is box-sizing: border-box. */
+  border-width: 0 !important;
+  box-shadow: none !important;
+}
+
+/* ── The hovered pill's chrome clears ──
+   The comment that used to sit here promised "`var(--bg)` verbatim — the
+   strip's own token, so the capsule and the panel are literally the same
+   tint", and the declaration under it said `transparent !important`. The
+   INTENT was right and the value had drifted — and because this :not() chain
+   is the highest-specificity ground in the collapsed cascade, that transparent
+   beat the luminosity floor and left the hovered pill the one rung the slider
+   still could not reach ("is the tint applied when we hover over it? if not,
+   include it").
+
+   So, like the state rules below, this rule declares NO ground at all. The
+   floor's shade wins, which is the promise the old comment was making, kept by
+   the mechanism that actually wins the cascade. The clears that remain kill
+   the no-glass chrome — none of which is !important, but border and shadow
+   have no floor to fall through to. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing)
+  .surface:not(.is-bar):not(.is-panel):not(.state-listening):not(.state-processing):not(.state-error):not(.state-busy) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ── The busy pill ──
+   Heavier than `--bg` because this rung carries TEXT: a 12.5px label at 78%
+   white with a running shimmer needs a settled ground, and the phase narration
+   is unreadable over an unblurred-looking wallpaper at 30%. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface.is-busy,
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface.state-busy {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ── …and NO group opacity over glass ──
+   `.pill { opacity: .93 }` is still live on the COLLAPSED pill — the panel fix
+   above only scoped it off the panel rung. Over an opaque pill it merely dims
+   the whole thing; over ACRYLIC it does what it did to the panel, isolating the
+   surface into a group so the glass ghosts through the mic/AI glyphs and the
+   phase label rather than only through the fill. Same bug, one rung down.
+
+   The resting-vs-hover affordance it was written for does not disappear: the
+   rung swap (46x7 → 132x46) is the real one, and the tint step above
+   (.30 → .44) replaces the 7% with something stronger that costs no group. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .surface { opacity: 1; }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE GLASS IS THE ONLY SURFACE — the last word in the cascade
+   ══════════════════════════════════════════════════════════════════════════
+   Reported, repeatedly and correctly, as "there are 2 things being rendered":
+   a light glass capsule with a DARKER, opaque one in front of it. During a
+   collapse the front one had already finished while the glass was still
+   animating; with dictation running the front one was a solid black box with a
+   hard 2px ring.
+
+   The front one was always the DOM. `.surface` carries its own background,
+   border and shadow in a dozen rules across collapsed-pill.css and this file —
+   one per rung, one per signal state, several with `!important`. Neutralising
+   them one at a time is what took several rounds and kept missing one.
+
+   So this is a single authoritative statement instead: when the native glass
+   owns this window, the DOM surface paints NOTHING. Not on any rung, not in any
+   state. It is a container for content, and the material behind it is the pill.
+
+   PLACEMENT IS LOAD-BEARING: mini-strip.css imports collapsed-pill.css and THEN
+   this file, so a rule at the end of this file is the last one standing at equal
+   specificity. (0,5,1) also outranks the state fills like
+   `.pill.mode-dictation.state-listening` (0,3,0), including their !important.
+
+   EVERY state, collapsed AND expanded. Scoping this to the collapsed rungs is
+   what left the expanded strip painting a 30% ground over the same material — one
+   object at 0% and one at 30% read as two different renders, which is exactly what
+   was reported next.
+
+   NOT covered, on purpose:
+     · body:not(.qm-glass) — the no-glass fallback keeps every fill it has. With
+       no material behind it the pill must draw itself or it is invisible.
+     · the strip's INTERNAL chrome (header, cards, input bar). Those are content
+       sitting ON the surface, not the surface itself, and they must keep their
+       own grounds or the panel becomes unreadable.
+     · the qn-tone-* rims (0,6,1), which still out-specify this and still paint
+       their tier colour on the glass edge. A coloured edge ON the glass is one
+       object with an edge; a filled box OVER it was two.
+
+   COST, stated rather than discovered: the saturated signal states
+   (dictation black, command blue, error red) lose their fills, so those modes
+   are now told apart by their CONTENT — the waveform, the glyphs, the tone rim —
+   rather than by the colour of the capsule. That is the trade the "one surface"
+   requirement makes; if a mode becomes ambiguous the fix is a translucent tint
+   here, never an opaque fill. */
+body.qm-glass .pill.surface,
+body.qm-glass .pill.surface:hover,
+/* …and the PANEL's own ground. `.strip { background: var(--bg) }`
+   (css/strip/02-layout.css) is a 30% tint, so the expanded strip painted 30% over
+   the material while the collapsed pill painted 0% — the same vibrancy underneath,
+   a different amount of DOM on top, which reads as "once the mini strip is opened
+   it's a different render". The panel is the same one object as the pill. */
+body.qm-glass .pill.surface > .strip.layer {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ══ THE ONE SHADE ALLOWED IN FRONT OF THE GLASS ═══════════════════════════
+   Everything above says zero DOM fill over the material, and means it. This is
+   the single sanctioned exception — the cost note beneath the one-surface
+   cascade already names it: "if a mode becomes ambiguous the fix is a
+   translucent tint here, never an opaque fill."
+
+   ── WHY IT HAS TO EXIST ──
+   On macOS the expanded strip IS on this path: windowManager's expand leg runs
+   `_setStripVib(win, 'hud')` and then sends `strip-glass: true` regardless of
+   platform, so `body.qm-glass` is on and the panel paints nothing. The overlay
+   meanwhile wears a CSS shade of its own (--bg-base). Two windows, the same
+   `hud` material, one of them carrying 86% of DOM shade and the other zero —
+   which is precisely the "the strip doesn't change" report, and also why the
+   main window read as solid while the strip read as glass.
+
+   ── WHY IT IS SAFE WHERE THE FILLS WERE NOT ──
+   The rules this section kills are PER-RUNG fills: a different colour for
+   dictation, busy, notify, and a different one again for the panel. Those make
+   two objects because they differ between the pill and the panel. This one
+   cannot: it is a single value on `.pill.surface`, the one node both states
+   share, so the collapsed pill and the expanded panel always paint the SAME
+   amount. That equality is the whole point of the cascade above, and this rule
+   preserves it rather than breaking it.
+
+   `:not(.qm-morphing)` is NOT optional, for the same reason it is not optional
+   anywhere else in this file: while the window is the animating box the surface
+   fills it, so a fill declared here would paint the WHOLE shrinking window.
+
+   `:not(.qm-expanded)` is deliberately ABSENT — the only rule in this file for
+   which that is true. Every other painting rule is gated on it to stop a
+   collapsed rung leaking onto the panel; this one must reach both or the panel
+   is the one surface the user's slider cannot touch.
+
+   Unset, it resolves to `transparent` — byte for byte the behaviour above, and
+   what every platform that never sends the variable keeps. See
+   backdrop.macStripVars for the value, and glass-tint-slider.test.js for the
+   assertions that hold the equality. */
+/* THE MERCURY MORPH KEEPS THE SHADE.
+
+   :not(.qm-morphing) exists because a fill on the surface mid-morph paints the
+   whole animating window — true for the WINMORPH engine, where the window is
+   the box and nothing clips the web content. It is NOT true for mercury: there
+   the surface carries a clip-path that is the literal CSS twin of the native
+   mask, driven on the same timeline (ipc-handlers.js _mercuryStart), so a
+   ground painted on the surface is carved to exactly the glass shape on every
+   frame.
+
+   Blanket-gating the shade out of BOTH engines is what the user saw as "a
+   hardcoded default tint mid-expand": for the length of the morph the slider's
+   shade vanished and the bare material showed through, then the shade snapped
+   back on landing. The second selector keeps the shade riding the mercury clip
+   — one RULE still, which backdrop-attach.test.js counts; winmorph stays bare,
+   because there the old reasoning still holds. */
+body.qm-glass:not(.qm-morphing) .pill.surface,
+body.qm-glass.qm-mercury.qm-morphing .pill.surface {
+  background: var(--qm-glass-shade, transparent) !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   STATE SIGNALS ON GLASS — light in the material, never boxes over it
+   ══════════════════════════════════════════════════════════════════════════
+   The "one surface" cascade above kills the state FILLS, but the mode rules in
+   collapsed-pill.css carry (0,3,0) !important box-shadows (the 2px solid
+   rings) that outrank it — the black plate behind the dictation waveform and
+   the "Polishing…" label. On glass the rule is: DICTATION and PROCESSING are
+   the same bare acrylic as the resting pill (the waveform/spinner/label ARE
+   the signal); COMMAND mode is blue LIGHT in the glass — a translucent wash,
+   a luminous rim, a soft outer glow — never an opaque fill. The no-glass
+   fallback keeps its dark fills: with no material behind it, the pill must
+   draw itself or it is invisible. */
+/* NO background HERE — this is where the last tint jump lived. These rules
+   carry no :not(.qm-expanded) gate (they must reach every state), sit after
+   the shade rule at equal specificity, and painted `transparent !important` —
+   so the moment dictation classes landed while the panel was open, the
+   panel's ground went bare and the user's shade vanished until the dictation
+   ended ("it changes the color when I dictate in notes"). The declaration
+   defended against nothing: the no-glass fills these states carry
+   (collapsed-pill.css, `background: #0a0a0b`) have no !important, so every
+   !important glass ground — the floor on the capsule, the shade on the panel —
+   already beats them. What these rules still legitimately kill is the CHROME:
+   the (0,3,0) !important rings and plates the mode rules bring. */
+body.qm-glass .pill.state-listening,
+body.qm-glass .pill.mode-dictation.state-listening {
+  box-shadow: none !important;
+}
+body.qm-glass .pill.state-processing {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+/* NO background wash — strip-paint-stack.test.js enforces that nothing fills
+   in front of the glass, and it is right: a fill is a second surface. The blue
+   is carried entirely by LIGHT — a luminous rim and an inset glow that suffuses
+   the capsule — which paints on the glass edge, not over the material. Scoped
+   out of the expanded panel and the morph like every painting glass rule. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.mode-command.state-listening,
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.mode-command.state-processing {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(96, 165, 250, 0.60),
+    inset 0 0 26px rgba(37, 99, 235, 0.45),
+    0 0 20px rgba(59, 130, 246, 0.45) !important;
+}
+
+/* ── The ERROR rung on glass ──
+   Its no-glass ground is `#0a0a0b`, and the LUMINOSITY FLOOR below outranks it
+   (0,4,1 + !important) — so on glass the error had no ground at all AND no
+   glass behind it, because the mask was falling back to the bar. With the rung
+   fixed the material is there; this gives the red the same treatment
+   mode-command's blue gets: a luminous rim and a glow, never a filled box. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.state-error {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(248, 113, 113, 0.55),
+    inset 0 0 22px rgba(220, 38, 38, 0.30),
+    0 0 18px rgba(248, 113, 113, 0.35) !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE ERROR STATE MUST NOT PLAY ON THE PANEL
+   ══════════════════════════════════════════════════════════════════════════
+   `.pill.state-error` carries `animation: shake 0.38s` — and while the strip is
+   EXPANDED the node it lands on is the panel, because floating-btn.js sets the
+   error state unconditionally while surface-state.js correctly refuses to swap
+   the rung. So a failed transcription shook the whole mini strip, which is what
+   was reported. The box was already safe (`is-panel` outranks it); the shake,
+   the red rim and the glow were not.
+
+   Nothing is lost by suppressing them: with the strip open the FAILURE
+   notification is the telling, and it says it in words. */
+body.qm-expanded .pill.state-error,
+.pill.surface.is-panel.state-error {
+  animation: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LUMINOSITY FLOOR ON GLASS — the pill must read as GLASS over any backdrop
+   ══════════════════════════════════════════════════════════════════════════
+   The material (macOS popover, live and verified by the setMaterial log) is
+   dark-appearance frost: over a bright wallpaper it reads beautifully, over a
+   near-black app window it reads as a black plate — translucency cannot
+   brighten what is behind it. This veil is the floor: a whisper of white that
+   lifts the capsule off dark content and vanishes into bright content. It is
+   LIGHT, not a surface — the one-surface doctrine's own allowance ("a
+   translucent tint here, never an opaque fill"). Scoped out of the panel, the
+   bar (whose own rule above now carries the same var), the morph, and the
+   expanded view.
+
+   THE SLIDER OUTRANKS THE FLOOR. This selector is the highest ground in the
+   collapsed cascade — whatever it paints is what every capsule rung actually
+   wears, which is why the fixed 7% white here made hover and dictation jump
+   off the user's tint while the state rules below never won (count their
+   classes). With the shade var first, one slider value paints the sliver, the
+   hover capsule, the dictation capsule and the panel as one continuous colour;
+   the white floor survives only where the slider has never spoken. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.surface:not(.is-panel):not(.is-bar) {
+  background: var(--qm-glass-shade, rgba(255, 255, 255, 0.07)) !important;
+}
+/* …and a hairline rim so the capsule has an edge over black. Not for command
+   mode — its blue glow IS its rim. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.surface:not(.is-panel):not(.is-bar):not(.mode-command) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16) !important;
+}
+/* …EXCEPT where the glass draws the strip's white edge on these capsules
+   (windowManager STRIP_EDGE.dictation): the dictation capsule and the
+   "Transcribing…/Polishing…" one after it ("we also need that border here for
+   when dictation is in active mode"). There the hairline above would sit right
+   on the edge's light line and brighten it, so it is multiplied by
+   `--qm-css-edge`, 0 where the glass draws the edge and 1 where it cannot. A
+   window without that engine keeps it exactly. One class more than the rule
+   above, so it wins on specificity, not on source order. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.surface:not(.is-panel):not(.is-bar):not(.mode-command).state-listening,
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.surface:not(.is-panel):not(.is-bar):not(.mode-command).state-processing {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, calc(0.16 * var(--qm-css-edge, 1))) !important;
+}
+
+/* The silhouette deliberately stops at the BAR. It lives on the resting
+   sliver's `.bar-edge` (collapsed-pill.css) and nowhere else: hovering is the
+   pill waking up, and a glow that follows it into the expanded capsule turns
+   an at-rest marker into permanent chrome. Silent means silent. */
+/* The active rungs paint NO ground of their own. The 18% white that sat here
+   (and the var() that briefly replaced it) never actually won — the luminosity
+   floor above outranks this position in the cascade, so the floor's ground is
+   the one on screen. Keeping a losing background rule around is how the next
+   tint bug gets misdiagnosed; the ACTIVE cue is the rim below, which wins on
+   its own property and reads over any ground. */
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.surface.state-listening:not(.mode-command),
+body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.surface.state-processing:not(.mode-command) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28) !important;
+}

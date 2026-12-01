@@ -1,0 +1,76 @@
+name: + menu probe (Windows and Mac)
+
+# Does the + menu (the context picker) work, open after open, in a company's
+# app? Opens the real page in the window ipc/contextPicker.js makes
+# (lib/contextPickerWindow.js), with brand-preload.js loaded for the session as
+# main.js does in a company's app, a maximised app in front, and main's open,
+# close and reopen timings. After every open it checks that the page answered,
+# drew a frame, sized itself, loaded the list and took a click (real input on
+# Windows) (desktop/scripts/context-picker-reopen-probe.js).
+#
+# A MODHS tester, 2026-11-07: "when i open this menu, the whole app just
+# freezes", on Windows and a Mac. The brand script wrote "tryquickmind.com"
+# back into a row's title forever and the page never ran again. Per platform:
+# the brand script from before the fix (cfb5fde4), which is expected to
+# freeze; the brand script as it is; QuickMind's own app. Runs by hand, or on
+# a push to a dev branch that changes the menu, the brand script or the probe.
+# Windows minutes bill at 2x Linux and macOS at 10x: keep it off main's push
+# path.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'desktop/scripts/context-picker-reopen-probe.js'
+      - '.github/workflows/context-picker-reopen-probe.yml'
+      - 'desktop/brand-preload.js'
+      - 'desktop/lib/contextPickerWindow.js'
+      - 'desktop/ipc/contextPicker.js'
+      - 'desktop/context-picker.html'
+      - 'desktop/context-picker.js'
+      - 'desktop/preload-context-picker.js'
+
+jobs:
+  probe:
+    name: The + menu (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            label: Windows
+          - os: macos-26
+            label: Mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Install desktop dependencies (no native builds)
+        run: npm install --no-audit --no-fund --ignore-scripts
+        working-directory: desktop
+
+      - name: A company's app, its brand script from before the fix (expected to freeze)
+        continue-on-error: true
+        shell: bash
+        working-directory: desktop
+        run: |
+          git fetch --no-tags --depth=1 origin cfb5fde465f97143901cecaa0865d2db239a3101
+          git show cfb5fde465f97143901cecaa0865d2db239a3101:desktop/brand-preload.js > "$RUNNER_TEMP/brand-preload-before.js"
+          CP_PROBE_BRAND_FILE="$RUNNER_TEMP/brand-preload-before.js" npx electron scripts/context-picker-reopen-probe.js
+
+      - name: A company's app
+        run: npx electron scripts/context-picker-reopen-probe.js
+        working-directory: desktop
+        env:
+          CP_PROBE_APP: company
+
+      - name: QuickMind's app
+        run: npx electron scripts/context-picker-reopen-probe.js
+        working-directory: desktop
+        env:
+          CP_PROBE_APP: quickmind

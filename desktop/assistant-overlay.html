@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:">
+  <title>QuickMind Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!--
+    The QuickMind Assistant's overlay (ADR 0025): a transparent, click-through
+    window over the display the pill is on. It draws the hand, the label that
+    rides with it, the "here" ring around what it is about to touch, and the
+    frame that says QuickMind has control, and nothing else. Its questions,
+    confirmations and outcome are in the conversation the command came from
+    (the strip, or the main window's chat), and its progress and Stop are in
+    the pill. Every decision is made in the main process
+    (lib/assistant/runner.js); this page only draws what it is told.
+  -->
+  <style>
+    :root {
+      --qa-accent: #3B82F6;
+      --qa-accent-light: #93C5FD;
+      --qa-accent-soft: rgba(59,130,246,0.16);
+      --qa-accent-glow: rgba(59,130,246,0.38);
+      --qa-ease: cubic-bezier(.22,1,.36,1);
+    }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    body { font-family: 'DM Sans', -apple-system, system-ui, sans-serif; color: #ECEEF3; -webkit-user-select: none; user-select: none; }
+    [hidden] { display: none !important; }
+
+    /* ── "QuickMind has control": a thin frame around the screen ── */
+    #edge { position: fixed; inset: 0; border: 2px solid rgba(96,165,250,0.55); box-shadow: inset 0 0 30px rgba(59,130,246,0.18); pointer-events: none; opacity: 0; transition: opacity .45s ease; }
+    body.qa-live #edge { opacity: 1; }
+
+    /* ── "here": the ring around what it is about to touch ── */
+    #ring { position: fixed; box-sizing: border-box; border-radius: 10px; border: 2px solid var(--qa-accent-light); box-shadow: 0 0 0 4px var(--qa-accent-soft), 0 0 26px var(--qa-accent-glow); pointer-events: none; opacity: 0;
+      transition: left .55s var(--qa-ease), top .55s var(--qa-ease), width .55s var(--qa-ease), height .55s var(--qa-ease), opacity .3s ease; }
+    #ring.on { opacity: 1; }
+    #ring .tag { position: absolute; left: -2px; top: -21px; font: 500 10.5px ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--qa-accent-light); }
+
+    /* ── the hand ── */
+    #hand { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; z-index: 30;
+      transition: left .85s var(--qa-ease), top .85s var(--qa-ease), opacity .35s ease; }
+    #hand.on { opacity: 1; }
+    /* The user's turn: the hand steps back (the question is in the conversation);
+       the ring stays on what it is about. */
+    #hand.on.away { opacity: 0; }
+    #hand svg.pointer { position: absolute; left: -3px; top: -2px; overflow: visible; filter: drop-shadow(0 0 10px var(--qa-accent-glow)) drop-shadow(0 4px 10px rgba(0,0,0,0.45)); }
+    #label { position: absolute; left: 24px; top: 26px; white-space: nowrap; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px 0 6px; border-radius: 999px; background: rgba(18,20,26,0.95); box-shadow: 0 0 0 1px rgba(0,0,0,0.3), inset 0 0 0 1px rgba(255,255,255,0.32), 0 8px 20px rgba(0,0,0,0.4); font-size: 12.5px; font-weight: 500; color: #F2F4F8; }
+    .ripple { position: absolute; left: 0; top: 0; width: 36px; height: 36px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--qa-accent-light); animation: qaRipple .7s ease-out both; }
+    @keyframes qaRipple { from { transform: translate(-50%,-50%) scale(.2); opacity: .95 } to { transform: translate(-50%,-50%) scale(2.8); opacity: 0 } }
+    /* The hand on a click: there in a quarter of a second, not three quarters. */
+    #hand.fast { transition: left .26s var(--qa-ease), top .26s var(--qa-ease), opacity .35s ease; }
+    #ring.fast { transition: left .26s var(--qa-ease), top .26s var(--qa-ease), width .26s var(--qa-ease), height .26s var(--qa-ease), opacity .2s ease; }
+
+    /* ── Buddy, in the label ── */
+    .buddy { display: block; flex: 0 0 auto; }
+    .b-blink { transform-box: fill-box; transform-origin: center; animation: bBlink 3.8s ease-in-out infinite; }
+    .b-glance { animation: bGlance 2.6s ease-in-out infinite; }
+    .b-orbit { transform-box: view-box; transform-origin: 32px 32px; animation: bOrbit 2.2s linear infinite; }
+    @keyframes bBlink { 0%,90%,100% { transform: scaleY(1) } 93% { transform: scaleY(.12) } 96% { transform: scaleY(1) } }
+    @keyframes bGlance { 0%,30% { transform: translateX(0) } 40%,60% { transform: translateX(3px) } 70%,90% { transform: translateX(-3px) } 100% { transform: translateX(0) } }
+    @keyframes bOrbit { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+    @media (prefers-reduced-motion: reduce) {
+      #hand, #ring, #edge { transition: none; }
+      .b-blink, .b-glance, .b-orbit, .ripple { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="edge" aria-hidden="true"></div>
+
+  <div id="ring" aria-hidden="true"><span class="tag">here</span></div>
+
+  <div id="hand" aria-hidden="true">
+    <span id="rippleHost"></span>
+    <svg class="pointer" width="30" height="32" viewBox="0 0 30 32">
+      <path d="M3 2 L25 14.5 L15.5 17 L11.5 27 Z" fill="#3B82F6" stroke="rgba(0,0,0,0.38)" stroke-width="3.4" stroke-linejoin="round"></path>
+      <path d="M3 2 L25 14.5 L15.5 17 L11.5 27 Z" fill="#3B82F6" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"></path>
+      <circle cx="10.5" cy="12.5" r="2.3" fill="#FFFFFF"></circle>
+    </svg>
+    <div id="label" hidden><span id="labelBuddy"></span><span id="labelText"></span></div>
+  </div>
+
+  <script src="assistant-overlay.js"></script>
+</body>
+</html>

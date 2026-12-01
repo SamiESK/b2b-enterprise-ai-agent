@@ -1,0 +1,79 @@
+{
+  "audited_revision": "fe936b4188356082d3102a5b18e0dad0366fdbdc",
+  "tracker": "https://github.com/SamiESK/QuickMind/issues/27",
+  "status_source": "GitHub issues carry current status; snapshots retain needs-validation evidence",
+  "issues": [
+    {
+      "issue": 15,
+      "url": "https://github.com/SamiESK/QuickMind/issues/15",
+      "fingerprint": "github/deploy-api/workflow-run-pr-head-sha-production-execution",
+      "evidence": "NEEDS-VALIDATION.md#lead-15"
+    },
+    {
+      "issue": 16,
+      "url": "https://github.com/SamiESK/QuickMind/issues/16",
+      "fingerprint": "server/connectorOAuth.validateRegistration/empty-invalid-redirect-sentinel",
+      "evidence": "NEEDS-VALIDATION.md#lead-16"
+    },
+    {
+      "issue": 17,
+      "url": "https://github.com/SamiESK/QuickMind/issues/17",
+      "fingerprint": "quickmind.aiApps.getCommand.split-owner-check-id-reuse",
+      "evidence": "NEEDS-VALIDATION.md#lead-17"
+    },
+    {
+      "issue": 18,
+      "url": "https://github.com/SamiESK/QuickMind/issues/18",
+      "fingerprint": "quickmind.memory.deleteMemory.fail-open-source-cleanup",
+      "evidence": "NEEDS-VALIDATION.md#lead-18"
+    },
+    {
+      "issue": 19,
+      "url": "https://github.com/SamiESK/QuickMind/issues/19",
+      "fingerprint": "quickmind.memory.import.missing-origin-start-time",
+      "evidence": "NEEDS-VALIDATION.md#lead-19"
+    },
+    {
+      "issue": 20,
+      "url": "https://github.com/SamiESK/QuickMind/issues/20",
+      "fingerprint": "quickmind.memory.meeting-chunks.delayed-source-fk",
+      "evidence": "NEEDS-VALIDATION.md#lead-20"
+    },
+    {
+      "issue": 21,
+      "url": "https://github.com/SamiESK/QuickMind/issues/21",
+      "fingerprint": "quickmind.memory.save-fence.nonatomic-delete-insert",
+      "evidence": "NEEDS-VALIDATION.md#lead-21"
+    },
+    {
+      "issue": 22,
+      "url": "https://github.com/SamiESK/QuickMind/issues/22",
+      "fingerprint": "server/connectorAuth.google-pending/token-traffic-dependent-reclamation",
+      "evidence": "NEEDS-VALIDATION.md#lead-22"
+    },
+    {
+      "issue": 23,
+      "url": "https://github.com/SamiESK/QuickMind/issues/23",
+      "fingerprint": "server/middleware/authenticate.js:cache-verdict-outlives-jwt-expiry",
+      "evidence": "NEEDS-VALIDATION.md#lead-23"
+    },
+    {
+      "issue": 24,
+      "url": "https://github.com/SamiESK/QuickMind/issues/24",
+      "fingerprint": "server/middleware/authenticate.js:cached-pre-enrollment-mfa-verdict",
+      "evidence": "NEEDS-VALIDATION.md#lead-24"
+    },
+    {
+      "issue": 25,
+      "url": "https://github.com/SamiESK/QuickMind/issues/25",
+      "fingerprint": "server/routes/connectorAuth.refresh/concurrent-reuse-missing-grant-revocation",
+      "evidence": "NEEDS-VALIDATION.md#lead-25"
+    },
+    {
+      "issue": 26,
+      "url": "https://github.com/SamiESK/QuickMind/issues/26",
+      "fingerprint": "server/routes/mfa.js:aal1-recovery-code-deletion",
+      "evidence": "NEEDS-VALIDATION.md#lead-26"
+    }
+  ]
+}

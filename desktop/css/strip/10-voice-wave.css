@@ -1,0 +1,29 @@
+/* Waveform while listening */
+.voice-wave {
+  display:none; align-items:center; justify-content:center;
+  gap:2px; height:26px;
+}
+.voice-wave.show { display:flex; }
+.vw-bar {
+  width:2px; border-radius:2px;
+  background:var(--green);
+  box-shadow:0 0 4px rgba(52,211,153,0.4);
+  animation:vw-dance 0.75s ease-in-out infinite alternate;
+}
+.vw-bar:nth-child(1){height:3px; animation-delay:0s;   animation-duration:.82s;}
+.vw-bar:nth-child(2){height:8px; animation-delay:.07s; animation-duration:.70s;}
+.vw-bar:nth-child(3){height:15px;animation-delay:.14s; animation-duration:.63s;}
+.vw-bar:nth-child(4){height:20px;animation-delay:.21s; animation-duration:.56s;}
+.vw-bar:nth-child(5){height:15px;animation-delay:.28s; animation-duration:.60s;}
+.vw-bar:nth-child(6){height:11px;animation-delay:.20s; animation-duration:.68s;}
+.vw-bar:nth-child(7){height:17px;animation-delay:.12s; animation-duration:.73s;}
+.vw-bar:nth-child(8){height:12px;animation-delay:.05s; animation-duration:.66s;}
+.vw-bar:nth-child(9){height:5px; animation-delay:.09s; animation-duration:.80s;}
+@keyframes vw-dance { from{transform:scaleY(.22);opacity:.4;} to{transform:scaleY(1);opacity:1;} }
+
+.listen-hint {
+  font-size:11px; color:var(--green); font-weight:500;
+  text-align:center; padding:3px 0;
+  animation:hint-fade 2s ease-in-out infinite;
+}
+@keyframes hint-fade { 0%,100%{opacity:.55;} 50%{opacity:1;} }

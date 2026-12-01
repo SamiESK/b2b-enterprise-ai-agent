@@ -1,3 +1,63 @@
+.env
+# …and every hand-made copy of it. A `cp .env .env.bak` before an edit is the
+# most natural thing in the world and produces an unignored file holding every
+# production secret, one `git add -A` from being published. The original is
+# ignored by name, so a copy under any other name is not.
+.env.bak*
+.env.*.bak
+.env.backup*
+.env.save
+.env.orig
+.env.local
+# Local Azure code-signing credentials for dev `npm start` helper signing (never commit)
+.env.signing
+desktop/.env.signing
+**/.DS_Store
 node_modules/
+*.log
+logs/
+/desktop/dist-renderer/
+/desktop/dist/
+/desktop/build/client.env
+# A company's own app (ADR 0037): written by scripts/company-build.js, built into dist-company/
+/desktop/build/company/
+/desktop/dist-company/
+# Staged server modules copied in by scripts/stage-server.js (build artifact)
+desktop/server/
+# Staged on-device meeting engine — helper + native node_modules + speech model
+# (large; provisioned at build time by scripts/stage-whisper-helper.js)
+desktop/build/whisper-stage/
+# Compiled macOS SpeechAnalyzer helper (built by scripts/stage-mac-helper.js)
+desktop/build/mac-stage/
+# Compiled native UIA helper (built by scripts/build-uia-helper.js; .cs source is tracked)
+desktop/native/uia/*.exe
+desktop/native/uia/*.pdb
+desktop/native/uia/*.srchash
+# Claude Code isolated-worktree scratch checkouts (ephemeral agent working copies)
+.claude/worktrees/
+
+# Native addon build output (node-gyp) — e.g. the acrylic spike
+desktop/native/**/build/
+# Terraform local machinery — providers (huge binaries), backend metadata.
+# .terraform.lock.hcl IS committed (provider hash pins); the directory is not.
+# Every Terraform root (infra/terraform, infra/host/terraform), not just one.
+**/.terraform/
+*.tfstate
+*.tfstate.backup
+# Saved plans (`terraform plan -out=…`): binary, and they can hold secret
+# values in plain text. Never commit one.
+*.plan
+*.tfplan
+# graphify knowledge graph — generated. graph.json alone is ~7MB.
+# manifest.json is the exception: it is portable (relative paths, re-anchored
+# on load) and committing it saves a fresh checkout a full rebuild.
+# NOTE the trailing /* — ignoring `graphify-out/` outright makes git skip the
+# directory entirely, and the negation below would never be consulted.
+graphify-out/*
+!graphify-out/manifest.json
+# Python bytecode (the UI/UX Pro Max skill scripts leave it behind when run)
+__pycache__/
+*.pyc
 *.tar.gz
-.core/
+.claude/settings.local.json
+**/.claude/settings.local.json

@@ -1,0 +1,46 @@
+/* ══ ONE STOP BUTTON ══════════════════════════════════════════════════════════
+   Every "stop" in QuickMind looks like the meeting record pill's stop (the
+   red-tinted capsule with the round stop, css/overlay/18-meetings.css
+   .record-pill.recording): a red-TINTED circle with a red border and a white
+   rounded square. Before this there were three other stops — a solid red
+   circle in the main app's composer, a pulsing pink-red send button in the
+   strip, and a solid red flank on the pill during a meeting.
+
+   Loaded LAST by both mini-strip.css and overlay.css, so these rules win over
+   each surface's own base styles without !important. Only colour, border and
+   glyph are shared; each surface keeps its own size. */
+:root {
+  --qm-stop-bg:        rgba(239, 68, 68, 0.14);
+  --qm-stop-bg-hover:  rgba(239, 68, 68, 0.26);
+  --qm-stop-border:    rgba(239, 68, 68, 0.50);
+  --qm-stop-glyph:     #ffffff;
+}
+[data-theme="light"] {
+  --qm-stop-bg:        rgba(239, 68, 68, 0.10);
+  --qm-stop-bg-hover:  rgba(239, 68, 68, 0.18);
+  --qm-stop-border:    rgba(220, 38, 38, 0.45);
+  --qm-stop-glyph:     #dc2626;
+}
+
+/* The button: pill during a meeting · strip while answering · main app composer. */
+.pill.mtg-controls .btn-ai,
+.cmd-send-btn.stop-mode,
+.chats-input-stop {
+  background: var(--qm-stop-bg);
+  border: 1px solid var(--qm-stop-border);
+  box-shadow: none;
+  color: var(--qm-stop-glyph);
+  animation: none;
+}
+.pill.mtg-controls .btn-ai:hover,
+.cmd-send-btn.stop-mode:hover,
+.chats-input-stop:hover {
+  background: var(--qm-stop-bg-hover);
+  box-shadow: none;
+}
+.cmd-send-btn.stop-mode::after { display: none; }   /* its white hover wash */
+
+/* The glyph: a white rounded square, a third of the button across. */
+.pill.mtg-controls .btn-ai .mtg-stop { width: 11px; height: 11px; border-radius: 2.5px; background: var(--qm-stop-glyph); }
+.cmd-send-btn.stop-mode::before     { width: 11px; height: 11px; border-radius: 2.5px; background: var(--qm-stop-glyph); }
+.chats-input-stop svg               { width: 11px; height: 11px; }

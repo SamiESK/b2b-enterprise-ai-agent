@@ -1,0 +1,55 @@
+/* ══ IMPORT VIEW ══ */
+.import-view-scroll{padding:28px 28px 40px;}
+.import-header{margin-bottom:22px;}
+.import-title{font-size:18px;font-weight:700;color:var(--t1);margin:0 0 7px;}
+.import-desc{font-size:12px;color:var(--t3);line-height:1.6;margin:0;}
+
+/* Platform cards grid */
+.import-cards-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:28px;}
+.import-card{
+  border:1px solid var(--bdr);border-radius:var(--r);
+  padding:16px;cursor:pointer;background:var(--bg-surf);
+  transition:border-color 0.15s,box-shadow 0.15s;
+}
+.import-card:hover{border-color:var(--bdr-hi);box-shadow:0 2px 10px rgba(0,0,0,0.06);}
+.import-card-top{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.import-card-icon{
+  width:34px;height:34px;border-radius:8px;
+  background:var(--bg-hovr);border:1px solid var(--bdr);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.import-card-icon-gemini{background:#fff;}
+.import-card-icon-custom{background:var(--bg-hovr);}
+.import-card-name{font-size:13px;font-weight:600;color:var(--t1);margin-bottom:2px;}
+.import-card-file{font-size:10px;color:var(--t3);}
+.import-card-hint{font-size:11px;color:var(--t3);line-height:1.5;}
+
+/* Import History */
+.import-section-title{font-size:15px;font-weight:700;color:var(--t1);margin:0 0 14px;}
+.import-history-wrap{
+  border:1px solid var(--bdr);border-radius:var(--r);overflow:hidden;
+  background:var(--bg-surf);
+}
+.import-table{width:100%;border-collapse:collapse;}
+.import-table thead tr{border-bottom:1px solid var(--bdr);}
+.import-table th{
+  padding:10px 16px;text-align:left;
+  font-size:10px;font-weight:700;letter-spacing:0.08em;
+  text-transform:uppercase;color:var(--t3);
+}
+.import-table-row{border-bottom:1px solid var(--bdr);cursor:pointer;transition:background 0.12s;}
+.import-table-row:last-child{border-bottom:none;}
+.import-table-row:hover{background:var(--bg-hovr);}
+.import-td{padding:12px 16px;font-size:12px;color:var(--t2);vertical-align:middle;}
+.import-td-file{display:flex;align-items:center;gap:7px;color:var(--t1);}
+.import-filename{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;}
+.import-src-badge{display:inline-flex;align-items:center;gap:5px;color:var(--t1);}
+.import-td-date{white-space:nowrap;color:var(--t3);}
+.import-status-badge{
+  display:inline-flex;align-items:center;gap:4px;
+  background:var(--t1);color:var(--bg-base);
+  font-size:10px;font-weight:600;border-radius:20px;
+  padding:4px 10px;white-space:nowrap;
+}
+.import-history-empty{padding:28px;text-align:center;font-size:12px;color:var(--t3);}
+.import-history-footer{padding:10px 16px;text-align:center;font-size:11px;color:var(--t3);border-top:1px solid var(--bdr);}

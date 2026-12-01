@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="css/overlay/01-tokens.css" />
+  <!-- Tag the platform (data-platform / .platform-mac) before paint. -->
+  <script src="platform-detect.js"></script>
+  <style>
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'DM Sans', sans-serif;
+      -webkit-user-select: none; user-select: none; cursor: default;
+    }
+    /* Natural content height; the window sizes itself to it (transforms-window.js),
+       up to a cap, past which the list scrolls inside it. Translucent so the
+       native acrylic (Windows WCA / macOS vibrancy) shows through — the same
+       shade var the strip and the bell popup take from the tint slider. */
+    #xformRoot {
+      box-sizing: border-box;
+      width: 100%; height: auto; max-height: 100vh;
+      padding: 6px;
+      background: var(--qm-glass-shade, rgba(22,22,30,0.5));
+      border-radius: 14px;
+      overflow-x: hidden; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 1px;
+      scrollbar-width: thin;
+    }
+    /* macOS: the vibrancy window is the surface, OS-rounded and clipped by its
+       shadow mask (ipc/popoverWindow.js hasShadow) — no CSS shade, no CSS
+       radius, or the corners show a second outline. See notif-window.html. */
+    .platform-mac #xformRoot { background: transparent; border-radius: 0; }
+
+    /* What the menu will change: the selection, or the whole note. */
+    .xf-hint { margin: 0; padding: 7px 10px 5px; font-size: 11.5px; line-height: 1.45; color: rgba(255,255,255,0.62); }
+    .xf-label {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.8px;
+      text-transform: uppercase; color: rgba(255,255,255,0.55);
+    }
+    .xf-pill {
+      font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none;
+      padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); color: rgba(255,255,255,0.68);
+    }
+    .xf-sep { height: 1px; margin: 5px 4px; background: rgba(255,255,255,0.08); flex-shrink: 0; }
+
+    .nt-transform-item {
+      display: flex; flex-direction: column; align-items: flex-start;
+      width: 100%; min-width: 0; padding: 8px 10px;
+      background: transparent; border: none; border-radius: 9px;
+      text-align: left; cursor: pointer; font-family: inherit;
+      transition: background 0.12s;
+    }
+    .nt-transform-item:hover { background: rgba(255,255,255,0.09); }
+    .nt-transform-item:active { background: rgba(255,255,255,0.14); }
+    .nt-transform-name { font-size: 13px; font-weight: 500; color: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nt-transform-desc { font-size: 11.5px; font-weight: 400; color: rgba(255,255,255,0.6); margin-top: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* One of the user's own: the row runs it, the pencil edits it. */
+    .xf-row { display: flex; align-items: center; gap: 2px; border-radius: 9px; }
+    .xf-row .nt-transform-item { flex: 1; }
+    .xf-edit {
+      flex-shrink: 0; width: 28px; height: 28px; margin-right: 4px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: none; border-radius: 8px; background: transparent; cursor: pointer;
+      color: rgba(255,255,255,0.6); transition: background 0.12s, color 0.12s;
+    }
+    .xf-edit:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .xf-empty { margin: 0; padding: 4px 10px 8px; font-size: 11.5px; line-height: 1.45; color: rgba(255,255,255,0.55); }
+
+    .xf-new {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 9px 10px; border: none; border-radius: 9px; background: transparent;
+      font-family: inherit; font-size: 13px; font-weight: 600; color: #fff; text-align: left; cursor: pointer;
+      transition: background 0.12s;
+    }
+    .xf-new:hover { background: rgba(255,255,255,0.09); }
+    .xf-new svg { flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <div id="xformRoot">
+    <button class="nt-transform-item" data-transform="polish">
+      <span class="nt-transform-name">Polish</span>
+      <span class="nt-transform-desc">Tighten wording and flow.</span>
+    </button>
+    <button class="nt-transform-item" data-transform="professional">
+      <span class="nt-transform-name">More professional</span>
+      <span class="nt-transform-desc">Formal tone, clear structure.</span>
+    </button>
+    <button class="nt-transform-item" data-transform="concise">
+      <span class="nt-transform-name">More concise</span>
+      <span class="nt-transform-desc">Trim to the essentials.</span>
+    </button>
+  </div>
+  <script src="transforms-window.js"></script>
+</body>
+</html>

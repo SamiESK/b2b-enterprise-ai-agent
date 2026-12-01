@@ -1,0 +1,268 @@
+{
+  "name": "quickmind",
+  "version": "1.0.1020",
+  "description": "QuickMind — Your AI-powered command overlay",
+  "author": "QuickMind",
+  "main": "main.js",
+  "scripts": {
+    "start": "node scripts/build-backdrop-if-stale.js && npm run build:renderer && node scripts/start-all.js",
+    "start:fresh": "npm run build:backdrop && npm run build:renderer && node scripts/start-all.js",
+    "build:renderer": "vite build",
+    "build:renderer:watch": "vite build --watch",
+    "build:client-env": "node scripts/make-client-env.js",
+    "build:uia": "node scripts/build-uia-helper.js",
+    "build:backdrop": "node native/qm-backdrop/scripts/build.js",
+    "build:win": "npm run build:renderer && npm run build:client-env && npm run stage:server && npm run scramble && npm run bytecode && npm run stage:whisper && npm run build:uia && npm run build:backdrop && electron-builder --win",
+    "build:mac": "node scripts/bump-version.js && npm run build:renderer && npm run build:client-env && npm run stage:server && npm run scramble && npm run bytecode && npm run stage:mac && npm run stage:whisper && npm run build:backdrop && PYTHON_PATH=\"${PYTHON_PATH:-$([ -x /usr/bin/python3 ] && echo /usr/bin/python3 || command -v python3)}\" USE_HARD_LINKS=false PATH=\"$PWD/scripts/codesign-retry:$PATH\" electron-builder --mac --arm64",
+    "build:win:company": "npm run build:renderer && npm run build:client-env && npm run stage:server && npm run scramble && npm run bytecode && npm run build:uia && npm run build:backdrop && electron-builder --win",
+    "build:mac:company": "node scripts/bump-version.js && npm run build:renderer && npm run build:client-env && npm run stage:server && npm run scramble && npm run bytecode && npm run build:backdrop && PYTHON_PATH=\"${PYTHON_PATH:-$([ -x /usr/bin/python3 ] && echo /usr/bin/python3 || command -v python3)}\" USE_HARD_LINKS=false PATH=\"$PWD/scripts/codesign-retry:$PATH\" electron-builder --mac --arm64",
+    "release:mac": "node scripts/release-mac.js",
+    "publish:mac": "bash scripts/publish-mac.sh",
+    "build:all": "npm run build:renderer && npm run build:client-env && npm run stage:server && npm run scramble && npm run bytecode && npm run stage:whisper && npm run stage:mac && npm run build:uia && npm run build:backdrop && electron-builder --win --mac",
+    "dist": "npm run build:renderer && npm run build:client-env && npm run stage:server && npm run scramble && npm run bytecode && npm run stage:whisper && npm run stage:mac && npm run build:uia && npm run build:backdrop && electron-builder",
+    "stage:server": "node scripts/stage-server.js",
+    "stage:whisper": "node scripts/stage-whisper-helper.js",
+    "stage:mac": "node scripts/stage-mac-helper.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:renderer": "node scripts/open-harness.js",
+    "preview:activity": "npm run build:renderer && node scripts/admin-activity-preview.js",
+    "postinstall": "node scripts/patch-electron-icon.js && node scripts/patch-electron-builder-keychain.js",
+    "scramble": "node scripts/scramble-app.js",
+    "bytecode": "node scripts/bytecode-app.js"
+  },
+  "build": {
+    "appId": "com.quickmind.app",
+    "productName": "QuickMind",
+    "protocols": [
+      {
+        "name": "QuickMind",
+        "schemes": [
+          "quickmind"
+        ]
+      }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/**",
+      "native/qm-backdrop/prebuilds/**",
+      "mcp/**"
+    ],
+    "afterSign": "scripts/notarize.js",
+    "afterPack": "scripts/adhoc-sign.js",
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://pub-5fe1f33ffd044f149f21750c66b3f161.r2.dev/",
+        "channel": "latest"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "extraResources": [
+      {
+        "from": "build/client.env",
+        "to": ".env"
+      }
+    ],
+    "files": [
+      "mcp/**/*.js",
+      "mcp/**/*.png",
+      "dist-renderer/**/*",
+      "overlay.html",
+      "overlay.css",
+      "css/**/*.css",
+      "onboarding.html",
+      "onboarding.css",
+      "magic-dot.html",
+      "context-picker.html",
+      "notif-window.html",
+      "account-window.html",
+      "transforms-window.html",
+      "memory-dock.html",
+      "memory-detail.html",
+      "assistant-overlay.html",
+      "mini-strip.html",
+      "mini-strip.css",
+      "anchor-overlay.html",
+      "permission-coach.html",
+      "permission-highlight.html",
+      "point-coach.html",
+      "icons/**",
+      "assets/**",
+      "node_modules/**/*",
+      "native/qm-backdrop/index.js",
+      "native/qm-backdrop/package.json",
+      "native/qm-backdrop/prebuilds/**",
+      "extension/**/*",
+      {
+        "from": "build/scrambled",
+        "to": ".",
+        "filter": [
+          "**/*.js",
+          "**/*.jsc"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "icons/icon-win.ico",
+      "publisherName": "Sami Eskirjeh",
+      "sign": "scripts/sign-windows.js",
+      "signDlls": true,
+      "signExts": [
+        "win32-x64\\qm_backdrop.node",
+        "win32_x64\\koffi.node",
+        "win32-x64\\uiohook-napi.node",
+        "skia.win32-x64-msvc.node"
+      ],
+      "extraResources": [
+        {
+          "from": "native/uia/QuickMindUIA.exe",
+          "to": "QuickMindUIA.exe"
+        },
+        {
+          "from": "build/whisper-stage/whisper-transcriber",
+          "to": "whisper-transcriber"
+        },
+        {
+          "from": "build/whisper-stage/whisper-models",
+          "to": "whisper-models"
+        }
+      ]
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "assets/icons/icon.icns",
+      "hardenedRuntime": true,
+      "notarize": false,
+      "gatekeeperAssess": false,
+      "signIgnore": [
+        "app\\.asar\\.unpacked/node_modules/.+\\.(bcmap|png|pfb|afm|cur|gif|ttf|otf|woff2?|trie|exp|lib|webp|icc|jpe?g|svg|wasm|pdf)$",
+        "app\\.asar\\.unpacked/node_modules/(.+/)?\\.[^/]+$"
+      ],
+      "entitlements": "./entitlements.mac.plist",
+      "entitlementsInherit": "./entitlements.mac.plist",
+      "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "QuickMind uses the microphone for voice commands and dictation.",
+        "NSAppleEventsUsageDescription": "QuickMind uses AppleScript to detect the focused app and paste results, and, when you turn on QuickMind Assistant, to text people from Messages for you after you approve each message.",
+        "NSAccessibilityUsageDescription": "QuickMind uses Accessibility to simulate keyboard shortcuts for pasting AI responses.",
+        "NSScreenRecordingUsageDescription": "QuickMind captures your screen to provide context-aware AI responses about what you're looking at, and your Mac's audio output so it can hear the other side of your meetings.",
+        "NSAudioCaptureUsageDescription": "QuickMind captures your Mac's audio output during meetings so it can transcribe what the other participants say — on your Mac, in Local mode.",
+        "NSSpeechRecognitionUsageDescription": "QuickMind transcribes your meetings on-device (Local mode) using on-device speech recognition — no audio leaves your Mac.",
+        "NSDownloadsFolderUsageDescription": "QuickMind saves the documents it generates for you to your Downloads folder."
+      },
+      "extraResources": [
+        {
+          "from": "build/mac-stage/mac-transcriber",
+          "to": "mac-transcriber"
+        },
+        {
+          "from": "build/whisper-stage/whisper-transcriber",
+          "to": "whisper-transcriber"
+        },
+        {
+          "from": "build/whisper-stage/whisper-models",
+          "to": "whisper-models"
+        },
+        {
+          "from": "node_modules/7zip-bin/mac/arm64/7za",
+          "to": "7za"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "QuickMind",
+      "icon": "assets/icons/icon.icns",
+      "iconSize": 80,
+      "background": null,
+      "writeUpdateInfo": false,
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 190,
+          "type": "file"
+        },
+        {
+          "x": 400,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "QuickMind",
+      "runAfterFinish": true,
+      "installerSidebar": "assets/installer/installer-sidebar.bmp",
+      "uninstallerSidebar": "assets/installer/installer-sidebar.bmp",
+      "installerHeader": "assets/installer/installer-header.bmp",
+      "installerHeaderIcon": "icons/icon-black.ico",
+      "uninstallerIcon": "icons/icon-win.ico",
+      "installerIcon": "icons/icon-win.ico",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.58",
+    "docx": "^9.7.1",
+    "dotenv": "^16.6.1",
+    "electron-store": "^8.1.0",
+    "electron-updater": "^6.3.9",
+    "exceljs": "^4.4.0",
+    "koffi": "^2.15.5",
+    "mammoth": "^1.12.0",
+    "pdf-parse": "^1.1.1",
+    "pdfjs-dist": "^4.2.67",
+    "pdfkit": "^0.19.0",
+    "qrcode": "^1.5.4",
+    "resend": "^6.10.0",
+    "uiohook-napi": "^1.5.5",
+    "undici": "^7.28.0",
+    "ws": "^8.20.0"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@electron/notarize": "^2.5.0",
+    "electron": "^43.7.7",
+    "electron-builder": "^24.9.1",
+    "jsdom": "^26.1.0",
+    "morphdom": "^2.7.8",
+    "png-to-ico": "^3.0.1",
+    "resedit": "1.7.2",
+    "sharp": "^0.34.5",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  },
+  "optionalDependencies": {
+    "electron-liquid-glass": "1.1.1"
+  }
+}

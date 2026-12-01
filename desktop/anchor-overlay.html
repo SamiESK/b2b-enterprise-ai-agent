@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  THE ANCHOR GRID — shown only while the pill is being dragged.
+
+  A fullscreen, fully click-through overlay (windowManager owns the window; see
+  _showAnchorOverlay). Main computes the 8 slot rects with the SAME maths the
+  snap uses (shapeForRung over _anchorSpotsFor), so each chip is literally where
+  the pill's capsule will paint if dropped there — the preview cannot disagree
+  with the landing. Main pushes state via executeJavaScript:
+      __qmSlots([{x,y,w,h,r}...])   build/refresh the chips (overlay-local px)
+      __qmHot(i)                    highlight the slot the drop would choose
+-->
+<style>
+  html, body {
+    margin: 0; width: 100%; height: 100%;
+    background: transparent; overflow: hidden;
+    -webkit-user-select: none; user-select: none; cursor: default;
+  }
+  /* A whisper of scrim so the chips read on any wallpaper without darkening
+     the desktop enough to feel modal. */
+  #scrim {
+    position: fixed; inset: 0;
+    /* Barely there. It used to be 0.10, which washes a white app grey — and the
+       chips no longer lean on it to be legible (see the dark contour below). */
+    background: rgba(8, 8, 12, 0.045);
+    opacity: 0; transition: opacity 0.18s ease-out;
+  }
+  body.on #scrim { opacity: 1; }
+  /* ── PROOF MODE: QM_GRID_DEBUG=1 ────────────────────────────────────────
+     Six fixes have been aimed at this window on the theory that it reaches
+     the screen and something about the paint is wrong. That has never been
+     established — only inferred from isVisible/isAlwaysOnTop/
+     isVisibleOnAllWorkspaces, which are what the app ASKED for, not what the
+     compositor did.
+     This makes the whole overlay unmissable: solid red across the display.
+     Over a fullscreen app it answers the only question left. If red appears,
+     the window composites there and every remaining bug is paint. If it does
+     not, no CSS or z-order work can ever fix this and the chips have to move
+     into the pill's own window. */
+  body.qm-griddebug #scrim { background: rgba(255, 0, 0, 0.45); }
+  body.qm-griddebug.on .slot {
+    box-shadow: inset 0 0 0 3px #00ff00, 0 0 0 2px #000 !important;
+  }
+  /* RIM + GLOW, NEVER A FILL — the same language the pill uses for command mode
+     and errors (collapsed-pill.css: "the blue is LIGHT — rim + glow — never a
+     fill"). A filled box put a panel on top of whatever it covered; at the
+     anchor the pill already rests on, that read as a second thing sitting in
+     the middle of the pill.
+
+     WHY IT WAS INVISIBLE OVER A MAXIMISED APP, which two rounds of window-level
+     fixes did not touch: the chips were white at 45% opacity, and the apps you
+     maximise are Gmail, Docs, Safari — white. White on white. On a dark desktop
+     wallpaper the same hairlines read perfectly, which is exactly why it looked
+     like the grid "only shows on the desktop". Nothing was ever wrong with the
+     window; the paint had no contrast to survive on.
+
+     The dark 1px contour just outside the rim is what fixes that. It is the
+     subtitle trick: a bright mark with a dark edge reads on ANY ground, bright
+     or dark, without either layer being heavy. It stays even now the rim is
+     blue — blue on a white page is legible, blue on a dark editor is not.
+
+     THE BLUE IS COMMAND MODE'S, VERBATIM. rgba(96,165,250) rim,
+     rgba(37,99,235) suffusion, rgba(59,130,246) glow — the same three values
+     `.pill.mode-command.state-listening` uses in collapsed-pill.css and
+     surface-morph.css. They are literals here rather than tokens because those
+     rules use literals too; if that ever becomes a variable, this follows. */
+  .slot {
+    position: fixed;
+    box-sizing: border-box;
+    border: none;
+    background: transparent;
+    box-shadow:
+      inset 0 0 0 1.5px rgba(96, 165, 250, 0.92),
+      0 0 0 1px rgba(0, 0, 0, 0.34),
+      0 0 16px rgba(59, 130, 246, 0.45),
+      0 4px 18px rgba(0, 0, 0, 0.26);
+    opacity: 0;
+    transform: scale(0.86);
+    transition: opacity 0.18s ease-out, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                background 0.16s ease-out, border-color 0.16s ease-out,
+                box-shadow 0.16s ease-out;
+  }
+  body.on .slot { opacity: 1; transform: scale(1); }
+  /* The slot the drop would pick: solid, lit, gently swollen. */
+  /* The slot the drop would pick: the same silhouette, lit. Brighter rim, wider
+     halo, no fill — the difference reads as the outline glowing rather than as
+     a box filling in. */
+  body.on .slot.hot {
+    box-shadow:
+      inset 0 0 0 2px rgba(96, 165, 250, 1),
+      inset 0 0 26px rgba(37, 99, 235, 0.45),
+      0 0 0 1px rgba(0, 0, 0, 0.45),
+      0 0 26px rgba(59, 130, 246, 0.85),
+      0 6px 24px rgba(0, 0, 0, 0.32);
+    transform: scale(1.10);
+  }
+</style>
+</head>
+<body>
+  <div id="scrim"></div>
+  <script>
+    'use strict';
+    let _slots = [];
+    // Set from main via executeJavaScript when QM_GRID_DEBUG is on.
+    window.__qmGridDebug = () => document.body.classList.add('qm-griddebug');
+    window.__qmSlots = (list) => {
+      for (const el of _slots) el.remove();
+      _slots = [];
+      for (const s of (list || [])) {
+        const el = document.createElement('div');
+        el.className = 'slot';
+        el.style.left = s.x + 'px';
+        el.style.top = s.y + 'px';
+        el.style.width = s.w + 'px';
+        el.style.height = s.h + 'px';
+        el.style.borderRadius = (s.r || 999) + 'px';
+        document.body.appendChild(el);
+        _slots.push(el);
+      }
+      // A SYNCHRONOUS REFLOW, NOT requestAnimationFrame.
+      //
+      // Every chip is opacity:0 until `body.on` lands, and the class has to
+      // arrive AFTER the browser has laid the chips out or the transition has
+      // no start state to run from. rAF did that — but a frame callback is only
+      // scheduled when the compositor believes the window is visible. Put a
+      // maximised app in front and this window is occluded, Chromium throttles
+      // the renderer, the callback never fires, and every chip sits at opacity 0
+      // for the whole drag. On an empty desktop nothing occludes it, the frame
+      // comes, and the grid appears — which is exactly the shape of "the
+      // snapping points only show when nothing is covering the screen".
+      //
+      // Reading offsetHeight forces layout right here, on this call stack, with
+      // no frame involved. (backgroundThrottling is off for this window too —
+      // belt and braces, since a throttled renderer would also stall the CSS
+      // transitions themselves.)
+      void document.body.offsetHeight;
+      document.body.classList.add('on');
+    };
+    window.__qmHot = (i) => {
+      for (let j = 0; j < _slots.length; j++) _slots[j].classList.toggle('hot', j === i);
+    };
+  </script>
+</body>
+</html>

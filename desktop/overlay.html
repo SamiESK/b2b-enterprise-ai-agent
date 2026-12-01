@@ -1,0 +1,2553 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: wss:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <title>QuickMind</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- FIRST PAINT WEARS THE USER'S TINT, not the stylesheet default. --bg-base
+       ships in 01-tokens.css at a stock value and the user's own arrives later
+       over IPC — which painted the whole app one colour and switched it a beat
+       after boot. Inline and BEFORE the stylesheet, so the variable exists
+       before the first style resolution; the cached value is what this same
+       renderer wrote the last time main pushed (settings.js), so it is stale
+       only across an actual settings change from another machine — and the
+       authoritative push still lands and corrects it, now invisibly, because
+       it almost always matches. try/catch: localStorage can throw in previews,
+       and a missing value must fall through to the stylesheet default. -->
+  <script>
+    try {
+      var qmBg = localStorage.getItem('qm-bg-base');
+      // Not a white frost cached by an older build (the frost was removed).
+      if (qmBg && /^rgba?\([\d.,\s]+\)$/.test(qmBg) && !/^rgba?\(\s*255\s*,/.test(qmBg)) {
+        document.documentElement.style.setProperty('--bg-base', qmBg);
+        // The bare alpha too — the fullscreen tint rule derives from it
+        // (01-tokens.css); settings.js writes the same pair at runtime.
+        // The bare alpha when stored, else read off the colour.
+        var qmBare = localStorage.getItem('qm-bg-alpha');
+        var qmA = /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)$/.exec(qmBg);
+        if (qmBare && /^[\d.]+$/.test(qmBare)) document.documentElement.style.setProperty('--bg-alpha', qmBare);
+        else if (qmA) document.documentElement.style.setProperty('--bg-alpha', qmA[1]);
+      }
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="overlay.css">
+  <script src="platform-detect.js"></script>
+</head>
+<body>
+<!-- Resize handles: 8px strips on every edge and corner (src/overlay/
+     window-resize.js). Two jobs. They are no-drag, so the topbar/sidebar drag
+     regions — which reach the window edge and, on a frameless window, beat the
+     OS resize zone — lose the outer 8px. And they are real handles: a drag on
+     one resizes the window through the main process, so the target is a fat
+     8px band instead of the OS's few pixels. -->
+<div class="win-gutter win-gutter--t" data-edge="t"></div><div class="win-gutter win-gutter--b" data-edge="b"></div>
+<div class="win-gutter win-gutter--l" data-edge="l"></div><div class="win-gutter win-gutter--r" data-edge="r"></div>
+<div class="win-gutter win-gutter--tl" data-edge="tl"></div><div class="win-gutter win-gutter--tr" data-edge="tr"></div>
+<div class="win-gutter win-gutter--bl" data-edge="bl"></div><div class="win-gutter win-gutter--br" data-edge="br"></div>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+
+<div class="app">
+<!-- ─────────── SIDEBAR ─────────── -->
+<aside class="sidebar">
+  <div class="sidebar-drag" id="titlebar"></div>
+
+  <div class="sidebar-hdr">
+    <div class="sidebar-brand">
+      <!-- The real lockup. The SVG already CONTAINS the mark and the words, so
+           it replaces both the icon and the text span that used to sit here —
+           showing the PNG beside it would draw the mark twice. The icon stays
+           for the collapsed rail, where there is no room for the words; the CSS
+           shows exactly one of these two at a time. -->
+      <img src="assets/icons/quickmind-wordmark.svg" class="sidebar-wordmark" alt="QuickMind">
+      <img src="assets/icons/1-icon.png" class="sidebar-logo-icon" alt="QuickMind">
+    </div>
+    <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Collapse sidebar">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+  </div>
+
+  <div class="sidebar-search">
+    <svg class="sidebar-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input class="sidebar-search-input" id="sidebarSearchInput" type="text" placeholder="Search" autocomplete="off">
+  </div>
+
+  <nav class="nav">
+    <button class="nav-btn active" data-view="homeView">
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M3 8.5L10 3L17 8.5V16C17 16.55 16.55 17 16 17H12.5V12.5H7.5V17H4C3.45 17 3 16.55 3 16V8.5Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="nav-text">Home</span>
+    </button>
+    <button class="nav-btn" data-view="insightsView">
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M3.5 16.5H16.5M5.5 13V9M9 13V6M12.5 13V11M16 13V4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <span class="nav-text">Insights</span>
+    </button>
+
+    <!-- THE SECTIONS (src/overlay/nav-sections.js, 2026-11-08): each folds to
+         its name on a click and can be dragged up or down; the order and
+         what is folded are remembered on this computer. ADMIN is first: an
+         admin who never moved a section sees it on top. -->
+    <div class="nav-sections" id="navSections">
+    <div class="nav-section" data-section="admin">
+      <!-- A company's app, its admins only (src/overlay/organization.js shows them,
+           ADR 0037 addendum 2026-11-06). -->
+      <div class="nav-section-label" id="navAdminLabel" hidden>ADMIN</div>
+      <button class="nav-btn" data-view="adminActivityView" id="navAdminActivity" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span class="nav-text">Activity</span>
+      </button>
+      <button class="nav-btn" data-view="adminKeysView" id="navAdminKeys" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14 9l2 2"/></svg>
+        <span class="nav-text">AI models &amp; keys</span>
+      </button>
+      <button class="nav-btn" data-view="adminSourcesView" id="navAdminSources" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+        <span class="nav-text">Data sources</span>
+      </button>
+      <button class="nav-btn" data-view="adminPeopleView" id="navAdminPeople" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 9M22 21a6 6 0 0 0-4-5.6"/></svg>
+        <span class="nav-text">People &amp; invites</span>
+      </button>
+      <button class="nav-btn" data-view="adminPoliciesView" id="navAdminPolicies" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="nav-text">Policies</span>
+      </button>
+    </div>
+    <div class="nav-section" data-section="workspace">
+      <div class="nav-section-label">WORKSPACE</div>
+      <button class="nav-btn" data-view="historyView">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M3 6C3 4.9 3.9 4 5 4H15C16.1 4 17 4.9 17 6V12C17 13.1 16.1 14 15 14H8L4.5 17V14H5C3.9 14 3 13.1 3 12V6Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <span class="nav-text">Chats</span>
+        <span class="nav-count" id="navCountChats"></span>
+      </button>
+      <button class="nav-btn" data-view="dictationsView">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><rect x="8" y="2.5" width="4" height="9" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M4.5 9.5C4.5 12.5 7 14.5 10 14.5C13 14.5 15.5 12.5 15.5 9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="10" y1="14.5" x2="10" y2="17" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="7" y1="17" x2="13" y2="17" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span class="nav-text">Dictations</span>
+      </button>
+      <button class="nav-btn" data-view="meetingsView" data-qm-feature="meetings">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><rect x="3.5" y="5" width="9" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M12.5 8L16.5 5.5V14.5L12.5 12" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <span class="nav-text">Meetings</span>
+        <span class="nav-count" id="navCountMeetings"></span>
+      </button>
+      <button class="nav-btn" data-view="notesView">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+        <span class="nav-text">Notes</span>
+      </button>
+      <button class="nav-btn" data-view="tasksView">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/><path d="M12 7.5V12l3 2"/></svg>
+        <span class="nav-text">Tasks</span>
+        <span class="nav-count" id="navCountTasks"></span>
+      </button>
+    </div>
+    <div class="nav-section" data-section="personalize">
+      <div class="nav-section-label">PERSONALIZE</div>
+      <button class="nav-btn" data-view="quickDotView" data-qm-feature="quickDot">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="3" fill="currentColor"/><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.4"/></svg>
+        <span class="nav-text">QuickDot</span>
+      </button>
+      <button class="nav-btn" data-view="dictionaryView">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M4 4.5C4 3.95 4.45 3.5 5 3.5H15C15.55 3.5 16 3.95 16 4.5V16.5C16 17.05 15.55 17.5 15 17.5H5C4.45 17.5 4 17.05 4 16.5V4.5Z" stroke="currentColor" stroke-width="1.4"/><path d="M4 14H16" stroke="currentColor" stroke-width="1.4"/><path d="M7 7.5H13M7 10.5H11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span class="nav-text">Dictionary</span>
+        <span class="nav-count" id="navCountDictionary"></span>
+      </button>
+      <button class="nav-btn" data-view="snippetsView">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M7.5 3.5L4.5 8L7.5 12.5M12.5 3.5L15.5 8L12.5 12.5M11.5 4L8.5 16" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="nav-text">Snippets</span>
+        <span class="nav-count" id="navCountSnippets"></span>
+      </button>
+      <button class="nav-btn" data-view="styleView">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M5 16L10 4L15 16M7 12.5H13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="nav-text">Styles &amp; Rules</span>
+        <span class="nav-count" id="navCountRules"></span>
+      </button>
+      <!-- Memory sat after the last section, so it read as part of whichever
+           section came last; it folds and moves with Personalize now. -->
+      <button class="nav-btn" data-view="memoryView">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+        <span class="nav-text">Memory</span>
+      </button>
+    </div>
+    </div>
+
+    <!-- Hidden (preserved for compat) -->
+    <button class="nav-btn" data-view="transformsView" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      <span class="nav-text">Transforms</span>
+      <span class="nav-count" id="navCountTransforms"></span>
+    </button>
+
+    <div class="nav-spacer"></div>
+  </nav>
+
+  <!-- Finish setup (src/overlay/setup-checklist.js): only while Microphone,
+       Accessibility or Screen & audio is still off on this Mac, and until
+       "Hide this". Opens the list of what is left, never a pop-up of its own. -->
+  <div class="setup-chip-wrap" id="setupChipWrap" hidden>
+    <button class="setup-chip" id="setupChip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Finish setup">
+      <svg class="setup-chip__ring" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.4"/><circle id="setupChipArc" cx="10" cy="10" r="8" fill="none" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0 50.27" transform="rotate(-90 10 10)"/></svg>
+      <span class="setup-chip__text">Finish setup</span>
+      <span class="setup-chip__left" id="setupChipLeft"></span>
+    </button>
+  </div>
+
+  <!-- Settings and Help, rows like the list above. The account's photo is in
+       the top bar beside the bell (2026-10-23), as Wispr Flow has it. -->
+  <div class="sidebar-bottom">
+    <button class="nav-btn" data-view="settingsView">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="nav-text">Settings</span>
+    </button>
+    <button class="nav-btn" data-view="helpView">
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.4"/><path d="M7.8 7.8C7.8 6.6 8.8 5.6 10 5.6C11.2 5.6 12.2 6.6 12.2 7.8C12.2 9 11 9.5 10 10V11.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10" cy="14" r="0.7" fill="currentColor"/></svg>
+      <span class="nav-text">Help</span>
+    </button>
+  </div>
+</aside>
+
+<!-- ─────────── MAIN ─────────── -->
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-drag"></div>
+    <div class="topbar-actions">
+      <!-- An update, beside the photo: only while a newer version exists
+           (settings.js paints it with the Settings footer's button). -->
+      <div class="topbar-update" id="topbarUpdateWrap" hidden>
+        <button type="button" class="qm-update-btn" id="topbarUpdateBtn"></button>
+      </div>
+      <button class="notif-bell" id="notifBtn" title="Notifications">
+        <svg width="20" height="20" viewBox="0 0 14 14" fill="none">
+          <path d="M3 6.5C3 4.5 4.5 3 7 3C9.5 3 11 4.5 11 6.5V8.5L12 10H2L3 8.5V6.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M5.5 10.5C5.5 11.3 6.2 12 7 12C7.8 12 8.5 11.3 8.5 10.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        <span class="notif-bell__badge" id="notifBadge"></span>
+      </button>
+      <div id="notifPopMount"></div>
+      <!-- The account's photo, at the far right (2026-10-23): opens the account
+           menu (account-menu.js); hovering it names the account
+           (ipc-handlers.js populateProfile). -->
+      <button type="button" class="profile-btn" id="topbarProfile" aria-label="Your account" aria-haspopup="dialog" aria-expanded="false">
+        <span class="profile-avatar" id="profileAvatarSmall">?</span>
+      </button>
+      <!-- Windows: custom window controls (no titleBarOverlay so acrylic works) -->
+      <div class="win-controls platform-win-only">
+        <button class="win-ctrl" id="winMinBtn" title="Minimize">
+          <svg width="12" height="12" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+        <button class="win-ctrl" id="winMaxBtn" title="Maximize">
+          <svg width="12" height="12" viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+        </button>
+        <button class="win-ctrl win-ctrl-close" id="winCloseBtn" title="Close">
+          <svg width="12" height="12" viewBox="0 0 12 12"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5" stroke="currentColor" stroke-width="1.2"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile dropdown removed — profile/logout accessed via sidebar profile card + profile view -->
+
+  <!-- ══════ HOME ══════ -->
+  <div class="view active" id="homeView">
+    <div class="view-scroll home-scroll">
+
+      <!-- Header: date + greeting + new chat -->
+      <div class="home-header">
+        <div>
+          <div class="home-date" id="homeDate"></div>
+          <h1 class="home-greeting">Good morning, <span class="home-greeting-name" id="homeGreetingName"></span></h1>
+        </div>
+        <button class="home-new-chat-btn" id="homeNewChatBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New chat
+        </button>
+      </div>
+
+
+      <!-- Daily brief — yesterday's meetings, action items, and activity.
+           Hidden until the fetch returns a non-empty brief. -->
+      <div class="home-brief" id="homeBriefCard" style="display:none;"></div>
+
+      <!-- Insight banner — starts with skeleton, replaced by JS -->
+      <div class="qm-hero" id="homeInsightBanner" style="min-height:132px;">
+        <span class="qm-hero__orb qm-hero__orb--green"></span>
+        <span class="qm-hero__orb qm-hero__orb--purple"></span>
+        <div class="qm-hero__copy">
+          <div class="qm-hero__meta">
+            <span class="qm-hero__tag" id="insightTag"><div class="mtg-skel" style="height:14px;width:50px;border-radius:4px;"></div></span>
+            <span class="qm-hero__week" id="insightWeek"></span>
+          </div>
+          <div class="qm-hero__statline">
+            <span class="qm-hero__stat" id="insightTimeSaved"><div class="mtg-skel" style="height:32px;width:110px;border-radius:6px;"></div></span>
+            <span class="qm-hero__label" id="insightLabel"></span>
+          </div>
+          <p class="qm-hero__detail" id="insightSub"><span class="mtg-skel" style="display:inline-block;height:12px;width:260px;border-radius:4px;"></span></p>
+        </div>
+        <button class="qm-hero__btn" id="homeInsightCta" style="visibility:hidden;">
+          Learn more
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M4 2.5L7.5 6L4 9.5" stroke="#0a0a0d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <!-- Stats row -->
+      <div class="home-stats">
+        <div class="home-stat-card">
+          <div class="home-stat-label">CHATS TODAY</div>
+          <div class="home-stat-value-row">
+            <div class="home-stat-value" id="statChatsToday"><div class="mtg-skel" style="height:20px;width:48px;border-radius:5px;"></div></div>
+            <div class="home-stat-sub" id="statChatsSub"><div class="mtg-skel" style="height:10px;width:60px;border-radius:4px;margin-top:4px;"></div></div>
+          </div>
+        </div>
+        <div class="home-stat-card">
+          <div class="home-stat-label">WORDS DICTATED</div>
+          <div class="home-stat-value-row">
+            <div class="home-stat-value" id="statWordsDictated"><div class="mtg-skel" style="height:20px;width:48px;border-radius:5px;"></div></div>
+            <div class="home-stat-sub" id="statWordsSub"><div class="mtg-skel" style="height:10px;width:60px;border-radius:4px;margin-top:4px;"></div></div>
+          </div>
+        </div>
+        <div class="home-stat-card">
+          <div class="home-stat-label">MIC TIME</div>
+          <div class="home-stat-value-row">
+            <div class="home-stat-value" id="statMicTime"><div class="mtg-skel" style="height:20px;width:48px;border-radius:5px;"></div></div>
+            <div class="home-stat-sub" id="statMicSub"><div class="mtg-skel" style="height:10px;width:60px;border-radius:4px;margin-top:4px;"></div></div>
+          </div>
+        </div>
+        <div class="home-stat-card" data-qm-feature="meetings">
+          <div class="home-stat-label">MEETINGS CAPTURED</div>
+          <div class="home-stat-value-row">
+            <div class="home-stat-value" id="statMeetings"><div class="mtg-skel" style="height:20px;width:48px;border-radius:5px;"></div></div>
+            <div class="home-stat-sub" id="statMeetingsSub"><div class="mtg-skel" style="height:10px;width:60px;border-radius:4px;margin-top:4px;"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two columns: recent chats + recent dictations -->
+      <div class="home-columns">
+        <!-- Recent chats -->
+        <div class="home-col-card">
+          <div class="home-col-hdr">
+            <div class="home-col-title-row">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span class="home-col-title">Recent chats</span>
+              <span class="home-col-count" id="recentChatsCount">0</span>
+            </div>
+            <button class="home-col-link" data-view="historyView">All chats <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></button>
+          </div>
+          <div class="home-col-list" id="recentChatsList">
+            <div style="padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;"><div style="flex:1;min-width:0;"><div class="mtg-skel" style="height:13px;width:70%;border-radius:4px;margin-bottom:7px;"></div><div class="mtg-skel" style="height:10px;width:45%;border-radius:4px;"></div></div><div class="mtg-skel" style="height:10px;width:44px;border-radius:4px;flex-shrink:0;"></div></div>
+            <div style="padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;"><div style="flex:1;min-width:0;"><div class="mtg-skel" style="height:13px;width:58%;border-radius:4px;margin-bottom:7px;"></div><div class="mtg-skel" style="height:10px;width:37%;border-radius:4px;"></div></div><div class="mtg-skel" style="height:10px;width:44px;border-radius:4px;flex-shrink:0;"></div></div>
+            <div style="padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;"><div style="flex:1;min-width:0;"><div class="mtg-skel" style="height:13px;width:74%;border-radius:4px;margin-bottom:7px;"></div><div class="mtg-skel" style="height:10px;width:48%;border-radius:4px;"></div></div><div class="mtg-skel" style="height:10px;width:44px;border-radius:4px;flex-shrink:0;"></div></div>
+          </div>
+        </div>
+        <!-- Recent dictations -->
+        <div class="home-col-card">
+          <div class="home-col-hdr">
+            <div class="home-col-title-row">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+              <span class="home-col-title">Recent dictations</span>
+              <span class="home-col-count" id="recentDictationsCount">0</span>
+            </div>
+            <button class="home-col-link" data-view="dictationsView">All dictations <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg></button>
+          </div>
+          <div class="home-col-list" id="recentDictationsList">
+            <div style="padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;"><div style="flex:1;min-width:0;"><div class="mtg-skel" style="height:13px;width:62%;border-radius:4px;margin-bottom:7px;"></div><div class="mtg-skel" style="height:10px;width:40%;border-radius:4px;"></div></div><div class="mtg-skel" style="height:10px;width:44px;border-radius:4px;flex-shrink:0;"></div></div>
+            <div style="padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;"><div style="flex:1;min-width:0;"><div class="mtg-skel" style="height:13px;width:55%;border-radius:4px;margin-bottom:7px;"></div><div class="mtg-skel" style="height:10px;width:35%;border-radius:4px;"></div></div><div class="mtg-skel" style="height:10px;width:44px;border-radius:4px;flex-shrink:0;"></div></div>
+            <div style="padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;"><div style="flex:1;min-width:0;"><div class="mtg-skel" style="height:13px;width:68%;border-radius:4px;margin-bottom:7px;"></div><div class="mtg-skel" style="height:10px;width:44%;border-radius:4px;"></div></div><div class="mtg-skel" style="height:10px;width:44px;border-radius:4px;flex-shrink:0;"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hidden: old home elements kept for JS compat -->
+      <div style="display:none">
+        <div id="homeBanner"></div>
+        <div id="homeBannerClose"></div>
+        <div id="homeBannerCta"></div>
+        <input id="feedSearch" type="text">
+        <div id="homeFeed"></div>
+      </div>
+
+    </div>
+  </div>
+
+
+  <!-- ══════ MINI STRIP ══════ -->
+  <div class="view" id="miniStripView">
+    <div class="view-scroll ms-view-scroll">
+
+      <div class="ms-setting-group">
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="toggle-title">Always Show Assistant</div>
+            <div class="toggle-desc">Keep the strip open on screen at all times \u2014 never auto-dismiss</div>
+          </div>
+          <div class="toggle" id="msToggleAlwaysShow" role="switch"></div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="toggle-title">Auto-dismiss</div>
+            <div class="toggle-desc">Fade out the strip automatically after result is shown</div>
+          </div>
+          <div class="toggle on" id="msToggleAutoDismiss" role="switch"></div>
+        </div>
+        <div class="toggle-row" id="msTimerRow">
+          <div class="toggle-info">
+            <div class="toggle-title">Dismiss after</div>
+            <div class="toggle-desc">Seconds before the strip fades away</div>
+          </div>
+          <div class="ms-slider-row">
+            <input type="range" id="msDismissDelay" min="2" max="30" step="1" value="5" class="ms-range">
+            <span id="msDismissDelayVal" class="ms-range-val">5s</span>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <div class="toggle-title">Auto-replace</div>
+            <div class="toggle-desc">Paste result back immediately \u2014 no Replace button click needed</div>
+          </div>
+          <div class="toggle" id="msToggleAutoReplace" role="switch"></div>
+        </div>
+        <div class="toggle-row" style="border-bottom:none;">
+          <div class="toggle-info">
+            <div class="toggle-title">Auto-copy</div>
+            <div class="toggle-desc">Copy result to clipboard the moment it appears</div>
+          </div>
+          <div class="toggle" id="msToggleAutoCopy" role="switch"></div>
+        </div>
+      </div>
+
+      <div style="display:none;"><div id="msChipsEditor"></div></div>
+
+      <div class="ms-save-row">
+        <button class="ms-save-btn" id="saveMiniStripBtn">Save</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══════ TASKS (ADR 0023) ══════ -->
+  <!-- The same parts as Snippets and Dictionary: header, tabs, welcome banner
+       (its three steps and guide chip come from help-resources.js), then the
+       list and the ideas, which src/overlay/tasks.js draws. -->
+  <div class="view" id="tasksView">
+    <div class="sn-panel">
+      <div class="sn-header">
+        <div>
+          <div class="sn-section-label">WORKSPACE</div>
+          <h2 class="sn-title qt-title">Tasks</h2>
+        </div>
+        <button class="sn-add-btn" id="qtAddBtn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New task
+        </button>
+      </div>
+
+      <div class="sn-tabs-row">
+        <div class="sn-tabs" id="qtTabs">
+          <button class="sn-tab active" data-qt-tab="all">All <span class="sn-tab-count" id="qtCountAll">0</span></button>
+          <button class="sn-tab" data-qt-tab="running">Running <span class="sn-tab-count" id="qtCountRunning">0</span></button>
+          <button class="sn-tab" data-qt-tab="paused">Paused <span class="sn-tab-count" id="qtCountPaused">0</span></button>
+        </div>
+        <div class="sn-search-inner">
+          <svg class="sn-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="sn-search" id="qtSearch" type="text" placeholder="Search tasks..." />
+        </div>
+      </div>
+
+      <div class="view-scroll sn-scroll" id="qtScroll">
+        <!-- Free: tasks are a paid feature (tasks.js renderTasksPage). -->
+        <div class="qt-lock" id="qtLock">
+          <div class="qt-lock-ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+          <div class="qt-lock-k">Pro feature</div>
+          <h2 class="qt-lock-h">Unlock Tasks</h2>
+          <p class="qt-lock-p">Ask once, and QuickMind searches the web for you on a schedule, even with the app closed, and tells you what's new.</p>
+          <ul class="qt-lock-list">
+            <li><span><svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Garage sales, flight prices, the morning's news</li>
+            <li><span><svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Every day, on weekdays, or once a week</li>
+            <li><span><svg width="11" height="11" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Each update in its own chat, with a notification</li>
+          </ul>
+          <div><button class="qt-lock-btn" id="qtUpgradeBtn">Upgrade to Pro</button></div>
+          <div class="qt-lock-note">Included in Pro, Max and Bring Your Own</div>
+        </div>
+        <div class="qm-snip sn-banner qt-banner" id="qtBanner">
+          <span class="qm-snip__orb qt-orb--sky"></span>
+          <span class="qm-snip__orb qm-snip__orb--purple"></span>
+          <button class="qm-snip__close" id="qtBannerClose" title="Dismiss" aria-label="Dismiss">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <div class="qm-snip__copy">
+            <h2 class="qm-snip__title">Ask once. Hear back on schedule.</h2>
+            <p class="qm-snip__text">Tell QuickMind what to keep an eye on (garage sales near you, flight prices, the morning's news) and it <strong>searches for you on schedule</strong>, even with the app closed, and tells you what's new.</p>
+          </div>
+          <div class="qm-snip__chips">
+            <button class="qm-snip__add" id="qtBannerAddBtn">
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 1.5V10.5M1.5 6H10.5" stroke="#0a0a0d" stroke-width="1.6" stroke-linecap="round"/></svg>
+              New task
+            </button>
+          </div>
+        </div>
+        <div class="qt-list" id="qtList"></div>
+        <div class="qt-foot" id="qtFoot"></div>
+        <div id="qtIdeas"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ IMPORT CHATS / NOTES ══════ -->
+  <!-- ══════ NOTES ══════
+       One page, three ways to stand (src/overlay/notes.js setMode, 2026-11-05):
+       the LIST when Notes is opened; a note open BESIDE the list once one is
+       picked (or made with New note); the note on its own, EXPANDED. The list
+       and its header are the same markup in all three: the header goes compact
+       when the list is a column. Nothing to type into at the bottom ("that
+       field input field section at the bottom makes no sense"): New note,
+       and search top right. -->
+  <div class="view" id="notesView">
+    <div class="nt-shell" id="ntShell" data-mode="list">
+
+      <!-- ── THE LIST ── -->
+      <section class="nt-browse" id="ntPanelList" aria-label="Your notes">
+        <header class="nt-head">
+          <div class="nt-head-titles">
+            <div class="sn-section-label nt-eyebrow">WORKSPACE</div>
+            <h2 class="sn-title nt-head-title">Notes</h2>
+          </div>
+          <div class="nt-head-actions">
+            <label class="sn-search-inner nt-search-wrap">
+              <svg class="sn-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input class="sn-search nt-search" id="ntSearch" type="text" placeholder="Search notes" aria-label="Search notes" autocomplete="off">
+            </label>
+            <button class="sn-add-btn nt-new-btn" id="ntNewBtn" type="button" title="New note" aria-label="New note">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="nt-new-label">New note</span>
+            </button>
+          </div>
+        </header>
+        <div class="nt-count" id="ntCount" aria-live="polite"></div>
+        <div class="nt-list-scroll" id="ntListScroll">
+          <!-- Rendered by JS: date groups + note rows -->
+        </div>
+      </section>
+
+      <!-- ── THE OPEN NOTE ── -->
+      <section class="nt-open" id="ntPanelEditor" aria-label="Open note">
+        <div class="nt-toolbar" role="toolbar" aria-label="Note">
+          <!-- Expanded (and a column too narrow for the list): back to the list. -->
+          <button class="nt-back-btn" id="ntBackBtn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+            All notes
+          </button>
+          <div class="nt-toolbar-sep nt-back-sep"></div>
+          <div class="nt-toolbar-group">
+            <button class="nt-fmt-btn" data-cmd="h1" title="Heading 1" aria-label="Heading 1">H1</button>
+            <button class="nt-fmt-btn" data-cmd="h2" title="Heading 2" aria-label="Heading 2">H2</button>
+          </div>
+          <div class="nt-toolbar-sep"></div>
+          <div class="nt-toolbar-group">
+            <button class="nt-fmt-btn" data-cmd="bold" title="Bold" aria-label="Bold"><strong>B</strong></button>
+            <button class="nt-fmt-btn" data-cmd="italic" title="Italic" aria-label="Italic"><em>I</em></button>
+            <button class="nt-fmt-btn" data-cmd="underline" title="Underline" aria-label="Underline"><u>U</u></button>
+            <button class="nt-fmt-btn" data-cmd="strikethrough" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+          </div>
+          <div class="nt-toolbar-sep"></div>
+          <div class="nt-toolbar-group">
+            <button class="nt-fmt-btn" data-cmd="ul" title="Bullet list" aria-label="Bullet list">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+            </button>
+            <button class="nt-fmt-btn" data-cmd="ol" title="Numbered list" aria-label="Numbered list">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><text x="3" y="7" font-size="7" fill="currentColor" stroke="none" font-weight="600">1</text><text x="3" y="13" font-size="7" fill="currentColor" stroke="none" font-weight="600">2</text><text x="3" y="19" font-size="7" fill="currentColor" stroke="none" font-weight="600">3</text></svg>
+            </button>
+          </div>
+          <div class="nt-toolbar-spacer"></div>
+          <!-- Save status: "Saved" once a save lands, "Not saved" until one does. -->
+          <span class="nt-save-status" id="ntSaveStatus" role="status" hidden></span>
+          <div class="nt-transforms-wrap">
+            <button class="nt-transforms-btn" id="ntTransformsBtn" type="button" aria-haspopup="menu">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              <span class="nt-xf-label" id="ntTransformsLabel">Transforms</span>
+              <svg class="nt-xf-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <!-- The menu itself is a native acrylic window (transforms-window.html,
+                 ipc/transformsWindow.js) anchored below this button — not a div
+                 here, which .app / .view.active would capture and clip. -->
+          </div>
+          <!-- Beside the list: expand to the whole page. Expanded: the list back beside it. -->
+          <button class="nt-icon-btn nt-expand-btn" id="ntExpandBtn" type="button" title="Expand" aria-label="Expand the note">
+            <svg class="nt-ic-expand" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <svg class="nt-ic-collapse" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+          </button>
+          <button class="nt-icon-btn nt-close-btn" id="ntCloseBtn" type="button" title="Close" aria-label="Close the note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <!-- Editor area -->
+        <div class="nt-editor-area" id="ntEditorArea">
+          <article class="nt-article">
+            <div class="nt-title-row">
+              <input class="nt-title-input" id="ntTitleInput" type="text" placeholder="Untitled note" autocomplete="off">
+              <!-- Dictation indicator. Hidden until dictation actually starts, so it
+                   costs the title row nothing the rest of the time. -->
+              <div class="nt-dictation" id="ntDictation" hidden aria-label="Dictating">
+                <span class="nt-dictation-bars" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </span>
+              </div>
+              <button class="nt-auto-title-btn" id="ntAutoTitle" type="button">Auto title</button>
+            </div>
+            <div class="nt-meta" id="ntMeta"></div>
+            <div class="nt-body-editor" id="ntBodyEditor" contenteditable="true" data-placeholder="Start typing &mdash; or drop something to capture."></div>
+          </article>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Import moved into Settings → Import Chats. Legacy-only compat IDs for the
+       loadImportedList / clearActiveConversation paths in import.js. -->
+  <div style="display:none"><div id="importedConvList"></div><span id="importedCount"></span><div id="importedList"></div></div>
+
+  <!-- ══════ CHATS (History + Chat) ══════ -->
+  <div class="view" id="historyView">
+    <!-- Tab switcher -->
+    <div class="chats-tab-bar">
+      <div class="chats-tab-switcher">
+        <button class="chats-tab active" data-chats-tab="history">History</button>
+        <button class="chats-tab" data-chats-tab="chat">Chat</button>
+      </div>
+      <button class="chats-new-btn" id="chatsNewBtn" title="New chat" style="display:none;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+
+    <!-- History tab -->
+    <div class="chats-panel" id="chatsHistoryPanel">
+      <div class="chats-search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="chats-search-input" id="chatsSearchInput" type="text" placeholder="Search conversations&#x2026;" autocomplete="off">
+      </div>
+      <div class="chats-history-list" id="historyList"></div>
+    </div>
+
+    <!-- Chat tab -->
+    <div class="chats-panel" id="chatsChatPanel" style="display:none;">
+      <div class="chats-chat-empty" id="chatsChatEmpty">
+        <img src="assets/icons/1-icon.png" class="chats-chat-logo" alt="">
+        <h2 class="chats-chat-heading">What's on your mind?</h2>
+        <p class="chats-chat-sub">Ask anything, or pick a starter</p>
+        <div class="chats-starters">
+          <button class="chats-starter">Draft a reply to the last email I opened</button>
+          <button class="chats-starter">Summarize what we discussed this morning</button>
+          <button class="chats-starter">Outline a launch blog post</button>
+          <button class="chats-starter">Translate this paragraph into French</button>
+        </div>
+      </div>
+      <div class="chats-messages" id="chatsMessages" style="display:none;"></div>
+      <!-- Jump-to-bottom button: ↓ when idle, animated dots while generating -->
+      <button class="chats-scroll-btn" id="chatsScrollBtn" title="Scroll to bottom" aria-label="Scroll to bottom">
+        <svg class="chats-scroll-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>
+        </svg>
+        <span class="chats-scroll-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+    </div>
+
+    <!-- Bottom input bar + popup -->
+    <div class="chats-input-wrapper">
+      <div id="ctxPickerMount" style="display:none;"></div>
+      <!-- Context chips + add button (the + sits right above the mic) -->
+      <div class="ctx-chips-row">
+        <button class="ctx-add-btn" id="chatsAttachBtn" title="Add context">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <div class="ctx-chips-bar" id="ctxChipsBar"></div>
+      </div>
+      <div class="chats-input-bar" id="chatsInputBar">
+        <button class="chats-input-mic" id="chatsMicBtn" title="Voice input">
+          <img src="assets/icons/li_mic.svg" alt="Mic" style="width:20px;height:20px;">
+        </button>
+        <!-- LISTENING STATE — same vocabulary as the mini strip's listening
+             pill: confirm in the mic's slot (your cursor is already there),
+             live level bars + label + elapsed time in the middle, cancel in
+             the send slot. Hidden until recording; .recording on the bar
+             swaps it in for the mic + textarea + send. -->
+        <button class="chats-listen-confirm" id="chatsListenConfirm" title="Done — transcribe and send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+        <div class="chats-listen" id="chatsListen">
+          <div class="chats-listen-bars" id="chatsListenBars"><span></span><span></span><span></span><span></span></div>
+          <span class="chats-listen-label" id="chatsListenLabel">Listening&#x2026;</span>
+          <span class="chats-listen-time" id="chatsListenTime">0:00</span>
+        </div>
+        <button class="chats-listen-cancel" id="chatsListenCancel" title="Cancel (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <textarea class="chats-input-field" id="chatsInputField" rows="1" placeholder="Ask anything&#x2026;" autocomplete="off"></textarea>
+        <button class="chats-input-send" id="chatsSendBtn" title="Send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+        </button>
+        <button class="chats-input-stop" id="chatsStopBtn" title="Stop generating" style="display:none;">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect rx="2" width="14" height="14"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Hidden compat elements -->
+    <div style="display:none;">
+      <button id="clearHistoryBtn"></button>
+      <div id="histFilters"></div>
+    </div>
+  </div>
+
+  <!-- ══════ SETTINGS ══════ -->
+  <div class="view" id="settingsView">
+    <div class="view-scroll" style="padding-top:28px;padding-bottom:84px;">
+      <div class="qm-settings">
+
+        <!-- Header -->
+        <div class="qm-settings__head">
+          <div class="qm-settings__eyebrow">SETTINGS</div>
+          <h2 class="qm-settings__title" id="qmSettingsTitle">General</h2>
+        </div>
+
+        <div class="qm-settings__body">
+          <!-- Left rail -->
+          <div class="qm-settings__rail">
+            <div class="qm-settings__rail-list">
+              <button class="qm-rail-item is-active" data-settings-tab="general">
+                <svg class="qm-rail-item__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <div class="qm-rail-item__text">
+                  <span class="qm-rail-item__label">General</span>
+                  <span class="qm-rail-item__hint">Audio, shortcuts, features, priva...</span>
+                </div>
+              </button>
+              <button class="qm-rail-item" data-settings-tab="ministrip">
+                <svg class="qm-rail-item__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="12" x2="18" y2="12"/></svg>
+                <div class="qm-rail-item__text">
+                  <span class="qm-rail-item__label">Assistant</span>
+                  <span class="qm-rail-item__hint">The floating overlay's behavior</span>
+                </div>
+              </button>
+              <button class="qm-rail-item" data-settings-tab="connect">
+                <svg class="qm-rail-item__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <div class="qm-rail-item__text">
+                  <span class="qm-rail-item__label">Connect</span>
+                  <span class="qm-rail-item__hint">Apps &amp; integrations</span>
+                </div>
+              </button>
+              <button class="qm-rail-item" data-settings-tab="aimodel">
+                <svg class="qm-rail-item__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+                <div class="qm-rail-item__text">
+                  <span class="qm-rail-item__label">AI Model</span>
+                  <span class="qm-rail-item__hint">Choose your default model</span>
+                </div>
+              </button>
+              <button class="qm-rail-item" data-settings-tab="import">
+                <svg class="qm-rail-item__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <div class="qm-rail-item__text">
+                  <span class="qm-rail-item__label">Import Chats</span>
+                  <span class="qm-rail-item__hint">Bring in ChatGPT, Claude &amp; more</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Right detail -->
+          <div class="qm-settings__detail">
+
+            <!-- === GENERAL === -->
+            <div class="qm-settings__panel is-active" id="qmPanelGeneral">
+              <h3 class="qm-heading qm-heading--first">Microphone</h3>
+              <div class="qm-row qm-row--top qm-row--wrap">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Input device</div>
+                  <div class="qm-row__sub" id="qmMicHint">Recommended. Starts listening at once and leaves your headphones playing at full quality.</div>
+                </div>
+                <div class="qm-row__control qm-row__control--wide">
+                  <div class="qm-select">
+                    <select id="qmMicSelect"><option value="">Loading devices...</option></select>
+                    <svg class="qm-select__caret" width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </div>
+                  <button class="qm-icon-btn" id="qmMicRefresh" title="Refresh devices">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  </button>
+                </div>
+              </div>
+              <p class="qm-intro">Select which microphone QuickMind uses for dictation and commands.</p>
+
+
+              <div class="qm-row__label" style="margin-top:8px;">Mic test</div>
+              <div class="qm-mictest" style="margin-top:8px;">
+                <div class="qm-mictest__row">
+                  <button class="qm-mictest__btn" id="qmMicTestBtn">Test mic</button>
+                  <div class="qm-mictest__bar"><div class="qm-mictest__fill" id="qmMicLevelBar" style="width:0%;"></div></div>
+                  <span class="qm-mictest__pct" id="qmMicLevelPct">&mdash;</span>
+                </div>
+              </div>
+              <p class="qm-intro">Speak into your mic to see the level. Green is good; amber or red means too quiet or too loud.</p>
+
+              <h3 class="qm-heading" id="settingsShortcuts">Shortcuts</h3>
+              <div class="qm-shortcuts">
+                <div class="qm-shortcut">
+                  <div class="qm-shortcut__label">Command Mode</div>
+                  <input class="qm-shortcut__value" id="qmSetShortcut" type="text" readonly placeholder="Ctrl + Space">
+                  <div class="qm-shortcut__hint">Click to record. Opens Command Mode from any application.</div>
+                </div>
+                <div class="qm-shortcut">
+                  <div class="qm-shortcut__label">Dictation shortcut</div>
+                  <input class="qm-shortcut__value" id="qmSetDictation" type="text" readonly placeholder="Ctrl + Alt + Space">
+                  <div class="qm-shortcut__hint">Opens the floating dictation pill to speak and paste text.</div>
+                </div>
+                <div class="qm-shortcut">
+                  <div class="qm-shortcut__label">Assistant Strip</div>
+                  <input class="qm-shortcut__value" id="qmSetStripToggle" type="text" readonly placeholder="e.g. Ctrl+Shift+S">
+                  <div class="qm-shortcut__hint">Show or hide the Assistant Strip overlay from anywhere.</div>
+                </div>
+              </div>
+
+              <!-- macOS permission health — rows are rendered by settings.js
+                   (renderPermissions) from live check-permissions status, with a
+                   fix action per row (OS prompt when still possible, otherwise a
+                   deep link to the exact System Settings pane). Hidden entirely
+                   on Windows. -->
+              <div id="qmPermsSection" style="display:none;">
+                <h3 class="qm-heading">Permissions</h3>
+                <p class="qm-intro">System permissions QuickMind needs. If something was denied — even long ago — fix it from here.</p>
+                <div id="qmPermsList"></div>
+              </div>
+
+              <h3 class="qm-heading">Data &amp; Privacy</h3>
+              <div class="qm-row qm-row--top" data-qm-feature="meetings">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Voice profiles</div>
+                  <div class="qm-row__sub" id="qmVoiceProfilesSub">People QuickMind recognises by voice in meetings, so they keep their name from one meeting to the next. Stored only on this computer, encrypted by the OS; never uploaded.</div>
+                  <div class="qm-voice-list" id="qmVoiceProfilesList"></div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-danger-btn" id="qmVoiceProfilesRemoveAll">Remove all</button>
+                </div>
+              </div>
+              <div class="qm-row qm-row--top">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Clear all data</div>
+                  <div class="qm-row__sub">Permanently deletes your entire chat history, imported conversations, and resets session state.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-danger-btn" id="qmWipeAllData">Wipe All Data</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- === MINI STRIP === -->
+            <div class="qm-settings__panel" id="qmPanelMinistrip">
+              <!-- QuickMind Assistant (ADR 0025): one switch for QuickMind doing
+                   things in the user's apps. Off by default; shown where this
+                   build can act (macOS for now) by settings.js. -->
+              <div id="qmAssistantSection" style="display:none">
+                <h3 class="qm-heading qm-heading--first">QuickMind Assistant</h3>
+                <p class="qm-intro">Ask QuickMind to do something, and it does it in your apps while you watch. It starts with texting people from Messages.</p>
+
+                <div class="qm-row qm-row--top">
+                  <div class="qm-row__main">
+                    <div class="qm-row__label qm-assist__label">
+                      <svg class="qm-assist__buddy" width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 C50 8 56 14 56 32 C56 50 50 56 32 56 C14 56 8 50 8 32 C8 14 14 8 32 8 Z" fill="#3B82F6" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><g class="qm-assist__eyes"><rect x="20" y="22" width="9" height="17" rx="4.5" fill="#fff"/><rect x="35" y="22" width="9" height="17" rx="4.5" fill="#fff"/></g></svg>
+                      Enable QuickMind Assistant<span class="qm-row__badge" id="qmAssistantPlanBadge" hidden>Pro</span>
+                    </div>
+                    <div class="qm-row__sub" id="qmAssistantSub">QuickMind shows you who and what before anything is sent, and Esc stops it at any time.</div>
+                  </div>
+                  <div class="qm-row__control">
+                    <button class="qm-toggle" id="qmToggleAssistant" aria-label="Enable QuickMind Assistant"><span class="qm-toggle__thumb"></span></button>
+                  </div>
+                </div>
+
+                <div id="qmAssistantOptions">
+                  <div class="qm-row">
+                    <div class="qm-row__main">
+                      <div class="qm-row__label">Speak questions out loud</div>
+                      <div class="qm-row__sub">When QuickMind needs to ask you something, like which Sam, it says it too.</div>
+                    </div>
+                    <div class="qm-row__control">
+                      <button class="qm-toggle is-on" id="qmToggleAssistantSpeak" aria-label="Speak questions out loud"><span class="qm-toggle__thumb"></span></button>
+                    </div>
+                  </div>
+                  <div class="qm-row">
+                    <div class="qm-row__main">
+                      <div class="qm-row__label">Open the mic for my answer</div>
+                      <div class="qm-row__sub">Answer out loud without pressing anything. You can always tap a choice or type instead.</div>
+                    </div>
+                    <div class="qm-row__control">
+                      <button class="qm-toggle is-on" id="qmToggleAssistantMic" aria-label="Open the mic for my answer"><span class="qm-toggle__thumb"></span></button>
+                    </div>
+                  </div>
+                  <div class="qm-row">
+                    <div class="qm-row__main">
+                      <div class="qm-row__label">Always asks first</div>
+                      <div class="qm-row__sub">Sending, posting, paying, deleting and sharing wait for your yes. This can't be turned off.</div>
+                    </div>
+                    <div class="qm-row__control"><span class="qm-row__badge">Always on</span></div>
+                  </div>
+                  <div class="qm-row">
+                    <div class="qm-row__main">
+                      <div class="qm-row__label">Never touches</div>
+                      <div class="qm-row__sub">Password managers, Keychain Access, Terminal, System Settings, and QuickMind's own settings.</div>
+                    </div>
+                    <div class="qm-row__control"><span class="qm-row__badge">Built in</span></div>
+                  </div>
+                  <!-- Messages and Contacts: macOS asks once per app; these rows
+                       show the answer and the way back (settings.js). -->
+                  <div id="qmAssistantPerms"></div>
+                </div>
+              </div>
+
+              <h3 class="qm-heading qm-heading--first" id="qmMinistripBehaviorHeading">Behavior</h3>
+
+              <div class="qm-row qm-row--top">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Auto-dismiss</div>
+                  <div class="qm-row__sub">Fade out after the result is shown.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle is-on" id="qmToggleAutoDismiss"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Dismiss delay</div>
+                  <div class="qm-row__sub">Hide after <span id="qmDismissDelayLabel">7</span> seconds.</div>
+                </div>
+                <div class="qm-row__control">
+                  <div class="qm-range-wrap" id="qmDismissRangeWrap">
+                    <input type="range" class="qm-range" id="qmDismissDelay" min="2" max="30" value="7">
+                    <span class="qm-range-value" id="qmDismissDelayVal">7s</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Strip size</div>
+                  <div class="qm-row__sub">Resizes as you drag — the strip opens so you can see it.</div>
+                </div>
+                <div class="qm-row__control">
+                  <div class="qm-range-wrap">
+                    <input type="range" class="qm-range" id="qmStripScale" min="0" max="100" step="1" value="33">
+                    <span class="qm-range-value" id="qmStripScaleVal">100%</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="qm-row" id="qmGlassTintRow">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Glass tint</div>
+                  <div class="qm-row__sub" id="qmGlassTintSub">How much shade sits over the desktop behind the app and the mini strip. Lower is more glass. Repaints as you drag.</div>
+                </div>
+                <div class="qm-row__control">
+                  <div class="qm-range-wrap">
+                    <input type="range" class="qm-range" id="qmGlassTint" min="0" max="100" step="1" value="0">
+                    <span class="qm-range-value" id="qmGlassTintVal">0</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Liquid Glass trial (macOS 26 only; hidden elsewhere by settings.js). -->
+              <div class="qm-row" id="qmLiquidGlassRow" style="display:none">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Liquid Glass</div>
+                  <div class="qm-row__sub" id="qmLiquidGlassSub">Apple's macOS 26 glass for the app and the mini strip. On by default; QuickMind restarts to switch.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleLiquidGlass"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Interface size</div>
+                  <div class="qm-row__sub" id="qmUiScaleSub">Auto sizes the app for the display it's on — bigger on ultrawide and large 4K screens.</div>
+                </div>
+                <div class="qm-row__control">
+                  <div class="qm-select">
+                    <select id="qmUiScale">
+                      <option value="auto">Auto</option>
+                      <option value="1">100%</option>
+                      <option value="1.1">110%</option>
+                      <option value="1.2">120%</option>
+                      <option value="1.3">130%</option>
+                      <option value="1.45">145%</option>
+                    </select>
+                    <svg class="qm-select__caret" width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </div>
+                </div>
+              </div>
+
+              <!-- No "Trigger shortcut" row here. It was a read-only echo of
+                   the Assistant Strip binding; the one place to see AND change
+                   it is Settings → General → Shortcuts (qmSetStripToggle). -->
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Start at login</div>
+                  <div class="qm-row__sub">Launch QuickMind when you sign in.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleLaunchAtLogin"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Always show</div>
+                  <div class="qm-row__sub">Keep the strip open at all times — never auto-dismiss.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleAlwaysShow"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Floating pill</div>
+                  <div class="qm-row__sub">Show the floating pill that hovers over your screen.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleFloatingPill"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <!-- Meeting detection, cloud-vs-local transcription and anonymous
+                   usage stats are no longer toggles: detection is always on
+                   (ipc/meeting.js), meetings always transcribe on-device
+                   (Deepgram cloud is only the automatic fallback when the
+                   on-device engine is missing), and usage stats are always
+                   shared (lib/analytics.js). -->
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Notification sound</div>
+                  <div class="qm-row__sub">A short rise when something needs your attention. Quiet updates stay silent.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleNotifySound"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Morning daily brief</div>
+                  <div class="qm-row__sub">One notification after 8am recapping yesterday's <span data-qm-feature="meetings">meetings, action items and </span>activity. Never fires on quiet days.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleDailyBrief"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <h3 class="qm-heading">Output</h3>
+
+              <div class="qm-row qm-row--top">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Auto copy</div>
+                  <div class="qm-row__sub">Copy the reply to your clipboard automatically.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleAutoCopy"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Auto replace</div>
+                  <div class="qm-row__sub">Replace the selected text with the result.</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleAutoReplace"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row" data-qm-feature="quickDot">
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Quick Dot</div>
+                  <div class="qm-row__sub">Show an AI dot near highlighted text.</div>
+                  <div class="qm-row__lock" id="qmLockMagicDot" hidden>Set by your admin</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleMagicDot"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <!-- A company's app only (src/overlay/company-settings.js, ADR 0037
+                   addendum 2026-11-06): two more switches its admins can set. -->
+              <div class="qm-row" id="qmRowScreenContext" hidden>
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Screen context</div>
+                  <div class="qm-row__sub">Let the assistant read the window in front when you ask it something.</div>
+                  <div class="qm-row__lock" id="qmLockScreenContext" hidden>Set by your admin</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleScreenContext" type="button" role="switch" aria-checked="false" aria-label="Screen context"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+
+              <div class="qm-row" id="qmRowRunningApps" hidden>
+                <div class="qm-row__main">
+                  <div class="qm-row__label">Open apps and tabs in the + menu</div>
+                  <div class="qm-row__sub">List your open apps and browser tabs so you can add one to a request.</div>
+                  <div class="qm-row__lock" id="qmLockRunningApps" hidden>Set by your admin</div>
+                </div>
+                <div class="qm-row__control">
+                  <button class="qm-toggle" id="qmToggleRunningApps" type="button" role="switch" aria-checked="false" aria-label="Open apps and tabs in the + menu"><span class="qm-toggle__thumb"></span></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- === CONNECT === -->
+            <div class="qm-settings__panel" id="qmPanelConnect">
+              <h3 class="qm-heading qm-heading--first">Connected apps</h3>
+              <p class="qm-intro">Link the apps QuickMind can reach into. Once connected, it can pull context and act on your behalf &mdash; you control access for each one, and can revoke it anytime.</p>
+              <div class="qm-search">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" placeholder="Search apps and integrations" id="qmConnectSearch">
+              </div>
+              <div id="qmConnectList">
+                <!-- JS renders connected + available apps here -->
+              </div>
+            </div>
+
+            <!-- === AI MODEL === -->
+            <div class="qm-settings__panel" id="qmPanelAimodel">
+              <!-- Your own AI key (ADR 0022) — rendered by src/overlay/own-key.js -->
+              <div class="qm-own-key" id="qmOwnKey"></div>
+              <h3 class="qm-heading qm-models-heading">Default model</h3>
+              <p class="qm-intro" id="qmModelIntro">The model QuickMind uses for AI commands and the Assistant. You can still override it per request from the strip.</p>
+              <div class="qm-models" id="qmModelList">
+                <!-- JS renders model cards here -->
+              </div>
+            </div>
+
+            <!-- === IMPORT CHATS === -->
+            <div class="qm-settings__panel" id="qmPanelImport">
+              <h3 class="qm-heading qm-heading--first">Import a conversation</h3>
+              <p class="qm-intro">Bring your chat history in from another assistant. QuickMind reads it and extracts memories in the background &mdash; nothing is shared anywhere else.</p>
+
+              <!-- Free-plan lock (shown/hidden by import.js from the user's plan) -->
+              <div id="importLockBanner" hidden style="display:none;padding:14px 16px;margin-bottom:16px;border:1px solid var(--ac-bdr);background:var(--ac-bg);border-radius:10px;font-size:13px;line-height:1.5;color:var(--t1);">
+                <strong>Importing chats is a Pro feature.</strong><br>Building memory from your past ChatGPT, Claude, and Gemini conversations is available on Pro and Max. Upgrade in Account &rarr; Subscription.
+              </div>
+
+              <!-- Hidden file inputs (triggered by the source cards) -->
+              <input type="file" id="fileInputChatGPT" accept=".json" style="display:none">
+              <input type="file" id="fileInputClaude"  accept=".json" style="display:none">
+              <input type="file" id="fileInputGemini"  accept=".json" style="display:none">
+              <input type="file" id="fileInputCustom"  accept=".json,.txt" style="display:none">
+
+              <div class="qm-import-grid">
+                <button class="qm-import-card" id="importChatGPT">
+                  <img class="qm-import-card__icon" src="assets/icons/chatgpt-icon.svg" alt="">
+                  <span class="qm-import-card__name">ChatGPT</span>
+                  <span class="qm-import-card__hint">Settings → Data controls → Export</span>
+                </button>
+                <button class="qm-import-card" id="importClaude">
+                  <img class="qm-import-card__icon" src="assets/icons/claude-ai-icon.svg" alt="">
+                  <span class="qm-import-card__name">Claude</span>
+                  <span class="qm-import-card__hint">Settings → Privacy → Export data</span>
+                </button>
+                <button class="qm-import-card" id="importGemini">
+                  <img class="qm-import-card__icon" src="assets/icons/google-gemini-icon.svg" alt="">
+                  <span class="qm-import-card__name">Gemini</span>
+                  <span class="qm-import-card__hint">Export via Google Takeout</span>
+                </button>
+                <button class="qm-import-card" id="importCustom">
+                  <span class="qm-import-card__icon qm-import-card__icon--svg"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+                  <span class="qm-import-card__name">Custom file</span>
+                  <span class="qm-import-card__hint">Any chat export (.json or .txt)</span>
+                </button>
+              </div>
+
+              <div id="importStatus" style="display:none"></div>
+
+              <div class="qm-import-listhead">
+                <h3 class="qm-heading">Imported conversations</h3>
+                <button class="qm-import-clear" id="clearImportsBtn">Clear all</button>
+              </div>
+              <div id="importHistoryEmpty" class="qm-import-empty" style="display:none">No conversations imported yet.</div>
+              <div id="importedConvItems"></div>
+              <div id="importHistoryFooter" class="qm-import-footer" style="display:none"></div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Footer: the installed version and the update control (settings.js) -->
+        <div class="qm-settings__footer">
+          <span class="qm-version" id="qmAppVersion">QuickMind</span>
+          <button type="button" class="qm-update-btn" id="qmUpdateBtn" title="Check for updates"><span>Check for updates</span></button>
+        </div>
+      </div>
+    </div>
+    <!-- Hidden compat elements for legacy code that references old IDs -->
+    <div style="display:none">
+      <select id="micSelect"></select>
+      <button id="micRefreshBtn"></button>
+      <button id="micTestBtn"></button>
+      <div id="micLevelBar"></div>
+      <span id="micLevelLabel"></span>
+      <input id="setShortcut" type="text">
+      <input id="setDictation" type="text">
+      <input id="setStripToggle" type="text">
+      <button id="wipeAllDataBtn"></button>
+      <div id="toggleLaunchAtLogin" class="toggle on" role="switch"></div>
+      <div id="toggleMagicDot" class="toggle on" role="switch"></div>
+      <div id="toggleFloatingBtn" class="toggle" role="switch"></div>
+      <button id="saveSetBtn"></button>
+      <button id="resetSCBtn"></button>
+      <button id="saveBehaviorBtn"></button>
+      <div id="toggleTop" class="toggle on" role="switch"></div>
+      <div id="toggleMin" class="toggle" role="switch"></div>
+      <div id="toggleAutoVoice" class="toggle on" role="switch"></div>
+      <div id="toggleSidePanel" class="toggle on" role="switch"></div>
+      <div class="shortcut-badge" id="sc-badge-main"></div>
+    </div>
+  </div>
+
+  <!-- ══════ MEMORY ══════ -->
+  <!-- ADMIN VIEWS START — a company's app, its admins only (src/overlay/organization.js,
+       ADR 0037 addendum 2026-11-06). What was Settings › Organization, one page per
+       job, and the activity console. -->
+  <div class="view qm-admin-view" id="adminActivityView">
+    <div class="view-scroll qm-admin-scroll">
+      <div class="qm-settings qm-admin">
+        <div class="qm-settings__head">
+          <div class="qm-settings__eyebrow">ADMIN</div>
+          <h2 class="qm-settings__title">Activity</h2>
+          <p class="qm-admin__lede qm-admin__lede--icon"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Details of requests, never what anyone asked, dictated or recorded.</p>
+        </div>
+        <!-- Overview, By person, Request log, Admin changes (src/overlay/admin-activity.js). -->
+        <div class="qm-admin__body qm-admin__body--wide qm-act" id="qmAdminActivity"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="view qm-admin-view" id="adminKeysView">
+    <div class="view-scroll qm-admin-scroll">
+      <div class="qm-settings qm-admin">
+        <div class="qm-settings__head">
+          <div class="qm-settings__eyebrow">ADMIN</div>
+          <h2 class="qm-settings__title">AI models &amp; keys</h2>
+          <p class="qm-admin__lede">Choose which AI your organization uses and whose account pays for it. Your people never see a model’s or a provider’s name.</p>
+          <span class="qm-admin__only">Only admins see this page</span>
+        </div>
+        <!-- Provider keys, models per task and the monthly budget (src/overlay/admin-ai.js). -->
+        <div class="qm-admin__body qm-ai" id="qmOrgAi"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="view qm-admin-view" id="adminSourcesView">
+    <div class="view-scroll qm-admin-scroll">
+      <div class="qm-settings qm-admin">
+        <div class="qm-settings__head">
+          <div class="qm-settings__eyebrow">ADMIN</div>
+          <h2 class="qm-settings__title">Data sources</h2>
+          <p class="qm-admin__lede">Your organization’s own systems, for everyone’s assistant to look things up in.</p>
+        </div>
+        <div class="qm-admin__body">
+          <h3 class="qm-heading qm-heading--first">Data sources</h3>
+          <p class="qm-intro">Your organization's own systems, connected as MCP servers. Add one here and everyone's assistant can look things up in it.</p>
+          <div class="qm-org__sources" id="qmOrgSources"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="view qm-admin-view" id="adminPeopleView">
+    <div class="view-scroll qm-admin-scroll">
+      <div class="qm-settings qm-admin">
+        <div class="qm-settings__head">
+          <div class="qm-settings__eyebrow">ADMIN</div>
+          <h2 class="qm-settings__title">People &amp; invites</h2>
+          <p class="qm-admin__lede">Who is in your organization, and who is invited.</p>
+        </div>
+        <div class="qm-admin__body">
+          <div class="qm-org__head" id="qmOrgHead"></div>
+          <h3 class="qm-heading qm-heading--first">Invite people</h3>
+          <p class="qm-intro">Each person gets an email with the download link and how to sign in.</p>
+          <div class="qm-org__invite">
+            <textarea class="qm-org__emails" id="qmOrgEmails" rows="2" placeholder="name@company.com, another@company.com" spellcheck="false" aria-label="Email addresses to invite"></textarea>
+            <div class="qm-org__invite-row">
+              <label class="qm-org__role-label" for="qmOrgRole">Join as</label>
+              <div class="qm-select qm-org__role"><select id="qmOrgRole"><option value="member">Member</option><option value="admin">Admin</option></select><svg class="qm-select__caret" width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+              <button class="qm-btn-connect" id="qmOrgInviteBtn" type="button">Send invitations</button>
+            </div>
+            <p class="qm-org__msg" id="qmOrgInviteMsg" role="status"></p>
+          </div>
+          <div class="qm-row qm-row--top" id="qmOrgDomainRow" hidden>
+            <div class="qm-row__main">
+              <div class="qm-row__label" id="qmOrgDomainLabel"></div>
+              <div class="qm-row__desc">They join as members, and still sign in with a code sent to their address.</div>
+            </div>
+            <button class="qm-toggle" id="qmOrgDomainToggle" type="button" role="switch" aria-checked="false" aria-labelledby="qmOrgDomainLabel"><span class="qm-toggle__thumb"></span></button>
+          </div>
+          <h3 class="qm-heading">People</h3>
+          <p class="qm-intro">Admins see who is here and their role, never what anyone asks, dictates or records.</p>
+          <div class="qm-org__table-wrap"><table class="qm-org__table" id="qmOrgPeople"></table></div>
+          <p class="qm-org__msg" id="qmOrgPeopleMsg" role="status"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="view qm-admin-view" id="adminPoliciesView">
+    <div class="view-scroll qm-admin-scroll">
+      <div class="qm-settings qm-admin">
+        <div class="qm-settings__head">
+          <div class="qm-settings__eyebrow">ADMIN</div>
+          <h2 class="qm-settings__title">Policies</h2>
+          <p class="qm-admin__lede">What your people’s apps can do. A setting you lock is the same on every computer, apps already installed included, and nobody can change it there.</p>
+        </div>
+        <div class="qm-admin__body">
+          <div class="qm-admin-policies" id="qmAdminPolicies"></div>
+          <p class="qm-org__msg" id="qmAdminPoliciesMsg" role="status"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN VIEWS END -->
+
+  <div class="view" id="memoryView" style="position:relative;">
+    <div class="atlas-root mood-ink" id="atlasRoot">
+
+      <!-- VIEW BAR: Map / List as underlined tabs, search on the same line.
+           Above the stage, not floating over it, so nothing covers the map.
+           (The ids are what memory.js wires: atlasDock / atlasViewToggle /
+           atlasSearchInput.) -->
+      <div class="atlas-bar" id="atlasDock">
+        <div class="atlas-tabs" id="atlasViewToggle" role="tablist" aria-label="Memory view">
+          <button class="atlas-tab is-active" data-atlas-view="field" role="tab">Map</button>
+          <button class="atlas-tab" data-atlas-view="index" role="tab">List</button>
+        </div>
+        <label class="atlas-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="atlasSearchInput" placeholder="Search memories">
+        </label>
+      </div>
+
+      <!-- STAGE -->
+      <div class="atlas-stage" id="atlasStage">
+
+        <!-- FIELD VIEW (3D canvas + overlays) -->
+        <div class="atlas-canvas-wrap" id="atlasCanvasWrap">
+          <canvas id="atlasCanvas"></canvas>
+        </div>
+
+        <!-- While the memories load: a grey nebula in the map's own shape that
+             pulses outward in waves (memory.js _showLoading), not an empty stage. -->
+        <div class="atlas-loading" id="atlasLoading" aria-hidden="true" hidden></div>
+
+        <!-- The left column: the title, and the topics right under it (no gap
+             between them). Hovering a topic lights it on the map; clicking it
+             opens it in the reading panel (memory.js renderLegend). -->
+        <div class="atlas-side" id="atlasSide">
+          <div class="atlas-hero" id="atlasHero">
+            <div class="atlas-hero__eyebrow">What QuickMind remembers</div>
+            <h1 class="atlas-hero__title">Your memory,<br>mapped.</h1>
+            <p class="atlas-hero__sub" id="atlasHeroSub">Loading memories...</p>
+          </div>
+
+          <div class="atlas-legend" id="atlasLegend">
+            <div class="atlas-legend__list" id="atlasLegendList"></div>
+            <p class="atlas-legend__hint">Point at a topic to find it on the map. Click it to read it.</p>
+          </div>
+        </div>
+
+        <div class="atlas-hint">drag or swipe to turn · pinch or scroll to zoom · click a dot</div>
+
+        <div class="atlas-tip" id="atlasTip">
+          <div class="atlas-tip__eyebrow" id="atlasTipEyebrow"></div>
+          <div class="atlas-tip__text" id="atlasTipText"></div>
+          <div class="atlas-tip__meta" id="atlasTipMeta"></div>
+        </div>
+
+        <!-- READING PANEL: a topic's memories, what a search found, or what is
+             new this week, listed beside the map, each with Edit and Forget
+             (memory.js renderRead). A pane of the window like the detail
+             panel, which opens over it. -->
+        <section class="atlas-read" id="atlasRead" aria-label="Memories" hidden></section>
+
+        <!-- DETAIL PANEL -->
+        <div class="atlas-detail" id="atlasDetail">
+          <div class="atlas-detail__head">
+            <div class="atlas-detail__eyebrow-row">
+              <span class="atlas-legend__dot" id="atlasDetailDot"></span>
+              <span class="atlas-detail__topic" id="atlasDetailTopic"></span>
+              <button class="atlas-detail__close" id="atlasDetailClose"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
+            <div class="atlas-detail__text" id="atlasDetailText"></div>
+          </div>
+          <div class="atlas-detail__body scrollArea" id="atlasDetailBody"></div>
+          <div class="atlas-detail__foot">
+            <span class="atlas-spacer"></span>
+            <button class="atlas-forget" id="atlasDetailForget">Forget this memory</button>
+          </div>
+        </div>
+
+        <!-- INDEX VIEW -->
+        <div class="atlas-index scrollArea" id="atlasIndex">
+          <div class="atlas-index__inner" id="atlasIndexInner"></div>
+        </div>
+
+
+      </div>
+    </div>
+
+    <!-- Legacy panels kept for compat -->
+    <div id="memoryPanelMap" style="display:none;position:relative;flex:1;overflow:hidden;">
+      <div style="position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;z-index:5;background:var(--bg-base);">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <h2 style="font-size:16px;font-weight:700;margin:0;color:var(--t1);">Memory Map</h2>
+          <span id="memoryMapCount" style="font-size:11px;color:var(--t2);font-weight:400;"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="position:relative;">
+            <svg style="position:absolute;left:9px;top:50%;transform:translateY(-50%);pointer-events:none;" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--t3)" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="memoryMapSearch" type="text" placeholder="Search\u2026" style="padding:5px 10px 5px 28px;border-radius:7px;border:1px solid var(--bdr);background:var(--bg-surf);color:var(--t1);font-size:11px;width:130px;outline:none;" />
+          </div>
+          <div style="display:flex;gap:2px;align-items:center;font-size:10px;font-weight:500;position:relative;">
+            <button class="mem-type-toggle mem-type-tip" data-mem-type="fact" data-tip-title="Facts" data-tip-desc="Key details QuickMind learns about you." data-tip-example='e.g. "User is building an Electron desktop app called QuickMind"' data-tip-color="#7c6af7" style="display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;border:1px solid rgba(124,106,247,0.3);background:rgba(124,106,247,0.15);color:#c4baff;cursor:pointer;font-size:10px;font-weight:500;"><span style="width:7px;height:7px;border-radius:50%;background:#7c6af7;display:inline-block;"></span>Facts</button>
+            <button class="mem-type-toggle mem-type-tip" data-mem-type="narrative" data-tip-title="Narratives" data-tip-desc="Conversation summaries." data-tip-example='e.g. "User debugged a memory leak in the sync module"' data-tip-color="#f7a06a" style="display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;border:1px solid rgba(247,160,106,0.3);background:rgba(247,160,106,0.15);color:#ffd0a8;cursor:pointer;font-size:10px;font-weight:500;"><span style="width:7px;height:7px;border-radius:50%;background:#f7a06a;display:inline-block;"></span>Narratives</button>
+            <button class="mem-type-toggle mem-type-tip" data-mem-type="preference" data-tip-title="Preferences" data-tip-desc="Your personal style and preferences." data-tip-example='e.g. "User prefers concise answers with no emojis"' data-tip-color="#6af7c3" style="display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;border:1px solid rgba(106,247,195,0.3);background:rgba(106,247,195,0.15);color:#a8ffe0;cursor:pointer;font-size:10px;font-weight:500;"><span style="width:7px;height:7px;border-radius:50%;background:#6af7c3;display:inline-block;"></span>Preferences</button>
+            <button class="mem-type-toggle mem-type-tip" data-mem-type="dictionary" data-tip-title="Dictionary" data-tip-desc="Custom words and terms." data-tip-example='e.g. "Eskirjeh", "QuickMind"' data-tip-color="#f7e16a" style="display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;border:1px solid rgba(247,225,106,0.3);background:rgba(247,225,106,0.15);color:#fff5a8;cursor:pointer;font-size:10px;font-weight:500;"><span style="width:7px;height:7px;border-radius:50%;background:#f7e16a;display:inline-block;"></span>Dictionary</button>
+            <div id="memTypeTipBox" style="display:none;position:absolute;top:calc(100% + 8px);right:0;z-index:30;width:280px;padding:14px 16px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--bdr);box-shadow:var(--sh-lg);backdrop-filter:blur(14px);pointer-events:none;">
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;"><span id="memTipDot" style="width:8px;height:8px;border-radius:50%;display:inline-block;"></span><span id="memTipTitle" style="font-size:12px;font-weight:700;color:var(--t1);"></span></div>
+              <div id="memTipDesc" style="font-size:11px;line-height:1.5;color:var(--t2);margin-bottom:8px;"></div>
+              <div id="memTipExample" style="font-size:10px;color:var(--t3);font-style:italic;line-height:1.4;"></div>
+            </div>
+          </div>
+          <select id="memoryMapConvFilter" style="padding:4px 8px;border-radius:6px;border:1px solid var(--bdr);background:var(--bg-surf);color:var(--t1);font-size:10px;max-width:120px;outline:none;cursor:pointer;"><option value="">All conversations</option></select>
+          <button id="memoryMapScreenshot" title="Save screenshot" style="padding:4px 8px;border-radius:6px;border:1px solid var(--bdr);background:var(--bg-surf);color:var(--t2);cursor:pointer;display:flex;align-items:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
+          <button id="memoryMapFullscreen" title="Fullscreen" style="padding:4px 8px;border-radius:6px;border:1px solid var(--bdr);background:var(--bg-surf);color:var(--t2);cursor:pointer;display:flex;align-items:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+          <button id="memoryShowListBtn" style="padding:5px 12px;border-radius:7px;border:1px solid var(--bdr);background:var(--bg-surf);color:var(--t1);cursor:pointer;font-size:11px;font-weight:600;display:flex;align-items:center;gap:5px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            List View
+          </button>
+        </div>
+      </div>
+      <div id="memoryMapContainer" style="width:100%;height:100%;position:relative;overflow:hidden;">
+        <div id="memoryMapLoading" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;">
+          <div style="text-align:center;">
+            <div style="width:32px;height:32px;border:3px solid var(--bdr);border-top-color:var(--ac);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 10px;"></div>
+            <div style="font-size:12px;color:var(--t2);">Building memory map\u2026</div>
+          </div>
+        </div>
+      </div>
+      <div id="memoryMapTooltip" style="display:none;position:absolute;pointer-events:none;z-index:20;max-width:300px;padding:10px 14px;border-radius:10px;background:var(--bg-elev);border:1px solid var(--bdr);box-shadow:var(--sh-lg);font-size:12px;line-height:1.5;color:var(--t1);backdrop-filter:blur(12px);"></div>
+      <div id="memoryMapDetail" style="display:none;position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:25;width:420px;max-width:90%;padding:16px 20px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--bdr);box-shadow:var(--sh-lg);backdrop-filter:blur(16px);animation:detailSlideUp 0.25s ease-out;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;"><span id="memoryMapDetailDot" style="width:10px;height:10px;border-radius:50%;display:inline-block;"></span><span id="memoryMapDetailType" style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;"></span></div>
+          <div style="display:flex;gap:8px;">
+            <button id="memoryMapDetailDelete" style="font-size:11px;color:var(--red);background:none;border:1px solid rgba(248,113,113,0.3);border-radius:6px;padding:4px 10px;cursor:pointer;">Delete</button>
+            <button id="memoryMapDetailClose" style="font-size:11px;color:var(--t2);background:none;border:1px solid var(--bdr);border-radius:6px;padding:4px 10px;cursor:pointer;">Close</button>
+          </div>
+        </div>
+        <div id="memoryMapDetailContent" style="font-size:13px;line-height:1.6;color:var(--t1);max-height:120px;overflow-y:auto;"></div>
+        <div id="memoryMapDetailMeta" style="font-size:10px;color:var(--t3);margin-top:8px;"></div>
+      </div>
+      <div id="memoryMapStats" style="display:none;position:absolute;bottom:16px;left:16px;z-index:6;padding:14px 18px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--bdr);backdrop-filter:blur(12px);font-size:11px;line-height:1.8;color:var(--t2);min-width:160px;">
+        <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:6px;">Memory Breakdown</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="width:7px;height:7px;border-radius:50%;background:#7c6af7;display:inline-block;"></span> <span id="memoryMapStatFacts">0</span> Facts</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="width:7px;height:7px;border-radius:50%;background:#f7a06a;display:inline-block;"></span> <span id="memoryMapStatNarratives">0</span> Narratives</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="width:7px;height:7px;border-radius:50%;background:#6af7c3;display:inline-block;"></span> <span id="memoryMapStatPreferences">0</span> Preferences</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="width:7px;height:7px;border-radius:50%;background:#f7e16a;display:inline-block;"></span> <span id="memoryMapStatDictionary">0</span> Dictionary</div>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bdr);color:var(--t3);font-size:10px;" id="memoryMapStatConvs"></div>
+      </div>
+      <div id="memoryMapHints" style="display:none;position:absolute;top:56px;left:16px;z-index:6;padding:10px 14px;border-radius:10px;background:var(--bg-elev);border:1px solid var(--bdr);backdrop-filter:blur(12px);font-size:10px;line-height:1.7;color:var(--t3);transition:opacity 1.5s ease;pointer-events:none;">
+        <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--t1);">Scroll</span> to zoom</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--t1);">Drag</span> to rotate</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--t1);">Click</span> a node for details</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--t1);">Right-click</span> for options</div>
+      </div>
+      <div id="memoryMapTimeline" style="display:none;position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;width:60%;max-width:500px;padding:10px 18px 8px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--bdr);backdrop-filter:blur(12px);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;"><span style="font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:0.05em;">Time Travel</span><span id="memoryMapTimeLabel" style="font-size:10px;color:var(--t1);"></span></div>
+        <input id="memoryMapTimeSlider" type="range" min="0" max="100" value="100" style="width:100%;height:4px;cursor:pointer;accent-color:var(--ac);" />
+        <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--t3);margin-top:2px;"><span id="memoryMapTimeStart">\u2014</span><span id="memoryMapTimeEnd">Now</span></div>
+      </div>
+      <div id="memoryMapCtxMenu" style="display:none;position:absolute;z-index:30;min-width:160px;padding:6px 0;border-radius:10px;background:var(--bg-elev);border:1px solid var(--bdr);box-shadow:var(--sh-lg);backdrop-filter:blur(12px);font-size:12px;color:var(--t1);">
+        <div id="memCtxRelated" class="mem-ctx-item" style="padding:7px 14px;cursor:pointer;display:flex;align-items:center;gap:8px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83"/></svg>Related memories</div>
+        <div id="memCtxConv" class="mem-ctx-item" style="padding:7px 14px;cursor:pointer;display:flex;align-items:center;gap:8px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Show conversation</div>
+        <div style="height:1px;background:var(--bdr);margin:4px 0;"></div>
+        <div id="memCtxDelete" class="mem-ctx-item" style="padding:7px 14px;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--red);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Delete memory</div>
+      </div>
+      <div id="memoryMapRelated" style="display:none;position:absolute;top:48px;right:0;bottom:0;width:280px;z-index:8;background:var(--bg-elev);border-left:1px solid var(--bdr);backdrop-filter:blur(12px);flex-direction:column;overflow:hidden;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--bdr);"><span style="font-size:12px;font-weight:700;color:var(--t1);">Related Memories</span><button id="memoryMapRelatedClose" style="background:none;border:none;color:var(--t2);cursor:pointer;font-size:16px;line-height:1;">&times;</button></div>
+        <div id="memoryMapRelatedList" style="flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </div>
+    <div id="memoryPanelList" style="display:none;flex:1;overflow:hidden;flex-direction:column;">
+      <div class="view-scroll" style="flex:1;overflow-y:auto;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <h1 style="font-size:22px;font-weight:700;margin:0;">Memory</h1>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="memoryShowMapBtn" style="font-size:12px;padding:6px 14px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer;font-weight:600;display:flex;align-items:center;gap:5px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>3D Map</button>
+            <button id="memoryClearAllBtn" style="font-size:12px;padding:6px 14px;border-radius:8px;border:1px solid var(--bdr);background:transparent;color:var(--red);cursor:pointer;font-weight:600;">Clear all</button>
+          </div>
+        </div>
+        <p style="font-size:13px;color:var(--t2);margin:0 0 20px;">QuickMind builds a memory of your work so it can give better answers over time.</p>
+        <div id="memoryList" style="display:flex;flex-direction:column;gap:10px;"><div style="color:var(--t2);font-size:13px;padding:40px 0;text-align:center;">Loading memories\u2026</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ QUICKDOT ══════ -->
+  <div class="view" id="quickDotView">
+    <div class="view-scroll qd-scroll">
+
+      <!-- Header -->
+      <div class="qd-page-header">
+        <div>
+          <div class="qd-section-label">PERSONALIZE</div>
+          <div class="qd-page-title-row">
+            <h2 class="qd-page-title">QuickDot</h2>
+          </div>
+        </div>
+        <button class="qd-create-btn" id="qdAddBtn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Create new
+        </button>
+      </div>
+
+      <!-- Hero banner -->
+      <!-- QuickDot banner -->
+      <div class="qm-dot">
+        <span class="qm-dot__orb"></span>
+        <div class="qm-dot__copy">
+          <div class="qm-dot__eyebrow">
+            <span class="qm-dot__pulse"></span>
+            <span class="qm-dot__eyebrow-text">Works anywhere you write</span>
+          </div>
+          <h2 class="qm-dot__title">Highlight any text, tap the blue dot.</h2>
+          <p class="qm-dot__text">Select text in any app, then tap the QuickDot or press a hotkey to rewrite, clean up, or restructure it &mdash; instantly, in place.</p>
+          <div class="qm-dot__actions">
+            <button class="qm-dot__btn" id="qdTryLive">
+              <span class="qm-dot__btn-dot"></span> Try it live
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section header -->
+      <div class="qd-section-header">
+        <span class="qd-section-title">My prompts</span>
+        <button class="qd-reset-btn" id="qdResetBtn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          Reset to defaults
+        </button>
+      </div>
+
+      <!-- Prompts grid (rendered by JS) -->
+      <div class="qd-grid" id="qdGrid"></div>
+
+    </div>
+  </div>
+
+  <!-- ══════ SNIPPETS ══════ -->
+  <div class="view" id="snippetsView">
+    <div class="sn-panel">
+
+      <!-- Header -->
+      <div class="sn-header">
+        <div>
+          <div class="sn-section-label">PERSONALIZE</div>
+          <h2 class="sn-title">Snippets</h2>
+        </div>
+        <button class="sn-add-btn" id="snAddBtn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add new
+        </button>
+      </div>
+
+      <!-- Tabs + Search -->
+      <div class="sn-tabs-row">
+        <div class="sn-tabs">
+          <button class="sn-tab active" id="snTabAll">All <span class="sn-tab-count" id="snCountAll">0</span></button>
+          <button class="sn-tab" id="snTabStarred">Starred <span class="sn-tab-count" id="snCountStarred">0</span></button>
+        </div>
+        <div class="sn-search-inner">
+          <svg class="sn-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="sn-search" id="snSearch" type="text" placeholder="Search snippets..." />
+        </div>
+      </div>
+
+      <!-- Scrollable area -->
+      <div class="view-scroll sn-scroll" id="snScroll">
+
+        <!-- Banner -->
+        <div class="qm-snip sn-banner" id="snBanner">
+          <span class="qm-snip__orb qm-snip__orb--pink"></span>
+          <span class="qm-snip__orb qm-snip__orb--purple"></span>
+          <button class="qm-snip__close" id="snBannerClose" title="Dismiss" aria-label="Dismiss">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <div class="qm-snip__copy">
+            <h2 class="qm-snip__title">Say a phrase. Paste a paragraph.</h2>
+            <p class="qm-snip__text">Save anything you type often — your email, an intro, a prompt — and <strong>speak a single phrase</strong> to drop it in. Works in every app QuickMind can reach.</p>
+          </div>
+          <div class="qm-snip__chips">
+            <button class="qm-snip__add" id="snBannerAddBtn">
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 1.5V10.5M1.5 6H10.5" stroke="#0a0a0d" stroke-width="1.6" stroke-linecap="round"/></svg>
+              Add new snippet
+            </button>
+          </div>
+        </div>
+
+        <!-- Snippet list -->
+        <div id="snList"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════ DICTIONARY ══════ -->
+  <div class="view" id="dictionaryView">
+    <div class="dv-panel">
+
+      <!-- Header -->
+      <div class="dv-header">
+        <div>
+          <div class="dv-section-label">PERSONALIZE</div>
+          <h2 class="dv-title">Dictionary</h2>
+        </div>
+        <button class="dv-add-btn" id="dvAddBtn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add new
+        </button>
+      </div>
+
+      <!-- Tabs + Search -->
+      <div class="dv-tabs-row">
+        <div class="dv-tabs">
+          <button class="dv-tab active" id="dvTabAll">All <span class="dv-tab-count" id="dvCountAll">0</span></button>
+          <button class="dv-tab" id="dvTabStarred">Starred <span class="dv-tab-count" id="dvCountStarred">0</span></button>
+        </div>
+        <div class="dv-search-inner">
+          <svg class="dv-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="dv-search" id="dvSearch" type="text" placeholder="Search vocabulary..." />
+        </div>
+      </div>
+
+      <!-- Scrollable area -->
+      <div class="view-scroll dv-scroll" id="dvScroll">
+
+        <!-- Onboarding banner -->
+        <div class="qm-banner dv-banner" id="dvBanner">
+          <span class="qm-banner__orb qm-banner__orb--green"></span>
+          <span class="qm-banner__orb qm-banner__orb--purple"></span>
+          <button class="qm-banner__close" id="dvBannerClose" title="Dismiss" aria-label="Dismiss">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <div class="qm-banner__copy">
+            <h2 class="qm-banner__title">Teach QuickMind <em>your</em> words.</h2>
+            <p class="qm-banner__text">Names, emails, product terms, acronyms — anything QuickMind keeps getting wrong. <strong>Add it once</strong> and it will spell it your way from then on, in every app.</p>
+          </div>
+          <div class="qm-banner__chips">
+            <button class="qm-chip qm-chip--primary" id="dvBannerAddBtn">
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 1.5V10.5M1.5 6H10.5" stroke="#0a0a0d" stroke-width="1.6" stroke-linecap="round"/></svg>
+              Add new word
+            </button>
+          </div>
+        </div>
+
+        <!-- Word list -->
+        <div id="dvList"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════ INTEGRATIONS ══════ -->
+  <div class="view" id="integrationsView">
+    <div class="view-scroll">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+        <h1 style="font-size:22px;font-weight:700;margin:0;">Connected Apps</h1>
+        <button id="intRefreshBtn" style="font-size:12px;padding:6px 12px;border-radius:8px;border:1px solid var(--bdr);background:var(--bg-surf);color:var(--t1);cursor:pointer;">Refresh</button>
+      </div>
+      <p style="font-size:13px;color:var(--t2);margin:0 0 20px;">Connect your apps so QuickMind can surface relevant context.</p>
+      <div id="intGrid" class="int-grid"><div style="color:var(--t2);font-size:13px;text-align:center;padding:40px 0;">Loading\u2026</div></div>
+    </div>
+  </div>
+
+  <!-- ══════ PROFILE / ACCOUNT ══════ -->
+  <div class="view" id="profileView">
+    <div class="view-scroll" style="padding-top:28px;padding-bottom:32px;">
+      <div class="qm-account">
+        <div class="qm-account__head">
+          <div class="qm-account__eyebrow">ACCOUNT</div>
+          <h2 class="qm-account__title" id="qmAccTitle">Profile</h2>
+        </div>
+        <div class="qm-account__body">
+          <!-- Rail -->
+          <div class="qm-account__rail">
+            <div class="qm-account__rail-list">
+              <button class="qm-rail-item is-active" data-acc-tab="profile">
+                <span class="qm-rail-item__icon"><svg width="17" height="17" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="7" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M4 16C4 13.2 6.7 11.5 10 11.5C13.3 11.5 16 13.2 16 16" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                <span class="qm-rail-item__text"><span class="qm-rail-item__label">Profile</span><span class="qm-rail-item__hint">Name, email, security</span></span>
+              </button>
+              <button class="qm-rail-item" data-acc-tab="subscription">
+                <span class="qm-rail-item__icon"><svg width="17" height="17" viewBox="0 0 20 20" fill="none"><path d="M10 2.5L12.2 7L17 7.7L13.5 11L14.4 15.8L10 13.5L5.6 15.8L6.5 11L3 7.7L7.8 7L10 2.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+                <span class="qm-rail-item__text"><span class="qm-rail-item__label">Subscription</span><span class="qm-rail-item__hint">Plan &amp; usage</span></span>
+              </button>
+              <button class="qm-rail-item" data-acc-tab="billing">
+                <span class="qm-rail-item__icon"><svg width="17" height="17" viewBox="0 0 20 20" fill="none"><rect x="3" y="5" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M3 8.5H17" stroke="currentColor" stroke-width="1.4"/></svg></span>
+                <span class="qm-rail-item__text"><span class="qm-rail-item__label">Billing</span><span class="qm-rail-item__hint">Card &amp; invoices</span></span>
+              </button>
+            </div>
+          </div>
+          <!-- Detail -->
+          <div class="qm-account__detail">
+
+            <!-- ── Profile panel ── -->
+            <div class="qm-account__panel is-active" id="qmAccProfile">
+              <div class="qm-profile">
+                <h3 class="qm-acc-heading qm-acc-heading--first">Profile</h3>
+                <div class="qm-profile__identity">
+                  <div class="qm-profile__avatar" id="qmProfileAvatar">SK</div>
+                  <div class="qm-profile__identity-text">
+                    <div class="qm-profile__name" id="qmProfileName">&mdash;</div>
+                    <div class="qm-profile__meta" id="qmProfileEmail">&mdash;</div>
+                  </div>
+                  <button class="qm-btn-ghost" id="qmChangePhoto">Change photo</button>
+                </div>
+                <div class="qm-profile__divider"></div>
+                <div class="qm-profile__form">
+                  <div class="qm-profile__form-row">
+                    <div class="qm-acc-field">
+                      <label class="qm-acc-field__label">First name</label>
+                      <input type="text" id="qmProfileFirstName" placeholder="First name">
+                    </div>
+                    <div class="qm-acc-field">
+                      <label class="qm-acc-field__label">Last name</label>
+                      <input type="text" id="qmProfileLastName" placeholder="Last name">
+                    </div>
+                  </div>
+                  <div class="qm-acc-field">
+                    <label class="qm-acc-field__label">Email address</label>
+                    <input type="email" id="qmProfileEmailInput" placeholder="Email" disabled>
+                    <div class="qm-acc-field__sub">Used for sign-in, receipts, and support replies.</div>
+                  </div>
+                  <div class="qm-select-field">
+                    <span class="qm-select-field__label">Language</span>
+                    <div class="qm-select">
+                      <select id="qmLanguageSelect">
+                        <option value="en">English (US)</option>
+                        <option value="en-gb">English (UK)</option>
+                        <option value="es">Español</option>
+                        <option value="fr">Français</option>
+                      </select>
+                      <span class="qm-select__caret">
+                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="qm-profile__actions">
+                    <button class="qm-btn-primary" id="qmSaveProfile">Save changes</button>
+                  </div>
+                </div>
+                <h3 class="qm-acc-heading">Security</h3>
+                <div class="qm-security">
+                  <div class="qm-security__row qm-security__row--first">
+                    <div>
+                      <div class="qm-security__label">Password</div>
+                      <div class="qm-security__sub">Change it any time. You stay signed in on this device.</div>
+                    </div>
+                    <button class="qm-btn-ghost" id="qmChangePassword">Change password</button>
+                  </div>
+                  <!-- Two-step verification (ADR 0010). Status text and the
+                       button label are filled by profile.js from mfaStatus();
+                       the recovery-codes button only shows while it is on. -->
+                  <div class="qm-security__row">
+                    <div>
+                      <div class="qm-security__label">Two-step verification</div>
+                      <div class="qm-security__sub" id="qm2FASub">Add an extra layer of security at sign-in.</div>
+                    </div>
+                    <div class="qm-2fa-actions">
+                      <button class="qm-btn-ghost" id="qm2FACodes" hidden>Recovery codes</button>
+                      <button class="qm-btn-ghost" id="qmEnable2FA">Turn on</button>
+                    </div>
+                  </div>
+                  <div class="qm-security__row">
+                    <div>
+                      <div class="qm-security__label">Sign out</div>
+                      <div class="qm-security__sub">Sign out of QuickMind on this device.</div>
+                    </div>
+                    <button class="qm-btn-ghost qm-btn-ghost--danger" id="qmSignOut">Sign out</button>
+                  </div>
+                  <!-- The handler for this has existed in profile.js since the
+                       delete endpoint shipped; the button never did, and
+                       `$('qmDeleteAccount')?.addEventListener` swallowed the
+                       miss without a sound. So the whole path — renderer, preload
+                       bridge, IPC channel, DELETE /account, the GoTrue admin
+                       delete — was reachable by nothing at all.
+                       Right-to-erasure has to be actionable, so this is not an
+                       optional row. -->
+                  <div class="qm-security__row qm-security__row--last">
+                    <div>
+                      <div class="qm-security__label">Delete account</div>
+                      <div class="qm-security__sub">Permanently deletes your account and all of your data. This cannot be undone.</div>
+                    </div>
+                    <button class="qm-btn-ghost qm-btn-ghost--danger" id="qmDeleteAccount">Delete account</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ── Subscription panel ── -->
+            <div class="qm-account__panel" id="qmAccSubscription">
+              <div class="qm-sub">
+                <h3 class="qm-acc-heading qm-acc-heading--first">Subscription</h3>
+                <div class="qm-plan-banner">
+                  <div>
+                    <div class="qm-plan-banner__name-row">
+                      <span class="qm-plan-banner__name" id="qmSubPlanName">QuickMind</span>
+                      <span class="qm-badge qm-badge--active" id="qmSubStatus">Active</span>
+                    </div>
+                    <p class="qm-plan-banner__meta" id="qmSubMeta">Loading&hellip;</p>
+                  </div>
+                  <div class="qm-plan-banner__actions" id="qmSubActions"></div>
+                </div>
+                <h3 class="qm-acc-heading" id="qmSubPeriodHeading">This billing period</h3>
+                <div class="qm-acc-card qm-usage" id="qmSubMeters">
+                  <div class="qm-meter"><div class="qm-meter__head"><span class="qm-meter__label">Loading usage&hellip;</span></div></div>
+                </div>
+                <h3 class="qm-acc-heading">Plans</h3>
+                <div class="qm-plans">
+                  <!-- Free -->
+                  <div class="qm-plan-card" data-plan="free">
+                    <div class="qm-plan-card__head"><span class="qm-plan-card__name">Free</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
+                    <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$0</span><span class="qm-plan-card__per">/mo</span></div>
+                    <div class="qm-plan-card__features">
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>15 AI commands a day</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>10 minutes of dictation a day</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>1 meeting a day, up to 10 minutes</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Auto model only</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>1 connected app</div>
+                    </div>
+                    <div class="qm-plan-card__cta"><button class="qm-btn-ghost" data-plan-cta="free">Downgrade</button></div>
+                  </div>
+                  <!-- Pro -->
+                  <div class="qm-plan-card" data-plan="pro">
+                    <div class="qm-plan-card__head"><span class="qm-plan-card__name">Pro</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
+                    <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$20</span><span class="qm-plan-card__per">/mo</span></div>
+                    <div class="qm-plan-card__features">
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Unlimited AI commands, dictation &amp; meetings</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Choose your model &mdash; Claude, GPT, Gemini</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>2,000 premium-model credits a month</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Long-term memory, custom rules &amp; chat import</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Up to 10 scheduled tasks</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Unlimited connected apps</div>
+                    </div>
+                    <div class="qm-plan-card__cta"><button class="qm-btn-primary" data-plan-cta="pro">Upgrade</button></div>
+                  </div>
+                  <!-- Max -->
+                  <div class="qm-plan-card" data-plan="max">
+                    <div class="qm-plan-card__head"><span class="qm-plan-card__name">Max</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
+                    <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$40</span><span class="qm-plan-card__per">/mo</span></div>
+                    <div class="qm-plan-card__features">
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Everything in Pro</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>4,000 premium-model credits a month &mdash; 2&times; Pro</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Up to 25 scheduled tasks</div>
+                      <div class="qm-plan-card__feature"><span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Highest daily ceilings &mdash; built for all-day use</div>
+                    </div>
+                    <div class="qm-plan-card__cta"><button class="qm-btn-primary" data-plan-cta="max">Upgrade</button></div>
+                  </div>
+                </div>
+                <!-- Bring Your Own (ADR 0022): wide, under the three. profile.js fills
+                     the price and lines from the plan table, and hides it on an API
+                     that has no such plan. -->
+                <div class="qm-plan-card qm-plan-card--wide" data-plan="byo" hidden>
+                  <div class="qm-plan-card__head"><span class="qm-plan-card__name">Bring Your Own</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
+                  <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$10</span><span class="qm-plan-card__per">/mo</span></div>
+                  <div class="qm-plan-card__features"></div>
+                  <div class="qm-plan-card__cta"><button class="qm-btn-primary" data-plan-cta="byo">Upgrade</button></div>
+                </div>
+                <p class="qm-sub__note" id="qmSubNote">Billing isn't live yet &mdash; plan changes are managed manually during the beta.</p>
+              </div>
+            </div>
+
+            <!-- ── Billing panel ── -->
+            <div class="qm-account__panel" id="qmAccBilling">
+              <div class="qm-billing">
+                <h3 class="qm-acc-heading qm-acc-heading--first">Billing</h3>
+                <div class="qm-pay">
+                  <div class="qm-pay__left">
+                    <div>
+                      <div class="qm-pay__number" id="qmBillPlan">&mdash;</div>
+                      <div class="qm-pay__expiry" id="qmBillStatus">Card, invoices and plan changes are managed securely by Stripe.</div>
+                    </div>
+                  </div>
+                  <button class="qm-btn-primary" id="qmBillManage" data-billing-portal>Manage billing</button>
+                </div>
+                <h3 class="qm-acc-heading">Billing details</h3>
+                <div>
+                  <div class="qm-bill-row qm-bill-row--first">
+                    <div>
+                      <div class="qm-bill-row__label">Billing email</div>
+                      <div class="qm-bill-row__sub" id="qmBillEmailSub">Receipts are sent here.</div>
+                    </div>
+                    <span class="qm-bill-row__value" id="qmBillingEmail">&mdash;</span>
+                  </div>
+                  <div class="qm-bill-row" id="qmBillCardRow" hidden>
+                    <div>
+                      <div class="qm-bill-row__label">Payment method</div>
+                      <div class="qm-bill-row__sub">Change it in Stripe&rsquo;s billing page.</div>
+                    </div>
+                    <span class="qm-bill-row__value" id="qmBillCard">&mdash;</span>
+                  </div>
+                  <div class="qm-bill-row">
+                    <div>
+                      <div class="qm-bill-row__label" id="qmBillRenewLabel">Renews / next charge</div>
+                      <div class="qm-bill-row__sub" id="qmBillRenewSub">Your current billing period.</div>
+                    </div>
+                    <span class="qm-bill-row__value" id="qmBillRenew">&mdash;</span>
+                  </div>
+                </div>
+                <p class="qm-sub__note" id="qmBillFooter" style="margin-top:16px;">Payment methods, invoices and receipts live in your Stripe billing portal &mdash; open it with <b>Manage billing</b> above.</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ HELP ══════ -->
+  <div class="view" id="helpView">
+    <div class="view-scroll" style="padding-top:28px;padding-bottom:32px;">
+      <div class="qm-help">
+        <div class="qm-help__head">
+          <div class="qm-help__eyebrow">HELP</div>
+          <h2 class="qm-help__title">How can we help?</h2>
+          <!-- One search for the guides AND the answers below (help-resources.js renderLearn). -->
+          <label class="qm-help-search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="qmHelpSearch" type="search" placeholder="Search guides and questions" aria-label="Search guides and questions" autocomplete="off">
+          </label>
+        </div>
+
+        <!-- The guides, up front: they used to be one link in the Resources panel. -->
+        <section class="qm-learn" id="qmLearn">
+          <div class="qm-learn__head">
+            <div class="qm-help__section-title">Learn QuickMind</div>
+            <button type="button" class="qm-learn__all" id="qmLearnAll">All guides</button>
+          </div>
+          <div class="qm-learn__grid" id="qmLearnGrid"></div>
+          <p class="qm-learn__empty" id="qmLearnEmpty" hidden>No guide or answer mentions that. Send us a message below and we’ll help.</p>
+        </section>
+
+        <div class="qm-help__grid">
+          <!-- ── Main column ── -->
+          <div class="qm-help__main">
+
+            <!-- FAQ -->
+            <div>
+              <div class="qm-help__section-title">Frequently asked</div>
+              <div id="qmFaqList"></div>
+            </div>
+
+            <!-- Ticket form -->
+            <div id="qmTicketForm">
+              <div class="qm-help__section-title">Open a support ticket</div>
+              <p class="qm-help__section-intro">Can't find an answer above? Send us the details and we'll dig in.</p>
+              <div class="qm-ticket">
+                <div class="qm-field">
+                  <label class="qm-field__label">Subject</label>
+                  <input class="qm-input" id="qmTicketSubject" type="text" placeholder="Brief summary of the issue">
+                </div>
+                <div class="qm-field">
+                  <label class="qm-field__label">Category</label>
+                  <div class="qm-help-chips" id="qmTicketChips">
+                    <button class="qm-help-chip is-active" data-cat="bug">Something broke</button>
+                    <button class="qm-help-chip" data-cat="billing">Account &amp; billing</button>
+                    <button class="qm-help-chip" data-cat="feature">Feature request</button>
+                    <button class="qm-help-chip" data-cat="other">Other</button>
+                  </div>
+                </div>
+                <div class="qm-field">
+                  <label class="qm-field__label">Message</label>
+                  <textarea class="qm-textarea" id="qmTicketDesc" rows="4" placeholder="Tell us what happened…"></textarea>
+                </div>
+                <div class="qm-ticket__footer">
+                  <div class="qm-ticket__note">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    Replies within 24 h
+                  </div>
+                  <button class="qm-btn-primary" id="qmSubmitTicket">Send ticket</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Ticket success (hidden by default) -->
+            <div class="qm-ticket-success" id="qmTicketSuccess" style="display:none;">
+              <div class="qm-ticket-success__check">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              </div>
+              <div class="qm-ticket-success__title" id="qmTicketSuccessTitle">Ticket submitted</div>
+              <div class="qm-ticket-success__sub" id="qmTicketSuccessSub">We've emailed you a confirmation. Reply to it any time to add details — you'll usually hear back within 24 hours.</div>
+              <button class="qm-ticket-success__again" id="qmTicketAnother">Submit another</button>
+            </div>
+
+          </div>
+
+          <!-- ── Side column ── -->
+          <div class="qm-help__side">
+
+            <!-- Feedback -->
+            <div class="qm-side-panel">
+              <div class="qm-side-panel__title">Share feedback</div>
+              <div class="qm-feedback" id="qmFeedback">
+                <div class="qm-feedback__ratings">
+                  <button class="qm-rating" data-rating="loving">
+                    <svg class="qm-rating__icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                    <span class="qm-rating__label">Loving it</span>
+                  </button>
+                  <button class="qm-rating" data-rating="okay">
+                    <svg class="qm-rating__icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="8" y1="15" x2="16" y2="15"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                    <span class="qm-rating__label">It's okay</span>
+                  </button>
+                  <button class="qm-rating" data-rating="frustrated">
+                    <svg class="qm-rating__icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                    <span class="qm-rating__label">Frustrated</span>
+                  </button>
+                </div>
+                <textarea class="qm-textarea" id="qmFeedbackText" rows="3" placeholder="What's working well? What could be better?"></textarea>
+                <button class="qm-btn-secondary" id="qmSendFeedback" style="width:100%;">Send feedback</button>
+              </div>
+            </div>
+
+            <!-- Resources -->
+            <div class="qm-side-panel">
+              <div class="qm-side-panel__title">Resources</div>
+              <div class="qm-quicklinks">
+                <button class="qm-quicklink" data-link="shortcuts">
+                  <svg class="qm-quicklink__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
+                  <span class="qm-quicklink__label">Keyboard shortcuts</span>
+                  <svg class="qm-quicklink__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button class="qm-quicklink" data-link="docs">
+                  <svg class="qm-quicklink__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                  <span class="qm-quicklink__label">Documentation</span>
+                  <svg class="qm-quicklink__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button class="qm-quicklink" data-link="changelog">
+                  <svg class="qm-quicklink__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span class="qm-quicklink__label">What's new · changelog</span>
+                  <svg class="qm-quicklink__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button class="qm-quicklink" data-link="status">
+                  <svg class="qm-quicklink__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  <span class="qm-quicklink__label">System status</span>
+                  <svg class="qm-quicklink__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ DICTATIONS VIEW ══════ -->
+  <div class="view" id="dictationsView">
+    <div class="dict-panel">
+      <div class="dict-header">
+        <div class="dict-header-top">
+          <span class="dict-section-label">WORKSPACE</span>
+        </div>
+        <h2 class="dict-title">Dictations</h2>
+        <div class="dict-header-bottom">
+          <p class="dict-subtitle">Every dictation you've spoken, in order. Click a row to copy it again — or hover for the copy button.</p>
+          <div class="dict-stats">
+            <div class="dict-stat">
+              <div class="dict-stat-label">TOTAL</div>
+              <div class="dict-stat-value" id="dictStatTotal">—</div>
+            </div>
+            <span class="dict-stats-divider"></span>
+            <div class="dict-stat">
+              <div class="dict-stat-label">WORDS</div>
+              <div class="dict-stat-value" id="dictStatWords">—</div>
+            </div>
+            <span class="dict-stats-divider"></span>
+            <div class="dict-stat">
+              <div class="dict-stat-label">MIC TIME</div>
+              <div class="dict-stat-value" id="dictStatTime">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="dict-search-wrap">
+        <div class="dict-search-inner">
+          <svg class="dict-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="dict-search" id="dictSearch" type="text" placeholder="Search dictations..." />
+          <button class="dict-search-clear" id="dictSearchClear" style="display:none;">clear</button>
+        </div>
+      </div>
+      <div class="view-scroll dict-list-scroll" id="dictList"></div>
+    </div>
+  </div>
+
+  <!-- ══════ MEETINGS VIEW ══════ -->
+  <div class="view" id="meetingsView">
+
+    <!-- List panel -->
+    <div id="meetingsListPanel" class="mtg-panel">
+      <div class="mtg-list-header">
+        <div>
+          <div class="mtg-section-label">WORKSPACE</div>
+          <h1 class="mtg-title">Meetings</h1>
+          <div class="mtg-subtitle" id="mtgSubtitle">Loading…</div>
+        </div>
+        <button class="record-pill idle" id="mtgRecordBtn" data-rec-state="idle">
+          <span class="dot"></span><span class="label">Record Meeting</span>
+        </button>
+      </div>
+      <div class="view-scroll mtg-list-scroll" id="mtgList"></div>
+    </div>
+
+    <!-- Live panel — notes (left) + AI chat (right) build in real time while recording -->
+    <div id="meetingLivePanel" class="mtg-panel" style="display:none;">
+      <div class="live-meeting">
+        <div class="lm-header">
+          <div class="lm-header-left">
+            <button class="lm-back" id="lmBackBtn" title="Back to meetings (keeps recording)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <span class="lm-live-dot"></span>
+            <h1 class="lm-title" id="lmTitle">Live meeting</h1>
+          </div>
+          <!-- Same record pill as the Meetings list (red dot + timer + stop), driven by _updateRecordBtns -->
+          <button class="record-pill idle" id="mtgRecordBtn3" data-rec-state="idle">
+            <span class="dot"></span><span class="label">Record Meeting</span>
+          </button>
+        </div>
+
+        <!-- Mic-only notice — shown when Screen & System Audio Recording is not
+             granted (or the capture failed), so a one-sided transcript is never
+             mistaken for a quiet meeting. Driven by meeting:degraded. -->
+        <div class="lm-notice" id="lmNotice" hidden>
+          <span class="lm-notice__dot"></span>
+          <span class="lm-notice__text" id="lmNoticeText">Only your side is being recorded — turn on Screen &amp; System Audio Recording to hear the other participants.</span>
+          <button class="lm-notice__btn" id="lmNoticeFix" type="button">Open System Settings</button>
+        </div>
+
+        <!-- What QuickMind can see of the call while it records (lib/meetingEyes.js):
+             who is there and who is talking, or why it cannot see and what to do.
+             Driven by meeting:eyes. -->
+        <div class="lm-eyes" id="lmEyes" data-tone="quiet" hidden>
+          <svg class="lm-eyes__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="lm-eyes__text" id="lmEyesText"></span>
+          <button class="lm-eyes__btn" id="lmEyesFix" type="button" hidden>Open Settings</button>
+        </div>
+
+        <div class="lm-body">
+          <!-- Notes column: summary + key points scroll; transcript docks at the bottom -->
+          <div class="lm-notes">
+            <div class="lm-notes-scroll">
+              <div class="lm-section">
+                <div class="lm-section-label-row">
+                  <span class="lm-section-label">Summary</span>
+                  <span class="lm-refining" id="lmRefining" hidden><span class="lm-refining-dot"></span>Refining</span>
+                </div>
+                <p class="lm-summary-text" id="lmSummary">Notes will appear here as the meeting gets going…</p>
+              </div>
+
+              <div class="lm-section lm-keypoints">
+                <div class="lm-section-label-row"><span class="lm-section-label">Key points</span></div>
+                <div id="lmKeypoints"></div>
+              </div>
+            </div>
+
+            <!-- Transcript dock — anchored at the bottom, scrolls internally. The top
+                 edge is a grip: drag it to give the transcript more (or less) room,
+                 double-click to put it back. -->
+            <div class="lm-section lm-transcript-dock" id="lmTranscriptDock">
+              <div class="lm-dock-grip" id="lmDockGrip" title="Drag to resize the transcript · double-click to reset"></div>
+              <div class="lm-section-label-row"><span class="lm-section-label">Live transcript</span></div>
+              <div class="lm-transcript" id="lmTranscript"></div>
+              <button class="lm-tx-newer" id="lmTxNewer" hidden>↓ New lines</button>
+            </div>
+          </div>
+
+          <!-- AI chat column -->
+          <div class="lm-chat">
+            <div class="lm-chat-head">
+              <span class="lm-chat-badge">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </span>
+              <div>
+                <div class="lm-chat-title">Ask about this meeting</div>
+                <div class="lm-chat-sub">Live · uses the transcript so far</div>
+              </div>
+            </div>
+            <div class="lm-chat-scroll" id="lmChatScroll">
+              <div class="lm-msg ai">Ask me anything as the meeting goes — “what did we decide?”, “any action items for me?”</div>
+            </div>
+            <div class="lm-chat-input-wrap">
+              <div class="lm-chat-input">
+                <textarea id="lmChatInput" rows="1" placeholder="Ask about the meeting…"></textarea>
+                <button class="lm-send" id="lmChatSend" title="Send">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail panel -->
+    <div id="meetingDetailPanel" class="mtg-panel" style="display:none;">
+      <div class="mtg-detail-topbar">
+        <div class="mtg-title">Meeting</div>
+        <button class="record-pill idle" id="mtgRecordBtn2" data-rec-state="idle">
+          <span class="dot"></span><span class="label">Record Meeting</span>
+        </button>
+      </div>
+      <div class="mtg-detail-backnav">
+        <button class="mtg-back-btn" id="mtgBackBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          All meetings
+        </button>
+        <div class="mtg-detail-actions">
+          <button class="mtg-share-btn" id="mtgShareCopyBtn" title="Copy notes to clipboard">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="mtgShareCopyLabel">Copy notes</span>
+          </button>
+          <button class="mtg-share-btn" id="mtgSharePdfBtn" title="Download as PDF">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            PDF
+          </button>
+          <button class="mtg-share-btn" id="mtgReportBtn" title="Tell us what went wrong with this meeting. Opens the help desk with this meeting filled in.">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span id="mtgReportLabel">Report a problem</span>
+          </button>
+          <button class="mtg-delete-btn" id="mtgDeleteBtn" title="Delete meeting">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            Delete
+          </button>
+        </div>
+      </div>
+      <div class="view-scroll mtg-detail-scroll">
+        <h2 class="mtg-detail-title" id="mtgDetailTitle"></h2>
+        <div class="mtg-detail-meta" id="mtgDetailMeta"></div>
+        <button class="mtg-chat-btn" id="mtgChatBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Chat about the meeting
+        </button>
+        <div class="mtg-detail-body" id="mtgDetailBody"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════ PLACEHOLDER VIEWS ══════ -->
+  <div class="view" id="styleView">
+    <div class="view-scroll" id="styleViewContent"></div>
+  </div>
+  <div class="view" id="transformsView">
+    <div class="view-scroll"><h1 style="font-size:22px;font-weight:700;margin:0 0 8px;">Transforms</h1><p style="font-size:13px;color:var(--t2);">Saved text transformations \u2014 reusable commands for common rewrites.</p><div class="empty-state" style="padding:60px 0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="30" height="30"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><p>No transforms yet.</p></div></div>
+  </div>
+  <div class="view" id="insightsView">
+    <div class="view-scroll" style="padding-top:28px;padding-bottom:32px;">
+      <div class="qm-ins">
+
+        <!-- Header -->
+        <div class="qm-ins__head">
+          <div>
+            <div class="qm-ins__eyebrow">INSIGHTS</div>
+            <h2 class="qm-ins__title">Your year in words</h2>
+          </div>
+          <button class="qm-ins__share">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            Share
+          </button>
+        </div>
+
+        <!-- Tab bar -->
+        <div class="qm-ins__tabs">
+          <button class="qm-ins-tab is-active" data-ins-tab="usage">Your Usage</button>
+          <button class="qm-ins-tab" data-ins-tab="voice">Your Voice</button>
+          <button class="qm-ins-tab" data-ins-tab="commands">Your Commands</button>
+        </div>
+
+        <!-- The three tabs are drawn from the model: insights.js gathers the data,
+             insights-model.js works it out, insights-view.js draws it. Local data
+             draws at once; meetings and memory fill in when they arrive. -->
+        <div class="qm-ins__panel is-active" id="qmInsUsage"></div>
+        <div class="qm-ins__panel" id="qmInsVoice"></div>
+        <div class="qm-ins__panel" id="qmInsCommands"></div>
+
+      </div>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<!-- ══════ SNIPPETS MODAL ══════ -->
+<div id="snModal" class="sn-modal-overlay" style="display:none;">
+  <div class="sn-modal">
+    <div class="sn-modal-hdr">
+      <span class="sn-modal-title" id="snModalTitle">Add snippet</span>
+      <button class="sn-modal-close" id="snModalClose">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <label class="sn-modal-label">TRIGGER</label>
+    <input class="sn-modal-input" id="snTriggerInput" placeholder="e.g. my email" />
+    <label class="sn-modal-label">EXPANSION</label>
+    <textarea class="sn-modal-textarea" id="snExpansionInput" placeholder="What QuickMind will paste in place of the trigger."></textarea>
+    <div class="sn-modal-btns">
+      <button class="sn-btn-cancel" id="snModalCancel">Cancel</button>
+      <button class="sn-btn-save" id="snModalSave">Add snippet</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ NEW TASK MODAL (src/overlay/tasks.js) ══════ -->
+<div id="qtModal" class="sn-modal-overlay" style="display:none;">
+  <div class="sn-modal qt-modal" role="dialog" aria-labelledby="qtModalTitle">
+    <div class="sn-modal-hdr">
+      <span class="sn-modal-title" id="qtModalTitle">New task</span>
+      <button class="sn-modal-close" id="qtModalClose" aria-label="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <label class="sn-modal-label" for="qtPrompt">WHAT SHOULD QUICKMIND LOOK FOR?</label>
+    <textarea class="sn-modal-textarea qt-prompt" id="qtPrompt" maxlength="1000" placeholder="e.g. Concerts in Orlando this weekend, with times and ticket links."></textarea>
+    <div class="qt-note">Write it the way you'd ask in chat. Each run searches the web for this, fresh.</div>
+    <label class="sn-modal-label">HOW OFTEN</label>
+    <div class="qt-seg" id="qtCadence" role="radiogroup">
+      <button type="button" data-cadence="daily" class="on">Every day</button>
+      <button type="button" data-cadence="weekdays">Weekdays</button>
+      <button type="button" data-cadence="weekly">Every week</button>
+    </div>
+    <div class="qt-row2">
+      <div id="qtWeekdayWrap" hidden>
+        <label class="sn-modal-label" for="qtWeekday">ON</label>
+        <select class="sn-modal-input" id="qtWeekday">
+          <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+          <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option>
+        </select>
+      </div>
+      <div>
+        <label class="sn-modal-label" for="qtTime">AT</label>
+        <input class="sn-modal-input" id="qtTime" type="time" value="08:00" />
+      </div>
+      <div class="qt-row2-wide">
+        <label class="sn-modal-label" for="qtName">NAME (OPTIONAL)</label>
+        <input class="sn-modal-input" id="qtName" type="text" maxlength="80" />
+      </div>
+    </div>
+    <div class="qt-note">The first update arrives in about a minute, then on the schedule you picked.</div>
+    <div class="qt-modal-err" id="qtModalErr" hidden></div>
+    <div class="sn-modal-btns">
+      <button class="sn-btn-cancel" id="qtModalCancel">Cancel</button>
+      <button class="sn-btn-save" id="qtModalSave">Create task</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ DICTIONARY MODAL ══════ -->
+<div id="dvModal" class="dv-modal-overlay" style="display:none;">
+  <div class="dv-modal" role="dialog" aria-modal="true" aria-labelledby="dvModalTitle">
+    <div class="dv-modal-hdr">
+      <div class="dv-modal-heads">
+        <span class="dv-modal-title" id="dvModalTitle">Add a word</span>
+        <p class="dv-modal-sub">QuickMind will spell it your way in everything you dictate.</p>
+      </div>
+      <button class="dv-modal-close" id="dvModalClose" aria-label="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="dv-modal-field">
+      <label class="dv-modal-label" for="dvWordInput">Word or name</label>
+      <input class="dv-modal-input" id="dvWordInput" placeholder="e.g. Kubernetes" autocomplete="off" spellcheck="false" />
+    </div>
+    <!-- The spelling rule, on the same word: when QuickMind writes this, it
+         writes the word above instead. Optional, and always in view: it was
+         behind a switch with an info icon floating mid-row. -->
+    <div class="dv-modal-field">
+      <label class="dv-modal-label" for="dvSoundsLikeInput">It keeps coming out as <span class="dv-modal-optional">Optional</span></label>
+      <input class="dv-modal-input" id="dvSoundsLikeInput" placeholder="e.g. cubernetes" autocomplete="off" spellcheck="false" />
+      <p class="dv-modal-hint">When QuickMind writes this, it writes your word instead.</p>
+    </div>
+    <div class="dv-modal-btns">
+      <button class="dv-btn-cancel" id="dvModalCancel">Cancel</button>
+      <button class="dv-btn-save" id="dvModalSave">Add word</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ QUICKDOT MODAL ══════ -->
+<div class="qd-modal-backdrop" id="qdModalBackdrop" style="display:none">
+  <div class="qd-modal">
+    <div class="qd-modal-hdr">
+      <div>
+        <h3 class="qd-modal-title" id="qdModalTitle">Create your own</h3>
+        <p class="qd-modal-subtitle" id="qdModalSubtitle">Set up a keyboard shortcut and prompt to apply this QuickDot to highlighted text.</p>
+      </div>
+      <button class="qd-modal-close" id="qdModalClose">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="qd-modal-body">
+      <div class="qd-field">
+        <label class="qd-label">Name your QuickDot</label>
+        <input class="qd-input" id="qdInputName" type="text" placeholder="e.g. Make formal" maxlength="40" autocomplete="off">
+      </div>
+      <div class="qd-field">
+        <label class="qd-label">Choose a keyboard shortcut</label>
+        <div class="qd-shortcut-row">
+          <input class="qd-input qd-shortcut-input" id="qdInputShortcut" type="text" placeholder="Click to add a shortcut" readonly autocomplete="off">
+          <button class="qd-shortcut-clear" id="qdShortcutClear">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          </button>
+        </div>
+      </div>
+      <input type="hidden" id="qdInputDesc" value="">
+      <div class="qd-field">
+        <label class="qd-label">Type</label>
+        <select class="qd-input" id="qdInputKind" style="cursor:pointer;">
+          <option value="replace">Replace — rewrites text, pastes back (editable fields only)</option>
+          <option value="read">Read — explains or analyzes text (works on any selection)</option>
+        </select>
+      </div>
+      <div class="qd-field">
+        <label class="qd-label">Customize prompt</label>
+        <textarea class="qd-textarea" id="qdInputPrompt" placeholder="Rewrite the text in a clear and correct way." rows="6"></textarea>
+      </div>
+    </div>
+    <div class="qd-modal-footer">
+      <button class="qd-modal-delete" id="qdModalDelete" style="display:none">Delete</button>
+      <div style="flex:1"></div>
+      <button class="qd-modal-cancel" id="qdModalCancel">Cancel</button>
+      <button class="qd-modal-save" id="qdModalSave">Create QuickDot</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ QUICKDOT PRESET DETAIL ══════ -->
+<div class="qd-preset-backdrop" id="qdPresetBackdrop" style="display:none">
+  <div class="qd-preset">
+    <div class="qd-preset-body">
+      <!-- Left column -->
+      <div class="qd-preset-left">
+        <h2 class="qd-preset-title" id="qdPresetTitle">Polish</h2>
+        <div class="qd-preset-shortcut-row">
+          <div class="qd-preset-shortcut-badges" id="qdPresetBadges"></div>
+          <span class="qd-preset-shortcut-hint">to use</span>
+        </div>
+        <p class="qd-preset-desc" id="qdPresetDesc">Polish rewrites your text to sound clearer, in your voice.</p>
+
+        <div class="qd-preset-example-label" id="qdPresetExampleLabel">EXAMPLE OF TRANSFORMED TEXT</div>
+        <div class="qd-preset-example" id="qdPresetExample">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- Right column -->
+      <div class="qd-preset-right">
+        <div class="qd-preset-rhead">
+          <div class="qd-preset-autosave">
+            <span class="qd-preset-autosave-dot"></span>
+            Autosave on
+          </div>
+          <button class="qd-preset-reset" id="qdPresetDelete" style="color:#f87171;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            Delete
+          </button>
+          <button class="qd-preset-reset" id="qdPresetReset">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            Reset
+          </button>
+          <button class="qd-preset-close" id="qdPresetClose">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="qd-preset-rbody">
+          <div class="qd-preset-field">
+            <label class="qd-preset-field-label">Choose a keyboard shortcut</label>
+            <div class="qd-preset-shortcut-input-row">
+              <div class="qd-preset-shortcut-display" id="qdPresetShortcutDisplay"></div>
+              <button class="qd-preset-shortcut-edit" id="qdPresetShortcutEdit">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              </button>
+              <input class="qd-preset-shortcut-hidden" id="qdPresetShortcutInput" type="text" readonly autocomplete="off">
+            </div>
+          </div>
+
+          <div class="qd-preset-rules-section" id="qdPresetRulesSection">
+            <label class="qd-preset-field-label" id="qdPresetRulesLabel">Select rules for Polish</label>
+            <div class="qd-preset-rules" id="qdPresetRules">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+
+          <div class="qd-preset-prompt-section" id="qdPresetPromptSection" style="display:none">
+            <label class="qd-preset-field-label">Customize prompt</label>
+            <textarea class="qd-preset-prompt-textarea" id="qdPresetPromptTextarea" placeholder="Rewrite the text in a clear and correct way." rows="6"></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="error-toast" id="errToast"></div>
+<div class="success-toast" id="okToast"></div>
+
+<!-- Shortcut modal -->
+<div class="qd-modal-backdrop" id="scModal" style="display:none">
+  <div class="qd-modal" style="width:420px;">
+    <div class="qd-modal-hdr">
+      <div>
+        <h3 class="qd-modal-title" id="scModalTitle">Record Shortcut</h3>
+        <p class="qd-modal-subtitle">Press your key combination, then click Save.</p>
+      </div>
+    </div>
+    <div class="qd-modal-body">
+      <div class="modal-display" id="scDisplay">Press keys&#x2026;</div>
+      <div id="scWarning" style="display:none;color:#f59e0b;font-size:12px;margin:8px 0 0;line-height:1.4;">&#x26A0; Bare keys (no modifier) will type into whatever text field is focused. Add Ctrl, Alt, or Shift.</div>
+    </div>
+    <div class="qd-modal-footer">
+      <button class="qd-modal-cancel" id="scClear">Clear</button>
+      <div style="flex:1;"></div>
+      <button class="qd-modal-cancel" id="scCancel">Cancel</button>
+      <button class="qd-modal-save" id="scSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="dist-renderer/overlay/index.js"></script>
+
+<!-- Conversation Viewer Modal -->
+<div id="convViewerModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.55);backdrop-filter:blur(4px);align-items:center;justify-content:center;">
+  <div id="convViewerPanel" style="background:var(--bg-elev);border:1px solid var(--bdr);border-radius:14px;width:min(680px,92vw);max-height:80vh;display:flex;flex-direction:column;box-shadow:var(--sh-lg);overflow:hidden;">
+    <div style="display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--bdr);flex-shrink:0;">
+      <div id="convViewerDot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;"></div>
+      <div style="flex:1;min-width:0;">
+        <div id="convViewerTitle" style="font-size:14px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+        <div id="convViewerMeta" style="font-size:11px;color:var(--t3);margin-top:2px;"></div>
+      </div>
+      <button id="convViewerClose" style="background:transparent;border:none;cursor:pointer;color:var(--t3);padding:4px 6px;border-radius:6px;line-height:1;font-size:18px;" title="Close">\u2715</button>
+    </div>
+    <div id="convViewerMessages" style="flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px;"></div>
+  </div>
+</div>
+
+<script src="overlay-conv-viewer.js"></script>
+</body>
+</html>

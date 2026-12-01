@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>QuickMind Renderer Harness</title>
+<!-- marked.js reference renderer — loaded from CDN for side-by-side comparison -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 0; background: #0d0d12; color: #e0e0e8; font-size: 13px; }
+  h1 { padding: 16px 20px 8px; font-size: 16px; font-weight: 600; color: #fff; margin: 0; border-bottom: 1px solid #222; }
+  .stats { padding: 8px 20px; font-size: 12px; color: #888; border-bottom: 1px solid #222; }
+  .stats span { margin-right: 20px; }
+  .pass { color: #4caf50; font-weight: 600; }
+  .fail { color: #f44336; font-weight: 600; }
+  .fixture { border-bottom: 1px solid #1a1a24; }
+  .fixture-header { display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: #13131c; cursor: pointer; user-select: none; }
+  .fixture-header:hover { background: #18181f; }
+  .fixture-num { font-size: 11px; color: #555; min-width: 24px; }
+  .fixture-name { font-weight: 600; font-size: 12px; flex: 1; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; }
+  .badge-pass { background: rgba(76,175,80,0.15); color: #4caf50; border: 1px solid rgba(76,175,80,0.3); }
+  .badge-fail { background: rgba(244,67,54,0.15); color: #f44336; border: 1px solid rgba(244,67,54,0.3); }
+  .badge-warn { background: rgba(255,193,7,0.15); color: #ffc107; border: 1px solid rgba(255,193,7,0.3); }
+  .fixture-body { display: none; }
+  .fixture-body.open { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .col { padding: 12px 16px; border-right: 1px solid #1a1a24; overflow: hidden; }
+  .col:last-child { border-right: none; }
+  .col-header { font-size: 10px; font-weight: 700; color: #555; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #1a1a24; }
+  .col-header.qm { color: #7c4dff; }
+  .col-header.ref { color: #00bcd4; }
+  .source-row { grid-column: 1 / -1; background: #0a0a10; border-top: 1px solid #1a1a24; padding: 10px 16px; }
+  .source-row pre { margin: 0; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 11px; color: #555; white-space: pre-wrap; word-break: break-all; }
+  /* QM-style rendering target */
+  .qm-output p { margin: 0 0 5px; }
+  .qm-output p:last-child { margin-bottom: 0; }
+  .qm-output strong { font-weight: 650; }
+  .qm-output em { font-style: italic; }
+  .qm-output h3,.qm-output h4,.qm-output h5,.qm-output h6 { font-size: 13px; font-weight: 700; margin: 10px 0 3px; color: #fff; }
+  .qm-output ul,.qm-output ol { margin: 3px 0 6px 14px; padding: 0; }
+  .qm-output li { margin-bottom: 2px; line-height: 1.55; }
+  .qm-output code { font-family: 'Cascadia Code','Fira Code','Menlo',monospace; font-size: 11px; background: rgba(255,255,255,0.07); padding: 1px 4px; border-radius: 3px; }
+  .qm-output pre { background: rgba(0,0,0,0.4); border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 6px 0; }
+  .qm-output pre code { background: none; padding: 0; font-size: 11px; }
+  .qm-output table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+  .qm-output th { text-align: left; font-weight: 650; padding: 5px 8px; border-bottom: 1.5px solid rgba(255,255,255,0.15); color: #fff; }
+  .qm-output td { padding: 4px 8px; border-bottom: 1px solid rgba(255,255,255,0.07); color: #ccc; }
+  .qm-output hr { border: none; border-top: 1px solid rgba(255,255,255,0.15); margin: 10px 0; }
+  .qm-output blockquote { border-left: 3px solid rgba(255,255,255,0.2); margin: 6px 0; padding: 4px 12px; color: #aaa; font-style: italic; }
+  .qm-output a { color: #7c9eff; text-decoration: underline; }
+  .qm-output img { max-width: 100%; height: auto; border-radius: 4px; }
+  /* ref renderer */
+  .ref-output { color: #c0c0cc; line-height: 1.55; }
+  .ref-output h1,.ref-output h2,.ref-output h3 { font-size: 14px; font-weight: 700; margin: 8px 0 4px; }
+  .ref-output h4,.ref-output h5,.ref-output h6 { font-size: 13px; font-weight: 700; margin: 8px 0 3px; }
+  .ref-output ul,.ref-output ol { margin: 4px 0 4px 18px; padding: 0; }
+  .ref-output li { margin-bottom: 2px; }
+  .ref-output code { font-family: monospace; font-size: 11px; background: rgba(255,255,255,0.07); padding: 1px 4px; border-radius: 3px; }
+  .ref-output pre { background: rgba(0,0,0,0.4); border-radius: 6px; padding: 10px; overflow: auto; margin: 6px 0; }
+  .ref-output pre code { background: none; padding: 0; }
+  .ref-output table { border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+  .ref-output th,.ref-output td { padding: 4px 8px; border: 1px solid rgba(255,255,255,0.1); }
+  .ref-output blockquote { border-left: 3px solid rgba(255,255,255,0.2); margin: 6px 0; padding: 4px 12px; color: #aaa; }
+  .ref-output a { color: #7c9eff; }
+  .diff-badge { background: rgba(255,193,7,0.12); border: 1px solid rgba(255,193,7,0.25); color: #ffc107; font-size: 10px; padding: 1px 6px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>QuickMind Renderer Harness — Side-by-Side Comparison</h1>
+<div class="stats" id="stats">Loading…</div>
+
+<div id="fixtures"></div>
+
+<script>
+// ── QuickMind _renderMarkdown (FIXED VERSION — keep in sync with conv-renderer.js) ──────────
+function _renderMarkdown(raw) {
+  if (!raw) return '';
+  let cleaned = raw.replace(/\uFFFD+/g, '');
+  const lines = cleaned.split('\n');
+  const out = [];
+  const listStack = []; // { type:'ul'|'ol', indent:number, liOpen:boolean }
+  let inPre = false, preLang = '';
+  const preBuf = [];
+
+  function closeLiIfOpen() {
+    if (listStack.length > 0 && listStack[listStack.length - 1].liOpen) {
+      out.push('</li>');
+      listStack[listStack.length - 1].liOpen = false;
+    }
+  }
+
+  function flushLists(targetIndent = -1) {
+    while (listStack.length > 0 && listStack[listStack.length - 1].indent > targetIndent) {
+      closeLiIfOpen();
+      const top = listStack.pop();
+      out.push(top.type === 'ul' ? '</ul>' : '</ol>');
+    }
+  }
+
+  function inline(s) {
+    s = s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) =>
+      `<img src="${src.replace(/"/g, '&quot;')}" alt="${alt}">`);
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, href) =>
+      `<a href="${href.replace(/"/g, '&quot;')}" target="_blank" rel="noopener">${text}</a>`);
+    s = s.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^\s*][^*]*[^\s*]|[^\s*])\*/g, '<em>$1</em>');
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    return s;
+  }
+
+  function parseRow(row) {
+    const parts = row.split('|');
+    const start = parts[0].trim() === '' ? 1 : 0;
+    const end = parts[parts.length - 1].trim() === '' ? parts.length - 1 : parts.length;
+    return parts.slice(start, end).map(c => c.trim());
+  }
+
+  let inTable = false;
+  const tableBuf = [];
+
+  function flushTable() {
+    if (!inTable) {
+      for (const bl of tableBuf) out.push(`<p>${inline(bl)}</p>`);
+      tableBuf.length = 0;
+      return;
+    }
+    inTable = false;
+    if (tableBuf.length < 2) { tableBuf.length = 0; return; }
+    const aligns = parseRow(tableBuf[1]).map(c => {
+      if (/^:-+:$/.test(c)) return 'center';
+      if (/^:-+$/.test(c)) return 'left';
+      if (/^-+:$/.test(c)) return 'right';
+      return '';
+    });
+    const hCells = parseRow(tableBuf[0]);
+    const bodyRows = tableBuf.slice(2).map(parseRow);
+    let html = '<table><thead><tr>';
+    hCells.forEach((c, i) => {
+      const a = aligns[i] || '';
+      html += `<th${a ? ` style="text-align:${a}"` : ''}>${inline(c)}</th>`;
+    });
+    html += '</tr></thead><tbody>';
+    for (const row of bodyRows) {
+      html += '<tr>';
+      row.forEach((c, i) => {
+        const a = aligns[i] || '';
+        html += `<td${a ? ` style="text-align:${a}"` : ''}>${inline(c)}</td>`;
+      });
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    out.push(html);
+    tableBuf.length = 0;
+  }
+
+  for (const rawLine of lines) {
+    if (rawLine.trim().startsWith('```')) {
+      flushTable(); flushLists();
+      if (inPre) {
+        const escaped = preBuf.join('\n').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const cls = preLang ? ` class="language-${preLang}"` : '';
+        out.push(`<pre><code${cls}>${escaped}</code></pre>`);
+        preBuf.length = 0; preLang = ''; inPre = false;
+      } else {
+        preLang = rawLine.trim().slice(3).trim().replace(/[^a-zA-Z0-9+#-]/g, '');
+        inPre = true;
+      }
+      continue;
+    }
+    if (inPre) { preBuf.push(rawLine); continue; }
+
+    const trimmed = rawLine.trim();
+
+    if (trimmed.includes('|') && (trimmed.startsWith('|') || /^[^|]+\|/.test(trimmed))) {
+      const isSep = /^[\s|:-]+$/.test(trimmed.replace(/-+/g, '-'));
+      if (isSep && !inTable && tableBuf.length === 1) inTable = true;
+      tableBuf.push(trimmed);
+      continue;
+    } else { flushTable(); }
+
+    if (/^(\*{3,}|-{3,}|_{3,})$/.test(trimmed)) {
+      flushLists(); out.push('<hr>'); continue;
+    }
+
+    const hm = rawLine.match(/^(#{1,6})\s+(.+)/);
+    if (hm) {
+      flushLists();
+      const level = Math.min(hm[1].length + 2, 6);
+      out.push(`<h${level}>${inline(hm[2])}</h${level}>`);
+      continue;
+    }
+
+    if (trimmed.startsWith('>')) {
+      flushLists();
+      out.push(`<blockquote>${inline(trimmed.slice(1).trim())}</blockquote>`);
+      continue;
+    }
+
+    const ulMatch = rawLine.match(/^(\s*)[-*+]\s+(.+)/);
+    const olMatch = rawLine.match(/^(\s*)\d+\.\s+(.+)/);
+    if (ulMatch || olMatch) {
+      flushTable();
+      const indent = (ulMatch || olMatch)[1].length;
+      const content = (ulMatch || olMatch)[2];
+      const type = ulMatch ? 'ul' : 'ol';
+
+      while (listStack.length > 0 && listStack[listStack.length - 1].indent > indent) {
+        closeLiIfOpen();
+        out.push(listStack.pop().type === 'ul' ? '</ul>' : '</ol>');
+      }
+      if (listStack.length > 0 &&
+          listStack[listStack.length - 1].indent === indent &&
+          listStack[listStack.length - 1].type !== type) {
+        closeLiIfOpen();
+        out.push(listStack.pop().type === 'ul' ? '</ul>' : '</ol>');
+      }
+      if (listStack.length === 0 || listStack[listStack.length - 1].indent < indent) {
+        out.push(type === 'ul' ? '<ul>' : '<ol>');
+        listStack.push({ type, indent, liOpen: false });
+      }
+      const top = listStack[listStack.length - 1];
+      if (top.liOpen) { out.push('</li>'); top.liOpen = false; }
+      out.push(`<li>${inline(content)}`);
+      top.liOpen = true;
+      continue;
+    }
+
+    flushLists();
+    if (trimmed === '') { out.push('<br>'); continue; }
+    out.push(`<p>${inline(trimmed)}</p>`);
+  }
+
+  flushLists(); flushTable();
+  if (inPre) {
+    const escaped = preBuf.join('\n').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const cls = preLang ? ` class="language-${preLang}"` : '';
+    out.push(`<pre><code${cls}>${escaped}</code></pre>`);
+  }
+  return out.join('').replace(/(<br>\s*){2,}/g, '<br>');
+}
+
+// ── Fixtures ────────────────────────────────────────────────────────────────────
+const FIXTURES = [
+  { name: 'Unordered list — dash bullets', md: '- First item\n- Second item\n- Third item' },
+  { name: 'Unordered list — asterisk bullets', md: '* Apple\n* Banana\n* Cherry' },
+  { name: 'Unordered list — plus bullets', md: '+ Option A\n+ Option B\n+ Option C' },
+  { name: 'Nested list — 2-space indent', md: '- Level 1 item\n  - Level 2 item\n  - Another level 2\n- Back to level 1' },
+  { name: 'Nested list — 4-space indent', md: '- Parent item\n    - Child item A\n    - Child item B\n- Another parent' },
+  { name: 'Nested list — 3 levels deep', md: '- Top level\n  - Middle level\n    - Bottom level item\n  - Back to middle\n- Top again' },
+  { name: 'Ordered list', md: '1. First step\n2. Second step\n3. Third step' },
+  { name: 'Mixed ordered + unordered nested', md: '1. First ordered\n   - Bullet under first\n   - Another bullet\n2. Second ordered' },
+  { name: 'List with inline formatting', md: '- **Bold item** text\n- Normal item\n- *Italic item*\n- Item with `inline code`' },
+  { name: 'Code block — JavaScript', md: '```javascript\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}\n```' },
+  { name: 'Code block — Python', md: '```python\ndef fib(n):\n    if n <= 1: return n\n    return fib(n-1) + fib(n-2)\n```' },
+  { name: 'Code block — Bash', md: '```bash\nnpm install\nnpm start\n```' },
+  { name: 'Code block — no language', md: '```\nSELECT * FROM users\nWHERE active = true;\n```' },
+  { name: 'Code block — contains markdown syntax', md: '```\n- NOT a list\n**NOT bold**\n# NOT a heading\n```' },
+  { name: 'Inline code spans', md: 'Use `npm install` to install. The `package.json` has config.' },
+  { name: 'Table — with alignment', md: '| Name | Score | Grade |\n| :--- | :---: | ---: |\n| Alice | 95 | A |\n| Bob | 82 | B |' },
+  { name: 'Table — empty cells', md: '| A | B | C |\n|---|---|---|\n| 1 | | 3 |\n| | 5 | 6 |' },
+  { name: 'Bold text', md: 'This is **bold text** here. Also **multiple bold words** work.' },
+  { name: 'Italic text', md: 'This is *italic text* here. Also *multiple words* work.' },
+  { name: 'Bold + italic combined', md: 'This is ***bold and italic***. Mix of **bold** and *italic*.' },
+  { name: 'Header H1→H3', md: '# Main Application Heading' },
+  { name: 'Header H2→H4', md: '## Sub Section Heading' },
+  { name: 'Header H3→H5', md: '### Detailed Section' },
+  { name: 'Headers H4–H6 (previously broken)', md: '#### Deep heading four\n##### Deep heading five\n###### Deep heading six' },
+  { name: 'Blockquote (previously missing)', md: '> This is a blockquote.\n> It spans multiple lines.' },
+  { name: 'Links (previously missing)', md: 'Visit [Google](https://www.google.com) for search. See [docs](https://docs.example.com).' },
+  { name: 'Image (previously missing)', md: '![Alt text](https://example.com/logo.png)' },
+  { name: 'Horizontal rule — dashes (previously missing)', md: 'Text before.\n\n---\n\nText after.' },
+  { name: 'Horizontal rule — asterisks', md: 'Text above.\n\n***\n\nText below.' },
+  { name: 'Inline formatting inside list', md: '- **Bold** item\n- *Italic* item\n- `code` item\n- ***Bold italic*** item' },
+  { name: 'HTML special chars in code block', md: '```html\n<div class="container">\n  <p>Hello &amp; World</p>\n</div>\n```' },
+  { name: 'Link with special chars in URL', md: '[Search](https://example.com?q=hello+world&lang=en)' },
+  {
+    name: 'Realistic — mixed response',
+    md: 'Here is how to set up:\n\n1. Clone the repo\n2. Install dependencies\n3. Configure env\n\nRun:\n\n```bash\nnpm install && npm start\n```\n\nKey files:\n- `package.json` — config\n- `src/index.js` — entry point'
+  },
+  {
+    name: 'Realistic — feature table',
+    md: '| Feature | Basic | Pro |\n| :--- | :---: | :---: |\n| Users | 5 | Unlimited |\n| Storage | 10 GB | 1 TB |\n| API calls | 1,000/day | **Unlimited** |'
+  },
+  {
+    name: 'Realistic — headers + code + blockquote',
+    md: '### Getting Started\n\nInstall the package:\n\n```bash\nnpm install quickmind-sdk\n```\n\n> **Note:** Requires Node.js 18+.\n\n### Configuration\n\n- `QM_API_KEY` — your key\n- `QM_MODEL` — model name'
+  },
+];
+
+// ── Render and compare ──────────────────────────────────────────────────────────
+function normalizeHtml(html) {
+  // Normalize whitespace variations for comparison (not semantic differences)
+  return html.replace(/\s+/g, ' ').replace(/> </g, '><').trim();
+}
+
+function renderFixture(fixture, idx) {
+  const qmHtml = _renderMarkdown(fixture.md);
+
+  const refDiv = document.createElement('div');
+  refDiv.innerHTML = marked.parse(fixture.md);
+  const refHtml = refDiv.innerHTML;
+
+  // Fuzzy match: normalize both sides for comparison
+  const qmNorm = normalizeHtml(qmHtml);
+  const refNorm = normalizeHtml(refHtml);
+
+  // PASS = outputs are visually equivalent (ignore class="language-X" differences etc.)
+  const qmNoClass = qmNorm.replace(/class="language-[^"]*"/g, '').replace(/\s+/g, ' ');
+  const refNoClass = refNorm.replace(/class="language-[^"]*"/g, '')
+    .replace(/rel="noopener noreferrer"/g, 'rel="noopener"')
+    .replace(/\s+/g, ' ');
+  const isMatch = qmNoClass === refNoClass;
+
+  const el = document.createElement('div');
+  el.className = 'fixture';
+  el.innerHTML = `
+    <div class="fixture-header" onclick="this.nextElementSibling.classList.toggle('open')">
+      <span class="fixture-num">#${idx + 1}</span>
+      <span class="fixture-name">${fixture.name}</span>
+      <span class="badge ${isMatch ? 'badge-pass' : 'badge-warn'}">${isMatch ? 'PASS' : 'DIFF'}</span>
+    </div>
+    <div class="fixture-body">
+      <div class="col">
+        <div class="col-header qm">QuickMind Renderer</div>
+        <div class="qm-output"></div>
+      </div>
+      <div class="col">
+        <div class="col-header ref">Reference (marked.js)</div>
+        <div class="ref-output"></div>
+      </div>
+      <div class="source-row">
+        <div class="col-header" style="font-size:10px;margin-bottom:4px;">Raw Markdown</div>
+        <pre>${fixture.md.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</pre>
+      </div>
+    </div>`;
+
+  el.querySelector('.qm-output').innerHTML = qmHtml;
+  el.querySelector('.ref-output').innerHTML = refHtml;
+
+  return { el, isMatch };
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const container = document.getElementById('fixtures');
+  let passes = 0, diffs = 0;
+
+  FIXTURES.forEach((fixture, idx) => {
+    const { el, isMatch } = renderFixture(fixture, idx);
+    container.appendChild(el);
+    if (isMatch) passes++; else diffs++;
+  });
+
+  document.getElementById('stats').innerHTML =
+    `${FIXTURES.length} fixtures &nbsp;|&nbsp; ` +
+    `<span class="pass">${passes} passing</span> &nbsp;|&nbsp; ` +
+    `<span class="${diffs > 0 ? 'fail' : 'pass'}">${diffs} differences</span> &nbsp;|&nbsp; ` +
+    `<span style="color:#555">Click a row to expand</span>`;
+
+  // Auto-open fixtures with differences for immediate review
+  document.querySelectorAll('.fixture-body').forEach((body, i) => {
+    const header = body.previousElementSibling;
+    const hasDiff = header.querySelector('.badge-warn');
+    if (hasDiff) body.classList.add('open');
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,418 @@
+/* ══════════════════════════════════════════
+   CONTEXT PICKER — overlay "+" popup
+══════════════════════════════════════════ */
+
+/* ── Popup container ── */
+.ctx-picker-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  /* ── ANCHORED TO THE COLUMN, NOT TO THE WRAPPER ────────────────────────────
+     This was `left: 0`, which worked only because `.chats-input-wrapper` used
+     to carry `max-width: 580px; margin: 8px auto` — the wrapper WAS the visible
+     column, so its left edge and the composer's were the same line. That
+     max-width had to go (it was silently setting the composer's width, 532px
+     under an 820px thread), and `left: 0` then meant the far gutter: the popup
+     opened well to the left of the "+" it belongs to.
+
+     So it computes the column's left edge from the same two tokens everything
+     else in the thread uses. The containing block is the wrapper's padding box,
+     which is full width, and this is the identical arithmetic
+     `.chats-input-bar`'s `margin: 0 auto` performs — floored at the gutter for a
+     window too narrow for the column, exactly as the bar is. */
+  left: max(var(--chat-gutter), calc((100% - var(--chat-col)) / 2));
+  width: 320px;
+  max-height: 420px;
+  /* Acrylic glass — frosted blur of the overlay behind, like the mini strip's
+     app-context picker. */
+  background: rgba(30, 30, 40, 0.62);
+  backdrop-filter: blur(40px) saturate(180%);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 20px;
+  overflow: hidden;
+  z-index: 200;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.07);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font);
+  /* Closed state */
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+  pointer-events: none;
+  transition:
+    opacity   0.06s ease,
+    transform 0.08s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.ctx-picker-popover.open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* ── Tab switcher ── */
+.ctx-picker-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 12px 8px;
+  padding: 3px;
+  background: rgba(0,0,0,0.20);
+  border-radius: 10px;
+}
+.ctx-picker-tab {
+  flex: 1;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.45);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--font);
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.12s, color 0.12s;
+}
+.ctx-picker-tab.active {
+  background: rgba(255,255,255,0.15);
+  color: rgba(255,255,255,0.92);
+}
+.ctx-picker-tab:not(.active):hover { color: rgba(255,255,255,0.65); }
+
+/* ── Items list ── */
+.ctx-picker-items {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 36px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black calc(100% - 36px), transparent 100%);
+}
+/* ── Skeleton loading rows ── */
+@keyframes ctxShimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.ctx-picker-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  pointer-events: none;
+}
+.ctx-picker-skeleton-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%);
+  background-size: 400px 100%;
+  animation: ctxShimmer 1.2s infinite linear;
+}
+.ctx-picker-skeleton-name {
+  flex: 1;
+  height: 11px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%);
+  background-size: 400px 100%;
+  animation: ctxShimmer 1.2s infinite linear;
+}
+.ctx-picker-skeleton-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.06);
+}
+
+.ctx-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.ctx-picker-item:hover { background: rgba(255,255,255,0.06); }
+/* Brief shake when the user tries to select more than the 4-app cap. */
+.ctx-picker-item--cap { animation: ctxPickerCapFlash 0.3s ease; }
+@keyframes ctxPickerCapFlash {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-3px); }
+  75%      { transform: translateX(3px); }
+}
+
+.ctx-picker-item-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.ctx-picker-item-icon--ph {
+  background: rgba(255,255,255,0.1);
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.ctx-picker-item-name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255,255,255,0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Radio dot */
+.ctx-picker-item-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.25);
+  background: transparent;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ctx-picker-item-dot.selected {
+  border-color: #22C55E;
+  background: #22C55E;
+}
+.ctx-picker-item-dot.selected::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translate(0px, -1px);
+}
+
+/* ── Footer ── */
+.ctx-picker-footer {
+  border-top: 1px solid rgba(255,255,255,0.07);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+
+.ctx-picker-clear-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 14px 6px;
+}
+.ctx-picker-clear-btn {
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(255,255,255,0.38);
+  cursor: pointer;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font);
+  transition: opacity 0.1s;
+}
+.ctx-picker-clear-btn:hover { color: rgba(255,255,255,0.6); }
+
+/* Action buttons */
+.ctx-picker-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(255,255,255,0.09);
+  color: rgba(255,255,255,0.88);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: background 0.1s;
+  text-align: left;
+}
+.ctx-picker-action-btn:hover { background: rgba(255,255,255,0.15); }
+
+.ctx-picker-action-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255,255,255,0.75);
+  flex-shrink: 0;
+}
+.ctx-picker-action-icon svg,
+.ctx-picker-action-icon img { width: 16px !important; height: 16px !important; }
+.ctx-picker-action-icon img { filter: brightness(0) invert(1); opacity: 0.75; }
+.ctx-picker-action-label { flex: 1; color: rgba(255,255,255,0.88); }
+.ctx-picker-action-arrow {
+  margin-left: auto;
+  color: rgba(255,255,255,0.40);
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* ── Context chips bar (above input) ── */
+.ctx-chips-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 6px 12px;
+  width: 100%;
+  max-width: 580px;
+  margin: 0 auto;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.ctx-chips-bar:empty { display: none; }
+
+.ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* Match the mini-strip's .app-chip: full pill radius (fixes the boxy edges) and
+     slightly larger padding/type so the two surfaces read identically. */
+  padding: 6px 13px 6px 9px;
+  border-radius: var(--r-pill);
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.9);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: var(--font);
+  white-space: nowrap;
+  max-width: 200px;
+  overflow: hidden;
+  cursor: default;
+  transition: all 0.14s;
+  animation: ctxChipIn 0.15s ease both;
+}
+/* THE LABEL IS WHAT ELLIPSISES, NOT THE CHIP. `text-overflow: ellipsis` used
+   to sit on the chip, and on a flex container it does nothing — it only ever
+   acts on a block's own inline text. The label span had no `min-width: 0`, so
+   as a flex item it refused to shrink below its text, the chip stopped at its
+   200px cap, and a long browser-tab title ("Urgent: Resolution Needed for…")
+   ran straight past it with the × after the text, clipped away by the chip's
+   `overflow: hidden` (2026-10-25: "the × button is not accessible"). The
+   label now gives way and ends in an ellipsis, so the × is always inside the
+   chip; the full title is on the chip's `title` for a hover. The image chip
+   hides its label (`.ctx-chip--image > span`) as before. */
+.ctx-chip-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Screen Context chip — persistent default; dims when toggled off */
+.ctx-chip--screen { user-select: none; }
+.ctx-chip--screen .ctx-chip-icon { width: 16px; height: 16px; }
+/* !important beats the ctxChipIn entrance animation's `both` fill (which holds
+   opacity:1) — without it, rebuilding the chip on toggle re-locks it to full
+   opacity and the dimmed state never shows (the "clicks but no fade" bug). */
+.ctx-chip--dim { opacity: 0.4 !important; }
+.ctx-chip--dim:hover { opacity: 0.65 !important; }
+@keyframes ctxChipIn { from { opacity:0; transform:scale(0.9); } to { opacity:1; transform:scale(1); } }
+
+.ctx-chip-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+/* Image attachment thumbnail — click to view full-size */
+.ctx-chip-thumb {
+  object-fit: cover;
+  cursor: zoom-in;
+}
+/* Image attachment — clean thumbnail preview (no filename), remove on hover */
+.ctx-chip--image {
+  padding: 3px;
+  gap: 0;
+  border-radius: 9px;
+  position: relative;
+}
+.ctx-chip--image .ctx-chip-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.ctx-chip--image > span {
+  display: none;
+}
+.ctx-chip--image .ctx-chip-close {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(18,18,22,0.94);
+  border: 1px solid rgba(255,255,255,0.18);
+  color: rgba(255,255,255,0.85);
+  opacity: 0;
+}
+.ctx-chip--image:hover .ctx-chip-close {
+  opacity: 1;
+}
+
+.ctx-chip-close {
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: rgba(255,255,255,0.4);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
+  transition: color 0.1s;
+}
+.ctx-chip-close:hover { color: rgba(255,255,255,0.8); }
+
+/* Screen Context chip — always visible, slightly highlighted */
+.ctx-chip-screen {
+  background: rgba(124,106,247,0.15);
+  border-color: rgba(124,106,247,0.3);
+  color: rgba(255,255,255,0.85);
+  transition: all 0.15s ease;
+}
+/* Dismissed state — dimmed, not sending to AI */
+.ctx-chip-screen.ctx-chip-dismissed {
+  background: rgba(255,255,255,0.04);
+  border-color: rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.35);
+  opacity: 0.6;
+}
+
+/* ── Positioning ONLY ─────────────────────────────────────────────────────────
+   The context popup is absolutely positioned against this wrapper, so it needs
+   a positioned ancestor. That is the entire reason this rule exists.
+   
+   It also used to set `max-width: 580px` and its own margins. This file loads
+   AFTER 06-history.css, so that quietly became the composer's real width — the
+   thread ran at the full 820px column while the box you type into sat at 532
+   (580 less the gutters), on every window. It read as the composer being
+   "shorter than the text above it", which is exactly what it was.
+   
+   A file that exists to position a popup has no business owning the width of
+   the app's main input. That belongs to 06-history.css and its `--chat-col`. */
+.chats-input-wrapper {
+  position: relative;
+}

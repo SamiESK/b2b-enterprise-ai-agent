@@ -1,0 +1,221 @@
+/* ═══════════════════════════════════════
+   STYLE PAGE
+═══════════════════════════════════════ */
+
+/* ── Page shell ── */
+.style-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: 'DM Sans', sans-serif;
+  color: #fff;
+}
+
+/* ── Header ── */
+.style-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
+.style-head__eyebrow {
+  font-size: 11.5px; font-weight: 500;
+  letter-spacing: 0.4px; text-transform: uppercase;
+  color: rgba(255,255,255,0.4);
+}
+.style-head__title {
+  margin: 0;
+  font-size: 26px; font-weight: 500;
+  letter-spacing: -0.3px; line-height: 1.1;
+  color: rgba(255,255,255,0.95);
+}
+
+/* ── Two-column body ── */
+.style-body {
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  gap: 28px;
+  flex: 1; min-height: 0;
+}
+.style-rail {
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px;
+  padding-right: 6px;
+}
+.style-detail {
+  overflow-y: auto;
+  min-width: 0;
+  padding-right: 6px;
+}
+.style-detail__inner {
+  display: flex; flex-direction: column; gap: 18px; min-width: 0;
+}
+
+/* divider between destinations and Auto Cleanup */
+.style-rail__divider { height: 1px; background: rgba(255,255,255,0.06); margin: 4px 12px; }
+.style-rail__group   { display: flex; flex-direction: column; gap: 2px; }
+
+/* ── Rail item ── */
+.rail-item {
+  position: relative;
+  text-align: left; cursor: pointer; border: none;
+  font-family: inherit;
+  padding: 11px 12px; border-radius: 10px;
+  background: transparent;
+  display: flex; flex-direction: column; gap: 4px;
+  transition: background 0.12s;
+}
+.rail-item:hover        { background: rgba(255,255,255,0.035); }
+.rail-item.is-active    { background: rgba(255,255,255,0.07); }
+
+/* active left accent bar */
+.rail-item.is-active::before {
+  content: ""; position: absolute; left: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px; height: 18px; border-radius: 0 2px 2px 0;
+  background: rgba(255,255,255,0.9);
+}
+.rail-item__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rail-item__label {
+  font-size: 13px; font-weight: 500; letter-spacing: -0.05px;
+  color: rgba(255,255,255,0.78);
+}
+.rail-item.is-active .rail-item__label { font-weight: 600; color: rgba(255,255,255,0.96); }
+.rail-item__current {
+  font-size: 11px; color: rgba(255,255,255,0.42);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Banner ── */
+.style-banner {
+  position: relative; overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 16px; padding: 20px;
+}
+.style-banner.grad-personal { background: linear-gradient(135deg, rgba(110,231,183,0.16) 0%, rgba(244,114,182,0.12) 100%); }
+.style-banner.grad-work     { background: linear-gradient(135deg, rgba(37,99,235,0.16)  0%, rgba(167,139,250,0.12) 100%); }
+.style-banner.grad-email    { background: linear-gradient(135deg, rgba(251,146,60,0.16) 0%, rgba(37,99,235,0.12)  100%); }
+.style-banner.grad-other    { background: linear-gradient(135deg, rgba(110,231,183,0.16) 0%, rgba(167,139,250,0.12) 100%); }
+.style-banner.grad-cleanup  { background: linear-gradient(135deg, rgba(167,139,250,0.16) 0%, rgba(110,231,183,0.12) 100%); }
+
+/* glow orbs */
+.style-banner__orb {
+  position: absolute; width: 180px; height: 180px;
+  border-radius: 50%; pointer-events: none;
+}
+.style-banner__orb--tr { top: -40px; right: -20px; }
+.style-banner__orb--bl { bottom: -40px; left: -20px; }
+
+.style-banner__copy {
+  position: relative; display: flex; flex-direction: column; gap: 8px; max-width: 640px;
+}
+.style-banner__titlerow { display: flex; align-items: center; gap: 10px; }
+.style-banner__title {
+  margin: 0;
+  font-size: 19px; font-weight: 600;
+  letter-spacing: -0.2px; line-height: 1.25;
+  color: rgba(255,255,255,0.97);
+}
+.style-banner__title em {
+  font-style: italic; font-weight: 500;
+  color: rgba(255,255,255,0.85);
+}
+.style-banner__body {
+  margin: 0;
+  font-size: 13px; line-height: 1.55;
+  color: rgba(255,255,255,0.72);
+  text-wrap: pretty;
+}
+
+/* ── Preview surface ── */
+.preview-surface {
+  background: rgba(0,0,0,0.22);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px; padding: 16px;
+  display: flex; align-items: flex-start;
+}
+.preview-surface > .inner { width: 100%; }
+
+/* bubble (personal) */
+.pv-bubble { display: flex; justify-content: flex-end; }
+.pv-bubble__msg {
+  max-width: 85%;
+  padding: 11px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: rgba(165,180,252,0.18);
+  border: 1px solid rgba(165,180,252,0.3);
+  color: rgba(255,255,255,0.94);
+  font-size: 14px; line-height: 1.55; text-wrap: pretty;
+}
+
+/* work (Slack-style) */
+.pv-work { display: flex; gap: 11px; }
+.pv-work__avatar {
+  width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
+  background: linear-gradient(135deg, #A5B4FC, #C7B8FF);
+  color: rgba(20,20,28,0.8); font-size: 13px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pv-work__col   { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pv-work__head  { display: flex; align-items: baseline; gap: 7px; }
+.pv-work__name  { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.94); }
+.pv-work__time  { font-size: 11px; color: rgba(255,255,255,0.4); font-variant-numeric: tabular-nums; }
+.pv-work__text  { font-size: 13.5px; color: rgba(255,255,255,0.88); line-height: 1.55; text-wrap: pretty; }
+
+/* email */
+.pv-email { display: flex; flex-direction: column; gap: 10px; }
+.pv-email__head {
+  padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+  font-size: 11px; color: rgba(255,255,255,0.5); letter-spacing: 0.2px;
+  display: flex; gap: 16px;
+}
+.pv-email__subject { color: rgba(255,255,255,0.8); }
+.pv-email__body {
+  margin: 0; font-size: 13.5px; color: rgba(255,255,255,0.9);
+  line-height: 1.6; text-wrap: pretty; white-space: pre-line;
+}
+
+/* note / cleanup (plain paragraph) */
+.pv-note {
+  margin: 0; font-size: 13.5px; color: rgba(255,255,255,0.9);
+  line-height: 1.6; text-wrap: pretty; white-space: pre-line;
+}
+/* "None" cleanup level — raw, unprocessed transcription (keeps every "um") */
+.pv-note--raw { color: rgba(255,255,255,0.5); font-style: italic; }
+
+/* ── Preset chooser ── */
+.preset-group { display: flex; flex-direction: column; gap: 10px; }
+.preset-group__label {
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.5px; text-transform: uppercase;
+  color: rgba(255,255,255,0.5);
+}
+.preset-list { display: flex; flex-direction: column; gap: 8px; }
+
+/* radio-style row */
+.preset-row {
+  text-align: left; cursor: pointer; border: none;
+  font-family: inherit;
+  padding: 14px 16px; border-radius: 12px;
+  background: rgba(255,255,255,0.02);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
+  display: flex; align-items: center; gap: 14px;
+  transition: background 0.12s, box-shadow 0.12s;
+}
+.preset-row:hover      { background: rgba(255,255,255,0.04); }
+.preset-row.is-active  {
+  background: rgba(165,180,252,0.10);
+  box-shadow: inset 0 0 0 1.5px rgba(165,180,252,0.55);
+}
+
+/* radio glyph */
+.preset-row__radio {
+  width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid rgba(255,255,255,0.3);
+  background: transparent;
+  transition: all 0.15s;
+}
+.preset-row.is-active .preset-row__radio {
+  border: 5px solid rgba(165,180,252,0.85);
+  background: rgba(14,14,18,0.95);
+}
+
+.preset-row__main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+.preset-row__name { font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.85); }
+.preset-row.is-active .preset-row__name { font-weight: 600; color: rgba(255,255,255,0.96); }
+.preset-row__rule { font-size: 12px; color: rgba(255,255,255,0.5); }

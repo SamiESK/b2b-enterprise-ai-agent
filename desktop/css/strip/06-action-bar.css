@@ -1,0 +1,174 @@
+/* ═══════════════════════════════════════
+   ACTION BAR
+═══════════════════════════════════════ */
+.action-bar {
+  display:flex; flex-direction:column; gap:6px;
+  padding:0 12px;
+  flex-shrink:0;
+  position: relative;
+  z-index: 20;
+  max-height:0;
+  overflow:hidden;
+  opacity:0;
+  border-top:1px solid var(--bdr);
+  transition:max-height 0.22s var(--ease), opacity 0.18s ease, padding 0.22s var(--ease);
+}
+.action-bar .act-main-row {
+  display:flex; gap:6px;
+}
+.action-bar.show {
+  padding:8px 12px 12px 14px;
+  max-height:90px;
+  opacity:1;
+}
+
+/* Main button row: Copy + New */
+.act-btn {
+  flex:1; padding:9px 8px;
+  border-radius:var(--r-sm);
+  font-family:var(--font); font-size:12px; font-weight:600;
+  cursor:pointer; border:none; transition:all 0.14s; text-align:center;
+}
+/* Copy — solid dark */
+.act-dark {
+  background:rgba(240,242,248,0.95); color:#0a0b14;
+  border:1px solid rgba(240,242,248,0.2);
+}
+.act-dark:hover { background:#fff; }
+/* New — outlined ghost */
+.act-ghost {
+  background:transparent; color:var(--t2); border:1px solid var(--bdr);
+}
+.act-ghost:hover { background:var(--hovr); color:var(--t1); border-color:var(--bdr-hi); }
+
+/* Action confirmation card */
+.action-confirm-card {
+  margin:0 12px 10px;
+  background:var(--surf);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:12px 14px;
+  display:block;
+  animation:fadeIn 0.18s ease;
+  box-sizing:border-box;
+}
+.action-confirm-header {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-bottom:8px;
+}
+.action-confirm-icon {
+  font-size:18px;
+  line-height:1;
+  flex-shrink:0;
+}
+.action-confirm-title {
+  font-size:12px;
+  font-weight:700;
+  color:var(--t1);
+}
+.action-confirm-detail {
+  font-size:11px;
+  color:var(--t3);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  margin-bottom:10px;
+}
+/* Email expanded fields */
+.aef-row {
+  display:flex;
+  gap:8px;
+  font-size:11px;
+  margin-bottom:4px;
+  align-items:baseline;
+}
+.aef-lbl {
+  color:var(--t3);
+  font-weight:600;
+  width:46px;
+  flex-shrink:0;
+}
+.aef-val {
+  color:var(--t1);
+  word-break:break-all;
+}
+.aef-body {
+  font-size:11px;
+  color:var(--t2);
+  margin-top:6px;
+  padding:6px 8px;
+  background:var(--bg);
+  border-radius:6px;
+  max-height:80px;
+  overflow-y:auto;
+  white-space:pre-wrap;
+  word-break:break-word;
+  line-height:1.45;
+  margin-bottom:10px;
+}
+/* Email edit inputs */
+.action-edit-inp {
+  width:100%;
+  box-sizing:border-box;
+  background:var(--bg);
+  border:1px solid var(--border);
+  border-radius:6px;
+  color:var(--t1);
+  font-size:11px;
+  padding:5px 8px;
+  margin-bottom:5px;
+  outline:none;
+}
+.action-edit-inp:focus { border-color:var(--accent); }
+.action-edit-area {
+  width:100%;
+  box-sizing:border-box;
+  background:var(--bg);
+  border:1px solid var(--border);
+  border-radius:6px;
+  color:var(--t1);
+  font-size:11px;
+  padding:5px 8px;
+  margin-bottom:10px;
+  outline:none;
+  resize:none;
+  height:72px;
+  font-family:inherit;
+  line-height:1.45;
+}
+.action-edit-area:focus { border-color:var(--accent); }
+.action-confirm-btns {
+  display:flex;
+  gap:6px;
+}
+.action-confirm-btns .act-btn {
+  padding:5px 12px;
+  font-size:11px;
+}
+.act-mid {
+  background:var(--surf2,rgba(255,255,255,0.08));
+  border:1px solid var(--border);
+  color:var(--t1);
+  border-radius:6px;
+  cursor:pointer;
+  font-weight:600;
+  transition:background 0.15s;
+}
+.act-mid:hover { background:var(--surf3,rgba(255,255,255,0.14)); }
+/* A file attached to the email (send_email attach_file) and a note to check
+   the card before sending (e.g. a recipient that was not in the request). */
+#aefAttRow { margin-top: -4px; margin-bottom: 8px; }
+.aef-warn { font-size: 11px; color: #fbbf24; margin: -4px 0 10px; line-height: 1.4; }
+
+/* The docked "waiting for you" bar (conv-renderer _updateRunDock, ADR 0018):
+   only while a run-card row that needs the user is scrolled out of view. */
+.run-dock { display: flex; align-items: center; gap: 9px; margin: 0 12px; padding: 0 10px; max-height: 0; opacity: 0; overflow: hidden;
+  border-radius: 12px; background: rgba(251,191,36,.1); border: 1px solid transparent; font-size: 12px; color: var(--t1);
+  transition: max-height .22s ease, opacity .22s ease, margin .22s ease, padding .22s ease, border-color .22s; }
+.run-dock.show { max-height: 44px; opacity: 1; padding: 7px 10px; margin: 6px 12px; border-color: rgba(251,191,36,.4); }
+.run-dock-dot { width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; flex: 0 0 8px; box-shadow: 0 0 0 3px rgba(251,191,36,.2); }
+.run-dock-lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-dock-go { height: 26px; border-radius: 8px; border: 0; background: #2563eb; color: #fff; font: 600 11.5px 'DM Sans', system-ui, sans-serif; padding: 0 10px; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .run-dock { transition: none; } }

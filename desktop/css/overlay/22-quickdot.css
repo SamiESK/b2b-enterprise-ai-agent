@@ -1,0 +1,512 @@
+/* ══════════════════════════════════════════
+   QUICKDOT — SETTINGS PAGE
+══════════════════════════════════════════ */
+
+/* ── Skeleton loading ── */
+@keyframes qd-shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+.qd-skeleton { pointer-events: none; cursor: default; gap: 8px !important; }
+.qd-sk-shortcut, .qd-sk-name, .qd-sk-desc {
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.05) 75%);
+  background-size: 200% 100%;
+  animation: qd-shimmer 1.4s ease-in-out infinite;
+}
+.qd-sk-shortcut { width: 52px; height: 18px; border-radius: 5px; }
+.qd-sk-name { width: 75%; height: 14px; margin-top: 2px; }
+.qd-sk-desc { width: 55%; height: 11px; margin-top: 2px; }
+
+.qd-scroll {
+  padding-top: 28px; padding-bottom: 32px;
+  display: flex; flex-direction: column; gap: 24px;
+}
+.qd-scroll > * { flex-shrink: 0; }
+
+/* ── Page header ── */
+.qd-page-header {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+}
+
+.qd-section-label {
+  font-size: 11.5px; font-weight: 500; text-transform: uppercase;
+  letter-spacing: 0.4px; color: rgba(255,255,255,0.4); margin-bottom: 4px;
+}
+
+.qd-page-title-row {
+  display: flex; align-items: center; gap: 12px;
+}
+
+.qd-page-title {
+  font-size: 26px; font-weight: 500; color: rgba(255,255,255,0.95);
+  letter-spacing: -0.3px; line-height: 1.1; margin: 0;
+}
+
+.qd-create-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 16px; border-radius: 10px; flex-shrink: 0;
+  background: rgba(255,255,255,0.95);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #0a0a0d; font-size: 13px; font-weight: 600;
+  font-family: var(--font); cursor: pointer; white-space: nowrap;
+  transition: opacity 0.15s;
+}
+.qd-create-btn:hover { opacity: 0.88; }
+
+/* ── Hero band ── */
+.qd-hero {
+  position: relative; overflow: hidden;
+  border-radius: 18px; padding: 24px; margin-bottom: 0;
+  background: linear-gradient(120deg,
+    rgba(37,99,235,0.22) 0%, rgba(99,102,241,0.14) 45%, rgba(20,20,28,0.2) 100%);
+  border: 1px solid rgba(255,255,255,0.1);
+}
+.qd-hero__orb {
+  position: absolute; top: -50px; right: -20px;
+  width: 220px; height: 220px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(59,130,246,0.4), transparent 68%);
+}
+.qd-hero__copy { position: relative; max-width: 560px; display: flex; flex-direction: column; gap: 10px; }
+.qd-hero__eyebrow { display: inline-flex; align-items: center; gap: 9px; }
+.qd-hero__pulse {
+  width: 12px; height: 12px; border-radius: 50%; background: #3B82F6;
+  box-shadow: 0 0 0 4px rgba(59,130,246,0.25), 0 0 14px rgba(59,130,246,0.7);
+}
+.qd-hero__eyebrow-text {
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase;
+  color: rgba(191,219,254,0.9);
+}
+.qd-hero__title {
+  margin: 0; font-size: 22px; font-weight: 500;
+  letter-spacing: -0.4px; line-height: 1.2; color: rgba(255,255,255,0.97);
+}
+.qd-hero__text {
+  margin: 0; font-size: 13.5px; line-height: 1.6;
+  color: rgba(255,255,255,0.72); text-wrap: pretty;
+}
+.qd-hero__actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.qd-hero__btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 34px; padding: 0 16px; border-radius: 10px;
+  background: #fff; color: #0a0a0d; font-size: 13px; font-weight: 600;
+  border: none; cursor: pointer; text-decoration: none;
+}
+.qd-hero__btn-dot { width: 8px; height: 8px; border-radius: 50%; background: #3B82F6; }
+.qd-hero__hint { font-size: 12px; color: rgba(255,255,255,0.45); }
+
+/* ── Section header (My Prompts) ── */
+.qd-section-header {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+}
+.qd-section-title {
+  font-size: 16px; font-weight: 600; color: rgba(255,255,255,0.92); letter-spacing: -0.2px; margin: 0;
+}
+
+.qd-reset-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px;
+  background: transparent; border: none; cursor: pointer; font-family: var(--font);
+  color: rgba(255,255,255,0.55); font-size: 12.5px; font-weight: 500;
+  transition: color 0.14s;
+}
+.qd-reset-btn:hover { color: rgba(255,255,255,0.85); }
+.qd-reset-btn svg { opacity: 0.7; }
+
+/* ── Prompts grid ── */
+.qd-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding-bottom: 8px;
+}
+
+/* Prompt card */
+.qd-card {
+  display: flex; flex-direction: column; gap: 12px; align-items: flex-start; text-align: left;
+  padding: 18px; border-radius: 16px; min-height: 150px; position: relative;
+  cursor: pointer; font-family: inherit;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  transition: background 0.15s, border-color 0.15s;
+  overflow: hidden;
+}
+.qd-card:hover { background: rgba(255,255,255,0.055); border-color: rgba(255,255,255,0.16); }
+
+.qd-card-top { display: flex; align-items: center; gap: 8px; }
+.qd-card-shortcut-group { display: flex; align-items: center; gap: 4px; }
+
+.qd-card-body { margin-top: auto; display: flex; flex-direction: column; gap: 5px; }
+
+.qd-card-name {
+  font-size: 16px; font-weight: 600; color: rgba(255,255,255,0.95);
+  letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.qd-card-shortcut {
+  font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.35);
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 5px; padding: 2px 6px; flex-shrink: 0; letter-spacing: 0.02em;
+}
+
+.qd-card-desc {
+  font-size: 12.5px; font-weight: 400; color: rgba(255,255,255,0.55);
+  line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.qd-card-builtin {
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: rgba(255,255,255,0.22); align-self: flex-start;
+}
+
+/* Keycaps */
+.qd-keycap {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 3px; min-width: 22px; height: 22px; padding: 0 7px;
+  font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1;
+  color: rgba(255,255,255,0.92);
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 rgba(0,0,0,0.25);
+}
+.qd-keycap--muted { color: rgba(255,255,255,0.55); }
+
+/* Kind badges on cards */
+.qd-card-kind {
+  font-size: 9px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 4px; flex-shrink: 0; margin-left: auto;
+}
+.qd-kind-replace {
+  background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.3);
+  color: #93C5FD;
+}
+.qd-kind-read {
+  background: rgba(110,231,183,0.14); border: 1px solid rgba(110,231,183,0.3);
+  color: #6EE7B7;
+}
+
+/* ── Create your own card ── */
+.qd-card-create {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  padding: 18px; border-radius: 16px; min-height: 150px;
+  cursor: pointer; font-family: inherit;
+  background: transparent; border: 1px dashed rgba(255,255,255,0.16);
+  transition: background 0.15s;
+}
+.qd-card-create:hover { background: rgba(255,255,255,0.03); }
+
+.qd-card-create-icon {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: rgba(255,255,255,0.8);
+}
+
+.qd-card-create-title {
+  font-size: 16px; font-weight: 600; letter-spacing: -0.2px; color: rgba(255,255,255,0.95);
+  margin-top: auto;
+}
+.qd-card-create-desc {
+  font-size: 12.5px; font-weight: 400; color: rgba(255,255,255,0.55);
+}
+
+/* ═══════════════════════════════════════
+   CREATE/EDIT MODAL
+═══════════════════════════════════════ */
+
+/* The scrim and the panel's material, and how both come in: 04-glass.css
+   (glass panels). */
+.qd-modal-backdrop {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center; padding: 32px;
+}
+@keyframes coBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+
+.qd-modal {
+  width: 620px; max-width: 100%; max-height: 100%; overflow-y: auto;
+  padding: 26px; display: flex; flex-direction: column; gap: 20px;
+  border-radius: var(--glass-panel-radius);
+  font-family: inherit;
+}
+
+.qd-modal-hdr {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px;
+}
+.qd-modal-title {
+  font-size: 22px; font-weight: 500; color: rgba(255,255,255,0.97);
+  margin: 0; letter-spacing: -0.4px;
+}
+.qd-modal-subtitle {
+  font-size: 13px; font-weight: 400; color: rgba(255,255,255,0.6);
+  line-height: 1.55; margin: 0;
+}
+.qd-modal-close {
+  width: 28px; height: 28px; border-radius: 7px; border: none;
+  background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.6);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0; transition: color 0.12s, background 0.12s;
+}
+.qd-modal-close:hover { color: rgba(255,255,255,0.85); background: rgba(255,255,255,0.1); }
+
+.qd-modal-body {
+  display: flex; flex-direction: column; gap: 18px; overflow-y: auto;
+}
+
+.qd-field { display: flex; flex-direction: column; gap: 10px; }
+.qd-label { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9); }
+
+.qd-input {
+  padding: 12px 14px; border-radius: 10px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.95); font-size: 14px; font-family: inherit;
+  outline: none; width: 100%; transition: border-color 0.14s;
+}
+.qd-input:focus { border-color: #3B82F6; }
+.qd-input::placeholder { color: rgba(255,255,255,0.35); }
+select.qd-input { appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='rgba(255,255,255,0.5)' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px;
+}
+select.qd-input option { background: #1a1a24; color: rgba(255,255,255,0.92); padding: 8px; }
+
+.qd-textarea {
+  padding: 14px 16px; border-radius: 12px; resize: vertical; min-height: 120px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.92);
+  font-size: 13px; line-height: 1.65; font-family: inherit;
+  outline: none; width: 100%; transition: border-color 0.14s;
+}
+.qd-textarea:focus { border-color: #3B82F6; }
+.qd-textarea::placeholder { color: rgba(255,255,255,0.35); }
+
+.qd-shortcut-input { font-family: var(--mono); }
+.qd-shortcut-row { position: relative; }
+.qd-shortcut-row .qd-shortcut-input { padding-right: 36px; }
+.qd-shortcut-clear {
+  background: none; border: none; color: rgba(255,255,255,0.3);
+  cursor: pointer; transition: color 0.12s; flex-shrink: 0; padding: 4px;
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+}
+.qd-shortcut-clear:hover { color: rgba(255,255,255,0.6); }
+
+.qd-modal-footer {
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+}
+.qd-modal-delete {
+  background: none; border: none; color: #f87171;
+  font-size: 13px; font-family: var(--font); cursor: pointer; padding: 0 4px;
+  margin-right: auto; transition: opacity 0.14s;
+}
+.qd-modal-delete:hover { opacity: 0.75; }
+.qd-btn-cancel {
+  height: 36px; padding: 0 16px; border-radius: 10px;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.85); font-size: 13px; font-weight: 500;
+  font-family: inherit; cursor: pointer;
+}
+.qd-modal-cancel {
+  background: none; border: none; padding: 8px 18px;
+  color: rgba(255,255,255,0.6); font-size: 13px; font-weight: 500;
+  font-family: var(--font); cursor: pointer; transition: color 0.14s;
+}
+.qd-modal-cancel:hover { color: rgba(255,255,255,0.85); }
+.qd-btn-primary {
+  height: 36px; padding: 0 18px; border-radius: 10px; border: none;
+  background: #fff; color: #0a0a0d;
+  font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.qd-btn-primary:disabled { background: rgba(255,255,255,0.2); color: rgba(255,255,255,0.5); cursor: not-allowed; }
+.qd-modal-save {
+  background: #fff; border: none; border-radius: 10px; padding: 8px 20px;
+  color: #0a0a0d; font-size: 13px; font-weight: 600;
+  font-family: var(--font); cursor: pointer; transition: opacity 0.14s;
+}
+.qd-modal-save:hover { opacity: 0.88; }
+.qd-modal-save:disabled { opacity: 0.45; cursor: default; }
+
+/* ═══════════════════════════════════════
+   PRESET DETAIL VIEW (two-column modal)
+═══════════════════════════════════════ */
+
+.qd-preset-backdrop {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center; padding: 32px;
+}
+
+/* The app behind an open panel is no longer blurred: the window is cut away
+   under the panel and the panel's shadow dims the rest (04-glass.css). It
+   only stops taking clicks. */
+.main.qd-blurred, .sidebar.qd-blurred {
+  pointer-events: none;
+}
+
+.qd-preset {
+  width: 880px; max-width: 100%; max-height: 100%;
+  display: flex; overflow: hidden;
+  border-radius: var(--glass-panel-radius);
+  font-family: inherit;
+}
+
+/* ── Top bar ── */
+.qd-preset-topbar {
+  display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-shrink: 0;
+}
+.qd-preset-autosave {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: rgba(255,255,255,0.45);
+}
+.qd-preset-autosave-dot { width: 6px; height: 6px; border-radius: 50%; background: #22C55E; }
+.qd-preset-reset {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px;
+  background: transparent; border: none; cursor: pointer; font-family: var(--font);
+  color: rgba(255,255,255,0.7); font-size: 12.5px; font-weight: 500;
+  transition: color 0.14s;
+}
+.qd-preset-reset:hover { color: rgba(255,255,255,0.9); }
+.qd-preset-reset svg { opacity: 0.7; }
+.qd-preset-close {
+  width: 28px; height: 28px; border-radius: 7px; border: none;
+  background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.6);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: color 0.12s, background 0.12s;
+}
+.qd-preset-close:hover { color: rgba(255,255,255,0.85); background: rgba(255,255,255,0.1); }
+
+/* ── Body: two columns ── */
+.qd-preset-body { display: flex; flex: 1; overflow: hidden; }
+
+.qd-preset-left {
+  width: 320px; flex-shrink: 0; padding: 26px 24px; overflow-y: auto;
+  border-right: 1px solid rgba(255,255,255,0.07);
+  display: flex; flex-direction: column; gap: 16px;
+}
+.qd-preset-right {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+}
+.qd-preset-rhead {
+  display: flex; align-items: center; justify-content: flex-end; gap: 16px;
+  padding: 16px 20px; border-bottom: 1px solid rgba(255,255,255,0.06); flex-shrink: 0;
+}
+.qd-preset-rbody {
+  flex: 1; overflow-y: auto; padding: 22px; display: flex; flex-direction: column; gap: 22px;
+}
+
+/* ── Left: title / shortcut / desc ── */
+.qd-preset-title {
+  font-size: 24px; font-weight: 500; letter-spacing: -0.4px; line-height: 1.1;
+  color: rgba(255,255,255,0.97); margin: 0;
+}
+.qd-preset-shortcut-row { display: flex; align-items: center; gap: 8px; }
+.qd-preset-shortcut-hint { font-size: 12px; color: rgba(255,255,255,0.45); }
+.qd-preset-desc {
+  font-size: 13px; line-height: 1.6; color: rgba(255,255,255,0.65); margin: 0; text-wrap: pretty;
+}
+.qd-preset-hr { height: 1px; background: rgba(255,255,255,0.07); }
+
+/* ── Left: example diff block ── */
+.qd-preset-example-label {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.5px;
+  text-transform: uppercase; color: rgba(255,255,255,0.4);
+}
+.qd-preset-example {
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 12px; padding: 14px 16px;
+  font-size: 13px; line-height: 1.7; white-space: pre-wrap; text-wrap: pretty;
+}
+.qd-preset-example .ex-original {
+  color: rgba(255,255,255,0.34); text-decoration: line-through;
+  text-decoration-color: rgba(255,255,255,0.3);
+}
+.qd-preset-example .ex-polished {
+  color: rgba(167,243,208,0.96);
+  background: rgba(34,197,94,0.15); border-radius: 3px; padding: 1px 2px;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+.qd-preset-example .ex-same { color: rgba(255,255,255,0.8); }
+/* A READ action's example (Explain): the selection is not replaced, so it is
+   shown as the source (quoted, not struck through) above the answer. */
+.qd-preset-example .ex-source {
+  display: block; color: rgba(255,255,255,0.5); font-style: italic;
+  border-left: 2px solid rgba(255,255,255,0.14); padding-left: 10px; margin-bottom: 10px;
+}
+.qd-preset-example .ex-answer { display: block; color: rgba(186,214,255,0.96); }
+
+/* ── Right: field labels ── */
+.qd-preset-field-label {
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9);
+  margin-bottom: 10px; display: block;
+}
+
+/* ── Right: shortcut picker ── */
+.qd-preset-shortcut-input-row {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; padding: 11px 14px; border-radius: 10px; cursor: pointer;
+  font-family: inherit; text-align: left;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.1);
+  transition: border-color 0.15s;
+}
+.qd-preset-shortcut-input-row.is-listening { border-color: #3B82F6; }
+.qd-preset-shortcut-listening {
+  font-size: 13px; color: #3B82F6; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.qd-preset-shortcut-listening-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: #3B82F6;
+  animation: qdPulse 1.1s ease-in-out infinite;
+}
+@keyframes qdPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+.qd-preset-shortcut-display {
+  flex: 1; display: flex; align-items: center; gap: 4px;
+}
+.qd-preset-shortcut-edit {
+  background: none; border: none; color: rgba(255,255,255,0.35);
+  cursor: pointer; padding: 4px; transition: color 0.12s;
+}
+.qd-preset-shortcut-edit:hover { color: rgba(255,255,255,0.6); }
+.qd-preset-shortcut-hidden {
+  position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;
+}
+
+/* ── Right: rule rows ── */
+.qd-preset-rules-section { display: flex; flex-direction: column; }
+.qd-preset-rules { display: flex; flex-direction: column; }
+.qd-preset-rule {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 2px; border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.qd-preset-rule:last-child { border-bottom: none; }
+.qd-preset-rule-label { font-size: 13.5px; color: rgba(255,255,255,0.88); }
+
+/* ── Toggle switch (brand blue #3B82F6 when on) ── */
+.qd-toggle { position: relative; width: 40px; height: 23px; flex-shrink: 0; }
+.qd-toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+.qd-toggle-track {
+  position: absolute; inset: 0;
+  background: rgba(255,255,255,0.14);
+  border-radius: 999px; cursor: pointer; transition: background 0.2s;
+}
+.qd-toggle input:checked + .qd-toggle-track { background: #3B82F6; }
+.qd-toggle-track::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 19px; height: 19px; border-radius: 50%; background: #fff;
+  transition: transform 0.2s; box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.qd-toggle input:checked + .qd-toggle-track::after { transform: translateX(17px); }
+
+/* ── Customize prompt textarea ── */
+.qd-preset-prompt-section { display: flex; flex-direction: column; flex: 1; }
+.qd-preset-prompt-textarea {
+  flex: 1; min-height: 120px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px; padding: 14px 16px;
+  color: rgba(255,255,255,0.92);
+  font-size: 13px; line-height: 1.65; font-family: var(--font);
+  outline: none; resize: vertical; transition: border-color 0.14s;
+}
+.qd-preset-prompt-textarea:focus { border-color: #3B82F6; }
+.qd-preset-prompt-textarea::placeholder { color: rgba(255,255,255,0.35); }

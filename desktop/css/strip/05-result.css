@@ -1,0 +1,1160 @@
+/* ═══════════════════════════════════════
+   RESULT SECTION
+═══════════════════════════════════════ */
+.result-section {
+  flex:0 0 auto;
+  display:none; flex-direction:column;
+  overflow:hidden;
+  position: relative;
+  transition: opacity 0.3s ease 0.15s;
+  opacity:1;
+}
+.result-section.show { display:flex; flex:1 1 auto; min-height:0; overflow:hidden; }
+/* The reading plate under the answer (Liquid Glass only): main pushes it as
+   --qm-read-plate (backdrop.macStripVars, lib/glassShade.js readPlate), and
+   'transparent' off Liquid Glass. The header and the collapsed pill stay full
+   glass; the surface clips it to the panel's corners. */
+.result-section.show { background: var(--qm-read-plate, transparent); }
+
+/* Result placeholder — hidden; strip starts small instead */
+.result-placeholder {
+  /* Centred in whatever height the thread area has. `flex: 1` rather than a
+     fixed height so it stays centred as the strip is resized. */
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 20px;
+  text-align: center;
+  user-select: none;
+  animation: empty-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes empty-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* The mark, sized against the strip like the header logo so it scales with the
+   window instead of pinning one size. Dimmed — it is a backdrop for the
+   greeting, not a second focal point. */
+.result-placeholder .empty-logo {
+  width: clamp(48px, calc(30px + var(--qm-vwb) * 5.6 / 100), 112px);
+  height: auto; display: block; opacity: 0.62;
+}
+.result-placeholder .empty-greeting {
+  margin: 0;
+  color: var(--t1);
+  font-size: clamp(14px, calc(10px + var(--qm-vwb) * 1.2 / 100), 20px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.result-placeholder > p:not(.empty-greeting) {
+  font-size:11px; color:var(--t3); text-align:center; line-height:1.5;
+}
+
+/* Thinking indicator */
+.thinking-indicator {
+  display:none; align-items:center; gap:9px;
+  padding:16px 16px;
+  flex-shrink:0;
+}
+.thinking-indicator.show { display:flex; }
+.thinking-logo {
+  width:18px; height:18px;
+  border-radius:4px;
+  opacity:0.85;
+  flex-shrink:0;
+}
+.thinking-label {
+  font-size:12.5px;
+  color:var(--t1);
+  font-weight:500;
+  letter-spacing:0.01em;
+  animation:thinking-pulse 2s ease-in-out infinite;
+}
+@keyframes thinking-pulse {
+  0%,100% { opacity:0.5; }
+  50% { opacity:1; }
+}
+
+/* Result text */
+.result-body {
+  flex:1; overflow-y:auto;
+  padding:14px 14px 10px 16px;
+  font-size:15px; line-height:1.7;
+  color:var(--t1); white-space:pre-wrap; word-break:break-word;
+  /* textarea resets */
+  border:none; outline:none; background:transparent;
+  resize:none; font-family:inherit;
+}
+
+/* Result meta */
+.result-meta {
+  display:flex; align-items:center; gap:5px;
+  padding:5px 12px 5px 14px; border-top:1px solid var(--bdr);
+  flex-shrink:0;
+}
+.intent-chip {
+  font-size:9px; font-weight:700;
+  text-transform:uppercase; letter-spacing:0.06em;
+  padding:2px 7px; border-radius:4px;
+  background:var(--ac-bg); color:var(--ac); border:1px solid var(--ac-bdr);
+}
+.result-time { font-size:10px; color:var(--t3); font-family:var(--mono); margin-right:auto; }
+
+/* Stream cursor — hidden */
+.stream-cursor { display:none; }
+
+/* ═══════════════════════════════════════
+   CONVERSATION THREAD
+═══════════════════════════════════════ */
+.conv-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px 14px;
+  scroll-padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* Same shift-left-and-back guard as .noteBody: reserve the scrollbar gutter
+     so a message arriving (or a scrollbar toggling on "Always" scrollbars)
+     never nudges the whole thread sideways. */
+  scrollbar-gutter: stable;
+  overflow-anchor: none;   /* disable Chrome scroll anchoring — it fights programmatic scrollTop */
+  /* The thread scrolls natively (elements.js): a scroll that reaches its top or
+     bottom stays in it, never rubber-banding the strip around it. */
+  overscroll-behavior: contain;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.20s ease;
+}
+/* Removed bottom spacer — scroll stops at last message with no empty gap */
+.conv-thread:empty { display: none; }
+
+/* ── Auto-hide scrollbar: invisible at rest, fades in only while scrolling ── */
+.conv-thread::-webkit-scrollbar-thumb { background: transparent; transition: background 0.35s ease; }
+.conv-thread.scrolling::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); }
+/* Also reveal when the cursor parks over the scrollbar gutter (right edge) —
+   .sb-hover is set by a mousemove edge check in elements.js. Slightly quicker
+   fade-in than the scroll reveal so it feels like a response to the pointer. */
+.conv-thread.sb-hover::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); transition: background 0.15s ease; }
+.conv-thread.scrolling::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.4); }
+
+/* ── Jump-to-bottom button ── */
+.conv-scroll-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%) translateY(6px);
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  background: rgba(38,38,44,0.92);
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(255,255,255,0.85);
+  cursor: pointer;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, background 0.15s ease;
+  z-index: 30;
+}
+.conv-scroll-btn.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+.conv-scroll-btn:hover { background: rgba(54,54,60,0.96); color: #fff; }
+.conv-scroll-arrow { width: 17px; height: 17px; }
+.conv-scroll-dots { display: none; align-items: flex-end; gap: 3px; height: 17px; padding-bottom: 4px; }
+.conv-scroll-dots span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: convScrollDot 1.2s infinite ease-in-out; }
+.conv-scroll-dots span:nth-child(2) { animation-delay: 0.18s; }
+.conv-scroll-dots span:nth-child(3) { animation-delay: 0.36s; }
+/* While generating, swap the arrow for the animated dots */
+.conv-scroll-btn.generating .conv-scroll-arrow { display: none; }
+.conv-scroll-btn.generating .conv-scroll-dots { display: flex; }
+@keyframes convScrollDot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30%           { transform: translateY(-4px); opacity: 1; }
+}
+
+/* When meeting notes slides in, push conv-thread up and out */
+.result-section:has(.meeting-notes-view.show) .conv-thread {
+  transform: translateY(-22px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes convSwipeUp {
+  from { transform: translateY(0);    opacity: 1; }
+  to   { transform: translateY(-18px); opacity: 0; }
+}
+.conv-swipe-up {
+  animation: convSwipeUp 0.18s ease-in both;
+  pointer-events: none;
+}
+
+.conv-exchange {
+  display: flex; flex-direction: column; gap: 6px;
+}
+/* Entrance slide/fade — applied ONLY to live (newly arriving) exchanges. Re-renders
+   (history open, strip hide/show) omit this class so finished chats appear instantly. */
+.conv-exchange--enter {
+  animation: exchange-in 0.3s cubic-bezier(0.16,1,0.3,1) both;
+}
+@keyframes exchange-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.conv-msg-attachments {
+  margin-bottom: 6px;
+}
+
+/* ── A GENERATED FILE CARD NEEDS ROOM AROUND IT ──────────────────────────────
+   The card is a plain child of .conv-msg-ai, which PADS rather than GAPS, so it
+   landed hard against the user prompt above (only the exchange's 6px) and hard
+   against the response text below (nothing at all). Reported as "too cramped".
+   Scoped to the FILE card by its data attribute — note and rule cards set their
+   own rhythm elsewhere and must not inherit this. A little internal breathing
+   room too, since the same report called the card's own padding tight. */
+.conv-msg-ai > .qmac-card[data-file-card] {
+  margin-top: 10px;      /* + the exchange's 6px = clear of the prompt */
+  margin-bottom: 12px;   /* was 0 — space before the response text */
+  padding: 15px;         /* 13 → 15, a touch more around the tile and label */
+}
+/* First thing in the bubble (a file with no preamble): the bubble's own 4px top
+   pad already seats it, so drop the extra top margin and keep only the exchange
+   gap — otherwise a file-only reply floats low in its box. */
+.conv-msg-ai > .qmac-card[data-file-card]:first-child {
+  margin-top: 4px;
+}
+.conv-msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+.conv-msg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: 100%;
+  /* Hidden at rest — context chips are metadata, not part of the message.
+     Hovering the SENT message expands them in with a soft fade + rise. */
+  max-height: 0; opacity: 0; overflow: hidden; margin-bottom: 0;
+  transform: translateY(3px);
+  transition: max-height .28s cubic-bezier(.22,1,.36,1), opacity .22s ease,
+              transform .28s cubic-bezier(.22,1,.36,1), margin-bottom .28s cubic-bezier(.22,1,.36,1);
+}
+.conv-msg-user:hover .conv-msg-chips {
+  max-height: 88px; opacity: 1; margin-bottom: 5px; transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .conv-msg-chips { transition: none; }
+}
+.conv-ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.12);
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.65);
+  white-space: nowrap;
+  cursor: default;
+  min-width: 0;          /* allow shrinking so labels ellipsize instead of clipping */
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The chip's text node must be the part that ellipsizes, not the whole flex box. */
+.conv-ctx-chip > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.conv-ctx-chip-overflow {
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.conv-ctx-chip-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.conv-ctx-chip-emoji {
+  font-size: 11px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+/* Sent image attachment — inline preview, click to expand */
+.conv-msg-image {
+  max-width: 180px;
+  max-height: 130px;
+  border-radius: 8px;
+  object-fit: cover;
+  cursor: zoom-in;
+  display: block;
+  border: 1px solid rgba(255,255,255,0.14);
+}
+/* Uploaded-file chip on a user message (reopened chat) — shows what was attached */
+.conv-uploaded-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 2px 0 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.14);
+  font-size: 12px;
+  color: rgba(255,255,255,0.9);
+}
+.conv-uploaded-file__icon { display: inline-flex; opacity: 0.85; flex: 0 0 auto; }
+.conv-uploaded-file__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Image attachment chip — real thumbnail, click to expand */
+.conv-ctx-chip-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.conv-ctx-chip--image {
+  cursor: zoom-in;
+}
+.conv-ctx-chip--image:hover {
+  background: rgba(255,255,255,0.16);
+}
+/* Fullscreen image viewer (lightbox) */
+.qm-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0,0,0,0.82);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  cursor: zoom-out;
+  -webkit-app-region: no-drag;
+}
+.qm-lightbox--open {
+  opacity: 1;
+}
+.qm-lightbox-img {
+  max-width: 92%;
+  max-height: 92%;
+  border-radius: 8px;
+  object-fit: contain;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.55);
+}
+.conv-ctx-overflow-tip {
+  position: fixed;
+  z-index: 99999;
+  background: rgba(30,30,35,0.96);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+  pointer-events: none;
+}
+.conv-ctx-overflow-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(255,255,255,0.75);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.conv-msg-user {
+  align-self: flex-end;
+  max-width: 90%;
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: var(--t1);
+  padding: 12px 16px;
+  border-radius: 18px 18px 4px 18px;
+  font-size: clamp(13px, calc(9.5px + var(--qm-vwb) * 1 / 100), 17px);
+  font-weight: 500;
+  line-height: 1.6;
+  word-break: break-word;
+  white-space: pre-wrap;
+  box-shadow: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+[data-theme="dark"] .conv-msg-user {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.08);
+  color: var(--t1);
+  box-shadow: none;
+}
+
+/* Queued messages — typed while a response is generating, sent when it finishes */
+.queued-msgs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.conv-msg-user--queued {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.55;
+  border-style: dashed;
+  padding-right: 38px;            /* room for the remove button */
+  animation: queued-in 0.18s ease-out;
+}
+@keyframes queued-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 0.55; transform: none; }
+}
+.queued-tag {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.14);
+  color: var(--t1);
+  opacity: 0.85;
+}
+.queued-remove {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.10);
+  color: var(--t1);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+.queued-remove:hover {
+  opacity: 1;
+  background: rgba(255,255,255,0.20);
+}
+.queued-file {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 60%;
+  padding: 2px 8px 2px 6px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.10);
+  font-size: 12px;
+}
+.queued-file svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.queued-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Think row — embedded in each exchange, shows during generation */
+.conv-think-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+.conv-think-label {
+  font-size: 12px;
+  color: var(--t1);
+  font-weight: 500;
+  animation: thinking-pulse 2s ease-in-out infinite;
+}
+
+/* Skeleton loading bars while waiting for AI response */
+.conv-skel-wrap {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 8px 0 12px;
+}
+.conv-skel-line {
+  height: 12px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+  background-size: 200% 100%;
+  animation: skel-shimmer 1.5s ease infinite;
+}
+@keyframes skel-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.conv-msg-ai {
+  align-self: stretch;
+  color: var(--t1);
+  /* HORIZONTAL PADDING MATCHES THE USER BUBBLE'S, so the two sides of the
+     conversation are inset by the same amount.
+     .conv-thread already pads 18px on both edges, but the user bubble carries a
+     further 16px of its own inside a visible background — so user text lands
+     34px from the right edge while this, having no background, started at 18px
+     from the left. The thread read lopsided: replies hugged the edge, questions
+     did not. 16px here is that same bubble padding, not a tuned number; change
+     both or neither.
+     PADDING, NOT MARGIN, deliberately. This element is align-self:stretch, so a
+     margin would pull its BOX inward — and .conv-artifact is a card with a
+     visible background whose box is meant to stay flush with the user bubble's.
+     Padding moves the text and leaves every edge where it is; the artifact
+     variant's `padding: 0` below then correctly opts out, because its own
+     children supply the inset. */
+  padding: 4px 16px;
+  font-size: clamp(14px, calc(10px + var(--qm-vwb) * 1.1 / 100), 19px);
+  font-weight: 400;
+  line-height: 1.7;
+  word-break: break-word;
+  position: relative;
+  user-select: text;
+  -webkit-user-select: text;
+  /* Fallback fonts for box-drawing chars (├ └ │ ─) that DM Sans lacks */
+  font-family: 'DM Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+}
+/* Allow selecting text inside all bubble children (global * { user-select:none } overrides parents) */
+.conv-msg-ai *, .conv-msg-user * { user-select: text; -webkit-user-select: text; }
+/* Streaming — text is appended as a plain, constant stream (no per-word fade).
+   Containment scopes layout/style recalc to the growing bubble so appending text
+   during a long answer doesn't relayout the whole thread/strip. */
+.conv-md.streaming {
+  contain: layout style;
+}
+
+/* Blinking cursor — hidden */
+.stream-cursor {
+  display: none;
+  animation: cursor-blink 0.7s steps(2) infinite;
+}
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* Stopped notice — shown when user cancels generation */
+.stream-stopped-notice {
+  font-size: 11px;
+  color: var(--t3);
+  font-style: italic;
+  padding: 4px 0 0;
+  opacity: 0.7;
+}
+
+/* On finalize, the markdown fades in smoothly */
+.conv-msg-ai.conv-md:not(.streaming) {
+  animation: md-reveal 0.25s ease-out;
+}
+@keyframes md-reveal {
+  from { opacity: 0.7; }
+  to   { opacity: 1; }
+}
+
+/* Markdown content within AI bubble */
+.conv-md p { margin: 0 0 5px; }
+.conv-md p:last-child { margin-bottom: 0; }
+.conv-md strong { font-weight: 650; }
+.conv-md em { font-style: italic; }
+.conv-md h3,.conv-md h4,.conv-md h5,.conv-md h6 { font-size: 13px; font-weight: 700; margin: 10px 0 3px; color: var(--t1); }
+.conv-md ul,.conv-md ol { margin: 3px 0 6px 14px; padding: 0; }
+.conv-md li { margin-bottom: 2px; line-height: 1.55; }
+.conv-md hr { border: none; border-top: 1px solid var(--bdr); margin: 8px 0; }
+.conv-md blockquote { border-left: 2px solid var(--bdr-hi); margin: 4px 0; padding: 2px 10px; color: var(--t2); font-style: italic; }
+.conv-md a { color: var(--accent, #7c9eff); text-decoration: underline; text-underline-offset: 2px; }
+.conv-md img { max-width: 100%; height: auto; border-radius: 4px; margin: 4px 0; }
+.conv-md code { font-family: 'Cascadia Code','Fira Code','Menlo','Consolas','DejaVu Sans Mono',monospace; font-size: 11px; background: rgba(255,255,255,0.07); padding: 1px 4px; border-radius: 3px; }
+.conv-md pre { background: rgba(0,0,0,0.25); border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 6px 0; }
+.conv-md pre code { background: none; padding: 0; font-size: 11.5px; }
+/* Tables */
+.conv-md table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 12px; }
+.conv-md th { text-align: left; font-weight: 650; padding: 5px 8px; border-bottom: 1.5px solid var(--bdr-hi); color: var(--t1); }
+.conv-md td { padding: 4px 8px; border-bottom: 1px solid var(--bdr); color: var(--t2); }
+.conv-md tr:last-child td { border-bottom: none; }
+.conv-md tbody tr:hover td { background: rgba(255,255,255,0.03); }
+
+/* THE LOGO'S GUTTER (option A, 2026-10-05) — the same as the main window
+   (css/overlay/06-history.css .chat-msg-ai): a small QuickMind mark at the top
+   of a left gutter beside every answer, so text and cards share one column.
+   Drawn here, not in the DOM, because the answer's innerHTML is rewritten
+   while it streams. The gutter widens the left inset past the user bubble's
+   16px on purpose: the mark is what now balances the row. Hidden while the
+   answer is still empty, where the thinking line shows its own logo. An
+   artifact card (its own visible box) is left as it was. */
+.conv-msg-ai:not(.conv-artifact) { padding-left: 44px; }
+.conv-msg-ai:not(.conv-artifact)::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: calc(4px + (1.7em - 18px) / 2);
+  width: 18px; height: 18px;
+  background: url('../../assets/icons/1-icon.png') center / contain no-repeat;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.conv-msg-ai:empty::before { display: none; }
+
+/* Artifact cards get the full card treatment */
+.conv-msg-ai.conv-artifact {
+  background: var(--surf);
+  border: 1px solid var(--bdr);
+  border-radius: 3px 12px 12px 12px;
+  padding: 0;
+}
+
+/* Action row: below AI text, left-aligned under the text */
+.conv-action-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.conv-msg-ai:hover .conv-action-row { opacity: 1; }
+.conv-timestamp {
+  font-size: 11px;
+  color: var(--t1);
+  margin-right: 4px;
+  cursor: default;
+  user-select: none;
+  position: relative;
+}
+.conv-timestamp-tip {
+  position: fixed;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: #fff;
+  background: rgba(30, 30, 36, 0.95);
+  border: none;
+  border-radius: 10px;
+  padding: 7px 14px;
+  pointer-events: none;
+  z-index: 9999;
+  animation: tooltip-in 0.15s ease-out;
+}
+@keyframes tooltip-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.conv-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  padding: 0;
+  flex-shrink: 0;
+}
+.conv-action-btn img { filter: brightness(0) invert(1); opacity: 0.55; transition: opacity 0.15s; }
+.conv-action-btn:hover { background: rgba(255,255,255,0.07); color: var(--t1); }
+.conv-action-btn:hover img { opacity: 0.9; }
+
+/* THE SAME RECIPE FOR THE INLINE SVGs, so the row reads as one set of icons.
+   Two of these buttons hold an <img> (regenerate, copy) and one holds an inline
+   <svg> (the speaker, built in strip/tts.js). The <img> rule above forces them
+   to pure white and dims them to 0.55; the svg drew `stroke="currentColor"`,
+   inherited the button's `color: var(--t2)` — #8a90aa, a blue-grey — and had no
+   opacity applied at all. White at 55% next to a saturated grey at 100%: the
+   speaker read as a different, brighter icon sitting in the same row.
+
+   `color`, not `stroke`, deliberately. Every icon here draws with currentColor,
+   so setting the colour rather than the paint leaves the state rules below free
+   to recolour by simply setting `color` on the BUTTON — which is exactly what
+   .copied and .tts-error already do, and what a blanket `stroke:` would have
+   silently overridden (a green tick and a red error speaker both turning white).
+   Those states take the icon back with `inherit` and full opacity. */
+.conv-action-btn svg { color: #fff; opacity: 0.55; transition: opacity 0.15s; }
+.conv-action-btn:hover svg { opacity: 0.9; }
+.conv-action-btn.copied svg,
+.conv-action-btn.tts-playing svg,
+.conv-action-btn.tts-error svg { color: inherit; opacity: 1; }
+
+/* Text-to-speech speaker button states */
+.conv-action-btn.tts-playing { color: #60a5fa; border-color: rgba(96,165,250,0.45); }
+.conv-action-btn.tts-playing svg { stroke: #60a5fa; fill: #60a5fa; }
+.tts-spin {
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.25); border-top-color: rgba(255,255,255,0.9);
+  display: inline-block; animation: tts-spin 0.6s linear infinite;
+}
+@keyframes tts-spin { to { transform: rotate(360deg); } }
+.conv-action-btn.copied {
+  color: #4ade80;
+  border: 1px solid rgba(34,197,94,0.40);
+  background: rgba(34,197,94,0.15);
+}
+.conv-action-btn.copied img { filter: none; opacity: 1; }
+
+/* Legacy single copy button compat */
+.conv-copy-btn {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border: none; border-radius: 6px;
+  background: transparent; color: var(--t3); cursor: pointer;
+  transition: background 0.15s, color 0.15s; padding: 0; flex-shrink: 0;
+}
+.conv-copy-btn:hover { background: var(--hovr); color: var(--t1); }
+.conv-copy-btn.copied {
+  color: #4ade80;
+  border: 1px solid rgba(34,197,94,0.40);
+  background: rgba(34,197,94,0.15);
+}
+
+/* ── Artifact card (email, letter, code) ── */
+.conv-msg-ai.conv-artifact { overflow: hidden; }
+.conv-artifact-hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 11px 7px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+}
+[data-theme="light"] .conv-artifact-hdr { border-bottom-color: rgba(0,0,0,0.07); }
+.conv-artifact-label {
+  font-size: 10px; font-weight: 700;
+  color: rgba(255,255,255,0.92);   /* was --t3 (grey) — unreadable on the card */
+  text-transform: uppercase; letter-spacing: 0.07em;
+}
+.conv-artifact-body { padding: 10px 12px 12px; white-space: pre-wrap; }
+.conv-artifact .conv-copy-btn,
+.conv-artifact .conv-action-btn {
+  position: static; opacity: 1; width: 26px; height: 26px;
+}
+.conv-artifact .conv-action-row { opacity: 1; }
+.conv-artifact .conv-copy-btn:hover,
+.conv-artifact .conv-action-btn:hover { background: rgba(255,255,255,0.08); color: var(--t2); }
+[data-theme="light"] .conv-artifact .conv-copy-btn:hover,
+[data-theme="light"] .conv-artifact .conv-action-btn:hover { background: rgba(0,0,0,0.06); }
+.conv-msg-ai.streaming::after { display: none; }
+.conv-msg-ai.error { color: var(--red); border-color: var(--red-bg); }
+
+.conv-intent-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--green-bg);
+  color: var(--green);
+  display: inline-block;
+  margin-bottom: 5px;
+}
+
+@keyframes blink-cursor { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ═══════════════════════════════════════
+   MEETING NOTES INLINE VIEW
+   Slides in from right, exits with swipe-up.
+═══════════════════════════════════════ */
+.meeting-notes-view {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px 20px;
+  z-index: 10;
+  background: var(--bg, #0e0e12);
+  /* Closed: parked off-screen to the right */
+  transform: translateX(100%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.30s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity   0.20s ease;
+  will-change: transform, opacity;
+}
+.meeting-notes-view.show {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+/* Exit animation — swipe up (overrides the default slide-right transition) */
+@keyframes mnExitSwipeUp {
+  from { transform: translateX(0) translateY(0);    opacity: 1; }
+  to   { transform: translateX(0) translateY(-22px); opacity: 0; }
+}
+.meeting-notes-view.mn-exiting {
+  animation: mnExitSwipeUp 0.20s ease-in forwards;
+  pointer-events: none;
+}
+
+.mn-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.96);
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+.mn-meta {
+  font-size: 11px;
+  color: rgba(255,255,255,0.45);
+  margin-bottom: 18px;
+}
+.mn-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.96);
+  margin: 16px 0 6px;
+}
+.mn-section-title:first-of-type {
+  margin-top: 0;
+}
+.mn-text {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: rgba(255,255,255,0.92);
+  margin-bottom: 6px;
+}
+.mn-list {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: rgba(255,255,255,0.92);
+}
+.mn-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.mn-tag {
+  font-size: 13px;
+  font-weight: 400;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.09);
+  color: rgba(255,255,255,0.75);
+}
+.mn-quote {
+  font-size: 14px;
+  font-style: italic;
+  line-height: 1.6;
+  color: rgba(255,255,255,0.78);
+  margin-bottom: 8px;
+}
+.mn-quote-speaker {
+  font-style: normal;
+  font-size: 12px;
+  opacity: 0.55;
+}
+
+/* ── Meeting notes card — persists in convThread after sending from notes view ── */
+.conv-meeting-notes-card {
+  padding: 14px 18px 16px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  flex-shrink: 0;
+}
+
+/* ═══════════════════════════════════════
+   WEB SEARCH IMAGE GRID
+═══════════════════════════════════════ */
+.search-images-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 2px 0 10px;   /* sits ABOVE the answer text */
+  animation: exchange-in 0.35s cubic-bezier(0.16,1,0.3,1) both;
+}
+.search-images-grid a {
+  display: block;
+  border-radius: 7px;
+  overflow: hidden;
+  aspect-ratio: 4/3;
+  background: rgba(255,255,255,0.04);
+  transition: transform 0.15s, opacity 0.15s;
+  cursor: pointer;
+  text-decoration: none;
+}
+.search-images-grid a:hover {
+  transform: scale(1.03);
+  opacity: 0.9;
+}
+.search-images-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 7px;
+}
+/* Single "hero" photo (model chose |single) — one wide tile, not a 3-up grid. */
+.search-images-grid--single { grid-template-columns: 1fr; }
+.search-images-grid--single a { aspect-ratio: 16/9; border-radius: 10px; }
+.search-images-grid--single img { border-radius: 10px; }
+
+/* ── Reminder Processing Indicator ── */
+.qm-reminder-processing {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; margin: 8px 0;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+}
+.qm-reminder-processing__icon {
+  width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  animation: reminderPulse 1.5s ease infinite;
+}
+@keyframes reminderPulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+.qm-reminder-processing__text {
+  font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,0.8);
+}
+.qm-reminder-processing__dots::after {
+  content: '';
+  animation: reminderDots 1.4s steps(4, end) infinite;
+}
+@keyframes reminderDots {
+  0%  { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}
+
+/* ── Inline Reminder Card ── */
+.qm-reminder-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; margin: 8px 0;
+  background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(245,158,11,0.03));
+  border: 1px solid rgba(245,158,11,0.2);
+  border-radius: 12px;
+  animation: reminderCardIn 0.25s ease;
+}
+@keyframes reminderCardIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.qm-reminder-card__icon {
+  width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+  background: rgba(245,158,11,0.14);
+  border: 1px solid rgba(245,158,11,0.25);
+  color: #FCD34D;
+  display: flex; align-items: center; justify-content: center;
+}
+.qm-reminder-card__body { flex: 1; min-width: 0; }
+.qm-reminder-card__title {
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qm-reminder-card__time {
+  font-size: 11.5px; color: rgba(252,211,77,0.7); margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; gap: 8px;
+}
+.qm-reminder-card__status {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.03em;
+  padding: 1px 6px; border-radius: 4px;
+}
+.qm-reminder-card__status--upcoming {
+  background: rgba(52,211,153,0.15); color: #5ee8b0;
+}
+.qm-reminder-card__status--past {
+  background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.45);
+}
+.qm-reminder-card--past {
+  background: rgba(255,255,255,0.03);
+  border-color: rgba(255,255,255,0.08);
+}
+.qm-reminder-card--past .qm-reminder-card__icon {
+  background: rgba(255,255,255,0.06);
+  border-color: rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.35);
+}
+.qm-reminder-card--past .qm-reminder-card__title { color: rgba(255,255,255,0.55); }
+.qm-reminder-card--past .qm-reminder-card__time { color: rgba(255,255,255,0.35); }
+
+/* ── File Card ── */
+.qm-file-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; margin: 8px 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03));
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 12px;
+  animation: reminderCardIn 0.25s ease;
+}
+.qm-file-card__icon {
+  width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.28);
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.qm-file-card__body { flex: 1; min-width: 0; }
+.qm-file-card__name {
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.9);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qm-file-card__meta { font-size: 11px; color: rgba(255,255,255,0.55); margin-top: 2px; }
+.qm-file-card__dl {
+  flex-shrink: 0; display: flex; align-items: center; gap: 5px;
+  padding: 6px 12px; border-radius: 8px;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.28);
+  color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s; white-space: nowrap; font-family: inherit;
+}
+.qm-file-card__dl:hover { background: rgba(255,255,255,0.22); }
+.qm-file-card__dl:active { transform: scale(0.97); }
+.qm-file-card__dl--done {
+  background: rgba(52,211,153,0.1); border-color: rgba(52,211,153,0.3);
+  color: #5ee8b0; cursor: pointer;
+}
+.qm-file-card__dl--done:hover { background: rgba(52,211,153,0.18); border-color: rgba(52,211,153,0.45); }
+
+/* ── Note action card ([NOTE_CREATE]/[NOTE_UPDATE]/[NOTE_DELETE]) ──
+   Inherits .qm-reminder-card layout; white accent for notes. */
+.qm-note-card .qm-reminder-card__icon {
+  background: rgba(255,255,255,0.14);
+  border-color: rgba(255,255,255,0.3);
+  color: #fff;
+}
+.qm-note-card .qm-reminder-card__time { color: rgba(255,255,255,0.6); }
+
+/* Note action card → clickable once its note id is known (opens the note) */
+.qm-note-card--clickable { cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.qm-note-card--clickable:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.45); }
+
+/* ── Rule action card ([RULE_SUGGEST]/[RULE_CREATE]/[RULE_UPDATE]/[RULE_DELETE]) ──
+   Inherits .qm-reminder-card layout; rose accent distinguishes rules. */
+.qm-rule-card .qm-reminder-card__icon {
+  background: rgba(224,138,176,0.14);
+  border-color: rgba(224,138,176,0.3);
+  color: #E0A8C4;
+}
+.qm-rule-card .qm-reminder-card__time { color: rgba(224,168,196,0.75); }
+
+/* Rule action card → clickable once its rule id is known (opens Styles & Rules) */
+.qm-rule-card--clickable { cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.qm-rule-card--clickable:hover { background: rgba(224,138,176,0.12); border-color: rgba(224,138,176,0.45); }
+
+/* Suggested-rule card — confirm-first: nothing is saved until "Save" is clicked. */
+.qm-rule-card--suggest { flex-wrap: wrap; }
+.qm-rule-card__actions { display: flex; gap: 8px; width: 100%; margin-top: 2px; }
+.qm-rule-card__btn {
+  flex: 1;
+  padding: 7px 10px; border-radius: 8px;
+  font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.qm-rule-card__btn--save {
+  background: rgba(224,138,176,0.18); border: 1px solid rgba(224,138,176,0.4);
+  color: #F0C4DA;
+}
+.qm-rule-card__btn--save:hover { background: rgba(224,138,176,0.28); border-color: rgba(224,138,176,0.6); }
+.qm-rule-card__btn--dismiss {
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.55);
+}
+.qm-rule-card__btn--dismiss:hover { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.8); }
+.qm-rule-card__btn:disabled { opacity: 0.6; cursor: default; }
+.qm-rule-card--dismissed { opacity: 0.55; }
+
+/* TTS read-aloud failed */
+.conv-action-btn.tts-error { color:#f87171; border-color:rgba(248,113,113,0.5); }
+
+/* ── Count badge on the last grid tile ───────────────────────────────────── */
+.search-image-tile { position: relative; }
+.search-image-badge {
+  position: absolute; right: 6px; bottom: 6px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+/* ── In-app gallery lightbox (X to close, ‹ › to page, i/N counter) ───────── */
+.qm-img-lightbox {
+  position: fixed; inset: 0; z-index: 99999;
+  display: flex; align-items: center; justify-content: center;
+  padding: 44px 52px;
+  background: rgba(0, 0, 0, 0.86);
+  cursor: zoom-out;
+  animation: qmLbFade 0.12s ease;
+}
+.qm-lb-img {
+  max-width: 100%; max-height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
+  cursor: default;
+}
+.qm-lb-close, .qm-lb-nav {
+  position: absolute; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  border: none; cursor: pointer; color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  transition: background 0.15s;
+}
+.qm-lb-close:hover, .qm-lb-nav:hover { background: rgba(255, 255, 255, 0.24); }
+.qm-lb-close { top: 12px; left: 12px; width: 34px; height: 34px; }
+.qm-lb-nav { top: 50%; transform: translateY(-50%); width: 40px; height: 40px; }
+.qm-lb-prev { left: 8px; }
+.qm-lb-next { right: 8px; }
+.qm-lb-counter {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  z-index: 2; color: rgba(255, 255, 255, 0.9);
+  font-size: 13px; font-weight: 600; letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes qmLbFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Syntax highlighting for fenced code (shared markdown renderer) — One Dark-ish */
+.hl-kw{color:#c678dd;}
+.hl-str{color:#98c379;}
+.hl-cmt{color:#8b919d;font-style:italic;}
+.hl-num{color:#d19a66;}
+.hl-fn{color:#61afef;}
+.hl-typ{color:#e5c07b;}
+
+/* Inline favicon citation chips live in css/action-cards.css — the sheet BOTH
+   surfaces import (mini-strip.css and overlay.css). They were strip-only here,
+   which is half of why the main app rendered bare dead superscripts. */
+
+/* A long message you sent: its first lines, then Show more (conv-renderer
+   _clampLongUser). Keeps the reply it is waiting on on screen. */
+.conv-user-text { display: block; }
+.conv-user-text--clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.conv-user-more { display: block; margin: 4px 0 0 auto; padding: 0; background: none; border: 0; cursor: pointer;
+  font: 600 12px 'DM Sans', system-ui, sans-serif; color: rgba(255,255,255,0.55); }
+.conv-user-more:hover { color: rgba(255,255,255,0.9); }
+[data-theme="light"] .conv-user-more { color: rgba(15,23,42,0.55); }
+[data-theme="light"] .conv-user-more:hover { color: rgba(15,23,42,0.9); }

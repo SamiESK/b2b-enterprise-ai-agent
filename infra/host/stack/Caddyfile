@@ -1,0 +1,44 @@
+# The edge for QuickMind's single host (ADR 0019): what the ALB and its
+# listener rule did, plus the certificate ACM used to provide.
+# Caddy sets X-Forwarded-For to the client address (it replaces whatever the
+# client sent) and the API reads it (server/index.js: trust proxy 1 — exactly
+# one hop, this one). The admin API stays on localhost:2019 inside the
+# container and is never published.
+{
+	servers {
+		# HTTP/1.1 and HTTP/2 over TCP. No HTTP/3: it needs UDP 443, which
+		# the security group does not open.
+		protocols h1 h2
+	}
+}
+
+{$DOMAIN} {
+	# GoTrue serves its API at the ROOT (/token, /settings); the clients call
+	# /auth/v1/token. handle_path strips the prefix — the job the nginx sidecar
+	# did on ECS (infra/terraform/gotrue.tf, "THE PREFIX STRIP").
+	handle_path /auth/v1/* {
+		reverse_proxy gotrue:9998
+	}
+
+	# Everything else is the API, /auth/desktop-callback included.
+	handle {
+		reverse_proxy api:5000 {
+			# A deploy restarts the API container: up to 30s of graceful drain
+			# plus startup and migrations. Requests that arrive meanwhile WAIT
+			# for it (a refused connection is retried for up to 90s) instead
+			# of failing with a 502.
+			lb_try_duration 90s
+			lb_try_interval 250ms
+
+			# Stream SSE answers as they are written, never buffered.
+			flush_interval -1
+
+			# Shorter than the server's keep-alive (server/index.js, 185s), so
+			# Caddy never reuses a socket Node has already closed — the cause
+			# of the ALB's stray 502s.
+			transport http {
+				keepalive 60s
+			}
+		}
+	}
+}

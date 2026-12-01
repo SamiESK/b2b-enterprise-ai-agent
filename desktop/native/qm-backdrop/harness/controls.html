@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>qm-backdrop harness</title>
+<style>
+  body { font: 12px/1.4 "Segoe UI", system-ui, sans-serif; margin: 0; padding: 12px;
+         background: #14141a; color: #e8e8ef; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em;
+       color: #8a8aa0; margin: 14px 0 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  button { font: inherit; padding: 5px 9px; border-radius: 6px; cursor: pointer;
+           border: 1px solid #35354a; background: #22222e; color: #e8e8ef; }
+  button:hover { background: #2c2c3c; }
+  #which { display: flex; gap: 6px; margin-bottom: 10px; }
+  #which button.on { background: #3b5bdb; border-color: #3b5bdb; }
+  pre { background: #0e0e13; border: 1px solid #26263a; border-radius: 6px;
+        padding: 8px; height: 300px; overflow: auto; white-space: pre-wrap;
+        font: 11px/1.35 Consolas, monospace; }
+</style>
+</head>
+<body>
+  <div id="which">
+    <button data-w="panel" class="on">target: PANEL</button>
+    <button data-w="strip">target: STRIP</button>
+  </div>
+
+  <h2>1 — attach (is the layer visible at all?)</h2>
+  <div class="row">
+    <button data-c="attach">attach (tinted acrylic)</button>
+    <button data-c="attach-notint">attach (untinted)</button>
+    <button data-c="reattach">re-attach (orphan-clip trap)</button>
+    <button data-c="detach">detach</button>
+  </div>
+
+  <h2>2 — material</h2>
+  <div class="row">
+    <button data-c="material-acrylic">acrylic (host)</button>
+    <button data-c="material-window-brush">acrylic (window brush)</button>
+    <button data-c="material-none">none</button>
+  </div>
+
+  <h2>3 — shape (instant)</h2>
+  <div class="row">
+    <button data-c="shape-full">full + r24</button>
+    <button data-c="shape-pill">bottom pill</button>
+    <button data-c="shape-corners">asymmetric corners</button>
+  </div>
+
+  <h2>4 — animation (DWM thread)</h2>
+  <div class="row">
+    <button data-c="expand">expand 500ms</button>
+    <button data-c="collapse">collapse 500ms</button>
+    <button data-c="interrupt">interrupt mid-morph</button>
+  </div>
+
+  <h2>4b — multi-key-frame (Mercury)</h2>
+  <div class="row">
+    <button data-c="mercury-expand">mercury expand 620ms</button>
+    <button data-c="mercury-collapse">mercury collapse 620ms</button>
+    <button data-c="mercury-interrupt">interrupt a mercury</button>
+    <button data-c="mercury-dup-offset">duplicate offset (must be REFUSED)</button>
+    <button data-c="mercury-nan">NaN width (must be REFUSED)</button>
+  </div>
+
+  <h2>5 — robustness</h2>
+  <div class="row">
+    <button data-c="resize">resize window</button>
+    <button data-c="metrics">metrics</button>
+    <button data-c="close">close window</button>
+    <button data-c="disable">kill switch ON</button>
+    <button data-c="enable">kill switch OFF</button>
+    <button data-c="diagnostics">diagnostics</button>
+  </div>
+
+  <pre id="out"></pre>
+
+<script>
+  let which = 'panel';
+  const out = document.getElementById('out');
+  function print(tag, payload) {
+    out.textContent = `▸ ${tag}\n${JSON.stringify(payload, null, 2)}\n\n` + out.textContent;
+  }
+  document.querySelectorAll('#which button').forEach((b) => {
+    b.onclick = () => {
+      which = b.dataset.w;
+      document.querySelectorAll('#which button').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
+  document.querySelectorAll('button[data-c]').forEach((b) => {
+    b.onclick = async () => {
+      const res = await window.harness.cmd(b.dataset.c, which);
+      print(`${b.dataset.c} (${which})`, res);
+    };
+  });
+  window.harness.onLog(({ tag, payload }) => print(tag, payload));
+</script>
+</body>
+</html>

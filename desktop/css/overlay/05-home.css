@@ -1,0 +1,325 @@
+/* ══════════════════════════════════════════
+   HOME — DASHBOARD REDESIGN
+══════════════════════════════════════════ */
+
+.home-scroll{
+  /* vertical only — the column is centred by .view-scroll */
+  padding-top:28px;padding-bottom:32px;display:flex;flex-direction:column;gap:20px;
+}
+
+/* ── Header: date + greeting + new chat ── */
+.home-header{
+  display:flex;align-items:flex-start;justify-content:space-between;
+}
+.home-date{
+  font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.10em;
+  color:rgba(255,255,255,0.45);margin-bottom:4px;
+}
+.home-greeting{
+  font-size:26px;font-weight:700;letter-spacing:-0.5px;color:#fff;
+  line-height:1.2;margin:0;
+}
+.home-greeting-name{
+  font-weight:400;font-style:italic;color:rgba(255,255,255,0.6);
+}
+.home-new-chat-btn{
+  display:flex;align-items:center;gap:6px;
+  padding:8px 18px;border-radius:var(--r-pill);
+  background:transparent;border:1px solid rgba(255,255,255,0.18);
+  color:#fff;font-size:13px;font-weight:600;font-family:var(--font);
+  cursor:pointer;transition:all 0.15s;flex-shrink:0;margin-top:6px;
+}
+.home-new-chat-btn:hover{background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.3);}
+.home-new-chat-btn svg{flex-shrink:0;}
+
+/* ── Active session banner ── */
+.home-active-banner{
+  position:relative;
+  background:rgba(55, 55, 80, 0.7);
+  border:1px solid rgba(255,255,255,0.08);
+  border-radius:14px;padding:22px 28px;
+  display:flex;align-items:center;gap:20px;
+  overflow:hidden;
+}
+/* Ambient glow — blue-purple radial on the right */
+.home-active-glow{
+  position:absolute;top:-40%;right:-5%;bottom:-40%;width:55%;
+  background:radial-gradient(ellipse at 70% 50%,
+    rgba(100,80,220,0.28) 0%,
+    rgba(60,100,220,0.15) 30%,
+    rgba(40,60,180,0.06) 55%,
+    transparent 75%);
+  pointer-events:none;
+  filter:blur(10px);
+}
+.home-active-body{flex:1;min-width:0;position:relative;z-index:1;}
+.home-active-top{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.home-active-live{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;font-weight:700;color:var(--green);
+  background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.25);
+  border-radius:var(--r-pill);padding:3px 10px;
+}
+.home-active-dot{
+  width:6px;height:6px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 6px var(--green);
+  animation:dpulse 2s ease infinite;
+}
+.home-active-time{font-size:12px;color:rgba(255,255,255,0.55);}
+.home-active-title{
+  font-size:17px;font-weight:600;color:#fff;
+  margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.home-active-desc{
+  font-size:13px;color:rgba(255,255,255,0.5);line-height:1.5;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.home-active-continue{
+  display:flex;align-items:center;gap:4px;
+  padding:10px 22px;border-radius:var(--r-pill);
+  background:#fff;color:#111;border:none;
+  font-size:13px;font-weight:600;font-family:var(--font);
+  cursor:pointer;transition:opacity 0.15s;flex-shrink:0;
+  white-space:nowrap;position:relative;z-index:1;
+}
+.home-active-continue:hover{opacity:0.88;}
+
+/* ── Insight banner ── */
+/* Home insight banner now uses .qm-hero from 04b-banner.css */
+
+/* ── Stats row ── */
+.home-stats{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:12px;
+}
+.home-stat-card{
+  padding:14px 16px;cursor:default;
+  background:rgba(255,255,255,0.025);
+  border:1px solid rgba(255,255,255,0.06);
+  border-radius:14px;
+  transition:border-color 0.18s,box-shadow 0.18s,transform 0.18s;
+}
+.home-stat-card:hover{border-color:rgba(255,255,255,0.12);transform:translateY(-1px);}
+.home-stat-label{
+  font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.03em;
+  color:rgba(255,255,255,0.45);margin-bottom:8px;
+}
+.home-stat-value-row{
+  display:flex;align-items:baseline;gap:8px;
+}
+.home-stat-value{
+  font-size:22px;font-weight:500;font-family:var(--font);
+  letter-spacing:-0.3px;font-variant-numeric:tabular-nums;
+  line-height:1;color:rgba(255,255,255,0.95);
+}
+.home-stat-sub{
+  font-size:11px;font-weight:400;color:rgba(255,255,255,0.4);
+  font-family:var(--font);
+}
+
+/* ── Two-column: recent chats + dictations ── */
+.home-columns{
+  display:grid;grid-template-columns:1fr 1fr;gap:20px;
+}
+.home-col-card{
+  display:flex;flex-direction:column;overflow:hidden;
+  background:rgba(255,255,255,0.025);
+  border:1px solid rgba(255,255,255,0.06);
+  border-radius:18px;padding:16px;
+  align-self:start;
+}
+.home-col-hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 4px 12px;margin-bottom:4px;
+  flex-shrink:0;
+}
+.home-col-title-row{display:flex;align-items:center;gap:8px;}
+.home-col-title-row svg{color:rgba(255,255,255,0.4);flex-shrink:0;}
+.home-col-title{font-size:14px;font-weight:600;color:#fff;}
+.home-col-count{
+  font-size:11px;font-weight:500;color:rgba(255,255,255,0.45);
+  background:rgba(255,255,255,0.06);border-radius:var(--r-pill);
+  padding:1px 7px;font-family:var(--mono);
+}
+.home-col-link{
+  display:flex;align-items:center;gap:3px;
+  background:none;border:none;cursor:pointer;
+  font-size:12px;font-weight:500;color:rgba(255,255,255,0.4);
+  font-family:var(--font);transition:color 0.14s;
+  white-space:nowrap;
+}
+.home-col-link:hover{color:#fff;}
+.home-col-list{
+  overflow:hidden;
+  display:flex;flex-direction:column;
+  justify-content:flex-start;
+  gap:2px;
+  padding:4px 0 12px;
+}
+
+.home-col-empty{
+  padding:40px 18px;text-align:center;
+  font-size:12px;color:rgba(255,255,255,0.35);
+}
+
+/* ── List items inside columns ── */
+.home-col-item{
+  display:flex;flex-direction:row;align-items:flex-start;justify-content:space-between;
+  padding:11px 10px;margin:0 8px;border-radius:10px;
+  cursor:pointer;transition:background 0.12s;gap:12px;
+}
+.home-col-item:hover{background:rgba(255,255,255,0.03);}
+.home-col-item-desc{
+  font-size:12px;color:rgba(255,255,255,0.38);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  margin-top:2px;
+}
+.home-col-item-body{flex:1;min-width:0;}
+.home-col-item-title{
+  font-size:14px;color:rgba(255,255,255,0.88);font-weight:500;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  margin-bottom:3px;min-width:0;
+}
+.home-col-item-time{
+  font-size:11px;font-weight:400;color:rgba(255,255,255,0.4);font-family:var(--font);
+  font-variant-numeric:tabular-nums;
+  flex-shrink:0;white-space:nowrap;align-self:flex-start;padding-top:1px;
+}
+.home-col-item-meta{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+}
+
+/* Tags */
+.home-tag{
+  display:inline-flex;align-items:center;gap:3px;
+  font-size:10px;font-weight:600;letter-spacing:0.02em;
+  padding:2px 8px;border-radius:var(--r-pill);
+  white-space:nowrap;
+}
+.home-tag-continuing{background:rgba(52,211,153,0.15);color:#5ee8b0;border:1px solid rgba(52,211,153,0.3);}
+.home-tag-continuing::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--green);}
+.home-tag-draft{background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.55);border:1px solid rgba(255,255,255,0.1);}
+.home-tag-notes{background:rgba(56,189,248,0.12);color:#6dd5fa;border:1px solid rgba(56,189,248,0.25);}
+.home-tag-brainstorm{background:rgba(123,110,246,0.12);color:#b4a8fc;border:1px solid rgba(123,110,246,0.25);}
+.home-tag-translation{background:rgba(251,191,36,0.12);color:#fcd34d;border:1px solid rgba(251,191,36,0.25);}
+.home-tag-qa{background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.55);border:1px solid rgba(255,255,255,0.1);}
+.home-tag-rewrite{background:rgba(244,114,182,0.12);color:#f9a8d4;border:1px solid rgba(244,114,182,0.25);}
+.home-tag-general{background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.55);border:1px solid rgba(255,255,255,0.1);}
+
+/* Dictation meta line */
+.home-dict-meta{
+  font-size:11px;font-weight:400;color:rgba(255,255,255,0.5);
+  font-variant-numeric:tabular-nums;
+  display:flex;align-items:center;gap:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.home-dict-meta-sep{opacity:0.5;}
+
+/* Dictation item right side: copy btn + time */
+.home-col-item-right{
+  display:flex;align-items:center;gap:8px;
+  flex-shrink:0;
+}
+.home-dict-copy-wrap{
+  flex-shrink:0;
+  opacity:0;transition:opacity 0.12s;
+}
+.home-col-item:hover .home-dict-copy-wrap,
+.home-col-item.home-dict-item-copied .home-dict-copy-wrap{ opacity:1; }
+.home-dict-copy{
+  display:flex;align-items:center;justify-content:center;
+  width:28px;height:28px;border-radius:8px;
+  background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.1);
+  color:rgba(255,255,255,0.6);cursor:pointer;
+  transition:background 0.12s,border-color 0.12s,color 0.12s;
+  pointer-events:none;
+}
+/* icon swap */
+.home-dict-check-icon{display:none;}
+.home-dict-copied .home-dict-copy{
+  background:rgba(52,211,153,0.18);border-color:rgba(52,211,153,0.35);color:#34d399;
+}
+.home-dict-copied .home-dict-copy-icon{display:none;}
+.home-dict-copied .home-dict-check-icon{display:block;}
+/* Row-level copied state */
+.home-col-item.home-dict-item-copied{
+  background:rgba(52,211,153,0.05) !important;
+  outline:1px solid rgba(52,211,153,0.18);
+}
+
+/* ── Legacy compat: keep feed elements hidden but functional ── */
+.home-feed-wrap{display:none;}
+.home-banner{display:none !important;}
+
+/* ── Daily brief card ─────────────────────────────────────────────────────────
+   "Your day with QuickMind" — yesterday's meetings, action items, and counts.
+   Sits above the insight banner; hidden entirely on quiet days. One line until
+   opened, so it never pushes Home down; × hides it until the next brief. */
+.home-brief {
+  background: linear-gradient(135deg,
+    rgba(250,204,21,0.10) 0%,
+    rgba(37,99,235,0.08) 55%,
+    rgba(255,255,255,0.04) 100%);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 16px;
+  padding: 9px 10px 9px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-brief.is-open { padding-bottom: 14px; }
+.home-brief-row { display: flex; align-items: center; gap: 12px; min-height: 30px; }
+.home-brief-tag {
+  flex: none;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: rgba(250,204,21,0.9);
+}
+.home-brief-day { flex: none; font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.85); }
+.home-brief-headline {
+  flex: 1; min-width: 0;
+  font-size: 13.5px; line-height: 1.5; color: rgba(255,255,255,0.82);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.home-brief.is-open .home-brief-headline { white-space: normal; }
+.home-brief-more {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px 4px 11px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.10); background: rgba(255,255,255,0.06);
+  font: inherit; font-size: 12px; color: rgba(255,255,255,0.85); cursor: pointer;
+  transition: background 0.15s;
+}
+.home-brief-more:hover { background: rgba(255,255,255,0.12); }
+.home-brief-more svg { width: 12px; height: 12px; transition: transform 0.15s; }
+.home-brief.is-open .home-brief-more svg { transform: rotate(180deg); }
+.home-brief-x {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border: none; border-radius: 8px;
+  background: transparent; color: rgba(255,255,255,0.45); cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.home-brief-x:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.9); }
+.home-brief-x svg { width: 13px; height: 13px; }
+.home-brief-body { display: flex; flex-direction: column; gap: 10px; padding-right: 8px; }
+.home-brief-stats { font-size: 12px; color: rgba(255,255,255,0.5); }
+.home-brief-mtgs { display: flex; gap: 8px; flex-wrap: wrap; }
+.home-brief-mtg {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 999px; padding: 5px 12px;
+  font-size: 12px; color: rgba(255,255,255,0.85); cursor: pointer;
+  transition: background 0.15s;
+}
+.home-brief-mtg:hover { background: rgba(255,255,255,0.13); }
+.home-brief-mtg-dur { font-size: 11px; color: rgba(255,255,255,0.45); }
+.home-brief-actions { display: flex; flex-direction: column; gap: 6px; }
+.home-brief-action {
+  display: flex; align-items: flex-start; gap: 9px;
+  font-size: 12.5px; line-height: 1.45; color: rgba(255,255,255,0.75);
+  cursor: pointer; border-radius: 8px; padding: 3px 6px; margin: 0 -6px;
+  transition: background 0.15s;
+}
+.home-brief-action:hover { background: rgba(255,255,255,0.06); }
+.home-brief-action-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: rgba(250,204,21,0.8);
+  flex-shrink: 0; margin-top: 6px;
+}
+.home-brief-action-text { user-select: text; -webkit-user-select: text; }

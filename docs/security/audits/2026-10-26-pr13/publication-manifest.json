@@ -1,0 +1,123 @@
+{
+  "package": "QuickMind PR13 scoped source-review evidence",
+  "original_run": "QuickMind-run-1",
+  "audited_revision": "fe936b4188356082d3102a5b18e0dad0366fdbdc",
+  "imported_on": "2026-10-28",
+  "original_record_owners": "audit coordinator; source review finished 2026-10-26",
+  "findings_status_unchanged": true,
+  "files": {
+    "REPORT.md": {
+      "original_sha256": "55fbd1ba2800f7e6281646adf2699825a169fe86cf01e53116c8cbc9a40f9587",
+      "published_sha256": "4b7cc13c224b73a98cb6399aba73a875df8cd3ea4ba1d07c8a51baabd189aa11",
+      "original_bytes": 15010,
+      "published_bytes": 15379,
+      "transformations": [
+        "historical-context banner",
+        "portable source/audit links",
+        "removed one empty terminal line"
+      ],
+      "link_transform_counts": {
+        "source_links": 6,
+        "audit_links": 1,
+        "absolute_source_labels": 0
+      }
+    },
+    "NEEDS-VALIDATION.md": {
+      "original_sha256": "b0892877a2a51bc15acbfc606f7e7886e7a926442ac7a2a5af5c50623027b1e7",
+      "published_sha256": "7be99dc98061564f4a6c7bf50e9ad9038c183442a3eeb252e42aa74bd7b23355",
+      "original_bytes": 148086,
+      "published_bytes": 158241,
+      "transformations": [
+        "historical-context banner",
+        "portable source/audit links",
+        "stable issue anchors",
+        "12 trailing-space Markdown breaks replaced with blank lines"
+      ],
+      "link_transform_counts": {
+        "source_links": 271,
+        "audit_links": 0,
+        "absolute_source_labels": 0
+      }
+    },
+    "FINDINGS-DETAIL.md": {
+      "original_sha256": "8fd3301a41964102391916df6ae6f6e0ee44d391e0e57d8fb6f5cea70777635b",
+      "published_sha256": "05414332461de13feb1a203fcba8d558e080be1a8c94271d3fafeca8aab807dc",
+      "original_bytes": 322,
+      "published_bytes": 554,
+      "transformations": [
+        "historical-context banner",
+        "portable source/audit links"
+      ],
+      "link_transform_counts": {
+        "source_links": 0,
+        "audit_links": 0,
+        "absolute_source_labels": 0
+      }
+    },
+    "architecture.md": {
+      "original_sha256": "6999c30e432db56c2a6ebb5f8ca8d51f36a6e86b4ec49055ac1071d26c45be70",
+      "published_sha256": "f138ea411d7e76c5c7138a719a70a78a89865030867e6136d0fe72495fe87e4f",
+      "original_bytes": 7931,
+      "published_bytes": 8714,
+      "transformations": [
+        "historical-context banner",
+        "portable source/audit links"
+      ],
+      "link_transform_counts": {
+        "source_links": 14,
+        "audit_links": 0,
+        "absolute_source_labels": 0
+      }
+    },
+    "findings.json": {
+      "original_sha256": "d6852471ae6709cb9a6612085e036ad7aa5c6ca0a776a13e86e34281bc262715",
+      "published_sha256": "d6852471ae6709cb9a6612085e036ad7aa5c6ca0a776a13e86e34281bc262715",
+      "original_bytes": 147516,
+      "published_bytes": 147516,
+      "transformations": [
+        "byte-for-byte original snapshot"
+      ],
+      "link_transform_counts": {
+        "source_links": 0,
+        "audit_links": 0,
+        "absolute_source_labels": 0
+      }
+    },
+    "coverage-ledger.json": {
+      "original_sha256": "505f645651251d2ea81f839afdb1d13fea99d1e7bfbd291849df693c3c8f370f",
+      "published_sha256": "f5bd5a128004fc31c8adfc453e86f92111898ddd655a939f8bd4715d0670151b",
+      "original_bytes": 459694,
+      "published_bytes": 466040,
+      "transformations": [
+        "portable links/source labels within string values; ledger structure/dispositions unchanged",
+        "39 editor URL line suffixes normalized into GitHub line anchors"
+      ],
+      "link_transform_counts": {
+        "source_links": 200,
+        "audit_links": 0,
+        "absolute_source_labels": 44
+      }
+    },
+    "run-metadata.json": {
+      "original_sha256": "4d9e354b862b7f4e6681c87a2edc2993fa619baa9ef9f5439dca15be93b5cc07",
+      "published_sha256": "4d9e354b862b7f4e6681c87a2edc2993fa619baa9ef9f5439dca15be93b5cc07",
+      "original_bytes": 14286,
+      "published_bytes": 14286,
+      "transformations": [
+        "byte-for-byte original snapshot"
+      ],
+      "link_transform_counts": {
+        "source_links": 0,
+        "audit_links": 0,
+        "absolute_source_labels": 0
+      }
+    }
+  },
+  "original_validator_status": "Original run-metadata records passing schema/coverage validators; this import is a content/link-preservation check, not new security validation",
+  "omitted_original_bookkeeping": [
+    "agents/",
+    "parent-notes/",
+    "global audit skill/tool installation"
+  ],
+  "historical_metadata_paths": "run-metadata.json retains original runner paths as provenance only; no developer needs them to use the included reports and validation plans"
+}

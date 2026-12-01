@@ -1,0 +1,7 @@
+[Unit]
+Description=QuickMind container health watchdog
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/quickmind/stack/bin/watchdog.sh

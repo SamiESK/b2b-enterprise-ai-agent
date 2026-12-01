@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>spike — test surface</title>
+<style>
+  /* This window is the SUBJECT of the experiment. It holds no controls — those
+     live in a separate always-on-top window, because the whole question is
+     whether our composition visual covers this page's content, and controls
+     you can't click once the answer is "yes" make the test unusable. */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+               font: 600 15px/1.45 ui-monospace, monospace; color: #fff; }
+  body { display: flex; align-items: center; justify-content: center; }
+
+  /* The marker. Fully opaque, dead centre. It is the ONLY thing that answers
+     the z-order question:
+       marker VISIBLE over the blur  → visual is BEHIND the page  → we win
+       marker HIDDEN by the blur     → visual is ON TOP of the page → fallback */
+  .marker {
+    background: #d81b60;
+    border: 3px solid #fff;
+    border-radius: 14px;
+    padding: 22px 28px;
+    text-align: center;
+    max-width: 560px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.6);
+  }
+  .marker b { display: block; font-size: 19px; margin-bottom: 8px; }
+  .marker span { font-weight: 400; opacity: .92; }
+</style>
+
+<div class="marker">
+  <b>WEB CONTENT</b>
+  <span>
+    If you can still read this on top of the blur, the composition visual is
+    rendering <u>behind</u> the page — which is the result we want.<br /><br />
+    If this box vanishes when you attach, the visual is on top.
+  </span>
+</div>
