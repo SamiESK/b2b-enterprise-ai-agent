@@ -13,7 +13,7 @@
 # this workflow; or by hand (Run workflow).
 #
 # THE SERVER'S GITHUB ENVIRONMENT (Settings → Environments → modhs-staging)
-# is all this workflow knows about the server. docs/company-server.md walks
+# is all this workflow knows about the server. docs/runbooks/company-server.md walks
 # through filling it in:
 #   Variables  SERVER_HOST       the address SSH reaches (its IP)
 #              SERVER_DOMAIN     its public address, e.g. modhs-staging.tryquickmind.com
@@ -155,7 +155,7 @@ jobs:
           [ "$HAS_SETTINGS" = true ] || missing+=("the SERVER_SETTINGS secret")
           if [ ${#missing[@]} -gt 0 ]; then
             list="$(printf '%s, ' "${missing[@]}")"
-            echo "::error::The ${{ matrix.target.environment }} environment is missing ${list%, }. See docs/company-server.md."
+            echo "::error::The ${{ matrix.target.environment }} environment is missing ${list%, }. See docs/runbooks/company-server.md."
             exit 1
           fi
 
