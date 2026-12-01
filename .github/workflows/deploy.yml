@@ -31,7 +31,8 @@
 #   Secrets    SERVER_SSH_KEY         a private key whose public half is in the server's authorized_keys
 #              SERVER_SSH_KNOWN_HOSTS the server's host key line (ssh-keyscan); blank = trust the first answer
 #              SERVER_SETTINGS        the server's keys, one KEY=value a line (OPENROUTER_API_KEY, ...)
-# And one repository secret, QUICKMIND_DEPLOY_KEY: read access to QuickMind.
+# And one repository secret, DEPLOY_KEY: read-only access to the product code
+# (the SamiESK/QuickMind repository). Not the server's SSH key (SERVER_SSH_KEY).
 #
 # The image goes to GitHub's registry (ghcr.io), pulled by the server with
 # this run's own short-lived token: no registry password lives on the server.
@@ -122,7 +123,7 @@ jobs:
         with:
           repository: SamiESK/QuickMind
           ref: ${{ matrix.target.coreRef }}
-          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -169,7 +170,7 @@ jobs:
         with:
           repository: SamiESK/QuickMind
           ref: ${{ matrix.target.coreRef }}
-          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - name: Check out this repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

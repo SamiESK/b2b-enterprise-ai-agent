@@ -33,7 +33,7 @@ jobs:
         with:
           repository: SamiESK/QuickMind
           ref: ${{ steps.core.outputs.ref }}
-          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
           path: .core
           sparse-checkout: infra/host
 

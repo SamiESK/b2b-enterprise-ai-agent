@@ -144,7 +144,7 @@ jobs:
         with:
           repository: SamiESK/QuickMind
           ref: ${{ matrix.client.coreRef }}
-          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - name: Check out this repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -357,7 +357,7 @@ jobs:
         with:
           repository: SamiESK/QuickMind
           ref: ${{ matrix.client.coreRef }}
-          ssh-key: ${{ secrets.QUICKMIND_DEPLOY_KEY }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - name: Check out this repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

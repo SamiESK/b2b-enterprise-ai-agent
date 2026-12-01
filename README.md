@@ -72,7 +72,7 @@ All of these are in this repository's **Settings**, except step 1's key.
 1. **Read access to QuickMind.** Make a key pair
    (`ssh-keygen -t ed25519 -f quickmind-deploy -N ""`). In **QuickMind** →
    Settings → Deploy keys, add `quickmind-deploy.pub`, read-only. Here, add the
-   private key as the repository secret `QUICKMIND_DEPLOY_KEY`.
+   private key as the repository secret `DEPLOY_KEY`.
 2. **Repository secrets**, the same values as QuickMind's:
    - Windows signing: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
      `AZURE_CLIENT_SECRET`, `TRUSTED_SIGNING_ENDPOINT`,
