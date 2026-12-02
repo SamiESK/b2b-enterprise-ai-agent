@@ -1,0 +1,39 @@
+# Changelog
+
+What changed in this repository, in plain language, newest first. Git and the
+pull requests hold the detail (who, when, the code); this file says what a
+change means for the clients.
+
+## How to use it
+
+- Every pull request into `dev` adds one entry under **Unreleased**, in the
+  same pull request as the change.
+- When `dev` is merged into `prod`, rename **Unreleased** to the release date
+  and the commit (for example `## 2026-12-10  a1b2c3d`) and start a new, empty
+  **Unreleased** above it.
+- Dates are UTC. Keep an entry to a few lines.
+
+An entry:
+
+```
+### 2026-12-03  Short title of the change
+- Requested by: GOFSCO | MODHS | all | internal
+- Area: server | desktop | admin | infra | clients | docs
+- Needs: server update | app update | a setting | nothing
+- Effect: what people will notice
+- Pull request: #12
+```
+
+## Unreleased
+
+### 2026-12-02  A changelog for the repository
+- Requested by: internal
+- Area: docs
+- Needs: nothing
+- Effect: every change from here on is listed in this file
+
+## Baseline
+
+### 2026-12-01  Forked from QuickMind
+- The server, the desktop app and the License Manager live here from this
+  date (see README.md). Changes before it are in QuickMind's history.
