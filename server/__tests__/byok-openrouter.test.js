@@ -3,12 +3,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// ADR 0022 — OpenRouter on the user's own key. These run the real
-// openrouterClient, llmClient and toolLoop against a stand-in fetch, and pin
-// what a user-paid request must do differently from one on QuickMind's key:
-// send THEIR key, stop with a code when the provider refuses it, and never
-// quietly retry on another model (a model they did not pick is a charge they
-// did not choose). The no-training terms ride every request either way.
 
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const USER_KEY = 'sk-or-v1-user-' + 'u'.repeat(30);
@@ -25,8 +19,8 @@ const prevEnv = {};
 let prevFetch;
 
 const statusWrites = [];
-let calls = [];       // every request the code under test made
-let replies = [];     // what the stand-in fetch answers, in order (the last repeats)
+let calls = [];
+let replies = [];
 let A, OR, LLM, TL;
 
 function sse(...chunks) {
@@ -50,7 +44,6 @@ beforeAll(() => {
     id: keysPath, filename: keysPath, loaded: true,
     exports: {
       markStatus: async (...a) => { statusWrites.push(a); },
-      // 'refused' has a key switched on that the provider already rejected.
       activeKeyForSubject: async (sub) => (sub === 'refused' ? { userId: 'u9', plan: 'pro', provider: 'openrouter', status: 'invalid', apiKey: USER_KEY } : null),
     },
   };
@@ -140,7 +133,7 @@ describe('a provider refusing the user\'s key stops the request with a code', ()
     replies = [FAIL(429)];
     await expect(onUserKey(() => OR.openrouterCompletion('sys', 'hi', 'm/x', 50)))
       .rejects.toMatchObject({ code: 'byok_rate_limited' });
-    expect(calls).toHaveLength(2);   // AI_RETRY_MAX=1: one retry
+    expect(calls).toHaveLength(2);
     expect(statusWrites).toEqual([]);
   });
 

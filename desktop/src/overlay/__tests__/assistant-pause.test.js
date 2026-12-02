@@ -1,16 +1,4 @@
 // @vitest-environment node
-/**
- * QuickMind Assistant and the user, both at the Mac (ADR 0025).
- *
- * 2026-10-12, in Google Docs:
- *   - the user scrolled while Buddy worked, and the run stopped ("You moved
- *     the mouse"). Using the computer is not a stop; Esc and Stop are. A run
- *     now waits until the user is still, then carries on (runner.js; the
- *     runs themselves are in assistant-runner-2.test.js).
- *   - Buddy's own scrolling barely moved the page: a "line" is a few pixels.
- *   - the strip folding away mid-run took the run's card, and its summary,
- *     with it.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -55,10 +43,10 @@ describe('is the user using the Mac?', () => {
     const ua = createUserActivity({ now: c.now, ownTailMs: 400 });
     await ua.own(async () => { ua.input(); c.go(50); ua.input(); });
     c.go(300);
-    ua.input();                       // the listener's late report of Buddy's click
+    ua.input();
     expect(ua.quietFor()).toBe(Infinity);
     c.go(200);
-    ua.input();                       // the user, after the tail
+    ua.input();
     expect(ua.busySince(0)).toBe(true);
   });
 
@@ -98,7 +86,6 @@ describe('Buddy\'s scroll moves the page', () => {
     const j = scripts.INPUT_JXA;
     expect(j).toMatch(/var SCROLL_LINE_PX = 30;/);
     expect(j).toMatch(/var px = -Math\.round\(num\(argv, 3\) \* SCROLL_LINE_PX\)/);
-    // units 0 = pixels (1 was lines, which a browser reads as a few pixels)
     expect(j).toMatch(/CGEventCreateScrollWheelEvent2\(\$\(\), 0, 1, step, 0, 0\)/);
     expect(j).toMatch(/step = Math\.max\(-120, Math\.min\(120, px\)\)/);
     expect(j).not.toMatch(/CGEventCreateScrollWheelEvent2\(\$\(\), 1,/);

@@ -1,33 +1,14 @@
 'use strict';
 
-/**
- * driveUpload — save a file QuickMind generated into the user's Google Drive.
- *
- * Scope: drive.file — QuickMind can create files and see only the files it
- * created. Nothing else in the user's Drive is writable, and the scope is not
- * a restricted one. (Reading the user's existing files is drive.readonly, a
- * separate grant: googleTools.js searchDrive/readDriveFile.)
- *
- * Always an explicit user act: the Save to Drive button, or a save_to_drive
- * action the user confirmed on its card. Never automatic.
- */
 
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink';
 const RESUMABLE_URL = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink';
-// What Drive itself takes: 5,120 GB a file (files.create). It was 15 MB, a
-// limit of QuickMind's own (2026-11-08: "raise the save and send limits to
-// what Drive … actually allow[s]").
 const MAX_BYTES = 5120 * 1024 * 1024 * 1024;
-// Google's guidance: one multipart request for a file of 5 MB or less, its
-// resumable upload above that.
 const MULTIPART_MAX = 5 * 1024 * 1024;
 const TIMEOUT_MS = 20000;
-/** A big file's transfer gets longer: 20 s, and a second more per MB. */
 const _timeoutFor = (bytes) => TIMEOUT_MS + Math.ceil(bytes / (1024 * 1024)) * 1000;
 
-// Only the types QuickMind generates. A name whose extension is not here is
-// given one, so md must be (a "notes.md" became "notes.pdf" without it).
 const MIME_BY_EXT = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -36,7 +17,6 @@ const MIME_BY_EXT = {
   md: 'text/markdown',
 };
 
-/** A filename safe to hand Drive: no path, no control chars, a known extension. */
 function safeName(name, mime) {
   let n = String(name || '').split(/[\\/]/).pop().replace(/[\u0000-\u001f<>:"|?*]/g, '').trim().slice(0, 180);
   const ext = (n.match(/\.([a-z0-9]+)$/i) || [])[1];
@@ -52,7 +32,6 @@ function mimeFor(name, given) {
   return (ext && MIME_BY_EXT[ext.toLowerCase()]) || (Object.values(MIME_BY_EXT).includes(given) ? given : 'application/octet-stream');
 }
 
-/** multipart/related body: JSON metadata + the file bytes. */
 function buildMultipart(meta, buffer, mime, boundary = 'qm' + Math.random().toString(16).slice(2)) {
   const head = Buffer.from(
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`
@@ -61,10 +40,6 @@ function buildMultipart(meta, buffer, mime, boundary = 'qm' + Math.random().toSt
   return { body: Buffer.concat([head, buffer, tail]), contentType: `multipart/related; boundary=${boundary}` };
 }
 
-/**
- * Upload. Resolves { ok: true, id, name, link } or { ok: false, error, reconnect? }.
- * Never throws. `fetchImpl` injectable for tests.
- */
 async function uploadToDrive(token, { filename, mime, buffer }, { fetchImpl = globalThis.fetch } = {}) {
   if (!token) return { ok: false, error: 'Google is not connected' };
   if (!Buffer.isBuffer(buffer) || !buffer.length) return { ok: false, error: 'Nothing to save' };
@@ -84,7 +59,6 @@ async function uploadToDrive(token, { filename, mime, buffer }, { fetchImpl = gl
         signal: ctrl.signal,
       });
     } else {
-      // Resumable: the metadata opens a session, then the bytes go to it.
       const open = await fetchImpl(RESUMABLE_URL, {
         method: 'POST',
         headers: {
@@ -120,12 +94,6 @@ async function uploadToDrive(token, { filename, mime, buffer }, { fetchImpl = gl
   }
 }
 
-/**
- * Why Google said no, from its error body: 'scope' (the grant lacks
- * drive.file — reconnect fixes it), 'api_disabled' (the Drive API is off in the
- * Cloud project — no user action fixes it), or null (something else). Every
- * 403 used to read as "reconnect", which is wrong for a disabled API.
- */
 function driveErrorReason(body) {
   const e = body && body.error;
   if (!e) return null;
@@ -139,7 +107,6 @@ function driveErrorReason(body) {
   return null;
 }
 
-/** Configured scopes this connection's grant is missing (space-separated grant). */
 function missingScopes(granted, wanted) {
   const have = new Set(String(granted || '').split(/\s+/).filter(Boolean));
   const ignore = new Set(['openid', 'profile', 'email']);

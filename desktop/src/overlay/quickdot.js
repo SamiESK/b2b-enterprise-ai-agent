@@ -1,18 +1,13 @@
-/* ══ QUICKDOT — SETTINGS PAGE ══ */
 import { qmConfirm } from './dialog.js';
 import { $, esc, escA, showOk, showErr, toastName } from './utils.js';
 import { SC_CODE_MAP } from './shortcut-recorder.js';
 
 let _prompts = [];
-let _editingId = null; // null = creating, string = editing existing
+let _editingId = null;
 
-// ── Render grid ──────────────────────────────────────────────────────────
 
 const _isMac = window.electronAPI?.platform === 'darwin';
 
-// Shared modifier \u2192 human label mapping. 'Meta' is the stored accelerator
-// token (Electron's cross-platform modifier: Cmd on macOS, the Windows key
-// elsewhere) \u2014 it must never show up RAW in the UI, only this translation.
 function shortcutPartLabel(p) {
   if (p === 'Alt')   return _isMac ? '\u2325Opt' : 'Alt';
   if (p === 'Ctrl')  return _isMac ? '\u2303' : 'Ctrl';
@@ -27,10 +22,6 @@ function formatShortcutBadges(shortcut) {
   return `<div class="qd-card-shortcut-group">${caps.join('')}</div>`;
 }
 
-// Plain-text version for the (readonly) shortcut recorder input, which can't
-// render the badge HTML. The input's .value is what the user sees; the
-// canonical Electron accelerator string ("Meta+3") lives in .dataset.shortcut
-// and is what actually gets saved and registered \u2014 see setupShortcutInput().
 function formatShortcutPlain(shortcut) {
   if (!shortcut) return '';
   return shortcut.split('+').map(shortcutPartLabel).join('+');
@@ -62,7 +53,6 @@ function renderGrid() {
     grid.appendChild(card);
   });
 
-  // "Create your own" card
   const createCard = document.createElement('div');
   createCard.className = 'qd-card-create';
   createCard.innerHTML =
@@ -75,7 +65,6 @@ function renderGrid() {
   grid.appendChild(createCard);
 }
 
-// ── Preset config ────────────────────────────────────────────────────────
 
 const PRESET_CONFIG = {
   polish: {
@@ -132,7 +121,6 @@ function openPresetDetail(prompt) {
   if (!config) { openModal(prompt); return; }
   _presetPrompt = prompt;
 
-  // Load saved rules from prompt.settings or defaults
   _presetRules = {};
   if (config.rules) {
     const savedRules = prompt.settings?.rules || null;
@@ -141,7 +129,6 @@ function openPresetDetail(prompt) {
     });
   }
 
-  // Fill UI
   $('qdPresetTitle').textContent = prompt.name;
   $('qdPresetDesc').textContent = config.desc;
   $('qdPresetBadges').innerHTML = prompt.shortcut ? formatShortcutBadges(prompt.shortcut) : '';
@@ -152,19 +139,15 @@ function openPresetDetail(prompt) {
   $('qdPresetRulesLabel').textContent = `Select rules for ${prompt.name}`;
   { const el = $('qdPresetExampleLabel'); if (el) el.textContent = config.exampleLabel || 'EXAMPLE OF TRANSFORMED TEXT'; }
 
-  // Shortcut display
   $('qdPresetShortcutDisplay').innerHTML = prompt.shortcut ? formatShortcutBadges(prompt.shortcut) : '<span style="color:rgba(255,255,255,0.3)">None</span>';
   $('qdPresetShortcutInput').value = prompt.shortcut || '';
 
-  // Show rules OR custom prompt textarea
   const rulesSection = $('qdPresetRulesSection');
   const promptSection = $('qdPresetPromptSection');
 
   if (config.customPrompt) {
-    // Improve / Prompt Engineer style: show editable prompt textarea
     if (rulesSection) rulesSection.style.display = 'none';
     if (promptSection) promptSection.style.display = '';
-    // Custom label
     const promptLabel = promptSection?.querySelector('.qd-preset-field-label');
     if (promptLabel) promptLabel.textContent = config.customPromptLabel || 'Customize prompt';
     const textarea = $('qdPresetPromptTextarea');
@@ -181,7 +164,6 @@ function openPresetDetail(prompt) {
       };
     }
   } else {
-    // Polish-style: show toggle rules
     if (rulesSection) rulesSection.style.display = '';
     if (promptSection) promptSection.style.display = 'none';
 
@@ -210,9 +192,7 @@ function openPresetDetail(prompt) {
 
 function savePresetRules() {
   if (!_presetPrompt) return;
-  // Save rules into the prompt's settings object
   _presetPrompt.settings = { ...(_presetPrompt.settings || {}), rules: { ..._presetRules } };
-  // Rebuild prompt text from active rules
   rebuildPresetPrompt();
 }
 
@@ -230,10 +210,8 @@ function rebuildPresetPrompt() {
   };
   let promptText = base[_presetPrompt.id] || '';
   if (activeRules.length) promptText += ' ' + activeRules.join('. ') + '.';
-  // A read action answers about the text; it does not rewrite it.
   promptText += config.readOnly ? ' No preamble.' : ' Output only the rewritten text, no preamble.';
 
-  // Save to backend
   const updated = { ..._presetPrompt, prompt: promptText };
   window.electronAPI.saveQuickDotPrompt(updated).then(list => {
     _prompts = list;
@@ -248,7 +226,6 @@ function closePresetDetail() {
   renderGrid();
 }
 
-// ── Modal ────────────────────────────────────────────────────────────────
 
 function openModal(prompt) {
   _editingId = prompt ? prompt.id : null;
@@ -272,7 +249,6 @@ function openModal(prompt) {
   if (promptInp) promptInp.value   = prompt?.prompt      || '';
   if (scInp)     { scInp.dataset.shortcut = prompt?.shortcut || ''; scInp.value = formatShortcutPlain(prompt?.shortcut || ''); }
   if (delBtn)    delBtn.style.display = prompt ? '' : 'none';
-  // Kind selector
   const kindSel = $('qdInputKind');
   if (kindSel)   kindSel.value     = prompt?.kind        || 'replace';
 
@@ -280,14 +256,6 @@ function openModal(prompt) {
   if (backdrop) backdrop.style.display = 'flex';
   document.querySelector('.main')?.classList.add('qd-blurred'); document.querySelector('.sidebar')?.classList.add('qd-blurred');
   setTimeout(() => nameInp?.focus(), 60);
-  // Suspend every registered global shortcut for as long as this modal is
-  // open — otherwise recording, say, Option+1 ALSO fires the live "Alt+1"
-  // global hotkey (the built-in Polish preset). That handler's own
-  // read-selection fallback simulates a Cmd+C keystroke via AppleScript,
-  // which is a REAL synthetic key event and lands right back in this
-  // input's keydown listener — captured as an extra "+Meta+C" tacked onto
-  // whatever the user actually pressed. Same mechanism shortcut-recorder.js
-  // already uses for the main/dictation/strip-toggle recorder.
   try { window.electronAPI.beginShortcutCapture(); } catch {}
 }
 
@@ -327,9 +295,6 @@ async function saveModal() {
       isBuiltin:   existing?.isBuiltin || false,
       kind,
     };
-    // The checked save says why the server refused (Free's cap on prompts of
-    // your own): the modal stays open with the reason, where the plain save
-    // used to keep the prompt until the next sync and then lose it silently.
     const r = await window.electronAPI.saveQuickDotPromptChecked(prompt);
     if (r && r.ok === false) {
       if (Array.isArray(r.prompts)) { _prompts = r.prompts; renderGrid(); }
@@ -365,8 +330,6 @@ async function deletePrompt() {
   }
 }
 
-// ── Shortcut input ────────────────────────────────────────────────────────
-// Accept Alt+1, Alt+2, Alt+3 etc. via keydown on the field
 
 function setupShortcutInput() {
   const scInp = $('qdInputShortcut');
@@ -376,39 +339,17 @@ function setupShortcutInput() {
     e.preventDefault();
     if (e.key === 'Escape') { scInp.blur(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { scInp.dataset.shortcut = ''; scInp.value = ''; return; }
-    // Build shortcut string
     const mods = [];
     if (e.ctrlKey)  mods.push('Ctrl');
     if (e.altKey)   mods.push('Alt');
     if (e.shiftKey) mods.push('Shift');
     if (e.metaKey)  mods.push('Meta');
     if (['Control','Alt','Shift','Meta'].includes(e.key)) {
-      // Live feedback while only holding modifiers, before a real key
-      // completes the combo — shortcut-recorder.js's shared recorder (used
-      // for the main/dictation/strip-toggle shortcuts) already shows this,
-      // and without it here, holding Ctrl/Alt/Win alone shows nothing at
-      // all, reading as "the key isn't being detected" even though it is.
-      // .dataset.shortcut (the stored accelerator) is untouched — a partial,
-      // modifiers-only state should never be what gets saved.
       scInp.value = mods.length ? formatShortcutPlain(mods.join('+')) : '';
       return;
     }
-    // e.key is the OS-COMPOSED character, not the physical key — on macOS,
-    // Option remaps digits/letters to symbols (Option+4 reports e.key='¢',
-    // not '4'), which is exactly what made a captured "Option+4" render as
-    // "⌥Opt+¢", unreadable garbage. e.code is the physical key position,
-    // unaffected by that composition — same table shortcut-recorder.js
-    // already uses for its own (separate) recorder, reused here rather than
-    // duplicated.
     const key = SC_CODE_MAP[e.code] || e.key;
     const shortcut = [...mods, key].join('+');
-    // .value shows a human label (⌘ on macOS, not the raw "Meta" accelerator
-    // token); .dataset.shortcut keeps the real accelerator string, which is
-    // what saveModal() reads and what _registerQuickDotShortcuts actually
-    // registers — "Meta" has to stay the STORED value since it's Electron's
-    // cross-platform modifier (Cmd on macOS, Win key elsewhere); "Command"
-    // (unlike "Meta") is Mac-only and would silently fail to register on
-    // Windows.
     scInp.dataset.shortcut = shortcut;
     scInp.value = formatShortcutPlain(shortcut);
   });
@@ -419,7 +360,6 @@ function setupShortcutInput() {
   });
 }
 
-// ── Wire modal buttons ────────────────────────────────────────────────────
 
 function setupModalEvents() {
   $('qdAddBtn')?.addEventListener('click', () => openModal(null));
@@ -443,7 +383,6 @@ function setupModalEvents() {
     finally { if (btn) btn.disabled = false; }
   });
 
-  // Enter to save
   $('qdModalBackdrop')?.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.target.tagName !== 'TEXTAREA')) {
       e.preventDefault();
@@ -454,7 +393,6 @@ function setupModalEvents() {
 
   setupShortcutInput();
 
-  // Preset detail events
   $('qdPresetClose')?.addEventListener('click', closePresetDetail);
   $('qdPresetBackdrop')?.addEventListener('click', e => {
     if (e.target === $('qdPresetBackdrop')) closePresetDetail();
@@ -465,7 +403,6 @@ function setupModalEvents() {
     if (!config) return;
 
     if (config.customPrompt) {
-      // Reset textarea to default prompt
       const textarea = $('qdPresetPromptTextarea');
       const defaultText = config.defaultPrompt || '';
       if (textarea) textarea.value = defaultText;
@@ -474,7 +411,6 @@ function setupModalEvents() {
         _prompts = list;
       }).catch(() => {});
     } else if (config.rules) {
-      // Reset rules to defaults
       config.rules.forEach(r => { _presetRules[r.id] = r.default; });
       _presetPrompt.settings = { ...(_presetPrompt.settings || {}), rules: { ..._presetRules } };
       document.querySelectorAll('#qdPresetRules input[data-rule]').forEach(inp => {
@@ -485,7 +421,6 @@ function setupModalEvents() {
     }
   });
 
-  // Preset delete
   $('qdPresetDelete')?.addEventListener('click', async () => {
     if (!_presetPrompt) return;
     if (!await qmConfirm({
@@ -506,7 +441,6 @@ function setupModalEvents() {
     }
   });
 
-  // Preset shortcut edit — clicking the row or pencil opens the shortcut recorder modal
   const presetScRow = document.querySelector('.qd-preset-shortcut-input-row');
   const presetScEdit = $('qdPresetShortcutEdit');
   function startPresetShortcutCapture() {
@@ -527,10 +461,8 @@ function updatePresetShortcut(sc) {
     renderGrid();
   }).catch(() => {});
 }
-// Expose for shortcut recorder modal
 window._qm_updatePresetShortcut = updatePresetShortcut;
 
-// ── Load view ─────────────────────────────────────────────────────────────
 
 function renderSkeletons() {
   const grid = $('qdGrid');
@@ -557,7 +489,6 @@ export async function loadQuickDotView() {
   renderGrid();
 }
 
-// ── Init ──────────────────────────────────────────────────────────────────
 
 setupModalEvents();
 

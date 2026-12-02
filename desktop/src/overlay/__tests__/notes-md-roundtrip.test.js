@@ -1,14 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { notesMdToHtml, notesHtmlToMd, notesMdToPlain } from '../../shared/notes-md.js';
 
-/**
- * The editors render markdown to HTML and serialize the DOM back on every
- * autosave. Measured before this pair existed: one no-op open+save in the strip
- * turned `# Title` into `### Title`, dropped backticks and URLs, and merged the
- * cells of a table into one word. These tests pin the property that stops
- * that class of bug outright: render ∘ serialize is the identity on the
- * markdown the editors produce.
- */
 
 function roundTrip(md) {
   const root = document.createElement('div');
@@ -81,15 +73,11 @@ describe('notes markdown round-trips through the editor unchanged', () => {
   });
 
   it('a list butted against the next block gains the blank line the list always writes', () => {
-    // Not an identity — a normalisation, and a stable one: the second pass
-    // returns exactly what the first produced.
     expect(roundTrip('- a\n# T')).toBe('- a\n\n# T');
     expect(roundTrip('- a\n\n# T')).toBe('- a\n\n# T');
   });
 
   it('is idempotent after one normalising pass on sloppy input', () => {
-    // Three blank lines, trailing spaces, CRLF — the first pass normalises,
-    // the second must change nothing.
     const sloppy = '# T   \r\n\r\n\r\n\r\nbody  \r\n\r\n\r\n- a\r\n';
     const once = roundTrip(sloppy);
     expect(roundTrip(once)).toBe(once);
@@ -101,8 +89,6 @@ describe('what the editors actually write comes back as sane markdown', () => {
   const md = (html) => { const d = document.createElement('div'); d.innerHTML = html; return notesHtmlToMd(d); };
 
   it('bare root text followed by Chromium divs keeps its line', () => {
-    // Before the first Enter contenteditable has a bare text node at the root;
-    // after it, <div>s. Without a break between them "hello" and "world" fused.
     expect(md('hello<div>world</div>')).toBe('hello\nworld');
   });
 
@@ -136,9 +122,6 @@ describe('what the editors actually write comes back as sane markdown', () => {
   });
 
   it('underline survives the save as ++x++ and comes back as <u>', () => {
-    // The U button had been in both toolbars since the editor existed, and the
-    // underline lasted exactly until the first autosave. CommonMark has no
-    // underline; the editors' markdown now does.
     expect(md('<u>u</u>')).toBe('++u++');
     expect(md('a<u>b </u>c')).toBe('a++b++ c');
     expect(notesMdToHtml('++u++')).toBe('<p><u>u</u></p>');

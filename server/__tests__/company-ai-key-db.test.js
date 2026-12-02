@@ -1,17 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// A company's own AI key (ADR 0037, addendum 2026-11-02) against a REAL
-// Postgres: the lookup every AI request makes (llmKeys.activeKeyForSubject),
-// the License Manager's store, the spend it shows and the widened paid_by
-// check are SQL, and only worth trusting once a database has run them. CI has
-// no database, so this runs when QM_TEST_DATABASE_URL names one, e.g.
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/company-ai-key-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The other -db tests do the same; they take turns
-// (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -40,7 +29,7 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
   }
 
   beforeAll(async () => {
-    endTurn = await takeTurn(URL_);   // the other -db tests rebuild the same schema
+    endTurn = await takeTurn(URL_);
     for (const k of ['DATABASE_URL', 'DB_SSL', 'DB_HOST', 'INTEGRATION_ENCRYPTION_KEY']) saved[k] = process.env[k];
     process.env.DATABASE_URL = URL_;
     process.env.DB_SSL = 'false';
@@ -50,7 +39,6 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
     await pool.query('DROP SCHEMA public CASCADE');
     await pool.query('CREATE SCHEMA public');
     const { STATEMENTS } = require('../migrations');
-    // The tables this touches, as production builds them, in production's order.
     const wanted = (s) => /CREATE TABLE IF NOT EXISTS users \(/.test(s)
       || /ALTER TABLE users ADD COLUMN IF NOT EXISTS plan /.test(s)
       || /\b(usage|usage_events|user_llm_keys|companies|company_members|company_invites|company_ai_keys|company_ai_settings)\b/.test(s);
@@ -85,17 +73,14 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
   it('a member runs on the company key; a personal key saved before they joined is not even read', async () => {
     const { company } = await C.createCompany({ name: 'Keyco', seats: 5, endsOn: nextYear() });
     const p = await user('p@keyco.com', 'pro');
-    // Their own key, switched on while they were a Pro customer.
     await keys.saveKey(p.id, 'openrouter', OWN_KEY, 'ok');
     await keys.setActive(p.id, 'openrouter');
     expect((await keys.activeKeyForSubject(p.sub)).apiKey).toBe(OWN_KEY);
 
     await member(company.id, p);
-    // In the company, no key yet: QuickMind's AI (provider null), never their own.
     expect(await keys.activeKeyForSubject(p.sub)).toEqual({ userId: p.id, plan: 'enterprise', companyId: company.id, role: 'member', provider: null });
     expect(await A.resolveLlmAuth(p.sub)).toBe(A.PLATFORM);
 
-    // Their admin sets the organization's key in the app: who set it is kept.
     const admin = await user('admin@keyco.com');
     await member(company.id, admin, 'admin');
     const view = await K.saveKey(company.id, 'openrouter', OR_KEY, 'ok', { setBy: admin.id });
@@ -109,11 +94,9 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
     expect(A.openRouterKey(auth)).toBe(OR_KEY);
     expect(A.payerOf(auth)).toBe('company');
 
-    // Stored encrypted: the ciphertext is not the key.
     const { rows } = await pool.query('SELECT key_enc FROM company_ai_keys WHERE company_id = $1', [company.id]);
     expect(rows[0].key_enc).not.toContain(OR_KEY);
 
-    // Someone in no company is untouched: their own key, as before.
     const q = await user('q@else.com', 'pro');
     await keys.saveKey(q.id, 'openrouter', OWN_KEY, 'ok');
     await keys.setActive(q.id, 'openrouter');
@@ -129,7 +112,6 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
     await member(company.id, a, 'admin');
     await K.saveKey(company.id, 'openrouter', OR_KEY, 'ok');
 
-    // Live traffic says the key is refused: written once, on the company's row.
     await K.markStatus(company.id, 'openrouter', 'invalid');
     expect((await K.getKey(company.id)).status).toBe('invalid');
     const err = await A.resolveLlmAuth(p.sub).then(() => null, (e) => e);
@@ -161,24 +143,21 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
     await member(company.id, p);
     await K.saveKey(company.id, 'openai', 'sk-proj-' + 'o'.repeat(40), 'no_credit', { trainingAck: true });
     expect(await K.getKey(company.id)).toMatchObject({ provider: 'openai', status: 'no_credit', trainingAcknowledged: true });
-    // A second provider is a second key (ADR 0037 addendum 2026-11-06, phase 2), not a replacement.
     await K.saveKey(company.id, 'openrouter', OR_KEY, 'ok');
     expect((await K.getKeys(company.id)).map((k) => k.provider)).toEqual(['openrouter', 'openai']);
     expect(await K.getKey(company.id)).toMatchObject({ provider: 'openrouter', status: 'ok', trainingAcknowledged: false });
     expect(await K.getKey(company.id, 'openai')).toMatchObject({ status: 'no_credit', trainingAcknowledged: true });
-    // Replacing the same provider's key asks for the confirmation again.
     await K.saveKey(company.id, 'openai', 'sk-proj-' + 'p'.repeat(40), 'ok');
     expect(await K.getKey(company.id, 'openai')).toMatchObject({ status: 'ok', trainingAcknowledged: false });
     const listed = (await C.listCompanies()).find((c) => c.id === company.id);
     expect(listed.aiKey).toEqual({ provider: 'openrouter', label: 'OpenRouter', status: 'ok' });
     expect(listed.aiKeys).toBe(2);
     expect(await K.providersOf(company.id)).toEqual(new Set(['openrouter', 'openai']));
-    // Each request reads every key, and the settings the admins chose.
     const row = await keys.activeKeyForSubject(p.sub);
     expect(row.keys.map((k) => k.provider)).toEqual(['openrouter', 'openai']);
     expect(row.keys[1].apiKey).toBe('sk-proj-' + 'p'.repeat(40));
     expect(row.models).toEqual({ mode: 'auto', commands: null, quick: null, long: null, web: null });
-    expect(await K.removeKey(company.id)).toBe(true);                 // the first in ORDER: OpenRouter
+    expect(await K.removeKey(company.id)).toBe(true);
     expect((await K.getKeys(company.id)).map((k) => k.provider)).toEqual(['openai']);
     expect(await K.removeKey(company.id, 'openai')).toBe(true);
     expect(await K.getKey(company.id)).toBe(null);
@@ -194,7 +173,6 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
     const auth = await A.resolveLlmAuth(p.sub);
     A.runWithLlmAuth(auth, () => U.meterLLM(p.id, { model: 'openai/gpt-4o-mini', endpoint: 'command', usage: { prompt_tokens: 1000, completion_tokens: 100, cost: 0.03 } }));
     A.runWithLlmAuth(auth, () => U.meterLLM(p.id, { model: 'openai/gpt-4o-mini', endpoint: 'chat', usage: { prompt_tokens: 10, completion_tokens: 10, cost: 0.01 } }));
-    // recordEvent is fire-and-forget; wait for both rows.
     for (let i = 0; i < 50; i++) {
       const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM usage_events WHERE user_id = $1', [p.id]);
       if (rows[0].n >= 2) break;
@@ -209,7 +187,6 @@ describe.skipIf(!URL_)('a company\'s AI key against a real database', () => {
       expect(r.is_premium).toBe(false);
     }
     expect(await K.spendThisMonth(company.id)).toEqual({ costUsd: 0.04, calls: 2 });
-    // Another company's spend is not this one's.
     const { company: other } = await C.createCompany({ name: 'Other', seats: 5, endsOn: nextYear() });
     expect(await K.spendThisMonth(other.id)).toEqual({ costUsd: 0, calls: 0 });
   });

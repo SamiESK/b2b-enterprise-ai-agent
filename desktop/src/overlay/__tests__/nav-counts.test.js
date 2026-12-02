@@ -1,8 +1,3 @@
-/**
- * The sidebar's counts. Chats and Tasks had a number beside them; Dictionary,
- * Snippets, Meetings and Rules asked for the same. Meetings had a slot that
- * nothing wrote, and Styles & Rules had no slot at all.
- */
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -17,7 +12,6 @@ const SLOTS = { historyView: 'navCountChats', meetingsView: 'navCountMeetings', 
 describe('every page asked for has a count slot in its sidebar button', () => {
   it.each(Object.entries(SLOTS))('%s → #%s', (view, id) => {
     const html = read('overlay.html');
-    // (a page a company's app leaves out carries data-qm-feature after its view)
     const start = html.search(new RegExp(`<button class="nav-btn" data-view="${view}"(?: data-qm-feature="[a-zA-Z ]+")?>`));
     expect(start, view).toBeGreaterThan(-1);
     const btn = html.slice(start, html.indexOf('</button>', start));
@@ -39,7 +33,7 @@ describe('nav-counts.js', () => {
     settings = { writingRules: [
       { name: 'No emoji', instructions: 'Never use emoji.' },
       { name: 'Sign off', instructions: 'End with "Thanks".' },
-      { name: '', instructions: 'half a rule' },   // the Rules page drops this one
+      { name: '', instructions: 'half a rule' },
     ] };
     count = 7;
     window.electronAPI = {
@@ -73,7 +67,7 @@ describe('nav-counts.js', () => {
   it('an unknown meeting count leaves the slot alone; zero empties it', async () => {
     const { refreshMeetingsCount, setNavCount } = await import('../nav-counts.js');
     await flush();
-    count = null;                      // offline, or a server that does not count
+    count = null;
     await refreshMeetingsCount();
     expect(document.getElementById('navCountMeetings').textContent).toBe('7');
     count = 0;

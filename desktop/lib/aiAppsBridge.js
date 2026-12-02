@@ -1,28 +1,4 @@
 'use strict';
-/**
- * aiAppsBridge — the running app's side of QuickMind in other AI apps (ADR 0014).
- *
- * The MCP process Claude launches (mcp/quickmind-mcp.js) has no session and no
- * data. It POSTs each tool call here, on loopback; this answers through the
- * user's signed-in API session (server/routes/aiApps.js), after checking the
- * user still has that category switched on.
- *
- * ── HOW THE TWO FIND EACH OTHER ─────────────────────────────────────────────
- * A file in userData — `ai-apps-bridge.json`, { port, token, categories } —
- * written 0600 on start and removed on stop. Its path is baked into the MCP
- * entry we write into Claude's config, so there is nothing to discover. Port
- * and token are fresh every launch; the MCP process re-reads the file per call.
- *
- * ── WHO MAY CALL ────────────────────────────────────────────────────────────
- *   · 127.0.0.1 only — never a routable interface.
- *   · A bearer token, compared in constant time. Only something that can read
- *     this user's userData has it — which could equally read the app's own
- *     session, so the token adds no new reach, it only keeps everyone else out.
- *   · No browser: a request with an `Origin` is refused, and the Host must be
- *     our own loopback address (DNS rebinding). No CORS headers are ever sent,
- *     so a web page cannot even complete a preflight.
- *   · POST /tool only, a small body, and only the tools in mcp/server-core.js.
- */
 
 const http = require('http');
 const crypto = require('crypto');
@@ -41,7 +17,6 @@ let _file = '';
 let _getCategories = () => CATEGORIES.slice();
 let _apiGet = null;
 
-/** Only the known categories, in their canonical order. Unset → all on. */
 function normalizeCategories(v) {
   if (!Array.isArray(v)) return CATEGORIES.slice();
   const on = new Set(v);
@@ -55,10 +30,10 @@ function _writeFile() {
   try {
     fs.writeFileSync(tmp, data, { mode: 0o600 });
     fs.renameSync(tmp, _file);
-    try { fs.chmodSync(_file, 0o600); } catch { /* Windows: ACLs, not modes */ }
+    try { fs.chmodSync(_file, 0o600); } catch { }
   } catch (e) {
     console.warn('[ai-apps] could not write bridge file:', e.message);
-    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    try { fs.unlinkSync(tmp); } catch { }
   }
 }
 
@@ -76,10 +51,6 @@ function _reply(res, status, obj) {
   res.end(body);
 }
 
-/**
- * Run one tool call. Exported for tests: the checks are the part that matters.
- * @returns {Promise<{text: string, isError?: boolean}>}
- */
 async function runTool(name, args, { categories, apiGet }) {
   const cat = categoryOf(name);
   if (!cat) return { text: `Unknown tool: ${name}`, isError: true };
@@ -91,9 +62,6 @@ async function runTool(name, args, { categories, apiGet }) {
   if (!p) return { text: `Unknown tool: ${name}`, isError: true };
   try {
     const data = await apiGet(p);
-    // The server sends the finished words (server/aiAppsFormat.js), so both
-    // Claude Desktop and the hosted connector read identical text; formatting
-    // here is only for a server older than that field.
     return { text: data && typeof data.text === 'string' ? data.text : formatResult(name, data) };
   } catch (e) {
     return { text: errorText(e), isError: true };
@@ -101,7 +69,6 @@ async function runTool(name, args, { categories, apiGet }) {
 }
 
 function _handle(req, res) {
-  // Browsers always send Origin on a cross-origin POST; the MCP process never does.
   if (req.headers.origin) return _reply(res, 403, { text: 'Forbidden', isError: true });
   const host = String(req.headers.host || '');
   if (host !== `127.0.0.1:${_port}` && host !== `localhost:${_port}`) return _reply(res, 403, { text: 'Forbidden', isError: true });
@@ -123,20 +90,11 @@ function _handle(req, res) {
     const args = msg && msg.arguments && typeof msg.arguments === 'object' ? msg.arguments : {};
     const t0 = Date.now();
     const r = await runTool(name, args, { categories: _getCategories(), apiGet: _apiGet });
-    // The tool name and outcome only — never the query or the answer, which
-    // are the user's content and do not belong in quickmind.log.
     console.log(`[ai-apps] ${name} → ${r.isError ? 'error' : 'ok'} (${Date.now() - t0}ms)`);
     _reply(res, 200, r);
   });
 }
 
-/**
- * Start listening (idempotent) and publish the bridge file.
- * @param {object} o
- * @param {string} o.userDataDir
- * @param {() => string[]} o.getCategories  the user's current switches
- * @param {(path: string) => Promise<object>} o.apiGet
- */
 function start({ userDataDir, getCategories, apiGet }) {
   if (typeof getCategories === 'function') _getCategories = () => normalizeCategories(getCategories());
   if (typeof apiGet === 'function') _apiGet = apiGet;
@@ -156,21 +114,16 @@ function start({ userDataDir, getCategories, apiGet }) {
   });
 }
 
-/** The switches changed — republish them so the next tools/list reflects it. */
 function refresh() { _writeFile(); }
 
 function stop() {
-  // Only OUR file. A dev run and the installed app share this folder on macOS
-  // (userData `quickmind` vs `QuickMind`, and the disk ignores case), so the
-  // other one may have written it since — deleting it would cut Claude off
-  // from the copy that is still running.
   if (_file) {
     try {
       const cur = JSON.parse(fs.readFileSync(_file, 'utf8'));
       if (cur && cur.token === _token) fs.unlinkSync(_file);
-    } catch { /* already gone, or not ours */ }
+    } catch { }
   }
-  if (_server) { try { _server.close(); } catch { /* ignore */ } }
+  if (_server) { try { _server.close(); } catch { } }
   _server = null; _port = 0; _token = '';
 }
 

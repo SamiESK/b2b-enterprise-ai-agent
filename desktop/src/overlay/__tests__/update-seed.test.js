@@ -8,19 +8,6 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * A Mac's first update after an install from the dmg downloaded the whole
- * ~430 MB zip (ADR 0042): electron-updater diffs a new version against
- * update.zip, the last update zip it downloaded itself, and a dmg install
- * leaves none. lib/updateSeed.js makes that file from the installed app and
- * keeps it only when it is the published zip byte for byte.
- *
- * The middle tests run the real 7za (7zip-bin's Linux build of the same
- * p7zip the Mac build ships) on a small app: zipped as the build zips it,
- * then "installed" by a copy that does not keep dates, then made again by
- * seed(). Nothing here runs on a Mac: the clone there is cp -c (APFS), here
- * a plain copy, and the 7za is the Mac one.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -32,14 +19,9 @@ const { fixTimes } = req(path.join(D, 'lib/bundleTimes.js'));
 const SEVEN_SRC = path.join(D, 'node_modules/7zip-bin/linux/x64/7za');
 const real7za = process.platform === 'linux' && process.arch === 'x64' && fs.existsSync(SEVEN_SRC);
 const sha = (f) => crypto.createHash('sha512').update(fs.readFileSync(f)).digest('base64');
-// A copy that keeps modes and links but not dates, as a dmg install need not.
 const plainClone = (src, dst) => fs.promises.cp(src, dst, { recursive: true, verbatimSymlinks: true });
 
 let tmp;
-// A runnable copy: npm unpacks 7zip-bin's binaries without their executable
-// bit (electron-builder sets it on its own copy when it zips; the app's copy
-// gets it in afterPack), so on a fresh install, as in CI, node_modules' 7za
-// cannot be run as it is.
 let SEVEN;
 beforeAll(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qm-update-seed-'));
@@ -47,7 +29,6 @@ beforeAll(() => {
 });
 afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
-/** A small Mac app: a binary, code, a framework with its links, an empty folder. */
 function makeApp(dir, name = 'QuickMind') {
   const app = path.join(dir, `${name}.app`);
   const put = (rel, body, mode) => { const p = path.join(app, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); if (mode) fs.chmodSync(p, mode); };
@@ -62,12 +43,10 @@ function makeApp(dir, name = 'QuickMind') {
   fs.symlinkSync('Versions/Current/Electron Framework', path.join(fw, 'Electron Framework'));
   fs.symlinkSync('Versions/Current/Resources', path.join(fw, 'Resources'));
   fs.mkdirSync(path.join(app, 'Contents/Resources/empty'), { recursive: true });
-  // The build ships its 7za in the app (mac.extraResources), made runnable by afterPack.
   if (real7za) put('Contents/Resources/7za', fs.readFileSync(SEVEN), 0o755);
   return app;
 }
 
-/** The build: one date (scripts/notarize.js), then electron-builder's zip, in UTC. */
 async function publish(dir, name = 'QuickMind') {
   const app = makeApp(dir, name);
   await fixTimes(app);
@@ -76,7 +55,6 @@ async function publish(dir, name = 'QuickMind') {
   return { app, zip, sha512: sha(zip), size: fs.statSync(zip).size };
 }
 
-/** Installed: copied with fresh dates, in a folder named as the user likes. */
 function install(fromApp, dir, as = 'QuickMind.app') {
   fs.mkdirSync(dir, { recursive: true });
   const to = path.join(dir, as);
@@ -94,7 +72,6 @@ describe('the zip is made as electron-builder makes it', () => {
   });
 
   it('the environment electron-builder gives 7za on a Mac, in UTC', () => {
-    // builder-util's own getProcessEnv (not exported), run as on a Mac.
     const src = fs.readFileSync(path.join(D, 'node_modules/builder-util/out/util.js'), 'utf8');
     const fn = src.match(/function getProcessEnv\(env\) \{[\s\S]*?\n\}\n/);
     expect(fn, 'builder-util still has getProcessEnv').toBeTruthy();
@@ -110,8 +87,7 @@ describe('the zip is made as electron-builder makes it', () => {
     const head = Buffer.alloc(8);
     const fd = fs.openSync(path.join(D, entry.from), 'r');
     try { fs.readSync(fd, head, 0, 8, 0); } finally { fs.closeSync(fd); }
-    expect(head.toString('hex')).toBe('cffaedfe0c000001');   // Mach-O 64-bit, arm64
-    // electron-builder's 7za is 7zip-bin's mac/<arch>/7za, and the Mac runners are arm64.
+    expect(head.toString('hex')).toBe('cffaedfe0c000001');
     expect(fs.readFileSync(path.join(D, 'node_modules/7zip-bin/index.js'), 'utf8')).toMatch(/path\.join\(__dirname, "mac", process\.arch, "7za"\)/);
     const { companyConfig } = req(path.join(D, 'scripts/company-build.js'));
     const company = companyConfig(PKG.build, { companyId: '6725b9b7-02c1-499c-ae2c-76acb959a0d9', name: 'GOFSCO' });
@@ -125,14 +101,13 @@ describe('the zip is made as electron-builder makes it', () => {
     fs.writeFileSync(path.join(res, '7za'), 'bin', { mode: 0o644 });
     const hook = path.join(D, 'scripts/adhoc-sign.js');
     const saved = process.env.CSC_LINK;
-    process.env.CSC_LINK = 'a-real-certificate';   // a signed build: the hook stops after the chmod
-    process.env.QM_NO_FUSES = '1';                  // a fake app with no app.asar: lock-app.js is not what this checks
+    process.env.CSC_LINK = 'a-real-certificate';
+    process.env.QM_NO_FUSES = '1';
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       delete req.cache[hook];
       await req(hook)({ electronPlatformName: 'darwin', appOutDir: out, packager: { appInfo: { productFilename: 'Acme', id: 'com.acme.app' } } });
       expect(fs.statSync(path.join(res, '7za')).mode & 0o777).toBe(0o755);
-      // A build without it (an older config) is left alone, and Windows never looks.
       fs.rmSync(path.join(res, '7za'));
       await req(hook)({ electronPlatformName: 'darwin', appOutDir: out, packager: { appInfo: { productFilename: 'Acme' } } });
       await req(hook)({ electronPlatformName: 'win32', appOutDir: out, packager: { appInfo: { productFilename: 'Acme' } } });
@@ -204,7 +179,6 @@ describe.skipIf(!real7za)('made from the installed app (the real 7za, a small ap
   it('an install that kept no dates zips again to the published bytes, as update.zip', async () => {
     const build = fs.mkdtempSync(path.join(tmp, 'build-'));
     const pub = await publish(build);
-    // Renamed by the user: the zip is named by the app's executable, not the folder.
     const bundle = install(pub.app, path.join(tmp, 'Applications1'), 'QuickMind 2.app');
     const cacheDir = path.join(tmp, 'cache1');
     fs.mkdirSync(cacheDir);
@@ -212,8 +186,6 @@ describe.skipIf(!real7za)('made from the installed app (the real 7za, a small ap
     const r = await S.seed({ sevenZip: SEVEN, bundle, name: 'QuickMind', cacheDir, version: '1.0.17', zip: pub, clone: plainClone, taskpolicy: null });
     expect(r).toMatchObject({ ok: true, size: pub.size });
     expect(sha(path.join(cacheDir, 'update.zip'))).toBe(pub.sha512);
-    // The installed app is untouched (its dates are still the install's), the
-    // stale blockmap is gone, and nothing of the work is left.
     expect(fs.statSync(path.join(bundle, 'Contents/Info.plist')).mtimeMs).not.toBe(Date.parse('2020-01-01T00:00:00Z'));
     expect(fs.readdirSync(cacheDir).sort()).toEqual(['update.zip']);
   }, 60000);
@@ -260,7 +232,7 @@ describe.skipIf(!real7za)('the updater\'s side (forUpdater)', () => {
     const build = fs.mkdtempSync(path.join(tmp, `${label}-build-`));
     const pub = await publish(build);
     const bundle = install(pub.app, path.join(tmp, `${label}-Applications`));
-    const resources = path.join(bundle, 'Contents', 'Resources');   // its own 7za is in there
+    const resources = path.join(bundle, 'Contents', 'Resources');
     const cacheDir = path.join(tmp, `${label}-cache`);
     const timers = [];
     const logs = [];
@@ -280,7 +252,7 @@ describe.skipIf(!real7za)('the updater\'s side (forUpdater)', () => {
   it('once, three minutes after the feed says the app is current, and it says so', async () => {
     const t = await setUp('once');
     t.seeder.upToDate(t.info);
-    t.seeder.upToDate(t.info);   // the next hourly check while it waits
+    t.seeder.upToDate(t.info);
     expect(t.timers).toHaveLength(1);
     expect(t.timers[0].ms).toBe(3 * 60 * 1000);
     await t.timers[0].fn();
@@ -325,7 +297,7 @@ describe.skipIf(!real7za)('the updater\'s side (forUpdater)', () => {
     await t.timers[0].fn();
     expect(fs.readFileSync(path.join(t.cacheDir, 'update.zip'), 'utf8')).toBe('downloaded by an update');
     t.seeder.upToDate(t.info);
-    expect(t.timers).toHaveLength(1);   // a reason that holds for the run
+    expect(t.timers).toHaveLength(1);
     const win = await setUp('win', { platform: 'win32' });
     win.seeder.upToDate(win.info);
     expect(win.timers).toHaveLength(0);

@@ -1,17 +1,5 @@
 'use strict';
 
-/**
- * axWorker.js — the thread the macOS Accessibility walk runs on (axCore.js),
- * started by axHost.js. A worker thread of the main process, not a process of
- * its own: the Accessibility permission is QuickMind's, and a thread of
- * QuickMind holds it with no doubt.
- *
- * One request at a time, in order: { id, op, … } → { id, ok, result | error }.
- *   op 'probe'   { pid, cfg, opts, target } → axCore.read (target is a targets.js KEY:
- *                                             its predicates are functions, which do not cross)
- *   op 'scan'    { pid, opts }              → axCore.scanBrowser
- *   op 'trusted' {}                         → axCore.trusted
- */
 
 const { parentPort, workerData } = require('worker_threads');
 const core = require('./axCore');

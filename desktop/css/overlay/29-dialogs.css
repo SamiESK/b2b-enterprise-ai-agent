@@ -1,8 +1,3 @@
-/* ══ DIALOGS (design: alert + confirm modals — replaces native alert()/confirm()) ══ */
-/* The scrim and the dialog's material, and how it comes in: 04-glass.css
-   (glass panels). The dialog no longer scales in: the window is cut away
-   where it is laid out, so it must not move. The app behind is no longer
-   blurred, only dimmed; it just stops taking clicks. */
 .qm-dlg-backdrop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10000;padding:32px;}
 .main.qm-dlg-blurred,.sidebar.qm-dlg-blurred{pointer-events:none;}
 .qm-dlg{
@@ -34,7 +29,6 @@
 .qm-dlg .mbtn.danger:hover{background:#dc2626;}
 .qm-dlg .dbl{font-size:10.5px;font-weight:600;color:#fbbf24;background:rgba(251,191,36,0.15);border:1px solid rgba(217,119,6,0.25);padding:2px 8px;border-radius:999px;align-self:flex-start;}
 
-/* ── Progress dialog (qmProgress) — live setup/download state ── */
 .m-progress {
   height: 6px; border-radius: 999px; overflow: hidden;
   background: rgba(255,255,255,0.08);

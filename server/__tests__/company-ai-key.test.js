@@ -8,22 +8,6 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-// An organization's own AI key (ADR 0037, addendum 2026-11-02): "these api
-// keys will need to be included in the app for admins only to add for
-// organization users to use". One key per company, set by its admins in
-// Settings › Organization; every member's AI runs on it. These run the real
-// llmAuth, usageMeter and companyAiKey with the key store, the provider check
-// and the database stood in for, and pin what the feature rests on:
-//   - a member's AI runs on the organization's key, never their own and never
-//     QuickMind's while the organization has one;
-//   - a key that cannot be used STOPS the request (fail closed): a member is
-//     told to let their admin know, an admin where to fix it, neither the
-//     provider; the provider's verdict lands on the organization's key;
-//   - an admin's key is checked with its provider before it is saved, and
-//     what an admin must fix is said in words that never name QuickMind;
-//   - its calls cost QuickMind nothing and are recorded as the company's.
-// company-ai-key-db.test.js runs the SQL against a real Postgres, and
-// company-ai-key-routes.test.js the routes over HTTP.
 
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const CO_KEY = 'sk-or-v1-company-' + 'c'.repeat(30);
@@ -111,7 +95,6 @@ describe('whose key a member\'s AI runs on (llmAuth)', () => {
 
   beforeEach(() => { active = {}; personWrites.length = 0; companyWrites.length = 0; });
 
-  // What llmKeys.activeKeyForSubject answers for a member of a company with a key.
   const companyRow = (o = {}) => ({ userId: 'u-member', plan: 'enterprise', companyId: CO, role: 'member', owner: 'company', provider: 'openrouter', status: 'ok', apiKey: CO_KEY, workspaceId: null, ...o });
 
   function through(sub, mw = A.withLlmAuth, inside = async () => {}) {
@@ -167,7 +150,6 @@ describe('whose key a member\'s AI runs on (llmAuth)', () => {
     const { auth } = await through('member');
     expect(A.directProvider(auth)).toBe('anthropic');
     expect(A.providerKey(auth, 'anthropic')).toBe(CO_ANT_KEY);
-    // Nothing on this key goes to QuickMind's account, whatever asks.
     expect(() => A.openRouterKey(auth)).toThrow(expect.objectContaining({ code: 'byok_unavailable', company: true }));
   });
 
@@ -181,7 +163,6 @@ describe('whose key a member\'s AI runs on (llmAuth)', () => {
     const credit = A.userKeyFailure(auth, 402, '');
     expect(credit.message).toMatch(/^Your organization's AI account is out of credit/);
     expect(companyWrites[1]).toEqual([CO, 'openrouter', 'no_credit']);
-    // The same refusal on an admin's request says where to fix it.
     const adminErr = A.userKeyFailure(A.userAuth(companyRow({ role: 'admin' })), 401, '');
     expect(adminErr).toMatchObject({ company: true, admin: true });
     expect(adminErr.message).toContain('Admin › AI models & keys');
@@ -278,7 +259,7 @@ describe('an admin sets, checks and removes the key (companyAiKey flows)', () =>
   const keyPath = require.resolve('../companyAiKey');
   const saved = {};
   let K, prevEnc;
-  let row = null;            // what company_ai_keys holds for the company, as stored
+  let row = null;
   const writes = [];
   const checks = [];
   let outcome = 'ok';
@@ -296,7 +277,6 @@ describe('an admin sets, checks and removes the key (companyAiKey flows)', () =>
         return { rows: row ? [{ ...row, set_by_name: row.set_by === ADMIN ? 'Jordan' : null, set_by_email: row.set_by === ADMIN ? 'jordan@gofsco.com' : null }] : [] };
       }
       if (/SELECT provider, key_enc, workspace_id FROM company_ai_keys/.test(sql)) return { rows: row ? [row] : [] };
-      // one provider's key at a time (ADR 0037 addendum 2026-11-06, phase 2)
       if (/UPDATE company_ai_keys SET status = \$3, checked_at = NOW\(\), updated_at = NOW\(\) WHERE company_id = \$1 AND provider = \$2/.test(sql)) { writes.push(['record', params]); row = { ...row, status: params[2] }; return { rowCount: 1, rows: [] }; }
       if (/DELETE FROM company_ai_keys/.test(sql)) { writes.push(['delete', params]); const had = !!row; row = null; return { rowCount: had ? 1 : 0, rows: [] }; }
       if (/FROM usage_events e/.test(sql)) return { rows: [{ cost_usd: 1.84, calls: 120 }] };
@@ -330,7 +310,7 @@ describe('an admin sets, checks and removes the key (companyAiKey flows)', () =>
     expect(checks).toEqual([['openrouter', CO_KEY, { workspaceId: null }]]);
     const [[, p]] = writes;
     expect(p[0]).toBe(CO);
-    expect(p[2]).not.toContain(CO_KEY);                                  // stored as ciphertext
+    expect(p[2]).not.toContain(CO_KEY);
     expect(require('../integrations/crypto').decrypt(p[2])).toBe(CO_KEY);
     expect(p[7]).toBe(ADMIN);
     expect(view).toMatchObject({ provider: 'openrouter', label: 'OpenRouter', hint: '…' + CO_KEY.slice(-4), status: 'ok', setBy: { name: 'Jordan', email: 'jordan@gofsco.com' }, spend: { costUsd: 1.84, calls: 120 } });
@@ -360,7 +340,7 @@ describe('an admin sets, checks and removes the key (companyAiKey flows)', () =>
     }
     expect(writes).toEqual([]);
     outcome = 'no_credit';
-    expect((await set({ provider: 'openrouter', apiKey: CO_KEY })).status).toBe('no_credit');   // real but cannot pay: saved, flagged
+    expect((await set({ provider: 'openrouter', apiKey: CO_KEY })).status).toBe('no_credit');
   });
 
   it('checks are capped per organization; past the cap, nothing reaches the provider', async () => {

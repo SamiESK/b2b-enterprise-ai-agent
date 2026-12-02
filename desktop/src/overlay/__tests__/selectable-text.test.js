@@ -7,16 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const css = (p) => readFileSync(path.join(D, 'css', p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-/**
- * Both windows open with `* { user-select: none }`. That is why "double-click
- * a word, right-click it" did nothing in most of the app even after the
- * context menu existed: nothing was highlightable, so the menu had nothing
- * to act on. The reset is right for chrome and has to be lifted, on purpose,
- * for every surface the user READS. This pins the list so a new readable
- * surface is a decision, not an omission.
- */
 
-/** Is there a rule whose selector list names `selector` exactly and whose body sets user-select: text? */
 function selectable(cssText, selector) {
   const want = selector.replace(/\s+/g, ' ').trim();
   for (const rule of cssText.split('}')) {

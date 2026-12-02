@@ -4,9 +4,6 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-// scripts/clients.js is the one reader of clients/: what a build or deploy
-// run gets for each client, and the guard that keeps a dev build away from a
-// live client's people.
 const require = createRequire(import.meta.url);
 const C = require('../scripts/clients.js');
 const all = C.load();

@@ -1,14 +1,3 @@
-/**
- * Admin › Activity through the desktop's API client (apiClient.js,
- * enterpriseActivity*; ADR 0037 addendum 2026-11-06, phase 3).
- *
- * The real client against a stand-in API on localhost: the CSV comes back as
- * the server sent it, its byte-order mark and every character included, even
- * one split between two pieces of the response (before, each piece was
- * decoded on its own, and "Zoë" split there came back as "Zo��"); the name
- * the server gave it rides along; and only the filters that say something go
- * in the address.
- */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -25,7 +14,7 @@ beforeAll(async () => {
     if (req.url.startsWith('/api/enterprise/activity/export')) {
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="activity-people-7d-2026-11-24.csv"' });
       const bytes = Buffer.from(CSV, 'utf8');
-      const cut = bytes.indexOf(Buffer.from('ë', 'utf8')) + 1;   // between the two bytes of "ë"
+      const cut = bytes.indexOf(Buffer.from('ë', 'utf8')) + 1;
       res.write(bytes.subarray(0, cut));
       setTimeout(() => res.end(bytes.subarray(cut)), 20);
       return;

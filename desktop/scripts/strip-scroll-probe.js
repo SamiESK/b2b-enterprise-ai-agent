@@ -1,44 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * strip-scroll-probe.js — the strip's conversation scrolls where the person
- * puts it, and opens where they left off: at the end.
- *
- *   npx vite build && node scripts/strip-scroll-probe.js [outDir]
- *
- * The real page (mini-strip.html, its CSS and the built dist-renderer bundle),
- * served from desktop/; only Electron is a stand-in (window.stripAPI answers
- * what the page asks, records what it sends, and hands its listeners to the
- * probe). A saved conversation of seven long exchanges is restored at start.
- * After that the server has no "active conversation" to give back, as in
- * production: a strip chat never sets one (lib/stripChat.js).
- *
- * The minimize is the one main performs: the probe fires the event that
- * lib/windowManager.js collapseStrip sends once the window lands, read from
- * the source ('strip-closed' now; 'strip-reset' before, which emptied the
- * thread). So the same probe is red on the old tree and green on the new.
- *
- * Checks (2026-11-04, from the user's reports):
- *   1. Minimizing keeps the conversation ("it opened a new chat. empty chat").
- *   2. Reopening lands on the END of the conversation, the last thing said.
- *   3. Scrolling right after the reopen is the person's: the return to the end
- *      does not take the view back from them.
- *   4. After a scroll that is not the wheel (the scroll bar, keys: a direct
- *      scrollTop change), one small wheel tick moves a few pixels from WHERE
- *      THE VIEW IS. Before, the strip chased a target of its own that only the
- *      wheel moved, so the tick flew back to the wheel's last place (593 px in
- *      one frame): "it snaps me into a section".
- *   5. The wheel moves the thread one to one, no frame jumping ahead.
- *   6. A new chat main decided on ('strip-new-chat': a spoken command that
- *      starts fresh, Ask QuickMind on a selection, a data wipe) empties the
- *      thread and sends main nothing back (main started its session already).
- *   7. The + empties it and tells main to forget the session.
- *
- * Headless Chromium hides scroll bars, so check 3 moves the view the way a
- * scroll-bar drag does (scrollTop directly) rather than dragging a thumb.
- * Prints one line per check; exits 1 if any failed. Screenshots go to outDir.
- */
 
 /* global window, document, requestAnimationFrame */
 
@@ -93,8 +55,6 @@ function initScript() {
 })();`;
 }
 
-// The event main sends the strip once a minimize lands, read from
-// collapseStrip itself, as the preload's listener that receives it.
 function closeListener() {
   const wm = fs.readFileSync(path.join(ROOT, 'lib', 'windowManager.js'), 'utf8');
   const fn = wm.slice(wm.indexOf('function collapseStrip('), wm.indexOf('function isMainWindowVisible('));
@@ -136,12 +96,9 @@ async function main() {
   const fire = (name, arg) => page.evaluate(([n, a]) => window.__qm[n] && window.__qm[n](a), [name, arg]);
   const toTop = (v) => page.evaluate((x) => { document.getElementById('convThread').scrollTop = x; }, v);
   const CLOSED = closeListener();
-  // From here the server has no active conversation to give back: a strip chat
-  // never sets one, so a thread the close threw away cannot come back.
   await page.evaluate(() => { window.__qmAnswers.getConvActive = { conversationId: null, messages: [] }; });
 
-  // ── 1, 2. Minimize as main does it, and reopen ─────────────────────────────
-  await toTop(0);              // reading the start, so the end has to be found
+  await toTop(0);
   await sleep(200);
   const before = await view(page);
   await fire('onSurfaceMorph', { phase: 'begin', mode: 'collapse', w: 300, h: 300, restRung: 'bar' });
@@ -163,7 +120,6 @@ async function main() {
     reopened.exchanges === before.exchanges && reopened.lastLineOnScreen && reopened.firstOnScreen === reopened.exchanges,
     `exchange ${reopened.firstOnScreen} of ${reopened.exchanges} at the top of the view`);
 
-  // ── 3. A scroll right after the reopen is the person's ─────────────────────
   await fire(CLOSED);
   await sleep(100);
   await fire('onAnimateIn');
@@ -175,11 +131,10 @@ async function main() {
   const settled = (await view(page)).top;
   check('scrolling during the reopen keeps where the person scrolled', Math.abs(settled - scrolledTo) <= 2, `${scrolledTo} → ${settled}`);
 
-  // ── 4. A wheel tick after a scroll-bar move starts from where the view is ──
   await page.mouse.move(200, 300);
   for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -60); await sleep(16); }
   await sleep(600);
-  await toTop(600);            // what a scroll-bar drag does: the position, directly
+  await toTop(600);
   await sleep(200);
   const atBar = (await view(page)).top;
   await page.mouse.wheel(0, 4);
@@ -187,7 +142,6 @@ async function main() {
   const afterTick = (await view(page)).top;
   check('one wheel tick after a scroll-bar move moves a few pixels from there', Math.abs(afterTick - atBar) <= 12, `${atBar} → ${afterTick}`);
 
-  // ── 5. The wheel moves the thread one to one ────────────────────────────────
   await toTop(0);
   await sleep(200);
   await page.evaluate(() => {
@@ -204,7 +158,6 @@ async function main() {
   check('the wheel moves the thread one to one, never jumping ahead', Math.abs(moved - 240) <= 4 && Math.max(...steps) <= 24 && !steps.some((s) => s < 0),
     `240 px sent, ${moved} moved, largest frame ${Math.max(...steps)} px`);
 
-  // ── 6. A new chat main decided on ──────────────────────────────────────────
   const calls = () => page.evaluate(() => window.__qmCalls.slice());
   const sentBefore = (await calls()).length;
   await fire('onNewChat');
@@ -215,9 +168,6 @@ async function main() {
     fresh.exchanges === 0 && !sentByNewChat.some((n) => n === 'saveConversation' || n === 'clearConv'),
     `${fresh.exchanges} exchanges left; sent ${sentByNewChat.join(', ') || 'nothing'}`);
 
-  // ── 7. The + ───────────────────────────────────────────────────────────────
-  // The thread back from storage (the reopen's rebuild, for an empty thread),
-  // then the + as the person clicks it.
   await page.evaluate((m) => { window.__qmAnswers.getConvActive = { conversationId: 'qm_probe', messages: m }; }, MESSAGES);
   await fire('onAnimateIn');
   await sleep(400);

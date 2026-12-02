@@ -1,40 +1,5 @@
 'use strict';
 
-/**
- * companyMicrosoftApp.js — a company's own Microsoft app (ADR 0043, addendum
- * 2026-11-08: one app per company, in the company's own name).
- *
- * The owner: "when someone signs in with it, i dont want "QuickMind" be seen.
- * this is getting whitelabelled", then "build B, their IT will register it."
- * So there is no shared Microsoft app anywhere. Each company's IT registers
- * one in its own Microsoft Entra (single tenant), grants its permissions for
- * the organization, and one of the company's admins pastes three values into
- * Admin › Data sources › Microsoft 365: the Application (client) ID, the
- * Directory (tenant) ID and a client secret's Value. Microsoft's sign-in and
- * permission pages then show the company's own app, its name and logo,
- * published by its own organization, and nobody is asked to approve anything.
- *
- * Every Microsoft connect, token renewal and "Continue with Microsoft" for
- * that company's people runs on its app, against its own tenant only
- * (login.microsoftonline.com/<tenant>). A company without one has no
- * Microsoft option; nothing ever falls back to another app.
- *
- * Stored like the organization's AI key (companyAiKey.js): the secret
- * AES-256-GCM (integrations/crypto.js), its last four characters the only part
- * ever shown; the two IDs in the clear (they are not secrets). Checked with
- * Microsoft before it is saved: a client-credentials token request proves the
- * app exists in that tenant and the secret is its own, and asks nobody
- * anything. What live traffic learns later (a secret that expired or was
- * deleted) lands on `status`, which the admin's card shows.
- *
- * A person's connection is bound to the app it was made with
- * (user_integrations.metadata.app): a different app, or none, cannot renew it,
- * so changing the app or removing it signs everyone out of Microsoft 365 and
- * says so. Replacing only the secret keeps every connection.
- *
- * Every sentence here reaches a company's admin or member in the company's
- * app, so none names QuickMind (company-microsoft-app.test.js reads them all).
- */
 
 const { pool } = require('./db');
 const crypto = require('./integrations/crypto');
@@ -43,20 +8,13 @@ const logger = require('./logger');
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Where Microsoft sends a person back: the app's own loopback. IT types it
-// into the app registration's Web redirect URIs, where Microsoft takes http
-// only for localhost.
 const REDIRECT_URI = `http://localhost:${APP_LOOPBACK_PORT}/oauth-callback`;
 
-// What IT adds under API permissions → Microsoft Graph → Delegated: the four
-// OpenID ones and the Graph set integrations/config.js asks for. Delegated
-// only: each person reaches only their own mail, calendar and files.
 const OPENID_PERMISSIONS = ['openid', 'profile', 'email', 'offline_access'];
 const PERMISSIONS = [...OPENID_PERMISSIONS, ...MICROSOFT_GRAPH_PERMISSIONS];
 
 const STATUSES = Object.freeze(['ok', 'secret_rejected', 'secret_expired', 'app_missing', 'tenant_missing']);
 
-/** The organization's own Microsoft endpoints. */
 const authority = (tenantId) => `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0`;
 
 const MESSAGES = {
@@ -95,23 +53,16 @@ function _guid(v, code) {
 function _secret(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) throw httpError(400, 'secret_missing');
-  // The Secret ID beside it is a GUID: the most likely wrong copy.
   if (GUID_RE.test(s) || s.length < 16 || s.length > 255 || /\s/.test(s)) throw httpError(400, 'secret_malformed');
   return s;
 }
 
 const hintOf = (secret) => `…${String(secret).slice(-4)}`;
 
-/** The AADSTS number in something Microsoft said ('AADSTS7000215'), or ''. */
 function aadstsOf(text) {
   return (String(text || '').match(/AADSTS\d{4,7}/) || [])[0] || '';
 }
 
-/**
- * What a refusal from Microsoft's token endpoint says about the APP (not about
- * one person): a status for the admin's card, or null when it is about the
- * person (an expired sign-in, a password change) or unknown.
- */
 function appStatusOf(text) {
   switch (aadstsOf(text)) {
     case 'AADSTS7000215': return 'secret_rejected';
@@ -123,11 +74,6 @@ function appStatusOf(text) {
   }
 }
 
-/**
- * Ask Microsoft whether these three values are one working app: a
- * client-credentials token for Microsoft Graph. Nothing is kept from the
- * answer. Never throws: { ok: true } or { ok: false, code, aadsts }.
- */
 async function checkWithMicrosoft({ clientId, tenantId, secret }, { fetchImpl = globalThis.fetch } = {}) {
   const body = new URLSearchParams({
     grant_type: 'client_credentials', client_id: clientId, client_secret: secret,
@@ -150,7 +96,6 @@ async function checkWithMicrosoft({ clientId, tenantId, secret }, { fetchImpl = 
   return { ok: false, code: appStatusOf(said) || 'check_failed', aadsts: aadstsOf(said) };
 }
 
-/** The app as an admin sees it. Never the secret, never its ciphertext. */
 function publicApp(row) {
   if (!row) return null;
   return {
@@ -175,7 +120,6 @@ async function _row(id, db = pool) {
   return rows[0] || null;
 }
 
-/** The app with its secret, for a flow that uses it. `usable`: it can sign people in now. */
 function _usable(row) {
   if (!row) return null;
   const secret = crypto.isConfigured() ? crypto.decrypt(row.secret_enc) : null;
@@ -189,12 +133,10 @@ function _usable(row) {
   };
 }
 
-/** The company's app with its secret, or null when it has none. */
 async function readApp(companyId, { db = pool } = {}) {
   return _usable(await _row(_id(companyId), db));
 }
 
-/** The app of the company `userId` belongs to (one company a person), or null. */
 async function appForUser(userId, { db = pool } = {}) {
   if (!userId) return null;
   const { rows } = await db.query(
@@ -206,7 +148,6 @@ async function appForUser(userId, { db = pool } = {}) {
   return _usable(rows[0] || null);
 }
 
-/** Whether the company's people can use Microsoft 365 right now. */
 async function ready(companyId, { db = pool } = {}) {
   try {
     const app = await readApp(companyId, { db });
@@ -214,7 +155,6 @@ async function ready(companyId, { db = pool } = {}) {
   } catch { return false; }
 }
 
-/** The admin's card: the app (or null), how many have connected, and what IT needs. */
 async function getApp(companyId, { db = pool } = {}) {
   const id = _id(companyId);
   const [row, n] = await Promise.all([
@@ -229,7 +169,6 @@ async function getApp(companyId, { db = pool } = {}) {
   return { app: publicApp(row), connected: (n.rows[0] && n.rows[0].n) || 0, redirectUri: REDIRECT_URI, permissions: PERMISSIONS };
 }
 
-/** Sign everyone in the company out of Microsoft 365 (their connections were the old app's). */
 async function _forgetConnections(id, db = pool) {
   const { rows } = await db.query(
     `DELETE FROM user_integrations i USING company_members m
@@ -240,16 +179,10 @@ async function _forgetConnections(id, db = pool) {
   try {
     const { invalidateCache } = require('./integrations/dataFetchers');
     for (const r of rows) invalidateCache(r.user_id);
-  } catch { /* a cache, nothing more */ }
+  } catch { }
   return rows.length;
 }
 
-/**
- * Save the company's app after Microsoft accepts it. An ID left out keeps the
- * one saved; the secret may be left out only to check the saved one again
- * (same IDs). A different app or tenant signs everyone out of Microsoft 365:
- * their connections cannot be renewed on it (`signedOut` says how many).
- */
 async function saveApp(companyId, { clientId, tenantId, secret } = {}, { setBy = null, check = checkWithMicrosoft, db = pool } = {}) {
   const id = _id(companyId);
   if (!crypto.isConfigured()) throw httpError(503, 'storage_unavailable');
@@ -279,7 +212,7 @@ async function saveApp(companyId, { clientId, tenantId, secret } = {}, { setBy =
       [id, cid, tid, crypto.encrypt(sec), hintOf(sec), setBy || null]
     );
   } catch (err) {
-    if (err && err.code === '23503') throw httpError(404, 'not_found');   // the company is gone
+    if (err && err.code === '23503') throw httpError(404, 'not_found');
     throw err;
   }
   const signedOut = prev && !sameApp ? await _forgetConnections(id, db) : 0;
@@ -287,7 +220,6 @@ async function saveApp(companyId, { clientId, tenantId, secret } = {}, { setBy =
   return { ...(await getApp(id, { db })), signedOut, changed: !prev ? 'set_up' : (!sameApp ? 'app' : (given(secret) ? 'secret' : 'checked')) };
 }
 
-/** Remove the company's app; everyone's Microsoft 365 connection goes with it. */
 async function removeApp(companyId, { db = pool } = {}) {
   const id = _id(companyId);
   const { rowCount } = await db.query('DELETE FROM company_ms365_apps WHERE company_id = $1', [id]);
@@ -296,11 +228,6 @@ async function removeApp(companyId, { db = pool } = {}) {
   return { removed: rowCount > 0, signedOut };
 }
 
-/**
- * What live traffic learned about the app (a refused secret, an app deleted in
- * Entra). A write only on a change; logged where staff look, since every
- * person in the company has lost Microsoft 365 until an admin fixes it.
- */
 async function markStatus(companyId, status, { db = pool } = {}) {
   if (!companyId || !GUID_RE.test(String(companyId)) || !STATUSES.includes(status)) return false;
   const { rowCount } = await db.query(
@@ -314,7 +241,6 @@ async function markStatus(companyId, status, { db = pool } = {}) {
   return rowCount > 0;
 }
 
-/** The provider config the OAuth code runs with, for this app (integrations/config.js's, made the company's). */
 function providerFor(app) {
   return {
     ...PROVIDERS.microsoft,
@@ -325,11 +251,6 @@ function providerFor(app) {
   };
 }
 
-/**
- * What a member's request may do with Microsoft 365, from req.company:
- * { ok: true, app, cfg } or { ok: false, status, code, error } in the words
- * that person needs (an admin is told where to fix it).
- */
 async function forRequest(req, { db = pool } = {}) {
   const company = req && req.company;
   if (!company || !company.id) {
@@ -350,10 +271,6 @@ async function forRequest(req, { db = pool } = {}) {
   return { ok: true, app, cfg: providerFor(app) };
 }
 
-/**
- * The steps for the company's IT, ready to send: what to register, with the
- * exact values. Plain text; the company's name only, never the vendor's.
- */
 function itGuide({ companyName, redirectUri = REDIRECT_URI, permissions = PERMISSIONS } = {}) {
   const org = String(companyName || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60) || 'your organization';
   const appName = `${org} AI Assistant`;

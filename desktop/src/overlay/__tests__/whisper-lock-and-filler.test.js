@@ -4,17 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * FIELD REPORT (2026-09-29, Windows): a meeting's transcript arrived minutes
- * late and full of "customary". The log:
- *
- *   transcribe took 1568ms … 1499ms … 1625ms        ← whisper is fast
- *   [whisper:Me] window …  01:17:25 → 01:17:47 → 01:18:08   ← one per ~22 s
- *   [localMeeting ▶ 09:57] Me: customary               ← at 01:17, 6+ min behind
- *
- * 20 s of every cycle was the cross-channel lock's give-up timeout: a release
- * had failed (Windows, a directory held open) and the lock never came back.
- */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(HERE, '..', '..', '..');
 const WT = path.join(DESKTOP, 'native', 'whisper-transcriber');
@@ -22,9 +11,8 @@ const require_ = createRequire(import.meta.url);
 const { createTranscribeLock, STALE_MS } = require_(path.join(WT, 'transcribeLock.js'));
 const { isRecurringFillerWord } = require_(path.join(WT, 'segment-filters.js'));
 
-/** A tiny in-memory fs with just what the lock uses. */
 function fakeFs({ busyRemovals = 0 } = {}) {
-  const dirs = new Map();   // path → mtimeMs
+  const dirs = new Map();
   let clock = 1_000_000;
   let busy = busyRemovals;
   const err = (code) => Object.assign(new Error(code), { code });
@@ -53,22 +41,22 @@ describe('transcribeLock: an abandoned lock is broken, not waited out', () => {
 
   it('breaks a lock older than STALE_MS instead of waiting the full timeout', async () => {
     const f = fakeFs();
-    f.fs.mkdirSync('/tmp/l');                 // left behind by a failed release
+    f.fs.mkdirSync('/tmp/l');
     f.tick(STALE_MS + 1);
     const logs = [];
     const lock = createTranscribeLock('/tmp/l', { fs: f.fs, now: f.now, sleep: async (ms) => f.tick(ms), log: (m) => logs.push(m) });
     const t0 = f.now();
     expect(await lock.acquire()).toBe(true);
-    expect(f.now() - t0).toBeLessThan(1000);  // no 20 s wait
+    expect(f.now() - t0).toBeLessThan(1000);
     expect(logs.join(' ')).toMatch(/broke a stale transcribe lock/);
   });
 
   it('waits its turn for a lock that is genuinely in use', async () => {
     const f = fakeFs();
-    f.fs.mkdirSync('/tmp/l');                 // the sibling is transcribing right now
+    f.fs.mkdirSync('/tmp/l');
     const lock = createTranscribeLock('/tmp/l', {
       fs: f.fs, now: f.now,
-      sleep: async (ms) => { f.tick(ms); if (f.now() > 1_000_000 + 2000) f.dirs.delete('/tmp/l'); },   // sibling finishes after 2 s
+      sleep: async (ms) => { f.tick(ms); if (f.now() > 1_000_000 + 2000) f.dirs.delete('/tmp/l'); },
     });
     expect(await lock.acquire()).toBe(true);
   });
@@ -79,9 +67,9 @@ describe('transcribeLock: an abandoned lock is broken, not waited out', () => {
     const lock = createTranscribeLock('/tmp/l', { fs: f.fs, now: f.now, later: (fn) => timers.push(fn) });
     f.fs.mkdirSync('/tmp/l');
     lock.release(true);
-    expect(f.dirs.has('/tmp/l')).toBe(true);  // first try: EBUSY
-    timers.shift()();                         // retry: EBUSY
-    timers.shift()();                         // retry: gone
+    expect(f.dirs.has('/tmp/l')).toBe(true);
+    timers.shift()();
+    timers.shift()();
     expect(f.dirs.has('/tmp/l')).toBe(false);
   });
 

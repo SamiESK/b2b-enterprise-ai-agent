@@ -5,11 +5,6 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import path from 'path';
 
-// ADR 0037: a company's own app is built from QuickMind's, by
-// scripts/company-build.js and .github/workflows/apps.yml. It is
-// its own app to the OS, and nothing a person sees in it or around it says
-// QuickMind. The packaged result was checked by hand (a Linux folder build of
-// the generated config opened "Sign in to Acme"); this pins the parts.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -47,8 +42,8 @@ describe('companyConfig: package.json\'s build, as the company\'s app', () => {
   it('names and identifies it as the company\'s', () => {
     expect(c.productName).toBe('Acme');
     expect(c.appId).toBe(E.appIdFor(ID));
-    expect(c.extraMetadata.author).toEqual({ name: 'Acme' }); // the Windows publisher
-    expect(c.extraMetadata.name).toBe('acme'); // the install folder's fallback
+    expect(c.extraMetadata.author).toEqual({ name: 'Acme' });
+    expect(c.extraMetadata.name).toBe('acme');
     expect(c.copyright).toBe('');
     expect(c.nsis.shortcutName).toBe('Acme');
     expect(c.dmg.title).toBe('Acme');
@@ -58,10 +53,7 @@ describe('companyConfig: package.json\'s build, as the company\'s app', () => {
     const seen = JSON.stringify({ p: c.productName, cr: c.copyright, em: c.extraMetadata, info: c.mac.extendInfo, dmg: c.dmg.title, sc: c.nsis.shortcutName });
     expect(seen).not.toMatch(/quick\s?mind|quick\s?dot/i);
     expect(c.mac.extendInfo.NSMicrophoneUsageDescription).toMatch(/^Acme uses the microphone/);
-    // QuickMind's names the Assistant, which a company's app does not have.
     expect(c.mac.extendInfo.NSAppleEventsUsageDescription).toBe('Acme uses AppleScript to detect the focused app and paste results.');
-    // every permission sentence QuickMind's build has, the company's has too,
-    // but the two only meetings need (a company's app has none, 2026-11-08)
     expect(Object.keys(c.mac.extendInfo).sort()).toEqual(Object.keys(PKG.build.mac.extendInfo).filter((k) => !CB.MEETING_ONLY_INFO.includes(k)).sort());
   });
 
@@ -69,12 +61,9 @@ describe('companyConfig: package.json\'s build, as the company\'s app', () => {
     expect(c.protocols).toEqual([]);
     const host = PKG.build.publish.find((p) => p.provider === 'generic').url.replace(/\/+$/, '');
     expect(c.publish).toEqual([{ provider: 'generic', url: `${host}/companies/${ID}/`, channel: 'latest' }]);
-    // never QuickMind's own feed (the host's root), which would make it QuickMind
     expect(c.publish[0].url).not.toBe(`${host}/`);
-    // the dmg installs; the zip is what macOS's updater downloads
     expect(c.mac.target).toEqual([{ target: 'dmg', arch: ['arm64'] }, { target: 'zip', arch: ['arm64'] }]);
     expect(c.win.target).toEqual(['nsis']);
-    // the updater installs only what QuickMind's certificate signed (the same as QuickMind's own)
     expect(c.win.publisherName).toBe(PKG.build.win.publisherName);
   });
 
@@ -93,7 +82,6 @@ describe('companyConfig: package.json\'s build, as the company\'s app', () => {
 
   it('wears the company\'s icons and installer pictures, none of QuickMind\'s', () => {
     expect(c.mac.icon).toBe('build/company/icon-mac.png');
-    // Windows: every size drawn at its size, the logo with no tile (company-icon-windows.test.js)
     expect(c.win.icon).toBe('build/company/icon-win.ico');
     expect(c.nsis.installerSidebar).toBe('build/company/installer-sidebar.bmp');
     expect(c.nsis.uninstallerSidebar).toBe('build/company/installer-sidebar.bmp');
@@ -103,12 +91,11 @@ describe('companyConfig: package.json\'s build, as the company\'s app', () => {
   });
 
   it('ships its own app icon inside the app, each platform its own (tray, notifications: lib/brand.js appImage, appIco)', () => {
-    // (after QuickMind's own resources, the meeting engine left out)
     expect(c.mac.extraResources).toEqual([...withoutMeetingEngine(PKG.build.mac && PKG.build.mac.extraResources), { from: 'build/company/icon-mac.png', to: 'company-icon.png' }]);
     expect(c.win.extraResources).toEqual([
       ...withoutMeetingEngine(PKG.build.win && PKG.build.win.extraResources),
       { from: 'build/company/icon-win.png', to: 'company-icon.png' },
-      { from: 'build/company/icon-win.ico', to: 'company-icon.ico' }, // the Windows tray takes it as it is
+      { from: 'build/company/icon-win.ico', to: 'company-icon.ico' },
     ]);
   });
 
@@ -167,7 +154,7 @@ describe('pictures from the logo', () => {
   it('makes every picture the config names, at the sizes each platform wants', async () => {
     const { files } = await CB.makeArt(logo((x) => { x.fillStyle = '#e4572e'; x.fillRect(50, 50, 300, 300); }));
     expect((await loadImage(files['icon-mac.png'])).width).toBe(1024);
-    expect((await loadImage(files['icon-win.png'])).width).toBe(512); // notifications, lists
+    expect((await loadImage(files['icon-win.png'])).width).toBe(512);
     expect(require_(path.join(D, 'scripts', 'ico.js')).readIco(files['icon-win.ico']).map((f) => f.size)).toEqual(CB.WIN_ICO_SIZES);
     const side = files['installer-sidebar.bmp'];
     expect([side.toString('ascii', 0, 2), side.readInt32LE(18), side.readInt32LE(22), side.readUInt16LE(28)]).toEqual(['BM', 164, 314, 24]);
@@ -180,10 +167,10 @@ describe('pictures from the logo', () => {
   });
 
   it('a BMP is bottom-up BGR, as NSIS reads it', () => {
-    const px = new Uint8ClampedArray([255, 0, 0, 255, /* top: red */ 0, 0, 255, 255 /* bottom: blue */]);
+    const px = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]);
     const b = CB.bmp24(px, 1, 2);
-    expect([b[54], b[55], b[56]]).toEqual([255, 0, 0]); // bottom row first: blue as B,G,R
-    expect([b[58], b[59], b[60]]).toEqual([0, 0, 255]); // then red
+    expect([b[54], b[55], b[56]]).toEqual([255, 0, 0]);
+    expect([b[58], b[59], b[60]]).toEqual([0, 0, 255]);
   });
 });
 
@@ -225,14 +212,11 @@ describe('the build, and the app around it', () => {
     expect(PKG.scripts['build:win']).toMatch(/electron-builder --win$/);
   });
 
-  // A company's app has no meetings (2026-11-08, lib/companyFeatures.js): its
-  // build is QuickMind's, step for step, without staging the meeting engine.
   it('a company\'s build is QuickMind\'s without staging the meeting engine', () => {
     const drop = (cmd) => cmd.split(' && ').filter((s) => !/^npm run stage:(whisper|mac)$/.test(s)).join(' && ');
     expect(PKG.scripts['build:mac:company']).toBe(drop(PKG.scripts['build:mac']));
     expect(PKG.scripts['build:win:company']).toBe(drop(PKG.scripts['build:win']));
     for (const k of ['build:mac:company', 'build:win:company']) expect(PKG.scripts[k]).not.toMatch(/stage:(whisper|mac)/);
-    // ...and QuickMind's own still stages it.
     expect(PKG.scripts['build:mac']).toContain('npm run stage:mac && npm run stage:whisper');
     expect(PKG.scripts['build:win']).toContain('npm run stage:whisper');
   });
@@ -243,7 +227,6 @@ describe('the build, and the app around it', () => {
     for (const list of [c.extraResources, c.mac.extraResources, c.win.extraResources]) {
       for (const gone of ['whisper-transcriber', 'whisper-models', 'mac-transcriber']) expect(to(list)).not.toContain(gone);
     }
-    // what else ships is still there
     expect(to(c.mac.extraResources)).toEqual(['7za', 'company-icon.png']);
     expect(to(c.win.extraResources)).toEqual(['QuickMindUIA.exe', 'company-icon.png', 'company-icon.ico']);
     const info = c.mac.extendInfo;
@@ -252,7 +235,6 @@ describe('the build, and the app around it', () => {
     expect(info.NSScreenRecordingUsageDescription).toBe('Acme captures your screen to provide context-aware AI responses about what you\'re looking at.');
     expect(info.NSMicrophoneUsageDescription).toBe('Acme uses the microphone for voice commands and dictation.');
     expect(JSON.stringify(info)).not.toMatch(/meeting/i);
-    // QuickMind's own build keeps all of it.
     expect(to(PKG.build.mac.extraResources)).toEqual(expect.arrayContaining(['mac-transcriber', 'whisper-transcriber', 'whisper-models']));
     expect(to(PKG.build.win.extraResources)).toEqual(expect.arrayContaining(['whisper-transcriber', 'whisper-models']));
     expect(PKG.build.mac.extendInfo.NSSpeechRecognitionUsageDescription).toBeTruthy();
@@ -269,42 +251,30 @@ describe('the build, and the app around it', () => {
   it('the workflow prepares the company, builds with its config, keeps the files with the run and publishes to its own feed only', () => {
     const wf = read(ROOT, '.github', 'workflows', 'apps.yml');
     expect(wf).toMatch(/workflow_dispatch:/);
-    // The client comes from a dropdown of the clients/ folders (scripts/clients.js, tests/clients.test.js).
     expect(wf).toMatch(/client:\n\s*description:[^\n]*\n\s*required: true\n\s*type: choice/);
-    // Each job (Windows + Mac) prepares the company with company-build.js. An
-    // on-prem build bakes name + logo from committed files (the runner cannot
-    // reach a private server); both jobs must have that path — the Mac one was
-    // missed once. The plain --api fallback is still there for a reachable server.
     expect((wf.match(/--name "\$CLIENT_NAME" --logo "\$GITHUB_WORKSPACE\/\$CLIENT_LOGO"/g) || []).length).toBe(2);
     expect((wf.match(/node scripts\/company-build\.js --company "\$COMPANY_ID" --api "\$API_BASE_URL"/g) || []).length).toBe(2);
     expect(wf).toMatch(/npm run build:win:company -- --config build\/company\/electron-builder\.json/);
     expect(wf).toMatch(/npm run build:mac:company -- --config build\/company\/electron-builder\.json/);
-    // no meeting engine staged, cached or required, and each job checks the package has none
     expect(wf).not.toMatch(/QM_REQUIRE_WHISPER_BUNDLE|QM_REQUIRE_MAC_BUNDLE|whisper-stage|mac-stage/);
     expect((wf.match(/name: Verify the meeting engine is not in the package/g) || []).length).toBe(2);
     expect(wf).toMatch(/QM_REQUIRE_SIGNING: '1'/);
     expect(wf).toMatch(/QM_REQUIRE_NOTARIZATION: '1'/);
     expect((wf.match(/actions\/upload-artifact@[0-9a-f]{40}/g) || []).length).toBe(2);
-    // EVERY write and delete in the bucket lands in the company's folder, never
-    // at the root (QuickMind's own feed) or anywhere else.
     const s3 = wf.split('\n').filter((l) => /\baws s3 (cp|rm)\b/.test(l));
     expect(s3.length).toBeGreaterThanOrEqual(8);
     for (const l of s3) expect(l, l).toMatch(/"\$DEST\/[^"]*"/);
     expect(wf).not.toMatch(/s3:\/\/quickmind-updates\/(latest|download|[^$c])/);
     expect((wf.match(/DEST="s3:\/\/quickmind-updates\/\$FOLDER"/g) || []).length).toBe(2);
-    // the folder is lib/companyFeed.js's, checked again in the shell
     expect((wf.match(/FOLDER=\$\(node -p "require\('\.\.\/build\/company\/feed\.json'\)\.folder"\)/g) || []).length).toBe(2);
     expect((wf.match(/case "\$FOLDER" in companies\/\?{8}-\?{4}-\?{4}-\?{4}-\?{12}\) ;; \*\) echo "::error::Not a company folder/g) || []).length).toBe(2);
-    // the manifest goes last, after the files it names
     for (const [job, file] of [['windows', 'latest.yml'], ['mac', 'latest-mac.yml']]) {
       const at = wf.indexOf(`  ${job}:`);
       const body = wf.slice(at, job === 'windows' ? wf.indexOf('\n  mac:') : undefined);
       const lastCp = body.lastIndexOf('aws s3 cp ');
       expect(body.slice(lastCp, body.indexOf('\n', lastCp)), job).toContain(`aws s3 cp ${file} "$DEST/${file}"`);
     }
-    // the Windows installer is signed by the publisher the updater accepts
     expect(wf).toMatch(/if \(\$isig\.SignerCertificate\.Subject -notmatch 'CN=Sami Eskirjeh'\)/);
-    // Inputs and the company's name reach a shell only through env, never pasted into a script.
     expect(wf).not.toMatch(/run:[^\n]*\$\{\{\s*inputs\./);
     const named = wf.split('\n').filter((l) => l.includes('steps.company.outputs.name'));
     expect(named.length).toBeGreaterThan(0);

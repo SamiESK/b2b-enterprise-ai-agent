@@ -4,13 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * axHost.js — the main side of the Mac meeting reader's own thread. The walk
- * runs there so it never holds the main process's thread (every window, the
- * input hook). Its promises never reject and never hang: null is "nothing
- * read". A thread that stops answering is replaced; one that cannot start at
- * all means walking here, the old way, so the names still come.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');

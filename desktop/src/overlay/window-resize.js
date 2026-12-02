@@ -1,17 +1,6 @@
-/* ══ WINDOW RESIZE HANDLES ══
- *
- * The overlay is a frameless window, so the OS offers only a few pixels at
- * each edge for resizing — and the topbar/sidebar drag regions used to cover
- * even those at the top. The `.win-gutter` strips (overlay.html) are 8px
- * bands on every edge and corner. A drag on one resizes the window through
- * the main process: the renderer reports how far the pointer has moved in
- * screen space, main grows or moves the window from the bounds it captured
- * when the drag began. Pointer capture keeps the drag alive when the cursor
- * outruns the strip.
- */
 
 const api = window.electronAPI || {};
-let dragging = null;   // { edge, sx, sy, raf, dx, dy }
+let dragging = null;
 
 function begin(e) {
   const edge = e.currentTarget.dataset.edge;
@@ -26,7 +15,6 @@ function move(e) {
   if (!dragging) return;
   dragging.dx = e.screenX - dragging.sx;
   dragging.dy = e.screenY - dragging.sy;
-  // one bounds update per frame, whatever the pointer event rate
   if (!dragging.raf) dragging.raf = requestAnimationFrame(() => {
     if (!dragging) return;
     dragging.raf = 0;

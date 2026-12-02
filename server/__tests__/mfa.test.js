@@ -6,11 +6,6 @@ import * as mfa from '../mfa.js';
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * Two-step verification (ADR 0010). GoTrue does the TOTP; these pin the parts
- * that are ours: the gate that refuses a session which skipped the second
- * step, the recovery codes, and the wiring that turns the feature on.
- */
 
 const jwt = (payload) => `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
 
@@ -81,10 +76,8 @@ describe('wiring', () => {
     expect(src).toContain("require('../mfa')");
     expect(src).toMatch(/mfa:\s*\{ aal: sessionAal\(token\), enrolled: hasVerifiedFactor\(user\) \}/);
     expect(src).toMatch(/code: 'mfa_required'/);
-    // Cached path: gate BEFORE next(); a pre-mfa cache entry is re-verified, not trusted.
     const cached = src.slice(src.indexOf('const cachedUser = await cacheGet'), src.indexOf('Known-bad token'));
     expect(cached).toMatch(/if \(cachedUser\.mfa\) \{[\s\S]*_mfaGate\(req, res, cachedUser\)[\s\S]*return next\(\);/);
-    // Fresh path: cache the verdict, THEN gate.
     const fresh = src.slice(src.indexOf('const verdict = {'), src.indexOf('Set Sentry user context'));
     expect(fresh.indexOf('cacheSet(tokenHash, verdict)')).toBeLessThan(fresh.indexOf('_mfaGate(req, res, verdict)'));
     expect(src).toMatch(/authenticate\.allowAal1 = function/);
@@ -94,12 +87,9 @@ describe('wiring', () => {
   it('only the mfa router lifts the aal1 gate', () => {
     const routes = read('server/routes/mfa.js');
     expect(routes).toContain('router.use(authenticate.allowAal1, authenticate);');
-    // Minting codes is the one route here that must itself demand aal2.
     expect(routes).toMatch(/recovery-codes'[\s\S]*?aal !== 'aal2'\) return res\.status\(403\)/);
-    // Recovery fails closed on a limiter error and on a missing service key.
     expect(routes).toMatch(/catch \{ limit = \{ ok: false \}; \}/);
     expect(routes).toMatch(/if \(!svcKey \|\| !base\) \{[\s\S]*?status\(503\)/);
-    // No other router opts out.
     const others = ['authRoutes', 'conversations', 'settings', 'ai', 'tickets', 'memory', 'snippets', 'dictionary', 'notes', 'quickdot', 'integrations', 'meetings', 'reminders', 'deepgram', 'admin', 'subscription', 'billing', 'dailyBrief'];
     for (const r of others) expect(read(`server/routes/${r}.js`), r).not.toContain('allowAal1');
   });
@@ -107,14 +97,12 @@ describe('wiring', () => {
   it('the lost-everything exit is a human with one admin call, and the code screen says so', () => {
     const admin = read('server/routes/admin.js');
     const fn = admin.slice(admin.indexOf("router.post('/user/mfa-reset'"), admin.indexOf("router.post('/user/reset-usage'"));
-    // Behind the same shared-token guard as every admin route (router.use above it).
     expect(admin.indexOf("router.use((req, res, next) => {")).toBeLessThan(admin.indexOf("router.post('/user/mfa-reset'"));
     expect(fn).toMatch(/SELECT id, email, supabase_id FROM users WHERE LOWER\(email\) = LOWER\(\$1\)/);
     expect(fn).toMatch(/\/auth\/v1\/admin\/users\/\$\{encodeURIComponent\(user\.supabase_id\)\}\/factors\/\$\{encodeURIComponent\(f\.id\)\}`, \{ method: 'DELETE'/);
     expect(fn).toMatch(/DELETE FROM mfa_recovery_codes WHERE user_id = \$1/);
     expect(fn).toMatch(/logger\.warn\('admin', `MFA RESET by support:/);
-    expect(fn).toMatch(/status\(503\)/); // no service key → refused, never "ok"
-    // The address the screens print, and the runbook the endpoint points at.
+    expect(fn).toMatch(/status\(503\)/);
     expect(read('desktop/onboarding.js')).toContain("const SUPPORT_EMAIL = 'support@tryquickmind.com';");
     expect(read('docs/runbooks/mfa-reset.md')).toMatch(/\/api\/admin\/user\/mfa-reset/);
   });

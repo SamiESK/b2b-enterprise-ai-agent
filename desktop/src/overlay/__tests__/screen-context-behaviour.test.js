@@ -4,16 +4,6 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── Screen context: BEHAVIOUR tests ──────────────────────────────────────────
-//
-// screen-context-fixes.test.js pins the pure rules and the wiring's source
-// shape. A QA mutation run showed the source checks could not tell a working
-// gate from a disabled one (33 mutants; the privacy guard, the note-overwrite
-// fix and the voice gate all survived). These tests RUN the main-process
-// modules — commandContext, screenCapture, pdfExtract, macCapture — with
-// `electron` and the native-touching siblings replaced in require.cache, and
-// assert on what would reach the model. (Approach from the QA reviewer's proof
-// of concept.)
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -22,14 +12,12 @@ const R = (rel) => require_.resolve(path.join(D, rel));
 const stub = (rel, exp) => { const id = R(rel); require_.cache[id] = { id, filename: id, loaded: true, exports: exp }; };
 const fresh = (rel) => { const id = R(rel); delete require_.cache[id]; return require_(id); };
 
-// One mutable electron stand-in; tests adjust the parts they need.
 const E = {
   app: { getPath: () => '/tmp', isPackaged: false, on() {} },
   BrowserWindow: { getAllWindows: () => [], getFocusedWindow: () => null },
   ipcMain: { on() {}, handle() {} },
   desktopCapturer: { getSources: async () => [] },
   screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ id: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, size: {} }) },
-  // A decodable, NON-blank image: two very different pixels, so _isBlankCapture says no.
   nativeImage: {
     createFromBuffer: () => ({
       isEmpty: () => false,
@@ -68,7 +56,6 @@ function resetState(extra = {}) {
   return state;
 }
 
-// ── 1 · pdfExtract: every active-tab reader answers only for the tab asked about ──
 describe('1 · active-tab readers (pdfExtract)', () => {
   it('extension: a DIFFERENT active tab\'s text is ignored; the right one is used', async () => {
     stub('lib/extensionBridge.js', { isConnected: () => true, getActiveTabText: async () => ({ title: 'YouTube', url: 'https://youtube.com/', text: 'y'.repeat(100) }) });
@@ -101,14 +88,13 @@ describe('1 · active-tab readers (pdfExtract)', () => {
       setPlatform('darwin');
       await tryExtractFromBrowser({ appName: 'Google Chrome', tabTitle: 'Annual Report - 2026.pdf' });
       expect(logs.some(l => l.includes('PDF: file:///nonexistent/q.pdf'))).toBe(false);
-      activeTitle = 'Annual Report – 2026.pdf'; // en dash: the same tab
+      activeTitle = 'Annual Report – 2026.pdf';
       await tryExtractFromBrowser({ appName: 'Google Chrome', tabTitle: 'Annual Report - 2026.pdf' });
       expect(logs.some(l => l.includes('PDF: file:///nonexistent/q.pdf'))).toBe(true);
     } finally { cp.exec = realExec; }
   });
 });
 
-// ── commandContext with its native siblings replaced ─────────────────────────
 function loadContext({ capture = null, pageText = 'PAGE TEXT', rich = null } = {}) {
   const calls = { extract: [], shots: [], rich: [] };
   stub('lib/screenCapture.js', {
@@ -138,7 +124,6 @@ describe('2 · the Windows tab ladder never targets a tab (shared by typed + voi
     for (const s of specs) expect(s.tabTitle).toBe('');
     expect(calls.shots).toHaveLength(0);
     expect(r.text).toMatch(/PAGE TEXT/);
-    // the unreadable non-browser app is reported so voice can screenshot it
     expect(r.failedNonBrowser.map(s => s.displayName)).toEqual(['Figma']);
   });
   it('rung 0: the SHOWING tab\'s PDF is read in full and not read again by the later rungs', async () => {
@@ -148,8 +133,8 @@ describe('2 · the Windows tab ladder never targets a tab (shared by typed + voi
     ], { screenshots: false });
     expect(calls.rich[0]).toEqual({ hwnd: '100', tabTitle: 'Front tab title here', url: 'https://ex.com/q.pdf' });
     expect(r.text).toMatch(/FULL PDF TEXT/);
-    expect(calls.extract.flat()).toHaveLength(0);   // not read again in place
-    expect(r.text).not.toMatch(/PAGE TEXT/);        // nor by URL
+    expect(calls.extract.flat()).toHaveLength(0);
+    expect(r.text).not.toMatch(/PAGE TEXT/);
   });
   it('rung 0: a background tab is tried only when its address is ONE Gmail conversation', async () => {
     const { ctx, calls } = loadContext({ rich: () => 'THE WHOLE THREAD' });
@@ -202,7 +187,7 @@ describe('3 / 11 · current screen and the Screen Context switch', () => {
   it('a timed-out capture never sends the "[Screen captured]" label as text', async () => {
     const { ctx, state } = loadContext();
     state.lastScreenContext = '[Screen captured]';
-    state.pendingScreenContextPromise = new Promise(() => {}); // never resolves
+    state.pendingScreenContextPromise = new Promise(() => {});
     const r = await ctx.resolveCommandContext({ command: 'tell me a story', usePendingCapture: true });
     expect(String(r.sc || '')).not.toMatch(/\[Screen captured\]/);
   }, 10000);
@@ -221,7 +206,7 @@ describe('6 · follow-ups and replays', () => {
   it('after a tab switch, "and this one?" drops the replayed old-tab text and looks again', async () => {
     let n = 0;
     const { ctx, state } = loadContext({ capture: () => ({ text: `NEW TAB TEXT ${++n} `.repeat(30) }) });
-    state.lastContextFgSigBy = { strip: 'chrome|Old tab' };   // last turn was on another tab
+    state.lastContextFgSigBy = { strip: 'chrome|Old tab' };
     const r = await ctx.resolveCommandContext({ command: 'and this one?', screenContext: 'OLD TAB TEXT', isFollowUp: true });
     expect(String(r.sc)).not.toMatch(/OLD TAB TEXT/);
     expect(String(r.sc)).toMatch(/NEW TAB TEXT/);
@@ -233,7 +218,7 @@ describe('6 · follow-ups and replays', () => {
     const r = await ctx.resolveCommandContext({ command: 'make it shorter', screenContext: 'THE EMAIL TEXT', isFollowUp: true });
     expect(r.sc).toBe(null);
     expect(r.hotkeyVisualCapture).toBe(null);
-    expect(captured).toBe(0);   // the replay was there, so no fresh capture was even taken
+    expect(captured).toBe(0);
   });
   it('each thread has its own memory: a voice/strip turn does not hide a switch from the overlay', async () => {
     const { ctx, state } = loadContext({ capture: () => ({ text: 'NEW TAB TEXT '.repeat(30) }) });
@@ -274,7 +259,6 @@ describe('8 · URLs are merged, not swapped', () => {
   });
 });
 
-// ── screenCapture: Windows ───────────────────────────────────────────────────
 function loadWin({ fg, own = null, printWindow = null, recentApps = [], liveTitle = null, rich = null }) {
   const calls = { display: 0, print: [], rich: [] };
   stub('lib/winFocus.js', { getForegroundWindow: () => fg });
@@ -342,7 +326,6 @@ describe('7 · Windows: the read and the label use the window\'s LIVE title', ()
   });
 });
 
-// ── screenCapture: macOS ─────────────────────────────────────────────────────
 function loadMac({ front, focusedTitle = null, extract = null, ctxRead = null, recent = [], lastFocused = null, appShot = null }) {
   const calls = { appShot: [], focusedShot: 0, rich: [] };
   stub('lib/macCapture.js', {
@@ -411,8 +394,6 @@ describe('4 · captureAppFrontWindowMac is owner-scoped', () => {
       setImmediate(() => cb(null, '')); return {};
     };
     const asked = [];
-    // The probe answers as the real one does: the id, how the list was read,
-    // and who had a window up when there is no id (what the miss log prints).
     const frontWindowOf = async (owner) => { asked.push(owner); return { id: windowId, pid: windowId ? 1 : null, how: 'cfarray', seen: windowId ? [] : ['Safari'] }; };
     stub('lib/macWindowProbe.js', { frontWindowOf, frontWindowIdOf: async (owner) => (await frontWindowOf(owner)).id });
     setPlatform('darwin');
@@ -531,7 +512,7 @@ describe('second QA round', () => {
       recent: [{ id: 'chrome', appName: 'Google Chrome', name: 'Google Chrome' }] });
     const state = require_(R('lib/appState.js'));
     state.currentFocusedExe = 'chrome';
-    state.lastFocusedApp.at = 1000; state.currentFocusedAt = 2000;   // the tracker moved on after the hotkey
+    state.lastFocusedApp.at = 1000; state.currentFocusedAt = 2000;
     await sc.captureScreenContextFromActiveWindow();
     expect(calls.appShot).toEqual(['Google Chrome']);
   });
@@ -547,7 +528,7 @@ describe('second QA round', () => {
       recentApps: [{ id: 'chrome', name: 'Chrome', hwnd: '100' }] });
     const state = require_(R('lib/appState.js'));
     state.currentFocusedExe = 'chrome';
-    state.lastFocusedApp = { platform: 'win32', hwnd: '900', at: 1000 };   // an old hotkey target
+    state.lastFocusedApp = { platform: 'win32', hwnd: '900', at: 1000 };
     state.currentFocusedAt = 2000;
     await sc.captureScreenContextFromActiveWindow();
     expect(calls.print).toEqual(['100']);
@@ -578,7 +559,7 @@ describe('third QA round', () => {
   });
   it('Gmail: no thread address known → no "find by subject" (a label tab is not a thread)', async () => {
     stub('lib/extensionBridge.js', { isConnected: () => false });
-    stub('lib/uiaHelper.js', { run: async () => null });                 // address bar unreadable
+    stub('lib/uiaHelper.js', { run: async () => null });
     stub('lib/winCapture.js', { getActiveTabTitle: () => 'Receipts - me@x.com - Gmail' });
     const { tryExtractFromBrowser } = fresh('lib/pdfExtract.js');
     setPlatform('win32');
@@ -605,8 +586,8 @@ describe('third QA round', () => {
   });
   it('retarget source: whichever was recorded more recently', () => {
     const { newerRetargetSource } = require_(R('lib/screenRef.js'));
-    expect(newerRetargetSource({ hasLast: true, lastAt: 2000, hasCurrent: true, currentAt: 1000 })).toBe('last');    // hotkey from Explorer (untracked)
-    expect(newerRetargetSource({ hasLast: true, lastAt: 1000, hasCurrent: true, currentAt: 2000 })).toBe('current'); // stale hotkey record
+    expect(newerRetargetSource({ hasLast: true, lastAt: 2000, hasCurrent: true, currentAt: 1000 })).toBe('last');
+    expect(newerRetargetSource({ hasLast: true, lastAt: 1000, hasCurrent: true, currentAt: 2000 })).toBe('current');
     expect(newerRetargetSource({ hasLast: false, hasCurrent: true })).toBe('current');
     expect(newerRetargetSource({ hasLast: true, hasCurrent: false })).toBe('last');
     expect(newerRetargetSource({})).toBe(null);
@@ -615,7 +596,7 @@ describe('third QA round', () => {
     const { sc, calls } = loadWin({ fg: 555, own: 555, printWindow: null, recentApps: [{ id: 'chrome', name: 'Chrome', hwnd: '100' }] });
     const state = require_(R('lib/appState.js'));
     state.currentFocusedExe = 'chrome'; state.currentFocusedAt = 1000;
-    state.lastFocusedApp = { platform: 'win32', hwnd: '444', at: 2000 };   // Explorer, recorded by the hotkey
+    state.lastFocusedApp = { platform: 'win32', hwnd: '444', at: 2000 };
     await sc.captureScreenContextFromActiveWindow();
     expect(calls.print).toEqual(['444']);
   });
@@ -647,7 +628,6 @@ describe('fourth QA round', () => {
   it('the app in front is also pinned: its text is not sent twice', async () => {
     const text = 'SLACK MESSAGE BODY with enough distinctive words to probe the middle of it. '.repeat(12);
     const { ctx } = loadContext({ capture: () => ({ text }) });
-    // the pinned read returns the same Slack text (non-browser window read)
     stub('lib/screenCapture.js', {
       ...require_(R('lib/screenCapture.js')),
       captureScreenContextFromActiveWindow: async () => ({ text }),
@@ -656,7 +636,7 @@ describe('fourth QA round', () => {
     const ctx2 = fresh('lib/commandContext.js');
     setPlatform('win32');
     const r = await ctx2.resolveCommandContext({ command: 'summarize', selectedApps: [{ hwnd: '200', displayName: 'Slack' }] });
-    expect(r.sc.split('SLACK MESSAGE BODY').length - 1).toBe(12);   // once, not twice
+    expect(r.sc.split('SLACK MESSAGE BODY').length - 1).toBe(12);
     expect(r.sc).not.toMatch(/\[The user's current screen\]/);
     void ctx;
   });
@@ -707,14 +687,14 @@ describe('fourth QA round', () => {
   it('Windows: a minimised target\'s caption sliver is not sent as the screen', async () => {
     const { sc, calls } = loadWin({ fg: 777, own: 555, printWindow: Buffer.from('sliver').toString('base64'),
       recentApps: [{ id: 'app', name: 'App', hwnd: '777' }] });
-    const r = await sc.captureScreenContextForHwnd('777');   // overlay target: no display fallback
+    const r = await sc.captureScreenContextForHwnd('777');
     expect(calls.print).toEqual(['777']);
-    expect(r.imageBuffer).toBeUndefined();                    // the 2×1 stub image is "too small"
+    expect(r.imageBuffer).toBeUndefined();
   });
   it('Windows: a sign-extended foreground handle still matches our own window', async () => {
     const { sc, calls } = loadWin({ fg: -2, own: 4294967294, printWindow: null });
     await sc.captureScreenContextFromActiveWindow();
-    expect(calls.display).toBe(0);                            // recognised as QuickMind → no display grab
+    expect(calls.display).toBe(0);
   });
   it('Windows hotkey: the tab\'s cached address rides along for the Gmail rule', async () => {
     const { sc, calls } = loadWin({ fg: 0, liveTitle: 'Re: Q3 - me@x.com - Gmail', rich: null,
@@ -736,7 +716,6 @@ describe('follow-ups: Windows helper, Mac consent, highlights, live tab check, o
       let wc = fresh('lib/winCapture.js');
       await wc.captureRegion(100, 0, 1000, 800).catch(() => null);
       expect(calls.find(c => c[0] === 'capture-screen')[1].slice(0, 4)).toEqual(['150', '0', '1500', '1200']);
-      // an old helper (no "caps") keeps getting DIPs
       calls.length = 0; caps = '';
       wc = fresh('lib/winCapture.js');
       await wc.captureRegion(100, 0, 1000, 800).catch(() => null);
@@ -778,7 +757,7 @@ describe('follow-ups: Windows helper, Mac consent, highlights, live tab check, o
     setPlatform('win32');
     state.recentApps = [{ id: 'chrome', hwnd: '100', displayName: 'Article One - the old one', name: 'Chrome' }];
     state.currentFocusedExe = 'chrome';
-    state.lastContextFgSigBy = { strip: 'chrome|Article One - the old one' };   // same signature: tracker has not caught up
+    state.lastContextFgSigBy = { strip: 'chrome|Article One - the old one' };
     const r = await ctx2.resolveCommandContext({ command: 'and this one?', screenContext: 'OLD TAB TEXT', isFollowUp: true });
     expect(String(r.sc)).not.toMatch(/OLD TAB TEXT/);
     expect(String(r.sc)).toMatch(/NEW TAB TEXT/);
@@ -793,7 +772,6 @@ describe('follow-ups: Windows helper, Mac consent, highlights, live tab check, o
     state.currentFocusedExe = 'chrome';
     state.lastContextFgSigBy = { strip: 'chrome|Article One - the old one' };
     const r = await ctx2.resolveCommandContext({ command: 'fix the error in this code', screenContext: 'OLD TAB TEXT', isFollowUp: true });
-    // explicit screen noun on a follow-up re-captures as before (wantsFreshScreen) — not a regression
     expect(r).toBeTruthy();
   });
   it('Windows: a whole-display grab EXCLUDES QuickMind\'s always-on-top windows from the capture (no flicker), then restores', async () => {
@@ -807,7 +785,7 @@ describe('follow-ups: Windows helper, Mac consent, highlights, live tab check, o
     E.BrowserWindow.getAllWindows = () => [...own, pill];
     await sc.captureScreenContextFromActiveWindow();
     expect(calls.display).toBe(1);
-    expect(log).toEqual([['caps'], ['protect', true], ['protect', false]]);   // probe first; never opacity
+    expect(log).toEqual([['caps'], ['protect', true], ['protect', false]]);
   });
   it('Screen Context off: a page capture that merely CONTAINS a (short, stale) highlight is not resent', async () => {
     const { ctx, state } = loadContext();
@@ -822,8 +800,8 @@ describe('follow-ups: Windows helper, Mac consent, highlights, live tab check, o
     stub('lib/uiaHelper.js', { available: () => true, run: async (cmd) => { if (cmd === 'caps') { n++; return n === 1 ? null : 'dpi-capture\n'; } return ''; } });
     const wc = fresh('lib/winCapture.js');
     const _uia = require_(R('lib/uiaHelper.js'));
-    expect(await wc._helperTakesPhysical(_uia)).toBe(false);   // timed out → unknown, not cached
-    expect(await wc._helperTakesPhysical(_uia)).toBe(true);    // asked again
+    expect(await wc._helperTakesPhysical(_uia)).toBe(false);
+    expect(await wc._helperTakesPhysical(_uia)).toBe(true);
     expect(n).toBe(2);
   });
 });

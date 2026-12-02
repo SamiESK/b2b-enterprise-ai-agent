@@ -1,30 +1,5 @@
 'use strict';
 
-/**
- * axHost.js — main side of the macOS Accessibility walk. The walk itself
- * (axCore.js) runs on a worker thread of its own (axWorker.js).
- *
- * WHY A THREAD. Every attribute the walk reads is a message to the meeting
- * app, answered on that app's main thread, and a meeting window is hundreds of
- * elements — a browser's call page thousands. On the main process's thread,
- * which runs every window and the global input hook, a walk froze QuickMind for
- * its length once a second for the whole meeting, and a browser busy painting a
- * call made each message slower still. On its own thread a walk costs the app
- * nothing it can feel.
- *
- * WHY A THREAD AND NOT A PROCESS. macOS grants Accessibility to QuickMind; a
- * thread of QuickMind holds that grant with no doubt, where a helper process's
- * standing would depend on how macOS attributes it.
- *
- * One thread for the app, started on first use and stopped after IDLE_STOP_MS
- * without a request. A request with no answer after REQUEST_TIMEOUT_MS is
- * answered null and the thread replaced: it is inside a native call that the
- * per-request messaging timeout (axCore.js) should have ended. Only when a
- * thread cannot be started at all is the walk run here, the old way, so the
- * names still come.
- *
- * Every method answers a Promise that NEVER rejects: null is "nothing read".
- */
 
 const pathMod = require('path');
 
@@ -35,9 +10,9 @@ const TAG = '[mac-ax]';
 function createAxHost({ spawn, runInProcess, workerPath, workerData = {}, setTimer = setTimeout, clearTimer = clearTimeout, log = console }) {
   let worker = null;
   let nextId = 1;
-  const pending = new Map();   // id → { resolve, timer, op }
+  const pending = new Map();
   let idleTimer = null;
-  let inProcess = false;       // no thread could be started: walk here from now on
+  let inProcess = false;
 
   const answerAll = () => {
     for (const p of pending.values()) { clearTimer(p.timer); p.resolve(null); }
@@ -49,7 +24,7 @@ function createAxHost({ spawn, runInProcess, workerPath, workerData = {}, setTim
     const w = worker;
     worker = null;
     answerAll();
-    try { w.terminate(); } catch { /* already gone */ }
+    try { w.terminate(); } catch { }
     log.log(`${TAG} thread stopped (${why})`);
   };
 
@@ -78,7 +53,6 @@ function createAxHost({ spawn, runInProcess, workerPath, workerData = {}, setTim
       answerAll();
       log.log(`${TAG} thread exited (code ${code})`);
     });
-    // Never what keeps the app running.
     if (typeof w.unref === 'function') w.unref();
     log.log(`${TAG} thread started`);
     return w;
@@ -119,16 +93,13 @@ function createAxHost({ spawn, runInProcess, workerPath, workerData = {}, setTim
   }
 
   return {
-    /** axCore.read on the thread. `target` is a targets.js KEY. */
     probe: (pid, cfg, opts, target) => request('probe', { pid, cfg, opts, target }),
-    /** axCore.scanBrowser on the thread. */
     scan: (pid, opts) => request('scan', { pid, opts }),
     stop,
     _state: () => ({ running: !!worker, pending: pending.size, inProcess }),
   };
 }
 
-/** What the thread cannot ask Electron for: the fuse's file, the version, packaged or not. */
 function electronCoreConfig() {
   try {
     const { app } = require('electron');
@@ -136,7 +107,6 @@ function electronCoreConfig() {
   } catch { return {}; }
 }
 
-// The app's one walker thread.
 let _host = null;
 function appHost() {
   if (_host) return _host;

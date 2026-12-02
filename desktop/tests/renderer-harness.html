@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <title>QuickMind Renderer Harness</title>
-<!-- marked.js reference renderer — loaded from CDN for side-by-side comparison -->
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
   * { box-sizing: border-box; }
@@ -31,7 +30,6 @@
   .col-header.ref { color: #00bcd4; }
   .source-row { grid-column: 1 / -1; background: #0a0a10; border-top: 1px solid #1a1a24; padding: 10px 16px; }
   .source-row pre { margin: 0; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 11px; color: #555; white-space: pre-wrap; word-break: break-all; }
-  /* QM-style rendering target */
   .qm-output p { margin: 0 0 5px; }
   .qm-output p:last-child { margin-bottom: 0; }
   .qm-output strong { font-weight: 650; }
@@ -49,7 +47,6 @@
   .qm-output blockquote { border-left: 3px solid rgba(255,255,255,0.2); margin: 6px 0; padding: 4px 12px; color: #aaa; font-style: italic; }
   .qm-output a { color: #7c9eff; text-decoration: underline; }
   .qm-output img { max-width: 100%; height: auto; border-radius: 4px; }
-  /* ref renderer */
   .ref-output { color: #c0c0cc; line-height: 1.55; }
   .ref-output h1,.ref-output h2,.ref-output h3 { font-size: 14px; font-weight: 700; margin: 8px 0 4px; }
   .ref-output h4,.ref-output h5,.ref-output h6 { font-size: 13px; font-weight: 700; margin: 8px 0 3px; }
@@ -72,13 +69,12 @@
 <div id="fixtures"></div>
 
 <script>
-// ── QuickMind _renderMarkdown (FIXED VERSION — keep in sync with conv-renderer.js) ──────────
 function _renderMarkdown(raw) {
   if (!raw) return '';
   let cleaned = raw.replace(/\uFFFD+/g, '');
   const lines = cleaned.split('\n');
   const out = [];
-  const listStack = []; // { type:'ul'|'ol', indent:number, liOpen:boolean }
+  const listStack = [];
   let inPre = false, preLang = '';
   const preBuf = [];
 
@@ -241,7 +237,6 @@ function _renderMarkdown(raw) {
   return out.join('').replace(/(<br>\s*){2,}/g, '<br>');
 }
 
-// ── Fixtures ────────────────────────────────────────────────────────────────────
 const FIXTURES = [
   { name: 'Unordered list — dash bullets', md: '- First item\n- Second item\n- Third item' },
   { name: 'Unordered list — asterisk bullets', md: '* Apple\n* Banana\n* Cherry' },
@@ -289,9 +284,7 @@ const FIXTURES = [
   },
 ];
 
-// ── Render and compare ──────────────────────────────────────────────────────────
 function normalizeHtml(html) {
-  // Normalize whitespace variations for comparison (not semantic differences)
   return html.replace(/\s+/g, ' ').replace(/> </g, '><').trim();
 }
 
@@ -302,11 +295,9 @@ function renderFixture(fixture, idx) {
   refDiv.innerHTML = marked.parse(fixture.md);
   const refHtml = refDiv.innerHTML;
 
-  // Fuzzy match: normalize both sides for comparison
   const qmNorm = normalizeHtml(qmHtml);
   const refNorm = normalizeHtml(refHtml);
 
-  // PASS = outputs are visually equivalent (ignore class="language-X" differences etc.)
   const qmNoClass = qmNorm.replace(/class="language-[^"]*"/g, '').replace(/\s+/g, ' ');
   const refNoClass = refNorm.replace(/class="language-[^"]*"/g, '')
     .replace(/rel="noopener noreferrer"/g, 'rel="noopener"')
@@ -358,7 +349,6 @@ window.addEventListener('DOMContentLoaded', () => {
     `<span class="${diffs > 0 ? 'fail' : 'pass'}">${diffs} differences</span> &nbsp;|&nbsp; ` +
     `<span style="color:#555">Click a row to expand</span>`;
 
-  // Auto-open fixtures with differences for immediate review
   document.querySelectorAll('.fixture-body').forEach((body, i) => {
     const header = body.previousElementSibling;
     const hasDiff = header.querySelector('.badge-warn');

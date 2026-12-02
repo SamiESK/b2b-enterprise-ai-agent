@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * routes/agent.js — POST /api/agent/step: one look of QuickMind Assistant's
- * looking and clicking (ADR 0025). The desktop sends a screenshot of the window
- * it is working in; this answers with what to do next (agentStep.js).
- *
- * Fails closed (invariant 1). No model is called unless the plan has the
- * Assistant, the quota and the day's looks can be read and are not spent, and
- * the run token is this user's, unexpired and under its limits.
- */
 
 const express = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -37,7 +28,6 @@ const LIMIT_MESSAGES = {
   vision_limit: `QuickMind looked ${A.LIMITS.visionStepsPerRun} times without finishing, so it stopped.`,
 };
 
-/** Looks this user took in the last 24 hours (one usage event each). Throws when unreadable. */
 async function looksToday(userId) {
   const { rows } = await pool.query(
     `SELECT count(*)::int AS n FROM usage_events
@@ -48,15 +38,11 @@ async function looksToday(userId) {
 }
 
 router.post('/step', withLlmAuth, async (req, res) => {
-  // QuickMind Assistant is switched off (alpha, 2026-10-13): no look is
-  // answered, and the route answers as if it did not exist.
   if (!assistantEnabled()) return res.status(404).json({ error: 'Not found' });
   let userId;
   try { userId = await resolveUserId(req); }
   catch { return res.status(503).json({ error: 'Could not check your account.', code: 'unavailable' }); }
 
-  // 1. The plan has the Assistant. getUserPlan reads 'free' when the DB fails,
-  //    and Free has no Assistant, so an unreadable plan is a no.
   let plan;
   try { plan = getPlan(await getUserPlan(userId)); }
   catch { return res.status(503).json({ error: 'Could not check your plan.', code: 'gate_unavailable' }); }
@@ -64,12 +50,10 @@ router.post('/step', withLlmAuth, async (req, res) => {
     return res.status(403).json({ error: 'QuickMind Assistant comes with Pro.', code: 'plan_required' });
   }
 
-  // 2. The request.
   const r = A.readStepRequest(req.body);
   if (!r.ok) return res.status(400).json({ error: 'That step could not be read.', code: r.error });
   const step = r.value;
 
-  // 3. The run: signed by this server, this user's, under its limits.
   const key = A.runKey();
   if (!key) return res.status(503).json({ error: 'Looking and clicking is not set up on this server.', code: 'unavailable' });
   let prev = null;
@@ -80,7 +64,6 @@ router.post('/step', withLlmAuth, async (req, res) => {
   const next = A.advanceRun(prev, { userId });
   if (next.error) return res.status(429).json({ error: LIMIT_MESSAGES[next.error] || 'That run reached its limit.', code: next.error });
 
-  // 4. The quota and the day's looks: both read, or no call.
   try {
     const q = await checkQuota(userId);
     if (!q || !q.ok) return res.status(429).json({ error: (q && q.reason) || 'You have reached your limit for now.', code: (q && q.code) || 'quota' });
@@ -91,7 +74,6 @@ router.post('/step', withLlmAuth, async (req, res) => {
     return res.status(503).json({ error: 'Could not check your usage.', code: 'quota_unavailable' });
   }
 
-  // 5. The model. Metered whenever a call was made, readable answer or not.
   const model = ASSISTANT.visionModel;
   let usage = null;
   let text = null;
@@ -107,9 +89,9 @@ router.post('/step', withLlmAuth, async (req, res) => {
         meterLLM(userId, {
           model: effectiveModelId(model), endpoint: 'computer-agent', usage,
           inputTokens: 1800, outputText: text || '', images: 1,
-          countRequest: false,   // the command that started the run already counted
+          countRequest: false,
         });
-      } catch { /* accounting only */ }
+      } catch { }
     }
   }
 

@@ -7,12 +7,6 @@ import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Picking a file in the strip brought up the beachball, and the cursor stalled
-// (2026-10-22). parse-file read the file on the main process's thread: pdf.js's
-// first load alone held it about 1.7 s, a small PDF another half second, and
-// every window and the global input hook wait on that thread. Files are now
-// read in their own utility process (lib/fileParseHost.js + fileParseWorker.js);
-// the reading code itself (lib/fileParse.js) is unchanged.
 
 const require = createRequire(import.meta.url);
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -20,7 +14,6 @@ const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 const { parseFileAt } = require(path.join(DESKTOP, 'lib/fileParse.js'));
 const { createFileParseHost, PARSE_TIMEOUT_MS } = require(path.join(DESKTOP, 'lib/fileParseHost.js'));
 
-// A one-page PDF saying "Hello QuickMind", with a correct cross-reference table.
 function tinyPdf() {
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -64,8 +57,6 @@ describe('the reading code (lib/fileParse.js), unchanged by the move', () => {
   });
 });
 
-// A stand-in for Electron's utility process: records what it is sent, and the
-// test answers for it.
 function fakeFork() {
   const children = [];
   const fork = (modulePath) => {
@@ -88,7 +79,7 @@ describe('the file reader process (lib/fileParseHost.js)', () => {
     const host = createFileParseHost({ fork, workerPath: '/w.js', parseInProcess: () => { throw new Error('not used'); }, log: quiet });
     const a = host.parse('/u/a.pdf', '/real/a.pdf');
     const b = host.parse('/u/b.txt', '/real/b.txt');
-    expect(children).toHaveLength(1);   // one process for both
+    expect(children).toHaveLength(1);
     const [ma, mb] = children[0].sent;
     expect(ma).toMatchObject({ filePath: '/u/a.pdf', resolved: '/real/a.pdf' });
     children[0].emit('message', { id: mb.id, ok: true, result: { type: 'text', content: 'b' } });
@@ -146,7 +137,6 @@ describe('wired: nothing reads a file on the main thread', () => {
   it('ipc/files.js loads no parsing library, and parse-file hands over after its checks', () => {
     expect(files).not.toMatch(/pdfjs-dist|@napi-rs\/canvas|require\(["']mammoth["']\)|require\(["']exceljs["']\)|require\(["']pdf-parse["']\)/);
     const handler = files.slice(files.indexOf('ipcMain.handle("parse-file"'), files.indexOf('ipcMain.on("strip-file-attached"'));
-    // The size check (100 MB since 2026-11-08, lib/attachLimits.js) still comes first.
     const checks = ['fs.realpathSync(filePath)', '_allowedPaths.has(resolved)', 'stat.size > ATTACH_MAX_BYTES'].map((c) => handler.indexOf(c));
     const handed = handler.indexOf('return fileParseHost.parse(filePath, resolved);');
     for (const c of checks) { expect(c).toBeGreaterThan(-1); expect(handed).toBeGreaterThan(c); }

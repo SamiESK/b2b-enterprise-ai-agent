@@ -49,7 +49,6 @@ describe('parseReconcileDecisions', () => {
   });
 
   it('drops labels that do not belong to that new fact (no cross-fact deletion)', () => {
-    // C3 belongs to fact 2, not fact 0 — a hallucinated cross-reference must be ignored
     const raw = '[{"new": 0, "supersedes": ["C3", "C1"]}]';
     const d = parseReconcileDecisions(raw, items);
     expect([...d.get(0)]).toEqual(['C1']);
@@ -57,10 +56,10 @@ describe('parseReconcileDecisions', () => {
 
   it('drops unknown labels, unknown indices, and malformed entries', () => {
     const raw = JSON.stringify([
-      { new: 0, supersedes: ['C99'] },        // unknown label
-      { new: 7, supersedes: ['C1'] },         // unknown index
-      { new: '0', supersedes: ['C1'] },       // non-integer index
-      { new: 2, supersedes: 'C3' },           // supersedes not an array
+      { new: 0, supersedes: ['C99'] },
+      { new: 7, supersedes: ['C1'] },
+      { new: '0', supersedes: ['C1'] },
+      { new: 2, supersedes: 'C3' },
       null,
       'garbage',
     ]);
@@ -71,7 +70,7 @@ describe('parseReconcileDecisions', () => {
     expect(parseReconcileDecisions('I cannot help with that.', items).size).toBe(0);
     expect(parseReconcileDecisions('', items).size).toBe(0);
     expect(parseReconcileDecisions(null, items).size).toBe(0);
-    expect(parseReconcileDecisions('{"new": 0}', items).size).toBe(0); // object, not array
+    expect(parseReconcileDecisions('{"new": 0}', items).size).toBe(0);
   });
 
   it('merges duplicate entries for the same new fact', () => {

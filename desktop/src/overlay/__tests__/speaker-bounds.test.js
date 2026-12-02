@@ -8,37 +8,25 @@ const DESKTOP = path.resolve(__dirname, '../../..');
 const { boundSpeakers, rosterFromParticipants, MIN_SEC, MIN_TURNS, MIN_SOLO_SEC, STRONG_SEC } =
   createRequire(import.meta.url)(path.join(DESKTOP, 'lib', 'speakerBounds.js'));
 
-/**
- * TWO PEOPLE CAN NEVER BE SAVED AS TWELVE.
- *
- * The audio clusterer decides the far-end speaker count on its own (ADR 0009)
- * and nothing asked whether the answer was possible. boundSpeakers adds two
- * evidence rules: a voice needs real speech behind it, and the meeting app's
- * participant list is the most voices the far end can hold. These tests pin
- * what is absorbed, into whom, what is never touched, and the receipt.
- */
 
-// Regions: [start, end, speaker]
 const R = (rows) => rows.map(([start, end, speaker]) => ({ start, end, speaker }));
 const ids = (out) => [...new Set(out.regions.map((r) => r.speaker))];
 
 describe('the evidence floor', () => {
   it('absorbs a one-second phantom into the voice talking around it', () => {
-    // Two real people, plus a 0.8 s region the boundary pass cut too fine.
     const out = boundSpeakers(R([
       [0, 20, 0], [21, 21.8, 7], [22, 40, 1], [41, 60, 0], [61, 80, 1],
     ]));
     expect(out.speakers).toBe(2);
     expect(out.merges).toEqual([expect.objectContaining({ from: 7, reason: 'floor', sec: 0.8, turns: 1, how: 'by time' })]);
-    // it joined #0 (adjacent at 20→21) or #1 (adjacent at 21.8→22): by time, the nearer is #1 (gap 0.2 vs 1.0)
     expect(out.merges[0].to).toBe(1);
     expect(out.regions[1].speaker).toBe(out.regions[2].speaker);
     expect(out.receipt).toContain('3 → 2 voice(s)');
   });
 
   it('twelve labels with nine under the floor come back as the real voices', () => {
-    const rows = [[0, 30, 0], [31, 60, 1], [61, 90, 2]];              // three real people
-    for (let i = 0; i < 9; i++) rows.push([100 + i * 5, 100 + i * 5 + 1.2, 3 + i]);   // nine 1.2 s fragments
+    const rows = [[0, 30, 0], [31, 60, 1], [61, 90, 2]];
+    for (let i = 0; i < 9; i++) rows.push([100 + i * 5, 100 + i * 5 + 1.2, 3 + i]);
     const out = boundSpeakers(R(rows));
     expect(out.speakers).toBe(3);
     expect(out.merges.filter((m) => m.reason === 'floor').length).toBe(9);
@@ -47,7 +35,7 @@ describe('the evidence floor', () => {
 
   it('a phantom never joins another phantom — nine fragments cannot grow into a tenth person', () => {
     const rows = [[0, 30, 0]];
-    for (let i = 0; i < 9; i++) rows.push([40 + i * 2, 40 + i * 2 + 1.2, 1 + i]);   // adjacent fragments
+    for (let i = 0; i < 9; i++) rows.push([40 + i * 2, 40 + i * 2 + 1.2, 1 + i]);
     const out = boundSpeakers(R(rows));
     expect(out.speakers).toBe(1);
     expect(out.merges.every((m) => m.to === 0 && m.reason === 'floor')).toBe(true);
@@ -56,9 +44,9 @@ describe('the evidence floor', () => {
   it('keeps an interjector who cleared the floor, and a presenter who spoke once', () => {
     const out = boundSpeakers(R([
       [0, 40, 0],
-      [41, 44, 1], [50, 53.5, 1],           // 6.5 s over 2 turns: a real second person
-      [60, 80, 2],                          // 20 s in one turn: a presenter
-      [81, 82, 3], [83, 83.5, 3],           // 1.5 s over 2 turns: not a person
+      [41, 44, 1], [50, 53.5, 1],
+      [60, 80, 2],
+      [81, 82, 3], [83, 83.5, 3],
     ]));
     expect(out.speakers).toBe(3);
     expect(out.merges).toEqual([expect.objectContaining({ from: 3, reason: 'floor' })]);
@@ -85,9 +73,8 @@ describe('the evidence floor', () => {
 describe('the roster cap', () => {
   it('two people on screen: a 10 s third voice is merged, weakest first', () => {
     const out = boundSpeakers(R([
-      [0, 40, 0], [41, 80, 1], [81, 86, 2], [90, 95, 2],      // #2: 10 s over 2 turns — clears the floor
+      [0, 40, 0], [41, 80, 1], [81, 86, 2], [90, 95, 2],
     ]), { maxSpeakers: 1 });
-    // The roster says ONE far-end person: #1 (40 s) is strong and stays; #2 (10 s) merges.
     expect(out.capped).toBe(true);
     expect(out.merges).toEqual([expect.objectContaining({ from: 2, reason: 'roster' })]);
     expect(out.speakers).toBe(2);
@@ -104,14 +91,12 @@ describe('the roster cap', () => {
   });
 
   it('merges by voiceprint when centroids are given: the fragment joins the voice it sounds like', () => {
-    // #2 sits in time next to #1 but SOUNDS like #0.
-    const out = boundSpeakers(R([[0, 40, 0], [41, 80, 1], [80.5, 84, 2], [85, 89, 2]]), {   // #2: 7.5 s / 2 turns — real
+    const out = boundSpeakers(R([[0, 40, 0], [41, 80, 1], [80.5, 84, 2], [85, 89, 2]]), {
       maxSpeakers: 2,
       centroids: { 0: [1, 0, 0], 1: [0, 1, 0], 2: [0.95, 0.05, 0] },
     });
     expect(out.merges).toEqual([expect.objectContaining({ from: 2, to: 0, reason: 'roster' })]);
     expect(out.merges[0].how).toMatch(/^d0\.0\d$/);
-    // ids compact by first appearance: #0→0, #1→1
     expect(out.regions[2].speaker).toBe(0);
     expect(out.regions[3].speaker).toBe(0);
   });
@@ -128,7 +113,6 @@ describe('the roster cap', () => {
 
   it('ids come back compact, numbered by first appearance in time, and unknown regions pass through', () => {
     const out = boundSpeakers(R([[17, 40, 5], [0, 16, 9], [41, 41.5, 2]]).concat([{ start: NaN, end: NaN, speaker: 4 }]));
-    // #9 spoke first → 0, #5 → 1; #2 (0.5 s) absorbed into the adjacent #5
     expect(out.regions.slice(0, 3).map((r) => r.speaker)).toEqual([1, 0, 1]);
     expect(out.regions[3].speaker).toBe(4);
   });

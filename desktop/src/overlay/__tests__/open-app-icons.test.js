@@ -1,15 +1,4 @@
 // @vitest-environment node
-/**
- * The open-apps list does not wait for icons (lib/openAppIcons.js,
- * ipc/strip.js _fillOpenAppIcons).
- *
- * After a launch or an update nothing is cached, and the context picker's list
- * of open apps used to answer only once every app's icon was resolved — some
- * through AppleScript, three at a time — so the apps, and the browser tabs
- * that wait for the list, sat behind every icon. The list goes out now with
- * the icons it has; the rest land behind it, are saved to disk (they were
- * memory-only, so every launch did them all again), and reach the open picker.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -26,8 +15,8 @@ describe('fillMissingIcons', () => {
     const rows = [
       { iconPath: '/A.app', iconDataUrl: 'data:a' },
       { iconPath: '/B.app', iconDataUrl: null },
-      { iconPath: '/B.app', iconDataUrl: null },     // the same app twice: one lookup
-      { iconPath: '/C.app', iconDataUrl: null },     // no icon to be had
+      { iconPath: '/B.app', iconDataUrl: null },
+      { iconPath: '/C.app', iconDataUrl: null },
       { iconPath: null, iconDataUrl: null },
     ];
     const resolve = vi.fn(async (p) => (p === '/B.app' ? { dataUrl: 'data:b' } : null));

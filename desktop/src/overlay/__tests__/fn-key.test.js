@@ -6,14 +6,6 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import path from 'path';
 
-// "the fn is not an option to select in the hotkeys … if wispr flow is open,
-// and i hit the fn key which is assigned for dictation for wispr flow, it will
-// override the emoji menu and use dictation for wispr flow."
-//
-// No page and no uiohook sees the Fn (🌐) key, so lib/fnKey.js runs a thread
-// (lib/fnKeyWorker.js) with an event tap on modifier changes while QuickMind
-// wants the key, and keeps the key from macOS meanwhile (the emoji picker).
-// The tap itself needs a Mac; what is held here is everything around it.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -21,7 +13,6 @@ const require_ = createRequire(import.meta.url);
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 const { createFnKey, STOP_WAIT_MS } = require_(path.join(D, 'lib', 'fnKey.js'));
 
-// A thread as lib/fnKey.js sees one: messages out, 'stop' in, an exit.
 function fakeThreads() {
   const made = [];
   const spawn = (file, data) => {
@@ -71,14 +62,14 @@ describe('lib/fnKey.js: the watch runs only while QuickMind wants the key', () =
     h.fk.want('capture', true);
     const [w] = h.threads.made;
     h.fk.want('capture', false);
-    expect(w.posted).toEqual([]);               // the hotkey still wants it
+    expect(w.posted).toEqual([]);
     h.fk.want('hotkey', false);
     expect(w.posted).toEqual(['stop']);
     expect(Atomics.load(w.data.flag, 0)).toBe(0);
     expect(h.fk.status().state).toBe('off');
-    w.emit('exit', 0);                          // it ended by itself…
+    w.emit('exit', 0);
     h.fire();
-    expect(w.terminated).toBe(false);           // …so it is never terminated
+    expect(w.terminated).toBe(false);
   });
 
   it('a thread that does not end within a second of "stop" is terminated', () => {
@@ -99,14 +90,13 @@ describe('lib/fnKey.js: the watch runs only while QuickMind wants the key', () =
     w.emit('message', { type: 'fn', down: true, t: 1 });
     w.emit('message', { type: 'fn', down: false, t: 2 });
     expect(got).toEqual([true, false]);
-    // stopped and started again before the old one ended: only the new one counts
     h.fk.want('hotkey', false);
     h.fk.want('hotkey', true);
     const w2 = h.threads.made[1];
     w.emit('message', { type: 'fn', down: true, t: 3 });
     w2.emit('message', { type: 'fn', down: true, t: 4 });
     expect(got).toEqual([true, false, true]);
-    w.emit('exit', 0);                          // the old one's end does not end the new one
+    w.emit('exit', 0);
     expect(h.fk.status().state).toBe('starting');
     off();
     w2.emit('message', { type: 'fn', down: false, t: 5 });
@@ -119,7 +109,7 @@ describe('lib/fnKey.js: the watch runs only while QuickMind wants the key', () =
     w.emit('message', { type: 'error', message: 'the event tap was refused (is Accessibility on for QuickMind?)' });
     w.emit('exit', 0);
     expect(h.fk.status()).toMatchObject({ state: 'failed', error: expect.stringMatching(/Accessibility/) });
-    h.fk.want('hotkey', true);                  // hotkeys registered again
+    h.fk.want('hotkey', true);
     expect(h.threads.made).toHaveLength(2);
     h.threads.made[1].emit('message', { type: 'ready', tap: 'hid' });
     expect(h.fk.status().state).toBe('on');
@@ -180,9 +170,6 @@ describe('lib/fnKeyWorker.js (runs on a Mac only; its shape is held here)', () =
   });
 
   it('keeps only the 🌐 key\'s own press (179, sent as a lone tap comes up), and only while it is wanted', () => {
-    // Measured on the user's Mac: keeping the modifier change did not stop the
-    // emoji picker; keeping 179 did. The modifier change, and every other key
-    // (Fn+Delete, 🌐E), go through.
     expect(W).toMatch(/const GLOBE_KEYCODE = 179;/);
     expect(W).toMatch(/report\(down\);\s*return event;\s*\/\/ every app still sees Fn/);
     expect(W).toMatch(/const globe = \(type === kCGEventKeyDown \|\| type === kCGEventKeyUp\) && kc === GLOBE_KEYCODE;\s*const kept = globe && keeps\(\);/);
@@ -249,8 +236,6 @@ describe('recording Fn', () => {
     const begin = P.slice(P.indexOf('ipcMain.on("shortcut-capture-begin"'), P.indexOf('ipcMain.on("shortcut-capture-end"'));
     expect(begin).toMatch(/_captureWebContents\.send\('shortcut-fn-capture', \{ down \}\);/);
     expect(begin).toMatch(/fnKey\.want\('capture', true\);/);
-    // let go only after the hotkeys are registered again, so a just-recorded
-    // Fn keeps its watch instead of stopping and starting it
     const end = P.slice(P.indexOf('ipcMain.on("shortcut-capture-end"'));
     expect(end.indexOf("want('capture', false)")).toBeGreaterThan(end.indexOf('shortcuts.registerShortcut(store, clipboardAndCapture)'));
     expect(end).toMatch(/if \(_captureFnOff\) \{ _captureFnOff\(\); _captureFnOff = null; \}/);

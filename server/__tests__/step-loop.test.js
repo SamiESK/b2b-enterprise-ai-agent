@@ -4,12 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * Multi-step answers (ADR 0017). The step loop runs a request's lookups as
- * tool calls, reports each one as a step for the trail, and hands what it
- * gathered to the answer. What a step SAYS is written from the call and its
- * result (stepLabels.js), never from model prose.
- */
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const L = require_(path.join(SERVER, 'agent/stepLabels.js'));
@@ -41,7 +35,6 @@ describe('step labels: actions, not thoughts', () => {
   });
 });
 
-// A scripted tool model: each round returns the next batch of tool calls.
 const scripted = (rounds) => {
   let i = 0;
   return async () => {
@@ -102,17 +95,12 @@ describe('runSteps', () => {
 
   it('offers the calendar only with a Google connection, and never Gmail or Drive', async () => {
     const src = readFileSync(path.join(SERVER, 'agent/stepLoop.js'), 'utf8');
-    // (Microsoft 365's tools only with a Microsoft connection, ADR 0043; and an
-    // organization's own systems, only the tools its admins allowed: ADR 0040)
     expect(src).toMatch(/const tools = \[\.\.\.\(token \? \[CALENDAR_SCHEMA\] : \[\]\), \.\.\.\(ms \? MS\.TOOL_SCHEMAS : \[\]\), \.\.\.data, \.\.\.\(ext \? ext\.tools : \[\]\)\];/);
-    // (data: DATA_SCHEMAS, without the meeting lookups for a company's people)
     expect(src).toContain("const data = meetings ? DATA_SCHEMAS : DATA_SCHEMAS.filter((t) => !MEETING_TOOLS.has(t.function.name));");
     expect(src).not.toMatch(/searchGmail|searchDrive|readDriveFile/);
   });
 });
 
-// A company's app has no meetings (ADR 0037 addendum 2026-11-08): its people's
-// lookups never offer, run or fall back to the meeting tools.
 describe('runSteps without meetings (a company\'s people)', () => {
   it('offers no meeting tools, and QuickMind\'s own people still get them', async () => {
     const offeredWith = async (meetings) => {
@@ -183,11 +171,6 @@ describe('a request about meetings always looks', () => {
   });
 });
 
-// The full live scorecard, 2026-11-04: "summarize my notes on the Acme
-// renewal" was answered from the search's preview of the note, 2 runs of 2:
-// the tool model searched, found the note and replied DONE, so the summary
-// stopped where the preview did and left out the per-seat price. A lookup the
-// answering model asked for opens what it found.
 describe('a lookup reads what it found', () => {
   const NOTE = '# Acme renewal\nUpdated: 2026-10-30\n\nRenewal is due March 1. Pricing: $40 a seat for the first 50 seats, $32 a seat after that.';
   const notesSvc = (found) => ({
@@ -206,7 +189,6 @@ describe('a lookup reads what it found', () => {
     expect(r.toolsUsed).toEqual(['searchNotes', 'readNote']);
     expect(r.lines.join('\n')).toMatch(/\$32 a seat after that/);
     expect(r.steps.map((s) => s.label)).toEqual(['Searching your notes for “Acme renewal”', 'Reading “Acme renewal”']);
-    // The trail shows it like any step the model took.
     expect(events.map((e) => `${e.id}:${e.state}`)).toEqual(['s1:run', 's1:done', 's2:run', 's2:done']);
   });
 
@@ -258,17 +240,14 @@ describe('write steps: what the answer made, in the same trail', () => {
   it('announces them as queued when the answer ends, then updates each live', () => {
     expect(AI).toMatch(/const _wsOn = !!\(_googleLive && Array\.isArray\(_googleLive\.steps\) && _googleLive\.steps\.length\);/);
     expect(AI).toMatch(/const _WS_ID = \{ reminder: 'w1', note: 'w2', file: 'w3', email: 'w4', event: 'w4' \};/);
-    // queued, in reading order
     const plan = AI.slice(AI.indexOf('if (_wsOn) {'), AI.indexOf('if (_wsOn) {') + 1400);
     const order = ["'reminder'", "'note'", "'file'", "'email'"].map((k) => plan.indexOf(`_wsSend(${k}`));
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // live: each becomes done / wait / fail where the work happens
     expect(AI).toMatch(/_wsSend\('reminder', _SL\.writeStep\('reminder', rows\[0\], _wctx\)\)/);
     expect(AI).toMatch(/_wsSend\('file', _SL\.pendingStep\('file', spec, 'run'\)\)/);
     expect(AI).toMatch(/_wsSend\('file', _SL\.writeStep\('file', _made\.file, _wctx\)\)/);
     expect(AI).toMatch(/_wsSend\('email', _SL\.writeStep\('email', action, _wctx\)\)/);
-    // nothing is left spinning
     expect(AI).toMatch(/for \(const kind of Object\.keys\(_wsOpen\)\) _wsSend\(kind, \{ state: 'fail', label: _wsOpen\[kind\], result: 'not done' \}\);/);
   });
 
@@ -289,23 +268,19 @@ describe('the email the user asked for always gets its card', () => {
     expect(AI).toMatch(/const _emailAsked = _EMAIL_ADDR_RE\.test\(command \|\| ''\) && \/\\b\(e-\?mail\|send\|mail\)\\b\/i\.test\(command \|\| ''\)/);
     expect(AI).toMatch(/if \(!_made\.action && _emailAsked\) \{/);
     expect(AI).toMatch(/label: 'email-action-retry'/);
-    // attaches the file this reply made, and flags an address the user did not give
     expect(AI).toMatch(/_mailAction\.spec = _fileForMail\.spec;/);
     expect(AI).toMatch(/_mailAction\._recipientUnverified = true;/);
   });
 
   it('keeps the connected-apps list when the slow context misses its deadline', () => {
-    // …and whether the list is really known (google-not-connected.test.js).
     expect(AI).toMatch(/integResult = \{ connectedProviders: _cp\.list, lines: \[\], mcpServers: \[\], known: _cp\.known \};/);
   });
 
   it('tells the answer to put every block in this reply and keep the prose short', () => {
-    // The route's block comes from agent/liveData.js (shared with the scorecard).
     expect(AI).toContain("require('../agent/liveData').liveDataBlock(_googleLive.lines)");
     const block = require_(path.join(SERVER, 'agent/liveData.js')).liveDataBlock(['Note [note_id:n1]: "A" | b']);
     expect(block).toMatch(/a \[REMINDER\] block, a \[FILE\] block and the ACTION_JSON line can all appear together/);
     expect(block).toMatch(/Never say you "will now" send or do something/);
-    // ADR 0018: each action is a run-card row, so the prose never narrates them.
     expect(block).toMatch(/Do not describe the actions at all: no "I've set a reminder…"/);
     expect(block).toContain('Note [note_id:n1]: "A" | b');
   });

@@ -1,30 +1,8 @@
 'use strict';
 
-/**
- * keyboardLayout.js — does this Windows computer type with AltGr?
- *
- * The default Dictation key on Windows is Right Alt held on its own
- * (lib/shortcuts.js). On a layout with AltGr (German, French, UK, Polish,
- * Spanish, US-International, …) that key IS AltGr: it types @, € and {, and
- * Windows sends a Left Ctrl with every press of it, so the solo-key watcher
- * (lib/soloKey.js) sees Ctrl and Right Alt together, a shortcut, and never
- * fires. Those computers get Right Ctrl for Dictation instead.
- *
- * A layout uses AltGr when some character on it is typed with Ctrl+Alt:
- * VkKeyScanExW answers a character's key and the shift state it needs (low
- * byte the key, high byte 1 Shift, 2 Ctrl, 4 Alt). Every layout installed is
- * asked (GetKeyboardLayoutList), not only the one in use, since people switch.
- *
- * Read once, at the first ask; anything that fails answers "no AltGr", which
- * keeps Right Alt (what a US keyboard wants). Never throws.
- */
 
-// Characters an AltGr layout puts behind AltGr: symbols (German @ € { } [ ] \ |
-// ~, French # { [ | ` \ ^ @ ], UK € ¦), and the accented letters of the
-// international layouts (US-International é á í ó ú ñ ß, Polish ą ę ł, …).
 const PROBE = '@€{}[]\\|~#$£µ²³§¦¬¤éáíóúñßçąęłőű';
 
-/** Does any of these answers need Ctrl+Alt? `scan(ch)` is VkKeyScanExW's SHORT. Pure. */
 function scanSaysAltGr(scan, chars = PROBE) {
   for (const ch of chars) {
     let r;
@@ -38,7 +16,6 @@ function scanSaysAltGr(scan, chars = PROBE) {
 
 let _cached = null;
 
-/** The layouts installed on this Windows account, as numbers (HKLs). */
 function _layouts(koffi, user32) {
   const list = user32.func('__stdcall', 'GetKeyboardLayoutList', 'int', ['int', 'void *']);
   const n = list(0, null);
@@ -53,7 +30,6 @@ function _layouts(koffi, user32) {
   return out;
 }
 
-/** Windows only: does any installed keyboard layout type with AltGr? */
 function usesAltGr({ platform = process.platform } = {}) {
   if (platform !== 'win32') return false;
   if (_cached !== null) return _cached;

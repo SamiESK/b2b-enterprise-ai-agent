@@ -4,23 +4,6 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── THE MIC OPENS BEFORE MAIN DOES ANYTHING HEAVY ───────────────────────────
-//
-// "it won't catch the first 1-3 words", with the mic open only while recording
-// (Wispr Flow's way, which the user wants). A renderer's getUserMedia waits on
-// Electron's main thread, both to be granted and to start. Measured in a real
-// Electron 43 (scripts/mic-open-probe.js): main free, the mic opened in 4–6 ms;
-// main blocked 300 ms right after the start went out, 304–306 ms; 800 ms,
-// 804–807 ms, with or without QuickMind's permission handler, and the same
-// when blocked only after the grant. And main was blocked right then on every
-// press: a dictation read the text before the caret through a synchronous
-// Accessibility call (macOS lets an app take seconds to answer one; Chrome
-// builds a page's whole tree the first time it is asked), and paused the
-// music; a command also started the screen and selection reads and the strip.
-//
-// lib/micFirst.js holds that work until the pill says its mic is open. With
-// main blocked 600 ms after each press, the probe opened the mic 604–605 ms
-// after the press in the old order and 4–5 ms after it through the gate.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
@@ -93,7 +76,7 @@ describe('the gate (lib/micFirst.js)', () => {
     expect(ran).toEqual([]);
     C.advance(1);
     expect(ran).toEqual(['field read']);
-    expect(MAX_WAIT_MS).toBeGreaterThanOrEqual(1500);   // a Bluetooth headset can take a second to open
+    expect(MAX_WAIT_MS).toBeGreaterThanOrEqual(1500);
   });
 
   it('with no press waiting, work runs on the next tick', () => {
@@ -124,14 +107,14 @@ describe('the gate (lib/micFirst.js)', () => {
     C.mf.press();
     C.mf.after(() => ran.push('new take'));
     C.advance(2);
-    C.mf.cancel('idle', { minAgeMs: 50 });   // the previous take's idle, a moment late
+    C.mf.cancel('idle', { minAgeMs: 50 });
     C.mf.opened(true);
     expect(ran).toEqual(['new take']);
     const C2 = clock();
     const ran2 = [];
     C2.mf.press();
     C2.mf.after(() => ran2.push('field read'));
-    C2.advance(180);                          // Escape, a human beat after the press
+    C2.advance(180);
     C2.mf.cancel('idle', { minAgeMs: 50 });
     C2.mf.opened(true);
     expect(ran2).toEqual([]);
@@ -163,9 +146,6 @@ describe('main holds its press work for the mic', () => {
     expect(fn).not.toContain('setImmediate(');
   });
 
-  // "If there is no audio to pause, it's perfect." Held behind the mic and the
-  // field read, the pause let Spotify play into the first words for half a
-  // second to a second: the mic open, the Accessibility read, then osascript.
   it('the music stops at the press, beside the mic, never after it', () => {
     const fn = S.slice(S.indexOf('functiontriggerFloatingPill(config){'), S.indexOf('constMAC_DEFAULT_MAIN_SHORTCUT'));
     const pause = fn.indexOf("require('../ipc/pill').pauseMedia(config.t0);");
@@ -178,7 +158,6 @@ describe('main holds its press work for the mic', () => {
       expect(body.indexOf('pauseMedia();'), ch).toBeGreaterThan(body.indexOf('micFirst.press();'));
       expect(body, ch).not.toMatch(/micFirst\.after\(\(\)=>\{[^}]*pauseMedia/);
     }
-    // A command started from the pill: not after its selection read either.
     const btn = PILL.slice(PILL.indexOf('ipcMain.on("floating-btn-trigger"'));
     expect(btn.indexOf('pauseMedia();')).toBeLessThan(btn.indexOf('awaitgetSelectedText()'));
   });
@@ -188,11 +167,8 @@ describe('main holds its press work for the mic', () => {
     expect(cb.length).toBeGreaterThan(500);
     expect(cb).not.toContain('process.nextTick(');
     expect(cb).toContain("_micFirst.after(()=>{try{expandStrip(store,{screenContext:'',mode:'command',hidden:true});}");
-    // both paths: the strip already open, and not
     expect(cb.match(/_micFirst\.later\(\(\)=>captureScreenContextFromActiveWindow\(\)\)/g)).toHaveLength(2);
     expect(cb).not.toMatch(/:captureScreenContextFromActiveWindow\(\)\)\.catch/);
-    // _whileOwnCopy: the read's own ⌘C / Ctrl+C is not the user's key to a held
-    // solo hotkey (command-hold-selection.test.js). It still waits for the mic.
     expect(cb).toContain('_micFirst.later(()=>_whileOwnCopy(()=>getSelectedText())).then(selectedText=>{');
     expect(cb).toContain("_micFirst.after(()=>{try{require('./winFocus').isFocusedControlEditableUIA()");
   });
@@ -211,7 +187,6 @@ describe('main holds its press work for the mic', () => {
       const body = PILL.slice(at, PILL.indexOf('ipcMain.on(', at + 10));
       expect(body, ch).toContain('micFirst.press();');
       expect(body, ch).toContain('micFirst.after(()=>{_captureFieldContext();});');
-      // never the read itself before the start is out
       expect(body.indexOf('_captureFieldContext();'), ch).toBeGreaterThan(body.indexOf('micFirst.after('));
     }
     const cmd = PILL.slice(PILL.indexOf('ipcMain.on("pill-trigger-command"'), PILL.indexOf('ipcMain.on("floating-btn-trigger"'));
@@ -233,9 +208,6 @@ describe('the pill asks for the mic first and says when it is open', () => {
 
   it('it tells main the moment the mic is open, or that it will not be', () => {
     const opened = start.indexOf('const_m=awaitmicPromise;');
-    // open, and still this take's: yes. A take that ended while the mic opened
-    // says nothing (main dropped its work at the idle; a word now would land
-    // on the next take's). No mic at all: no.
     expect(start.slice(opened)).toMatch(/^const_m=awaitmicPromise;_takeId=_m\.take;if\(!_mine\(\)\)\{[^}]*return;\}try\{window\.floatAPI\.micLive\(true\);\}/);
     expect(FB).toContain('elsetry{window.floatAPI.micLive(false);}');
     expect(read('preload-strip.js')).toContain('micLive: (ok) => ipcRenderer.send("pill-mic-live", !!ok),');

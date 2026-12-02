@@ -17,7 +17,6 @@ async function resolveUserId(sub) {
   return res.rows[0].id;
 }
 
-// ── POST /api/tickets — submit a new ticket ───────────────────────────────────
 
 router.post('/', async (req, res, next) => {
   try {
@@ -37,13 +36,6 @@ router.post('/', async (req, res, next) => {
     logger.info('tickets', `New ticket created: ${ticket.id} (${issue_type}) by user ${userId}`);
     res.status(201).json({ ticket });
 
-    // AFTER the 201, and never able to fail it. Until now a ticket was a row
-    // and a log line — nobody was told, on either end. Two mails go out: the
-    // ticket to the support inbox (Reply-To the user, so answering from the
-    // inbox reaches them), and an acknowledgement to the user with the ticket
-    // number (Reply-To support@, so their follow-ups land on the thread). A
-    // bounced mail is logged; the ticket still exists and still shows in the
-    // app.
     if (req.user.email) {
       const { sendMail, ticketEmails } = require('../mailer');
       const { toSupport, toUser } = ticketEmails({ ticket, userEmail: req.user.email, userName: req.user.name });
@@ -58,7 +50,6 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-// ── GET /api/tickets — list tickets for the authenticated user ─────────────────
 
 router.get('/', async (req, res, next) => {
   try {
@@ -78,7 +69,6 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-// ── GET /api/tickets/:id — single ticket ──────────────────────────────────────
 
 router.get('/:id', async (req, res, next) => {
   try {
@@ -99,7 +89,6 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
-// ── PATCH /api/tickets/:id — update own ticket (status / note) ────────────────
 
 router.patch('/:id', async (req, res, next) => {
   try {
@@ -107,7 +96,6 @@ router.patch('/:id', async (req, res, next) => {
     const ticketId = V.id(req.params.id, 'id');
     const userId = await resolveUserId(req.user.sub);
     const { status } = req.body || {};
-    // Users can only close their own tickets — admin statuses are restricted
     const userAllowed = ['closed'];
 
     if (status && !userAllowed.includes(status)) {

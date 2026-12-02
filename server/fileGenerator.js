@@ -1,39 +1,11 @@
 'use strict';
 
-/**
- * fileGenerator.js — converts AI-structured file descriptions into binary buffers.
- * Supports: csv, pdf, docx, xlsx, md (Markdown, 2026-11-08)
- *
- * Images: PDF and DOCX specs may embed images the user attached to the chat. The
- * model references them by index in a section's `image` field ({index, caption})
- * or a top-level `image`; the actual bytes are passed in as `images` (never in
- * the spec JSON). Any attached image the model doesn't place is appended at the
- * end, so an uploaded photo is never silently dropped.
- */
 
-// OPTIONAL, and deliberately so. This module is STAGED INTO THE DESKTOP APP
-// (desktop/scripts/stage-server.js copies apiClient/auth/fileGenerator into the
-// packaged asar) and is required lazily by desktop/ipc/files.js to regenerate a
-// document. `./logger` pulls in `./config` — 900+ lines of server configuration
-// the client has no business shipping — and neither file is staged, so a hard
-// require here throws MODULE_NOT_FOUND in the packaged app while working
-// perfectly in dev (where it resolves to the real repo/server/). Falling back to
-// console keeps this file's one client-facing job working without dragging the
-// server's config surface into a signed client bundle.
 let logger;
 try { logger = require('./logger'); } catch { logger = console; }
 const zlib = require('zlib');
 
-// ── Image helpers ─────────────────────────────────────────────────────────────
 
-// Encode RGBA pixels as a NON-INTERLACED, 8-bit RGB PNG using only Node's built-in
-// zlib (no native/3rd-party dependency, so it always runs in the API container).
-// We embed images as PNG rather than JPEG on purpose: pdfkit's JPEG parser reads the SOF
-// component-count byte at the WRONG offset (it grabs component 1's id — always 1 —
-// instead of Nf), so it declares every colour JPEG as /DeviceGray and the viewer
-// renders the chroma planes as grayscale scanlines (the exact bug we kept seeing).
-// pdfkit's PNG path reads the IHDR colour type correctly → /DeviceRGB → real colour.
-// Alpha is flattened onto white so there's no transparency for pdfkit to mishandle.
 function _rgbaToRgbPng(rgba, width, height) {
   const _crcTable = _rgbaToRgbPng._crc || (_rgbaToRgbPng._crc = (() => {
     const t = new Int32Array(256);
@@ -49,10 +21,8 @@ function _rgbaToRgbPng(rgba, width, height) {
   };
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;   // bit depth
-  ihdr[9] = 2;   // colour type 2 = truecolour RGB
-  // 10,11,12 = compression/filter/interlace = 0 (none)
-  // Raw scanlines: 1 filter byte (0 = None) + RGB triplets, alpha flattened on white.
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   const stride = width * 3;
   const raw = Buffer.alloc(height * (1 + stride));
   for (let y = 0; y < height; y++) {
@@ -71,12 +41,6 @@ function _rgbaToRgbPng(rgba, width, height) {
   return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', Buffer.alloc(0))]);
 }
 
-// Downscale RGBA to fit within maxDim on its longest side, preserving aspect ratio
-// EXACTLY (integer round of the same scale on both axes). Only ever SHRINKS — an
-// image already within the cap is returned untouched, so normal-sized pastes keep
-// their exact pixels. Uses box-average sampling so the result stays crisp, not
-// aliased. This exists only to keep the lossless PNG from ballooning on the odd
-// full-resolution phone photo; it never crops, stretches, or upscales.
 function _downscaleRgba(rgba, width, height, maxDim) {
   const longest = Math.max(width, height);
   if (longest <= maxDim) return { data: rgba, width, height };
@@ -103,20 +67,12 @@ function _downscaleRgba(rgba, width, height, maxDim) {
   return { data: out, width: dw, height: dh };
 }
 
-// Normalize an attached image into a form pdfkit embeds in TRUE COLOUR: an RGB PNG.
-// A pasted image arrives as a JPEG (the desktop canvas re-encodes to JPEG); we
-// decode it with pure-JS jpeg-js and re-emit as PNG so pdfkit's correct PNG path
-// runs instead of its broken JPEG path. Returns null if we can't safely convert,
-// so the caller embeds the original bytes.
 async function _toEmbeddableImage(buf) {
   if (!buf || !buf.length) return null;
-  if (buf[0] === 0xFF && buf[1] === 0xD8) {   // JPEG
+  if (buf[0] === 0xFF && buf[1] === 0xD8) {
     try {
       const jpeg = require('jpeg-js');
       const raw = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 1024 });
-      // A lossless PNG of a full-res phone photo is huge; cap the longest side at
-      // 1600px (only shrinks oversized images, aspect ratio preserved) so docs
-      // stay a few hundred KB instead of several MB.
       const scaled = _downscaleRgba(raw.data, raw.width, raw.height, 1600);
       const png = _rgbaToRgbPng(scaled.data, scaled.width, scaled.height);
       const note = (scaled.width !== raw.width) ? ` (downscaled from ${raw.width}x${raw.height})` : '';
@@ -127,18 +83,16 @@ async function _toEmbeddableImage(buf) {
       return null;
     }
   }
-  if (buf[0] === 0x89 && buf[1] === 0x50) return buf;  // PNG already — pdfkit renders it correctly
-  return null;   // webp/bmp/gif/etc — leave as-is; pdfkit will note if it can't embed
+  if (buf[0] === 0x89 && buf[1] === 0x50) return buf;
+  return null;
 }
 
-// Read intrinsic dimensions straight from the PNG/JPEG header (no dependency).
-// Returns null for unknown formats — callers fall back to a default box.
 function _imageDims(buf) {
   if (!buf || buf.length < 24) return null;
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {   // PNG
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
     return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
   }
-  if (buf[0] === 0xff && buf[1] === 0xd8) {                                         // JPEG
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
     let off = 2;
     while (off + 9 < buf.length) {
       if (buf[off] !== 0xff) { off++; continue; }
@@ -152,7 +106,6 @@ function _imageDims(buf) {
   return null;
 }
 
-// Scale to fit within maxW×maxH preserving aspect (never upscales).
 function _fitDims(buf, maxW, maxH) {
   const d = _imageDims(buf);
   if (!d || !d.width || !d.height) return { w: maxW, h: Math.round(maxW * 0.66) };
@@ -160,7 +113,6 @@ function _fitDims(buf, maxW, maxH) {
   return { w: Math.max(1, Math.round(d.width * scale)), h: Math.max(1, Math.round(d.height * scale)) };
 }
 
-// Resolve a section/spec `image` field to { buffer, caption } or null.
 function _resolveImage(imageField, images) {
   if (imageField == null || !Array.isArray(images) || !images.length) return null;
   const idx = typeof imageField === 'number' ? imageField : (Number(imageField.index) || 0);
@@ -170,22 +122,17 @@ function _resolveImage(imageField, images) {
   return { buffer: entry.buffer, caption: caption || '', index: idx };
 }
 
-// Does the spec place ANY image explicitly (so we trust the model's placement)?
 function _specHasExplicitImage(spec) {
   if (spec && spec.image != null) return true;
   return Array.isArray(spec && spec.sections) && spec.sections.some(s => s && s.image != null);
 }
 
-// Does a section's prose reference an image? Cheap models often write a
-// "Reference Image: the image below shows…" section but forget the `image`
-// field — this lets us embed the attachment right there instead of at the end.
 function _sectionRefsImage(section) {
   const t = `${(section && section.heading) || ''} ${(section && section.body) || ''}`.toLowerCase();
   return /\b(image|images|photo|photos|picture|pictures|figure|illustration|visual|diagram|screenshot|graphic)\b/.test(t)
       || /\b(shown below|below shows|see below|pictured below|as shown|depicted)\b/.test(t);
 }
 
-// A cursor over the not-yet-placed attached images.
 function _makeImageCursor(images, used) {
   let i = 0;
   return () => {
@@ -194,10 +141,8 @@ function _makeImageCursor(images, used) {
   };
 }
 
-// ── CSV ───────────────────────────────────────────────────────────────────────
 
 function generateCsv(spec) {
-  // spec.content = raw CSV string, OR spec.headers + spec.rows
   if (spec.content) return Buffer.from(spec.content, 'utf8');
   const headers = (spec.headers || []).join(',');
   const rows = (spec.rows || []).map(r => r.map(cell => {
@@ -208,15 +153,8 @@ function generateCsv(spec) {
   return Buffer.from([headers, ...rows].join('\n'), 'utf8');
 }
 
-// ── PDF ───────────────────────────────────────────────────────────────────────
 
-// ── Lightweight Markdown ──────────────────────────────────────────────────────
-// The model writes Markdown in section bodies (**bold**, bullet lists, and pipe
-// tables). Printed raw, that leaks literal '**' and ASCII '|---|' rows into the
-// document, so we parse a safe subset into real styled runs and tables.
 
-// Split one line of inline markdown into styled segments: **bold**, __bold__,
-// *italic*, `code` (rendered plain). Leftover single markers stay literal.
 function _parseInline(text) {
   const src = String(text == null ? '' : text);
   const segs = [];
@@ -247,23 +185,16 @@ const _pdfFontFor = (s) => s.bold
   ? (s.italic ? 'Helvetica-BoldOblique' : 'Helvetica-Bold')
   : (s.italic ? 'Helvetica-Oblique' : 'Helvetica');
 
-// Render one paragraph line with inline bold/italic, optional bullet/number prefix.
 function _pdfParagraph(doc, text, opts = {}) {
   const { indent = 0, prefix = null } = opts;
   const left = doc.page.margins.left + indent;
   const width = doc.page.width - doc.page.margins.right - left;
-  // Build the run: optional bullet/number prefix + inline-styled spans, dropping
-  // empties so the LAST segment is a real one.
   const segs = [];
   if (prefix) segs.push({ text: prefix, font: 'Helvetica' });
   for (const s of _parseInline(text)) {
     if (s.text) segs.push({ text: s.text, font: _pdfFontFor(s) });
   }
   if (!segs.length) { doc.moveDown(0.35); return; }
-  // Close the continued run on the LAST segment (continued:false). Terminating it
-  // instead with a separate empty doc.text('') left doc.y at the paragraph's FIRST
-  // line — PDFKit only advances doc.y past wrapped lines when the run closes on a
-  // real segment — so every paragraph rendered on top of the previous one.
   segs.forEach((seg, idx) => {
     const isLast = idx === segs.length - 1;
     doc.font(seg.font).fontSize(11).fillColor('#000');
@@ -274,8 +205,6 @@ function _pdfParagraph(doc, text, opts = {}) {
   doc.moveDown(0.35);
 }
 
-// Render a section body: paragraphs, #/##/### headings, - / * / 1. lists, and
-// GitHub-style pipe tables — all with inline bold/italic.
 function _renderPdfBody(doc, body) {
   const lines = String(body || '').split('\n');
   for (let i = 0; i < lines.length;) {
@@ -314,18 +243,14 @@ async function generatePdf(spec, images = []) {
     const explicit = _specHasExplicitImage(spec);
     const nextImage = _makeImageCursor(images, usedImages);
 
-    // Title
     if (spec.title) {
       doc.fontSize(20).font('Helvetica-Bold').text(spec.title, { align: 'center' });
       doc.moveDown(1);
     }
 
-    // Sections: [{heading, body, table:{headers,rows}, image:{index,caption}}]
     let _firstSection = true;
     for (const section of (spec.sections || [])) {
       if (section.heading) {
-        // Clear breathing room BEFORE each new section (not the first) so sections
-        // read as distinct blocks instead of one dense run.
         if (!_firstSection) doc.moveDown(1.1);
         doc.fontSize(14).font('Helvetica-Bold').text(section.heading);
         doc.moveDown(0.45);
@@ -343,23 +268,18 @@ async function generatePdf(spec, images = []) {
       if (secImg) {
         _pdfImage(doc, secImg.buffer, secImg.caption); usedImages.add(secImg.index);
       } else if (!explicit && _sectionRefsImage(section)) {
-        // Model described an image here but forgot the field — embed it inline.
         const i = nextImage();
         if (i >= 0) { _pdfImage(doc, images[i].buffer, ''); usedImages.add(i); }
       }
     }
 
-    // Also accept flat content string
     if (spec.content && !spec.sections) {
       _renderPdfBody(doc, spec.content);
     }
 
-    // Top-level image
     const topImg = _resolveImage(spec.image, images);
     if (topImg) { _pdfImage(doc, topImg.buffer, topImg.caption); usedImages.add(topImg.index); }
 
-    // Safety net: any attached image the model didn't place — append at the end
-    // so an uploaded photo is never silently dropped (cheap models forget fields).
     images.forEach((img, i) => {
       if (img && img.buffer && !usedImages.has(i)) _pdfImage(doc, img.buffer, '');
     });
@@ -368,27 +288,21 @@ async function generatePdf(spec, images = []) {
   });
 }
 
-// Detect image container from magic bytes (PDFKit only renders PNG/JPEG).
 function _imageFormat(buf) {
   if (!buf || buf.length < 4) return 'empty';
   if (buf[0] === 0x89 && buf[1] === 0x50) return 'png';
   if (buf[0] === 0xff && buf[1] === 0xd8) return 'jpeg';
-  if (buf[0] === 0x42 && buf[1] === 0x4d) return 'bmp';               // BMP — PDFKit CANNOT render this
-  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46) return 'webp'; // WEBP — PDFKit CANNOT render
-  if (buf[0] === 0x47 && buf[1] === 0x49) return 'gif';               // GIF — PDFKit CANNOT render
+  if (buf[0] === 0x42 && buf[1] === 0x4d) return 'bmp';
+  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46) return 'webp';
+  if (buf[0] === 0x47 && buf[1] === 0x49) return 'gif';
   return 'unknown';
 }
 
-// Embed an image centered, with an optional caption; adds a page if near the bottom.
 function _pdfImage(doc, buffer, caption) {
   const fmt = _imageFormat(buffer);
   const d = _imageDims(buffer);
   try {
     const contentW = doc.page.width - 100;
-    // Fit the image into whatever vertical space remains on this page (capped),
-    // so it stays INLINE right under the heading that references it. Only break
-    // to a fresh page when there's genuinely too little room — otherwise a tall
-    // image would jump to a blank page 2 and look like it wasn't embedded.
     const bottom = doc.page.height - doc.page.margins.bottom;
     let remaining = bottom - doc.y;
     if (remaining < 140) { doc.addPage(); remaining = bottom - doc.y; }
@@ -403,8 +317,6 @@ function _pdfImage(doc, buffer, caption) {
     doc.moveDown(0.8);
     logger.info('filegen', `PDF image embedded OK — ${fmt} ${d ? d.width + 'x' + d.height : 'dims?'} ${buffer.length}B`);
   } catch (e) {
-    // PDFKit throws on BMP/WEBP/GIF/interlaced/16-bit PNG. Draw a visible note so
-    // the doc doesn't look empty, and log the format so we know what to convert.
     logger.warn('filegen', `PDF image embed FAILED (${fmt} ${d ? d.width + 'x' + d.height : 'dims?'} ${buffer && buffer.length}B): ${e.message}`);
     try {
       doc.fontSize(9).font('Helvetica-Oblique').fillColor('#b00')
@@ -415,8 +327,6 @@ function _pdfImage(doc, buffer, caption) {
   }
 }
 
-// Render a bordered table with wrapped cells, a shaded header, inline bold, and
-// page-break handling (header repeats on each new page).
 function _pdfTable(doc, headers, rows) {
   const left = doc.page.margins.left;
   const tableW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
@@ -466,7 +376,6 @@ function _pdfTable(doc, headers, rows) {
   doc.fillColor('#000').strokeColor('#000').lineWidth(1);
 }
 
-// ── DOCX ──────────────────────────────────────────────────────────────────────
 
 async function generateDocx(spec, images = []) {
   const docx = require('docx');
@@ -515,7 +424,6 @@ async function generateDocx(spec, images = []) {
   const topImg = _resolveImage(spec.image, images);
   if (topImg) { children.push(..._docxImage(docx, topImg.buffer, topImg.caption)); usedImages.add(topImg.index); }
 
-  // Safety net: append any attached image the model didn't place.
   images.forEach((img, i) => {
     if (img && img.buffer && !usedImages.has(i)) children.push(..._docxImage(docx, img.buffer, ''));
   });
@@ -524,7 +432,6 @@ async function generateDocx(spec, images = []) {
   return Packer.toBuffer(doc);
 }
 
-// Build a centered image paragraph (+ optional caption) for DOCX.
 function _docxImage(docx, buffer, caption) {
   const { Paragraph, TextRun, ImageRun, AlignmentType } = docx;
   try {
@@ -548,15 +455,12 @@ function _docxImage(docx, buffer, caption) {
   }
 }
 
-// Inline markdown → docx TextRun[] (bold/italic), for bodies and table cells.
 function _docxInlineRuns(TextRun, text, forceBold = false, size = 24) {
   return _parseInline(text).map(s => new TextRun({
     text: s.text, bold: forceBold || s.bold, italics: s.italic, size,
   }));
 }
 
-// Render a section body into docx Paragraphs/Tables: paragraphs, #/##/### headings,
-// - / * / 1. lists, and pipe tables — all with inline bold/italic.
 function _renderDocxBody(docx, body) {
   const { Paragraph, TextRun } = docx;
   const out = [];
@@ -605,7 +509,6 @@ function _docxTable(headers, rows) {
   });
 }
 
-// ── XLSX ──────────────────────────────────────────────────────────────────────
 
 async function generateXlsx(spec) {
   const ExcelJS = require('exceljs');
@@ -628,7 +531,6 @@ async function generateXlsx(spec) {
     for (const row of (sh.rows || [])) {
       ws.addRow(row);
     }
-    // Auto-fit columns
     ws.columns.forEach(col => {
       let max = 10;
       col.eachCell({ includeEmpty: false }, cell => {
@@ -642,19 +544,10 @@ async function generateXlsx(spec) {
   return wb.xlsx.writeBuffer();
 }
 
-// ── MARKDOWN ──────────────────────────────────────────────────────────────────
-// "The app should be able to generate .md files" (2026-11-08). A .md file is
-// the model's own text: "content" is the whole document, kept as written (line
-// endings made \n, one newline at the end). A spec in the PDF/Word shape (title,
-// sections with heading, body and table) or a table's (headers and rows, or
-// sheets) is written out as Markdown, so "make that a markdown file instead"
-// works from the spec of a file made earlier. Images stay out: a .md file has
-// nowhere to keep their bytes.
 
 const _mdLines = (s) => String(s == null ? '' : s).replace(/\r\n?/g, '\n');
 const _mdCell = (c) => _mdLines(c).replace(/\n+/g, ' ').replace(/\|/g, '\\|').trim();
 
-/** A GitHub-style table; rows are padded to the widest. '' when there is nothing. */
 function _mdTable(headers, rows) {
   const head = (Array.isArray(headers) ? headers : []).map(_mdCell);
   const body = (Array.isArray(rows) ? rows : []).map((r) => (Array.isArray(r) ? r : [r]).map(_mdCell));
@@ -689,7 +582,6 @@ function generateMarkdown(spec) {
   return Buffer.from(`${text.replace(/\s+$/, '')}\n`, 'utf8');
 }
 
-// ── Main export ───────────────────────────────────────────────────────────────
 
 const MIME = {
   csv:  'text/csv',
@@ -699,23 +591,14 @@ const MIME = {
   md:   'text/markdown',
 };
 
-// The extensions each type's file may carry; the first is the one it gets.
 const EXTS = { csv: ['csv'], pdf: ['pdf'], docx: ['docx'], xlsx: ['xlsx'], md: ['md', 'markdown'] };
 const _KNOWN_EXT = new Set(['csv', 'pdf', 'docx', 'doc', 'xlsx', 'xls', 'md', 'markdown', 'txt']);
 
-/** What the model calls the type, as this file knows it ("Markdown", ".md" → md). */
 function _typeOf(spec) {
   const t = String((spec && spec.type) || 'txt').trim().toLowerCase().replace(/^\./, '');
   return t === 'markdown' ? 'md' : t;
 }
 
-/**
- * The file's name, ending in its type's extension: "README" or "notes.txt" for
- * a Markdown file is "README.md" / "notes.md" (the bytes are Markdown, and the
- * name decides what opens it). A name already right is left alone, and so is
- * one for a type this file does not make. No name: "file.<ext>" (a company's
- * app never says QuickMind, ADR 0037).
- */
 function _filenameFor(spec, type) {
   const exts = EXTS[type];
   const name = String((spec && spec.filename) || '').trim();
@@ -728,19 +611,8 @@ function _filenameFor(spec, type) {
   return `${base || 'file'}.${exts[0]}`;
 }
 
-/**
- * Generate a file buffer from an AI-produced spec object.
- * @param {object} spec    Parsed [FILE] JSON from the AI
- * @param {Array<{buffer:Buffer,mime:string}>} [images]  Images the user attached
- *   to the chat, referenced by index in the spec (PDF/DOCX only).
- * @returns {{ buffer: Buffer, mime: string, filename: string }}
- */
 async function generateFile(spec, images = []) {
   const type = _typeOf(spec);
-  // Normalize EVERY image to an RGB PNG before embedding. pdfkit's JPEG parser
-  // misreads the component count and declares colour JPEGs as DeviceGray (garbled
-  // grayscale scanlines); its PNG path reads the colour type correctly. Converting
-  // here covers all sources (pasted, picked, Redis-cached, screenshot) in one place.
   if (Array.isArray(images) && images.length) {
     let _normOk = 0;
     images = await Promise.all(images.map(async (im) => {

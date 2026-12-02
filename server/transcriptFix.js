@@ -1,22 +1,10 @@
 'use strict';
 
-/**
- * transcriptFix — apply a user's speaker corrections to a saved transcript.
- *
- * The desktop's meeting view lets the user fix who said a line (or every line
- * by that speaker) in one click. The server applies it here, on the stored
- * transcript_json and speaker_names, with bounds a client cannot exceed: at
- * most MAX_CHANGES per request, indexes inside the transcript, names of a
- * sane length with no control characters. The reserved labels ("Me",
- * "others", "Speaker N") may be the SOURCE of a fix, never its target — a
- * real person is not called "Speaker 3". Pure; throws FixError on bad input.
- */
 
 const { anonIndex, ME_LABEL, OTHERS_LABEL } = require('./meetingSpeakers');
 
 const MAX_CHANGES = 200;
 const MAX_NAME = 80;
-// "Speaker N", "Me", "others" — the labels meetingSpeakers.js reserves.
 const isReserved = (s) => anonIndex(s) !== null || [ME_LABEL, OTHERS_LABEL].some((r) => r.toLowerCase() === String(s).trim().toLowerCase());
 
 class FixError extends Error { constructor(msg) { super(msg); this.name = 'FixError'; this.status = 400; } }
@@ -30,12 +18,6 @@ function cleanName(v) {
   return s;
 }
 
-/**
- * @param {Array}  segments      transcript_json
- * @param {Object} speakerNames  label → display name
- * @param {Array}  changes       [{ index, speaker, all? }]
- * @returns {{ segments, speakerNames, applied: number }}
- */
 function applySegmentFixes(segments, speakerNames, changes) {
   if (!Array.isArray(segments)) throw new FixError('transcript is not a list');
   if (!Array.isArray(changes) || !changes.length) throw new FixError('changes must be a non-empty list');
@@ -58,8 +40,6 @@ function applySegmentFixes(segments, speakerNames, changes) {
     }
     names[to] = to;
   }
-  // Drop names no line carries any more (a label the user renamed everywhere),
-  // except the ones the UI depends on for avatars of lines that still exist.
   const inUse = new Set(out.filter((s) => s && typeof s === 'object' && s.speaker).map((s) => s.speaker));
   for (const k of Object.keys(names)) if (!inUse.has(k)) delete names[k];
   return { segments: out, speakerNames: names, applied };

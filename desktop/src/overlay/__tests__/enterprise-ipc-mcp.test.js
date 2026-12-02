@@ -1,12 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { createRequire } from 'node:module';
 
-// The main process's side of an organization's data sources (ADR 0040,
-// ipc/enterprise.js): the real handlers, with the brand, the API client and
-// the browser sign-in stood in for. Pins: only a company's app answers; an
-// admin's form reaches the server as four plain fields, who signs in being
-// one shared sign-in unless it says "each"; an id that is not one never reaches the
-// server; and a sign-in that cannot start says so in a sentence.
 
 const require_ = createRequire(import.meta.url);
 const brandPath = require_.resolve('../../../lib/brand.js');

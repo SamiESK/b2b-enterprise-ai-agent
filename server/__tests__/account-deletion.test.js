@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
-// One path deletes an account, for a person deleting their own and for staff
-// deleting a company with its people (accountDeletion.js). These run it with
-// stand-ins for the database, Stripe, Redis and the auth server, and hold the
-// order that cannot strand a paying customer: billing first, and nothing
-// deleted when billing cannot be ended.
 const require = createRequire(import.meta.url);
 const { deleteAccount, AccountDeleteRefused } = require('../accountDeletion');
 

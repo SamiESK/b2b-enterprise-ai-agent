@@ -3,14 +3,12 @@
 const { ipcMain } = require('electron');
 
 function register({ store, getSnippets, addSnippet, deleteSnippet }) {
-  // Sync server snippets into local cache — called on login/startup
   async function syncFromServer() {
     try {
       const snippets = await getSnippets();
       store.set('snippets', snippets);
       return snippets;
     } catch {
-      // Offline or unauthenticated — return local cache silently
       return store.get('snippets', []);
     }
   }
@@ -33,7 +31,6 @@ function register({ store, getSnippets, addSnippet, deleteSnippet }) {
   });
 
   ipcMain.handle('snippets:delete', async (_, { id }) => {
-    // Remove from local cache immediately so pill matching reflects it right away
     const snippets = store.get('snippets', []);
     store.set('snippets', snippets.filter(s => s.id !== id));
     try {

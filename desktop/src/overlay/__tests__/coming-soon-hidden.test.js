@@ -8,13 +8,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
 
-/**
- * The "Coming soon" integrations are hidden, not deleted: the catalog entries,
- * the greyed cards and the rows all remain behind one flag. Two screens list
- * integrations (Integrations view, Settings → Connect); both must read the
- * same flag, or hiding one leaves the other advertising what the app cannot
- * do — the one-rule-in-two-files drift this codebase keeps meeting.
- */
 describe('coming-soon integrations are hidden behind one flag', () => {
   it('the flag is off', () => {
     expect(SHOW_COMING_SOON_INTEGRATIONS).toBe(false);

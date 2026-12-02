@@ -3,22 +3,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * An organization's data source (ADR 0040) end to end: a REAL Postgres, the
- * REAL MCP SDK and companyMcp.js, against a stand-in that follows the
- * connection sheet of Compass, the first one an enterprise customer asked for
- * (fixtures/fakeCompassMcp.js: discovery, self-registration with a localhost
- * redirect only, PKCE S256, resource and scope required, rotating refresh
- * tokens, a 403 for a default User-Agent).
- *
- * CI has no database, so this runs when QM_TEST_DATABASE_URL names one:
- *
- *   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/company-mcp-db.test.js
- *
- * It DROPS AND RECREATES the public schema of that database: never point it at
- * one that matters. The other -db tests do the same; they take turns
- * (fixtures/realDbTurn.js).
- */
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -46,25 +30,23 @@ describe.skipIf(!URL_)('an organization\'s MCP server against a real database', 
   async function member(u, role = 'member') {
     await pool.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)', [company.id, u.id, role]);
   }
-  /** The person's browser: approve, and post the code back as the desktop does. */
   async function signIn(started, who) {
     expect(started.authorizeUrl).toBeTruthy();
     const back = await fake.approve(started.authorizeUrl);
     expect(back.state).toBe(started.state);
-    expect(['127.0.0.1', 'localhost']).toContain(back.url.hostname);   // the desktop's loopback
+    expect(['127.0.0.1', 'localhost']).toContain(back.url.hostname);
     expect(back.url.port).toBe('43110');
     return back;
   }
 
   beforeAll(async () => {
-    endTurn = await takeTurn(URL_);   // the other -db tests rebuild the same schema
+    endTurn = await takeTurn(URL_);
     for (const k of ['DATABASE_URL', 'DB_SSL', 'DB_HOST', 'INTEGRATION_ENCRYPTION_KEY']) env[k] = process.env[k];
     process.env.DATABASE_URL = URL_;
     process.env.DB_SSL = 'false';
     delete process.env.DB_HOST;
     process.env.INTEGRATION_ENCRYPTION_KEY = 'cd'.repeat(32);
     fake = await startFake();
-    // The stand-in is on 127.0.0.1, which the SSRF guard rightly refuses.
     const p = require.resolve(path.join(SERVER, 'safeFetch'));
     saved[p] = require.cache[p];
     require.cache[p] = { id: p, filename: p, loaded: true, exports: { safeFetch: (u, i) => fetch(u, i), checkUrl: (u) => new URL(u) } };
@@ -108,9 +90,6 @@ describe.skipIf(!URL_)('an organization\'s MCP server against a real database', 
   });
 
   describe('a sign-in that cannot start says why', () => {
-    // A tester adding the real Compass, 2026-11-05: "Could not start signing in
-    // to that server. Check the address and try again." for the right address.
-    // The reason was stored on the row, logged nowhere and shown nowhere.
     it('a firewall answering every request with 403: the admin reads the 403, never its HTML or "check the address"; the row and the log say it too', async () => {
       const { startFakeCompass } = require('./fixtures/fakeCompassMcp.js');
       const wall = await startFakeCompass({ firewall: true });
@@ -148,7 +127,7 @@ describe.skipIf(!URL_)('an organization\'s MCP server against a real database', 
         { redirectUri: 'http://127.0.0.1:43110/oauth-callback', clientName: 'MODHS' });
       id = started.id;
       const reg = fake.state.lastRegistration;
-      expect(reg.client_name).toBe('MODHS');   // never QuickMind's name on the company's sign-in page
+      expect(reg.client_name).toBe('MODHS');
       expect(reg.redirect_uris).toEqual(['http://127.0.0.1:43110/oauth-callback', 'http://localhost:43110/oauth-callback']);
       const q = new URL(started.authorizeUrl).searchParams;
       expect(q.get('resource')).toBe(fake.mcpUrl);
@@ -160,10 +139,8 @@ describe.skipIf(!URL_)('an organization\'s MCP server against a real database', 
       const { rows } = await pool.query('SELECT status, access_token, refresh_token, enabled_tools, connected_by FROM company_mcp_servers WHERE id = $1', [id]);
       expect(rows[0].status).toBe('connected');
       expect(rows[0].connected_by).toBe(admin.id);
-      expect(rows[0].access_token).toMatch(/^[0-9a-f]{24}:[0-9a-f]{32}:/);   // encrypted
-      // Compass marks its four tools read-only, so they are on at once.
+      expect(rows[0].access_token).toMatch(/^[0-9a-f]{24}:[0-9a-f]{32}:/);
       expect(rows[0].enabled_tools).toEqual(['describe', 'find', 'get', 'count']);
-      // "Call describe first": read once, as the tools are listed, and kept.
       const g = await pool.query('SELECT guide, guide_at FROM company_mcp_servers WHERE id = $1', [id]);
       expect(g.rows[0].guide).toBe('Facilities: id, name, city, status. Example: find {"query":"Dubai"}');
       expect(g.rows[0].guide_at).toBeTruthy();
@@ -177,9 +154,7 @@ describe.skipIf(!URL_)('an organization\'s MCP server against a real database', 
       expect(sources[0]).toMatchObject({ name: 'Compass', ready: true, signIn: 'shared' });
       const st = M.stepTools(sources, bob.id);
       expect(st.tools.map((t) => t.function.name)).toEqual(['compass__describe', 'compass__find', 'compass__get', 'compass__count']);
-      // Every lookup has Compass's own guide without calling describe.
       expect(st.guides).toEqual([{ source: 'Compass', text: 'Facilities: id, name, city, status. Example: find {"query":"Dubai"}' }]);
-      // Schemas cut to what every provider takes.
       expect(JSON.stringify(st.tools[0].function.parameters)).not.toMatch(/\$schema|additionalProperties/);
       expect(st.tools[1].function.parameters.properties.status).toEqual({ type: 'string', enum: ['open', 'closed'] });
       const r = await st.run('compass__count', {});
@@ -260,7 +235,7 @@ describe.skipIf(!URL_)('an organization\'s MCP server against a real database', 
       expect(new URL(started.authorizeUrl).searchParams.get('redirect_uri')).toBe('http://localhost:43110/oauth-callback');
       const back = await signIn(started, bob);
       await M.complete(company.id, bob.id, id, { state: back.state, code: back.code });
-      expect(fake.state.counts.register).toBe(registered);   // one client for the whole company
+      expect(fake.state.counts.register).toBe(registered);
       const { rows } = await pool.query('SELECT user_id FROM company_mcp_tokens WHERE server_id = $1 ORDER BY user_id', [id]);
       expect(rows.map((r) => r.user_id).sort()).toEqual([admin.id, bob.id].sort());
       const st = M.stepTools((await M.sourcesForUser(bob.id)).sources.filter((x) => x.id === id), bob.id);
@@ -271,13 +246,12 @@ describe.skipIf(!URL_)('an organization\'s MCP server against a real database', 
       const started = await M.startSignIn(company.id, carol.id, id, {});
       const back = await fake.approve(started.authorizeUrl);
       await expect(M.complete(company.id, bob.id, id, { state: back.state, code: back.code })).rejects.toMatchObject({ status: 403, code: 'not_yours' });
-      // The state was spent by that attempt: a replay is refused too.
       await expect(M.complete(company.id, carol.id, id, { state: back.state, code: back.code })).rejects.toMatchObject({ status: 400 });
     });
 
     it('a person\'s own MCP state is never accepted here', async () => {
       const { generateMcpState } = require(path.join(SERVER, 'integrations/mcpAuth'));
-      const s = generateMcpState(bob.id, id, 'http://127.0.0.1:43110/oauth-callback');   // no kind: a personal one
+      const s = generateMcpState(bob.id, id, 'http://127.0.0.1:43110/oauth-callback');
       await expect(M.complete(company.id, bob.id, id, { state: s, code: 'x' })).rejects.toMatchObject({ status: 400, code: 'bad_state' });
     });
 

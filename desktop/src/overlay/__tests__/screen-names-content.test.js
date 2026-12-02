@@ -5,16 +5,6 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import path from 'path';
 
-// 2026-10-28, a WhatsApp group chat open in front, the Screen Context chip on.
-// "whats this conversation about" was answered from the chat. The follow-up,
-// "what did bob last say?", has no screen word in it, so the gate dropped the
-// screen and the answer was "I don't have access to … messages from Bob". In
-// another thread, "how about now" (asked after an answer that read nothing)
-// went out without the screen too, and got the same answer again.
-//   · a request that NAMES something the screen shows keeps the screen;
-//   · "the conversation", "this chat" and "how about now" / "try again" are
-//     screen references, first turn or follow-up;
-//   · WhatsApp in front sends the open chat whole, from its own store.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -46,7 +36,6 @@ describe('a request that names something on the screen is about the screen', () 
     expect(namesScreenContent('what time is it in Tokyo', CHAT)).toBe(false);
     expect(namesScreenContent('how about now', CHAT)).toBe(false);
     expect(namesScreenContent('can you help me write something', CHAT)).toBe(false);
-    // no screen text read, or too little to judge
     expect(namesScreenContent('what did sam say', '')).toBe(false);
     expect(namesScreenContent('what did sam say', 'Sam')).toBe(false);
   });
@@ -60,7 +49,7 @@ describe('a conversation on screen, and looking again, are screen references', (
     }
     for (const c of ['how about now', 'try again', 'can you read it now?']) {
       expect(commandReferencesScreen(c, { isFollowUp: true })).toBe(true);
-      expect(wantsFreshScreen(c, { isFollowUp: true })).toBe(true);   // a fresh look, not the last turn's text
+      expect(wantsFreshScreen(c, { isFollowUp: true })).toBe(true);
     }
     expect(commandReferencesScreen('make it shorter', { isFollowUp: true })).toBe(false);
   });
@@ -78,7 +67,6 @@ describe('wiring', () => {
     expect(front).toMatch(/if \(isWhatsAppApp\(appName\)\) \{\s*const whole = await _whatsAppOpenChatMac\(charLimit, text\);\s*if \(whole\) return \{ appName, text: whole, hasBody: true \};\s*\}/);
     expect(front).toMatch(/readChat\(\{ charLimit, visibleText: \(\) => windowText \}\)/);
     expect(front).toMatch(/if \(r && r\.text && r\.chat && r\.chat\.how === 'open'\)/);
-    // the hotkey's own capture never asks for a permission
     expect(front.slice(front.indexOf('async function _whatsAppOpenChatMac('))).not.toMatch(/permissionGuard/);
   });
 });

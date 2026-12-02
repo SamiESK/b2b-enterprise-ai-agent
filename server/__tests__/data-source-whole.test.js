@@ -3,29 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * A data source's whole answer reaches the answer (2026-11-09).
- *
- * A MODHS tester asked for every facility in Compass as a Markdown file:
- * "Compass confirmed 183 facilities, but the results cut off partway through
- * the 7th one again. So modhs-facilities.md still has only 7 of 183 entries."
- * Compass's answer was cut to 8,000 characters (companyMcp RESULT_MAX), then to
- * 6,000 on its way to the answer (stepLoop's fence), and everything a request
- * looked up to 24,000 (LINES_MAX_CHARS). About 850 characters a facility: the
- * 7th.
- *
- * Compass answering with all 183, through the real resultText and the real
- * step loop; the tool model is scripted.
- */
 
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const M = require_(path.join(SERVER, 'companyMcp.js'));
 const { runSteps } = require_(path.join(SERVER, 'agent/stepLoop.js'));
-// The one bound left: what a model reads at all.
 const MOST = require_(path.join(SERVER, 'promptTooLong.js')).MOST_A_MODEL_READS;
 
-// One facility as Compass might list it: about 850 characters of JSON.
 const facility = (i) => ({
   id: `FAC-${String(i).padStart(4, '0')}`,
   name: `Facility ${i} Medical Centre`,
@@ -58,7 +42,6 @@ const scripted = (rounds) => {
 };
 scripted.seen = [];
 
-/** Compass's answer through the real resultText, the way callTool hands it on. */
 const compass = (text) => M.stepTools(sources, 'u1', { call: async () => M.resultText({ content: [{ type: 'text', text }] }) });
 
 async function lookUp(text, rounds = [[['compass__list_facilities', {}]], []]) {
@@ -72,7 +55,7 @@ const facilitiesIn = (s) => new Set((String(s).match(/FAC-\d{4}/g) || []));
 
 describe('a data source\'s whole answer reaches the answer', () => {
   it('all 183 facilities, not the first 7 (the tester\'s exact symptom)', async () => {
-    expect(COMPASS_ANSWER.length).toBeGreaterThan(140000); // about 790 characters a facility
+    expect(COMPASS_ANSWER.length).toBeGreaterThan(140000);
     const r = await lookUp(COMPASS_ANSWER);
     const text = r.lines.join('\n');
     expect(facilitiesIn(text).size).toBe(183);
@@ -124,13 +107,12 @@ describe('a file longer than one answer is finished from the same data', () => {
     const material = fileRoundMaterial({ lookupLines: r.lines, conversationHistory: [{ role: 'user', content: 'Make a markdown file of all MODHS facilities' }] });
     expect(material.startsWith('What was looked up for this request')).toBe(true);
     expect(facilitiesIn(material).size).toBe(183);
-    // The first answer ran out of room at facility 40; the rounds go on from there.
     const raw = `{"type":"md","filename":"modhs-facilities.md","content":"# MODHS facilities\\n\\n${ALL.slice(0, 40).map((f) => `- ${f.id} ${f.name}`).join('\\n')}\\n- FAC-0041 Facil`;
     const asked = [];
     await F.finish({ raw, repair: repairModelJson, request: 'Make a markdown file of all MODHS facilities', material,
       ask: async (system, user) => { asked.push(user); return '{"content":"- FAC-0041 …","done":true}'; } });
     expect(asked).toHaveLength(1);
-    expect(facilitiesIn(asked[0]).size).toBe(183); // 60,000 characters of material held about 75
+    expect(facilitiesIn(asked[0]).size).toBe(183);
     expect(asked[0]).toContain('FAC-0183');
     expect(asked[0]).not.toContain('(cut:');
   });
@@ -144,7 +126,7 @@ describe('a file longer than one answer is finished from the same data', () => {
 
   it('a round reads all its material; only past what a model reads at all is it cut, with a word', () => {
     expect(F.MATERIAL_MAX).toBe(MOST);
-    const big = 'z'.repeat(400000);   // 60,000 until 2026-11-09, then 300,000
+    const big = 'z'.repeat(400000);
     expect(F.materialFor(big)).toBe(big);
     const m = 'y'.repeat(MOST + 10);
     expect(F.materialFor(m).endsWith(`… (cut: the first ${MOST.toLocaleString('en-US')} of ${(MOST + 10).toLocaleString('en-US')} characters)`)).toBe(true);
@@ -153,16 +135,15 @@ describe('a file longer than one answer is finished from the same data', () => {
   it('the screen, an attached file and each turn of the chat reach the rounds whole too', () => {
     const screen = 's'.repeat(50000), attached = 'a'.repeat(70000), turn = 't'.repeat(9000);
     const m = fileRoundMaterial({ screenOnly: screen, fileText: attached, conversationHistory: [{ role: 'assistant', content: turn }] });
-    expect(m).toContain(screen);   // cut at 30,000 before
-    expect(m).toContain(attached); // cut at 30,000 before
-    expect(m).toContain(turn);     // cut at 3,000 before
-    expect(fileRoundMaterial({ editDocMode: true, fileText: 'd'.repeat(90000) })).toContain('d'.repeat(90000)); // 40,000 before
+    expect(m).toContain(screen);
+    expect(m).toContain(attached);
+    expect(m).toContain(turn);
+    expect(fileRoundMaterial({ editDocMode: true, fileText: 'd'.repeat(90000) })).toContain('d'.repeat(90000));
   });
 
   it('the command route hands the rounds what this request looked up', () => {
     const ai = require_('node:fs').readFileSync(path.join(SERVER, 'routes', 'ai.js'), 'utf8');
     expect(ai).toMatch(/require\('\.\.\/fileMaterial'\)\.fileRoundMaterial\(\{[\s\S]{0,200}lookupLines: _googleLive && Array\.isArray\(_googleLive\.lines\) \? _googleLive\.lines : null/);
-    // every lookup this request ran leaves its lines on _googleLive
     expect(ai).toMatch(/if \(_found\) _googleLive = _found;/);
   });
 });

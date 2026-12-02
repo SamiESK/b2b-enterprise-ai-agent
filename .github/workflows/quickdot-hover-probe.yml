@@ -1,16 +1,5 @@
 name: QuickDot hover probe (Windows)
 
-# Does hovering QuickDot open it on Windows? Opens the real QuickDot page in a
-# window made the way the app makes it, wires main's side as ipc/magicDot.js
-# does, moves the REAL cursor onto a grid of points around the dot in each
-# corner it can sit in, and fails unless every point on the dot opened it and
-# none off it did (desktop/scripts/quickdot-hover-probe.js). It needs a
-# Windows desktop session, which no other job here has without building the
-# whole installer.
-#
-# Runs by hand, or on a push to a dev branch that changes the dot's page, its
-# window code or the probe. Windows minutes bill at 2x Linux: keep it off
-# main's push path.
 on:
   workflow_dispatch:
   push:
@@ -40,9 +29,6 @@ jobs:
         run: npm install --no-audit --no-fund --ignore-scripts
         working-directory: desktop
 
-      # Top-left is where most dots sit. 'reload' loads the page twice, after
-      # which Electron 43 forwards no mouse moves to it at all: the hover must
-      # not depend on them.
       - name: Dot top-left (as the app makes it, and loaded twice)
         run: npx electron scripts/quickdot-hover-probe.js
         working-directory: desktop

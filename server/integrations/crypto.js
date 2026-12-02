@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * integrations/crypto.js — AES-256-GCM encryption for OAuth tokens.
- *
- * Tokens are encrypted at rest in the DB. The key is a 64-char hex string
- * stored in INTEGRATION_ENCRYPTION_KEY env var.
- *
- * Generate a key: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
- *
- * Format: iv(24 hex) + ':' + authTag(32 hex) + ':' + ciphertext(hex)
- */
 
 const crypto    = require('crypto');
 const ALGORITHM = 'aes-256-gcm';
@@ -57,7 +47,6 @@ function decrypt(ciphertext) {
   }
 }
 
-/** Returns true if INTEGRATION_ENCRYPTION_KEY is configured. */
 function isConfigured() {
   const hex = process.env[ENV_KEY];
   return typeof hex === 'string' && hex.length === 64;

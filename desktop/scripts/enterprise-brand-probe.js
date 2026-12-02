@@ -1,19 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * enterprise-brand-probe.js — a company's own app (ADR 0037), on the real
- * pages: nothing a person can see says QuickMind or QuickDot, the logo is the
- * company's everywhere QuickMind's was, and billing is gone.
- *
- *   node scripts/enterprise-brand-probe.js [outDir]
- *
- * Each page is the real HTML, CSS and scripts, served from desktop/. Only the
- * Electron side is a stand-in: brand-preload.js runs as main registers it
- * (before the page, sharing its DOM) with a test company, "Acme", and
- * window.electronAPI answers what the pages ask. Screenshots go to outDir
- * (default: a temp folder). Prints one line per check; exits 1 if any failed.
- */
 
 /* global window, document, getComputedStyle, goToStep */
 
@@ -49,7 +36,6 @@ async function makeLogo(browser) {
 const COMPANY_ID = '2b6f1c3e-8a4d-4f1e-9c2b-7d5e6f8a9b0c';
 
 function initScript({ brand, api }) {
-  // Runs before every page script: the stand-in for Electron's preload world.
   return `
 (() => {
   const brand = ${JSON.stringify(brand)};
@@ -104,13 +90,11 @@ async function main() {
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch();
   const logo = await makeLogo(browser);
-  // `off`: what lib/brand.js sends a company's pages (lib/companyFeatures.js).
   const brand = { enterprise: true, companyId: COMPANY_ID, name: 'Acme', dotName: 'MagicDot', logoDataUrl: logo, needsActivation: false, off: ['meetings', 'quickDot'] };
   let failed = 0;
   const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
   const shot = async (page, name) => { const f = path.join(OUT, name); await page.screenshot({ path: f }); return f; };
 
-  // ── Setup (onboarding.html) ─────────────────────────────────────────────
   {
     const page = await browser.newPage({ viewport: { width: 1320, height: 920 }, deviceScaleFactor: 1 });
     const errs = [];
@@ -140,7 +124,7 @@ async function main() {
     check('code screen: nothing says QuickMind', !l2.length, l2.slice(0, 4).join(' | '));
     await shot(page, '2-code.png');
 
-    await page.evaluate(() => { try { goToStep('final'); } catch { /* not in this flow */ } });
+    await page.evaluate(() => { try { goToStep('final'); } catch { } });
     await page.waitForTimeout(300);
     const l4 = await visibleBrandLeaks(page);
     const t4 = await page.evaluate(() => document.body.innerText);
@@ -151,7 +135,6 @@ async function main() {
     await page.close();
   }
 
-  // ── Invite your team (an admin's last setup step) ───────────────────────
   {
     const page = await browser.newPage({ viewport: { width: 1320, height: 920 } });
     await page.addInitScript(initScript({ brand, api: {
@@ -177,7 +160,6 @@ async function main() {
     await page.close();
   }
 
-  // ── The main window (overlay.html) ──────────────────────────────────────
   {
     const page = await browser.newPage({ viewport: { width: 1330, height: 822 } });
     const people = {
@@ -188,8 +170,6 @@ async function main() {
       ],
       invites: [{ id: 'i1', email: 'sam@acme.com', role: 'member', createdAt: '2026-10-31T10:00:00Z', sentAt: '2026-10-31T10:00:00Z' }],
     };
-    // The organization's data sources (ADR 0040): one each person connects,
-    // one shared, one still being set up.
     const tool = (name, description, on) => ({ name, description, on, readOnly: true });
     const sources = {
       ok: true, admin: true,
@@ -208,11 +188,9 @@ async function main() {
       entMe: { ok: true, role: 'admin', email: 'jordan@acme.com', seats: { total: 25, members: 2, invited: 1 }, emailDomains: ['acme.com'], domainJoin: true },
       entPeople: people,
       entMcpList: sources,
-      // The organization's own Microsoft app (ADR 0043 addendum 2026-11-08), not set up yet.
       entMicrosoft: { ok: true, admin: true, ready: false, app: null, connected: 0, redirectUri: 'http://localhost:43110/oauth-callback',
         permissions: ['openid', 'profile', 'email', 'offline_access', 'User.Read', 'Mail.Read', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite', 'Files.Read.All', 'People.Read'],
         guide: 'Microsoft 365 for Acme’s AI app: setup for IT' },
-      // What the admins decided (ADR 0037 addendum 2026-11-06): MagicDot locked off.
       entPolicies: { ok: true, admin: true, policies: {
         screenContext: { choice: 'off', on: false, locked: false, since: null },
         magicDot: { choice: 'off-locked', on: false, locked: true, since: '2026-11-06T10:00:00.000Z' },
@@ -237,7 +215,6 @@ async function main() {
     check('the sidebar shows the company\'s logo and name', !!(lockup && lockup.name === 'Acme' && lockup.mark), JSON.stringify(lockup));
     const l1 = await visibleBrandLeaks(page);
     check('main window: nothing says QuickMind', !l1.length, l1.slice(0, 6).join(' | '));
-    // A company's app has no meetings and no MagicDot (2026-11-08, lib/companyFeatures.js).
     const nav = await page.evaluate(() => document.querySelector('.nav').innerText);
     check('no Meetings and no MagicDot in the sidebar', !/meetings|magic\s?dot|quick\s?dot/i.test(nav), nav.replace(/\s+/g, ' ').slice(0, 200));
     const home = await page.evaluate(() => {
@@ -251,7 +228,6 @@ async function main() {
     check('asked for the Meetings page, it lands on Home', await page.evaluate(() => document.getElementById('homeView').classList.contains('active') && !document.getElementById('meetingsView').classList.contains('active')));
     await shot(page, '5-main-window.png');
 
-    // The sidebar's Admin group, as an admin (ADR 0037 addendum 2026-11-06).
     const adminNav = await page.evaluate(() => ['navAdminLabel', 'navAdminActivity', 'navAdminKeys', 'navAdminSources', 'navAdminPeople', 'navAdminPolicies']
       .map((id) => { const e = document.getElementById(id); return !!(e && !e.hidden); }));
     check('an admin sees the Admin group: Activity, AI models & keys, Data sources, People & invites, Policies', adminNav.every(Boolean), JSON.stringify(adminNav));
@@ -262,9 +238,7 @@ async function main() {
       const vis = (sel) => { const e = document.querySelector(sel); return !!(e && getComputedStyle(e).display !== 'none'); };
       return { connect: vis('[data-settings-tab="connect"]'), sub: vis('[data-acc-tab="subscription"]'), bill: vis('[data-acc-tab="billing"]'), update: vis('#qmUpdateBtn') };
     });
-    // Connect is the company's too (2026-11-05: "I can't find the connections").
     check('Connect tab shown; no Subscription or Billing, no updates', hiddenBilling.connect && !hiddenBilling.sub && !hiddenBilling.bill && !hiddenBilling.update, JSON.stringify(hiddenBilling));
-    // Settings › Assistant: the switches the admins can set; no MagicDot row (2026-11-08).
     await page.evaluate(() => document.querySelector('[data-settings-tab="ministrip"]').click());
     await page.waitForTimeout(500);
     const sw = await page.evaluate(() => {
@@ -278,7 +252,6 @@ async function main() {
     await page.waitForTimeout(200);
     await shot(page, '6a-settings-switches.png');
 
-    // Admin › People & invites.
     await page.evaluate(() => document.getElementById('navAdminPeople').click());
     await page.waitForTimeout(600);
     const org = await page.evaluate(() => document.getElementById('adminPeopleView').innerText);
@@ -288,7 +261,6 @@ async function main() {
     check('People & invites: nothing says QuickMind', !l2.length, l2.slice(0, 6).join(' | '));
     await shot(page, '6-admin-people.png');
 
-    // Admin › Policies: four choices per switch; a pick is saved and shown.
     await page.evaluate(() => document.getElementById('navAdminPolicies').click());
     await page.waitForTimeout(500);
     const pol = await page.evaluate(() => {
@@ -313,14 +285,11 @@ async function main() {
     const lp = await visibleBrandLeaks(page);
     check('Policies: nothing says QuickMind', !lp.length, lp.slice(0, 6).join(' | '));
 
-    // Admin › Data sources (ADR 0040).
     await page.evaluate(() => document.getElementById('navAdminSources').click());
     await page.waitForTimeout(600);
     const src = await page.evaluate(() => (document.getElementById('qmOrgSources') || {}).innerText || '');
-    // (innerText: the sign-in label is drawn in capitals)
     check('Data sources lists each source, how it signs in and its tools', /Compass/.test(src) && /Each person signs in/i.test(src) && /4 of 4 tools on/.test(src)
       && /Shared sign-in/i.test(src) && /signed in as jordan@acme\.com/.test(src) && /Finish signing in/.test(src), src.slice(0, 200).replace(/\s+/g, ' '));
-    // Microsoft 365 first, on the organization's own app: not set up, what IT registers, and the form.
     const ms = await page.evaluate(() => {
       const card = document.querySelector('#qmOrgSources .qm-src--microsoft');
       return card ? { first: card === document.getElementById('qmOrgSources').firstElementChild, text: card.innerText, buttons: [...card.querySelectorAll('.qm-app-row button')].map((b) => b.textContent) } : null;
@@ -352,7 +321,6 @@ async function main() {
     await page.waitForTimeout(200);
     await shot(page, '8-add-data-source.png');
 
-    // Settings → Connect: Google and the rest, then "From Acme".
     await page.evaluate(() => { const b = document.querySelector('[data-view="settingsView"]'); if (b) b.click(); });
     await page.waitForTimeout(300);
     await page.evaluate(() => document.querySelector('[data-settings-tab="connect"]').click());
@@ -373,7 +341,6 @@ async function main() {
     await page.close();
   }
 
-  // ── The strip (mini-strip.html) ─────────────────────────────────────────
   {
     const page = await browser.newPage({ viewport: { width: 760, height: 520 } });
     await page.addInitScript(initScript({ brand, api: {} }));
@@ -386,7 +353,6 @@ async function main() {
     await page.close();
   }
 
-  // ── QuickMind's own app is untouched ────────────────────────────────────
   {
     const page = await browser.newPage({ viewport: { width: 1320, height: 920 } });
     await page.addInitScript(initScript({ brand: { enterprise: false, name: 'QuickMind' }, api: { getAuthUser: null } }));

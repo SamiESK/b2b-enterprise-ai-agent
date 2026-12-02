@@ -2,10 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
-// ── A SELF-HOSTED SERVER OBEYS QUICKMIND'S SIGNED LICENSE (ADR 0047) ──────────
-// "Remember we need to keep the licensing control under our control and the
-// kill switch for all on prem servers" (2026-11-25); then "7 days grace,
-// suspend blocks everything, enforce seats".
 
 const require_ = createRequire(import.meta.url);
 const T = require_('../licenseToken');

@@ -6,19 +6,6 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>QuickMind Licenses</title>
-<!--
-  The License Manager (ADR 0037): QuickMind staff add a company here, with the
-  one name and the logo its people will see, its seats, the day its license
-  ends and the people who run it. Creating a company makes its license key
-  (shown once) and emails each admin an invitation in the company's own name.
-
-  Unlisted like the admin dashboard beside it, and gated the same way: the
-  ADMIN_API_TOKEN, sent as the x-admin-token header, kept for this tab only.
-  The API base is fixed on purpose: a ?api= override would let a crafted link
-  send the token somewhere else. A company's own server (ADR 0046) keeps its
-  own companies and has its own token, so the sign-in card asks which server:
-  a choice from the fixed list in SERVERS below, never from the address.
--->
 <style>
   :root {
     --bg: #07080c; --panel: #0e1017; --panel2: #12141d; --line: #1e2130;
@@ -141,13 +128,11 @@
   <div class="loading" id="loading">Loading…</div>
   <div class="err hidden" id="loadErr" role="alert"></div>
 
-  <!-- ── Every company ── -->
   <div id="list" class="hidden">
     <section>
       <div class="ok hidden" id="listNote" role="status" style="margin-bottom:12px"></div>
       <div class="table-wrap" id="companiesTable"></div>
     </section>
-    <!-- Self-hosted servers (ADR 0047): pausing one is the kill switch. -->
     <section class="panel" id="onpremSection" style="margin-top:24px">
       <div class="sec-head"><h2>On-prem servers</h2><span class="count">A customer's own server checks in here hourly. Paused stops it at its next check-in; one that cannot check in stops after 7 days.</span></div>
       <div class="err hidden" id="onpremSigning" role="alert">This server has no license-signing key (LICENSE_SIGNING_KEY), so check-ins are refused and every on-prem server will stop.</div>
@@ -165,7 +150,6 @@
     </section>
   </div>
 
-  <!-- ── A new company ── -->
   <div id="create" class="hidden">
     <button class="btn-ghost" type="button" data-back>&larr; All companies</button>
     <form class="panel" id="createForm" style="margin-top:16px" novalidate>
@@ -208,7 +192,6 @@
     </div>
   </div>
 
-  <!-- ── One company ── -->
   <div id="detail" class="hidden">
     <button class="btn-ghost" type="button" data-back>&larr; All companies</button>
     <div class="top" style="margin-top:16px">
@@ -249,10 +232,6 @@
       </form>
     </section>
 
-    <!-- The organization's own AI key (ADR 0037 addendum): set by the
-         company's admins in their app (Admin › AI models &amp; keys), never here.
-         Shown so a support question can be answered; their people never see
-         any of this: the app names no model or provider. -->
     <section class="panel" id="aiSection">
       <div class="sec-head"><h2>AI key</h2><span class="count">Set by the company's admins in their app (Admin › AI models &amp; keys). With a key, every member's AI runs on it and the company's provider bills them.</span></div>
       <div id="aiNow"></div>
@@ -274,10 +253,6 @@
       <div class="err" id="inviteErr" role="alert"></div>
     </section>
 
-    <!-- Delete the company for good (2026-11-12). Staff type its name. The
-         accounts of the people ticked are deleted with everything in them
-         (server/accountDeletion.js, the same path as "Delete my account");
-         anyone unticked stays as an ordinary account, out of the company. -->
     <section class="panel danger-zone" id="deleteSection">
       <div class="sec-head"><h2>Delete company</h2><span class="count">For good: its license, invitations, keys, data sources, policies and activity go with it.</span></div>
       <button class="btn-ghost btn-danger" type="button" id="delOpen">Delete this company…</button>
@@ -298,9 +273,6 @@
 
 <script>
 (function () {
-  // The servers this page may send a token to: this fixed list only, never
-  // one named in the address (see the top). Each has its own companies and its
-  // own ADMIN_API_TOKEN; the choice and the token are kept for this tab only.
   var SERVERS = [
     { id: 'production', name: 'QuickMind', api: 'https://api.tryquickmind.com/api/admin' },
     { id: 'modhs-staging', name: 'Staging server', api: 'https://modhs-staging.tryquickmind.com/api/admin' },
@@ -319,7 +291,6 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   };
-  // Production's token keeps its old place; another server's sits beside it.
   function tokenKey() { var id = server().id; return id === 'production' ? STORE : STORE + ':' + id; }
   function token() { try { return sessionStorage.getItem(tokenKey()) || ''; } catch (e) { return ''; } }
   function setToken(t) { try { t ? sessionStorage.setItem(tokenKey(), t) : sessionStorage.removeItem(tokenKey()); } catch (e) {} }
@@ -332,8 +303,6 @@
     $('server').value = s.id;
   }
 
-  // Same rules as the admin dashboard: 403 is a bad token; a 404 means "admin
-  // API off" only when it is the router's own { error: 'not found' }.
   function api(method, path, body, tok) {
     var opts = { method: method, headers: { 'x-admin-token': tok || token() } };
     if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
@@ -364,8 +333,6 @@
   }
 
   function day(v) { return v ? new Date(v).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : '-'; }
-  // The license is good through the END of the chosen day: the API stores the
-  // next midnight (UTC) as the moment it ends, so the date shown is the day before.
   function endDay(v) { return v ? new Date(new Date(v).getTime() - 1) : null; }
   function isoDay(d) { return d ? d.toISOString().slice(0, 10) : ''; }
   function statusTag(c) {
@@ -389,7 +356,6 @@
     });
   }
 
-  // ── The list ──────────────────────────────────────────
   function loadList() {
     $('loading').classList.remove('hidden');
     api('GET', '/companies').then(function (d) {
@@ -419,7 +385,6 @@
   }
 
 
-  // ── On-prem servers (ADR 0047) ────────────────────────
   function ago(v) { if (!v) return 'never'; var m = Math.round((Date.now() - new Date(v).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   function onpremShowKey(label, key) {
     $('onpremKeyLabel').textContent = label;
@@ -468,7 +433,6 @@
       });
     }).catch(function (err) {
       if (err && err.auth) return signOut(err.message);
-      // Only QuickMind's production server issues on-prem licenses (ADR 0047).
       var msg = /HTTP 404|not found/i.test(err.message) ? 'This server does not issue on-prem licenses. Sign out and choose QuickMind (api.tryquickmind.com).' : err.message;
       $('onpremTable').innerHTML = '<div class="err">' + esc(msg) + '</div>';
       $('onpremForm').classList.toggle('hidden', msg !== err.message);
@@ -484,7 +448,6 @@
     });
   });
 
-  // ── A new company ─────────────────────────────────────
   function openCreate() {
     $('createForm').reset();
     $('createErr').textContent = '';
@@ -538,7 +501,6 @@
   });
   $('openCreated').addEventListener('click', function () { if (lastCreatedId) loadCompany(lastCreatedId); });
 
-  // ── One company ───────────────────────────────────────
   var current = null;
   var currentMembers = [];
   function loadCompany(id) {
@@ -635,9 +597,6 @@
     }).catch(function (err) { if (err && err.auth) return signOut(err.message); $('editErr').textContent = err.message; });
   });
 
-  // ── The organization's AI key (ADR 0037 addendum) ─────
-  // Read-only: the company's admins set, check and remove it in their app.
-  // The key never comes here, only its last four characters.
   function aiTag(k) {
     if (k.status === 'ok') return '<span class="tag g">Works</span>';
     if (k.status === 'no_credit') return '<span class="tag w">Out of credit</span>';
@@ -666,9 +625,6 @@
       (warn ? '<div class="warn-line">' + esc(warn) + '</div>' : '') + '</div>';
   }
 
-  // ── Delete the company ────────────────────────────────
-  // Everyone ticked by default ("delete those accounts"); untick to keep a
-  // person as an ordinary account. Nothing is sent until the name is typed.
   function closeDelete() {
     $('delForm').classList.add('hidden');
     $('delOpen').classList.remove('hidden');
@@ -732,7 +688,6 @@
       .then(function () { btn.disabled = false; });
   });
 
-  // ── Sign in / out ─────────────────────────────────────
   function signOut(msg) {
     setToken('');
     current = null;

@@ -1,17 +1,3 @@
-/* ══ ADMIN › POLICIES ══ (a company's app, its admins only — ADR 0037 addendum 2026-11-06)
- *
- * What the organization's people's apps can do, for two switches: screen
- * context, and the open apps and tabs in the + menu. (MagicDot was a third,
- * until a company's app stopped having MagicDot at all on 2026-11-08,
- * lib/companyFeatures.js; the server still keeps its column.) Each is one of
- * four choices: on for everyone (locked), on but each person can turn it off,
- * off but each person can turn it on, off for everyone (locked). A change is
- * saved at once (PUT /api/enterprise/policies); everyone's app picks it up
- * within minutes (lib/companyPolicy.js), and this admin's own app at once.
- *
- * The server refuses anyone who is not an admin; this page is shown only to
- * admins anyway (organization.js). Everything shown goes in as text.
- */
 import { $ } from './utils.js';
 
 const api = () => window.electronAPI || {};
@@ -23,8 +9,6 @@ export const SETTINGS = [
     desc: 'Lists open apps and browser tabs so people can add one to a request. Turned off, the app also stops checking which apps and tabs are open.' },
 ];
 
-// The server's defaults (server/companyPolicies.js), marked on their tiles.
-// MagicDot's stays listed so the two are held equal; no tile shows it.
 export const DEFAULTS = { screenContext: 'off', magicDot: 'off', runningApps: 'on' };
 
 export const CHOICES = [
@@ -115,7 +99,6 @@ async function pick(key, choice) {
   msg('Saved. Everyone’s app picks it up within a few minutes.');
 }
 
-/** Fill the Policies page (organization.js calls this when it opens). */
 export async function loadAdminPolicies() {
   const host = $('qmAdminPolicies');
   if (!host) return;

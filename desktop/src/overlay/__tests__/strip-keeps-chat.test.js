@@ -1,19 +1,3 @@
-/**
- * The strip keeps its chat through a close, and shows the new chats main
- * decides on (lib/stripChat.js).
- *
- * 2026-11-04, from the user: "if i have a chat about a conversation, minimize
- * the strip then open the mini strip again, it opened a new chat. empty chat …
- * it should continue there but all the way down at the end of the
- * conversation."
- *
- * The minimize button and the hotkey closed the strip with 'strip-reset',
- * which emptied the thread; the reopen rebuilt it from the server's active
- * conversation, which a strip chat never sets (the desktop sends its own hist_
- * id). The behaviour on the real page is scripts/strip-scroll-probe.js (red on
- * the old tree: "0 of 7 exchanges after the close"); this holds the rule, the
- * main-process hook run for real, and the wiring at every entry point.
- */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -66,7 +50,6 @@ describe('the rule (lib/stripChat.js)', () => {
   });
 });
 
-// ── state.startNewStripChat, the real one (ipc/conversations.js) ─────────────
 let state, handlers = {}, sent = [], store;
 beforeAll(() => {
   const ipcMain = { on: (ch, fn) => { handlers[ch] = fn; }, handle: (ch, fn) => { handlers[ch] = fn; }, removeHandler() {} };
@@ -112,7 +95,7 @@ describe('a new chat main decides on', () => {
     expect(saved && saved.messages).toEqual(A);
     expect(state.sessionMessages).toEqual([]);
     expect(state.currentChatSessionId).toBe(null);
-    expect(state.lastActiveConversationId).toBe(null);   // nothing for the server to reload the old thread by
+    expect(state.lastActiveConversationId).toBe(null);
     expect(state.lastConversation).toEqual([]);
     expect(state.lastHighlightText).toBe('kept for this request');
     expect(sent[sent.length - 1]).toBe('strip-new-chat');
@@ -129,7 +112,7 @@ describe('a new chat main decides on', () => {
     sent = [];
     await quiet(() => handlers['clear-all-data']());
     expect(sent).toContain('strip-new-chat');
-    expect(read('ipc/conversations.js').match(/'strip-new-chat'|"strip-new-chat"/g).length).toBeGreaterThanOrEqual(3); // the hook and both wipes
+    expect(read('ipc/conversations.js').match(/'strip-new-chat'|"strip-new-chat"/g).length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -176,7 +159,6 @@ describe('what the AI gets matches what the strip shows', () => {
   it('a spoken command that starts fresh starts a new chat BEFORE its question reaches the strip', () => {
     const h = between(read('ipc/pill.js'), 'ipcMain.on("pill-start-stream"', 'const startStreaming = async');
     const decide = h.indexOf('const pillConversation = shouldContinueConversation(getFocusedAppName())');
-    // Only a take with words: a silent one asks nothing, so it ends no chat.
     const fresh = h.indexOf("if (transcript && pillConversation.length === 0) {\n      try { state.startNewStripChat?.(");
     const queue = h.indexOf('state._pendingStripUserMessage = transcript;');
     const open = h.indexOf('windowManager.expandStrip(');
@@ -202,8 +184,6 @@ describe('what the AI gets matches what the strip shows', () => {
     expect(fn).toMatch(/if \(fromMain && \(isProc \|\| cur === S\.THINKING\)\) return false;/);
     expect(fn).toMatch(/if \(!fromMain\) \{\s*try \{ window\.stripAPI\.saveConversation\(\[\]\); \} catch \{\}\s*try \{ window\.stripAPI\.clearConv\(\); \} catch \{\}\s*\}/);
     expect(a).toMatch(/document\.getElementById\('discardBtn'\)\.addEventListener\('click', \(\) => \{ startNewChat\(\); \}\);/);
-    // (the note in front is recorded first: it comes back if the AI changes it,
-    // notes-live-update.test.js)
     expect(read('src/strip/ipc-handlers.js')).toMatch(/window\.stripAPI\.onNewChat\?\.\(\(\) => \{[\s\S]{0,300}?try \{ noteOnScreenAtCommand\(\); \} catch \{[^}]*\}\s*try \{ startNewChat\(\{ fromMain: true \}\); \} catch \{\}\s*\}\);/);
   });
 });

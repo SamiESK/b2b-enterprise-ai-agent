@@ -1,7 +1,3 @@
-// ESM like every other suite here — vitest runs with no globals config, so the
-// test primitives are imported explicitly (this file was the lone CommonJS
-// holdout, so `describe`/`test`/`expect` were undefined and the whole suite
-// failed to load).
 import { describe, test, it, expect } from 'vitest';
 import {
   buildTranscribeVocabulary,
@@ -10,8 +6,6 @@ import {
   WHISPER_PROMPT_MAX_CHARS,
 } from '../transcribeVocabulary';
 
-// ── stripKeywordBoost ─────────────────────────────────────────────────────────
-// Nova-3 keyterm takes plain terms; the ':boost' suffix is Nova-2-only syntax.
 
 describe('stripKeywordBoost', () => {
   test('strips integer and decimal boost suffixes', () => {
@@ -29,7 +23,6 @@ describe('stripKeywordBoost', () => {
   });
 });
 
-// ── extractProperNouns ────────────────────────────────────────────────────────
 
 describe('extractProperNouns', () => {
   test('extracts ALL-CAPS abbreviations', () => {
@@ -46,7 +39,6 @@ describe('extractProperNouns', () => {
 
   test('does not extract sentence-starting words as proper nouns', () => {
     const result = extractProperNouns('The user asked a question. Another one followed.');
-    // "Another" starts after ". " — should NOT be extracted
     expect(result).not.toContain('Another');
     expect(result).not.toContain('The');
   });
@@ -80,13 +72,10 @@ describe('extractProperNouns', () => {
 
   test('extracts mixed-case technical terms', () => {
     const result = extractProperNouns('The pgvector extension uses an HNSW index');
-    // "HNSW" is all-caps → captured. "pgvector" → camelCase? No: all lowercase.
-    // pgvector has no uppercase so it won't be extracted. That's correct — it's not a proper noun.
     expect(result).toContain('HNSW');
   });
 });
 
-// ── buildTranscribeVocabulary ─────────────────────────────────────────────────
 
 describe('buildTranscribeVocabulary', () => {
   test('returns empty arrays for empty input', () => {
@@ -105,7 +94,6 @@ describe('buildTranscribeVocabulary', () => {
     const result = buildTranscribeVocabulary({
       preferenceTexts: ['User works on QuickMind with Electron framework'],
     });
-    // QuickMind and Electron appear mid-sentence (after "on" and "with"), so extracted
     const kws = result.keywords;
     expect(kws.some(k => k.startsWith('QuickMind:'))).toBe(true);
     expect(kws.find(k => k.startsWith('QuickMind:'))).toBe('QuickMind:1.5');
@@ -116,7 +104,6 @@ describe('buildTranscribeVocabulary', () => {
       narrativeTexts: ['User discussed the Azure deployment with the DevOps team'],
     });
     const kws = result.keywords;
-    // "Azure" is title-case mid-sentence, "DevOps" is camelCase
     expect(kws.some(k => k.startsWith('Azure:'))).toBe(true);
     expect(kws.find(k => k.startsWith('Azure:'))).toBe('Azure:1');
   });
@@ -144,15 +131,12 @@ describe('buildTranscribeVocabulary', () => {
       dictionaryWords: ['BLE'],
       preferenceTexts: ['Uses BLE protocol for communication'],
     });
-    // "BLE" is in dictionary (tier1). Preference extraction might also find "BLE" but it
-    // should be deduplicated.
     const bleKeywords = result.keywords.filter(k => k.toLowerCase().startsWith('ble:'));
     expect(bleKeywords.length).toBe(1);
   });
 
   test('dictionary words are never truncated when narratives push over limit', () => {
     const dictWords = ['ImportantWord1', 'ImportantWord2', 'ImportantWord3'];
-    // 200 narrative items each potentially generating keywords
     const narratives = Array.from({ length: 50 }, (_, i) =>
       `The NarrativeCompany${i} uses NarrativeTool${i} for NarrativeProcess${i}`
     );
@@ -161,7 +145,6 @@ describe('buildTranscribeVocabulary', () => {
       narrativeTexts: narratives,
       maxKeywords: 20,
     });
-    // All 3 dictionary words must be present
     for (const w of dictWords) {
       expect(result.keywords).toContain(`${w}:2`);
     }
@@ -178,7 +161,6 @@ describe('buildTranscribeVocabulary', () => {
       narrativeTexts: narratives,
       maxKeywords: 10,
     });
-    // "Anthropic" and "Claude" are mid-sentence title-case nouns from preferences
     const hasAnthropicOrClaude = result.keywords.some(k =>
       k.startsWith('Anthropic:') || k.startsWith('Claude:')
     );
@@ -196,7 +178,6 @@ describe('buildTranscribeVocabulary', () => {
     expect(words).toContain('Alpha');
     expect(words).toContain('Beta');
     expect(words).toContain('Gamma');
-    // No boost suffixes in promptString
     expect(result.promptString).not.toContain(':2');
   });
 

@@ -1,37 +1,5 @@
 'use strict';
 
-/**
- * stage-mac-helper.js — compile the macOS "Local" engine (Apple SpeechAnalyzer)
- * and stage it so electron-builder BUNDLES it into the Mac installer. After this
- * runs, a fresh macOS 26+ install transcribes meetings on-device with zero
- * download — no whisper model, no per-minute cost, Apple-native accuracy.
- *
- * Stages into desktop/build/mac-stage/mac-transcriber/QuickMindTranscriber
- * (gitignored, → resources/mac-transcriber/). At runtime
- * lib/localMeetingStream.js resolves it via _macTranscriberPath() and
- * localEngine() returns 'mac-native' on macOS 26+.
- *
- * Universal binary: builds arm64 + x86_64 and lipo-merges them, so the helper
- * itself runs on Apple Silicon and Intel alike.
- *
- * NOTE THAT THE INSTALLER AROUND IT IS ARM64-ONLY. `build:mac` passes
- * `--mac --arm64` and package.json's `mac.target` declares `arch: ["arm64"]`
- * for both dmg and zip, so the x86_64 half of this lipo currently ships nowhere
- * — it is built, merged, and then packaged into an Apple-Silicon-only app.
- * Harmless (a universal binary runs fine on arm64) but wasted, and Intel Macs
- * get no installer at all. Add `--x64` to both if that changes.
- *
- * SOFT-FAIL by default. The helper targets `platforms: [.macOS("26.0")]` and uses
- * SpeechAnalyzer, so it only compiles with the macOS 26 SDK (Xcode 26). GitHub's
- * macos-latest runner lags that, so if the toolchain/SDK can't build it we WARN,
- * stage nothing, and let the build continue — the Mac installer still ships and
- * macOS 26+ users fall back to the whisper engine (download-on-first-use). Set
- * QM_REQUIRE_MAC_BUNDLE=1 (on a runner that HAS Xcode 26) to make failure fatal
- * so a release can't silently omit the native engine.
- *
- * macOS-only (SwiftPM + lipo). No-ops on other hosts. Skip with
- * QM_SKIP_MAC_BUNDLE=1.
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +14,6 @@ const REQUIRE = process.env.QM_REQUIRE_MAC_BUNDLE === '1';
 function log(msg) { console.log(`[stage-mac] ${msg}`); }
 function die(msg) { console.error(`[stage-mac] ERROR: ${msg}`); process.exit(1); }
 
-/** Toolchain/SDK limitation → fatal only under QM_REQUIRE_MAC_BUNDLE, else warn+continue. */
 function soft(msg) {
   if (REQUIRE) die(`${msg} (QM_REQUIRE_MAC_BUNDLE=1)`);
   log(`WARN: ${msg}`);
@@ -60,20 +27,14 @@ function sh(cmd, args, opts = {}) {
   return spawnSync(cmd, args, { cwd: HELPER_SRC, encoding: 'utf8', ...opts });
 }
 
-// -parse-as-library: the entry point lives in main.swift with an @main
-// attribute; Swift treats a file named main.swift as top-level code, and
-// Swift 6 hard-errors on that combination unless the module parses as a
-// library. (Renaming the file would also work; the flag is less churn.)
 const SWIFT_FLAGS = ['-Xswiftc', '-parse-as-library'];
 
-/** `swift build --show-bin-path` for one arch → the release bin dir, or null. */
 function binPathFor(arch) {
   const r = sh('swift', ['build', '-c', 'release', '--arch', arch, ...SWIFT_FLAGS, '--show-bin-path']);
   if (r.status !== 0) return null;
   return (r.stdout || '').trim() || null;
 }
 
-/** Build one arch. Throws on failure so the caller can decide soft vs hard. */
 function buildArch(arch) {
   log(`swift build (release, ${arch}) …`);
   const r = sh('swift', ['build', '-c', 'release', '--arch', arch, ...SWIFT_FLAGS], { stdio: 'inherit', encoding: undefined });
@@ -100,8 +61,6 @@ function main() {
   if (!fs.existsSync(path.join(HELPER_SRC, 'Package.swift'))) die(`Swift package not found at ${HELPER_SRC}`);
   if (spawnSync('swift', ['--version']).status !== 0) soft('`swift` toolchain not found on PATH (install Xcode / Command Line Tools)');
 
-  // Build each arch, then lipo into a universal binary. A single arch failing is
-  // tolerated (we ship what built); ALL arches failing is the SDK-too-old case.
   const built = [];
   const errs = [];
   for (const arch of ARCHES) {

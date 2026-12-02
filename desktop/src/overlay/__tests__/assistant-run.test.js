@@ -1,13 +1,3 @@
-/**
- * QuickMind Assistant in the conversation (ADR 0025): the run card under the
- * answer (src/shared/assistant-run.js) and what drives it in the strip and the
- * main window's chat (src/shared/assistant-surface.js).
- *
- * 2026-10-11: the Assistant felt like its own separate thing: a tab at the top
- * of the screen and cards by the hand, while the pill sat idle. Its questions,
- * confirmations and outcome now live where the conversation is; the overlay
- * only draws the hand (assistant-overlay-page.test.js).
- */
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createAssistantRun, buddySvg } from '../../shared/assistant-run.js';
@@ -24,7 +14,6 @@ function mounted(opts) {
   return run;
 }
 const click = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-// The head line fades between steps (run-card.js head): the new words land 110 ms later.
 const settled = () => new Promise((r) => setTimeout(r, 130));
 const btn = (root, text) => [...root.querySelectorAll('button')].find((b) => b.textContent === text);
 
@@ -67,7 +56,7 @@ describe('the run card', () => {
     input.value = 'the mobile one';
     input.dispatchEvent(new Event('input'));
     input.dispatchEvent(new Event('input'));
-    expect(onActivity).toHaveBeenCalledTimes(1);   // once a second at most
+    expect(onActivity).toHaveBeenCalledTimes(1);
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(reply).toHaveBeenCalledWith({ text: 'the mobile one', via: 'text' });
   });
@@ -155,30 +144,27 @@ describe('the run card', () => {
   });
 
   it('it ends with what it changed and what it could not, open when something is missing (2026-10-12)', () => {
-    // A run that made 18 of 26 changes ended on "done" alone, and nobody could tell which were missing.
     const run = mounted();
     run.finish({
       status: 'done',
       message: 'Made 1 of 2 changes to “Plan”. One couldn’t be made; it’s listed below.',
       details: { made: [{ from: '☐ Fix login', to: '☑ Fix login' }], missed: [{ text: '☐ Add export', why: 'Find could not reach it' }] },
     });
-    expect(run.el.classList.contains('qmast-over')).toBe(true);   // the outcome may wrap: it is read in full
+    expect(run.el.classList.contains('qmast-over')).toBe(true);
     const sum = run.el.querySelector('.qmast-sum');
     expect(sum.querySelector('.qmast-sum-head').textContent).toContain('✓ 1 made');
     expect(sum.querySelector('.qmast-sum-head').textContent).toContain('✕ 1 not made');
     const list = sum.querySelector('.qmast-sum-list');
-    expect(list.hidden).toBe(false);                               // something is missing: shown at once
+    expect(list.hidden).toBe(false);
     expect([...list.querySelectorAll('.qmast-sum-no .qmast-sum-a')].map((e) => e.textContent)).toEqual(['☐ Add export']);
     expect(list.querySelector('.qmast-sum-no .qmast-sum-b').textContent).toBe('Find could not reach it');
     expect([...list.querySelectorAll('.qmast-sum-ok .qmast-sum-a')].map((e) => e.textContent)).toEqual(['☑ Fix login']);
     click(sum.querySelector('.qmast-sum-head'));
     expect(list.hidden).toBe(true);
-    // All made: the count line, folded; and the document's words are text, never markup.
     const all = mounted();
     all.finish({ status: 'done', message: 'Made all 1 changes.', details: { made: [{ from: '<b>x</b>', to: '<img src=x>' }], missed: [] } });
     expect(all.el.querySelector('.qmast-sum-list').hidden).toBe(true);
     expect(all.el.querySelector('.qmast-sum-list img')).toBe(null);
-    // Nothing to list: no summary at all.
     const plain = mounted();
     plain.finish({ status: 'done', message: 'Sent to Sam' });
     expect(plain.el.querySelector('.qmast-sum')).toBe(null);
@@ -229,12 +215,10 @@ describe('the run in a conversation window (assistant-surface)', () => {
     expect(t.calls[1]).toEqual(['confirm', 9, { yes: true, body: 'Running 10 minutes late' }]);
     t.s.event({ type: 'finish', status: 'done', message: 'Sent to Sam Lee · mobile' });
     expect(t.states[t.states.length - 1]).toMatchObject({ live: false, done: true, status: 'done', message: 'Sent to Sam Lee · mobile', face: 'happy' });
-    expect(t.host.querySelectorAll('.qmrun--assistant').length).toBe(1);   // one card, start to finish
+    expect(t.host.querySelectorAll('.qmrun--assistant').length).toBe(1);
   });
 
   it('a card the window took down (the strip folding away resets it) goes back under its request before it changes', () => {
-    // 2026-10-12: the strip folded away mid-run and its reset emptied the
-    // thread; the run's outcome landed on a card nobody could see.
     const host = document.createElement('div');
     document.body.appendChild(host);
     const reattached = [];
@@ -245,13 +229,13 @@ describe('the run in a conversation window (assistant-surface)', () => {
     });
     s.event({ type: 'begin' });
     const card = s.card;
-    host.replaceChildren();                       // the reset
+    host.replaceChildren();
     expect(card.isConnected).toBe(false);
     s.event({ type: 'finish', status: 'done', message: 'Made all 2 changes.', details: { made: [{ from: 'a', to: 'b' }], missed: [] } });
     expect(reattached).toEqual([card]);
     expect(card.isConnected).toBe(true);
     expect(card.querySelector('.qmrun-txt').textContent).toBe('Made all 2 changes.');
-    expect(s.card).toBe(card);                    // the strip puts it back again after a rebuild
+    expect(s.card).toBe(card);
   });
 
   it('Enter says yes to a waiting confirmation, but not from a field or a button', () => {
@@ -284,7 +268,7 @@ describe('the run in a conversation window (assistant-surface)', () => {
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(said[0]).toBe(SAMS.question);
-    expect(said[1]).toEqual(['Sam Lee', 'mobile', 'Sam Park', 'home']);   // the choices bias the transcript
+    expect(said[1]).toEqual(['Sam Lee', 'mobile', 'Sam Park', 'home']);
     expect(t.calls).toEqual([['answer', 7, { text: 'Sam Park', via: 'voice' }]]);
   });
 

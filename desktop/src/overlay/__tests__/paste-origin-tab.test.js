@@ -1,17 +1,3 @@
-/**
- * A command's answer goes back to the TAB it was asked from (lib/pasteOrigin.js),
- * through the REAL paste (ipc/strip.js "replace-selection"), with Electron,
- * osascript and the Windows helpers faked by a small browser that knows its
- * tabs and which one is showing.
- *
- * 2026-10-29: "while I was in Gmail ... I told it to write a response ... I
- * decided to switch the screen, go to Claude, and [it pasted] that response
- * here." The paste goes back to where the command was issued, so the user can
- * walk away while it is written; but that origin was the browser (macOS) or its
- * window (Windows), never the tab, and bringing the browser back showed the
- * Claude tab. Now the tab is put back first, and a tab that cannot be put back
- * gets no paste at all.
- */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -26,28 +12,26 @@ const GMAIL = { url: 'https://mail.google.com/mail/u/0/#inbox/FMfcgzQ', title: '
 const CLAUDE = { url: 'https://claude.ai/chat/7c1', title: 'Claude' };
 const REPLY = 'Hi Terry,\n\nI am formally rejecting your determination.\n\nSincerely,\nSami';
 
-// ── The browser: its tabs, the one showing, and where a paste lands ──────────
 const browser = { tabs: [], current: 0, pastedInto: null, denied: false, scripts: [] };
 const showing = () => browser.tabs[browser.current] || null;
 function osascript(script) {
   browser.scripts.push(script);
-  if (/set t to (current|active) tab of w/.test(script)) {          // the hotkey's tab read
+  if (/set t to (current|active) tab of w/.test(script)) {
     if (browser.denied) return `QMERR\u001f-1743\u001fNot authorized to send Apple events to Safari.`;
     const t = showing();
     return ['7', '', String(browser.current + 1), t.url, t.title].join('\u001f');
   }
   if (!/keystroke "v" using command down/.test(script)) return '';
-  if (/set current tab of w to tab hitT of w/.test(script)) {          // the tab put back, then the paste
+  if (/set current tab of w to tab hitT of w/.test(script)) {
     const url = (/if u is "([^"]*)" then/.exec(script) || [])[1];
     const i = browser.tabs.findIndex((t) => t.url === url);
     if (i < 0) return 'GONE';
     browser.current = i;
   }
-  browser.pastedInto = showing() ? showing().title : null;           // Cmd+V: whatever tab is showing
+  browser.pastedInto = showing() ? showing().title : null;
   return /set current tab/.test(script) ? 'PASTED' : '';
 }
 
-// ── Windows: the same browser in one window ──────────────────────────────────
 const win = { activated: [], refocused: 0 };
 
 let handlers = {}, state, pasteOrigin, notices = [], sent = [], clip = { text: '' };
@@ -111,13 +95,12 @@ const quiet = async (fn) => { const l = console.log, w = console.warn; console.l
 describe('macOS: the tab the command came from gets the answer', () => {
   beforeAll(() => { Object.defineProperty(process, 'platform', { value: 'darwin' }); });
 
-  /** The hotkey in Gmail (the origin, as lib/shortcuts.js takes it), then the user moves. */
   async function askInGmailThen(move) {
     state.lastFocusedApp = { platform: 'darwin', app: 'Safari', at: Date.now() };
     state.recentApps = [{ id: 'mac:browser:Safari', name: 'Safari', appName: 'Safari', displayName: GMAIL.title, tabTitle: GMAIL.title }];
     state.cmdOriginTarget = { hwnd: null, focusedControl: null, app: 'Safari', ts: Date.now() };
     pasteOrigin.recordOriginTab(state.cmdOriginTarget, { state, platform: 'darwin' });
-    await settle(50);                                      // the tab read is back long before the answer
+    await settle(50);
     move();
     await quiet(async () => { handlers['replace-selection']({}, { text: REPLY }); await settle(); });
   }
@@ -225,7 +208,6 @@ describe('lib/pasteOrigin.js, its parts', () => {
     const r = pasteOrigin.macRestoreAndPasteScript('Safari', { windowId: '7', tabId: '', index: 0, url: GMAIL.url, title: 'Re: "Billing"' });
     expect(r).toContain('is "Re: \\"Billing\\"" then exit repeat');
     expect(r).not.toMatch(/item 0 of tUrls/);
-    // The keystroke only after the tab is found and selected.
     expect(r.indexOf('return "GONE"')).toBeLessThan(r.indexOf('keystroke "v"'));
     expect(r.indexOf('set current tab of w to tab hitT of w')).toBeLessThan(r.indexOf('keystroke "v"'));
     expect(['PASTED', 'GONE', 'MOVED', 'QMERR\u001f-1\u001fx'].map(pasteOrigin.restoreResult)).toEqual(['pasted', 'gone', 'moved', 'error']);

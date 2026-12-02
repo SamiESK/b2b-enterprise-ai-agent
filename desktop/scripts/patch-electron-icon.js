@@ -1,20 +1,10 @@
 #!/usr/bin/env node
-/**
- * Patches the local Electron dev binary to use the QuickMind icon and name
- * instead of the default Electron logo. Runs automatically via postinstall.
- */
 const fs = require('fs');
 const path = require('path');
 const { execSync, execFileSync } = require('child_process');
 
 const electronApp = path.join(__dirname, '..', 'node_modules', 'electron', 'dist', 'Electron.app');
 
-// From Electron 42 the npm package no longer downloads its binary at install
-// (upstream removed its postinstall); the first `electron` run does it. That
-// first run would launch an UNPATCHED bundle, and patching it afterwards
-// changes its identity, so macOS voids the permissions granted to it in the
-// meantime. Fetch it here, before patching. Mac only: nothing is patched
-// elsewhere, and the first run downloads it on Windows as before.
 if (process.platform === 'darwin' && !fs.existsSync(electronApp)) {
   const installer = path.join(__dirname, '..', 'node_modules', 'electron', 'install.js');
   if (fs.existsSync(installer)) {
@@ -28,7 +18,6 @@ if (!fs.existsSync(electronApp)) {
   process.exit(0);
 }
 
-// 1. Replace electron.icns with our custom icon
 const srcIcns = path.join(__dirname, '..', 'assets', 'icons', 'icon.icns');
 const destIcns = path.join(electronApp, 'Contents', 'Resources', 'electron.icns');
 
@@ -37,11 +26,6 @@ if (!fs.existsSync(srcIcns)) {
   process.exit(0);
 }
 
-// IDEMPOTENT: modifying the bundle changes its TCC identity, and macOS then
-// silently VOIDS permissions the user granted to it (Accessibility especially —
-// "uiohook Skipped" after every npm install was this script's doing). Only
-// write when something actually differs, so an already-patched bundle stays
-// byte-identical and keeps its grants.
 let changed = false;
 
 const same = fs.existsSync(destIcns) && fs.readFileSync(srcIcns).equals(fs.readFileSync(destIcns));
@@ -53,7 +37,6 @@ if (!same) {
   console.log('[patch-electron-icon] icon already patched — leaving bundle untouched');
 }
 
-// 2. Update CFBundleDisplayName and CFBundleName in Info.plist (only if needed)
 const plist = path.join(electronApp, 'Contents', 'Info.plist');
 try {
   const read = (key) => {
@@ -68,33 +51,16 @@ try {
     }
   }
 
-  // ── PRIVACY USAGE STRINGS FOR THE SPAWNED MAC HELPER (dev only) ────────────
-  // The mac-native transcriber (native/mac-transcriber) is a spawned CLI with
-  // no bundle, so TCC attributes its Speech/microphone access to the
-  // RESPONSIBLE process — this Electron binary. The packaged QuickMind.app
-  // carries these keys, so production is fine; the stock DEV Electron.app does
-  // NOT, so the helper SIGABRTs on its first SFSpeechRecognizer call
-  // ("attempted to access privacy-sensitive data without a usage description",
-  // exit code=null) and every meeting silently drops to the whisper engine.
-  // Mirror the app's own strings here so mac-native is testable in dev.
   const usage = {
     NSSpeechRecognitionUsageDescription:
       'QuickMind transcribes your meetings on-device using on-device speech recognition — no audio leaves your Mac.',
     NSMicrophoneUsageDescription:
       'QuickMind uses the microphone for meetings, voice commands and dictation.',
-    // Electron 39+ on macOS 14.2+: desktopCapturer's system-audio loopback
-    // (the other side of a meeting) needs this key, or capture fails. The
-    // packaged app has it (build.mac.extendInfo); the dev bundle did not.
     NSAudioCaptureUsageDescription:
       require('../package.json').build.mac.extendInfo.NSAudioCaptureUsageDescription,
   };
   for (const [key, val] of Object.entries(usage)) {
     if (read(key) === val) continue;
-    // plutil -replace adds or overwrites, and runs without a shell, so the
-    // text needs no quoting. PlistBuddy parsed its own quotes inside -c and
-    // failed on the apostrophe in "Mac's" once Electron's bundle (43) started
-    // shipping this key, which turned Add into Set. Each key on its own, so
-    // one failure cannot skip the rest.
     try {
       execFileSync('/usr/bin/plutil', ['-replace', key, '-string', val, plist]);
       changed = true;
@@ -107,20 +73,11 @@ try {
   console.warn('[patch-electron-icon] Could not update plist:', e.message);
 }
 
-// 2.4 UNIQUE BUNDLE IDENTIFIER — the Dock-name fix the bundle's own metadata
-// can't deliver. Every Electron checkout on the machine registers
-// com.github.Electron, and LaunchServices caches ONE display name per bundle
-// id — so any OTHER project's unpatched Electron.app keeps naming ours
-// "Electron" in the Dock no matter what this bundle's plists, strings, or
-// executable say. A dev-unique id (com.quickmind.dev) gives QuickMind its
-// own LaunchServices row — and its own TCC rows, so dev grants stop
-// colliding with every other Electron app's. Helper apps are re-prefixed the
-// same way electron-builder does for packaged builds.
 try {
   const setId = (plistPath) => {
     let cur = null;
     try { cur = execSync(`/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${plistPath}"`, { encoding: 'utf8' }).trim(); } catch { return; }
-    if (!cur || !cur.startsWith('com.github.Electron')) return;   // already ours
+    if (!cur || !cur.startsWith('com.github.Electron')) return;
     const next = cur.replace(/^com\.github\.Electron/, 'com.quickmind.dev');
     execSync(`/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${next}" "${plistPath}"`);
     changed = true;
@@ -135,15 +92,6 @@ try {
   console.warn('[patch-electron-icon] bundle id patch failed:', e.message);
 }
 
-// 2.3 The EXECUTABLE must stay named "Electron" — a rename to QuickMind was
-// tried and REVERTED. app.isPackaged is computed NATIVELY from the
-// executable's basename (`basename != "electron"` — electron_api_app.cc), so
-// the renamed binary read as a packaged build in dev and no JS could undo
-// it: the auto-updater armed (app-update.yml ENOENT spam), the backdrop
-// crash breaker force-disabled the glass engine after two Ctrl+Cs, and
-// userData moved off Application Support/quickmind. And it never fixed the
-// Dock label anyway — that was a stale PINNED-TILE record (step 2.6). This
-// step now REPAIRS a bundle left renamed by the earlier version.
 try {
   const macosDir = path.join(electronApp, 'Contents', 'MacOS');
   const electronBin = path.join(macosDir, 'Electron');
@@ -161,8 +109,6 @@ try {
       console.log('[patch-electron-icon] Info.plist CFBundleExecutable → Electron (restored)');
     }
   } catch (e) { console.warn('[patch-electron-icon] CFBundleExecutable check failed:', e.message); }
-  // path.txt lives OUTSIDE the bundle (no TCC impact); npm regenerates it on
-  // every electron (re)install — restore whenever it disagrees.
   const pathTxt = path.join(__dirname, '..', 'node_modules', 'electron', 'path.txt');
   const wantPath = 'Electron.app/Contents/MacOS/Electron';
   if (fs.existsSync(pathTxt) && fs.readFileSync(pathTxt, 'utf8').trim() !== wantPath) {
@@ -173,12 +119,6 @@ try {
   console.warn('[patch-electron-icon] Could not restore executable name:', e.message);
 }
 
-// 2.6 The REAL Dock-label fix: the stale PINNED tile. A tile pinned to the
-// Dock stores its label in com.apple.dock.plist at pin time ("Electron") and
-// NEVER re-derives it — which is why every bundle-level patch (plists,
-// strings, executable, bundle id, lsregister, Dock restarts) changed nothing.
-// Rewrite the stored label on any pinned tile that points at THIS bundle.
-// Outside the bundle: no TCC impact.
 try {
   const dockPlist = path.join(process.env.HOME || '', 'Library', 'Preferences', 'com.apple.dock.plist');
   let dockChanged = false;
@@ -186,7 +126,7 @@ try {
     let url = null;
     try {
       url = execSync(`/usr/libexec/PlistBuddy -c "Print :persistent-apps:${i}:tile-data:file-data:_CFURLString" "${dockPlist}"`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    } catch { break; }   // ran off the end of persistent-apps
+    } catch { break; }
     if (!url || !url.includes('node_modules/electron/dist/Electron.app')) continue;
     let label = null;
     try { label = execSync(`/usr/libexec/PlistBuddy -c "Print :persistent-apps:${i}:tile-data:file-label" "${dockPlist}"`, { encoding: 'utf8' }).trim(); } catch {}
@@ -197,8 +137,6 @@ try {
     }
   }
   if (dockChanged) {
-    // cfprefsd caches the dock domain and can flush its stale copy back over
-    // a direct plist edit — restart it (relaunches on demand) before the Dock.
     try { execSync('killall cfprefsd'); } catch (_) {}
     try { execSync('killall Dock'); console.log('[patch-electron-icon] Dock restarted (pinned label applied)'); } catch (_) {}
   }
@@ -206,13 +144,6 @@ try {
   console.warn('[patch-electron-icon] Dock tile label fix skipped:', e.message);
 }
 
-// 2.2 Localized name override — the DOCK label for a RUNNING app comes from
-// NSRunningApplication.localizedName, which prefers InfoPlist.strings over
-// Info.plist; and LaunchServices caches a name per BUNDLE ID
-// (com.github.Electron — shared by every Electron checkout on the machine, so
-// another project's copy can shadow ours). The localized override wins over
-// both, which is why the Dock kept saying "Electron" even with a patched
-// Info.plist and an lsregister.
 try {
   const lproj = path.join(electronApp, 'Contents', 'Resources', 'en.lproj');
   const stringsPath = path.join(lproj, 'InfoPlist.strings');
@@ -228,18 +159,6 @@ try {
   console.warn('[patch-electron-icon] Could not write InfoPlist.strings:', e.message);
 }
 
-// 2.5 Replace default_app.asar with the QuickMind dev shim.
-//
-// macOS relaunches a TCC-granted app ITSELF: the OS grant dialog's
-// "Quit & Reopen" goes through LaunchServices, which launches Electron.app
-// BARE — no app argument — and the stock default app shows the Electron
-// welcome window instead of QuickMind (field-hit right after dragging a
-// permission into System Settings). No argv or env survives that respawn,
-// so the fix has to live INSIDE the bundle: swap the default app for a shim
-// that boots QuickMind when no app path is given. An explicit path argument
-// (`electron .`, `electron /some/app`) still wins and is loaded exactly the
-// way the stock default_app loads it, so normal dev runs are unchanged —
-// including process.defaultApp/app.isPackaged semantics.
 const desktopDir = fs.realpathSync(path.join(__dirname, '..'));
 const shimMain = `'use strict';
 // QuickMind dev shim — replaces Electron's default_app (the welcome screen).
@@ -295,9 +214,6 @@ try {
 }
 `;
 
-// Minimal asar writer (format: Chromium pickles — a 4-byte-size pickle, a
-// header pickle holding the JSON index, then raw file contents at offsets
-// relative to the end of the header). No dependency needed for two files.
 function makeAsar(files) {
   let offset = 0;
   const headerFiles = {};
@@ -326,7 +242,6 @@ try {
   });
   const cur = fs.existsSync(asarPath) ? fs.readFileSync(asarPath) : null;
   if (!cur || !cur.equals(want)) {
-    // Keep the stock welcome app around once (restore = mv it back).
     if (cur && !cur.includes('qm-dev-shim')) fs.copyFileSync(asarPath, asarPath + '.orig');
     fs.writeFileSync(asarPath, want);
     changed = true;
@@ -338,22 +253,6 @@ try {
   console.warn('[patch-electron-icon] Could not patch default_app:', e.message);
 }
 
-// 3. Touch the app bundle so macOS picks up the icon change — only when we
-// actually changed something (touch alone nudges TCC/LaunchServices too).
-// A plain touch is NOT always enough for the NAME: LaunchServices caches
-// bundle display names, so the Dock kept saying "Electron" even with a
-// patched Info.plist. Force a re-registration of the bundle when it changed —
-// read-only from the bundle's perspective (no TCC identity impact).
-// NOTE: we do NOT re-sign the Electron.app to make mac-native transcription
-// work in dev. It cannot: when the app is launched from a terminal (VS Code,
-// Terminal.app), macOS makes the TERMINAL'S owning app the TCC "responsible
-// process" for the spawned Speech helper — not Electron and not the helper —
-// so the Speech usage string has to live on VS Code, which it never will.
-// Re-signing (tried) only churns Electron's code identity and forces the user
-// to re-grant Accessibility etc., without fixing the crash. mac-native works in
-// a PACKAGED, double-clicked build (the app is then its own responsible
-// process); dev-from-terminal uses the whisper engine. The usage strings added
-// above are harmless and correct for the packaged path.
 
 if (changed) {
   try { execSync(`touch "${electronApp}"`); } catch (_) {}
@@ -361,10 +260,7 @@ if (changed) {
     const lsregister = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
     execSync(`"${lsregister}" -f "${electronApp}"`, { timeout: 15000 });
     console.log('[patch-electron-icon] LaunchServices re-registered (Dock name cache flushed)');
-  } catch (_) { /* cache flush is best-effort — a reboot/Dock restart also clears it */ }
-  // The Dock holds its own name/icon cache for running-app labels; a restart
-  // (instant, auto-relaunches) is the only reliable flush. Only on a real
-  // bundle change, never on routine starts.
+  } catch (_) { }
   try { execSync('killall Dock'); console.log('[patch-electron-icon] Dock restarted (label cache flushed)'); } catch (_) {}
   console.log('[patch-electron-icon] Done — bundle updated. NOTE: macOS may require re-granting');
   console.log('[patch-electron-icon] Accessibility to this Electron.app (TCC identity changed).');

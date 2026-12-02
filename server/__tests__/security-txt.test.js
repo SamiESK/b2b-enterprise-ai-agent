@@ -5,12 +5,6 @@ import path from 'node:path';
 const ROOT = path.resolve(__dirname, '..', '..');
 const src = readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
 
-/**
- * RFC 9116: /.well-known/security.txt tells a researcher where to send a
- * finding. security@ exists (Cloudflare Email Routing → the founder's inbox);
- * this pins that the file says so, is public, and carries the fields
- * scanners check.
- */
 describe('/.well-known/security.txt', () => {
   const route = src.slice(src.indexOf("app.get('/.well-known/security.txt'"), src.indexOf("app.get('/.well-known/assetlinks.json'"));
 
@@ -29,8 +23,6 @@ describe('/.well-known/security.txt', () => {
   });
 
   it('the address it names is the one both code screens print for the lost-everything case', () => {
-    // support@ and security@ are siblings on the same routing; the runbook
-    // names support@, security.txt names security@ — both real.
     expect(readFileSync(path.join(ROOT, 'docs', 'runbooks', 'mfa-reset.md'), 'utf8')).toContain('support@tryquickmind.com');
   });
 });

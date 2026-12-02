@@ -7,7 +7,6 @@ import os from 'node:os';
 import http from 'node:http';
 import path from 'node:path';
 
-// QuickMind in other AI apps (ADR 0014): the desktop half.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const require_ = createRequire(import.meta.url);
@@ -61,8 +60,6 @@ describe('the MCP protocol core', () => {
     for (const t of core.TOOLS) {
       expect(t.annotations.readOnlyHint, t.name).toBe(true);
       expect(t.annotations.destructiveHint, t.name).toBe(false);
-      // Claude's directory reads the listing name from annotations.title, not
-      // the top-level title — its submission form flags every tool without it.
       expect(t.annotations.title, t.name).toBe(t.title);
       expect(t.title, t.name).toBeTruthy();
       expect(t.name).toMatch(/^(search|list|get)_/);
@@ -135,7 +132,7 @@ describe('the bridge', () => {
     const b = JSON.parse(readFileSync(f, 'utf8'));
     expect(b.port).toBe(port);
     expect(b.token).toMatch(/^[0-9a-f]{64}$/);
-    expect(b.categories).toEqual(['meetings']);   // unknown names dropped
+    expect(b.categories).toEqual(['meetings']);
     if (process.platform !== 'win32') expect(statSync(f).mode & 0o777).toBe(0o600);
   });
 
@@ -198,8 +195,6 @@ describe('Add to Claude / Cursor — the config files', () => {
     expect(added.mcpServers.QuickMind).toEqual(entry);
     expect(inst.withoutEntry(added)).toEqual(before);
     expect(inst.withEntry({}, entry).mcpServers).toEqual({ QuickMind: entry });
-    // An entry an older build wrote under the lowercase name is replaced, not
-    // duplicated — Claude would otherwise list QuickMind twice.
     const old = inst.withEntry({ mcpServers: { quickmind: { command: 'old' }, github: { command: 'gh' } } }, entry);
     expect(Object.keys(old.mcpServers).sort()).toEqual(['QuickMind', 'github']);
     expect(inst.withoutEntry({ mcpServers: { quickmind: {}, github: {} } }).mcpServers).toEqual({ github: {} });
@@ -270,7 +265,7 @@ describe('the process Claude launches', () => {
     send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_notes', arguments: {} } });
     await new Promise((r) => { const t = setInterval(() => { if (lines.length >= 2) { clearInterval(t); r(); } }, 20); setTimeout(() => { clearInterval(t); r(); }, 4000); });
     child.kill();
-    expect(lines.map(l => l.id)).toEqual([1, 2]);   // nothing but responses on stdout
+    expect(lines.map(l => l.id)).toEqual([1, 2]);
     expect(lines[1].result.isError).toBe(true);
     expect(lines[1].result.content[0].text).toMatch(/QuickMind isn.t running/);
   });
@@ -316,7 +311,7 @@ describe('when the bridge file lies', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'qm-shared-'));
     await bridge.start({ userDataDir: dir, getCategories: () => [], apiGet: async () => ({}) });
     const f = bridge.bridgeFilePath(dir);
-    writeFileSync(f, JSON.stringify({ port: 1, token: 'b'.repeat(64), pid: process.pid }));   // the other copy
+    writeFileSync(f, JSON.stringify({ port: 1, token: 'b'.repeat(64), pid: process.pid }));
     bridge.stop();
     expect(existsSync(f)).toBe(true);
     rmSync(dir, { recursive: true, force: true });
@@ -342,8 +337,6 @@ describe('wiring', () => {
     const { accessFrom } = tools;
     expect(accessFrom({ plan: 'pro', aiApps: true })).toEqual({ allowed: true, reason: 'ok', plan: 'pro' });
     expect(accessFrom({ plan: 'free', aiApps: false })).toMatchObject({ allowed: false, reason: 'plan' });
-    // The reported bug: a Pro account against a server deployed before the
-    // flag existed was told to upgrade.
     expect(accessFrom({ plan: 'pro' })).toMatchObject({ allowed: false, reason: 'server' });
     expect(accessFrom({ plan: 'MAX' })).toMatchObject({ allowed: false, reason: 'server' });
     expect(accessFrom({ plan: 'free' })).toMatchObject({ allowed: false, reason: 'plan' });
@@ -383,9 +376,6 @@ describe('wiring', () => {
   });
 
   it('the API client can only GET the ai-apps routes through this door', () => {
-    // The ROOT copy: dev runs load ../server, and stage-server.js copies it
-    // over desktop/server at build time — an edit made only to the desktop
-    // copy is erased by the next build (it was, once, for this very function).
     const A = read('..', 'server', 'apiClient.js');
     expect(A).toMatch(/^\s*aiAppsGet,$/m);
     const fn = A.slice(A.indexOf('async function aiAppsGet'), A.indexOf('async function listConnectorGrants'));
@@ -405,21 +395,15 @@ describe('one button per app, all to the hosted connector (ADR 0015)', () => {
     expect(links.connectorUrl(base + '/')).toBe('https://api.tryquickmind.com/mcp');
     for (const id of ['claude', 'chatgpt', 'gemini']) expect(links.appLink(id, base).url, id).toBe('https://api.tryquickmind.com/mcp');
     expect(links.appLink('evil', base)).toBe(null);
-    // Cursor is deliberately not offered.
     expect(links.appLink('cursor', base)).toBe(null);
   });
 
   it('Claude opens QuickMind\'s page in the Connectors Directory (approved 2026-09-25), never the custom-connector dialog', () => {
-    // The directory page has the logo, the description and a Connect button,
-    // and no "suggested by an external link" warning. The custom-connector
-    // install link (customize/connectors?modal=add-custom-connector) always
-    // shows that warning; the earlier community form (settings/connectors +
-    // mcpName/mcpServerUrl) lands on a "Connectors have moved" page.
     const c = links.appLink('claude', base);
     expect(c.link).toBe('https://claude.ai/directory/connectors/quickmind');
     expect(links.CLAUDE_DIRECTORY_URL).toBe(c.link);
     expect(c.link).not.toMatch(/add-custom-connector|settings\/connectors|mcpName|mcpServerUrl/);
-    expect(c.copy).toBe(false);   // the page's Connect button does it — nothing to paste
+    expect(c.copy).toBe(false);
     expect(c.steps).toMatch(/click Connect/);
   });
 
@@ -446,7 +430,6 @@ describe('one button per app, all to the hosted connector (ADR 0015)', () => {
     expect(UI).not.toMatch(/id: 'cursor'|Cursor/);
     expect(UI).toContain('`<button class="qm-btn-connect" data-ai-open="${app.id}">Add to ${app.name}</button>`');
     expect(UI).toContain("const mine = _grants.filter((g) => app.match.test(g.client_name || ''));");
-    // Disconnect ends ALL of that app's connections, not just the first.
     expect(UI).toContain("data-grant-revoke=\"${_esc(mine.map((g) => g.id).join(','))}\"");
     expect(UI).toContain("for (const id of String(btn.dataset.grantRevoke || '').split(',').filter(Boolean))");
   });

@@ -1,4 +1,3 @@
-/* ══ TEXT-TO-SPEECH for the overlay chat (Deepgram Aura via the server) ══ */
 
 let _audio = null;
 let _activeBtn = null;
@@ -75,7 +74,6 @@ export function makeSpeakBtn(getTextFn) {
   return btn;
 }
 
-/** Is AI Voice mode on? (shared with the strip via stored strip settings.) */
 export async function isAiVoiceMode() {
   try { const ss = await window.electronAPI.getStripSettings(); return !!(ss && ss.aiVoiceMode); }
   catch { return false; }

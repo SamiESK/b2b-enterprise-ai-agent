@@ -5,19 +5,6 @@ const require = createRequire(import.meta.url);
 const { hasListCue } = require('../dictationCues');
 const { applyCasualPunctuation } = require('../sentenceRepair');
 
-/**
- * Dictated, 2026-10-29:
- *
- *   "Again, it said it updated the upcharge on the notes, but I don't see any
- *    anything updated. 1 is not showing me the card that it got updated. And 2,
- *    when I go to the notes, there's nothing updated."
- *
- * pasted as one paragraph. Wanted: the lead-in with a colon, then "1." and "2."
- * on their own lines (and bullets for a spoken set). The cleanup model is told
- * to do that, but it never saw this text: both fast paths skip it unless the
- * transcript carries a list cue, the cues were words ("first", "number"), and
- * Deepgram writes a spoken "one" and "two" as digits.
- */
 const SPOKEN = "Again, it said it updated the upcharge on the notes, but I don't see any anything updated. 1 is not showing me the card that it got updated. And 2, when I go to the notes, there's nothing updated.";
 
 describe('a spoken list is a list cue', () => {
@@ -47,8 +34,6 @@ describe('a spoken list is a list cue', () => {
   });
 });
 
-// The real cleanDictation, its model and database stood in for: what reaches
-// the model, and what the steps after it do to the answer.
 async function cleanWith(reply, raw, opts = {}) {
   const paths = ['../llmClient', '../db', '../aiServices'].map((p) => require.resolve(p));
   const saved = paths.map((p) => require.cache[p]);

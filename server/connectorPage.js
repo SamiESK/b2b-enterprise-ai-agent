@@ -1,29 +1,17 @@
 'use strict';
 
-/**
- * connectorPage — the one web page of QuickMind's hosted Claude connector
- * (ADR 0015): sign in, the two-step code when the account has one, then
- * consent with the four sharing switches.
- *
- * Pure: `render()` returns HTML. Everything dynamic reaches the page as JSON in
- * a <script type="application/json"> block with `<` escaped, and is written
- * into the DOM with textContent — the page never builds markup from data.
- * The only script runs by nonce (routes/connectorAuth.js sets the CSP).
- */
 
 const fs = require('fs');
 const path = require('path');
 
 let _icon = '';
-try { _icon = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'assets', 'connector-icon-128.png')).toString('base64'); } catch { /* no icon */ }
+try { _icon = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'assets', 'connector-icon-128.png')).toString('base64'); } catch { }
 
-/** JSON that is safe inside a <script> element: no `</script>`, no `<!--`. */
 function safeJson(v) {
   return JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
     .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-/** The Content-Security-Policy for this page: nothing but itself. */
 function csp(nonce) {
   return [
     "default-src 'none'",
@@ -37,11 +25,6 @@ function csp(nonce) {
   ].join('; ');
 }
 
-/**
- * @param {object} o
- * @param {string} o.nonce
- * @param {object} o.state   { step, req, client, ...step data } — see the script
- */
 function render({ nonce, state }) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -198,8 +181,6 @@ function render({ nonce, state }) {
 </body></html>`;
 }
 
-/** A page for an authorize request too broken to send anywhere (bad client or
- *  redirect) — the one case the spec says must NOT redirect. */
 function renderError({ nonce, message }) {
   return render({ nonce, state: { step: 'error', error: message } });
 }

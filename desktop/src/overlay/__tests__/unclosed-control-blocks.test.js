@@ -1,18 +1,3 @@
-/**
- * A control block whose closer the model forgot (2026-10-26, "fix this, man
- * this keeps happening"): the reply read
- *
- *   I've created a new note with your to-do list.
- *   [NOTE_CREATE]{"title":"Morning To-Do List","body":"- [ ] …"}
- *
- * and stopped — no [/NOTE_CREATE]. Every block pattern wanted the closer, so
- * the raw JSON stood in the reply, the server never created the note, and the
- * step read "Not done". shared/control-blocks.js normalizeControlMarkers now
- * puts the closer back right after the JSON object (the server and the phone
- * run the same function: server/__tests__/control-markers.test.js). Here: the
- * display and paste paths on the user's own reply, and the surfaces that read
- * stored content going through the normaliser.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +23,6 @@ describe('the reply as the user saw it', () => {
   it('prose after the block is kept, on screen and when pasted', () => {
     const withTail = `${REPLY}\nAnything else?`;
     expect(stripControlBlocks(withTail)).toBe("I've created a new note with your to-do list.\n\nAnything else?");
-    // The paste path used to cut from the opener to the END of the text.
     expect(stripActionMarkers(withTail)).toBe("I've created a new note with your to-do list.\n\nAnything else?");
   });
 

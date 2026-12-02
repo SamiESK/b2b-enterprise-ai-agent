@@ -1,19 +1,3 @@
-/* ══ THE ORGANIZATION'S DATA SOURCES ══ (a company's own app — ADR 0040)
- *
- * An enterprise tester, 2026-11-05: "how do we add MCPs from an admin panel …
- * the Custom MCPs are centralized so all users of that organization can call
- * it through the agent."
- *
- * Two places show them:
- *   Settings › Organization (admins)  add one, choose who signs in, turn its
- *                                     tools on or off, sign in again, remove it
- *   Settings › Connect (everyone)     "From <company>": connect your own
- *                                     account to one that asks each person to
- *
- * Adding one and signing in open the browser (ipc/auth.js, the loopback); the
- * answer comes back as 'org-mcp-updated' / 'org-mcp-error' and both lists
- * load again. Everything a server or an admin wrote goes in as textContent.
- */
 import { $, showErr, showOk } from './utils.js';
 import { qmConfirm } from './dialog.js';
 
@@ -45,12 +29,12 @@ function statusPill(text, tone) { return h('div', { class: `qm-app-row__status q
 
 let _sources = [];
 let _admin = false;
-let _loaded = false;   // a list has arrived at least once
-let _loadError = '';   // why the last read failed, while nothing has arrived
+let _loaded = false;
+let _loadError = '';
 
 async function _load() {
   let r = null;
-  try { r = await api().entMcpList?.(); } catch { /* said below */ }
+  try { r = await api().entMcpList?.(); } catch { }
   if (r && r.ok) {
     _sources = Array.isArray(r.servers) ? r.servers : [];
     _admin = !!r.admin;
@@ -58,20 +42,16 @@ async function _load() {
     _loadError = '';
     return true;
   }
-  // A failed read keeps the list that was on screen; with none yet, say so
-  // rather than "none added".
   if (!_loaded) _loadError = (r && r.error) || 'Couldn’t load the data sources. Try again in a moment.';
   return false;
 }
 
-/* ── Settings › Organization (admins) ─────────────────────────────────────── */
 
 function toolsLine(s) {
   const on = s.tools.filter((t) => t.on).length;
   return s.tools.length ? `${on} of ${s.tools.length} tool${s.tools.length === 1 ? '' : 's'} on` : 'No tools listed yet';
 }
 
-// The switch's look is its class (07-settings.css); aria-checked is what it says.
 function setSwitch(sw, on) {
   sw.setAttribute('aria-checked', String(!!on));
   sw.classList.toggle('is-on', !!on);
@@ -91,9 +71,6 @@ function adminRow(s) {
     toggleTools.setAttribute('aria-expanded', String(open));
     toggleTools.textContent = open ? 'Hide tools' : 'Tools';
   } }, 'Tools');
-  // The shared sign-in is the admin's to renew at any time. A server that asks
-  // each person signs the admin in here only to finish setting it up; once it
-  // works, everyone (the admin too) connects their own account in Connect.
   const signLabel = s.status === 'pending' ? 'Finish signing in'
     : (s.signIn === 'shared' || !healthy) ? 'Sign in again' : null;
   const actions = h('div', { class: 'qm-src__actions' },
@@ -143,8 +120,6 @@ function addForm() {
     h('label', { class: 'qm-src__field' }, h('span', {}, 'Name'), name),
     h('label', { class: 'qm-src__field' }, h('span', {}, 'Server address (MCP)'), url),
     h('label', { class: 'qm-src__field' }, h('span', {}, 'What it holds'), about),
-    // One sign-in for everyone is the default: set up once, and everyone here
-    // can ask about it at once (ADR 0040).
     h('div', { class: 'qm-src__choices', role: 'radiogroup', 'aria-label': 'Who signs in' },
       radio('shared', 'Everyone uses my sign-in', 'You sign in once, and everyone here can ask about it right away. Their lookups use your access.', true),
       radio('each', 'Each person signs in with their own account', 'Lookups run as each person, and the server sees who asked. Each person connects it once in Settings › Connect.', false)),
@@ -154,8 +129,6 @@ function addForm() {
   return form;
 }
 
-// The admin panel's status line. Kept here, not only in the page: the list is
-// drawn again after every change, and the line must survive that.
 let _note = { text: '', bad: false };
 function _paintNote() {
   const el = $('qmOrgSourcesMsg');
@@ -172,20 +145,10 @@ const _adminRows = () => (_sources.length
   ? _sources.map(adminRow)
   : [h('p', { class: 'qm-src__empty' }, 'None yet. Add one, and everyone here can ask about it.')]);
 
-/* ── Microsoft 365 (ADR 0043, addendum 2026-11-08) ──────────────────────────
- * Not an MCP server: each person connects their own account in Settings ›
- * Connect, on the organization's OWN Microsoft app. Its IT registers that app
- * in its own Microsoft Entra ("Copy steps for IT" gives them the steps, with
- * the exact values), and an admin pastes its three values here: the server
- * checks them with Microsoft before saving, and keeps the secret encrypted.
- * Microsoft's pages then show the organization's app, and nobody is asked to
- * approve anything. Shown to admins always: it is where Microsoft 365 starts. */
-let _ms = null;       // the server's answer: { app, connected, ready, redirectUri, permissions, guide }
-let _msForm = null;   // the form open on the card: null | 'setup' | 'change' | 'secret'
-let _msError = '';    // why the last save was refused, in the form
+let _ms = null;
+let _msForm = null;
+let _msError = '';
 let _msBusy = false;
-// What was typed in the form, kept while it is open: a refused save draws the
-// card again and must not make the admin type it all again. Only in this page.
 let _msDraft = {};
 
 async function _loadMicrosoft() {
@@ -198,7 +161,6 @@ function _day(at) {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 }
 
-// What Microsoft last said about a saved app (server/companyMicrosoftApp.js STATUSES).
 const MS_STATUS_WORDS = {
   secret_rejected: 'Microsoft no longer accepts the client secret, so nobody can connect or sign in with Microsoft. Make a new secret and replace it.',
   secret_expired: 'The client secret has expired, so nobody can connect or sign in with Microsoft. Make a new one and replace it.',
@@ -217,7 +179,6 @@ function _msField(id, label, attrs, value) {
   return h('label', { class: 'qm-src__field' }, h('span', {}, label), input);
 }
 
-/** What IT registers that people most often get wrong, to copy. */
 function msNeeds() {
   return h('div', { class: 'qm-ms__needs' },
     h('div', { class: 'qm-ms__need' },
@@ -273,7 +234,7 @@ function microsoftCard() {
   const open = (mode) => () => {
     _msForm = mode; _msError = ''; _msDraft = {};
     _repaintMicrosoft();
-    setTimeout(() => { try { document.getElementById(mode === 'secret' ? 'qmMsSecret' : 'qmMsClientId').focus(); } catch { /* gone */ } }, 0);
+    setTimeout(() => { try { document.getElementById(mode === 'secret' ? 'qmMsSecret' : 'qmMsClientId').focus(); } catch { } }, 0);
   };
   const btn = (label, onclick, cls = 'qm-btn-ghost') => h('button', { class: cls, type: 'button', disabled: _msBusy, onclick }, label);
   const steps = () => _copy(_ms.guide, 'Send them to your IT.');
@@ -300,7 +261,6 @@ function microsoftCard() {
     _msForm ? msForm() : null);
 }
 
-/** The card alone, drawn again: the add form below and what was typed in it stay. */
 function _repaintMicrosoft() {
   const box = $('qmOrgSources');
   if (!box) return;
@@ -344,7 +304,6 @@ async function saveMicrosoft() {
   });
 }
 
-/** Check the saved app with Microsoft again (after IT fixed something). */
 async function checkMicrosoft() {
   await _saveMicrosoft({}, () => msg('Microsoft accepted the app. Microsoft 365 is ready.'));
 }
@@ -390,9 +349,6 @@ async function addSource() {
   if (btn) { btn.disabled = false; btn.textContent = 'Add and sign in'; }
   if (!r || !r.ok) {
     msg((r && r.error) || 'Couldn’t add it. Check the address and try again.', true);
-    // A sign-in that could not start leaves the source on the server, marked,
-    // with the reason (a tester's Compass, 2026-11-05: the list still said
-    // "None yet"). The list is drawn again; the form keeps what was typed.
     if (r && r.error) await _refreshList();
     return;
   }
@@ -400,7 +356,6 @@ async function addSource() {
   await reloadAll();
 }
 
-/** The admin's list alone, from the server, leaving the form as it is. */
 async function _refreshList() {
   await _load();
   const list = document.querySelector('#qmOrgSources .qm-src__list');
@@ -447,7 +402,6 @@ async function removeSource(s) {
   await reloadAll();
 }
 
-/** Settings › Organization: the admin's panel. */
 export async function loadOrgSourcesAdmin() {
   if (!brand().enterprise || !$('qmOrgSources')) return;
   _note = { text: '', bad: false };
@@ -456,7 +410,6 @@ export async function loadOrgSourcesAdmin() {
   renderAdmin();
 }
 
-/* ── Settings › Connect (everyone in the company) ─────────────────────────── */
 
 function memberRow(s) {
   let right;
@@ -521,7 +474,6 @@ function renderMember() {
   el.replaceChildren(head, ..._sources.map(memberRow));
 }
 
-/** Settings › Connect, in a company's app: the organization's sources. */
 export async function loadOrgSourcesMember() {
   if (!brand().enterprise) return;
   await _load();
@@ -534,11 +486,10 @@ async function reloadAll() {
   if ($('orgSourcesConnect')) renderMember();
 }
 
-/** Tests: forget the last list. */
 export function _resetOrgSourcesForTests() { _sources = []; _admin = false; _loaded = false; _loadError = ''; _note = { text: '', bad: false }; _ms = null; _msForm = null; _msError = ''; _msBusy = false; _msDraft = {}; }
 
 try {
   api().onEntMcpUpdated?.(() => { _note = { text: '', bad: false }; showOk('Connected'); reloadAll(); });
   api().onEntMcpError?.(({ error } = {}) => { showErr('Couldn’t connect', error || 'Try again.'); reloadAll(); });
-} catch { /* not a company's app */ }
+} catch { }
 

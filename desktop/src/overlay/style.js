@@ -1,16 +1,7 @@
-/* ══ STYLE & RULES VIEW ══
- * Two tabs under one nav item ("Styles & Rules"):
- *   • Styles — per-context tone presets (unchanged).
- *   • Rules  — plain-language writing instructions QuickMind follows everywhere.
- * Both persist via saveSettings (synced across devices like styleSettings).
- */
 import { $, showOk, toastName } from './utils.js';
 import { setNavCount } from './nav-counts.js';
 import { guideBannerHtml, guideChipHtml, openDocs, wireGuideLinks } from './help-resources.js';
 
-// ── Plan gate: custom rules are Pro/Max only ─────────────────────────────────
-// Mirrors the Import banner. Reads window.__qmPlan (cached by other screens);
-// fetches once if unknown. Fails OPEN — unknown plan shows the normal UI.
 function _rulesLocked() {
   return !!(window.__qmPlan && window.__qmPlan.rules === false);
 }
@@ -27,7 +18,6 @@ const RULES_LOCK_HTML =
   + 'Teach QuickMind how to respond and write for you &mdash; your tone, punctuation, sign-offs, what to call you &mdash; and it follows them on every response, in every app. Available on Pro and Max. Upgrade in Account &rarr; Subscription.'
   + '</div>';
 
-// ── Context definitions ──
 const CONTEXTS = [
   {
     id: 'personal',
@@ -108,7 +98,6 @@ const CONTEXTS = [
   },
 ];
 
-// ── Preview content per context × preset ──
 const _esc = s => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
 const _escAttr = s => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -157,19 +146,13 @@ function _renderPreview(ctxId, presetId) {
   return `<p class="${cls}">${_esc(data)}</p>`;
 }
 
-// ── Inline icons ──
 const ICON_SPARKLE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3l1.6 4.8L18 9.4l-4.4 1.6L12 16l-1.6-4.9L6 9.4l4.4-1.6L12 3z" fill="currentColor"/><path d="M19 14l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2z" fill="currentColor" opacity="0.7"/></svg>';
 const ICON_SEARCH  = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
 const ICON_PLUS    = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
-// Same paths as Dictionary/Snippets' edit + delete icons (dv-word-act-edit/del,
-// sn-item-act-edit/del) — Rules used its own custom icons before; matching them
-// exactly keeps every list in Settings visually consistent.
 const ICON_EDIT    = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
 const ICON_TRASH   = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>';
 const ICON_X       = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-// Example rules used in the explainer banner chips (click → prefill the Add modal).
-// A mix of the two kinds: how the AI RESPONDS to you, and how it WRITES for you.
 const RULE_EXAMPLES = [
   { name: 'Always be concise', instructions: 'Keep your responses short and direct. Answer first, explain only if asked. No preamble, no filler, no restating my question back to me.' },
   { name: 'Match my tone', instructions: 'Mirror how casual or formal I am in the moment. Do not default to a stiff, professional register when I am being relaxed, and do not get chummy when I am being serious.' },
@@ -179,8 +162,7 @@ const RULE_EXAMPLES = [
   { name: 'Sign off with my name', instructions: 'End emails with a short, friendly closing line followed by my first name. Never use stiff signoffs like “Best regards” or “Sincerely”.' },
 ];
 
-// ── State ──
-let _activeTab = 'styles';   // 'styles' | 'rules'
+let _activeTab = 'styles';
 let _activeCtx = 'personal';
 const _selections = {};
 let _loaded = false;
@@ -203,7 +185,6 @@ function _relTime(ts) {
   const mo = Math.floor(d / 30); return mo <= 1 ? 'Added 1 month ago' : `Added ${mo} months ago`;
 }
 
-// ── Styles persistence ──
 function _initSelections() {
   for (const ctx of CONTEXTS) {
     if (!_selections[ctx.id]) {
@@ -221,15 +202,12 @@ async function _loadSelections() {
       if (saved[ctx.id] && ctx.presets.some(p => p.id === saved[ctx.id])) {
         _selections[ctx.id] = saved[ctx.id];
       } else {
-        missing = true;   // no saved value for this category → its UI default stands
+        missing = true;
       }
     }
-    // Persist the defaults so "what you see is what applies": an unset category
-    // showed its default ("Formal") but resolved to null server-side (→ neutral),
-    // so the shown preset never took effect until explicitly clicked.
     if (missing) _saveSelections();
     _loaded = true;
-  } catch { /* defaults stand */ }
+  } catch { }
 }
 function _saveSelections() {
   try { window.electronAPI.saveSettings({ styleSettings: { ..._selections } }); } catch {}
@@ -241,11 +219,7 @@ function _getPresetLabel(ctxId) {
   return preset ? preset.name : '';
 }
 
-// ── Rules persistence ──
 async function _loadRules() {
-  // Re-read every time the view opens (no early-return on _rulesLoaded): rules can
-  // be changed from the Memory map too (forgetting a rule card removes it there),
-  // so the tab must reflect the latest settings.writingRules, not a stale snapshot.
   try {
     const settings = await window.electronAPI.getSettings();
     const saved = settings?.writingRules;
@@ -257,25 +231,17 @@ async function _loadRules() {
       _rules = [];
     }
     _rulesLoaded = true;
-    // A save moves the sidebar count through main (nav-counts.js); a load
-    // that finds something else changed them moves it here.
     setNavCount('navCountRules', _rules.length);
-  } catch { /* defaults stand */ }
+  } catch { }
 }
 function _saveRules() {
   try { window.electronAPI.saveSettings({ writingRules: _rules.map(r => ({ ...r })) }); } catch {}
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Render — header + tabs, then the active tab's panel
-// ════════════════════════════════════════════════════════════════════════════
 function _render() {
   const container = $('styleViewContent');
   if (!container) return;
 
-  // Header row (title + Add Rule) and tabs row (Styles/Rules + search) mirror
-  // Dictionary/Snippets: the "Add" action sits beside the page title, and the
-  // search box sits beside the tabs — not stacked as its own full-width row.
   const addBtnHtml = _activeTab === 'rules'
     ? `<button class="rl-add" id="rlAdd">${ICON_PLUS}<span>Add Rule</span></button>`
     : '';
@@ -304,8 +270,6 @@ function _render() {
       </div>
       <div id="srTabPanel"></div>
     </div>`;
-  // The quiet "?" beside the title (help-resources.js GUIDE_PAGES): this page
-  // draws its own title, so it puts the "?" back each time it does.
   try { wireGuideLinks(container.ownerDocument || document); } catch {}
 
   container.querySelectorAll('.sr-tab[data-tab]').forEach(btn => {
@@ -332,7 +296,6 @@ function _render() {
   }
 }
 
-// ── Styles tab (rail + detail) ──
 function _renderStylesTab(panel) {
   const ctx = CONTEXTS.find(c => c.id === _activeCtx) || CONTEXTS[0];
 
@@ -392,14 +355,9 @@ function _renderStylesTab(panel) {
   });
 }
 
-// ── Rules tab ──
 function _renderRulesTab(panel) {
-  // Plan gate — Free sees the lock banner instead of the rules UI. If the plan
-  // isn't known yet, fetch it once and re-render (optimistically shows normal UI
-  // until confirmed Free, so a Pro user never flashes a lock).
   if (window.__qmPlan === undefined) { _ensurePlan(() => _renderRulesTab(panel)); }
   if (_rulesLocked()) {
-    // Keep the intro banner the user likes, then the Pro lock banner under it.
     const lchips = RULE_EXAMPLES.map((ex, i) =>
       `<button class="rl-chip" data-example="${i}">${_esc(ex.name)}</button>`).join('');
     panel.innerHTML = `
@@ -418,7 +376,6 @@ function _renderRulesTab(panel) {
         </div>
       </div>
       <div style="margin-top:14px;">${RULES_LOCK_HTML}</div>`;
-    // The banner's add/chips route through the guarded modal → upgrade prompt.
     panel.querySelector('#rlBannerAdd')?.addEventListener('click', () => _openRuleModal(null));
     panel.querySelector('.qm-banner-guide')?.addEventListener('click', () => openDocs('rules'));
     panel.querySelectorAll('.rl-chip[data-example]').forEach(btn =>
@@ -432,9 +389,6 @@ function _renderRulesTab(panel) {
     ? _rules.filter(r => (r.name + ' ' + r.instructions).toLowerCase().includes(q))
     : _rules.slice();
 
-  // Search box + Add Rule button now live in the shared header (see _render()),
-  // beside the title and tabs — matching Dictionary/Snippets. Only the list
-  // itself (banner, rows) is re-rendered here on search input / row actions.
   let html = '';
 
   if (!q && !_bannerDismissed) {
@@ -491,11 +445,6 @@ function _renderRulesTab(panel) {
     btn.addEventListener('click', () => _openRuleModal({ ...RULE_EXAMPLES[+btn.dataset.example] }));
   });
 
-  // No whole-row click-to-edit — matches Dictionary/Snippets, where only the
-  // explicit Edit/Delete icon buttons are clickable. A whole-row handler here
-  // used to compete with the small delete button: a click that missed the
-  // button by a pixel or two fell through to the row and opened Edit instead
-  // of deleting, which is what made delete feel "hard to click".
   panel.querySelectorAll('[data-edit]').forEach(btn => {
     btn.addEventListener('click', (e) => { e.stopPropagation(); const r = _rules.find(x => x.id === btn.dataset.edit); if (r) _openRuleModal(r); });
   });
@@ -504,9 +453,6 @@ function _renderRulesTab(panel) {
   });
 }
 
-// ── Modals ──
-// Blur the app behind the modal — same mechanism as the Snippets / Dictionary /
-// QuickDot create dialogs (a `qd-blurred` class on .main + .sidebar).
 function _setAppBlur(on) {
   ['.main', '.sidebar'].forEach(sel => {
     const el = document.querySelector(sel);
@@ -522,7 +468,6 @@ function _onModalKey(e) {
   if (e.key === 'Escape') { _closeModal(); }
 }
 
-// Add (rule=null), prefill from an example, or Edit (rule has an id).
 function _openRuleModal(rule) {
   if (_rulesLocked()) {
     showOk('Custom rules are a Pro feature. Upgrade to Pro or Max in Account → Subscription.');
@@ -584,7 +529,6 @@ function _openRuleModal(rule) {
     _render();
   };
   saveEl.addEventListener('click', commit);
-  // Cmd/Ctrl+Enter to save from the textarea.
   instrEl.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); if (!saveEl.disabled) commit(); } });
 
   setTimeout(() => nameEl.focus(), 30);
@@ -621,10 +565,6 @@ function _openDeleteModal(rule) {
   });
 }
 
-// ── Public init ──
-// tab: optional 'styles' | 'rules' — forces which sub-tab is active on open
-// (used when a chat rule-action card is clicked, so the user lands on Rules
-// instead of the default Styles tab).
 window._qm_loadStyleView = function (tab) {
   if (tab === 'rules' || tab === 'styles') _activeTab = tab;
   _initSelections();
@@ -633,9 +573,6 @@ window._qm_loadStyleView = function (tab) {
   _loadRules().then(() => _render());
 };
 
-// Jump straight to the Rules tab, whether or not Styles & Rules is already the
-// active view — re-renders and re-reads settings.writingRules either way, so a
-// rule just created/updated/deleted via chat shows up without a manual re-visit.
 window._qm_openRulesTab = function () {
   window._qm_loadStyleView('rules');
 };

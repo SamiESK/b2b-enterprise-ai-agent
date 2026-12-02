@@ -1,23 +1,5 @@
 'use strict';
-// ── HTML CHARACTER REFERENCES ─────────────────────────────────────────────────
-//
-// What &rsquo; &#39; &#x2019; &nbsp; stand for. Every named reference of HTML 4
-// (what word processors, mail clients and older editors write: &rsquo;
-// &ndash; &hellip; &eacute; …), HTML5's &apos; and its upper-case &AMP; &LT;
-// &GT; &QUOT; &COPY; &REG; &TRADE;, and numeric references, the 128–159 range
-// read as Windows-1252 the way browsers read it (&#146; is ’, not a control
-// character). An unknown name is left as it is.
-//
-// The same file, byte for byte, in the server (server/htmlEntities.js) and the
-// desktop (desktop/lib/htmlEntities.js): the desktop reads an app's copied HTML
-// with it, the server what a model wrote. server/__tests__/html-entities.test.js
-// holds the two equal.
-//
-// 2026-11-05: "character like ";" or "'" get pasted weirdly". A selection
-// copied from Word went to the model as "It&rsquo;s here", and a model that
-// writes HTML habits back gives "it&#39;s"; either is pasted as written.
 
-// U+00A0 to U+00FF, in order.
 const LATIN1 = (
   'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr ' +
   'deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest ' +
@@ -56,8 +38,6 @@ Object.assign(NAMED, {
   loz: 9674, spades: 9824, clubs: 9827, hearts: 9829, diams: 9830,
 });
 
-// &#128; to &#159; are Windows-1252 in every browser (the HTML standard says
-// so): old Word and web text writes &#146; for an apostrophe.
 const CP1252 = {
   0x80: 0x20ac, 0x82: 0x201a, 0x83: 0x0192, 0x84: 0x201e, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021,
   0x88: 0x02c6, 0x89: 0x2030, 0x8a: 0x0160, 0x8b: 0x2039, 0x8c: 0x0152, 0x8e: 0x017d,
@@ -65,14 +45,8 @@ const CP1252 = {
   0x98: 0x02dc, 0x99: 0x2122, 0x9a: 0x0161, 0x9b: 0x203a, 0x9c: 0x0153, 0x9e: 0x017e, 0x9f: 0x0178,
 };
 
-/** A reference, `&` to `;`: named, decimal or hex. */
 const REFERENCE_RE = /&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/g;
 
-/**
- * The character a reference's body ("rsquo", "#39", "#x2019") stands for, or
- * null when it is not one: an unknown name, or a number that is no character
- * (zero, half of a surrogate pair, past Unicode).
- */
 function referenceChar(body) {
   const b = String(body || '');
   if (b[0] === '#') {
@@ -84,7 +58,6 @@ function referenceChar(body) {
   return Object.prototype.hasOwnProperty.call(NAMED, b) ? String.fromCodePoint(NAMED[b]) : null;
 }
 
-/** Every reference in `text` as the character it stands for; unknown ones stay. */
 function decodeEntities(text) {
   return String(text == null ? '' : text).replace(REFERENCE_RE, (ref, body) => {
     const ch = referenceChar(body);

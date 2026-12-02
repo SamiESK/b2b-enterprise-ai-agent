@@ -10,17 +10,6 @@ const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
 const { createObservationLog, speakingIntervals, nameSpeakers, applySpeakerNames, recordingSecFromWall } =
   require_(path.resolve(DESKTOP, 'lib', 'speakerObservations.js'));
 
-/**
- * NAMING THE FAR END FROM THE SCREEN, NOT FROM JOIN ORDER.
- *
- * The join-order auto-map that used to exist in server/routes/meetings.js handed
- * "Speaker 1" to whoever joined the Zoom call first. speakerObservations.js
- * replaced that guess with
- * what the meeting app displayed while we recorded: who was listed, who was
- * shown speaking, who was muted — sampled about once a second and joined to the
- * diarized segments by time. These tests pin the hold semantics of a sample, the
- * vote thresholds, the labels that may never be renamed, and immutability.
- */
 
 const P = [{ name: 'Sami', self: true }, { name: 'Alice' }, { name: 'Bob' }];
 const smp = (tMs, speaking, extra = {}) => ({ tMs, participants: P, speaking, source: 'zoom_mac', ...extra });
@@ -30,13 +19,10 @@ const iv = (name, startSec, endSec, self = false) => ({ name, startSec, endSec, 
 describe('speaking intervals: who the meeting app showed talking, and for how long', () => {
   it('a name speaks from its sample until the next sample, whatever that one says', () => {
     const ivs = speakingIntervals([smp(0, ['Alice']), smp(1000, ['Bob'])]);
-    // Bob is the last sample, so his hold runs the full maxHoldMs (3 s).
     expect(ivs).toEqual([iv('Alice', 0, 1), iv('Bob', 1, 4)]);
   });
 
   it('the hold is capped at maxHoldMs when the poller stalls', () => {
-    // A glimpse must not stretch across a stall: 10 s without a tick is 10 s of
-    // not knowing, not 10 s of Alice.
     const s = [smp(0, ['Alice']), smp(10000, [])];
     expect(speakingIntervals(s)).toEqual([iv('Alice', 0, 3)]);
     expect(speakingIntervals(s, { maxHoldMs: 1000 })).toEqual([iv('Alice', 0, 1)]);
@@ -46,7 +32,6 @@ describe('speaking intervals: who the meeting app showed talking, and for how lo
   it('an unreadable tick (speaking: null) ends the hold and adds nothing', () => {
     const ivs = speakingIntervals([smp(0, ['Alice']), smp(500, null), smp(1000, ['Alice'])]);
     expect(ivs).toEqual([iv('Alice', 0, 0.5), iv('Alice', 1, 4)]);
-    // and a sample with the field missing is the same unreadable tick
     const ivs2 = speakingIntervals([smp(0, ['Alice']), { tMs: 500, participants: P }, smp(1000, [])]);
     expect(ivs2).toEqual([iv('Alice', 0, 0.5)]);
   });
@@ -61,7 +46,6 @@ describe('speaking intervals: who the meeting app showed talking, and for how lo
     expect(speakingIntervals(run)).toEqual([iv('Alice', 0, 3)]);
     const gap = [smp(0, ['Alice']), smp(5000, ['Alice']), smp(6000, [])];
     expect(speakingIntervals(gap)).toEqual([iv('Alice', 0, 3), iv('Alice', 5, 6)]);
-    // interrupted by someone else: two intervals, not one bridged over Bob
     const turn = [smp(0, ['Alice']), smp(1000, ['Bob']), smp(2000, ['Alice']), smp(3000, [])];
     expect(speakingIntervals(turn)).toEqual([iv('Alice', 0, 1), iv('Bob', 1, 2), iv('Alice', 2, 3)]);
   });
@@ -73,7 +57,6 @@ describe('speaking intervals: who the meeting app showed talking, and for how lo
   it('flags the user by selfNames', () => {
     const ivs = speakingIntervals([smp(0, ['Sami', 'Alice']), smp(1000, [])], { selfNames: new Set(['Sami']) });
     expect(ivs).toEqual([iv('Alice', 0, 1), iv('Sami', 0, 1, true)]);
-    // an array works too
     expect(speakingIntervals([smp(0, ['Sami']), smp(1000, [])], { selfNames: ['Sami'] })).toEqual([iv('Sami', 0, 1, true)]);
   });
 
@@ -119,7 +102,7 @@ describe('createObservationLog collects the poller\'s samples', () => {
     const log = createObservationLog();
     log.add({ tMs: 0, participants: [{ name: ' Alice ' }, { name: '' }, { name: 'Sami', self: false }], speaking: [] });
     log.add({ tMs: 1000, participants: [{ name: 'Sami', self: true }, 'Bob', 3, null], speaking: [] });
-    log.add({ tMs: 2000, participants: [{ name: 'Sami' }], speaking: [] });   // marker unreadable: keeps self
+    log.add({ tMs: 2000, participants: [{ name: 'Sami' }], speaking: [] });
     expect(log.participants()).toEqual([
       { name: 'Alice', self: false }, { name: 'Sami', self: true }, { name: 'Bob', self: false },
     ]);
@@ -172,7 +155,6 @@ describe('nameSpeakers: a majority vote over time overlap', () => {
   });
 
   it('below ratio the label stays anonymous — evidence spread over three people', () => {
-    // Alice leads Bob by more than the margin, but holds under 60% of the total.
     const segs = [seg('Speaker 1', 0, 12.5)];
     const ivs = [iv('Alice', 0, 6), iv('Bob', 6, 9.5), iv('Carol', 9.5, 12.5)];
     const r = nameSpeakers(segs, ivs, { padSec: 0 });
@@ -182,20 +164,16 @@ describe('nameSpeakers: a majority vote over time overlap', () => {
   });
 
   it('the margin rule refuses a close runner-up', () => {
-    // At the defaults ratio already implies margin (0.6 of two ⇔ 1.5×), so the
-    // margin rule is isolated with ratio off.
     const segs = [seg('Speaker 1', 0, 10)];
     const close = [iv('Alice', 0, 5), iv('Bob', 5, 9)];
     expect(nameSpeakers(segs, close, { padSec: 0 }).names).toEqual({});
-    expect(nameSpeakers(segs, close, { padSec: 0, ratio: 0 }).names).toEqual({});          // 5 < 1.5 × 4
+    expect(nameSpeakers(segs, close, { padSec: 0, ratio: 0 }).names).toEqual({});
     expect(nameSpeakers(segs, close, { padSec: 0, ratio: 0, margin: 1.2 }).names).toEqual({ 'Speaker 1': 'Alice' });
     const clear = [iv('Alice', 0, 6), iv('Bob', 6, 10)];
-    expect(nameSpeakers(segs, clear, { padSec: 0, ratio: 0 }).names).toEqual({ 'Speaker 1': 'Alice' });   // 6 ≥ 1.5 × 4
+    expect(nameSpeakers(segs, clear, { padSec: 0, ratio: 0 }).names).toEqual({ 'Speaker 1': 'Alice' });
   });
 
   it('ignores the user\'s own rows: the far end never carries "Me"', () => {
-    // Echo, or Zoom lighting up the user while someone else talks over them —
-    // either way the user's name must never land on a far-end voice.
     const segs = [seg('Speaker 1', 0, 10)];
     const r = nameSpeakers(segs, [iv('Sami', 0, 10, true), iv('Alice', 0, 3)]);
     expect(r.names).toEqual({ 'Speaker 1': 'Alice' });
@@ -204,26 +182,18 @@ describe('nameSpeakers: a majority vote over time overlap', () => {
   });
 
   it('refuses a winner whose NAME is a reserved label — "Speaker 2", "Me", "others" — and still counts it in the tally', () => {
-    // A participant can literally show as "Speaker 2" (a dial-in, a display
-    // name) or "others"; the server reads those shapes as placeholders and the
-    // user, so handing them out would merge two real voices or make a far-end
-    // label the user. The label keeps its number and the receipt says why.
     const segs = [seg('Speaker 1', 0, 10)];
     for (const bad of ['Speaker 2', 'speaker  3', 'Me', 'me ', 'others', 'Others']) {
       const r = nameSpeakers(segs, [iv(bad, 0, 10)]);
       expect(r.names, bad).toEqual({});
       expect(r.evidence['Speaker 1'], bad).toMatchObject({ winner: bad, reserved: true, total: 10 });
     }
-    // Still tallied: Dana's 3 s of a 10 s label is under ratio — the reserved
-    // name's absence from the vote must not hand her a 100 % majority.
     const r = nameSpeakers(segs, [iv('Speaker 2', 0, 7), iv('Dana', 7, 10)]);
     expect(r.names).toEqual({});
     expect(r.evidence['Speaker 1']).toMatchObject({ winner: 'Speaker 2', runnerUp: 'Dana', reserved: true });
-    // A real name that wins outright is unaffected, and the flag is absent.
     const ok = nameSpeakers(segs, [iv('Dana', 0, 9), iv('Speaker 2', 9, 10)]);
     expect(ok.names).toEqual({ 'Speaker 1': 'Dana' });
     expect(ok.evidence['Speaker 1']).not.toHaveProperty('reserved');
-    // Applied to segments, nothing changes for the refused label.
     expect(applySpeakerNames(segs, r.names)[0]).toBe(segs[0]);
   });
 
@@ -256,9 +226,6 @@ describe('nameSpeakers: a majority vote over time overlap', () => {
     expect(a).toEqual(b);
     expect(a.names).toEqual({});
     expect(a.evidence['Speaker 1']).toEqual({ total: 6, byName: { Alice: 3, Bob: 3 }, winner: 'Alice', runnerUp: 'Bob' });
-    // Float sums that differ by an ulp are still a tie: Bob's 0.1 + 0.2 is
-    // 0.30000000000000004, strictly MORE than Alice's 0.3, so a plain `>`
-    // would hand him the win and the outcome would depend on interval order.
     const c = nameSpeakers([seg('Speaker 1', 0, 1)], [iv('Bob', 0.4, 0.5), iv('Bob', 0.6, 0.8), iv('Alice', 0, 0.3)], { padSec: 0 });
     expect(c.evidence['Speaker 1'].byName.Bob).toBeGreaterThan(c.evidence['Speaker 1'].byName.Alice);
     expect(c.evidence['Speaker 1'].winner).toBe('Alice');
@@ -307,9 +274,6 @@ describe('applySpeakerNames', () => {
 
 describe('end to end: a minute of Zoom, two far-end voices, one of them over-heard', () => {
   it('names Speaker 1 and Speaker 2 from the observations, never "Me"', () => {
-    // What the UI showed speaking, by 2 s tick: Alice 0–20, Bob 20–40, the
-    // user 40–50, Alice 50–60 — with one unreadable tick mid-Bob, one flicker
-    // of Bob during Alice's turn, and one flicker that Zoom also showed muted.
     const shown = (t) => {
       if (t === 30) return null;
       if (t < 20) return t === 8 || t === 14 ? ['Alice', 'Bob'] : ['Alice'];
@@ -336,7 +300,7 @@ describe('end to end: a minute of Zoom, two far-end voices, one of them over-hea
     expect(names).toEqual({ 'Speaker 1': 'Alice', 'Speaker 2': 'Bob' });
     expect(Object.keys(evidence)).toEqual(['Speaker 1', 'Speaker 2']);
     expect(evidence['Speaker 1'].byName.Bob, 'the flicker was seen and outvoted').toBeGreaterThan(0);
-    expect(evidence['Speaker 1'].byName.Bob).toBeLessThan(2.5);   // the muted flicker at t=14 added nothing
+    expect(evidence['Speaker 1'].byName.Bob).toBeLessThan(2.5);
     expect(evidence['Speaker 1'].byName.Alice).toBeGreaterThan(20);
     expect(evidence['Speaker 2'].byName).toEqual({ Bob: evidence['Speaker 2'].total });
     expect(evidence['Speaker 2'].byName).not.toHaveProperty('Sami');

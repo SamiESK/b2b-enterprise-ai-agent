@@ -3,10 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Home's daily brief card (2026-10-22): it stays, but it must not crowd Home.
-// One line until opened (the headline and how many follow-ups); open, it lists
-// the meetings and follow-ups and stays open across re-renders; × hides it until
-// the next day's brief. These drive the real home.js in jsdom.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const css = readFileSync(path.join(DESKTOP, 'css/overlay/05-home.css'), 'utf8');
@@ -20,7 +16,7 @@ const BRIEF = {
 };
 
 async function home(brief) {
-  vi.resetModules();   // a fresh module: its once-a-day cache starts empty
+  vi.resetModules();
   window.electronAPI = { getDailyBrief: vi.fn(async () => ({ brief })), getChatHistory: async () => [] };
   const mod = await import('../home.js');
   const render = async () => { await mod.renderDashboard().catch(() => {}); await new Promise((r) => setTimeout(r, 0)); };
@@ -51,7 +47,7 @@ describe('Home: the daily brief card', () => {
     expect(card.querySelectorAll('.home-brief-mtg')).toHaveLength(2);
     expect(card.querySelectorAll('.home-brief-action')).toHaveLength(6);
     expect(card.querySelector('.home-brief-stats').textContent).toBe('2 meetings · 14 dictations · 5 chats');
-    await render();   // Home redraws after every command
+    await render();
     expect(card.querySelectorAll('.home-brief-action')).toHaveLength(6);
     card.querySelector('[data-brief-act="toggle"]').click();
     expect(card.querySelector('.home-brief-body')).toBeNull();
@@ -77,6 +73,6 @@ describe('Home: the daily brief card', () => {
   it('the line never wraps until opened, and the card adds no space of its own under it', () => {
     expect(css).toMatch(/\.home-brief-headline \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/);
     expect(css).toMatch(/\.home-brief\.is-open \.home-brief-headline \{ white-space: normal; \}/);
-    expect(css).not.toMatch(/\.home-brief \{[^}]*margin-bottom/);   // Home's own 20px gap spaces it
+    expect(css).not.toMatch(/\.home-brief \{[^}]*margin-bottom/);
   });
 });

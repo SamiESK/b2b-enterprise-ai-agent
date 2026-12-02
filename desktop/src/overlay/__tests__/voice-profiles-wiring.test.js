@@ -9,16 +9,6 @@ const DESKTOP = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 
-/**
- * A VOICE KEEPS ITS NAME ACROSS MEETINGS — AND CAN BE FORGOTTEN IN ONE CLICK.
- *
- * The store and the arithmetic have their own tests. Pinned here: the
- * diarizer's id survives the repair and the bounds so a final label can get
- * its voiceprint; the recorder names by voice what the screen did not and
- * teaches what it did; conflicts teach nothing; the store is one per app and
- * reaches the recorder, Settings and the wipe; and vectors never reach the
- * renderer or the diagnostic bundle.
- */
 
 describe('the recorder', () => {
   const lms = read('lib/localMeetingStream.js');
@@ -42,8 +32,6 @@ describe('the recorder', () => {
     expect(apply).toMatch(/_vm\.keyOf\(m\.name\) !== _vm\.keyOf\(screen\)[\s\S]*not learned[\s\S]*continue;/);
     expect(apply).toContain('vp.learn(screen, print.centroid, print.seconds)');
     expect(apply).toContain('_obs.applySpeakerNames(segments, out.names)');
-    // The profile check is measured BEFORE teaching, and a voice far from its own
-    // (trusted) profile teaches nothing.
     expect(apply.indexOf('out.profileCheck[screen] = { distance: ownDist, n: own.n };')).toBeLessThan(apply.indexOf('vp.learn(screen, print.centroid, print.seconds)'));
     expect(apply).toContain('if (own && own.n >= PROFILE_TRUST_N && ownDist > PROFILE_FAR) {');
     expect(lms).toContain('profileCheck: voices.profileCheck || {}');
@@ -65,7 +53,6 @@ describe('the recorder', () => {
     const { LocalMeetingStream } = require_(path.join(DESKTOP, 'lib', 'localMeetingStream.js'));
     const fake = { _lastCentroids: [[1, 0], [0, 1], [0.6, 0.8]] };
     const fn = LocalMeetingStream.prototype._voiceprintsFor.bind(fake);
-    // final cluster 0 ← src 0 (10 s) + src 2 (10 s); final cluster 1 ← src 1 (5 s)
     const regions = [{ start: 0, end: 10, speaker: 0, src: 0 }, { start: 10, end: 20, speaker: 0, src: 2 }, { start: 20, end: 25, speaker: 1, src: 1 }];
     const rank = new Map([[0, 1], [1, 2]]);
     const out = fn(regions, rank);
@@ -83,9 +70,7 @@ describe('one store for the app', () => {
     expect(ipc).toContain("_voiceProfiles = createVoiceProfiles({ userDataDir: require('electron').app.getPath('userData') });");
     expect(ipc).toMatch(/_recorder\.start\(\{[^\n]*voiceProfiles: _voiceProfiles/);
     for (const ch of ['voice-profiles:list', 'voice-profiles:remove', 'voice-profiles:remove-all']) expect(ipc).toContain(`ipcMain.handle('${ch}'`);
-    // (recordingInfo / stopMeeting: the menu bar menu, lib/trayController.js.)
     expect(ipc).toContain('module.exports = { register, abortRecording, suppressApp, voiceProfiles, meetingBusy, recordingInfo, stopMeeting };');
-    // Through companyFeatures: a company's app has no recorder (ipc/meetingOff.js, 2026-11-08).
     expect(read('ipc/conversations.js')).toContain("const vp = require('../lib/companyFeatures').meetingsIpc().voiceProfiles(); if (vp) vp.removeAll();");
   });
 
@@ -95,7 +80,7 @@ describe('one store for the app', () => {
     const list = store.slice(store.indexOf('list() {'), store.indexOf('hasMe() {'));
     expect(list).not.toContain('centroid:');
     expect(store).toContain("store.encryptString(json)");
-    expect(store).toMatch(/if \(!canPersist\(\)\) return false;/);   // no plaintext fallback, ever
+    expect(store).toMatch(/if \(!canPersist\(\)\) return false;/);
   });
 
   it('Settings → Data & Privacy lists the people with a Remove each and a Remove all', () => {

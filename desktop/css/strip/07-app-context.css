@@ -1,8 +1,3 @@
-/* ═══════════════════════════════════════
-   APP CONTEXT BAR
-   Always-visible footer row showing which
-   apps the user has recently visited
-═══════════════════════════════════════ */
 .app-context-bar {
   order: 3;
   flex-shrink: 0;
@@ -15,7 +10,7 @@
   min-height: 34px;
   position: relative;
   z-index: 20;
-  margin-top: auto; /* Push to bottom — anchors app bar + input at bottom of strip */
+  margin-top: auto;
 }
 
 .app-context-scroll {
@@ -24,7 +19,7 @@
   gap: 5px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 1px; /* prevent icon clipping */
+  padding-bottom: 1px;
   cursor: grab;
   flex: 1;
   min-width: 0;
@@ -72,7 +67,6 @@
   text-overflow: ellipsis;
 }
 
-/* Selected chip — full opacity, bright */
 .app-chip.selected {
   background: rgba(255,255,255,0.12);
   border-color: rgba(255,255,255,0.15);
@@ -80,14 +74,12 @@
   opacity: 1;
 }
 
-/* Active-focus chip — full opacity, elevated to signal the currently tracked app */
 .app-chip.active-focus {
   background: rgba(255,255,255,0.12);
   border-color: rgba(255,255,255,0.22);
   opacity: 1;
 }
 
-/* × remove button */
 .app-chip-remove {
   display: flex;
   align-items: center;
@@ -106,7 +98,6 @@
 }
 .app-chip-remove:hover { color: rgba(255,255,255,0.9); }
 
-/* Image attachment — clean thumbnail preview (no filename), remove on hover */
 .app-chip.file-chip--image {
   padding: 3px;
   gap: 0;
@@ -138,7 +129,6 @@
 }
 .file-chip--image:hover .app-chip-remove { opacity: 1; }
 
-/* + add-app button */
 .app-add-btn {
   display: inline-flex;
   align-items: center;
@@ -153,7 +143,6 @@
   transition: all 0.14s;
   position: relative;
 }
-/* Draw the + with CSS — no icon dependency */
 .app-add-btn::before,
 .app-add-btn::after {
   content: '';
@@ -171,7 +160,6 @@
 .app-add-btn:hover::before,
 .app-add-btn:hover::after { background: rgba(255,255,255,0.85); }
 
-/* Open-apps picker — floats above the app context bar */
 .app-add-popover--inline {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -188,7 +176,6 @@
   display: flex;
   flex-direction: column;
   font-family: 'DM Sans', sans-serif;
-  /* Closed state — matches settings-panel transition style */
   opacity: 0;
   transform: translateY(8px) scale(0.98);
   pointer-events: none;
@@ -203,7 +190,6 @@
   pointer-events: auto;
 }
 
-/* ── Tab switcher ─────────────────────────────────────────────────────── */
 .picker-tabs {
   display: flex;
   align-items: center;
@@ -233,7 +219,6 @@
 }
 .picker-tab:not(.active):hover { color: #555; }
 
-/* ── Picker slide animations ──────────────────────────────────────────── */
 @keyframes pickerSlideInRight {
   from { transform: translateX(18px); opacity: 0; }
   to   { transform: translateX(0);    opacity: 1; }
@@ -245,7 +230,6 @@
 .picker-slide-in-right { animation: pickerSlideInRight 0.08s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .picker-slide-in-left  { animation: pickerSlideInLeft  0.08s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-/* ── Items list ───────────────────────────────────────────────────────── */
 .picker-items {
   overflow-y: auto;
   flex: 1;
@@ -263,11 +247,6 @@
   text-align: center;
 }
 
-/* ── Still loading: a ring and what it is waiting for ─────────────────────
-   The context-picker window's last row while open apps or a browser's tabs
-   are still being read (context-picker.js loadingRow). The same 32px row as
-   .ctx-item, so the menu does not jump when it goes. The arc fills as stages
-   finish; the spin says it is alive in between. */
 .ctx-loading {
   display: flex; align-items: center; gap: 9px;
   padding: 5px 7px;
@@ -304,7 +283,6 @@
   .ctx-loading__ring svg { animation-duration: 2.4s; }
 }
 
-/* ── Skeleton loading rows ────────────────────────────────────────────── */
 @keyframes pickerShimmer {
   0%   { background-position: -200px 0; }
   100% { background-position: 200px 0; }
@@ -372,7 +350,6 @@
   text-overflow: ellipsis;
 }
 
-/* Status dot */
 .picker-item-dot {
   width: 8px;
   height: 8px;
@@ -384,7 +361,6 @@
 .picker-item-dot.focused  { background: #22C55E; }
 .picker-item-dot.selected { background: #22C55E; }
 
-/* ── Footer ───────────────────────────────────────────────────────────── */
 .picker-footer {
   border-top: 1px solid rgba(0,0,0,0.07);
   flex-shrink: 0;
@@ -413,7 +389,6 @@
   background: transparent;
   transition: opacity 0.1s;
 }
-/* Action buttons */
 .picker-action-btn {
   display: flex;
   align-items: center;
@@ -450,7 +425,6 @@
   line-height: 1;
 }
 
-/* ── Context picker popover ─────────────────────────────────── */
 .ctx-popover {
   position: fixed;
   width: 280px;
@@ -461,44 +435,19 @@
   z-index: 9998;
   border-radius: 18px;
   border: 1px solid rgba(255,255,255,0.14);
-  /* Near-solid dark panel. backdrop-filter blur is a no-op on the strip's
-     transparent Electron window, so a translucent tint just lets the AI text
-     behind bleed through unreadably — keep it nearly opaque for legibility. The
-     blur is retained as a harmless bonus for builds/GPUs that do honor it. */
   background: rgba(20,20,28,0.96);
   backdrop-filter: blur(30px) saturate(1.4);
   -webkit-backdrop-filter: blur(30px) saturate(1.4);
   box-shadow: 0 12px 40px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(255,255,255,0.06) inset;
 }
 
-/* ── DENSITY ──────────────────────────────────────────────────────────────
-   The picker grew to fit its content and the content is "every running app",
-   so with eight of them it hit its cap at ~497px — TALLER THAN THE 470px strip
-   it belongs to. It could then no longer fit above the "+" button, so _place()
-   flipped it below and it hung off the bottom of the strip, playing its
-   grow-upward animation downward.
-   Two thirds of that height was the list (8 rows x 42px) and one third was
-   chrome. Both are tightened here — the row is a 26px icon inside 8px of
-   padding, which is a menu row's worth of air for a list that is only ever
-   scanned. Same information, ~24% less window.
 
-   These classes are shared with the in-strip popover (src/strip/app-context.js
-   renders the same ctx-* markup), which is deliberate: it is the same picker
-   and it should not be two densities. */
-
-/* Segmented tabs */
 .ctx-tabs { flex-shrink: 0; padding: 8px 10px 6px; display: flex; align-items: center; gap: 8px; }
 .ctx-tabs__group {
   display: flex; gap: 4px; padding: 3px;
   border-radius: 9px; background: rgba(255,255,255,0.06);
-  /* Yield the width the close button takes, rather than overflowing the row.
-     min-width:0 so the segmented control may actually shrink — a flex item
-     defaults to min-width:auto and would push the button off the edge. */
   flex: 1 1 auto; min-width: 0;
 }
-/* Close — the affordance the menu did not have. margin-left:auto rather than
-   relying on the group's flex, because the meetings sub-view's header holds a
-   fixed-width Back button instead and this has to sit right in both. */
 .ctx-close {
   flex-shrink: 0; margin-left: auto;
   width: 24px; height: 24px; padding: 0;
@@ -517,20 +466,14 @@
 }
 .ctx-tab.is-active { background: rgba(255,255,255,0.13); color: rgba(255,255,255,0.95); }
 
-/* Scrollable list */
 .ctx-list {
   height: 200px; overflow-y: auto; padding: 2px 6px 4px;
   -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent 100%);
   mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent 100%);
 }
-/* THE FADE IS A SCROLL CUE, and it was painted whether or not there was
-   anything to scroll to — so the last app in a list that fits was always
-   greyed out, reading as disabled. Visible in every screenshot of this menu.
-   The picker adds this class when the list does not overflow. */
 .ctx-list.no-fade { -webkit-mask-image: none; mask-image: none; }
 .ctx-item {
   display: flex; align-items: center; gap: 9px;
-  /* 5px + 22px icon + 5px = a 32px row, down from 42. */
   padding: 5px 7px; border-radius: 7px; cursor: pointer; transition: background 0.1s;
 }
 .ctx-item:hover { background: rgba(255,255,255,0.04); }
@@ -548,14 +491,12 @@
   flex: 1; font-size: 12.5px; color: #fff;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* Brief shake when the user tries to select more than the 4-app cap. */
 .ctx-item--cap { animation: ctxCapFlash 0.3s ease; }
 @keyframes ctxCapFlash {
   0%, 100% { transform: translateX(0); }
   25%      { transform: translateX(-3px); }
   75%      { transform: translateX(3px); }
 }
-/* Badge for browser tabs suspended by the memory saver (content unreadable). */
 .ctx-item__badge {
   flex-shrink: 0;
   font-size: 9.5px; font-weight: 600; line-height: 1;
@@ -566,7 +507,6 @@
   border-radius: 5px;
   padding: 3px 5px; margin-left: 6px;
 }
-/* "Show your Safari tabs  [Allow]" — a browser QuickMind may not read yet. */
 .ctx-item--access .ctx-item__label { color: rgba(255,255,255,0.75); }
 .ctx-item__allow {
   flex-shrink: 0; font-family: inherit;
@@ -585,7 +525,6 @@
 }
 .ctx-item__radio.is-selected { background: #22C55E; border-color: #22C55E; }
 
-/* Clear All */
 .ctx-clear { display: flex; justify-content: flex-end; flex-shrink: 0; padding: 2px 12px 4px; }
 .ctx-clear button {
   border: none; background: none; padding: 2px; font-family: inherit;
@@ -593,7 +532,6 @@
 }
 .ctx-clear button:disabled { color: rgba(255,255,255,0.25); cursor: default; }
 
-/* Bottom actions */
 .ctx-actions {
   flex-shrink: 0; margin-top: auto; display: flex; flex-direction: column;
   gap: 5px; padding: 8px 10px 10px; border-top: 1px solid rgba(255,255,255,0.06);

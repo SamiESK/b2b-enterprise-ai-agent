@@ -4,13 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * HTML character references, one table for the server and the desktop
- * (server/htmlEntities.js, desktop/lib/htmlEntities.js). The desktop's copy
- * read only six names, so a selection copied from Word reached the model as
- * "It&rsquo;s here; that&rsquo;s &ldquo;fine&rdquo;" and was pasted back
- * that way.
- */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require_ = createRequire(import.meta.url);
 const E = require_(path.join(ROOT, 'server/htmlEntities.js'));

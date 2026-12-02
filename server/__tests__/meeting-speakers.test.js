@@ -7,10 +7,6 @@ import { autoSpeakerNames, hasRealName } from '../meetingSpeakers.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-// The regression: saving a meeting renamed EVERY label "Speaker N" in order of
-// appearance, so the user's own microphone channel — "Me" in the live transcript,
-// in the summary prompt and in memory attribution — came back from the database as
-// "Speaker 1". The user spoke in their own meeting and read themselves as a stranger.
 
 describe('autoSpeakerNames', () => {
   it('never renames the user: "Me" stays "Me", whatever position it appears in', () => {
@@ -65,10 +61,6 @@ describe('hasRealName — what an external mapping (observed names, ADR 0012) is
     expect(hasRealName({ Me: 'Sami' }, 'Me')).toBe(false);
   });
 
-  // The desktop now sends observed names AS labels (ADR 0012): "Dana Cruz" arrives
-  // as the speaker, autoSpeakerNames keeps it, and the map reads "Dana Cruz" →
-  // "Dana Cruz". Treating that identity as a placeholder let a later mapping
-  // overwrite an observed name with a join-order guess.
   it('a label that already IS a name is real — the identity mapping is only a placeholder for the anonymous shapes', () => {
     expect(hasRealName({ 'Dana Cruz': 'Dana Cruz' }, 'Dana Cruz')).toBe(true);
     expect(hasRealName(autoSpeakerNames(['Me', 'Dana Cruz']), 'Dana Cruz')).toBe(true);

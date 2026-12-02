@@ -9,21 +9,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 
-/**
- * THE ANCHORED POPOVERS (bell, Transforms menu) ARE SHAPED LIKE THE PICKER.
- *
- * On macOS the window is the surface: vibrancy + a real shadow, so the OS
- * rounds the window and clips the frost to its corners; the page paints no
- * shade and no radius of its own, or the corners show a second, lighter
- * outline. The context picker had this fix; the two popovers built on
- * ipc/popoverWindow.js did not.
- */
 
 describe('the shared popover window', () => {
   it('has a shadow on macOS (the OS mask that clips the vibrancy), none elsewhere', () => {
     expect(read('ipc/popoverWindow.js')).toContain("hasShadow: process.platform === 'darwin', roundedCorners: true,");
-    // The reference: the context picker's window (lib/contextPickerWindow.js,
-    // which takes the platform as an argument so a test can ask for either).
     expect(read('lib/contextPickerWindow.js')).toContain("hasShadow: platform === 'darwin',");
   });
 });

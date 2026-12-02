@@ -1,20 +1,12 @@
-/* ══ WRITE-OUT — the typewriter caret and what it has not reached yet ══
-   One look for text the AI writes as you watch: the meeting page's live notes
-   (.lm-caret, src/overlay/meetings.js) and a note the AI changes while it is
-   open, in the main window and the strip (.qm-write-caret,
-   src/shared/write-out.js). Loaded by overlay.css and mini-strip.css. */
 
-/* "Comet": blue bar with a glowing green dot bobbing above it. Rides the
-   reveal point while text types in, then rests blinking at the end of the
-   last-written text (meetings) or goes (notes). */
 .lm-caret,
 .qm-write-caret {
   position: relative;
   display: inline-block;
   vertical-align: text-bottom;
   width: 2.5px;
-  height: 1.15em;              /* scales with font size */
-  background: #2563EB;         /* QuickMind blue */
+  height: 1.15em;
+  background: #2563EB;
   margin-left: 2px;
   border-radius: 2px;
   animation: lmBlinkSmooth 1.2s ease-in-out infinite;
@@ -30,7 +22,7 @@
   height: 5px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: #34d399;         /* green dot */
+  background: #34d399;
   box-shadow: 0 0 8px #34d399;
   animation: lmCometBob 1.4s ease-in-out infinite;
 }
@@ -40,10 +32,6 @@
   50%      { opacity: 0.3; transform: translate(-50%, 3px); }
 }
 
-/* A block holding nothing but new text waits until the typing gets to it, so
-   new bullets never show as empty markers first. */
 [data-qm-write-pending] { display: none !important; }
 
-/* The editor's own text caret hides while the AI writes: one caret on screen,
-   the one that is moving. It comes back where it was when the writing ends. */
 .qm-writing { caret-color: transparent; }

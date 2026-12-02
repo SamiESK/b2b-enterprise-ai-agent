@@ -1,24 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * notes-page-probe.js — the Notes page as redesigned on 2026-11-05 ("if we
- * first click on notes, its just the list, and if they click on the note it
- * becomes a side by side? and what if they want to expand? and can we add
- * transforms? like custom ones?"), on the REAL overlay in Chromium:
- *
- *   the list → a note beside it → expanded → a narrow window → the
- *   Transforms menu (in the real transforms-window.html) → a transform of the
- *   user's own on a selection → New transform → Free's cap in the dialog.
- *
- *   npm run build:renderer && node scripts/notes-page-probe.js [outDir]
- *
- * The page is the real HTML, CSS and bundle, served from desktop/. Only
- * Electron is a stand-in: window.electronAPI answers with six notes and the
- * user's QuickDot prompts, and a transform upper-cases what it is given, so
- * what changed is plain to see. Screenshots go to outDir (default: a temp
- * folder). One line per check; exits 1 if any failed.
- */
 
 /* global window, document, getComputedStyle, localStorage, innerWidth, innerHeight */
 
@@ -109,7 +91,6 @@ function initScript() {
     await page.evaluate(() => window._qm_switchView('notesView'));
     await page.waitForTimeout(700);
 
-    // ── 1. The list ──────────────────────────────────────────────────────
     const list = await page.evaluate(() => {
       const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height, shown: getComputedStyle(e).display !== 'none' && b.width > 0 }; };
       return {
@@ -129,7 +110,6 @@ function initScript() {
     check('the count and the days', /^6 notes · newest first$/.test(list.count) && list.groups[0] === 'Today' && list.groups[1] === 'Yesterday', `${list.count} | ${list.groups.join(', ')}`);
     await shot(page, '1-list.png');
 
-    // ── 2. A note beside the list ───────────────────────────────────────
     await page.click('.nt-note-row .nt-note-body');
     await page.waitForTimeout(400);
     const split = await page.evaluate(() => {
@@ -151,7 +131,6 @@ function initScript() {
     check('no "All notes" while the list is beside it', split.back === 'none');
     await shot(page, '2-beside-the-list.png');
 
-    // ── 3. Expanded ──────────────────────────────────────────────────────
     await page.click('#ntExpandBtn');
     await page.waitForTimeout(300);
     const exp = await page.evaluate(() => {
@@ -170,10 +149,9 @@ function initScript() {
     check('expanded: the page is centred', Math.abs(exp.left - exp.right) <= 12, `${exp.left}px | ${exp.right}px`);
     check('expanded is remembered', exp.remembered === '1');
     await shot(page, '3-expanded.png');
-    await page.click('#ntExpandBtn');   // the list back beside it
+    await page.click('#ntExpandBtn');
     await page.waitForTimeout(200);
 
-    // ── 4. A narrow window ───────────────────────────────────────────────
     await page.setViewportSize({ width: 860, height: 760 });
     await page.waitForTimeout(400);
     const narrow = await page.evaluate(() => ({
@@ -188,7 +166,6 @@ function initScript() {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(300);
 
-    // ── 5. The Transforms menu, with a paragraph selected ───────────────
     await page.evaluate(() => {
       const ul = document.querySelectorAll('#ntBodyEditor ul')[1] || document.querySelector('#ntBodyEditor ul');
       const r = document.createRange(); r.selectNodeContents(ul);
@@ -223,7 +200,6 @@ function initScript() {
     await menu.screenshot({ path: path.join(OUT, '5-transforms-menu.png') });
     await menu.close();
 
-    // ── 6. A transform of the user's own, on the selection ──────────────
     await page.evaluate(() => window.__xformAction({ action: 'mine', id: 'p-1' }));
     await page.waitForTimeout(3200);
     const after = await page.evaluate(() => ({
@@ -235,7 +211,6 @@ function initScript() {
     check('only it changed', /^Two engineers/.test(after.lists[0]) && /^REVISIT THE COPY/.test(after.lists[1]) && after.h2.join('|') === 'Hiring|Pricing page', after.lists.map((l) => l.slice(0, 24)).join(' | '));
     await shot(page, '6-after-a-transform.png');
 
-    // ── 7. New transform, and Free's cap ────────────────────────────────
     await page.evaluate(() => window.__xformAction({ action: 'new' }));
     await page.waitForTimeout(400);
     const dlg = await page.evaluate(() => {

@@ -1,38 +1,8 @@
-/**
- * afterSign hook — submits the built .app to Apple notarization.
- *
- * Requires these environment variables (set in CI or locally):
- *   APPLE_ID          — your Apple ID email
- *   APPLE_APP_PASSWORD — app-specific password from appleid.apple.com
- *   APPLE_TEAM_ID     — your 10-char Team ID from developer.apple.com
- *
- * If any variable is missing the step is silently skipped so local
- * `npm run build:mac` still works without a signing identity.
- *
- * RELEASE BUILDS MUST SET QM_REQUIRE_NOTARIZATION=1. An un-notarized macOS app
- * is not "a build with a warning" the way an unsigned Windows installer is —
- * Gatekeeper HARD BLOCKS it on any Mac but the one that built it, and
- * electron-updater cannot ship updates to it (ADR 0005). The other three
- * optional bundle steps already guard themselves this way
- * (QM_REQUIRE_SIGNING, QM_REQUIRE_MAC_BUNDLE, QM_REQUIRE_WHISPER_BUNDLE);
- * notarization was the one that could still fail silently — and a silent skip
- * has already shipped once here, as an unsigned Windows installer nobody
- * noticed until the field.
- */
 
 const { notarize } = require('@electron/notarize');
 const path = require('path');
 const { fixTimes } = require('../lib/bundleTimes');
 
-// Last, after the staple: every file one date, so the update zip electron-builder
-// makes next changes only where the app did (ADR 0042, lib/bundleTimes.js).
-//
-// And the zip is made in UTC. A zip records each date in LOCAL time, so the
-// same app zipped in New York and in Paris is two different files. An
-// installed Mac makes this zip again from itself (lib/updateSeed.js), in UTC,
-// and keeps it only if it is the published one byte for byte. electron-builder
-// zips in this same process, after this hook, and its 7za inherits the
-// variable (builder-util's exec passes process.env on).
 async function oneDate(appPath) {
   const n = await fixTimes(appPath);
   process.env.TZ = 'UTC';

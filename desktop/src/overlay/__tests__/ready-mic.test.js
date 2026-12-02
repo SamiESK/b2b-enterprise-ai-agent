@@ -4,16 +4,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── THE MIC IS OPEN BEFORE THE KEY GOES DOWN ────────────────────────────────
-//
-// "it won't catch the first 1-3 words i said". Measured on the real pill page
-// (a fake mic whose tone says when each moment was spoken, the bytes sent
-// towards Deepgram decoded and read back): with the mic closed at the press,
-// the device's open time was lost: 158–166 ms on a mic that opens in 150 ms,
-// talking at the press, and 891–933 ms on one that opens in 1.2 s, talking
-// 0.3 s after. The noise gate cost a soft first word 238–262 ms. With the mic
-// already open: nothing. lib/readyMic.js keeps it open, reaches back to the key
-// through a delay line, and leaves Bluetooth headsets alone.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const req = createRequire(import.meta.url);
@@ -72,7 +62,6 @@ describe('keep it open between takes?', () => {
     expect(bt.why).toMatch(/call quality/);
   });
   it('off unless turned on: the mic opens on the press, as Wispr Flow\'s does', () => {
-    // "Wispr flow doesnt have this… it is not always on. only when i enable it."
     expect(readyPolicy({ ...ok, enabled: undefined }).keep).toBe(false);
     expect(readyPolicy({ ...ok, enabled: undefined }).why).toBe('off in Settings');
   });
@@ -82,7 +71,6 @@ describe('the take reaches back to its key', () => {
   const T = 1_000_000;
   it('as far as the press was late, and a hair more', () => {
     expect(preRollMs({ keyAt: T - 20, now: T, openedAt: T - 60_000 })).toBe(20 + PRE_ROLL_SAFETY_MS);
-    // a push-to-talk key fires 150 ms after it goes down; main stamps the down
     expect(preRollMs({ keyAt: T - 180, now: T, openedAt: T - 60_000 })).toBe(180 + PRE_ROLL_SAFETY_MS);
   });
   it('never before the mic opened (that part of the line is silence)', () => {
@@ -108,12 +96,9 @@ describe('which mic a take uses', () => {
   it('the one picked in Settings while it is plugged in', () => {
     expect(targetMic(list, 'u1')).toEqual({ id: 'u1', label: 'Shure MV7 (14ed:1012)', groupId: 'g-u' });
   });
-  // As Wispr Flow does it: "Built-in mic (recommended)" unless something
-  // else is picked, whatever the system default is; "Auto-detect" follows it.
   it('by default the built-in mic (recommended), and where an unplugged pick falls', () => {
     expect(targetMic(list, '')).toEqual({ id: 'b1', label: 'MacBook Pro Microphone (Built-in)', groupId: 'g-b', builtIn: true });
     expect(targetMic(list, 'gone')).toMatchObject({ id: 'b1', builtIn: true });
-    // a USB mic as the system default: still the built-in, naming the one passed over
     const usb = [dev('default', 'Default - Shure MV7 (14ed:1012)', 'g-u'), dev('b1', 'MacBook Pro Microphone (Built-in)', 'g-b'), dev('u1', 'Shure MV7 (14ed:1012)', 'g-u')];
     expect(targetMic(usb, '')).toMatchObject({ id: 'b1', builtIn: true, instead: 'Shure MV7 (14ed:1012)' });
   });
@@ -121,10 +106,6 @@ describe('which mic a take uses', () => {
     expect(targetMic(list, 'auto')).toEqual({ id: null, label: 'Default - MacBook Pro Microphone (Built-in)', groupId: 'g-b' });
     expect(targetMic(AIRPODS, 'auto')).toEqual({ id: null, label: 'Default - AirPods Pro (Bluetooth)', groupId: 'g-a' });
   });
-  // "Default - AirPods (Bluetooth)" opened 294–567 ms after the key on the
-  // user's Mac, answered silent for a while after, and the AirPods came back
-  // to music quality 2.9 s after each take: "a second and a half" before it
-  // heard anything, and only with music playing did they notice.
   const AIRPODS = [
     dev('default', 'Default - AirPods Pro (Bluetooth)', 'g-a'),
     dev('a1', 'AirPods Pro (Bluetooth)', 'g-a'),
@@ -132,7 +113,6 @@ describe('which mic a take uses', () => {
   ];
   it('a Bluetooth headset as the default: the computer\'s own mic, naming the headset passed over', () => {
     expect(targetMic(AIRPODS, '')).toEqual({ id: 'b1', label: 'MacBook Pro Microphone (Built-in)', groupId: 'g-b', builtIn: true, instead: 'AirPods Pro (Bluetooth)' });
-    // Windows: the call profile in the name, a laptop's array beside it
     const win = [
       dev('default', 'Default - Headset (WH-1000XM4 Hands-Free AG Audio)', 'g-h'),
       dev('communications', 'Communications - Headset (WH-1000XM4 Hands-Free AG Audio)', 'g-h'),
@@ -143,7 +123,6 @@ describe('which mic a take uses', () => {
   });
   it('a headset picked in Settings is used; with no mic of its own, the headset after all', () => {
     expect(targetMic(AIRPODS, 'a1')).toEqual({ id: 'a1', label: 'AirPods Pro (Bluetooth)', groupId: 'g-a' });
-    // a desktop Mac, or a MacBook with its lid closed
     expect(targetMic(AIRPODS.filter((d) => d.deviceId !== 'b1'), '')).toEqual({ id: null, label: 'Default - AirPods Pro (Bluetooth)', groupId: 'g-a' });
   });
   it('never a virtual device in the headset\'s place: it would record silence', () => {
@@ -162,14 +141,13 @@ describe('which mic a take uses', () => {
   });
 });
 
-// ── the manager, on fakes ───────────────────────────────────────────────────
 
 function world({ devices, access = 'granted', enabled = true, onboarded = true, saved = '', failIds = [], webAudio = true } = {}) {
   const W = {
     devices,
     inputs: { enabled, access, onboarded },
     saved,
-    opens: [],          // constraints asked of getUserMedia
+    opens: [],
     streams: [],
     contexts: [],
     timers: [],
@@ -238,7 +216,7 @@ function world({ devices, access = 'granted', enabled = true, onboarded = true, 
 const dev = (deviceId, label, groupId) => ({ kind: 'audioinput', deviceId, label, groupId });
 const BUILTIN = [dev('default', 'Default - MacBook Pro Microphone (Built-in)', 'g-b'), dev('b1', 'MacBook Pro Microphone (Built-in)', 'g-b')];
 const AIRPODS_DEFAULT = [dev('default', 'Default - AirPods Pro (Bluetooth)', 'g-a'), dev('a1', 'AirPods Pro (Bluetooth)', 'g-a'), dev('b1', 'MacBook Pro Microphone (Built-in)', 'g-b')];
-const AIRPODS_ONLY = AIRPODS_DEFAULT.filter((d) => d.deviceId !== 'b1');   // a desktop Mac, or the lid closed
+const AIRPODS_ONLY = AIRPODS_DEFAULT.filter((d) => d.deviceId !== 'b1');
 
 describe('the pill\'s microphone', () => {
   let W;
@@ -247,7 +225,6 @@ describe('the pill\'s microphone', () => {
   it('opens before any key, and a press finds it live', async () => {
     await W.mic.refresh('startup');
     expect(W.opens).toHaveLength(1);
-    // the built-in mic, by id (recommended), with the take's constraints
     expect(W.opens[0].audio).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: { exact: 'b1' } });
     expect(W.mic.isLive()).toBe(true);
     W.t += 30_000;
@@ -262,14 +239,13 @@ describe('the pill\'s microphone', () => {
     W.t += 30_000;
     await W.mic.acquire();
     const pre = await W.mic.beginTake({ keyAt: W.t - 180 });
-    // reaching to the key as it will be when the recorder starts: after the line settles
     expect(pre).toBe(180 + SETTLE_MS + PRE_ROLL_SAFETY_MS);
     expect(W.slept).toEqual([SETTLE_MS]);
     const ctx = W.contexts[0];
     expect(ctx.delayTimes).toEqual([pre / 1000]);
     expect(ctx.maxDelay).toBeGreaterThanOrEqual(PRE_ROLL_MAX_MS / 1000);
     await W.mic.endTake();
-    expect(ctx.delayTimes.at(-1)).toBe(0);   // back to live between takes
+    expect(ctx.delayTimes.at(-1)).toBe(0);
   });
 
   it('stays open after a take when it is to be ready', async () => {
@@ -289,10 +265,9 @@ describe('the pill\'s microphone', () => {
     const m = await W.mic.acquire();
     expect(m.cold).toBe(true);
     expect(m.label).toMatch(/AirPods/);
-    // only the settle: nothing from before it opened to reach back to
     expect(await W.mic.beginTake({ keyAt: W.t - 20 })).toBe(SETTLE_MS);
     await W.mic.endTake();
-    expect(W.mic.isLive()).toBe(true);                       // a moment's grace for the next take
+    expect(W.mic.isLive()).toBe(true);
     await W.advance(IDLE_RELEASE_MS);
     expect(W.mic.isLive()).toBe(false);
     expect(W.logs.join('\n')).toMatch(/released after idle \(a Bluetooth headset/);
@@ -301,10 +276,10 @@ describe('the pill\'s microphone', () => {
   it('AirPods as the default: a press opens the Mac\'s own mic, chosen by the last look, and never the headset', async () => {
     W = world({ devices: AIRPODS_DEFAULT, enabled: false });
     await W.mic.refresh('launch');
-    expect(W.opens).toHaveLength(0);                     // a look lists, it opens nothing
+    expect(W.opens).toHaveLength(0);
     const listed = W.listed;
     const m = await W.mic.acquire();
-    expect(W.listed).toBe(listed);                       // the press itself lists nothing (it waits on main)
+    expect(W.listed).toBe(listed);
     expect(W.opens.map((c) => c.audio.deviceId)).toEqual([{ exact: 'b1' }]);
     expect(m.label).toBe('MacBook Pro Microphone (Built-in)');
     expect(W.logs.join('\n')).toContain('[mic] open: "MacBook Pro Microphone (Built-in)" (built-in, recommended; "AirPods Pro (Bluetooth)" stays in music quality)');
@@ -328,7 +303,7 @@ describe('the pill\'s microphone', () => {
     await W.mic.acquire();
     expect(W.opens.map((c) => c.audio.deviceId || 'default')).toEqual([{ exact: 'b1' }, 'default']);
     const W2 = world({ devices: AIRPODS_DEFAULT, enabled: false });
-    await W2.mic.acquire();                              // a press inside the first 1.5 s
+    await W2.mic.acquire();
     expect(W2.opens.map((c) => c.audio.deviceId || 'default')).toEqual(['default']);
   });
   it('the AirPods picked in Settings: the AirPods', async () => {
@@ -342,8 +317,8 @@ describe('the pill\'s microphone', () => {
     W = world({ devices: [...BUILTIN, dev('u1', 'Shure MV7 (14ed:1012)', 'g-u')], saved: 'u1', enabled: false });
     const m = await W.mic.acquire();
     expect(W.listed).toBe(0);
-    expect(W.opens[0].audio.deviceId).toEqual({ exact: 'u1' });   // the pick, by id
-    expect(m.label).toBe('Shure MV7 (14ed:1012)');                 // what it is comes from the open track
+    expect(W.opens[0].audio.deviceId).toEqual({ exact: 'u1' });
+    expect(m.label).toBe('Shure MV7 (14ed:1012)');
   });
 
   it('uses the mic picked in Settings, and the default when that one fails', async () => {
@@ -391,14 +366,12 @@ describe('the pill\'s microphone', () => {
   });
 
   it('when the system moves to a Bluetooth headset, the ready mic never follows it', async () => {
-    // The Mac's own mic is still there: it stays on that one, same device.
     await W.mic.refresh('startup');
     W.devices = AIRPODS_DEFAULT;
     await W.mic.refresh('a device changed');
     expect(W.mic.isLive()).toBe(true);
     expect(W.opens).toHaveLength(1);
     expect(W.mic.status().label).toBe('MacBook Pro Microphone (Built-in)');
-    // No mic of its own (a desktop Mac, a closed lid): it lets go.
     W = world({ devices: BUILTIN });
     await W.mic.refresh('startup');
     W.devices = AIRPODS_ONLY;
@@ -423,11 +396,11 @@ describe('the pill\'s microphone', () => {
   it('a cancelled take that ends late cannot free the next take\'s mic', async () => {
     W = world({ devices: AIRPODS_DEFAULT });
     const first = await W.mic.acquire();
-    const second = await W.mic.acquire();          // the next press, before the first stop landed
+    const second = await W.mic.acquire();
     await W.mic.beginTake({ keyAt: W.t });
-    await W.mic.endTake(first.take);               // the first take's stop, late
+    await W.mic.endTake(first.take);
     await W.advance(IDLE_RELEASE_MS + 1000);
-    expect(W.mic.isLive()).toBe(true);             // still recording the second
+    expect(W.mic.isLive()).toBe(true);
     await W.mic.endTake(second.take);
     await W.advance(IDLE_RELEASE_MS);
     expect(W.mic.isLive()).toBe(false);
@@ -462,13 +435,10 @@ describe('the pill\'s microphone', () => {
     const m = await W.mic.acquire();
     expect(m.recordStream).toBe(m.stream);
     expect(await W.mic.beginTake({ keyAt: W.t - 200 })).toBe(0);
-    expect(W.slept).toEqual([]);   // no line, nothing to wait for
+    expect(W.slept).toEqual([]);
   });
 });
 
-// ── the wiring (floating-btn.js is a classic script that needs a whole page
-// and a mic, so it is held by source shape here; the behavioural proof is the
-// voice loop on the real page, numbers in ADR 0035) ─────────────────────────
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 const squash = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s+/g, '');
 
@@ -507,7 +477,6 @@ describe('the pill records through the ready mic, from the key', () => {
     expect(start).toContain('const_live=!!(_mic&&_mic.isLive());');
     expect(start).toContain('if(_live)playStartSound();');
     const after = start.slice(start.indexOf('const_m=awaitmicPromise;'));
-    // after the check that the start is still the pill's (below)
     expect(after).toMatch(/if\(!_mine\(\)\)\{[^}]*_giveBackUnstarted\(_takeId\);return;\}try\{window\.floatAPI\.micLive\(true\);\}catch\{\}if\(!_live\)playStartSound\(\);/);
   });
 
@@ -518,9 +487,6 @@ describe('the pill records through the ready mic, from the key', () => {
   });
 
   it('a start whose take ended while the mic opened (or that a newer start replaced) streams nothing and gives the mic back', () => {
-    // scripts/pill-cancel-before-mic-probe.js: a 🌐 tap thrown away before a
-    // cold mic opened started a Deepgram stream and kept the mic; a hold
-    // right after it ran two recorders and two streams.
     expect(start).toMatch(/^asyncfunctionstartRec\(\)\{if\(cur!==S\.IDLE\)return;const_seq=\+\+_startSeq;const_mine=\(\)=>_seq===_startSeq&&cur===S\.LISTENING;/);
     const opened = start.indexOf('const_m=awaitmicPromise;');
     const check = start.indexOf('if(!_mine()){', opened);
@@ -528,9 +494,7 @@ describe('the pill records through the ready mic, from the key', () => {
     expect(check).toBeLessThan(start.indexOf('window.floatAPI.startStream(mt)'));
     expect(check).toBeLessThan(start.indexOf('window.floatAPI.micLive(true)'));
     expect(S).toMatch(/function_giveBackUnstarted\(takeId\)\{try\{_mic\.endTake\(takeId\);\}catch\{\}try\{if\(!\(_mic\.status&&_mic\.status\(\)\.keep\)\)_mic\.release\('itstakeendedbeforeitopened'\);\}catch\{\}\}/);
-    // the idle moves every waiting start on
     expect(S).toMatch(/pttStopPending=false;_startSeq\+\+;/);
-    // and a mic error for a start that is no longer the pill's says nothing
     expect(S).toMatch(/\}catch\(err\)\{if\(_seq!==_startSeq\)\{if\(_takeId\)_giveBackUnstarted\(_takeId\);/);
   });
 
@@ -560,13 +524,9 @@ describe('main: the setting, the permission, and when the key went down', () => 
     expect(SET).toContain('ipcMain.handle("mic:ready-inputs",()=>{');
     expect(SET).toContain("access=require('../lib/permissionGuard').status('microphone');");
     expect(SET).toContain('onboarded:!!store.get("onboardingComplete"),');
-    // finishing setup reaches the pill at once (its look finds the built-in mic)
     expect(squash(read('ipc/auth.js'))).toContain("state.sendToWindow(state.miniStripWindow,'mic-ready-changed');");
   });
 
-  // "Keep the microphone ready" left Settings on 2026-10-30 ("not needed"):
-  // the mic opens on the press and closes after, always. A saved "on" must
-  // not hold a mic open with no switch left to turn it off.
   it('no "Keep the microphone ready" switch, and a saved "on" keeps nothing open', () => {
     expect(read('overlay.html')).not.toContain('qmToggleMicReady');
     expect(read('src/overlay/settings.js')).not.toContain('micReady');
@@ -587,13 +547,11 @@ describe('main: the setting, the permission, and when the key went down', () => 
     });
     sm.keydown(3640);
     t += SK.HOLD_MS; timers.shift().fn();
-    expect(fired).toEqual([{ downAt: 5000 }]);       // the key-down, not the fire
+    expect(fired).toEqual([{ downAt: 5000 }]);
     const tap = []; t = 9000;
     const tk = SK.createSoloKey({ keycode: 3640, mode: () => 'tap', onFire: (p) => tap.push(p), now: () => t, setTimer: () => 0, clearTimer: () => {} });
     tk.keydown(3640); t += 120; tk.keyup(3640);
     expect(tap).toEqual([{ downAt: 9000 }]);
-    // A voice key on its own reports its key-down to the hotkey's gesture
-    // (lib/voiceGesture.js), whose start passes it on as the take's t0.
     const pr = []; t = 12000;
     const pk = SK.createSoloKey({ keycode: 3640, mode: () => 'press', onPress: (p) => pr.push(p), onRelease: () => {},
       setTimer: (fn, ms) => { timers.push({ fn, at: t + ms }); return timers.length; }, clearTimer: () => {}, now: () => t });
@@ -603,6 +561,6 @@ describe('main: the setting, the permission, and when the key went down', () => 
     const SC = squash(read('lib/shortcuts.js'));
     expect(SC).toContain('onPress:({downAt})=>{if(state.shortcutCaptureActive)return;');
     expect(SC).toContain('press(downAt);');
-    expect(SC.match(/constt0=downAt\|\|Date\.now\(\);/g)).toHaveLength(2);   // command and dictation
+    expect(SC.match(/constt0=downAt\|\|Date\.now\(\);/g)).toHaveLength(2);
   });
 });

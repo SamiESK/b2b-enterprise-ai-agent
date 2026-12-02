@@ -3,23 +3,11 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// Stale-context suppression — the companion to fact reconciliation.
-//
-// Reconciliation deletes a superseded FACT, but the same claim survives verbatim
-// in the memory_chunk that produced it and in narrative rows, so hybrid retrieval
-// could keep serving it ("flight at 3pm" outliving the corrected fact). On
-// supersede we now soft-mark (superseded_at) the semantically-near, OLDER
-// chunks/narratives and retrieval skips them.
-//
-// memory.js needs a live DB/Redis/embedding client at call time, so these are
-// static assertions on source/SQL SHAPE — each pins a property the design relies
-// on. The one behavioral piece we CAN exercise is the config default.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const memorySrc     = readFileSync(path.join(__dirname, '..', 'memory.js'), 'utf8');
 const migrationsSrc = readFileSync(path.join(__dirname, '..', 'migrations.js'), 'utf8');
 
-// Extract the body of a top-level `async function name(...)` from a source file.
 function fnBody(src, name) {
   const start = src.indexOf(`async function ${name}(`);
   expect(start).toBeGreaterThan(-1);
@@ -32,15 +20,11 @@ describe('config — stale-suppression tuning', () => {
     const { MEMORY } = await import('../config.js');
     expect(MEMORY.staleSuppressEnabled).toBe(true);
     expect(MEMORY.staleSuppressMaxDistance).toBeGreaterThan(0);
-    // The whole safety argument: suppression radius must be well inside the
-    // reconcile radius, so only near-restatements — not merely-related rows — get hidden.
     expect(MEMORY.staleSuppressMaxDistance).toBeLessThan(MEMORY.factReconcileMaxDistance);
-    // And tighter than the general retrieval-relevance floor, too.
     expect(MEMORY.staleSuppressMaxDistance).toBeLessThanOrEqual(MEMORY.retrievalMaxDistance);
   });
 
   it('honors MEMORY_STALE_SUPPRESS_ENABLED=false as an explicit opt-out', () => {
-    // Source-level: the flag is `!== 'false'` so only the literal string disables it.
     expect(readFileSync(path.join(__dirname, '..', 'config.js'), 'utf8'))
       .toMatch(/staleSuppressEnabled:\s*process\.env\.MEMORY_STALE_SUPPRESS_ENABLED\s*!==\s*'false'/);
   });
@@ -71,10 +55,8 @@ describe('_suppressStaleContext — the suppression pass', () => {
   });
 
   it('bounds suppression by the dead fact\'s OWN timestamp so the fresh corrective row survives', () => {
-    // created_at <= $2 (the superseded fact's created_at) — the just-arrived
-    // corrective chunk/narrative is newer, so it is never hidden.
     const timeBounds = body.match(/created_at <= \$2/g) || [];
-    expect(timeBounds.length).toBe(2); // one per table
+    expect(timeBounds.length).toBe(2);
   });
 
   it('uses the TIGHT radius param and skips rows without an embedding', () => {

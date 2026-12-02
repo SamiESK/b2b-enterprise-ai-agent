@@ -1,19 +1,4 @@
 #!/bin/bash
-# Secrets: SSM Parameter Store -> /data/quickmind/env/*.env (mode 600).
-#
-#   /quickmind/<env>/api/*     -> api.env     (DATABASE_URL, OPENROUTER_API_KEY, ...)
-#   /quickmind/<env>/gotrue/*  -> gotrue.env  (GOTRUE_JWT_SECRET, ...)
-#   /quickmind/<env>/db/*      -> db.env      (POSTGRES_PASSWORD, APP_DB_PASSWORD)
-#
-#   render-env.sh       render all groups (the normal deployment behavior)
-#   render-env.sh api   refresh only the API environment for a configuration change
-#
-# Values are written SINGLE-QUOTED: Compose interpolates `$` in env files, and a
-# secret containing one would otherwise reach the container altered.
-#
-# Filled from Secrets Manager by scripts/copy-secrets.sh. A REQUIRED key that is
-# missing stops the deploy here: a GoTrue that boots without its JWT secret
-# signs tokens with something else and logs every user out (gotrue.tf).
 . /opt/quickmind/stack/bin/common.sh
 umask 077
 

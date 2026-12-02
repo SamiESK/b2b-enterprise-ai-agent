@@ -6,13 +6,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-/**
- * How a company's app's update stands rides on every request (x-qm-update), so
- * its admins can see whose app keeps failing to update (ADR 0037 addendum
- * 2026-11-06, phase 3). The real ipc/updater.js, registered on a stand-in for
- * electron-updater's autoUpdater, reports each state through apiClient's
- * setClientInfo; and main.js hands it over only in a company's app.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -49,7 +42,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 
 let cleanup = null;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });   // register()'s checks never fire
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   for (const m of ['log', 'info', 'warn', 'error']) vi.spyOn(console, m).mockImplementation(() => {});
 });
 afterEach(() => { if (cleanup) cleanup(); cleanup = null; vi.useRealTimers(); vi.restoreAllMocks(); });

@@ -8,16 +8,7 @@ const DESKTOP = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const parse = require_(path.join(DESKTOP, 'lib', 'speakerDrivers', 'parse.js'));
 
-/**
- * EVERY SAMPLE CARRIES ITS PARTICIPANTS' TILES, SO THE INDICATOR CAN BE FOUND.
- *
- * A tile is the class tokens on and around the node that names a participant:
- * the node, up to six ancestors, and each ancestor's direct children. Sources
- * without classes (a UIA-only walk) yield no tiles; the Windows helper hands
- * tiles over as JSON.
- */
 
-// An AX-shaped tree: window → grid → tile(John) → [name text, badge], tile(Martin, muted) → [name text, badge]
 const NODES = [
   { role: 'AXWindow', title: 'Zoom Meeting', description: '', value: '', domClasses: [], depth: 0, parent: -1 },
   { role: 'AXGroup', title: '', description: '', value: '', domClasses: ['grid', 'layout'], depth: 1, parent: 0 },
@@ -37,7 +28,7 @@ describe('sampleFromAxNodes → tiles', () => {
     const martin = s.tiles.find((t) => t.name === 'Martin Lee');
     expect(john.classes).toEqual(expect.arrayContaining(['name', 'tile', 'kssMZb', 'badge', 'badge-audio', 'grid', 'layout']));
     expect(martin.classes).toEqual(expect.arrayContaining(['tile', 'badge-muted']));
-    expect(martin.classes).not.toContain('kssMZb');           // the highlight is John's alone
+    expect(martin.classes).not.toContain('kssMZb');
     expect(martin.self).toBe(false);
   });
 

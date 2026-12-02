@@ -1,52 +1,21 @@
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;}
 input,textarea,[contenteditable]{user-select:text;-webkit-user-select:text;}
-/* READABLE CONTENT IS SELECTABLE. The reset above makes every page
-   unselectable, which is right for chrome (buttons, nav, labels) and wrong for
-   anything the user reads and may want to copy or right-click: a word in the
-   daily brief, a dictation, a note. Chat bubbles and meeting content opt in
-   where they live (06-history, 18-meetings); this is the rest. Rows that open
-   something on click stay unselectable — a drag-select that also opens the
-   row is worse than neither. */
 .home-brief-headline,.home-brief-headline *,.home-brief-mtg,.home-brief-mtg *,
 .dict-item-text,.dict-item-text *,
 .qm-help p,.qm-help li,.qm-help p *,.qm-help li *{user-select:text;-webkit-user-select:text;}
 
-/* ═══ UNIFIED SCROLLBAR SYSTEM ═══ */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 6px; border: 2px solid transparent; background-clip: content-box; transition: background 0.15s; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); border: 2px solid transparent; background-clip: content-box; }
 
-/* ══════════════════════════════════════════
-   TOKENS
-══════════════════════════════════════════ */
 :root {
-  /* ── THE READING COLUMN ───────────────────────────────────────────────────
-     Every section is capped at this and centred, the way the chat thread
-     already was. Without it a section is as wide as the window: on a 1500px
-     display a settings row ran 1100px, which is a line of text you track with
-     your head rather than your eyes, and a four-card stat row spread until the
-     cards stopped reading as a group.
-     ONE number for the whole app deliberately — the point is that Settings,
-     Home, Meetings and Chats feel like the same document. Raise it for roomier
-     sections, lower it for a tighter measure. */
   --content-col: 960px;
-  /* The floor. Below (col + 2*gutter) the column stops centring and simply
-     keeps this much air at the edges, so a narrow window loses the margins
-     rather than the content. */
   --content-gutter: 28px;
 
   --font:'DM Sans',system-ui,sans-serif;
   --mono:'DM Mono','SF Mono',monospace;
 
-  /* macOS: CSS backdrop-filter on .app provides blur+tint.
-     Windows: WCA acrylic at the OS level provides blur+tint,
-              so --bg-base is overridden to transparent below.
-
-     0.94, NOT 0.78 — though on the two platforms that ship, this value is
-     overridden below and never used. Kept honest anyway: transmission is what
-     carries a wallpaper's colour into the app, and the per-platform values are
-     the ones that matter. See the darwin block. */
   --bg-base:rgba(14,14,18,0.94);
   --bg-surf:rgba(255,255,255,0.035);
   --bg-elev:rgba(255,255,255,0.055);
@@ -77,19 +46,6 @@ input,textarea,[contenteditable]{user-select:text;-webkit-user-select:text;}
   --sh-lg:0 24px 64px rgba(0,0,0,0.8),0 8px 24px rgba(0,0,0,0.5);
 }
 
-/* ══ WINDOWS ══
-   WCA acrylic (AccentState=4) renders blur+tint at the DWM compositor level,
-   so the page adds no blur of its own (see the `.app` override below).
-   It does add a TINT, and this is the layer that has to match the strip.
-
-   The strip is acrylic PLUS `.strip { background: var(--bg) }`
-   (css/strip/01-tokens.css). The overlay was acrylic and nothing else — one
-   fewer 30% layer — which is why it still read lighter than the strip on
-   Windows after the acrylic tints themselves were unified. Same value here,
-   same composite; a test asserts the two files agree.
-
-   macOS was already fine: both surfaces paint their CSS layer, at values that
-   already matched.                                                        ══ */
 [data-platform=win32] {
   --bg-base: rgba(24, 24, 27, 0.3);
 }
@@ -97,108 +53,24 @@ input,textarea,[contenteditable]{user-select:text;-webkit-user-select:text;}
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-/* Windows 11 on the strip's glass engine (lib/winMainGlass.js): the strip's
-   recipe exactly. The material carries the Glass tint slider's shade, and the
-   page paints no ground of its own over it, as the strip's panel does on glass
-   ("I want it to be just like the mini strip"). */
 [data-platform=win32].qm-win-glass {
   --bg-base: transparent;
 }
 
-/* ══ macOS ══
-   Native vibrancy (hud) provides the frosted glass blur at the NSWindow level.
-   --bg-base must be nearly transparent so the vibrancy shows through.
-   CSS backdrop-filter is disabled — vibrancy handles it.                  ══ */
 [data-platform=darwin] {
-  /* MATCHED TO THE MINI STRIP — css/strip/01-tokens.css's darwin --bg. The two
-     windows are the same product and have to read as the same material; this
-     was rgba(14,14,18,0.55), a darker and warmer-leaning tint over the same
-     vibrancy, which is what made the overlay look like a different surface
-     sitting next to the strip. A test pins the two files together. */
-  /* ── 0.90, NOT 0.52 — AND THE PARITY WITH THE STRIP IS DELIBERATELY BROKEN ──
-     This is where the app went teal, and it is where eight builds of fixes
-     failed to look. At 0.52 the overlay transmits FORTY-EIGHT PERCENT of
-     whatever the vibrancy has blurred behind it. On a coloured wallpaper that
-     is not a tint, it is the wallpaper with some dark on top — which is why it
-     appeared once the window was large enough to sit over the desktop rather
-     than over an editor, and why chasing "detect maximized" never touched it.
-
-     Nor did the two rounds spent on `.app`'s backdrop-filter, because
-     `[data-platform=darwin] .app` set `backdrop-filter: none` twelve lines
-     below and the base rule never applied here at all. It carries a
-     saturate-only filter now — see that block for why the colour and the glass
-     turned out to be separable after all.
-
-     The 0.52 came from matching the mini strip's material exactly. That match
-     is right in principle and wrong at this scale: the strip is a 300px capsule
-     over a small patch of desktop, where 48% transmission is a material. The
-     overlay is a full window, and at the same value it averages the ENTIRE
-     wallpaper across every surface in the product. Same material, different
-     amount of it — glass-parity.test.js is updated to say so rather than to
-     force one number onto two very different windows. */
-  /* THE DIAL. 0.52 washed the app teal; 0.90 was neutral but read as flat
-     ("not the glass acrylic feel we had before"); this sits between them.
-     Lower for more material and more of the desktop's colour, higher for a
-     flatter, more neutral surface. It is a taste setting on a real trade-off,
-     not a bug with a right answer. */
-  /* The slider (settings.js) writes BOTH of these inline on <html>: --bg-alpha
-     as the bare number and --bg-base as the finished colour. The finished one is
-     what everything paints with; the bare one exists so the fullscreen rule
-     below can derive from it. */
   --bg-alpha: 0.86;
   --bg-base: rgba(18,18,18,var(--bg-alpha));
-  /* Neutral grey, like the shade: no blue cast on macOS. */
   --bg-side: rgba(10,10,10,0.35);
   --bg-chrome: rgba(0,0,0,0.18);
 }
 
-/* FULLSCREEN / MAXIMIZED transmission — the same material, much less of it.
-   At window size the tint sits over a small patch of desktop and reads as
-   glass; filled to the screen the vibrancy averages the ENTIRE wallpaper, so
-   the 14% a 0.86 tint transmits comes through as a heavy blue cast rather than
-   a tint. Filled, the window transmits 30% of what it transmits windowed:
-   0.86 → 0.958 (~4% of the desktop), 0.5 → 0.85, 1 → 1. Derived rather than
-   fixed so the slider still does something in fullscreen instead of going
-   dead. Windowed is untouched. The 0.3 is the dial: LOWER = flatter and more
-   neutral, HIGHER = more glass and more of the desktop's colour.
-   Toggled by windowManager (`_updateFilledClass`) when the window fills the
-   screen — `[winmgr] filled=true` in the log is the receipt that it ran. */
 [data-platform=darwin].qm-fullscreen{
-  /* !important: the slider writes --bg-base as an INLINE style on <html>, and
-     an inline style beats a plain CSS rule — which is why raising the alpha
-     here did nothing for two builds. A CSS !important is the one thing that
-     overrides an inline style. The colour is fixed (18,18,18); only the alpha
-     is derived, from the inline --bg-alpha the same slider writes. */
   --bg-base: rgba(18,18,18,calc(1 - (1 - var(--bg-alpha)) * 0.3)) !important;
 }
-/* LIQUID GLASS (macOS 26 trial, lib/liquidGlass.js). The shade over it is
-   computed in JS now (lib/glassShade.js), the same function the strip uses,
-   and arrives finished as the inline --bg-base: the slider reaches the
-   bare glass at 0 and near-solid at the top, which one calc() here could not
-   express. This rule is only the first-launch fallback, before anything has
-   been pushed or cached: the default position's shade (0, the bare glass). No !important, so the
-   inline value wins. Fullscreen needs no rule of its own any more: --bg-alpha
-   is already the finished dark alpha, so the darwin fullscreen rule above
-   derives from it unchanged. */
 [data-platform=darwin].qm-liquid-glass{
   --bg-base: rgba(18,18,18,0);
 }
 [data-platform=darwin] .app {
-  /* ── backdrop-filter CANNOT REACH THE VIBRANCY. TESTED, NOT ASSUMED. ─────
-     A saturate-only filter was tried here to drain the wallpaper's hue while
-     keeping its light, on the theory that the two were separable. They are
-     not, on this path: two field results settle it. 0.90 with NO filter showed
-     no colour; 0.78 WITH saturate(0.32) showed it again — and if the filter
-     were working that second combination would carry LESS chroma (~7%) than
-     the first (~10%). It does nothing, because Chromium composites the
-     NSVisualEffectView behind the whole web contents, outside the page's
-     backdrop root. There is nothing in the CSS backdrop to filter.
-
-     So on macOS the glass IS the wallpaper coming through, and alpha below is
-     the only control there is. More glass means more of whatever colour is
-     behind the window; that is what a material does. Pick a point on that
-     line — there is no version of this that is both fully transparent and
-     immune to a blue desktop. */
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   -webkit-backdrop-filter: none;

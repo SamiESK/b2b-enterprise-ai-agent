@@ -10,17 +10,6 @@ const DESKTOP = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const md = require_(path.join(DESKTOP, 'lib', 'meetingDiagnostics.js'));
 
-/**
- * A MEETING MUST STAY EXPLAINABLE AFTER IT ENDS.
- *
- * quickmind.log is wiped at 500 KB, so a two-person call saved as twelve
- * attendees could not be diagnosed a day later. meetingDiagnostics keeps one
- * folder per meeting with the speaker pass's own trace, the screen
- * observations, the recorder's stats and (opt-in) the far-end audio. These
- * tests pin: what the console tap keeps and drops, that the tap restores the
- * console it found, the per-label histogram, audio retention, the retention
- * sweep, and finding a meeting's bundle again by id or by time.
- */
 
 let tmp;
 beforeEach(() => { tmp = mkdtempSync(path.join(os.tmpdir(), 'qm-diag-')); });
@@ -46,13 +35,13 @@ describe('the bundle', () => {
     fake.log('[localMeeting] diarization → 12 far-end speaker(s) from 40 regions');
     fake.error('[diarize-audio] merge m7+m2 r1.22 (d0.312 noise 0.089/0.256)');
     fake.warn('[meeting] speaker observations unavailable:', new Error('no helper'));
-    fake.log('[apiClient] GET /api/health 200');           // not a meeting line
-    fake.log('[strip:warn] [glass] push: qm-glass=false');   // not a meeting line
+    fake.log('[apiClient] GET /api/health 200');
+    fake.log('[strip:warn] [glass] push: qm-glass=false');
     d.stopCapture();
     fake.log('[localMeeting] after stop — must not be captured');
 
-    expect(fake.log).toBe(origLog);                       // restored, not re-wrapped
-    expect(seen.length).toBe(6);                           // every line still reached the console
+    expect(fake.log).toBe(origLog);
+    expect(seen.length).toBe(6);
     const log = readFileSync(path.join(d.dir, md.LOG_FILE), 'utf8');
     expect(log).toContain('12 far-end speaker(s)');
     expect(log).toContain('ERROR [diarize-audio] merge m7+m2');
@@ -60,7 +49,7 @@ describe('the bundle', () => {
     expect(log).not.toContain('apiClient');
     expect(log).not.toContain('qm-glass');
     expect(log).not.toContain('after stop');
-    expect(log).toMatch(/^\[\d{4}-\d{2}-\d{2}T/m);           // timestamped
+    expect(log).toMatch(/^\[\d{4}-\d{2}-\d{2}T/m);
   });
 
   it('writes meta.json at finalize with everything noted along the way', () => {
@@ -114,7 +103,7 @@ describe('labelHistogram', () => {
       { speaker: 'Speaker 1', start: 10, end: 12.25 },
       { speaker: 'Speaker 2', start: 12.3, end: 12.9 },
       { speaker: null, start: 1, end: 2 },
-      { speaker: 'Speaker 3' },                              // no times: a line, no seconds
+      { speaker: 'Speaker 3' },
     ]);
     expect(h).toEqual({
       Me: { lines: 1, seconds: 4.5 },
@@ -143,7 +132,6 @@ describe('retention', () => {
     expect(existsSync(week)).toBe(true);
     expect(existsSync(path.join(week, md.AUDIO_FILE))).toBe(false);
     expect(existsSync(path.join(fresh, md.AUDIO_FILE))).toBe(true);
-    // Idempotent — nothing left to remove.
     expect(md.pruneDiagnostics(tmp)).toEqual({ bundles: 0, audio: 0, zips: 0 });
   });
 
@@ -153,7 +141,7 @@ describe('retention', () => {
     expect(md.pruneDiagnostics(tmp)).toEqual({ bundles: 0, audio: 0, zips: 1 });
     expect(existsSync(`${young}.zip`)).toBe(true);
     expect(existsSync(`${old}.zip`)).toBe(false);
-    expect(existsSync(old)).toBe(true);   // the bundle itself stays until 30 days
+    expect(existsSync(old)).toBe(true);
   });
 
   it('wipeDiagnostics removes the whole folder', () => {

@@ -13,9 +13,6 @@ const DF = require('../integrations/dataFetchers');
 const AI = readFileSync(path.join(SERVER, 'routes/ai.js'), 'utf8');
 const INT = readFileSync(path.join(SERVER, 'routes/integrations.js'), 'utf8');
 
-// Microsoft 365 writes (ADR 0043): each runs from its confirm card, as the
-// person who connected, in their own mailbox, calendar and OneDrive. A
-// stand-in Graph records every request.
 
 let calls, answer;
 const realFetch = globalThis.fetch;
@@ -26,7 +23,6 @@ beforeEach(() => {
     const body = Buffer.isBuffer(opts.body) ? opts.body : (opts.body ? JSON.parse(opts.body) : undefined);
     calls.push({ method: opts.method || 'GET', url: decodeURIComponent(url), headers: opts.headers || {}, body });
     const [status, out] = answer(url, opts);
-    // A 204 carries no body at all: Response throws on even '' for one.
     const empty = out === undefined || status === 204 || status === 205 || status === 304;
     return new Response(empty ? null : JSON.stringify(out), { status });
   };
@@ -72,7 +68,6 @@ describe('send an email from Outlook', () => {
     answer = () => [403, { error: { code: 'ErrorAccessDenied', message: 'Access is denied. Check credentials and try again. Admin consent required.' } }];
     expect((await A.executeAction('microsoft', 'send_email', 't', { to: 'a@b.com', subject: 's', body: 'b' })).error)
       .toBe('Microsoft 365 refused to send the email: your organization may need an admin to approve it for everyone (Admin › Data sources).');
-    // Graph's own sentence keeps one period, not "denied..".
     answer = () => [403, { error: { code: 'ErrorAccessDenied', message: 'Access is denied. ' } }];
     expect((await A.executeAction('microsoft', 'send_email', 't', { to: 'a@b.com', subject: 's', body: 'b' })).error)
       .toBe('Microsoft 365 refused to send the email: Access is denied.');
@@ -186,7 +181,6 @@ describe('save a file made in the conversation to OneDrive', () => {
 
   it('the route attaches the file and keeps the company out of the payload', () => {
     expect(AI).toContain("if (action && action.type === 'save_to_onedrive') {");
-    // and the user, so the file saved is the one they made (generatedFiles.js)
     expect(INT).toContain("executeAction(provider, action, token, req.body || {}, { company: req.company || null, userId })");
   });
 });
@@ -214,10 +208,8 @@ describe('which account runs a proposed action', () => {
     expect(needsMicrosoft({ type: 'reply_email' }, ['google'])).toBe(true);
     expect(needsMicrosoft({ type: 'save_to_onedrive' }, [])).toBe(true);
     expect(needsMicrosoft({ type: 'reply_email' }, ['microsoft'])).toBe(false);
-    // Google's own types keep their old way (a card that says "not connected").
     expect(needsMicrosoft({ type: 'save_to_drive' }, [])).toBe(false);
     expect(needsMicrosoft({ type: 'send_email' }, [])).toBe(false);
-    // Only when the route READ the connected list: a failed read drops nothing.
     expect(AI).toContain('if (integResult.known && _AP.needsMicrosoft(action, connectedProviders)) {');
   });
 
@@ -246,9 +238,6 @@ describe('what the model is told it can do', () => {
       expect(r.error).not.toMatch(/Unknown action/);
     }
   });
-  // Only a company's app offers Microsoft 365 (ADR 0037, 0043), and its model
-  // reads these as they are: companyPrompt rewrites the system prompt alone,
-  // and a pasted draft is never rewritten.
   it('names no product: the context, the tools, a file it cannot read, a refusal', async () => {
     expect(DF.formatIntegrationContext([], ['microsoft'], [], 'America/New_York')).not.toMatch(/quick\s?mind/i);
     expect(JSON.stringify(MS.TOOL_SCHEMAS) + JSON.stringify(MS.LINES)).not.toMatch(/quick\s?mind/i);

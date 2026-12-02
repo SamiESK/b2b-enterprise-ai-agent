@@ -10,18 +10,7 @@ const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
 const { isTwin, findTwin, TWIN_R_FLOOR } = require_(path.resolve(DESKTOP, 'lib', 'echoTwin.js'));
 const { ECHO_R } = require_(path.resolve(DESKTOP, 'lib', 'echoGate.js'));
 
-/**
- * THE SECOND WITNESS.
- *
- * A YouTube video through a MacBook's speakers, recorded on the Apple engine
- * with the clocks aligned and the echo gate locked at z=8.8: pure bleed scored
- * r=0.32–0.60 against the 0.65 audio threshold, line after line, and the live
- * view kept calling the video "Me". Every one of those lines had a
- * near-verbatim far-end twin within seconds. These are those lines, verbatim
- * from the log, with the far end's version beside them.
- */
 const BLEED = [
-  // [mic line (r from the log), far-end line]
   ['So it looks like Bill Maher is really as creepy as everyone already thought he was.',
     'So it looks like Bill Maher is really as creepy as everyone already thought he was, as he just had on this OnlyFans model on his podcast, and for the entire one hour and 40 minutes that they were speaking together.'],
   ['Well, but you\'re naturally voluptuous.', 'Well, but you\'re naturally voluptuous.'],
@@ -55,7 +44,6 @@ describe('echo twin — the far end just said these words', () => {
       ['Can you hear me okay?', 'So it looks like Bill Maher is really as creepy as everyone already thought he was.'],
       ['Let me pull that up.', 'Every one of these podcasts, he sits down, super try hard.'],
       ['I think we should ship on Friday.', 'Did you guys know I\'m a bad boy.'],
-      // Sharing a couple of common words is not the same line.
       ['I think that is the mindset we need.', 'Like that, that\'s the fucking, that\'s the mindset.'],
     ]) expect(isTwin(mic, far), `"${mic}" ↔ "${far}"`).toBe(false);
   });
@@ -68,12 +56,11 @@ describe('echo twin — the far end just said these words', () => {
   it('the far twin has to be close in time, and partials count as witnesses', () => {
     const seg = { start: 42, end: 50, text: 'Bro, you\'re fucking 70 years old dog, still trying to do the like, I wasn\'t popular in high school, but I\'m popular now.' };
     const far = [
-      { start: 10, end: 12, text: 'Bro, you\'re fucking 70 years old, dog.' },   // same words, half a minute earlier: not this line
-      { start: 42, text: 'Bro, you\'re fucking 70' },                              // a partial, no end yet
+      { start: 10, end: 12, text: 'Bro, you\'re fucking 70 years old, dog.' },
+      { start: 42, text: 'Bro, you\'re fucking 70' },
     ];
     expect(findTwin(seg, far)).toBe(far[1]);
     expect(findTwin(seg, [far[0]])).toBeNull();
-    // The far end's line may land a few seconds AFTER the mic's span.
     expect(findTwin(seg, [{ start: 53, end: 55, text: 'Bro, you\'re fucking 70 years old, dog.' }])).toBeTruthy();
     expect(findTwin(seg, [{ start: 55, end: 57, text: 'Bro, you\'re fucking 70 years old, dog.' }])).toBeNull();
   });
@@ -81,8 +68,6 @@ describe('echo twin — the far end just said these words', () => {
   it('the audio still has the last word: a twin only counts above the floor, and the floor is well under the audio-only bar', () => {
     expect(TWIN_R_FLOOR).toBeGreaterThan(0);
     expect(TWIN_R_FLOOR).toBeLessThan(ECHO_R);
-    // The recording's lowest bleed score must clear the floor, or the rule
-    // would not have caught the lines it was written for.
     expect(TWIN_R_FLOOR).toBeLessThanOrEqual(0.32);
   });
 });
@@ -96,7 +81,6 @@ describe('echo twin — wiring', () => {
     expect(decide).toMatch(/if \(!this\._echoLocked\) return 'keep';/);
     expect(decide).toMatch(/const audioAllows = !v\.ready \|\| v\.r >= TWIN_R_FLOOR;/);
     expect(decide).toMatch(/if \(findTwin\(seg, this\._farRecent\)\) return 'echo';/);
-    // A plausible r waits for the far end's line before it is kept.
     expect(decide).toMatch(/return v\.ready \? 'undecided' : 'keep';/);
   });
 
@@ -110,7 +94,6 @@ describe('echo twin — wiring', () => {
     expect(lms).toMatch(/const echo = v\.echo \|\| \(\(!v\.ready \|\| v\.r >= TWIN_R_FLOOR\) && !!findTwin\(s, this\._farRecent\)\);/);
     const dedupe = lms.slice(lms.indexOf('function _dedupeEcho('), lms.indexOf('function _mergeFragments('));
     expect(dedupe).toMatch(/if \(s\.speaker === 'Me' && findTwin\(s, far\)\) \{ dropped\+\+; continue; \}/);
-    // The old inline similarity is gone — one definition, in echoTwin.js.
     expect(lms).not.toMatch(/function _textSim\(/);
   });
 

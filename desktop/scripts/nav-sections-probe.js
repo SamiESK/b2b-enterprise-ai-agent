@@ -1,26 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * nav-sections-probe.js — the main window's sidebar (2026-11-08), on the real
- * page with the real mouse and keyboard:
- *
- *   - the collapse arrow is white like the pages under it, not the gray it was;
- *   - a click on a section's name folds it, and the open page stays in view;
- *   - dragging a name moves its section; the others make room; the click that
- *     ends a drag folds nothing; Escape mid-drag puts it back;
- *   - Alt+↑ / Alt+↓ and Enter on a focused name do the same from the keyboard;
- *   - the order and the folds come back after a reload;
- *   - the collapsed rail shows every page of a folded section;
- *   - a company's admin sees ADMIN first, also over an order saved before
- *     they were one, and can move it (and that is remembered).
- *
- *   npm run build:renderer && node scripts/nav-sections-probe.js [outDir]
- *
- * The page is the real HTML, CSS and scripts, served from desktop/; only the
- * Electron side is a stand-in. Prints one line per check; exits 1 if any
- * failed. Screenshots go to outDir (default: a temp folder).
- */
 
 /* global document, localStorage, getComputedStyle */
 
@@ -74,7 +54,6 @@ function initScript({ brand, answers }) {
 })();`;
 }
 
-/* ── What the page shows ─────────────────────────────────────────────────── */
 
 const order = (page) => page.evaluate(() => [...document.querySelectorAll('#navSections > .nav-section')]
   .filter((s) => getComputedStyle(s).display !== 'none').map((s) => s.dataset.section));
@@ -92,7 +71,6 @@ const sectionBox = (page, id) => page.evaluate((sid) => {
 }, id);
 const settle = (page) => page.waitForTimeout(320);
 
-/** Drag a section by its name to `toY`, the real mouse, in steps. Leaves the button down if `hold`. */
 async function drag(page, id, toY, { hold = false } = {}) {
   const at = await labelBox(page, id);
   await page.mouse.move(at.x, at.y);
@@ -109,7 +87,6 @@ async function main() {
   const browser = await chromium.launch();
   const settings = { glassTint: 0.7 };
   try {
-    // ── QuickMind's own app ──────────────────────────────────────────────────
     {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
       const errs = [];
@@ -123,14 +100,12 @@ async function main() {
 
       check('own app: Workspace, then Personalize; no Admin', JSON.stringify(await order(page)) === '["workspace","personalize"]', JSON.stringify(await order(page)));
 
-      // The arrow: the pages' white, not --t3's slate.
       const colors = await page.evaluate(() => ({
         arrow: getComputedStyle(document.getElementById('sidebarCollapseBtn')).color,
         page: getComputedStyle(document.querySelector('.nav-btn[data-view="historyView"]')).color,
       }));
       check('the collapse arrow is white like the pages', colors.arrow === colors.page && /255, 255, 255/.test(colors.arrow), JSON.stringify(colors));
 
-      // 18px from Insights to the name's text, as before (1 gap + 12 margin + 6 padding... minus nothing).
       const gap = await page.evaluate(() => {
         const ins = document.querySelector('.nav-btn[data-view="insightsView"]').getBoundingClientRect();
         const lab = document.querySelector('.nav-section[data-section="workspace"] > .nav-section-label');
@@ -139,7 +114,6 @@ async function main() {
       });
       check('the name sits where it did: 19px under Insights (1 + 18)', gap === 19, String(gap));
 
-      // Hover: the grip and the chevron come up.
       const w = await labelBox(page, 'workspace');
       await page.mouse.move(w.x, w.y);
       await page.waitForTimeout(220);
@@ -150,7 +124,6 @@ async function main() {
       check('hovering a name shows its grip and chevron', Number(hover.grip) > 0.5 && Number(hover.chev) > 0.5 && hover.cursor === 'pointer', JSON.stringify(hover));
       await page.screenshot({ path: path.join(OUT, '1-hover.png'), clip: { x: 0, y: 0, width: 300, height: 720 } });
 
-      // Click: fold.
       await page.mouse.click(w.x, w.y);
       await settle(page);
       check('a click folds Workspace to its name', (await folded(page, 'workspace')) && (await shownPages(page, 'workspace')).length === 0, JSON.stringify(await shownPages(page, 'workspace')));
@@ -158,7 +131,6 @@ async function main() {
       check('…and remembers it', (await saved(page)).folded === '["workspace"]', JSON.stringify(await saved(page)));
       await page.screenshot({ path: path.join(OUT, '2-folded.png'), clip: { x: 0, y: 0, width: 300, height: 720 } });
 
-      // Unfold, open Notes, fold: Notes stays.
       await page.mouse.click(w.x, w.y);
       await settle(page);
       check('a second click unfolds it', !(await folded(page, 'workspace')) && (await shownPages(page, 'workspace')).length === 5, JSON.stringify(await shownPages(page, 'workspace')));
@@ -171,7 +143,6 @@ async function main() {
       await page.mouse.click(w.x, w.y);
       await settle(page);
 
-      // Drag Personalize above Workspace, and look at it mid-drag.
       const p0 = await sectionBox(page, 'personalize');
       const w0 = await sectionBox(page, 'workspace');
       await drag(page, 'personalize', w0.top + 4, { hold: true });
@@ -192,7 +163,6 @@ async function main() {
       check('it settles flush, no shift left on it', await page.evaluate(() => !document.querySelector('.nav-section.is-dragging') && [...document.querySelectorAll('.nav-section')].every((s) => !s.style.transform)), `${p0.top} → ${p1.top}`);
       await page.screenshot({ path: path.join(OUT, '5-moved.png'), clip: { x: 0, y: 0, width: 300, height: 720 } });
 
-      // Escape mid-drag puts it back, and the release folds nothing.
       const w1 = await sectionBox(page, 'workspace');
       const pp = await sectionBox(page, 'personalize');
       await drag(page, 'workspace', pp.top + 4, { hold: true });
@@ -204,7 +174,6 @@ async function main() {
       check('Escape puts it back, and the release folds nothing', JSON.stringify(await order(page)) === '["personalize","workspace"]' && !(await folded(page, 'workspace')), JSON.stringify(await order(page)));
       check('…and nothing new is saved', (await saved(page)).order === '["personalize","workspace"]', `${w1.top}`);
 
-      // A small wobble is still a click.
       const pl = await labelBox(page, 'personalize');
       await page.mouse.move(pl.x, pl.y);
       await page.mouse.down();
@@ -215,7 +184,6 @@ async function main() {
       await page.mouse.click(pl.x, pl.y);
       await settle(page);
 
-      // The keyboard.
       await page.focus('.nav-section[data-section="workspace"] > .nav-section-label');
       await page.keyboard.press('Alt+ArrowUp');
       await settle(page);
@@ -228,13 +196,11 @@ async function main() {
       await settle(page);
       check('Enter folds it', await folded(page, 'workspace'));
 
-      // A reload brings back the order and the folds.
       await page.reload();
       await page.waitForTimeout(900);
       check('after a reload: the same order', JSON.stringify(await order(page)) === '["workspace","personalize"]', JSON.stringify(await order(page)));
       check('after a reload: Workspace still folded', await folded(page, 'workspace'));
 
-      // The rail shows every page of a folded section, and no names.
       await page.click('#sidebarCollapseBtn');
       await page.waitForTimeout(350);
       const rail = await page.evaluate(() => ({
@@ -249,7 +215,6 @@ async function main() {
       await page.close();
     }
 
-    // ── A company's admin ─────────────────────────────────────────────────────
     {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
       const errs = [];
@@ -269,13 +234,11 @@ async function main() {
       check('admin: ADMIN is first', JSON.stringify(await order(page)) === '["admin","workspace","personalize"]', JSON.stringify(await order(page)));
       await page.screenshot({ path: path.join(OUT, '7-admin-first.png'), clip: { x: 0, y: 0, width: 300, height: 760 } });
 
-      // An order saved before they were an admin: ADMIN still on top.
       await page.evaluate(() => localStorage.setItem('qm-nav-order', JSON.stringify(['personalize', 'workspace'])));
       await page.reload();
       await page.waitForTimeout(1200);
       check('admin, over an order saved before: ADMIN on top of it', JSON.stringify(await order(page)) === '["admin","personalize","workspace"]', JSON.stringify(await order(page)));
 
-      // They move it to the bottom: that is theirs.
       const last = await sectionBox(page, 'workspace');
       await drag(page, 'admin', last.bottom - 4);
       check('admin: ADMIN dragged to the bottom', JSON.stringify(await order(page)) === '["personalize","workspace","admin"]', JSON.stringify(await order(page)));

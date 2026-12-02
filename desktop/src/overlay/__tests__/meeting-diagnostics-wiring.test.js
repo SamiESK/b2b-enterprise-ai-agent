@@ -7,16 +7,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 
-/**
- * THE BUNDLE IS OPENED AT RECORD AND CLOSED ON EVERY WAY A MEETING CAN END.
- *
- * lib/meetingDiagnostics.js is only useful if ipc/meeting.js actually opens a
- * bundle before the engine is chosen and finalizes it after each stop path —
- * a stop path without a finalize leaves a bundle with no meta.json, and the
- * "Report a problem" button then finds nothing for exactly the meeting that
- * went wrong. These are source assertions: the meeting IPC needs a live
- * recorder and Electron to run.
- */
 
 const ipc = read('ipc/meeting.js');
 
@@ -42,16 +32,9 @@ describe('ipc/meeting.js opens the bundle at Record', () => {
 });
 
 describe('every stop path finalizes the bundle', () => {
-  // Each `_recorder.stop()` (and the failed-start branch) must be followed, in
-  // the same function, by a _finishDiagnostics call — count them.
-  // `await _recorder.stop()` — the awaited form, so a comment that mentions the
-  // call ("every `_recorder.stop()` site calls this first") is not counted.
-  const stops = ipc.split('await _stopRecorder()').length - 1;   // every stop goes through the one helper
+  const stops = ipc.split('await _stopRecorder()').length - 1;
   it('there is one _finishDiagnostics for the failed start, the refused start, the abandoned bundle, plus each stop path', () => {
-    const finishes = ipc.split('_finishDiagnostics(').length - 1 - 1;   // minus the definition
-    // manual stop has THREE exits (summary failed / no segments / success) → +2;
-    // failed start +1; refused start (model downloading) +1; a bundle left open
-    // by an earlier refusal is closed before a new one opens +1
+    const finishes = ipc.split('_finishDiagnostics(').length - 1 - 1;
     expect(stops).toBeGreaterThanOrEqual(4);
     expect(finishes).toBe(stops + 1 + 2 + 2);
     expect(ipc).toContain("_finishDiagnostics(null, null, { refused: 'local_setup_in_progress' });");
@@ -72,7 +55,7 @@ describe('every stop path finalizes the bundle', () => {
     expect(fn).toContain('meetingId: summaryResult?.id || null');
     expect(fn).toContain('d.attach(OBS_FILE, _lastObsArtifact)');
     expect(fn).toContain('stats: result?.stats || null');
-    expect(fn).toMatch(/try \{[\s\S]*\} catch \(e\) \{\s*console\.warn/);   // never throws into the stop path
+    expect(fn).toMatch(/try \{[\s\S]*\} catch \(e\) \{\s*console\.warn/);
   });
 
   it('the poller stop records the observations artifact for the finalize', () => {
@@ -90,10 +73,6 @@ describe('the far-end audio', () => {
 });
 
 describe('the user-facing surface', () => {
-  // "Report a problem — why is it opening a file manager? Shouldn't it just
-  // take the user to the help desk to submit a ticket?" It does now: the
-  // help desk's ticket form, filled in with which meeting it is. The bundle
-  // export stays in main (for when support asks for it), off this button.
   it('Report a problem opens the help desk ticket form, filled in with the meeting', () => {
     const html = read('overlay.html');
     expect(html).toContain('id="mtgReportBtn"');

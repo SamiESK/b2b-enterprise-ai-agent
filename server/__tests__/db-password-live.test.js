@@ -10,13 +10,6 @@ const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '').replace(/^\s*#.*$/gm, '
 
 const { createResolver, isAuthFailure } = require('../dbPassword');
 
-/**
- * RDS rotates the master password every 7 days. The boot-time copy in
- * DB_PASSWORD fixed deploys after a rotation but not a task that OUTLIVES
- * one: on 2026-09-10 01:37 UTC, 21 minutes after the scheduled rotation,
- * every new connection on five-hour-old tasks was refused. The password is
- * now read live from the RDS-managed secret on every new connection.
- */
 describe('live database password', () => {
   const mk = (over = {}) => {
     let t = 0;
@@ -66,12 +59,12 @@ describe('live database password', () => {
     let t = 0;
     const r = createResolver({ secretArn: 'arn:x', staticPassword: 'boot', fetch, now: () => t, ttlMs: 1000, log });
     fail = true;
-    expect(await r.get()).toBe('boot');                 // nothing cached yet → boot-time
+    expect(await r.get()).toBe('boot');
     fail = false;
     r.invalidate();
     expect(await r.get()).toBe('fresh');
     fail = true; t += 2000;
-    expect(await r.get()).toBe('fresh');                // cached survives the outage
+    expect(await r.get()).toBe('fresh');
     expect(log.warn).toHaveBeenCalledTimes(2);
   });
 
@@ -90,7 +83,6 @@ describe('wiring', () => {
     expect(db).toMatch(/\.\.\.\(_pw\.live \? \{ password: \(\) => _pw\.get\(\) \} : \{\}\),/);
     expect(db).toMatch(/pool\.connect = function \(cb\) \{/);
     expect(db).toMatch(/if \(!isAuthFailure\(err\)\) throw err;[\s\S]*?_pw\.invalidate\(\);\s*\n\s*return attempt\(\);/);
-    // both call styles pg's own pool.query relies on
     expect(db).toMatch(/if \(typeof cb === 'function'\) \{ run\.then\(\(\{ client, release \}\) => cb\(null, client, release\), \(err\) => cb\(err\)\); return undefined; \}/);
   });
 

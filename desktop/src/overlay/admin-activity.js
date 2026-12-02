@@ -1,37 +1,6 @@
-/* ══ ADMIN › ACTIVITY ══ (a company's own app, its admins only — ADR 0037 addendum 2026-11-06, phase 3)
- *
- * What the organization's people did with its AI: details of requests, never
- * what anyone asked, dictated or recorded. Four tabs over one range (today,
- * 7 days, this month, 90 days, on the admin's own clock):
- *
- *   Overview       totals, requests per day (by the hour for today), requests
- *                  by feature, spend by model, the most active people, and
- *                  what needs attention (a failing data source, apps that
- *                  can't update, a key that stopped, the budget).
- *   By person      every member and open invitation: last active, requests,
- *                  spend, errors, response time, and their app (version,
- *                  platform, whether its update keeps failing).
- *   Request log    one row per request, newest first, filtered by result,
- *                  feature, model, person or a search; "Live" while it shows
- *                  today. A row opens its details: who, when, the model and
- *                  the key it ran on, tokens, spend, time, data sources, and
- *                  what went wrong.
- *   Admin changes  what admins changed, by whom and when.
- *
- * Export CSV saves the request log (or the people) through the main process.
- *
- * Members never reach this page (the server refuses them; the sidebar shows
- * the Admin group to admins only). The server never sends what anyone asked
- * or what came back: it does not keep it. Nothing here says QuickMind.
- *
- * The view functions are pure (state → HTML) and tested directly; the rest
- * wires them to the main process (preload `entActivity*`). Everything a
- * person or the server wrote goes through escHtml.
- */
 
 import { escHtml } from '../shared/action-cards.js';
 
-/* ── What the page offers ─────────────────────────────────────────────────── */
 
 export const RANGES = [
   { id: 'today', label: 'Today' },
@@ -47,8 +16,6 @@ export const TABS = [
   { id: 'changes', label: 'Admin changes' },
 ];
 
-// server/companyActivity.js FEATURES, word for word (a test holds them equal).
-// The lean QuickDot endpoint is only a note's transforms in a company's app.
 export const FEATURES = {
   command: 'Commands',
   chat: 'Chat',
@@ -78,7 +45,6 @@ export const APP_FILTERS = [
   { id: 'up_to_date', label: 'Up to date' },
 ];
 
-// What a range is compared with (server/companyActivity.js PREV_SQL).
 const BEFORE = { today: 'yesterday by this time', '7d': 'the 7 days before', month: 'last month so far', '90d': 'the 90 days before' };
 const PROVIDERS = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter' };
 const PLATFORMS = { mac: 'Mac', windows: 'Windows', linux: 'Linux' };
@@ -95,14 +61,11 @@ const ICON = {
   close: svg('<path d="M18 6 6 18M6 6l12 12"/>', 12),
 };
 
-/* ── Numbers and words ────────────────────────────────────────────────────── */
 
 const n0 = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
-/** 4442 → "4,442". */
 export function int(v) { return Math.round(n0(v)).toLocaleString('en-US'); }
 
-/** 18,200,000 → "18.2M"; 14,900 → "14.9K"; 412 → "412". */
 export function compact(v) {
   const x = Math.abs(n0(v));
   const sign = n0(v) < 0 ? '-' : '';
@@ -113,7 +76,6 @@ export function compact(v) {
   return `${sign}${Math.round(x).toLocaleString('en-US')}`;
 }
 
-/** Dollars: "$412.30"; one request's, under a dollar, to the hundredth of a cent ("$0.016", "$0.0001"); none, "$0.00". */
 export function money(v, { exact = false } = {}) {
   const x = n0(v);
   if (exact && x > 0 && x < 1) {
@@ -123,7 +85,6 @@ export function money(v, { exact = false } = {}) {
   return `$${x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** Milliseconds as seconds: 1900 → "1.9 s", 12345 → "12 s", 40 → "0.04 s"; none, "–". */
 export function secs(ms) {
   if (ms == null || !Number.isFinite(Number(ms))) return '–';
   const s = Number(ms) / 1000;
@@ -132,7 +93,6 @@ export function secs(ms) {
   return `${s.toFixed(2)} s`;
 }
 
-/** "+12% on last month so far", "−8% on …", "None in …", "Same as …". */
 export function changeLine(range, count, previous) {
   const before = BEFORE[range] || 'the period before';
   const c = n0(count);
@@ -143,7 +103,6 @@ export function changeLine(range, count, previous) {
   return `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% on ${before}`;
 }
 
-/** 27 errors in 4,442 → "0.6%"; none → "0%". */
 export function errorRate(errors, requests) {
   const e = n0(errors);
   const r = n0(requests);
@@ -152,7 +111,6 @@ export function errorRate(errors, requests) {
   return `${pct < 10 ? (Math.round(pct * 10) / 10).toString() : Math.round(pct)}%`;
 }
 
-/** "Priya Nair" → "PN"; "tom@x.com" → "T". */
 export function initials(nameOrEmail) {
   const s = String(nameOrEmail || '').trim();
   if (!s) return '?';
@@ -164,7 +122,6 @@ const first = (name, email) => (String(name || '').trim().split(/\s+/)[0] || Str
 const time = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** When someone was last active: "Just now", "2 min ago", "1 hr ago", "Today 9:12 AM", "Yesterday", "3 days ago", "Nov 3". */
 export function lastActive(iso, now = Date.now()) {
   const t = iso ? new Date(iso).getTime() : NaN;
   if (!Number.isFinite(t)) return '';
@@ -182,14 +139,12 @@ export function lastActive(iso, now = Date.now()) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
 }
 
-/** A day: "Nov 3", or "Nov 3, 2025" in another year. */
 export function day(iso, now = Date.now()) {
   const t = iso ? new Date(iso) : null;
   if (!t || !Number.isFinite(t.getTime())) return '';
   return t.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(t.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
 }
 
-/** A request's time in the log: "10:42:18 AM" today, else "Nov 24, 10:42 AM". */
 export function requestTime(iso, now = Date.now()) {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return '';
@@ -197,27 +152,23 @@ export function requestTime(iso, now = Date.now()) {
   return `${day(iso, now)}, ${time(d)}`;
 }
 
-/** A moment said in passing: "10:41 AM" today, else "Nov 24, 10:41 AM". */
 export function clock(iso, now = Date.now()) {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return '';
   return sameDay(d, new Date(now)) ? time(d) : `${day(iso, now)}, ${time(d)}`;
 }
 
-/** 'YYYY-MM-DD' → "Nov 3", read as a calendar day (never shifted by the time zone). */
 export function calendarDay(ymd) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
   if (!m) return '';
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-/** 0–23 → "12 AM" … "11 PM". */
 export function hourLabel(h) {
   const x = ((Math.round(n0(h)) % 24) + 24) % 24;
   return `${x % 12 === 0 ? 12 : x % 12} ${x < 12 ? 'AM' : 'PM'}`;
 }
 
-/** How a person's app stands: the words, their tone, and what an admin can do about it. */
 export function appInfo(app = {}, latest = null) {
   const a = app || {};
   const device = a.version ? `${a.version}${PLATFORMS[a.platform] ? ` · ${PLATFORMS[a.platform]}` : ''}` : 'Not reported yet';
@@ -238,13 +189,11 @@ export function appInfo(app = {}, latest = null) {
   }
 }
 
-// An error's code, said briefly in the log's Result column.
 const SHORT = {
   byok_invalid_key: 'key rejected', byok_no_credit: 'out of credit', byok_key_required: 'no key',
   data_source: 'data source failed', summary_failed: 'notes not written', license_inactive: 'license not active',
   http_401: 'not signed in', http_403: 'refused', http_404: 'not found', http_413: 'too large', http_429: 'rate limit', rate_limit: 'rate limit',
 };
-// And said in full, when the server sent no sentence of its own.
 const SAID = {
   byok_invalid_key: 'The provider rejected the key this request ran on. Replace it in AI models & keys.',
   byok_no_credit: 'The account this request ran on is out of credit.',
@@ -256,14 +205,11 @@ const SAID = {
   rate_limit: 'Too many requests at once: this one was refused.',
 };
 
-/** How a request ended: { word, tone, what } for the table and the details. */
 export function resultInfo(r = {}) {
   const code = String(r.errorCode || '');
   const short = SHORT[code] || (/^http_5\d\d$/.test(code) ? 'server error' : '');
   const failed = (r.sources || []).filter((s) => s && s.ok === false);
   const sourceWhat = failed.map((s) => `The ${s.name} data source failed${s.tool ? ` (${s.tool})` : ''}${s.error ? `: ${String(s.error).replace(/\.$/, '')}` : ''}.`).join(' ');
-  // The server's own sentence first; ours only when it sent none, and never
-  // "a data source failed" beside the line that names the one that did.
   const said = r.errorText || (sourceWhat ? '' : SAID[code] || '');
   switch (r.status) {
     case 'error': return { word: short ? `Error: ${short}` : 'Error', tone: 'bad', what: said || sourceWhat || 'It ended with an error.' };
@@ -273,7 +219,6 @@ export function resultInfo(r = {}) {
   }
 }
 
-/** The chart's points: by the hour for today, else by day; the last one is still filling. */
 export function chartPoints(o = {}) {
   const today = o.range === 'today';
   const src = today ? (o.perHour || []) : (o.perDay || []);
@@ -290,7 +235,6 @@ export function chartPoints(o = {}) {
   });
 }
 
-/** A scale for the chart's three lines: the smallest whole step (1, 2, 2.5, 3, 5 × 10ⁿ) whose third line clears the tallest bar. */
 export function niceScale(max) {
   const x = Math.max(0, n0(max)) / 3;
   if (x <= 1) return { step: 1, top: 3 };
@@ -302,29 +246,17 @@ export function niceScale(max) {
   return { step: 10 * k, top: 30 * k };
 }
 
-/** The people the By person tab shows, members then open invitations. */
 export function filterPeople(data = {}, { q = '', role = 'all', app = 'all' } = {}) {
   const needle = String(q || '').trim().toLowerCase();
   const match = (name, email) => !needle || String(name || '').toLowerCase().includes(needle) || String(email || '').toLowerCase().includes(needle);
   const members = (data.people || []).filter((p) => match(p.name, p.email)
     && (role === 'all' || p.role === role)
     && (app === 'all' || (p.app && p.app.status) === app));
-  // An invitation has no app and no numbers: it shows unless an app status is asked for.
   const invites = app === 'all' ? (data.invites || []).filter((i) => match('', i.email) && (role === 'all' || i.role === role)) : [];
   return { members, invites, total: (data.people || []).length + (data.invites || []).length };
 }
 
-/* ── The view ─────────────────────────────────────────────────────────────── */
 
-/**
- * The page's HTML. `s`:
- *   range, tab, now (tests pin it)
- *   overview { data, loading, error }         GET /api/enterprise/activity
- *   people   { data, loading, error, q, role, app, selected }
- *   log      { rows, next, loading, more, error, status, feature, model, userId, userName, q, selected, live }
- *   changes  { rows, next, loading, more, error }
- *   chartTable, exporting, exportMsg { text, bad }
- */
 export function activityView(s = {}) {
   const tab = TABS.some((t) => t.id === s.tab) ? s.tab : 'overview';
   const panel = tab === 'people' ? peoplePanel(s) : tab === 'log' ? logPanel(s) : tab === 'changes' ? changesPanel(s) : overviewPanel(s);
@@ -364,7 +296,6 @@ function _bar(value, max) {
 
 const _toneIcon = (tone) => `<span class="qm-act-ico qm-act-ico--${tone}">${ICON[tone === 'bad' ? 'bad' : tone === 'warn' ? 'warn' : tone === 'ok' ? 'ok' : 'info'] || ICON.info}</span>`;
 
-/* Overview */
 
 export function overviewPanel(s = {}) {
   const part = s.overview || {};
@@ -488,7 +419,6 @@ function _attention(o, now) {
   return `<section class="qm-act-card" aria-labelledby="qmActAttnH"><h3 class="qm-act-h" id="qmActAttnH">Needs attention</h3>${body}</section>`;
 }
 
-/* By person */
 
 const _select = (id, label, options, value, extra = '') =>
   `<label class="qm-sr" for="${id}">${label}</label><div class="qm-select qm-act-select"><select id="${id}"${extra}>` +
@@ -557,9 +487,7 @@ function _personAside(p, d, now) {
     '</aside>';
 }
 
-/* Request log */
 
-/** The models the log's filter offers: those used in the range, and the one chosen. */
 export function modelOptions(overview, rows = [], chosen = '') {
   const seen = new Map();
   for (const m of ((overview && overview.byModel) || [])) if (m.model) seen.set(m.model, m.label || m.model);
@@ -594,7 +522,6 @@ export function logPanel(s = {}) {
       rows.map((r) => {
         const on = sel && r.id === sel.id;
         const res = resultInfo(r);
-        // "Warning: data source failed" → the word, and the reason under it.
         const [word, why] = res.word.split(': ');
         const who = r.name || r.email || 'Someone no longer here';
         return `<tr class="${on ? 'is-on' : ''}">` +
@@ -639,7 +566,6 @@ function _requestAside(r, now) {
     '</aside>';
 }
 
-/* Admin changes */
 
 export function changesPanel(s = {}) {
   const part = s.changes || {};
@@ -660,7 +586,6 @@ export function changesPanel(s = {}) {
     '</div>';
 }
 
-/* ── Controller ───────────────────────────────────────────────────────────── */
 
 const HOST_ID = 'qmAdminActivity';
 const VIEW_ID = 'adminActivityView';
@@ -696,7 +621,7 @@ function _render() {
   if (!el && focus.act) el = [...host.querySelectorAll(`[data-act="${focus.act}"]`)].find((b) => (b.dataset.range || b.dataset.tab || b.dataset.id) === focus.key) || null;
   if (el && !el.disabled) {
     el.focus();
-    if (focus.start != null && typeof el.setSelectionRange === 'function') { try { el.setSelectionRange(focus.start, focus.end); } catch { /* a field with no caret to put back */ } }
+    if (focus.start != null && typeof el.setSelectionRange === 'function') { try { el.setSelectionRange(focus.start, focus.end); } catch { } }
   }
 }
 
@@ -706,7 +631,6 @@ async function _loadOverview() {
   _render();
   let r = null;
   try { r = await api().entActivity?.({ range: S.range, tz: zone() }); } catch { r = null; }
-  // The admin picked another range meanwhile: that load's answer is the one shown.
   if (key !== S.range) return;
   if (r && r.ok) S.overview = { data: r, loading: false, error: null, key };
   else S.overview = { ...S.overview, loading: false, error: _fail(r, 'Couldn’t load the overview. Check your connection and try again.') };
@@ -742,8 +666,6 @@ async function _loadLog({ live = false } = {}) {
   }
   const fresh = r.requests || [];
   if (live && S.log.rows && S.log.key === key) {
-    // New requests go on top; what was loaded stays. A whole page of new ones
-    // (no overlap) starts the list again from this page.
     const have = new Set(S.log.rows.map((x) => x.id));
     const added = fresh.filter((x) => !have.has(x.id));
     if (!added.length) return;
@@ -788,12 +710,10 @@ async function _loadChanges({ more = false } = {}) {
   _render();
 }
 
-/** Load what the open tab shows, when it is missing or for another range. */
 function _ensure(force = false) {
   if (S.tab === 'overview' && (force || S.overview.key !== S.range)) return _loadOverview();
   if (S.tab === 'people' && (force || S.people.key !== S.range)) return _loadPeople();
   if (S.tab === 'log') {
-    // The model filter lists the range's models, which the overview knows.
     if (S.overview.key !== S.range && !S.overview.loading) _loadOverview().catch(() => {});
     if (force || S.log.key !== _logKey()) return _loadLog();
   }
@@ -807,8 +727,6 @@ function _viewShowing() {
 }
 
 function _stopLive() { if (_liveTimer) { clearInterval(_liveTimer); _liveTimer = null; } }
-// "Live · today": the log refreshes every 15 seconds while it shows today and
-// the page is open and in sight; any of those ending stops it.
 function _syncLive() {
   const want = S.tab === 'log' && S.range === 'today';
   if (!want) return _stopLive();
@@ -850,13 +768,11 @@ function _go(page) {
   return null;
 }
 
-// In a narrow window the details sit under the table: a row picked there
-// brings them into view. Beside the table they are already in sight.
 function _showAside(host) {
   const aside = host.querySelector('.qm-act-aside');
   const table = host.querySelector('.qm-act-split .qm-act-tablewrap');
   if (!aside || !table || aside.offsetTop <= table.offsetTop + 8) return null;
-  try { aside.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { /* an older engine: the panel stays where it is */ }
+  try { aside.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { }
   return null;
 }
 
@@ -934,7 +850,6 @@ function _wire(host) {
     e.preventDefault();
     _act(b.dataset.act, b, host).catch(() => {});
   });
-  // The tabs move with the arrow keys, Home and End (a tablist).
   host.addEventListener('keydown', (e) => {
     const t = e.target.closest && e.target.closest('[role="tab"]');
     if (!t) return;
@@ -943,7 +858,6 @@ function _wire(host) {
     if (to < 0) return;
     e.preventDefault();
     _act('tab', { dataset: { tab: TABS[to].id } }, host).catch(() => {});
-    // The page was drawn again for the new tab: the focus goes with it.
     const next = host.querySelector(`#qmActTab-${TABS[to].id}`);
     if (next) next.focus();
   });
@@ -960,7 +874,6 @@ function _wire(host) {
     if (!t) return;
     if (t.id === 'qmActPeopleQ') { S.people = { ...S.people, q: t.value, selected: null }; return _render(); }
     if (t.id === 'qmActLogQ') {
-      // The log's search asks the server: once typing pauses.
       S.log = { ...S.log, q: t.value };
       clearTimeout(_searchTimer);
       _searchTimer = setTimeout(() => { S.log = { ...S.log, selected: null }; _ensure().catch(() => {}); }, 350);
@@ -975,12 +888,10 @@ function _wire(host) {
   host.addEventListener('focusout', (e) => { if (e.target.closest && e.target.closest('.qm-act-bar') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.qm-act-bar'))) _hideTip(host); });
 }
 
-/** Fill Admin › Activity (organization.js calls this each time the page opens): what the open tab shows, fresh. */
 export function loadAdminActivity() {
   const host = typeof document !== 'undefined' && document.getElementById(HOST_ID);
   if (!host) return Promise.resolve();
   _wire(host);
-  // Reopened: every tab reads again when shown; what was shown stays until then.
   S.overview.key = null; S.people.key = null; S.log.key = null; S.changes.key = null;
   S.exportMsg = null;
   _render();
@@ -988,12 +899,10 @@ export function loadAdminActivity() {
   return _ensure(true);
 }
 
-/** For tests: forget everything this module holds. */
 export function _resetAdminActivityForTests() {
   _stopLive();
   clearTimeout(_searchTimer);
   S = _fresh();
 }
 
-/** For tests: the state as it is. */
 export function _stateForTests() { return S; }

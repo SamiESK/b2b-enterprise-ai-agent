@@ -1,18 +1,4 @@
 #!/bin/bash
-# The containers' environment on a company's own server (ADR 0046), written to
-# /data/quickmind/env/{db,gotrue,api}.env (mode 600) from two files:
-#
-#   /etc/quickmind/generated.env  what the server made for itself (secrets.sh)
-#   /etc/quickmind/settings.env   what the deploy brought: the SERVER_SETTINGS
-#                                 secret of the server's GitHub environment,
-#                                 one KEY=value a line (OPENROUTER_API_KEY,
-#                                 DEEPGRAM_API_KEY, RESEND_API_KEY,
-#                                 GOTRUE_SMTP_PASS, R2_..., ...)
-#
-# The same job as ../../host/stack/bin/render-env.sh does from SSM. Values are
-# written SINGLE-QUOTED: Compose interpolates `$` in env files. A setting the
-# API cannot boot without stops the deploy here, before anything restarts,
-# and a file is replaced only once all of it is written.
 . "$(dirname "$0")/common.sh"
 umask 077
 mkdir -p "$DATA/env"
@@ -23,13 +9,13 @@ cleanup() { local t; for t in "${TMPS[@]}"; do rm -f "$t"; done; }
 trap cleanup EXIT
 
 gen() { setting "$GENERATED" "$1"; }
-q() { # key value
+q() {
   case "$2" in
     *"'"*|*$'\n'*) echo "!! $1 contains a single quote or a newline; env files cannot hold it safely" >&2; exit 1 ;;
   esac
   printf "%s='%s'\n" "$1" "$2"
 }
-render() { # group producer
+render() {
   local out="$DATA/env/$1.env" tmp
   tmp="$(mktemp "$DATA/env/.$1.XXXXXX")"
   TMPS+=("$tmp")
@@ -38,7 +24,6 @@ render() { # group producer
   log "rendered $1.env ($(wc -l < "$out") keys)"
 }
 
-# The settings, one KEY=value a line; quotes around a value are dropped.
 settings_lines() {
   local line key v
   while IFS= read -r line || [ -n "$line" ]; do
@@ -75,20 +60,17 @@ gotrue_lines() {
   if [ -n "$smtp" ]; then q GOTRUE_SMTP_PASS "$smtp"; fi
 }
 
-# What the server decides about itself; a setting of the same name is ignored
-# (a pasted block must never replace the key that decrypts stored keys).
 RESERVED=" DATABASE_URL AUTH_URL AUTH_ANON_KEY AUTH_SERVICE_KEY INTEGRATION_ENCRYPTION_KEY DB_SSL API_BASE_URL PUBLIC_BASE_URL EMBEDDINGS_PROVIDER EMBEDDINGS_URL "
 api_lines() {
   local admin key v k
   q DATABASE_URL "postgres://quickmind_app:${APP_PW}@postgres:5432/quickmind"
   q AUTH_URL "https://${DOMAIN}"
   for k in AUTH_ANON_KEY AUTH_SERVICE_KEY INTEGRATION_ENCRYPTION_KEY; do q "$k" "$(gen "$k")"; done
-  # The License Manager's key: the settings' own when they bring one.
   admin="$(setting "$SETTINGS" ADMIN_API_TOKEN)"
   q ADMIN_API_TOKEN "${admin:-$(gen ADMIN_API_TOKEN)}"
   while IFS=$'\t' read -r key v; do
     case "$key" in
-      GOTRUE_*|R2_*|BACKUP_PING_URL|HEALTH_PING_URL|ADMIN_API_TOKEN) continue ;;   # not the API's, or written above
+      GOTRUE_*|R2_*|BACKUP_PING_URL|HEALTH_PING_URL|ADMIN_API_TOKEN) continue ;;
     esac
     case "$RESERVED" in *" $key "*) echo "[render-env] ignoring ${key} from SERVER_SETTINGS: this server sets it itself" >&2; continue ;; esac
     q "$key" "$v"

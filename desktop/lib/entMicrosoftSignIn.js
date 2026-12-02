@@ -1,22 +1,5 @@
 'use strict';
 
-/**
- * lib/entMicrosoftSignIn.js — "Continue with Microsoft" in a company's app,
- * the main process's side (ADR 0043, addendum 2026-11-08).
- *
- *   start   the loopback must be this app's: a company's app has no URL
- *           scheme to fall back on. The server gives Microsoft's page and a
- *           one-time state; only Microsoft's sign-in page is opened.
- *   wait    the browser comes back to the loopback's /oauth-callback, and
- *           ipc/auth.js hands this sign-in the answer whose state is its own
- *           (state._pendingEntSignIn), whatever else is waiting there.
- *   finish  the server turns the code into a session, which is kept exactly
- *           as an emailed code's is (`persist`).
- *
- * Every way it can end resolves { success, … } with a sentence, never throws,
- * and never names QuickMind. Tested in
- * src/overlay/__tests__/ent-microsoft-sign-in.test.js.
- */
 
 const { isSignInUrl, signInErrorWords } = require('./microsoftConnect');
 
@@ -33,7 +16,6 @@ async function signInWithMicrosoft({
   startLoopback, closeLoopback, openExternal, persist, timeoutMs = TIMEOUT_MS,
 }) {
   if (!companyId) return { success: false, error: "This app isn't set up for an organization yet." };
-  // A sign-in still waiting (its tab closed) gives way to this one.
   if (state._pendingEntSignIn) state._pendingEntSignIn.finish({ cancelled: true });
 
   const server = await startLoopback();

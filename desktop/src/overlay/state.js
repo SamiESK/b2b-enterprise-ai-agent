@@ -1,4 +1,3 @@
-/* ══ STATE ══ */
 export const State = {
   vadSilenceMs: 1400,
   vadMaxSeconds: 12,

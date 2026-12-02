@@ -1,18 +1,5 @@
 'use strict';
 
-/**
- * routes/aiKeys.js — a user's own AI provider keys (ADR 0022).
- *
- * GET    /api/ai-keys                 — stored keys (hint and status only) + providers
- * PUT    /api/ai-keys/:provider       — check a key with its provider, then save it
- * POST   /api/ai-keys/:provider/check — check the stored key again
- * POST   /api/ai-keys/active          — { provider | null, acknowledgeTraining? }
- * DELETE /api/ai-keys/:provider       — delete a stored key
- *
- * A key goes IN once and never comes back out: every response carries only
- * its last four characters. It is lifted off req.body the moment it is read,
- * so an error handler or Sentry looking at the request later cannot see it.
- */
 
 const express = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -33,8 +20,6 @@ async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);
 }
 
-// Each check is a call to the provider on the user's behalf: capped so the
-// endpoint cannot be used to probe keys or hammer a provider.
 const CHECKS = { max: 10, windowSeconds: 600 };
 
 const MESSAGES = {
@@ -43,8 +28,6 @@ const MESSAGES = {
   key_wrong_provider: 'That key belongs to a different provider.',
   key_rejected: (p) => `${R.LABELS[p]} rejected that key. Check you copied all of it.`,
   check_unavailable: (p) => `${R.LABELS[p]} couldn't be reached to check the key. Try again in a moment.`,
-  // Anthropic only: a key made outside any workspace needs a workspace header
-  // on every request. A key made inside a workspace does not.
   key_needs_workspace: 'This Anthropic key isn\'t tied to a workspace. Add the ID of the workspace to use, or paste a key made inside a workspace.',
   workspace_malformed: 'That doesn\'t look like a workspace ID. It starts with wrkspc_ (console.anthropic.com → Settings → Workspaces).',
   workspace_not_supported: 'Only Anthropic keys take a workspace ID.',
@@ -67,11 +50,6 @@ function providers() {
   }));
 }
 
-// The model choices in the desktop picker (config.js MODEL_PICKS) and what
-// each runs as on a direct key (llmModels.js), so the picker can say so. Null
-// on an OpenRouter key, where every model runs as itself. An app from before
-// the choices were renamed still shows its old cards ("gpt-5"), so each old
-// id that kept its model family gets its new choice's label too.
 function runsAs(provider) {
   if (provider !== 'anthropic' && provider !== 'openai') return null;
   const name = (id) => require('../aiServices').modelDisplayName(id);
@@ -90,20 +68,15 @@ async function snapshot(userId) {
     keys: list,
     active: active ? active.provider : null,
     providers: providers(),
-    // allowed: this plan may use its own key; required: AI runs only on one.
     plan: { name: planName, allowed: !!plan.ownKey, required: !!plan.ownKeyRequired },
     runsAs: runsAs(active && active.provider),
   };
 }
 
-// Own keys are a Bring Your Own / Pro / Max feature. Checked before any call
-// to a provider is made on the user's behalf.
 async function planAllows(userId) {
   return !!getPlan(await getUserPlan(userId)).ownKey;
 }
 
-// A thrown error with an HTTP status and a code (from llmKeys) is the caller's
-// answer; anything else is ours.
 function fail(res, next, err) {
   if (err && err.status && err.status < 500 && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
   if (err && err.status === 503 && err.code) return res.status(503).json({ error: err.message, code: err.code });
@@ -116,8 +89,6 @@ router.get('/', async (req, res, next) => {
   } catch (err) { fail(res, next, err); }
 });
 
-// Order matters only for readability: '/active' is a fixed path, the rest are
-// '/:provider' with a method or a suffix of their own.
 router.post('/active', async (req, res, next) => {
   try {
     const body = req.body || {};
@@ -131,10 +102,8 @@ router.post('/active', async (req, res, next) => {
 });
 
 router.put('/:provider', async (req, res, next) => {
-  // Off the request first, before anything else can fail and log it.
   const apiKey = R.cleanKey(req.body && req.body.apiKey);
   if (req.body) delete req.body.apiKey;
-  // Anthropic only: the workspace a key made outside any workspace must name.
   const workspaceId = R.cleanWorkspaceId(req.body && req.body.workspaceId);
   try {
     const { provider } = req.params;

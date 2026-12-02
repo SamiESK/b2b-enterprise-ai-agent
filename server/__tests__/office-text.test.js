@@ -5,12 +5,7 @@ import zlib from 'node:zlib';
 const require = createRequire(import.meta.url);
 const T = require('../integrations/officeText');
 
-// Reading a OneDrive / SharePoint file (ADR 0043). Graph gives a file's bytes,
-// never its text, and the server had no reader for Word or PowerPoint. These
-// run the reader on real files the `docx` and `exceljs` packages write, and on
-// a deck built entry by entry the way PowerPoint stores one.
 
-/** A zip of the given entries: { name, data, deflate? }. CRC is not checked by the reader. */
 function zip(entries) {
   const locals = [], centrals = [];
   let offset = 0;

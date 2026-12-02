@@ -3,21 +3,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * STRIP AUTO-DISMISS. Field report: "make sure that works" — it did not.
- * The countdown started only on mouseleave, so a strip the pointer never
- * entered never minimized. Now it starts when the answer lands, a bar drains
- * along the top edge, the pointer on the strip holds it (the bar refills and
- * waits for as long as the pointer stays), and leaving restarts the FULL
- * countdown. Driven against the real fade.js with a fake clock.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
 let fade, state, closeStrip, bar, strip, hoverFromMain;
-// The cursor, as main reports it (windowManager _stripHoverTick).
 const enter = () => hoverFromMain(true);
 const leave = () => hoverFromMain(false);
 
@@ -190,16 +181,10 @@ describe('wiring', () => {
     const stripLayer = html.indexOf('<div class="strip layer" id="strip">');
     expect(edge).toBeGreaterThan(-1);
     expect(timer).toBeGreaterThan(edge);
-    expect(timer).toBeLessThan(stripLayer);   // a surface child, not inside the strip layer
+    expect(timer).toBeLessThan(stripLayer);
   });
 });
 
-/**
- * THE ACTUAL REASON IT NEVER MINIMIZED. STRIP_DEFAULTS (and the strip's own
- * DEFAULT_SETTINGS) said alwaysShow: true, every read and save merges over
- * them, and always-show switches auto-dismiss off. Every other default says
- * false. Defaults fixed, and the stored value reset once.
- */
 describe('"always show" defaults to off everywhere', () => {
   it('STRIP_DEFAULTS and the strip CFG default agree with main.js and the Settings tab', () => {
     expect(read('lib/windowManager.js')).toMatch(/autoCopy:\s+false,[\s\S]{0,600}alwaysShow:\s+false,\s*opacity:/);

@@ -3,12 +3,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// MCP client OAuth flow (ADR 0011) — pins the same ownership-binding property
-// the fixed-provider app-bound flow already closed (see oauth-app-bound.test.js):
-// a code can only ever be turned into stored tokens by the user who started
-// the flow. routes/mcp.js and integrations/mcpClient.js need a live DB / MCP
-// server at call time, so — like oauth-app-bound — these are source-SHAPE
-// assertions, each pinning one part of the design so it can't silently regress.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (...p) => readFileSync(path.join(__dirname, '..', ...p), 'utf8');
@@ -31,7 +25,6 @@ describe('POST /servers/:id/complete — authenticated finalize with ownership b
     expect(routesSrc).toMatch(/const userId = await resolveUserId\(req\)/);
     expect(routesSrc).toMatch(/userId !== stateEntry\.userId/);
     expect(routesSrc).toMatch(/status\(403\)/);
-    // The 403 branch sits BEFORE completeMcpOAuth (the token exchange) runs.
     const idx403 = routesSrc.indexOf('userId !== stateEntry.userId');
     const idxExchange = routesSrc.indexOf('await completeMcpOAuth(', idx403);
     expect(idx403).toBeGreaterThan(0);

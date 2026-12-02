@@ -1,48 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * company-build.js — get a company's own app (ADR 0037) ready for
- * electron-builder.
- *
- *   node scripts/company-build.js --company <company id> [--api <url>]
- *   node scripts/company-build.js --company <id> --name "Acme" --logo acme.png   (no API: a local try)
- *
- * QuickMind sets the company up in the License Manager, as its IT would: its
- * one name and its logo. This reads them back from the API and writes
- * build/company/:
- *
- *   company.json, company-logo.png       the app's Resources; lib/edition.js
- *                                        finds them, and the app is the company's
- *   icon-mac.png (1024), icon-win.png    the app icon, made from the logo
- *   installer-sidebar.bmp, -header.bmp   the Windows installer's pictures
- *   electron-builder.json                package.json's build, as the company's app
- *
- * and the build runs with `--config build/company/electron-builder.json`
- * (.github/workflows/apps.yml appends it to build:mac:company /
- * build:win:company, whose last command is electron-builder).
- *
- * The company's app is its own app to the OS, and nothing a person sees in it
- * or around it says QuickMind: its name and icon, its own bundle id
- * (edition.appIdFor: stable across rebuilds and renames, neutral), its name
- * as the Windows publisher, no copyright line, no quickmind:// links,
- * Info.plist's permission sentences in its name, and the installer's pictures
- * from its logo.
- *
- * Its own update feed (2026-11-02): companies/<id>/ on QuickMind's update
- * host (lib/companyFeed.js), which only this company's builds write. A new
- * build reaches its people by itself, as QuickMind's do; QuickMind's own feed
- * (the root) is never one a company's app follows.
- *
- * NO MEETING ENGINE (2026-11-08): a company's app has no meetings and no
- * MagicDot (lib/companyFeatures.js). Its package leaves out what only meetings
- * use: the whisper.cpp helper with its native libraries (onnxruntime,
- * sherpa-onnx, transformers.js), its speech models, and the Mac transcriber
- * (companyFeatures.MEETING_ENGINE_RESOURCES), and its Info.plist asks for
- * nothing meetings needed (Speech Recognition, system audio). The build
- * scripts for a company (build:mac:company / build:win:company) do not stage
- * them either; this config is what makes sure, whatever was staged before.
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -55,11 +13,8 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT_REL = 'build/company';
 const DEFAULT_API = 'https://api.tryquickmind.com';
 
-// Characters that would break a file name on Windows or a string in the NSIS
-// installer script ($ is NSIS's variable sign, ` and " its quotes).
 const UNBUILDABLE = /[\\/:*?"<>|`$]/;
 
-/** The company, checked for a build: its id and a name every platform can use. */
 function buildableCompany({ companyId, name }) {
   const c = edition.parseCompany({ companyId, name });
   if (!c) throw new Error(`Not a company: id ${JSON.stringify(companyId)}, name ${JSON.stringify(name)}.`);
@@ -70,14 +25,12 @@ function buildableCompany({ companyId, name }) {
   return c;
 }
 
-/** A package name for the company (the Windows install folder falls back to it). */
 function packageName(company) {
   const slug = company.name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
   return slug || `app-${company.id.slice(0, 8)}`;
 }
 
-/** QuickMind's update host: the url of package.json's generic publish entry. */
 function updateHost(build) {
   const entry = [].concat((build && build.publish) || []).find((p) => p && p.provider === 'generic' && p.url);
   if (!entry) throw new Error('package.json has no generic publish feed to put the company\'s under.');
@@ -91,42 +44,23 @@ function rename(s, name) {
     .replace(/Quick\s?Dot/g, 'MagicDot');
 }
 
-/** Where an extraResources entry lands in Resources (a bare string lands under its own name). */
 function _resourceTo(r) {
   if (typeof r === 'string') return path.posix.basename(r.replace(/\\/g, '/'));
   return r && typeof r.to === 'string' ? r.to.replace(/\\/g, '/').replace(/^\.?\/+|\/+$/g, '') : '';
 }
 
-/** An extraResources list without the meeting engine (MEETING_ENGINE_RESOURCES). Pure. */
 function withoutMeetingEngine(list) {
   return (Array.isArray(list) ? list : []).filter((r) => !MEETING_ENGINE_RESOURCES.includes(_resourceTo(r)));
 }
 
-// Info.plist sentences only meetings need: Apple's speech recognition (the Mac
-// transcriber) and the system audio of a call. A company's app asks for neither.
 const MEETING_ONLY_INFO = Object.freeze(['NSSpeechRecognitionUsageDescription', 'NSAudioCaptureUsageDescription']);
 
-/**
- * A company's Mac app, packed and not yet signed: take out of its Info.plist
- * what only meetings ask for. companyConfig leaves the keys out of extendInfo,
- * but since Electron 43 Electron's OWN Info.plist carries
- * NSAudioCaptureUsageDescription (scripts/patch-electron-icon.js), and
- * electron-builder starts from it, so company build #23 (2026-11-09) still asked
- * for it and failed "Verify the meeting engine is not in the package". Nothing in
- * a company's app captures system audio (its meetings answer "no meetings",
- * ipc/meetingOff.js), so nothing asks without the sentence.
- *
- * Runs from the afterPack hook (scripts/adhoc-sign.js), before anything signs,
- * in signed builds too. QuickMind's own app (no Resources/company.json) keeps
- * every key. Returns the keys it took out.
- */
 function stripMeetingInfo(appPath, { exec = null, exists = fs.existsSync } = {}) {
   if (!exists(path.join(appPath, 'Contents', 'Resources', 'company.json'))) return [];
   const run = exec || ((file, args) => require('child_process').execFileSync(file, args, { stdio: ['ignore', 'pipe', 'pipe'] }));
   const plist = path.join(appPath, 'Contents', 'Info.plist');
   const removed = [];
   for (const key of MEETING_ONLY_INFO) {
-    // plutil reads a key it does not find as an error: then there is nothing to take out.
     try { run('/usr/bin/plutil', ['-extract', key, 'raw', plist]); } catch { continue; }
     run('/usr/bin/plutil', ['-remove', key, plist]);
     removed.push(key);
@@ -134,10 +68,6 @@ function stripMeetingInfo(appPath, { exec = null, exists = fs.existsSync } = {})
   return removed;
 }
 
-/**
- * package.json's build, as the company's app. Pure: the caller writes it.
- * Paths are relative to desktop/, as electron-builder reads them.
- */
 function companyConfig(build, { companyId, name, dir = OUT_REL }) {
   const company = buildableCompany({ companyId, name });
   const at = (f) => `${dir}/${f}`;
@@ -153,10 +83,6 @@ function companyConfig(build, { companyId, name, dir = OUT_REL }) {
     author: { name: company.name },
   };
   c.protocols = [];
-  // ITS OWN FEED, never QuickMind's: the company's folder on the same host.
-  // electron-builder writes it into the app (Resources/app-update.yml) and
-  // next to the installers (latest.yml / latest-mac.yml), which
-  // apps.yml uploads to that folder.
   c.publish = [{ provider: 'generic', url: companyFeed.companyFeedUrl(updateHost(build), company.id), channel: 'latest' }];
   c.directories = { ...(c.directories || {}), output: 'dist-company' };
   c.extraResources = [
@@ -169,12 +95,9 @@ function companyConfig(build, { companyId, name, dir = OUT_REL }) {
   for (const [k, v] of Object.entries((c.mac && c.mac.extendInfo) || {})) {
     info[k] = typeof v === 'string' ? rename(v, company.name) : v;
   }
-  // QuickMind's says what the Assistant does, which a company's app does not have.
   if ('NSAppleEventsUsageDescription' in info) {
     info.NSAppleEventsUsageDescription = `${company.name} uses AppleScript to detect the focused app and paste results.`;
   }
-  // No meetings: no speech recognition or call audio to ask for, and the screen
-  // is asked for only for what is on it.
   for (const k of MEETING_ONLY_INFO) delete info[k];
   if ('NSScreenRecordingUsageDescription' in info) {
     info.NSScreenRecordingUsageDescription = `${company.name} captures your screen to provide context-aware AI responses about what you're looking at.`;
@@ -182,30 +105,19 @@ function companyConfig(build, { companyId, name, dir = OUT_REL }) {
   if ('NSMicrophoneUsageDescription' in info) {
     info.NSMicrophoneUsageDescription = `${company.name} uses the microphone for voice commands and dictation.`;
   }
-  // THE APP ICON GOES INSIDE THE APP TOO, as Resources/company-icon.png: the
-  // tray, a notification and QuickMind's own row in a list show the app's icon,
-  // and the company's is this square picture (a logo may be any shape; resized
-  // into a 32 px tray slot it would stretch). Each platform its own. On
-  // Windows also as the .ico (company-icon.ico), which the tray takes as it is
-  // (lib/windowManager.js createTray), as QuickMind's own tray does.
   const ownIcon = (file) => ({ from: at(file), to: 'company-icon.png' });
   c.mac = {
     ...(c.mac || {}),
     icon: at('icon-mac.png'),
-    // The dmg is for the first install; the zip is what an update downloads
-    // (latest-mac.yml names it, and macOS's updater installs only a zip).
     target: [{ target: 'dmg', arch: ['arm64'] }, { target: 'zip', arch: ['arm64'] }],
     extendInfo: info,
     extraResources: [...withoutMeetingEngine(c.mac && c.mac.extraResources), ownIcon('icon-mac.png')],
   };
   c.dmg = { ...(c.dmg || {}), title: company.name, artifactName: '${productName}-${version}.${ext}' };
-  delete c.dmg.icon; // the volume icon is then the app's
+  delete c.dmg.icon;
 
   c.win = {
     ...(c.win || {}),
-    // Every size drawn at its size (see "Windows: the logo itself" below):
-    // electron-builder takes an .ico as it is, for the exe, its shortcuts and
-    // the installer.
     icon: at('icon-win.ico'),
     target: ['nsis'],
     extraResources: [
@@ -222,14 +134,11 @@ function companyConfig(build, { companyId, name, dir = OUT_REL }) {
     uninstallerSidebar: at('installer-sidebar.bmp'),
     installerHeader: at('installer-header.bmp'),
   };
-  // QuickMind's icons; left out, the installer wears the app's.
   for (const k of ['installerIcon', 'uninstallerIcon', 'installerHeaderIcon']) delete c.nsis[k];
   return c;
 }
 
-// ── Pictures from the logo ──────────────────────────────────────────────────
 
-/** What the logo is like: how much of it is opaque, how light, its edge colour. */
 function logoStats(pixels, width, height) {
   let opaque = 0, lumSum = 0, lumW = 0;
   const edge = [0, 0, 0, 0];
@@ -257,12 +166,6 @@ function logoStats(pixels, width, height) {
   };
 }
 
-/**
- * How the logo sits on its tile. A square logo with its own background fills
- * the tile; one with its own background but another shape sits on that
- * background colour; a logo drawn on transparency sits on white, or on near
- * black when it is light itself (a white logo on white would vanish).
- */
 function artPlan({ fill, lum, edge, aspect }) {
   if (fill >= 0.9) {
     if (Math.abs(aspect - 1) <= 0.05) return { background: edge || '#ffffff', inset: 0 };
@@ -281,7 +184,6 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/** The logo on its rounded tile at (x, y), s square. */
 function drawTile(ctx, img, plan, x, y, s, { radius = s * 0.225, shadow = false } = {}) {
   ctx.save();
   if (shadow) {
@@ -307,41 +209,10 @@ function drawTile(ctx, img, plan, x, y, s, { radius = s * 0.225, shadow = false 
   ctx.restore();
 }
 
-// ── Windows: the logo itself ────────────────────────────────────────────────
-//
-// macOS puts every app icon on its own rounded square, and the Mac's art above
-// is one. Windows does not: the taskbar, the tray and the Start menu draw an
-// icon as it is. A logo drawn on transparency got the Mac's tile on Windows
-// too, near black (white for a dark logo) with 16% of it all around the logo,
-// and on the taskbar and in the tray that tile read as a black border ("i do
-// not want to see a black border around the app icon", 2026-11-09; MODHS's and
-// GOFSCO's builds both logged "icon on #16181d, inset 16%"). So on Windows:
-//
-// - a logo drawn on transparency IS the icon: no tile, its empty margin
-//   trimmed, as large as the frame allows;
-// - a logo with its own background keeps its tile, which is that background
-//   (nothing is drawn around it that is not the logo's own colour);
-// - a logo that would all but vanish on one of the taskbar's two colours (a
-//   white logo on Windows' light taskbar, the one the tile was there for)
-//   gets a thin edge that follows its shape, in the OTHER taskbar's own
-//   colour: on the taskbar that needs it, it gives the logo a grey outline; on
-//   the other it is that taskbar's colour, so nothing is there to see (a black
-//   edge, tried first, left a faint dark ring on the dark taskbar);
-// - every size Windows asks for is drawn at that size, into one .ico. It was a
-//   256 PNG that electron-builder put in an .ico alone, which Windows shrank
-//   for the 16 to 48 px slots itself: QuickMind's own icon moved off that for
-//   being soft (scripts/generate-win-icons.js), and an edge shrunk without its
-//   transparency weighed in comes out darker, a thin black border of its own.
-//   The sizes are the tray's and the taskbar's at 100 to 200% scaling.
 
 const WIN_ICO_SIZES = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256];
 
-// Windows 11's taskbar, in light and in dark mode (Windows 10's are within a
-// few levels of these).
 const WIN_TASKBAR = { light: [243, 243, 243], dark: [32, 32, 32] };
-// The edge: its width a share of the frame (a pixel at 24 to 32 px), its
-// strength, and the share of a logo that must be too faint (contrast under
-// FAINT) on a taskbar before it gets one.
 const WIN_EDGE = { width: 0.03, alpha: 0.6, faint: 1.5, share: 0.6 };
 
 const _LIN = Array.from({ length: 256 }, (_, v) => {
@@ -349,13 +220,8 @@ const _LIN = Array.from({ length: 256 }, (_, v) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 });
 const _luminance = (r, g, b) => 0.2126 * _LIN[r] + 0.7152 * _LIN[g] + 0.0722 * _LIN[b];
-/** WCAG's contrast ratio of two relative luminances. */
 const _contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
-/**
- * How much of the logo (by opacity, its solid half only) is too faint to see
- * on each taskbar: { light, dark }, each 0..1.
- */
 function faintShare(pixels) {
   const light = _luminance(...WIN_TASKBAR.light);
   const dark = _luminance(...WIN_TASKBAR.dark);
@@ -371,7 +237,6 @@ function faintShare(pixels) {
   return all ? { light: onLight / all, dark: onDark / all } : { light: 0, dark: 0 };
 }
 
-/** Where the logo has anything to see (alpha ≥ 10%): { x, y, w, h }, or null. */
 function logoBounds(pixels, width, height, minAlpha = 26) {
   let x0 = width, y0 = height, x1 = -1, y1 = -1;
   for (let y = 0; y < height; y++) {
@@ -388,11 +253,6 @@ function logoBounds(pixels, width, height, minAlpha = 26) {
 
 const _hexOf = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 
-/**
- * How the logo sits in a Windows icon: on its own background's tile, or alone,
- * with an edge in the other taskbar's colour when it would vanish on one
- * (`for`: the taskbar the edge is there for).
- */
 function winPlan(stats, faint = { light: 0, dark: 0 }) {
   if (stats.fill >= 0.9) return { ...artPlan(stats), tile: true };
   if (faint.light >= WIN_EDGE.share) return { tile: false, edge: _hexOf(WIN_TASKBAR.dark), for: 'light' };
@@ -400,11 +260,8 @@ function winPlan(stats, faint = { light: 0, dark: 0 }) {
   return { tile: false, edge: null };
 }
 
-/** One Windows icon frame, s square, as the plan says. */
 function drawWinFrame(ctx, img, plan, bounds, s) {
   if (plan.tile) {
-    // The logo's own background: the tile as before (16 of 512 around it,
-    // its corners a fifth of it).
     const m = (s * 16) / 512;
     drawTile(ctx, img, plan, m, m, s - 2 * m, { radius: (s - 2 * m) * 0.2 });
     return;
@@ -422,8 +279,6 @@ function drawWinFrame(ctx, img, plan, bounds, s) {
   lx.imageSmoothingQuality = 'high';
   lx.drawImage(img, b.x, b.y, b.w, b.h, (s - w) / 2, (s - h) / 2, w, h);
   if (edge) {
-    // The logo's shape in the edge's colour, widened by `edge` all round
-    // (drawn at 24 points of a circle), at half strength under the logo.
     const shape = createCanvas(s, s);
     const sx = shape.getContext('2d');
     sx.drawImage(logo, 0, 0);
@@ -444,13 +299,6 @@ function drawWinFrame(ctx, img, plan, bounds, s) {
   ctx.drawImage(logo, 0, 0);
 }
 
-/**
- * Give the frame's invisible pixels the logo's colour (they come out of a
- * canvas black). Anything that shrinks the icon without weighing transparency
- * mixes those pixels into the logo's edge; black ones ring a light logo in
- * grey, logo-coloured ones change nothing. First the logo's average colour
- * everywhere, then its nearest colours in the three rings around it.
- */
 function bleed(pixels, width, height) {
   let r = 0, g = 0, b = 0, n = 0;
   for (let i = 0; i < pixels.length; i += 4) {
@@ -494,7 +342,6 @@ function bleed(pixels, width, height) {
   return pixels;
 }
 
-/** A 24-bit BMP (what NSIS shows on its pages) from RGBA pixels. */
 function bmp24(pixels, width, height) {
   const row = Math.ceil((width * 3) / 4) * 4;
   const size = 54 + row * height;
@@ -504,7 +351,7 @@ function bmp24(pixels, width, height) {
   b.writeUInt32LE(54, 10);
   b.writeUInt32LE(40, 14);
   b.writeInt32LE(width, 18);
-  b.writeInt32LE(height, 22); // bottom-up
+  b.writeInt32LE(height, 22);
   b.writeUInt16LE(1, 26);
   b.writeUInt16LE(24, 28);
   b.writeUInt32LE(row * height, 34);
@@ -514,7 +361,7 @@ function bmp24(pixels, width, height) {
     const o = 54 + (height - 1 - y) * row;
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      const a = pixels[i + 3] / 255; // onto white
+      const a = pixels[i + 3] / 255;
       b[o + x * 3] = Math.round(pixels[i + 2] * a + 255 * (1 - a));
       b[o + x * 3 + 1] = Math.round(pixels[i + 1] * a + 255 * (1 - a));
       b[o + x * 3 + 2] = Math.round(pixels[i] * a + 255 * (1 - a));
@@ -523,10 +370,6 @@ function bmp24(pixels, width, height) {
   return b;
 }
 
-/**
- * Every picture the build needs, from the logo's PNG bytes. Returns
- * { 'icon-mac.png': Buffer, … } and the plan it used.
- */
 async function makeArt(logoPng) {
   const { createCanvas, loadImage } = require('@napi-rs/canvas');
   const img = await loadImage(logoPng);
@@ -544,12 +387,9 @@ async function makeArt(logoPng) {
     return [c, ctx];
   };
 
-  // macOS: Apple's grid, an 824 tile with its shadow on a 1024 canvas.
   const [mac, macCtx] = canvas(1024, 1024, false);
   drawTile(macCtx, img, plan, 100, 100, 824, { radius: 185, shadow: true });
 
-  // Windows: the logo itself (above), every size in one .ico, and the same at
-  // 512 as a PNG for what takes a picture file (a notification, a list).
   const winplan = winPlan(stats, faintShare(logoPixels));
   const bounds = logoBounds(logoPixels, img.width, img.height);
   const winFrame = (s) => {
@@ -558,9 +398,6 @@ async function makeArt(logoPng) {
     return pngFromRgba(bleed(ctx.getImageData(0, 0, s, s).data, s, s), s, s);
   };
 
-  // The installer's pages, laid out as QuickMind's own are: white, the mark
-  // in the sidebar's upper half and in the middle of the header. A page is
-  // white, so the logo keeps its tile there: a light logo would vanish on it.
   const [side, sideCtx] = canvas(164, 314, true);
   drawTile(sideCtx, img, plan, 26, 56, 112);
   const [head, headCtx] = canvas(150, 57, true);
@@ -580,7 +417,6 @@ async function makeArt(logoPng) {
   };
 }
 
-// ── The command ─────────────────────────────────────────────────────────────
 
 function parseArgs(argv) {
   const out = {};
@@ -633,7 +469,6 @@ async function main(argv = process.argv.slice(2)) {
   write('company-logo.png', src.logo);
   for (const [f, data] of Object.entries(art.files)) write(f, data);
   write('electron-builder.json', `${JSON.stringify(config, null, 2)}\n`);
-  // For the workflow's upload (not packaged): where this company's feed lives.
   const feed = { folder: companyFeed.folderFor(company.id), url: config.publish[0].url };
   write('feed.json', `${JSON.stringify(feed, null, 2)}\n`);
 

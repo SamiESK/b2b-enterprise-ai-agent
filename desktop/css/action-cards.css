@@ -1,25 +1,11 @@
-/* ============================================================
-   QuickMind — Action Cards  (shared: Mini Strip + Dashboard chat)
-   Result cards for created/updated/deleted files, reminders,
-   notes, rules, email. Classes are namespaced `qmac-*` so they
-   never collide with the legacy `qm-*` cards. Color = kind.
-   Green is reserved for the success check + status chips.
-   Imported by desktop/mini-strip.css and desktop/overlay.css.
-   ============================================================ */
 
-/* Variables reuse the app's --qm-* palette where present; these
-   fallbacks keep the cards correct even if loaded standalone. */
 :root {
   --qmac-ease: cubic-bezier(.22,1,.36,1);
   --qmac-blue-l: #93b4ff;
   --qmac-green:  #34d399;
 }
 
-/* ─────────────────────────── CARD ─────────────────────────── */
 .qmac-card {
-  /* Wraps: when the name and the buttons don't both fit (the strip is ~430px
-     and a file card has Download + Save to Drive), the buttons drop to a row
-     of their own instead of squeezing the name to one letter per line. */
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 13px;
   padding: 13px; border-radius: 15px;
   background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08);
@@ -30,7 +16,6 @@
 .qmac-card.qmac-busy { border-style: dashed; border-color: rgba(255,255,255,.14); }
 .qmac-card.qmac-clickable { cursor: pointer; }
 
-/* ─────────────────────────── TILE ─────────────────────────── */
 .qmac-tile {
   position: relative; flex: 0 0 44px; width: 44px; height: 44px;
   border-radius: 12px; display: flex; align-items: center; justify-content: center;
@@ -44,7 +29,6 @@
 .qmac-tile.qmac-task { background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.34); color: #7dd3fc; }
 .qmac-tile.qmac-gone { background: rgba(255,255,255,.04);border: 1px solid rgba(255,255,255,.08);color: rgba(255,255,255,.28); }
 
-/* corner badges — qmac-done = created/finished, qmac-edit = updated */
 .qmac-tile.qmac-done::after,
 .qmac-tile.qmac-edit::after {
   content: ""; position: absolute; right: -4px; bottom: -4px;
@@ -61,7 +45,6 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E");
 }
 
-/* ────────────────────── BODY / META / ACTIONS ────────────────────── */
 .qmac-cbody { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .qmac-ctitle { font-size: 13.5px; font-weight: 600; letter-spacing: -.1px; color: rgba(255,255,255,.94);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -99,7 +82,6 @@
 .qmac-iconb:hover { background: rgba(255,255,255,.11); }
 .qmac-iconb svg { width: 14px; height: 14px; }
 
-/* ─────────────────────── STATUS CHIPS ─────────────────────── */
 .qmac-chip { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
   font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
 .qmac-chip.qmac-g { color: #6ee7b7;          background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.3); }
@@ -109,18 +91,11 @@
 .qmac-chip.qmac-t { color: #5eead4;          background: rgba(45,212,191,.12); border: 1px solid rgba(45,212,191,.3); }
 .qmac-chip.qmac-n { color: rgba(255,255,255,.4); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); }
 
-/* ────────────────── IN-PROGRESS INDICATORS ────────────────── */
 .qmac-bar { height: 3px; margin-top: 8px; border-radius: 99px; background: rgba(255,255,255,.09); overflow: hidden; }
-/* Progressive, single-pass fill that decelerates toward the end and HOLDS there
-   (forwards, no loop) — reads like real progress that slows near completion. The
-   card is removed the moment generation finishes, so it never needs to reach 100%. */
 .qmac-bar > i { display: block; height: 100%; width: 4%; border-radius: 99px; background: #2563eb;
   animation: qmac-fill 7s var(--qmac-ease) forwards; }
 @keyframes qmac-fill { 0% { width: 4%; } 70% { width: 82%; } 100% { width: 94%; } }
 
-/* Tapered arc masked to a circle — one continuous sweep with a soft tail, the
-   same motion language as the status-line ring. No hard leading edge like a
-   border-spinner, so it reads as a smooth orbit rather than a ticking wheel. */
 .qmac-spin { width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%;
   background: conic-gradient(from 0deg, transparent 0deg, transparent 170deg, var(--qmac-blue-l) 340deg, var(--qmac-blue-l) 360deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
@@ -144,7 +119,6 @@
 }
 @keyframes qmac-shimmer { to { background-position: -200% 0; } }
 
-/* ───────────── EXPANDED CARD (email, rule, update, delete) ───────────── */
 .qmac-card.qmac-col { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
 .qmac-card.qmac-col .qmac-crow { display: flex; align-items: center; gap: 13px; padding: 13px; }
 .qmac-cdet { padding: 13px 15px; border-top: 1px solid rgba(255,255,255,.08);
@@ -157,38 +131,28 @@
 .qmac-foot { display: flex; gap: 8px; justify-content: flex-end;
   padding: 11px 13px; border-top: 1px solid rgba(255,255,255,.08); }
 
-/* ───────────────────────── DIFF (updates) ───────────────────────── */
 .qmac-diff { display: flex; flex-direction: column; gap: 5px; }
 .qmac-dl { display: flex; gap: 9px; padding: 4px 9px; border-radius: 7px; font-size: 12px; line-height: 1.5; }
 .qmac-dl .qmac-sg { width: 9px; flex-shrink: 0; font-weight: 700; }
 .qmac-dl.qmac-add { background: rgba(52,211,153,.09); }
 .qmac-dl.qmac-add .qmac-sg { color: #6ee7b7; }
 .qmac-dl.qmac-add span:last-child { color: rgba(255,255,255,.86); }
-/* "+3 more" under a note card's preview (src/shared/note-card.js). */
 .qmac-dl.qmac-more span:last-child { color: rgba(255,255,255,.4); font-size: 11.5px; }
 .qmac-dl.qmac-rem { background: rgba(239,68,68,.08); }
 .qmac-dl.qmac-rem .qmac-sg { color: #fca5a5; }
 .qmac-dl.qmac-rem span:last-child { color: rgba(255,255,255,.4); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
 
-/* ───────────────────────── DELETED ───────────────────────── */
 .qmac-card.qmac-gone { background: transparent; border-style: dashed; border-color: rgba(255,255,255,.08); }
 .qmac-card.qmac-gone:hover { transform: none; background: rgba(255,255,255,.02); }
 .qmac-card.qmac-gone .qmac-ctitle { color: rgba(255,255,255,.4); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.28); }
 .qmac-card.qmac-gone .qmac-csub { color: rgba(255,255,255,.28); }
 
-/* ─────────────────────── PLAN LIMIT (src/shared/plan-limit.js) ───────────────────────
-   Replaces the answer when the server refuses on a plan cap. Amber, not red: an
-   account state with a next step, not a crash — but a distinct card, so it can't
-   be mistaken for a reply. Static: nothing on it moves, since movement is what
-   read as "still trying". */
 .qmac-card.qmac-limit { border-color: rgba(245,158,11,.28);
   background: linear-gradient(180deg, rgba(245,158,11,.075), rgba(245,158,11,.02) 60%, rgba(255,255,255,.02)); }
 .qmac-card.qmac-limit:hover { transform: none; border-color: rgba(245,158,11,.36); }
 .qmac-tile.qmac-limit-tile { background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.36); color: #fbbf24; }
 .qmac-card.qmac-limit .qmac-ctitle { white-space: normal; }
 .qmac-card.qmac-limit .qmac-csub { display: block; line-height: 1.45; color: rgba(255,255,255,.58); }
-/* An answer at its length limit (src/shared/cut-notice.js): its detail is a
-   sentence, and a reason when Continue fails, so it wraps inside the card. */
 .qmac-card.qm-cut-notice .qmac-csub { white-space: normal; }
 .qmac-limit-meter { height: 4px; margin: 0 13px 2px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
 .qmac-limit-meter > i { display: block; width: 100%; height: 100%; border-radius: inherit;
@@ -197,7 +161,6 @@
   padding: 11px 13px; margin-top: 9px; border-top: 1px solid rgba(255,255,255,.08); }
 .qmac-limit-reset { font-size: 11.5px; color: rgba(255,255,255,.46); font-variant-numeric: tabular-nums; }
 
-/* ──────────────────── MINI STRIP (≤380px) ──────────────────── */
 @media (max-width: 380px) {
   .qmac-limit-foot { flex-wrap: wrap; }
   .qmac-limit-foot .qmac-btn { flex: 1 0 100%; justify-content: center; }
@@ -209,8 +172,6 @@
   .qmac-cact { width: 100%; }
   .qmac-cact .qmac-btn { flex: 1; justify-content: center; }
   .qmac-foot .qmac-btn { flex: 1; justify-content: center; }
-  /* Busy cards stay a single row — the spinner sits inline on the right, never
-     wrapping to its own line under the tile like the full-width buttons do. */
   .qmac-card.qmac-busy { flex-wrap: nowrap; }
   .qmac-card.qmac-busy .qmac-cact { width: auto; align-self: flex-start; }
 }
@@ -220,15 +181,6 @@
   .qmac-card:hover { transform: none; }
 }
 
-/* ============================================================
-   STATUS LINE  (streaming phase narration + model handoff)
-   A phase glyph + a shimmering label. The glyph colour says WHERE
-   the work happens: violet (v) = reading what you gave it,
-   teal (t) = reaching outside, blue (b) = QuickMind's own memory/
-   output, neutral (n) = idle. `.qms-ring` orbits while waiting on
-   the network; `.qms-pulse` is the default breathing "thinking" dot.
-   Once tokens arrive the glyph is swapped for the provider mark.
-   Classes are namespaced `qms-*`. Shared by strip + overlay. */
 .qms-glyph {
   position: relative; flex-shrink: 0;
   width: 22px; height: 22px; border-radius: 7px;
@@ -241,14 +193,11 @@
 .qms-glyph.qms-a { background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.34); color: #fbbf24; }
 .qms-glyph.qms-t { background: rgba(45,212,191,.13); border: 1px solid rgba(45,212,191,.32); color: #5eead4; }
 
-/* default "thinking" phase — breathing dot, no icon */
 .qms-glyph.qms-pulse { background: transparent; border: none; }
 .qms-glyph.qms-pulse i { width: 9px; height: 9px; border-radius: 50%; background: var(--qmac-blue-l);
   animation: qms-breathe 1.6s var(--qmac-ease) infinite; }
 @keyframes qms-breathe { 0%,100% { transform: scale(.72); opacity: .45; } 50% { transform: scale(1); opacity: 1; } }
 
-/* network wait — a tapered arc orbits the glyph on a faint track, following the
-   rounded-rect edge via a border-box mask instead of a spinning square corner. */
 .qms-glyph.qms-ring::before,
 .qms-glyph.qms-ring::after {
   content: ""; position: absolute; inset: -3.5px; border-radius: 10px; padding: 1.5px; pointer-events: none;
@@ -264,16 +213,12 @@
 }
 @keyframes qms-orbit { to { transform: rotate(360deg); } }
 
-/* model handoff — provider mark (SVG logo) replaces the glyph */
 .qms-mchip { flex-shrink: 0; width: 18px; height: 18px; border-radius: 5px; overflow: hidden; background: transparent;
   display: flex; align-items: center; justify-content: center; }
 .qms-mchip img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .qms-mchip.qms-web { background: linear-gradient(135deg, #2dd4bf, #0d9488); color: #fff; font-size: 10px; font-weight: 700; }
 .qms-mchip.qms-web svg { width: 11px; height: 11px; }
 
-/* Shimmer applied directly to the label element (two-class rule so it beats the
-   plain `.conv-think-label` / overlay label colour + pulse regardless of import
-   order). The sweep never stops, so a long phase still reads as live. */
 .qms-sh {
   background: linear-gradient(90deg, rgba(255,255,255,.4) 0%, rgba(255,255,255,.9) 50%, rgba(255,255,255,.4) 100%);
   background-size: 200% 100%;
@@ -290,16 +235,7 @@
   .qms-sh { -webkit-text-fill-color: rgba(255,255,255,.6); color: rgba(255,255,255,.6); }
 }
 
-/* ══ INLINE FAVICON CHIPS ══════════════════════════════════════════════════
-   A citation that sits at the END OF THE POINT IT BACKS. The favicon does the
-   identifying, so attribution happens inside the sentence and there is no
-   source list — you never look away from the prose to resolve a number.
 
-   Replaces the old `.qm-sources-row` (a bottom list that was never rendered by
-   anything) and `.qm-cite-chip` (a bare favicon square). */
-
-/* 18px so the chip rides the 14px text baseline without breaking line rhythm.
-   A CONTAINER now, not a link: each source inside it is its own `<a>`. */
 .ichip {
   display: inline-flex; align-items: center;
   height: 18px; padding: 0 3px; margin-left: 3px;
@@ -310,7 +246,6 @@
 }
 .ichip:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.26); }
 
-/* ── one source ── */
 .isrc {
   display: inline-flex; align-items: center; gap: 4px;
   height: 14px; padding: 0 2px;
@@ -318,8 +253,6 @@
   text-decoration: none; cursor: pointer;
   transition: margin-left 0.18s ease, background 0.12s;
 }
-/* Only meaningful once they have separated — before that they overlap and a
-   highlight would sit under its neighbour. */
 .ichip:hover .isrc:hover { background: rgba(255, 255, 255, 0.16); }
 
 .isrc .fav {
@@ -328,17 +261,8 @@
   font-size: 7.5px; font-weight: 700; line-height: 1;
   object-fit: cover;
 }
-/* The letter plate for a favicon that failed to load. Its BACKGROUND and INK
-   are set inline per domain — the ink follows plate luminance, because white on
-   an amber plate measures 2.02:1 and fails outright. See _plateInk in
-   src/shared/citations.js. */
 .isrc .fav.qm-fav-letter { background: rgba(255, 255, 255, 0.16); }
 
-/* The domain, with the TLD stripped: `coinmarketcap`, not coinmarketcap.com.
-   Every source is a website; the suffix adds width and says nothing.
-
-   `max-width` rather than `display` so it can be ANIMATED — this is the whole
-   expansion. Collapsed it is zero-width and invisible; on hover it opens. */
 .isrc .dom {
   font-size: 10px; font-weight: 600; letter-spacing: 0.01em;
   color: rgba(255, 255, 255, 0.5);
@@ -348,41 +272,22 @@
 }
 .ichip:hover .isrc .dom { color: rgba(255, 255, 255, 0.85); }
 
-/* ── THE EXPANSION ──
-   At rest a multi-source chip is a stack of overlapped favicons and no names.
-   Hovering opens it: the names take their width, the favicons separate, and
-   each source becomes its own hit target. The chip is the only thing that
-   changes — nothing appears over the answer, so nothing has to be positioned or
-   dismissed, and neither scroll container can clip it. */
 .ichip.multi .isrc + .isrc { margin-left: -5px; }
 .ichip.multi .isrc .dom { max-width: 0; opacity: 0; margin-right: -4px; }
 .ichip.multi:hover .isrc + .isrc,
 .ichip.multi:focus-within .isrc + .isrc { margin-left: 3px; }
 .ichip.multi:hover .isrc .dom,
 .ichip.multi:focus-within .isrc .dom { max-width: 92px; opacity: 1; margin-right: 0; }
-/* The overlapped stack needs a rim to read as separate discs; once open it does
-   not, and keeping it would draw a line through the middle of each name. */
 .ichip.multi .isrc + .isrc .fav { box-shadow: -1px 0 0 rgba(20, 20, 24, 0.9); }
 .ichip.multi:hover .isrc + .isrc .fav,
 .ichip.multi:focus-within .isrc + .isrc .fav { box-shadow: none; }
 
-/* BARE — past three citations the names crowd the line, so a lone chip rests as
-   just its favicon and opens on hover like a merged one. */
 .ichip.bare.solo .isrc .dom { max-width: 0; opacity: 0; margin-right: -4px; }
 .ichip.bare.solo:hover .isrc .dom,
 .ichip.bare.solo:focus-within .isrc .dom { max-width: 92px; opacity: 1; margin-right: 0; }
 
-/* REQUIRED, AND NOT COSMETIC. The chip is an atomic inline box, so the browser
-   takes a break opportunity AFTER it and orphans the trailing comma onto the
-   next line. `white-space: nowrap` on `.ichip` does NOT fix that — the break is
-   after the chip, not inside it — so the figure, its chip and the punctuation
-   must share one nowrap parent. Sentence-ending periods included. */
 .claim { white-space: nowrap; }
 
-/* The superscript a citation KEEPS when its number matched no source — filtered
-   out server-side, or invented by the model. A readable number is the honest
-   outcome; guessing at the nearest source is the misattribution this whole
-   rewrite exists to remove. */
 .qm-cite {
   font-size: 0.68em; font-weight: 600; line-height: 0;
   color: rgba(120,170,255,0.9);
@@ -390,9 +295,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ─────────────────────── STEP TRAIL (ADR 0017) ───────────────────────
-   src/shared/step-trail.js. Finished steps with their result, the one
-   running; folds to "Worked through N steps" once the answer starts. */
 .qmst { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 8px; font-family: 'DM Sans', system-ui, sans-serif; }
 .qmst-list { display: flex; flex-direction: column; gap: 2px; }
 .qmst--folded:not(.qmst--open) .qmst-list { display: none; }
@@ -432,26 +334,21 @@
 @keyframes qmstSpin { to { transform: rotate(360deg); } }
 @keyframes qmstIn { from { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .qmst-step, .qmst-step--run .qmst-ic i { animation: none; } }
-/* The light theme (strip/overlay set data-theme="light" on the root). */
 [data-theme="light"] .qmst-step, [data-theme="light"] .qmst-head { color: rgba(15,23,42,.6); }
 [data-theme="light"] .qmst-step--run .qmst-lbl { color: rgba(15,23,42,.92); }
 [data-theme="light"] .qmst-step--done .qmst-lbl, [data-theme="light"] .qmst-step--fail .qmst-lbl { color: rgba(15,23,42,.72); }
 [data-theme="light"] .qmst-res { color: rgba(15,23,42,.6); background: rgba(15,23,42,.04); border-color: rgba(15,23,42,.1); }
 [data-theme="light"] .qmst-step::before { background: rgba(15,23,42,.14); }
 
-/* Email card: the attached file, and a note to check before sending. */
 .qmac-att { display: inline-flex; align-items: center; gap: 6px; }
 .qmac-att svg { width: 13px; height: 13px; flex-shrink: 0; opacity: .7; }
 .qmac-warn { font-size: 11.5px; line-height: 1.45; color: #fbbf24; }
 [data-theme="light"] .qmac-warn { color: #b45309; }
-/* Step trail: a write step waiting on the user (the email's Send card). */
 .qmst-step--wait .qmst-ic i { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251,191,36,.18); }
 .qmst-step--wait .qmst-lbl { color: rgba(255,255,255,.92); }
 .qmst-res--wait { color: #fcd34d; border-color: rgba(251,191,36,.32); background: rgba(251,191,36,.08); }
 [data-theme="light"] .qmst-step--wait .qmst-lbl { color: rgba(15,23,42,.92); }
 [data-theme="light"] .qmst-res--wait { color: #b45309; border-color: rgba(180,83,9,.3); background: rgba(251,191,36,.12); }
-/* Step trail: announced but not started (a hollow ring), and the "still
-   working" tail row between steps (a small pulsing dot + shimmering label). */
 .qmst-step--queued .qmst-ic i { width: 9px; height: 9px; background: none; border: 1.5px solid rgba(255,255,255,.3); }
 .qmst-step--queued .qmst-lbl { color: rgba(255,255,255,.45); }
 .qmst-step--think .qmst-ic i { width: 7px; height: 7px; background: #60a5fa; animation: qmstPulse 1.2s ease-in-out infinite; }
@@ -461,9 +358,6 @@
 [data-theme="light"] .qmst-step--queued .qmst-ic i { border-color: rgba(15,23,42,.3); }
 [data-theme="light"] .qmst-step--queued .qmst-lbl { color: rgba(15,23,42,.45); }
 
-/* ───────────────────────── RUN CARD (src/shared/run-card.js, ADR 0018) ─────────────────────────
-   One card per request that does real work. Its rows are the qmac cards
-   above, flattened: same buttons, no card-in-card chrome. */
 .qmrun { border: 1px solid rgba(255,255,255,.1); border-radius: 14px; background: rgba(255,255,255,.025);
   overflow: hidden; margin: 2px 0 10px; font-family: 'DM Sans', system-ui, sans-serif; transition: border-color .3s; }
 .qmrun[data-mode="needs"] { border-color: rgba(251,191,36,.36); }
@@ -482,7 +376,6 @@
 .qmrun-dot--wait { width: 9px; height: 9px; background: #fbbf24; box-shadow: 0 0 0 4px rgba(251,191,36,.18); }
 .qmrun-dot--ok { width: 16px; height: 16px; background: rgba(52,211,153,.16); color: #6ee7b7; font-size: 10px; }
 
-/* grow in from zero height: nothing already on screen moves except by growing */
 .qmrun-grow { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s var(--qmac-ease), opacity .24s ease; }
 .qmrun-grow.in { grid-template-rows: 1fr; opacity: 1; }
 .qmrun-grow > div { overflow: hidden; min-height: 0; }
@@ -502,14 +395,12 @@
 .qmrun .qmac-cact { flex-wrap: nowrap; gap: 6px; }
 .qmrun .qmac-btn { height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; }
 .qmrun .qmac-chip { display: none; }
-/* a file row: Download and Save to Drive as icon buttons */
 .qmrun [data-file-card] .qmac-cact .qmac-btn { font-size: 0; width: 28px; padding: 0; gap: 0; justify-content: center; }
 .qmrun [data-file-card] .qmac-cact .qmac-btn svg { width: 13px; height: 13px; }
 .qmrun .qmrun-queued .qmac-ctitle { color: rgba(255,255,255,.45); font-weight: 500; }
 .qmrun .qmrun-queued .qmac-tile { opacity: .5; }
 .qmrun .qmac-bar { margin-top: 6px; }
 
-/* the row waiting on the user (email / calendar / Drive confirmation) */
 .qmrun .qmac-card.qmac-col { padding: 0; }
 .qmrun .qmac-card.qmac-col .qmac-crow { padding: 9px 12px; gap: 10px; }
 .qmrun-confirm:not(.qmrun-settled) .qmac-crow { background: rgba(251,191,36,.05); }
@@ -524,9 +415,6 @@
 .qmrun-confirm .action-edit-area { min-height: 110px; resize: vertical; line-height: 1.5; }
 .qmrun-confirm .action-edit-inp:focus, .qmrun-confirm .action-edit-area:focus { border-color: #2563eb; }
 
-/* QuickMind Assistant in the run card (src/shared/assistant-run.js, ADR 0025):
-   Buddy takes the spinner's place, Stop ends the head line, and its question
-   or confirmation is a row that waits like an email's Send. */
 .qmbuddy { display: block; overflow: visible; }
 .qmrun--assistant .qmrun-st { width: 18px; height: 18px; flex-basis: 18px; }
 .qmrun-stop { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; margin-left: 2px; border-radius: 50%;
@@ -534,7 +422,7 @@
   background: var(--qm-stop-bg, rgba(239,68,68,.14)); border: 1px solid var(--qm-stop-border, rgba(239,68,68,.5)); }
 .qmrun-stop:hover { background: var(--qm-stop-bg-hover, rgba(239,68,68,.26)); }
 .qmrun-stop i { width: 7px; height: 7px; border-radius: 2px; background: var(--qm-stop-glyph, #fff); }
-.qmrun--assistant.qmrun--solo .qmrun-head { display: flex; }   /* its head is the run: never folded away */
+.qmrun--assistant.qmrun--solo .qmrun-head { display: flex; }
 .qmrun--assistant.qmrun--solo .qmac-card { border-top: 1px solid rgba(255,255,255,.07); }
 .qmast-buddytile.qmac-tile { background: transparent; border: 0; }
 .qmast-buddytile .qmbuddy { width: 24px; height: 24px; }
@@ -561,7 +449,6 @@
 .qmast-keys { font-size: 11px; color: rgba(255,255,255,.36); }
 .qmast-row.qmrun-settled .qmast-more { background: transparent; }
 .qmast-row.qmrun-settled .qmast-body { opacity: .62; }
-/* a finished run: its outcome in full, then what it made and what it could not */
 .qmrun--assistant.qmast-over .qmrun-txt { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
 .qmast-sum { border-top: 1px solid rgba(255,255,255,.07); padding: 4px 12px 8px; }
 .qmast-sum-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 0; background: none; border: 0;
@@ -589,7 +476,6 @@
 [data-theme="light"] .qmast-keys { color: rgba(15,23,42,.42); }
 [data-theme="light"] .qmast-more { background: rgba(251,191,36,.08); }
 
-/* one thing, nothing looked up: just the row, no head line */
 .qmrun--solo .qmrun-head { display: none; }
 .qmrun--solo .qmac-card { border-top: 0; }
 
@@ -608,10 +494,6 @@
 [data-theme="light"] .qmrun-confirm:not(.qmrun-settled) .qmac-crow, [data-theme="light"] .qmrun-confirm .qmac-cdet { background: rgba(251,191,36,.08); }
 [data-theme="light"] .qmrun-confirm .action-edit-inp, [data-theme="light"] .qmrun-confirm .action-edit-area { background: #fff; border-color: rgba(15,23,42,.14); color: rgba(15,23,42,.92); }
 
-/* ── NEW ──────────────────────────────────────────────────────────────────
-   A scheduled task's update marks what the previous one did not have
-   (`[NEW]` in the model's text, markdown.js). Here, not in the overlay's
-   sheet, because the strip renders the same markdown. */
 .qt-new {
   display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px;
   font-size: 10.5px; font-weight: 700; letter-spacing: .04em; line-height: 1.5;
@@ -619,14 +501,6 @@
   vertical-align: 1px; white-space: nowrap;
 }
 
-/* ─────────────────────────── DRAFT ───────────────────────────
-   ADR 0039: the part of a reply that is pasted or sent (an email, a
-   message), drawn by shared/draft-card.js in the strip and the main window
-   alike. The card the user put together on 2026-11-04 from the designs
-   ("a combination of 2, 3 and 5"): who it is to and where it goes, the
-   message, Copy and "Paste into Gmail"; a switch when there are versions
-   to choose from; and a green foot once it was pasted. A new email has its
-   subject and Send via Gmail instead of Paste (the end of this section). */
 .qm-draft {
   margin: 12px 0 4px;
   border-radius: 16px;
@@ -656,7 +530,6 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* Versions to choose from: one card, a switch, Copy takes the one showing. */
 .qm-draft-switch {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 10px 14px 0;
@@ -679,18 +552,12 @@
   font: 400 12px/1 'DM Sans', system-ui, sans-serif; color: #a2a2a9; white-space: nowrap;
 }
 
-/* The message, spaced as an email: a paragraph per blank line, a line break
-   kept. The `div` outranks the reply's own paragraph margins in either window
-   (`.conv-md p`, `.chat-msg-ai .chat-msg-bubble p`) whatever order the sheets
-   load in. */
 .qm-draft .qm-draft-body { padding: 13px 16px 14px; line-height: 1.6; color: #f3f3f5; }
 div.qm-draft .qm-draft-body p { margin: 0 0 .7em; }
 .qm-draft .qm-draft-body > :first-child { margin-top: 0; }
 .qm-draft .qm-draft-body > :last-child { margin-bottom: 0; }
 .qm-draft .qm-draft-body[hidden] { display: none; }
 
-/* The foot: Copy (and a new email's Send via Gmail), or, once the reply's
-   automatic paste landed, what happened. A card never pastes (2026-11-04). */
 .qm-draft-foot { transition: opacity .2s ease; }
 .qm-draft-ready {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -741,15 +608,8 @@ div.qm-draft .qm-draft-body p { margin: 0 0 .7em; }
 .qm-draft-tab:focus-visible, .qm-draft-ready button:focus-visible, .qm-draft-icon:focus-visible {
   outline: 2px solid rgba(157,184,255,0.7); outline-offset: 2px;
 }
-/* While the reply is still being written there is nothing whole to copy,
-   send or choose: the foot comes in once it is done (the strip marks a
-   reply being written .streaming). */
 .streaming .qm-draft-foot { opacity: 0; pointer-events: none; }
 
-/* A NEW email (2026-11-04): its subject as a field, and "Send via Gmail" with
-   a ▾ for the computer's own mail app where a reply or a message has Paste.
-   The menu hangs from the page, not the card, so the card's rounded clip and
-   the thread's scroll never cut it off (shared/draft-card.js). */
 .qm-draft-subject {
   display: flex; align-items: baseline; gap: 10px;
   padding: 10px 16px;

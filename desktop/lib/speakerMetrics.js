@@ -1,26 +1,5 @@
 'use strict';
 
-/**
- * speakerMetrics — the numbers that say whether who-said-what got better.
- *
- * Reliability is a measurement, not a feeling. Every phase of the speaker work
- * (ADR 0009 count, the bounds, the screen repair, the profiles) changes what
- * the pipeline decides; these four numbers say by how much, against a TRUTH:
- * a list of turns `[{ start, end, name }]` on the same clock as the output.
- *
- *   COUNT ERROR        |k − N|: labels the output used vs people in the truth
- *   PURITY             of the labelled speech, the share attributed to the
- *                      majority true speaker of each label — 1.0 when no label
- *                      mixes two people (over-splitting does not hurt purity)
- *   ATTRIBUTION ERROR  the share of truth speech whose label does not map to
- *                      its speaker under the best one-to-one label↔person
- *                      mapping — the DER-style number that over-splitting DOES
- *                      hurt (a person split across two labels loses the smaller)
- *   NAME ACCURACY      when the output carries names: the share of truth
- *                      speech whose output name is the true name
- *
- * All time-weighted, all pure. A REGION or SEGMENT is `{ start, end, speaker }`.
- */
 
 const EPS = 1e-9;
 
@@ -28,7 +7,6 @@ function overlap(a0, a1, b0, b1) { return Math.max(0, Math.min(a1, b1) - Math.ma
 const dur = (r) => Math.max(0, r.end - r.start);
 const valid = (r) => r && Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start && r.speaker != null && r.speaker !== '';
 
-/** label → (true name → seconds), over the truth turns each labelled span overlaps. */
 function confusion(output, truth) {
   const m = new Map();
   for (const r of output) {
@@ -61,10 +39,6 @@ function purity(output, truth) {
   return total > EPS ? +(majority / total).toFixed(4) : 1;
 }
 
-/**
- * Best one-to-one mapping label → person by total overlap (exhaustive for
- * ≤ 8 labels, greedy above that), and the share of truth speech it misses.
- */
 function attributionError(output, truth) {
   const conf = confusion(output, truth);
   const labels = [...conf.keys()];
@@ -75,10 +49,9 @@ function attributionError(output, truth) {
 
   let best = { score: -1, map: {} };
   if (labels.length <= 8 && people.length <= 8) {
-    // exhaustive over injective assignments of labels to people (or none)
     const rec = (i, used, score, map) => {
       if (i === labels.length) { if (score > best.score) best = { score, map: { ...map } }; return; }
-      rec(i + 1, used, score, map);   // this label maps to nobody
+      rec(i + 1, used, score, map);
       for (const p of people) {
         if (used.has(p)) continue;
         used.add(p); map[labels[i]] = p;
@@ -98,7 +71,6 @@ function attributionError(output, truth) {
   return { error: +Math.max(0, 1 - best.score / truthSec).toFixed(4), mapping: best.map, truthSec: +truthSec.toFixed(1) };
 }
 
-/** Share of truth speech whose output label IS the true name (case-insensitive). */
 function nameAccuracy(output, truth) {
   const key = (s) => String(s).trim().toLowerCase();
   let truthSec = 0, right = 0;
@@ -114,7 +86,6 @@ function nameAccuracy(output, truth) {
   return truthSec > EPS ? +(right / truthSec).toFixed(4) : 1;
 }
 
-/** All four for one recording. */
 function evaluate(output, truth) {
   const out = Array.isArray(output) ? output : [];
   const tr = Array.isArray(truth) ? truth : [];
@@ -123,7 +94,6 @@ function evaluate(output, truth) {
   return { labels: c.k, people: c.n, countError: c.error, purity: purity(out, tr), attributionError: a.error, nameAccuracy: nameAccuracy(out, tr), mapping: a.mapping, truthSec: a.truthSec };
 }
 
-/** Across recordings: exact counts, summed |Δk|, means. */
 function summarize(results) {
   const rs = (Array.isArray(results) ? results : []).filter(Boolean);
   if (!rs.length) return { recordings: 0 };
@@ -138,11 +108,6 @@ function summarize(results) {
   };
 }
 
-/**
- * Is `now` no worse than `baseline`, within tolerances? Returns the list of
- * regressions (empty = pass). Count must not get worse at all; the rates may
- * slip by `tol`.
- */
 function regressions(now, baseline, { tol = 0.02 } = {}) {
   const out = [];
   if (!baseline || !now) return out;

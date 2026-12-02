@@ -1,15 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// ADR 0037 against a REAL Postgres: the companies' SQL (seats under a row
-// lock, invitations, joining, the last admin, the plan a member gets) is only
-// worth trusting once a database has run it. CI has no database, so this file
-// runs when QM_TEST_DATABASE_URL names one, e.g.
-//
-//   QM_TEST_DATABASE_URL=postgres://qm@127.0.0.1:54329/qmtest npx vitest run __tests__/enterprise-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters.
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -29,7 +20,6 @@ describe.skipIf(!URL_)('companies against a real database', () => {
     return { id: rows[0].id, sub: sub(seq), email };
   }
 
-  // A square PNG header big enough to pass decodeLogo (the pixels are not read).
   function png(w = 512, h = 512) {
     const b = Buffer.alloc(64);
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
@@ -39,7 +29,7 @@ describe.skipIf(!URL_)('companies against a real database', () => {
   const nextYear = () => new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
 
   beforeAll(async () => {
-    endTurn = await takeTurn(URL_);   // the other -db tests rebuild the same schema
+    endTurn = await takeTurn(URL_);
     process.env.DATABASE_URL = URL_;
     process.env.DB_SSL = 'false';
     delete process.env.DB_HOST;
@@ -47,7 +37,6 @@ describe.skipIf(!URL_)('companies against a real database', () => {
     await pool.query('DROP SCHEMA public CASCADE');
     await pool.query('CREATE SCHEMA public');
     const { STATEMENTS } = require('../migrations');
-    // The users table as production builds it, then every company statement.
     const users = STATEMENTS.filter((s) => /CREATE TABLE IF NOT EXISTS users \(/.test(s) || /ALTER TABLE users ADD COLUMN IF NOT EXISTS plan /.test(s));
     const company = STATEMENTS.filter((s) => /\b(companies|company_members|company_invites)\b/.test(s) && /^(CREATE|ALTER)/.test(s.trim()));
     expect(users).toHaveLength(2);
@@ -161,7 +150,6 @@ describe.skipIf(!URL_)('companies against a real database', () => {
     expect(await C.signInEligibility(company.id, 'p@plan.co')).toEqual({ ok: false, reason: 'license_paused' });
     await expect(C.createInvites(company.id, ['x@plan.co'], 'member')).rejects.toMatchObject({ code: 'license_inactive' });
 
-    // Someone who is in no company keeps their own plan.
     const solo = await user('solo@example.com');
     await pool.query("UPDATE users SET plan = 'pro' WHERE id = $1", [solo.id]);
     expect(await planGate.getUserPlan(solo.id)).toBe('pro');

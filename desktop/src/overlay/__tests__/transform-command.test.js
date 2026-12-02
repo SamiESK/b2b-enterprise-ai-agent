@@ -4,13 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-/**
- * ONE WAY TO TRANSFORM TEXT (2026-11-05). Notes' transforms, the built-ins and
- * the user's own, run the way QuickDot runs a prompt on a selection: the same
- * request (lib/transformCommand.js), the same lean endpoint, no actions. And a
- * QuickDot prompt the server refused (Free's cap) is no longer kept in the
- * cache until the next sync silently drops it (lib/quickdotPromptSave.js).
- */
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
@@ -19,8 +12,6 @@ const { buildTransformCommand, readTransformResult, isTooLongError } = req(path.
 const { runTransform } = req(path.join(D, 'ipc', 'notes.js'));
 const { createPromptSave } = req(path.join(D, 'lib', 'quickdotPromptSave.js'));
 
-// QuickDot's request exactly as ipc/magicDot.js built it inline before the
-// move, frozen here: the shared builder must not change what QuickDot sends.
 function quickDotBefore(prompt, sel) {
   const formatRule = sel.rich
     ? 'The text is a formatted document written as Markdown: headings (#), **bold**, *italic*, bulleted and numbered lists, ☐/☑ checkboxes and tables. ' +
@@ -60,7 +51,7 @@ describe('the shared transform request', () => {
     expect(MD).toContain("const { buildTransformCommand, readTransformResult } = require('../lib/transformCommand');");
     expect(MD).toContain('const fullCommand = buildTransformCommand({ instruction: prompt.prompt, text: sel.text, rich: sel.rich });');
     expect(MD).toContain('const read = readTransformResult(fullResult);');
-    expect(MD).not.toContain('Reply in the same Markdown');   // one copy of the rules, in lib/
+    expect(MD).not.toContain('Reply in the same Markdown');
     expect(read('main.js')).toContain('ipcNotes.register({ store, getNotes, createNote, updateNote, deleteNote, streamQuickDot });');
     const N = read('ipc', 'notes.js');
     expect(N).toContain("ipcMain.handle('notes:transform', (_e, payload) => runTransform(streamQuickDot, payload || {}));");
@@ -69,7 +60,6 @@ describe('the shared transform request', () => {
   });
 });
 
-/** A fake QuickDot stream that yields `events` and records the command. */
 function fakeStream(events, seen = []) {
   return async function* stream({ command }) {
     seen.push(command);
@@ -100,8 +90,6 @@ describe('notes:transform (ipc/notes.js runTransform)', () => {
     expect(r).toEqual({ ok: false, error: 'Daily limit reached', code: 'plan_limit_ai' });
   });
 
-  // No character cap (2026-11-08): a note of any length goes to the server
-  // whole, which changes a long one in pieces (server/transformPieces.js).
   it('sends a note of any length, whole; only a server from before that refuses it says tooLong', async () => {
     const seen = [];
     const big = `${'Paragraph one of a long note. '.repeat(1500)}\n\n${'And the second. '.repeat(1500)}`;
@@ -126,7 +114,6 @@ describe('notes:transform (ipc/notes.js runTransform)', () => {
   });
 });
 
-/** An in-memory store like electron-store's get/set. */
 function memStore(init) {
   const m = new Map(Object.entries(init || {}));
   return { get: (k, d) => (m.has(k) ? JSON.parse(JSON.stringify(m.get(k))) : d), set: (k, v) => m.set(k, v), raw: m };
@@ -141,8 +128,8 @@ describe('saving a QuickDot prompt (lib/quickdotPromptSave.js)', () => {
     const s = createPromptSave({ store, defaults: DEFAULTS, saveApi: async () => { throw err; }, deleteApi: async () => [], onChange });
     const r = await s.save({ id: 'p-6', name: 'Sixth', prompt: 'do it', kind: 'replace' });
     expect(r).toEqual({ ok: false, prompts: DEFAULTS, error: 'Free plan is limited to 5 QuickDot prompts. Upgrade to Pro for unlimited.', code: 'plan_limit_quickdot' });
-    expect(store.get('quickDotPrompts')).toEqual(DEFAULTS);   // not left in the cache
-    expect(onChange).toHaveBeenCalled();                      // the shortcuts follow the cache
+    expect(store.get('quickDotPrompts')).toEqual(DEFAULTS);
+    expect(onChange).toHaveBeenCalled();
   });
 
   it('a save the server took replaces the cache with its list', async () => {
@@ -160,13 +147,12 @@ describe('saving a QuickDot prompt (lib/quickdotPromptSave.js)', () => {
     expect(r.ok).toBe(true);
     expect(r.queued).toBe(true);
     expect(store.get('quickDotPrompts').map((p) => p.id)).toEqual(['polish', 'p-2']);
-    // …and a delete queued offline does not wipe the list either.
     expect((await s.remove('p-2')).map((p) => p.id)).toEqual(['polish']);
     expect(store.get('quickDotPrompts').map((p) => p.id)).toEqual(['polish']);
   });
 
   it('the API says null for a queued write, not an empty list', () => {
-    const A = read('..', 'server', 'apiClient.js');   // the real one (desktop/server is a build copy)
+    const A = read('..', 'server', 'apiClient.js');
     const save = A.slice(A.indexOf('async function saveQuickDotPromptAPI'), A.indexOf('async function resetQuickDotPromptsAPI'));
     expect(save.match(/return Array\.isArray\(data && data\.prompts\) \? data\.prompts : null;/g)).toHaveLength(2);
     expect(save).not.toContain('data.prompts || []');
@@ -174,13 +160,10 @@ describe('saving a QuickDot prompt (lib/quickdotPromptSave.js)', () => {
 
   it('every QuickDot save goes through it; the checked one answers with the reason', () => {
     const MD = read('ipc', 'magicDot.js');
-    // (registerPromptList, in every app: a company's has no dot, and its Notes'
-    // transforms are saved through these same calls — 2026-11-08)
     expect(MD).toContain("ipcMain.handle('quickdot:save-prompt', async (_, prompt) => (await promptSave.save(prompt)).prompts);");
     expect(MD).toContain("ipcMain.handle('quickdot:save-prompt-checked', (_, prompt) => promptSave.save(prompt));");
     expect(MD).toContain("ipcMain.handle('quickdot:delete-prompt', (_, { id }) => promptSave.remove(id));");
     expect(read('preload.js')).toContain("saveQuickDotPromptChecked: (prompt) => ipcRenderer.invoke('quickdot:save-prompt-checked', prompt),");
-    // The QuickDot page's Create keeps its modal open with the reason.
     const Q = read('src', 'overlay', 'quickdot.js');
     expect(Q).toContain('const r = await window.electronAPI.saveQuickDotPromptChecked(prompt);');
     expect(Q).toMatch(/if \(r && r\.ok === false\) \{[\s\S]*?showErr\('Couldn\\u2019t save it', r\.error \|\| 'Try again in a moment\.'\);\s*return;/);

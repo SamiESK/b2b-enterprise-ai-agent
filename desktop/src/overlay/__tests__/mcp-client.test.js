@@ -3,13 +3,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// MCP client support (ADR 0011) — QuickMind's own MCP client, not a pass-
-// through to Anthropic's server-side MCP connector (which only works calling
-// api.anthropic.com directly; QuickMind routes every model call through
-// OpenRouter, ADR 0001). Every MCP tool call is confirm-first, reusing the
-// SAME confirm-card plumbing Google's send_email/calendar actions already
-// use — these are source-shape assertions pinning that wiring, same style as
-// windows-key-hotkey.test.js / quickdot-shortcut-display.test.js.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
@@ -45,21 +38,17 @@ describe('ipc/auth.js — MCP app-bound connect reuses the SAME loopback receive
   it('an organization\'s data source signs in through the loopback only, at the enterprise routes (ADR 0040)', () => {
     const at = src.indexOf('async function connectCompanyMcpAppBound');
     const fn = src.slice(at, src.indexOf('async function postAuthSync', at));
-    // Compass and servers like it accept nothing but a localhost redirect, and
-    // a company's app has no quickmind:// scheme.
     expect(fn).toContain('const redirectUri = `http://127.0.0.1:${LOOPBACK_PORT}/oauth-callback`;');
     expect(fn).not.toContain('quickmind://');
     expect(fn).toContain("_integrationApiCall('POST', '/api/enterprise/mcp-servers', { ...add, redirectUri })");
     expect(fn).toContain("_integrationApiCall('POST', `/api/enterprise/mcp-servers/${encodeURIComponent(String(id || ''))}/sign-in`, { redirectUri })");
     expect(fn).toContain("completePath: `/api/enterprise/mcp-servers/${encodeURIComponent(serverId)}/complete`");
     expect(fn).toMatch(/kind: 'company'/);
-    // Its result goes to the organization's lists, not a person's.
     expect(src).toContain("company ? ['org-mcp-updated', 'org-mcp-error'] : ['mcp-servers-updated', 'mcp-connect-error']");
   });
 
   it('a company\'s app lands on a page in the company\'s name, never QuickMind\'s hosted one (ADR 0037)', () => {
     expect(src).toMatch(/function _hostedLanding\(which\) \{[\s\S]{0,160}if \(_companyName\(\)\) return null;/);
-    // Signed in (a company's Microsoft sign-in, ADR 0043) or connected: either in the company's name.
     expect(src).toContain("res.end(u.pathname === '/signed-in'\n            ? (company ? signedInHtml(company) : SUCCESS_HTML)\n            : (company ? integrationSuccessHtml(company) : INTEGRATION_SUCCESS_HTML));");
   });
 
@@ -67,7 +56,6 @@ describe('ipc/auth.js — MCP app-bound connect reuses the SAME loopback receive
     const fn = src.slice(src.indexOf('async function connectMcpServerAppBound'), src.indexOf('async function connectMcpServerAppBound') + 2200);
     expect(fn).toContain("_integrationApiCall('POST', '/api/mcp/servers'");
     expect(fn).toContain('shell.openExternal(authorizeUrl)');
-    // A server that needs no interactive auth resolves without ever opening a browser.
     expect(fn).toMatch(/if \(!authorizeUrl\)[\s\S]{0,150}alreadyAuthorized: true/);
   });
 
@@ -104,17 +92,10 @@ describe('preload — MCP channels exposed on both the overlay and strip bridges
 });
 
 describe('src/overlay/settings.js — MCP Servers in the ACTUAL Settings → Connect tab', () => {
-  // overlay.html has TWO separate Connect UIs: the legacy #integrationsView
-  // (int-grid, integrations.js) and the current Settings modal's
-  // #qmPanelConnect / #qmConnectList (settings.js) — the one the app actually
-  // navigates to from the sidebar's "Settings" entry. MCP support must live
-  // in whichever one is reachable, not just the legacy one.
   const src = read('src', 'overlay', 'settings.js');
 
   it('is a section separate from the fixed OAuth catalog (INT_PROVIDERS), inserted after #qmConnectList', () => {
     expect(src).toContain("el.id = 'mcpConnectSection'");
-    // Anchored below "Use QuickMind in your AI apps" when that rendered first
-    // (ADR 0014), else directly after the list — still its own section.
     expect(src).toContain("const anchor = $('aiAppsSection') || list;");
     expect(src).toContain("anchor.parentElement.insertBefore(el, anchor.nextSibling)");
   });
@@ -148,7 +129,7 @@ describe('src/overlay/integrations.js — MCP Servers section (legacy #integrati
   const src = read('src', 'overlay', 'integrations.js');
 
   it('is a SEPARATE section from the fixed OAuth provider catalog (INT_PROVIDERS)', () => {
-    expect(src).not.toMatch(/mcp:\s*\{[^}]*name:/); // never added as a fake INT_PROVIDERS entry
+    expect(src).not.toMatch(/mcp:\s*\{[^}]*name:/);
     expect(src).toContain('MCP Servers');
     expect(src).toContain("el.id = 'mcpSection'");
   });
@@ -184,7 +165,6 @@ describe('confirm-first card — MCP tool calls never auto-execute', () => {
     const fn = src.slice(src.indexOf('function buildMcpToolCard'), src.indexOf('function buildMcpToolCard') + 2200);
     expect(fn).toContain('cardButton({ label: \'Cancel\'');
     expect(fn).toContain('cardButton({ label: \'Send\'');
-    // Cancel's handler never reaches executeMcpToolCall — only Send's does.
     const cancelBlock = fn.slice(fn.indexOf('cancelBtn.addEventListener'), fn.indexOf('sendBtn.addEventListener'));
     expect(cancelBlock).not.toContain('executeMcpToolCall');
     expect(fn).toContain('window.electronAPI.executeMcpToolCall(action.mcpServerId, toolName, args)');
@@ -195,8 +175,6 @@ describe('confirm-first card — MCP tool calls never auto-execute', () => {
     const fn = src.slice(src.indexOf('window.electronAPI.onActionPending'), src.indexOf('} else return;', src.indexOf('window.electronAPI.onActionPending')) + 20);
     expect(fn).toContain("action.type === 'send_email'");
     expect(fn).toContain("action.type === 'mcp_tool_call'");
-    // (calendar and save_to_drive have their own confirm cards too — every
-    // branch builds a card; anything unknown still falls to `else return`)
     expect(fn).toMatch(/else return;/);
   });
 });

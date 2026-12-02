@@ -12,7 +12,6 @@ async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);
 }
 
-// GET /api/snippets
 router.get('/', async (req, res) => {
   try {
     const userId = await resolveUserId(req);
@@ -27,7 +26,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/snippets
 router.post('/', async (req, res) => {
   const V = require('../middleware/validate');
   const trigger   = V.str(req.body?.trigger,   'trigger',   { min: 1, max: 500 });
@@ -46,7 +44,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// DELETE /api/snippets — clear all snippets for the user
 router.delete('/', async (req, res) => {
   try {
     const userId = await resolveUserId(req);
@@ -55,7 +52,6 @@ router.delete('/', async (req, res) => {
   } catch (err) { res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// DELETE /api/snippets/:id
 router.delete('/:id', async (req, res) => {
   const V = require('../middleware/validate');
   const snippetId = V.id(req.params.id, 'id');

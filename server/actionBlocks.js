@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * Pull the JSON payload out of every `[TAG]{…}[/TAG]` action block in a model
- * reply. Tolerant on purpose: models routinely drop the closing tag, so this
- * walks balanced, string-aware braces from each opener's `{` instead of
- * relying on the closer (the same approach routes/ai.js takes for RULE_*).
- *
- * @param {string} text
- * @param {RegExp} openRe  global regex matching the opening tag, e.g. /\[DICT_ADD\]/g
- * @returns {{ match: string, json: string }[]}
- */
 function extractBlockSpecs(text, openRe) {
   const s = String(text || '');
   const re = new RegExp(openRe.source, openRe.flags.includes('g') ? openRe.flags : openRe.flags + 'g');

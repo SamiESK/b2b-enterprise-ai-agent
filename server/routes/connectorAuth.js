@@ -1,33 +1,5 @@
 'use strict';
 
-/**
- * The hosted Claude connector's OAuth 2.1 server (ADR 0015).
- *
- *   GET  /.well-known/oauth-protected-resource/mcp     RFC 9728 (the /mcp resource only)
- *   GET  /.well-known/oauth-authorization-server        RFC 8414
- *   POST /connector/register                            RFC 7591 (public clients)
- *   GET  /connector/authorize                           the sign-in page
- *   POST /connector/authorize/{password,mfa,consent}    its steps
- *   GET  /connector/authorize/google[/return]           Google via GoTrue (PKCE)
- *   POST /connector/token                               code → tokens; refresh (rotating)
- *   POST /connector/revoke                              RFC 7009
- * and, signed in with a normal QuickMind session:
- *   GET/DELETE /api/connector/grants                    what the desktop lists and disconnects
- *
- * Mounted BEFORE the app's CORS middleware (index.js): the sign-in page posts
- * to its own origin, and that list is for the API's other callers. Nothing
- * here is readable cross-origin — no CORS headers are ever set.
- *
- * ── WHAT MUST HOLD ──────────────────────────────────────────────────────────
- *   · Pro/Max only, fail closed: checked when the code is issued, when it is
- *     exchanged, on every refresh, and on every /mcp call.
- *   · The sign-in obeys two-step verification: an enrolled account's first
- *     session is aal1 and is not accepted until the code is verified.
- *   · A redirect is only ever to a URI the client registered, and a client
- *     may only register Claude's callbacks (connectorOAuth.isAllowedRedirect).
- *   · Codes are single-use, 5 minutes, PKCE-bound; refresh tokens rotate, and
- *     reusing a spent one revokes the whole grant (it means one was stolen).
- */
 
 const express = require('express');
 const crypto = require('crypto');
@@ -41,7 +13,6 @@ const router = express.Router();
 const jsonBody = express.json({ limit: '16kb' });
 const formBody = express.urlencoded({ extended: false, limit: '16kb' });
 
-// ── helpers ──────────────────────────────────────────────────────────────────
 
 function _noStore(res) { res.set('Cache-Control', 'no-store'); res.set('Pragma', 'no-cache'); }
 
@@ -57,7 +28,6 @@ function _nonce() { return crypto.randomBytes(16).toString('base64'); }
 function _key(res) {
   const k = O.signingKey();
   if (!k) {
-    // Fail closed: without the key nothing can be signed or encrypted.
     logger.error('connector', 'INTEGRATION_ENCRYPTION_KEY missing — connector sign-in disabled');
     res.status(503).json({ error: 'Sign-in is unavailable right now.' });
     return null;
@@ -67,7 +37,7 @@ function _key(res) {
 
 async function _limit(ns, id, max, windowSeconds) {
   try { const { hit } = require('../rateLimit'); return (await hit(ns, id, { max, windowSeconds })).ok; }
-  catch { return true; }   // the limiter is a backstop and fails open (CLAUDE.md)
+  catch { return true; }
 }
 
 async function _allowedPlan(userId) {
@@ -75,7 +45,7 @@ async function _allowedPlan(userId) {
     const { getUserPlan } = require('../planGate');
     const { getPlan } = require('../config');
     return !!getPlan(await getUserPlan(userId)).aiApps;
-  } catch { return false; }   // fail closed
+  } catch { return false; }
 }
 
 async function _client(clientId) {
@@ -84,7 +54,6 @@ async function _client(clientId) {
   return rows[0] || null;
 }
 
-// Short-lived, single-purpose server-side state, encrypted at rest.
 async function _putPending(kind, data, ttlS = O.PENDING_TTL_S) {
   const { encrypt } = require('../integrations/crypto');
   const id = crypto.randomBytes(24).toString('base64url');
@@ -105,7 +74,6 @@ async function _getPending(id, kind, { take = false } = {}) {
   try { return JSON.parse(require('../integrations/crypto').decrypt(rows[0].data)); } catch { return null; }
 }
 
-/** The authorize request, verified; `reqHash` binds later steps to it. */
 function _req(token) {
   const key = O.signingKey();
   const p = O.verifyRequest(token, key);
@@ -113,11 +81,6 @@ function _req(token) {
   return { ...p, reqHash: crypto.createHash('sha256').update(token).digest('hex').slice(0, 32) };
 }
 
-/**
- * A GoTrue session has been obtained (password or Google). Decide the next
- * step: the second factor if the account has one and this session skipped
- * it; otherwise the account is known — check the plan and move to consent.
- */
 async function _afterSignIn(session, req) {
   const auth = require('../auth');
   const { sessionAal, hasVerifiedFactor, mfaRequired } = require('../mfa');
@@ -140,18 +103,7 @@ async function _identified(user, req) {
   return { step: 'consent', session, email: user.email };
 }
 
-// ── discovery ────────────────────────────────────────────────────────────────
 
-// RFC 9728: metadata for the resource https://…/mcp lives at
-// /.well-known/oauth-protected-resource/mcp (§3.1, the well-known segment goes
-// between the host and the path), and its `resource` must be the URL it was
-// found from (§3.3); a client must reject a mismatch. The bare
-// /.well-known/oauth-protected-resource used to answer with the same document,
-// and that URL stands for the resource https://api.tryquickmind.com — the
-// whole API, which these tokens never cover (they are valid at /mcp only). So
-// the bare URL is not served: the /mcp document is the only one, and it is the
-// one the 401's WWW-Authenticate names (connectorOAuth.wwwAuthenticate) and
-// the one an MCP client probing well-known URLs tries first.
 router.get('/.well-known/oauth-protected-resource/mcp', (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json(O.protectedResourceMetadata(BASE));
@@ -162,7 +114,6 @@ router.get('/.well-known/oauth-authorization-server', (_req, res) => {
   res.json(O.authorizationServerMetadata(BASE));
 });
 
-// ── registration (RFC 7591) ─────────────────────────────────────────────────
 
 router.post('/connector/register', jsonBody, async (req, res) => {
   _noStore(res);
@@ -190,7 +141,6 @@ router.post('/connector/register', jsonBody, async (req, res) => {
   }
 });
 
-// ── authorize: the page ─────────────────────────────────────────────────────
 
 router.get('/connector/authorize', async (req, res) => {
   const nonce = _nonce();
@@ -198,8 +148,6 @@ router.get('/connector/authorize', async (req, res) => {
   const key = O.signingKey();
   if (!key) return _sendPage(res, 503, page.renderError({ nonce, message: 'Sign-in is unavailable right now. Try again later.' }), nonce);
   try {
-    // Until client and redirect are known-good, an error is shown HERE and
-    // never sent to the redirect (it could be anyone's).
     const client = await _client(String(q.client_id || ''));
     if (!client) return _sendPage(res, 400, page.renderError({ nonce, message: 'This connection request is not valid (unknown app). Start again from Claude.' }), nonce);
     let redirectUri = typeof q.redirect_uri === 'string' ? q.redirect_uri : '';
@@ -243,7 +191,6 @@ router.post('/connector/authorize/password', jsonBody, async (req, res) => {
   catch (e) { logger.warn('connector', `sign-in step failed: ${e.message}`); res.status(500).json({ error: 'Something went wrong. Try again.' }); }
 });
 
-// ── authorize: the second step ──────────────────────────────────────────────
 
 router.post('/connector/authorize/mfa', jsonBody, async (req, res) => {
   _noStore(res);
@@ -265,7 +212,6 @@ router.post('/connector/authorize/mfa', jsonBody, async (req, res) => {
   catch (e) { logger.warn('connector', `mfa step failed: ${e.message}`); res.status(500).json({ error: 'Something went wrong. Try again.' }); }
 });
 
-// ── authorize: Google, through GoTrue with PKCE ─────────────────────────────
 
 router.get('/connector/authorize/google', async (req, res) => {
   const nonce = _nonce();
@@ -308,7 +254,6 @@ router.get('/connector/authorize/google/return', async (req, res) => {
   }
 });
 
-// ── authorize: consent ──────────────────────────────────────────────────────
 
 router.post('/connector/authorize/consent', jsonBody, async (req, res) => {
   _noStore(res);
@@ -358,7 +303,6 @@ async function _issue(grantId) {
 }
 
 function _sweep() {
-  // Housekeeping, occasionally: spent codes, finished sign-ins, dead tokens.
   if (Math.random() > 0.02) return;
   pool.query(`DELETE FROM connector_codes WHERE expires_at < NOW() - INTERVAL '1 day'`).catch(() => {});
   pool.query('DELETE FROM connector_pending WHERE expires_at < NOW()').catch(() => {});
@@ -373,7 +317,6 @@ router.post('/connector/token', formBody, jsonBody, async (req, res) => {
     _sweep();
     if (b.grant_type === 'authorization_code') {
       const code = String(b.code || '');
-      // Atomic single use: the UPDATE claims the code or matches nothing.
       const { rows } = await pool.query(
         `UPDATE connector_codes SET used_at = NOW()
          WHERE code_hash = $1 AND used_at IS NULL AND expires_at > NOW()
@@ -408,8 +351,6 @@ router.post('/connector/token', formBody, jsonBody, async (req, res) => {
       if (!t || t.revoked_at) return _tokenError(res, 400, 'invalid_grant', 'The refresh token is invalid');
       if (t.client_id !== clientId) return _tokenError(res, 400, 'invalid_grant', 'The refresh token belongs to another client');
       if (t.used_at) {
-        // A spent refresh token presented again: one of the two holders is not
-        // the client. Revoke the grant so neither can continue.
         await pool.query('UPDATE connector_grants SET revoked_at = NOW() WHERE id = $1', [t.grant_id]);
         logger.warn('connector', `refresh token reuse — grant ${t.grant_id} revoked`);
         return _tokenError(res, 400, 'invalid_grant', 'The refresh token was already used');
@@ -443,10 +384,9 @@ router.post('/connector/revoke', formBody, jsonBody, async (req, res) => {
       );
     }
   } catch (e) { logger.warn('connector', `revoke failed: ${e.message}`); }
-  res.status(200).end();   // always 200 — RFC 7009 §2.2
+  res.status(200).end();
 });
 
-// ── signed-in management (the desktop's Connect screen) ─────────────────────
 
 const api = express.Router();
 api.use(require('../middleware/authenticate'));

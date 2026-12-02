@@ -1,20 +1,3 @@
-/**
- * THE STRIP'S WHITE EDGE IS DRAWN BY THE GLASS. Field reports, in order: "while
- * it is expanding there is no border", then, of a page-drawn line that rode the
- * morph, "janky and jittery". The line was CSS and the glass is the OS
- * compositor's; the two never land a frame together, and at Mercury's speed a
- * frame is tens of pixels. So the glass draws the edge itself (setEdge): on
- * Windows stroked shapes bound to the clip by expressions, on macOS bordered
- * layers handed the mask's own animations. Then "make the border of the mini
- * strip and the silent pill more consistent": one recipe for both — a dark
- * outer hairline, a light one inside it, the light one's glow — and the page
- * draws none of it where the glass can. Then "the whole strip is white and
- * silent pill is white": the Windows glow was a DropShadow on a layer, whose
- * default source is the layer's whole rectangle. It is strokes now.
- *
- * The native halves cannot run here, so they are pinned by source shape; the
- * pure decision (which alpha for which state) is executed for real.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -30,21 +13,17 @@ const IDX = read('native/qm-backdrop/index.js');
 const BD = read('lib/backdrop.js');
 const CSS = read('css/collapsed-pill.css');
 
-// The pure part, executed: STRIP_EDGE and _stripEdgeTarget are self-contained.
 const pure = between(WM, 'const STRIP_EDGE = Object.freeze({', '/**\n * Set the glass\'s own edge');
 const { STRIP_EDGE, _stripEdgeTarget } = new Function(`${pure}; return { STRIP_EDGE, _stripEdgeTarget };`)();
 
 describe('which edge, where', () => {
   it('ONE recipe for the silent pill, the pill it opens into and the open strip: two tones and a glow', () => {
-    // The same presence for all three: the edge is on, or it is not.
     expect(STRIP_EDGE.bar).toBe(STRIP_EDGE.panel);
     expect(STRIP_EDGE.pill).toBe(STRIP_EDGE.bar);
     expect(STRIP_EDGE.notify).toBe(STRIP_EDGE.bar);
     expect(STRIP_EDGE.dictation).toBe(STRIP_EDGE.bar);
     expect(STRIP_EDGE.bar).toBe(1);
     expect(STRIP_EDGE.style).toEqual({ light: 0.36, dark: 0.22, glow: 0.9, glowRadius: 6, glowOffset: 1 });
-    // …the native defaults are the same numbers, so an edge built before the
-    // first style arrives already looks right.
     const def = between(CPP, 'struct EdgeStyle {', '};');
     for (const [k, v] of Object.entries({ light: '0.36', dark: '0.22', glow: '0.9', glowRadius: '6.0', glowOffset: '1.0' })) {
       expect(def).toContain(`double ${k} = ${v};`);
@@ -56,20 +35,13 @@ describe('which edge, where', () => {
 
   it('the sliver, the pill it opens into on hover, its toast and the open strip wear it', () => {
     expect(_stripEdgeTarget('collapsed', 'bar')).toBe(1);
-    // "Can we add that same silhouette here when the pill is opened?"
     expect(_stripEdgeTarget('collapsed', 'pill')).toBe(1);
-    // "Make sure notifications from the pill … also have this white border."
     expect(_stripEdgeTarget('collapsed', 'notify')).toBe(1);
-    // "We also need that border here for when dictation is in active mode":
-    // the recording capsule, and the "Transcribing…" one after it, so the edge
-    // does not blink off the moment the user stops talking…
     expect(_stripEdgeTarget('collapsed', 'dictation')).toBe(1);
     expect(_stripEdgeTarget('collapsed', 'processing')).toBe(1);
     expect(_stripEdgeTarget('collapsed', 'processing', null)).toBe(1);
-    // …but never command's, listening or processing: its blue rim is its edge.
     expect(_stripEdgeTarget('collapsed', 'command')).toBe(0);
     expect(_stripEdgeTarget('collapsed', 'processing', 'command')).toBe(0);
-    // Every other rung with a look of its own keeps it: busy, the error's red.
     for (const rung of ['busy', 'error', undefined]) {
       expect(_stripEdgeTarget('collapsed', rung), String(rung)).toBe(0);
     }
@@ -77,17 +49,12 @@ describe('which edge, where', () => {
   });
 
   it('the open strip keeps it on fitted Liquid Glass: "changes to be lighter when it is fully expanded"', () => {
-    // Settled open on macOS 26 the glass is fitted to the panel, and the edge
-    // used to stand down there for the system's rim: a faint grey hairline,
-    // so the white edge went pale the moment the strip landed.
-    expect(_stripEdgeTarget.length).toBe(3);                      // (view, rung, mode): no `fitted` input
+    expect(_stripEdgeTarget.length).toBe(3);
     expect(WM).toContain('function _stripEdgeTarget(view, rung, mode) {');
     const morph = between(WM, 'function _runSurfaceMorph(', '\nfunction _deliverPendingStripUserMessage(');
     const settle = between(morph, 'const _settled = (engine) => {', '_sendWhenLoaded(win, \'surface-morph\', { phase: \'end\', mode });');
     expect(settle).toContain('fitted = backdrop.setGlassFit(win, true);');
     expect(settle).not.toContain('_setStripEdge(');
-    // The page's CSS panel edge still stands down for it: that one is only
-    // what a window without the glass-drawn edge wears.
     expect(settle).toContain("{ vars: { '--qm-panel-edge-on': fitted ? '0' : '1' } }");
   });
 
@@ -96,13 +63,10 @@ describe('which edge, where', () => {
     expect(ss).toContain("const mode = surface.classList.contains('mode-command') ? 'command' : null;");
     expect(ss).toContain('window.floatAPI?.reportRung?.(cur, w, h, false, rungMs, cut, mode);');
     expect(read('preload-strip.js')).toContain("mode: mode === 'command' ? 'command' : null }");
-    // ipc/pill.js stores the whole report, so the mode lands on state.pillRung.
     expect(read('ipc/pill.js')).toContain('if (r && r.rung) state.pillRung = r;');
   });
 
   it('sliver ⇄ pill keeps the edge on: the same target, so the hover never re-fades it', () => {
-    // _setStripEdge skips an unchanged target, and the edge is bound to the
-    // glass, so it rides the hover's grow and shrink as one line.
     expect(_stripEdgeTarget('collapsed', 'bar')).toBe(_stripEdgeTarget('collapsed', 'pill'));
     const set = between(WM, 'function _setStripEdge(', '/**\n * Put acrylic on the COLLAPSED pill');
     expect(set).toContain('if (!first && !restart && state._stripEdge === target) return true;');
@@ -120,8 +84,6 @@ describe('main drives it', () => {
   it('only on the native glass, skipping an unchanged target unless restarted `from` a value', () => {
     expect(set).toContain('if (!win || win.isDestroyed() || !backdrop.isNativeShape(win)) return false;');
     expect(set).toContain('if (!first && !restart && state._stripEdge === target) return true;');
-    // A fresh glass gets its edge at once rather than fading in at boot, and
-    // every call carries the recipe.
     expect(set).toMatch(/backdrop\.setEdge\(win, \{\s*opacity: target, ms: first \? 0 : ms, style: STRIP_EDGE\.style, \.\.\.\(extra \|\| \{\}\),\s*\}\);/);
   });
 
@@ -131,7 +93,6 @@ describe('main drives it', () => {
     const clear = between(WM, 'function _clearGlassFlag(win) {', '\n}\n');
     expect(clear).toContain("_sendWhenLoaded(win, 'glass:tint-css', { vars: { '--qm-css-edge': '1' } });");
     expect(clear).toContain('state._stripEdge = null;');
-    // A re-attached glass has no line yet: forget the last target.
     const attach = between(WM, 'const _attachBackdrop = () => {', 'win.once("ready-to-show"');
     expect(attach).toMatch(/const native = backdrop\.isNativeShape\(win\);[\s\S]{0,260}state\._stripEdge = null;/);
   });
@@ -162,7 +123,6 @@ describe('the facade', () => {
     const fn = between(IDX, 'function setEdge(win, spec) {', '\n}\n');
     expect(fn).toContain("if (typeof addon.setEdge !== 'function') return _fail('unsupported-binary');");
     expect(fn).toContain('if (!Number.isFinite(s.opacity))');
-    // The recipe goes through as numbers only.
     expect(fn).toContain("for (const k of ['light', 'dark', 'glow', 'glowRadius', 'glowOffset']) {");
     expect(IDX).toMatch(/module\.exports = \{[\s\S]*\bsetEdge,/);
   });
@@ -171,16 +131,13 @@ describe('the facade', () => {
     const fn = between(IDX, 'function setEdge(win, spec) {', '\n}\n');
     const guard = 'if (IS_WIN && !_glowIsStrokes()) out.style = { ...(out.style || {}), glow: 0 };';
     expect(fn).toContain(guard);
-    // After the caller's style, so it wins; before the binary sees any of it.
     expect(fn.indexOf("for (const k of ['light', 'dark', 'glow', 'glowRadius', 'glowOffset']) {")).toBeLessThan(fn.indexOf(guard));
     expect(fn.indexOf(guard)).toBeLessThan(fn.indexOf('return addon.setEdge(entry.hwndBuf, out);'));
-    // The verdict, executed against the capabilities each binary reports.
     const src = between(IDX, 'let _glowStrokes = null;', 'function _unsupported() {');
     const verdict = (capabilities) => new Function('addon', `${src}; return _glowIsStrokes;`)({ capabilities })();
-    expect(verdict(() => ({ edge: true, cornerClip: true }))).toBe(false);                 // the DropShadow build
+    expect(verdict(() => ({ edge: true, cornerClip: true }))).toBe(false);
     expect(verdict(() => ({ edge: true, cornerClip: true, glowRings: true }))).toBe(true);
-    expect(verdict(() => { throw new Error('gone'); })).toBe(false);                       // unread is a no
-    // …and the binary that draws strokes says so.
+    expect(verdict(() => { throw new Error('gone'); })).toBe(false);
     expect(between(CPP, 'Napi::Value Capabilities(const Napi::CallbackInfo& info) {', '\n}\n')).toContain('SetB(out, "glowRings", true);');
   });
 
@@ -204,14 +161,11 @@ describe('Windows: a stroke bound to the clip', () => {
   });
 
   it('two rings, each the box clip pulled in, every frame, by expression: dark outermost, light inside it', () => {
-    // The dark ring: the outermost DIP.
     expect(build).toContain('b.edgeDarkGeom.StartAnimation(L"Offset", expr(\n        L"Vector2({L} + edge.T * 0.5, {T} + edge.T * 0.5)"));');
     expect(build).toContain('L"Vector2(Max({R} - {L} - edge.T, 0.0), Max({B} - {T} - edge.T, 0.0))"');
-    // The light ring: the DIP just inside it.
     expect(build).toContain('b.edgeGeom.StartAnimation(L"Offset", expr(\n        L"Vector2({L} + edge.T * 1.5, {T} + edge.T * 1.5)"));');
     expect(build).toContain('L"Vector2(Max({R} - {L} - edge.T * 3.0, 0.0), Max({B} - {T} - edge.T * 3.0, 0.0))"');
     expect(build).toContain('a.SetReferenceParameter(L"clip", b.clip);');
-    // The visuals' own sizes too: RelativeSizeAdjustment leaves Size at (0,0) (SPIKE FACT 8).
     expect(build).toContain('sizeOf(b.edgeDarkVisual);');
     expect(build).toContain('sizeOf(b.edgeVisual);');
     expect(build).not.toContain('RelativeSizeAdjustment');
@@ -220,7 +174,7 @@ describe('Windows: a stroke bound to the clip', () => {
   it("their corners are the corner clip's radius, clamped to half the box, kept in a property set", () => {
     expect(build).toContain('Max(Min(edge.R.X, Min({R} - {L}, {B} - {T}) * 0.5) - edge.T * 0.5, 0.0)');
     expect(build).toContain('Max(Min(edge.R.X, Min({R} - {L}, {B} - {T}) * 0.5) - edge.T * 1.5, 0.0)');
-    expect(build).not.toContain('clip.TopLeftRadius.X');   // not read off a property that will not animate
+    expect(build).not.toContain('clip.TopLeftRadius.X');
     expect(build).toContain('try { r0 = (b.cornerClip ? b.cornerClip : b.clip).TopLeftRadius(); } catch (...) {}');
     expect(between(CPP, 'void ApplyShapeNow(Backdrop& b, const Shape& sh) {', '\n}\n')).toContain('SetEdgeRadius(b, sh.tl);');
     const anim = between(CPP, 'Napi::Value AnimateShape(', 'Napi::Value Reassert(');
@@ -228,7 +182,6 @@ describe('Windows: a stroke bound to the clip', () => {
     expect(corner).toContain('SetEdgeRadius(*b, rc);');
     expect(corner).toContain('try { b->edgeProps.StartAnimation(L"R", radAnim[0]); } catch (...) {}');
     expect(corner).toContain('if (i == 0) SetEdgeRadius(*b, r);');
-    // …and no longer from the box clip, whose radius is only the safe one mid-morph.
     const boxRadius = between(anim, 'const Shape& start = kfs.front().shape;', '// ── THE CORNER CLIP (Backdrop::cornerClip)');
     expect(boxRadius).not.toContain('SetEdgeRadius');
   });
@@ -238,30 +191,22 @@ describe('Windows: a stroke bound to the clip', () => {
     expect(CPP).not.toContain('edgeLayer');
     expect(CPP).toContain('constexpr int kGlowRings = 6;');
     expect(build).toContain('for (int k = 0; k < kGlowRings; ++k) {');
-    expect(build).toContain('const float inset = 1.5f + static_cast<float>(k);');   // inward from the light line
+    expect(build).toContain('const float inset = 1.5f + static_cast<float>(k);');
     expect(build).toContain('a.SetScalarParameter(L"inset", inset);');
-    // Each the box pulled in, every frame, by expression — and dropped by the
-    // style's offset, so the edge reads lit from above.
     expect(build).toContain('L"{T} + Min(edge.T * inset, Max({B} - {T}, 0.0) * 0.5) + edge.O)", inset));');
     expect(build).toContain('L"Max({B} - {T} - edge.T * inset * 2.0, 0.0))", inset));');
     expect(build).toContain('Max(Min(edge.R.X, Min({R} - {L}, {B} - {T}) * 0.5) - edge.T * inset, 0.0)');
-    // A ring the box is too thin for stops at the centre line, never crosses it.
     expect(build).toContain('L"Vector2({L} + Min(edge.T * inset, Max({R} - {L}, 0.0) * 0.5), "');
     expect(build).toContain('b.edgeProps.InsertScalar(L"O", static_cast<float>(b.edgeStyle.glowOffset * scale));');
   });
 
   it('every ring reads the clip snapped IN to whole pixels, so mid-animation draws exactly what rest does', () => {
-    // "When the pill expands the white silhouette changes to a lighter border
-    // mid animation": at rest the glass is on whole pixels, mid-ease it is not,
-    // and a one-pixel line between two pixels is two pale ones.
     const ex = between(CPP, 'std::wstring EdgeExpr(const wchar_t* tmpl, bool snap) {', '\n}\n');
     expect(ex).toContain('static const wchar_t* kTok[4] = {L"{L}", L"{T}", L"{R}", L"{B}"};');
-    expect(ex).toContain('L"Ceil(clip.Left - 0.01)", L"Ceil(clip.Top - 0.01)"');      // left/top: inward is up
-    expect(ex).toContain('L"Floor(clip.Right + 0.01)", L"Floor(clip.Bottom + 0.01)"'); // right/bottom: inward is down
+    expect(ex).toContain('L"Ceil(clip.Left - 0.01)", L"Ceil(clip.Top - 0.01)"');
+    expect(ex).toContain('L"Floor(clip.Right + 0.01)", L"Floor(clip.Bottom + 0.01)"');
     expect(ex).toContain('static const wchar_t* kRaw[4] = {L"clip.Left", L"clip.Top", L"clip.Right", L"clip.Bottom"};');
     expect(build).toContain('const std::wstring text = EdgeExpr(tmpl, snap);');
-    // Every ring template reads the clip through a token, never raw; only the
-    // visuals' own size (which just has to cover) reads it directly.
     const templates = build.match(/L"[^"]*"/g).join('\n');
     const raw = templates.match(/clip\.(Left|Top|Right|Bottom)/g) || [];
     expect(raw).toEqual(['clip.Right', 'clip.Bottom']);
@@ -274,7 +219,6 @@ describe('Windows: a stroke bound to the clip', () => {
     expect(wrap.indexOf('BuildEdgeWith(b, scale, true)')).toBeLessThan(wrap.indexOf('BuildEdgeWith(b, scale, false)'));
     expect(wrap).toContain('if (BuildEdgeWith(b, scale, true)) { b.edgeSnapped = true; return true; }');
     expect(wrap).toContain('if (BuildEdgeWith(b, scale, false)) { b.edgeSnapped = false; return true; }');
-    // A failed attempt is dropped whole before the next (BuildEdgeWith's catch).
     expect(build).toMatch(/\} catch \(\.\.\.\) \{\s*DropEdge\(b\);\s*return false;\s*\}\s*$/);
     const set = between(CPP, 'Napi::Value SetEdge(const Napi::CallbackInfo& info) {', '\n}\n');
     expect(set).toContain('SetB(out, "snapped", b->edgeSnapped);');
@@ -285,7 +229,6 @@ describe('Windows: a stroke bound to the clip', () => {
     expect(glowAt).toBeGreaterThan(-1);
     expect(glowAt).toBeLessThan(build.indexOf('b.edgeVisual.Shapes().Append(b.edgeShape);'));
     expect(build).toMatch(/\} catch \(\.\.\.\) \{\s*for \(const EdgeRing& r : glow\) StopEdgeGeom\(r\.geom\);\s*glow\.clear\(\);\s*\}/);
-    // Listed before its expressions start, so a refusal mid-ring stops them too.
     expect(build.indexOf('glow.emplace_back();')).toBeLessThan(build.indexOf('r.geom.StartAnimation(L"Offset"'));
     const drop = between(CPP, 'void DropEdge(Backdrop& b) {', '\n}\n');
     expect(drop).toContain('for (const EdgeRing& r : b.edgeGlow) StopEdgeGeom(r.geom);');
@@ -301,7 +244,6 @@ describe('Windows: a stroke bound to the clip', () => {
     expect(style).toContain('if (r.shape) r.shape.StrokeThickness(static_cast<float>(scale));');
     expect(style).toContain('b.edgeDarkBrush.Color(winrt::Windows::UI::ColorHelper::FromArgb(byte(s.dark), 0, 0, 0));');
     expect(style).toContain('b.edgeLightBrush.Color(winrt::Windows::UI::ColorHelper::FromArgb(byte(s.light), 255, 255, 255));');
-    // The same arithmetic, run on the recipe.
     const { light, glow, glowRadius } = STRIP_EDGE.style;
     const sigma = glowRadius * 0.5;
     const alpha = [0, 1, 2, 3, 4, 5].map((kk) => light * glow
@@ -309,7 +251,6 @@ describe('Windows: a stroke bound to the clip', () => {
     const bytes = alpha.map((a) => Math.round(a * 255));
     expect(bytes).toEqual([11, 10, 9, 7, 5, 3]);
     for (let k = 1; k < bytes.length; k++) expect(bytes[k]).toBeLessThan(bytes[k - 1]);
-    // Together, less than the light line itself: a glow, not a coat of white.
     expect(alpha.reduce((s, a) => s + a, 0)).toBeLessThan(light);
   });
 
@@ -319,7 +260,7 @@ describe('Windows: a stroke bound to the clip', () => {
     expect(style).toContain('if (b.edgeShape) b.edgeShape.StrokeThickness(static_cast<float>(scale));');
     expect(style).toMatch(/if \(b\.edgeProps\) \{\s*b\.edgeProps\.InsertScalar\(L"T", static_cast<float>\(scale\)\);\s*b\.edgeProps\.InsertScalar\(L"O", static_cast<float>\(s\.glowOffset \* scale\)\);/);
     const set = between(CPP, 'Napi::Value SetEdge(const Napi::CallbackInfo& info) {', '\n}\n');
-    expect(set).toContain('const Metrics m = ReadMetrics(hwnd);');                  // live DPI every call
+    expect(set).toContain('const Metrics m = ReadMetrics(hwnd);');
     expect(set).toContain('ApplyEdgeStyle(*b, m.scale);');
   });
 
@@ -382,8 +323,6 @@ describe('Windows: a corner clip keeps the corners round mid-morph', () => {
     const fn = between(IDX, 'function animateShape(win, spec) {', '\n}\n');
     expect(fn).toContain('if (!_absent(spec.cornerFrames)) {');
     expect(fn).toContain('cf.every((f, i) => f && f.at === spec.frames[i].at)');
-    // Forwarded at the window's own scale, like the box's frames
-    // (backdrop-window-scale.test.js: Windows' Text size).
     expect(fn).toContain('if (ok) payload.cornerFrames = cf.map((f) => _scaleShape(f, k));');
   });
 
@@ -409,7 +348,6 @@ describe('macOS: two bordered layers handed the mask\'s own animations', () => {
     expect(ensure).toContain('b.rim.zPosition = 10002;');
     expect(style).toContain('b.rimDark.borderColor = [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:b.rimDarkA].CGColor;');
     expect(style).toContain('b.rim.borderColor = [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:b.rimLight].CGColor;');
-    // Grown mid-morph: the dark rim takes the mask's clock, not a fresh one.
     expect(ensure).toMatch(/for \(NSString\* key in \[b\.mask animationKeys\] \?: @\[\]\) \{\s*CAAnimation\* a = \[b\.mask animationForKey:key\];\s*if \(a\) \[b\.rimDark addAnimation:a forKey:key\];/);
   });
 
@@ -433,7 +371,6 @@ describe('macOS: two bordered layers handed the mask\'s own animations', () => {
     expect(anim).toContain('ai.values = valsIn[i];');
     expect(anim).toContain('[vBoundsIn addObject:[NSValue valueWithSize:RimInsetSize(r.size)]];');
     expect(anim).toContain('if (b.rim) { @try { [b.rim setValue:destsIn[i] forKeyPath:keys[i]]; } @catch (NSException*) {} }');
-    // Added between the same begin/commit as the mask's.
     const commit = between(anim, '[CATransaction begin];', '[CATransaction commit];');
     expect(commit).toContain('[b.rim addAnimation:ai forKey:keys[i]]');
   });
@@ -462,31 +399,25 @@ describe('the page', () => {
   it('draws none of the edge where the glass does: every opacity it takes × --qm-css-edge', () => {
     expect(CSS).toMatch(/\.surface\.is-bar > \.bar-edge \{\s*opacity: var\(--qm-css-edge, 1\);/);
     const kf = between(CSS, '@keyframes qm-bar-edge-in {', '@media');
-    expect((kf.match(/opacity: var\(--qm-css-edge, 1\);/g) || []).length).toBe(3);   // 45%, 70%, 100%
+    expect((kf.match(/opacity: var\(--qm-css-edge, 1\);/g) || []).length).toBe(3);
     expect(CSS).toContain('opacity: calc(var(--qm-panel-edge-on, 1) * var(--qm-css-edge, 1));');
     expect(CSS).toContain('to   { opacity: calc(var(--qm-panel-edge-on, 1) * var(--qm-css-edge, 1)); }');
-    // Its own rims stay exactly as they were, for a window without the engine.
     expect(CSS).toContain('inset 0 0 0 1px rgba(255, 255, 255, 0.40),\n    inset 0 0 7px rgba(255, 255, 255, 0.15);');
     expect(CSS).toContain('inset 0 0 0 1px rgba(255, 255, 255, 0.30),\n    inset 0 1px 0 rgba(255, 255, 255, 0.16),');
     expect(CSS).not.toContain('--qm-css-line');
   });
 
   it("the pill's toast wears the same white edge: its tier rim and failure rim step aside where the glass draws one", () => {
-    // Both sat exactly on the light line, tinting it per tier.
     expect(CSS).toMatch(/\.surface\.is-notify\[class\*="qn-tone-"\] \{\s*border-color: rgba\(var\(--qn, var\(--qn-neutral\)\), calc\(0\.40 \* var\(--qm-css-edge, 1\)\)\) !important;/);
     const res = between(CSS, '.qn-res {', '.qn-res.on');
     expect(res).toContain('inset 0 0 0 1px rgba(var(--qn, var(--qn-failure)), calc(0.30 * var(--qm-css-edge, 1))),');
-    // The failure's inner bloom stays: the red is still there, inside the edge.
     expect(res).toContain('inset 0 0 10px rgba(var(--qn, var(--qn-failure)), 0.10);');
   });
 
   it("the dictation capsules' hairline steps aside where the glass draws the edge, and only theirs", () => {
     const SM = read('css/surface-morph.css');
     const base = 'body.qm-glass:not(.qm-expanded):not(.qm-morphing) .pill.surface:not(.is-panel):not(.is-bar):not(.mode-command)';
-    // The page's hairline for every capsule rung without a look of its own…
     expect(SM).toContain(`${base} {\n  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16) !important;\n}`);
-    // …and its dictation twin, one class more specific, multiplied out where
-    // the glass draws the edge on those two capsules (busy and error keep theirs).
     expect(SM).toContain(`${base}.state-listening,\n${base}.state-processing {\n  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, calc(0.16 * var(--qm-css-edge, 1))) !important;\n}`);
   });
 
@@ -495,13 +426,9 @@ describe('the page', () => {
   });
 
   it("the strip's own notification: the band grows the open strip's GLASS, so the panel's edge goes down with it", () => {
-    // "Notification from the strip (when it expands downwards) also has this
-    // white border." The shade moves the material's bottom edge with setShape;
-    // the edge is bound to that clip, and the open strip wears it.
     const bud = read('ipc/notifyBud.js');
     expect(bud).toContain('backdrop.setShape(sw, { x: 0, y: 0, h: _baseH + d, radius: PANEL_RADIUS });');
     expect(_stripEdgeTarget('expanded', null)).toBe(1);
-    // …and the band paints nothing over the bottom of it: a hairline on top, no fill.
     const band = between(read('css/surface-morph.css'), '.qm-shade-band {', '\n}\n');
     expect(band).not.toMatch(/background|box-shadow|border-bottom|border:/);
     expect(band).toContain('border-top: 1px solid rgba(255, 255, 255, 0.07);');

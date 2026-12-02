@@ -1,50 +1,15 @@
-/* ══ WRITE-OUT — what the AI wrote types itself in, as live meeting notes do ══
- *
- * 2026-11-05: "when updating notes in the main app or even in the strip, it
- * doesn't update the notes live in real time. I have to go back and go back to
- * the thing and see it change. … the same design we have for meeting notes in
- * live mode, where it writes out the words."
- *
- * write(html) puts the new content in place at once, so the DOM's structure is
- * final from the first frame. Then it blanks the text that is new and reveals
- * it a few characters a frame behind the meeting page's caret (the "Comet":
- * .qm-write-caret, one rule with .lm-caret in css/write-out.css).
- *
- * Only what changed is typed. The text is compared run by run (text nodes), as
- * a common start and a common end: an append types its new lines at the end,
- * an edit in the middle types in place, a rewrite types it all. A run that only
- * grew (a sentence added to a paragraph) keeps its old part and types the rest.
- * Whole runs, not characters: a character diff across two paragraphs leaves
- * "Ca" in one and "rs" in the other until the typing joins them.
- *
- * A block that holds nothing but new text stays hidden until the typing gets
- * to it ([data-qm-write-pending]), so ten new bullets do not show as ten empty
- * markers first.
- *
- * Nothing half-typed ever leaves it. A key, a click, a paste, a drop, an IME
- * and dictation's insert (qm:before-insert, lib/ownFieldDictation.js) finish
- * it first, so the user's edit lands on the whole text; final() is the content
- * as it will be, for a save that runs while it types. A hidden window gets the
- * whole text at once.
- *
- * Pace: the meeting page's (src/overlay/meetings.js _lmTypePump): every 16 ms,
- * max(2, ceil(backlog / 120)) characters, so any change is written in about
- * two seconds. Pure DOM, no IPC; tested in __tests__/write-out.test.js.
- */
 
 export const CARET_CLASS = 'qm-write-caret';
 export const PENDING_ATTR = 'data-qm-write-pending';
 export const WRITING_CLASS = 'qm-writing';
-/** Dispatched on the focused field before something other than a key inserts text. */
 export const BEFORE_INSERT_EVENT = 'qm:before-insert';
 
 const TICK_MS = 16;
 const TICKS = 120;
 const MIN_PER_TICK = 2;
-const SHOW_TEXT = 4;   // NodeFilter.SHOW_TEXT
+const SHOW_TEXT = 4;
 const STOPS = ['keydown', 'mousedown', 'paste', 'cut', 'drop', 'compositionstart', 'beforeinput', BEFORE_INSERT_EVENT];
 
-/** Text runs that show something: whitespace between blocks is layout, not words. */
 function runs(root) {
   const out = [];
   const walk = root.ownerDocument.createTreeWalker(root, SHOW_TEXT);
@@ -55,15 +20,6 @@ function runs(root) {
   return out;
 }
 
-/**
- * Which runs of the new content to type: those between the longest common
- * start and the longest common end of the two lists of run texts. `keep`:
- * the first changed run only grew, and its first `keep` characters stay.
- * Pure.
- * @param {string[]} prev  the runs on screen before
- * @param {string[]} next  the runs of the new content
- * @returns {{ from: number, to: number, keep: number }}  type next[from, to)
- */
 export function changedRuns(prev, next) {
   const a = Array.isArray(prev) ? prev : [];
   const b = Array.isArray(next) ? next : [];
@@ -80,7 +36,6 @@ export function changedRuns(prev, next) {
   return { from, to, keep };
 }
 
-/** Where the caret is, as characters into `root`'s text; null when it is not in it. */
 function caretIn(root) {
   const doc = root.ownerDocument;
   const sel = doc.getSelection ? doc.getSelection() : null;
@@ -94,8 +49,6 @@ function caretIn(root) {
   return { at, end: at >= (root.textContent || '').length };
 }
 
-/** Put the caret back: at the end if it was at the end, else as many characters in.
- *  Only while the field still has the focus; the user's selection elsewhere is theirs. */
 function putCaret(root, saved) {
   if (!saved) return;
   const doc = root.ownerDocument;
@@ -115,18 +68,11 @@ function putCaret(root, saved) {
   const r = doc.createRange();
   if (node) r.setStart(node, want); else r.selectNodeContents(root);
   r.collapse(!!node);
-  try { sel.removeAllRanges(); sel.addRange(r); } catch { /* a range the page refuses: the caret stays put */ }
+  try { sel.removeAllRanges(); sel.addRange(r); } catch { }
 }
 
 const NOOP = { write() { return false; }, finish() { return false; }, get active() { return false; }, final() { return null; } };
 
-/**
- * One writer per element whose content it replaces.
- * @param {HTMLElement} root
- * @param {object} [o]
- * @param {HTMLElement} [o.scroller]  what scrolls to keep the typing in view (default: root)
- * @param {() => boolean} [o.hidden]   true → no animation (default: document.hidden)
- */
 export function createWriteOut(root, {
   scroller = root,
   hidden = () => !!(typeof document !== 'undefined' && document.hidden),
@@ -146,20 +92,18 @@ export function createWriteOut(root, {
     for (const el of j.pending) el.removeAttribute(PENDING_ATTR);
     j.caret.remove();
     root.classList.remove(WRITING_CLASS);
-    try { root.normalize(); } catch { /* split text left as two runs reads the same */ }
+    try { root.normalize(); } catch { }
     putCaret(root, j.saved);
     return true;
   }
 
-  // Anything the user does to the field finishes the writing first, so their
-  // key or click lands on the whole text, never on a half-typed one.
   for (const type of STOPS) root.addEventListener(type, () => { finish(); }, true);
   const stopFollowing = () => { if (job) job.follow = false; };
   if (scroller) {
     scroller.addEventListener('wheel', stopFollowing, { passive: true });
     scroller.addEventListener('touchstart', stopFollowing, { passive: true });
   }
-  try { doc.addEventListener('visibilitychange', () => { if (hidden()) finish(); }); } catch { /* no document events: write() checks hidden() itself */ }
+  try { doc.addEventListener('visibilitychange', () => { if (hidden()) finish(); }); } catch { }
 
   function follow(j) {
     if (!j.follow || !scroller || !j.caret.isConnected) return;
@@ -170,12 +114,6 @@ export function createWriteOut(root, {
     else if (c.top < s.top) scroller.scrollTop -= s.top - c.top + 16;
   }
 
-  /**
-   * Show `html` in the element; what is new types itself in.
-   * @param {string} html
-   * @param {{ animate?: boolean }} [opts]  false: the whole text at once (the caret kept)
-   * @returns {boolean} whether it is typing
-   */
   function write(html, { animate = true } = {}) {
     finish();
     const saved = caretIn(root);
@@ -190,8 +128,6 @@ export function createWriteOut(root, {
     if (keep > 0) typed[0] = typed[0].splitText(keep);
     const parts = typed.map((node) => ({ node, text: node.nodeValue }));
 
-    // Blocks with nothing but new text wait, hidden, until the typing reaches
-    // them. Read before the text is blanked: a blank run is not a run.
     const typedSet = new Set(typed);
     const allNew = new Map();
     const isAllNew = (el) => {
@@ -227,7 +163,6 @@ export function createWriteOut(root, {
     reveal(parts[0].node);
     parts[0].node.parentNode.insertBefore(caret, parts[0].node.nextSibling);
 
-    // html: the final markup, for final() while the text is still blank.
     const j = { parts, pending, caret, saved, html: html == null ? '' : String(html), follow: true, timer: null };
     job = j;
     follow(j);
@@ -236,13 +171,13 @@ export function createWriteOut(root, {
       let left = perTick;
       while (left > 0 && pi < parts.length) {
         const p = parts[pi];
-        if (!p.node.parentNode) { finish(); return; }   // the content was replaced under it
+        if (!p.node.parentNode) { finish(); return; }
         if (ci === 0) reveal(p.node);
         const take = Math.min(left, p.text.length - ci);
         ci += take;
         left -= take;
         p.node.nodeValue = p.text.slice(0, ci);
-        p.node.parentNode.insertBefore(caret, p.node.nextSibling);   // the caret rides the typing
+        p.node.parentNode.insertBefore(caret, p.node.nextSibling);
         if (ci >= p.text.length) { pi++; ci = 0; }
       }
       follow(j);
@@ -253,11 +188,8 @@ export function createWriteOut(root, {
 
   return {
     write,
-    /** Show everything now. Returns whether anything was still typing. */
     finish,
     get active() { return !!job; },
-    /** The content as it is once written: the element itself, or (while it
-     *  types) a copy of the final markup, so a save never reads half a word. */
     final() {
       if (!job) return root;
       const el = doc.createElement('div');

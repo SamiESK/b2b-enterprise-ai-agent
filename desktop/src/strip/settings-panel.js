@@ -1,4 +1,3 @@
-/* ══ STRIP SETTINGS PANEL ══ */
 import { CFG, applySettings, applyOpacity } from './state.js';
 import { adjustHeight, _closeAllPanels, _anyPanelOpen, _syncMinimizeBtn, clearFadeTimer } from './fade.js';
 
@@ -13,7 +12,7 @@ function _updateSliderFill(slider) {
 }
 
 export function openSettings() {
-  _closeAllPanels(); // mutual exclusion — closes history / viewer if open
+  _closeAllPanels();
 
   document.getElementById('setAutoDismiss').checked      = CFG.autoDismiss;
   document.getElementById('setAutoReplace').checked      = CFG.autoReplace;
@@ -30,13 +29,9 @@ export function openSettings() {
   const modelEl = document.getElementById('setPreferredModel');
   if (modelEl) modelEl.value = CFG.preferredModel || 'auto';
 
-  // Load Magic Dot + Start at login from main settings
   try {
     window.stripAPI.getSettings().then(s => {
       document.getElementById('setMagicDot').checked      = s.magicDotEnabled === true;
-      // `launchAtLogin` is the key main reads and writes (ipc/settings.js,
-      // lib/loginItem.js). This panel used `startAtLogin`, which nothing knows,
-      // so the toggle always read off and never changed anything.
       document.getElementById('setStartAtLogin').checked  = s.launchAtLogin === true;
       _paintMagicDotLock(s.companyPolicy);
     }).catch(() => {});
@@ -63,7 +58,6 @@ gearBtn.addEventListener('click', () => {
 
 document.getElementById('settingsBackBtn').addEventListener('click', closeSettings);
 
-// ── Auto saved toast ──────────────────────────────────────────────────────────
 let _autoSavedTimer = null;
 function showAutoSaved() {
   const el = document.getElementById('settingsAutoSaved');
@@ -73,7 +67,6 @@ function showAutoSaved() {
   _autoSavedTimer = setTimeout(() => el.classList.remove('show'), 1800);
 }
 
-// ── Auto-save: persist strip settings immediately on any change ───────────────
 let _stripSaveDebounce = null;
 function autoSaveStripSettings() {
   clearTimeout(_stripSaveDebounce);
@@ -100,17 +93,6 @@ document.getElementById('setDismissDelay').addEventListener('input', e => {
 });
 
 
-// ── NO STRIP-SIZE SLIDER HERE ───────────────────────────────────────────────
-// It used to live in this panel, on the reasoning that this was the better
-// place for it: the thing being resized is the window the slider sits in. That
-// is exactly what makes it the WORSE place. The row travels as the panel grows,
-// so the thumb slides out from under the cursor holding it — at 140% this row
-// is somewhere it is not at 80%. No amount of smoothing fixes a target that
-// moves while you aim at it, and every remaining complaint about this control
-// was a symptom of that.
-//
-// It lives in Settings → Assistant → Strip size (src/overlay/settings.js),
-// where it resizes a DIFFERENT window and holds still while it does.
 
 document.getElementById('setPreferredModel')?.addEventListener('change', () => autoSaveStripSettings());
 
@@ -126,21 +108,18 @@ document.getElementById('setAutoCopy').addEventListener('change', () => autoSave
 document.getElementById('setAiVoiceMode')?.addEventListener('change', () => autoSaveStripSettings());
 document.getElementById('setStripHotkey').addEventListener('change', () => autoSaveStripSettings());
 
-// Magic Dot toggle — saves directly to main settings (not strip settings)
 document.getElementById('setMagicDot').addEventListener('change', async () => {
   const enabled = document.getElementById('setMagicDot').checked;
   try { await window.stripAPI.saveSettings({ magicDotEnabled: enabled }); } catch {}
   showAutoSaved();
 });
 
-// Start at login toggle — saves to main settings
 document.getElementById('setStartAtLogin').addEventListener('change', async () => {
   const enabled = document.getElementById('setStartAtLogin').checked;
   try { await window.stripAPI.saveSettings({ launchAtLogin: enabled }); } catch {}
   showAutoSaved();
 });
 
-// Live sync Magic Dot toggle from main app
 try {
   window.stripAPI.onMagicDotChanged((enabled) => {
     const el = document.getElementById('setMagicDot');
@@ -148,9 +127,6 @@ try {
   });
 } catch {}
 
-// A company's app whose admins locked MagicDot (lib/companyPolicy.js, ADR
-// 0037 addendum 2026-11-06): the switch shows what it is and cannot change,
-// and its line says who set it. QuickMind's own app: untouched.
 function _paintMagicDotLock(snap) {
   const el = document.getElementById('setMagicDot');
   if (!el) return;
@@ -170,13 +146,11 @@ try {
   window.stripAPI.onCompanyPolicyChanged?.(_paintMagicDotLock);
 } catch {}
 
-// Global Escape key — closes any open panel
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
 
   const viewerOpen = document.getElementById('historyViewerPanel')?.classList.contains('open');
   if (viewerOpen) {
-    // closeHistoryViewer is exposed on window from history.js
     if (typeof window._qm_closeHistoryViewer === 'function') window._qm_closeHistoryViewer();
     e.preventDefault();
     return;

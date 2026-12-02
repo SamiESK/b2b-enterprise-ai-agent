@@ -1,29 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * byok-live-check.js — run the own-key paths (ADR 0022) against the real
- * providers, through the same code the API runs: the key check, the gateway,
- * each provider's adapter and the error mapping. No database, no server.
- *
- *   BYOK_OPENROUTER_KEY=… BYOK_ANTHROPIC_KEY=… BYOK_OPENAI_KEY=… \
- *     node server/scripts/byok-live-check.js [--only anthropic,openai] [--no-web] [--skip-negative]
- *
- * Give any subset of keys. For each provider with a key it checks:
- *   check     the key passes the save-time check
- *   fast / smart / top   one tiny answer per model tier, with usage reported
- *   history   a two-turn conversation
- *   web       a question answered with the provider's web search, with sources
- *   tools     one tool-loop round returns a tool call (Anthropic, OpenAI)
- *   stop      an answer the reader stops stops promptly
- * And for every provider, with a made-up key (no key needed):
- *   bad-key check   the save-time check says "invalid"
- *   bad-key answer  an answer fails with byok_invalid_key, nothing else
- *
- * Each run costs a few cents on the keys given. Keys are read from the
- * environment only, never printed (only their last four characters), and
- * never written anywhere. Exit code 1 if any check failed.
- */
 
 const { userAuth, runWithLlmAuth } = require('../llmAuth');
 const { checkKey } = require('../llmKeyCheck');
@@ -34,14 +11,11 @@ const { OPENROUTER } = require('../config');
 
 const PROVIDERS = ['openrouter', 'anthropic', 'openai'];
 const ENV = { openrouter: 'BYOK_OPENROUTER_KEY', anthropic: 'BYOK_ANTHROPIC_KEY', openai: 'BYOK_OPENAI_KEY' };
-// Shaped like each provider's keys, so a format check cannot short-circuit
-// the round trip. Not real keys.
 const BAD_KEY = {
   openrouter: `sk-or-v1-${'0'.repeat(64)}`,
   anthropic: `sk-ant-api03-${'x'.repeat(86)}AA`,
   openai: `sk-proj-${'x'.repeat(100)}`,
 };
-// One routed model per tier, by its OpenRouter id (what QuickMind routes by).
 const TIER_MODEL = { fast: OPENROUTER.models['claude-haiku'], smart: OPENROUTER.models['claude-sonnet'], top: OPENROUTER.models['claude-opus'] };
 
 const args = process.argv.slice(2);
@@ -56,7 +30,6 @@ function record(provider, name, ok, detail) {
 }
 const hint = (k) => R.keyHint(k);
 const clip = (s, n = 70) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-// An error message as it would reach a log: no key in it, ever.
 const safeMsg = (e, key) => clip(String((e && e.message) || e).split(key).join('[key]'), 140);
 
 function within(ms, p) {
@@ -65,7 +38,6 @@ function within(ms, p) {
     .finally(() => clearTimeout(t));
 }
 
-/** Drain a gateway stream: the text, the sources and the usage. */
 async function drain(gen, { stopAfterFirst = false } = {}) {
   let text = ''; let sources = []; let usage = null; let usageModel = null;
   for await (const c of gen) {
@@ -78,8 +50,6 @@ async function drain(gen, { stopAfterFirst = false } = {}) {
 
 const usageLine = (u, m) => (u ? `${m ? `${m} · ` : ''}${u.prompt_tokens ?? u.input_tokens ?? '?'} in / ${u.completion_tokens ?? u.output_tokens ?? '?'} out` : 'no usage reported');
 
-// The network, not the code: reported as a skip so a run from a locked-down
-// network does not read as a broken provider path.
 class Unreachable extends Error {}
 const unreachable = (e) => e instanceof Unreachable || (e && !e.byok && (e.status === 503
   || /fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|could not be reached/i.test(String(e.message || e))));

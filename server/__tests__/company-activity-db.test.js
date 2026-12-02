@@ -2,16 +2,6 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 
-// The activity console (ADR 0037, addendum 2026-11-06, phase 3) against a
-// REAL Postgres: the row a tracked request writes, the Overview, the people,
-// the request log's filters and pages, CSV, the admin changes, each member's
-// app, and the 120-day prune. CI has no database, so this runs when
-// QM_TEST_DATABASE_URL names one, e.g.
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/company-activity-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -33,16 +23,8 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
   async function member(companyId, u, role = 'member') {
     await pool.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)', [companyId, u.id, role]);
   }
-  // A row as the tracker writes it, at a chosen moment.
   async function row(companyId, u, o = {}) {
     await pool.query(
-      // created_at from the DB's clock (COALESCE(..., now())) when no explicit
-      // time is given — NOT the test process's new Date(). The 'people'/overview
-      // windows bound the upper edge with the DB's now(), so a client clock a
-      // few ms ahead of the DB (common on CI) pushed the most-recent row past it
-      // and it vanished — a flake that only hit the last row inserted before the
-      // query (2026-11-28). Production is unaffected: the tracker writes
-      // created_at on the server's own clock.
       `INSERT INTO company_requests (company_id, user_id, created_at, feature, model, key_provider, paid_by, input_tokens, output_tokens,
                                      company_cost_usd, duration_ms, first_ms, status, error_code, error_text, app_version, app_platform, sources)
        VALUES ($1, $2, COALESCE($3::timestamptz, now()), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb)`,
@@ -124,15 +106,12 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     const now = Date.now();
     const today = new Date(); today.setUTCHours(0, 0, 0, 0);
     const at = (daysAgo, h = 0) => new Date(Math.max(today.getTime(), now - 3600000) - daysAgo * DAY + h * 60000);
-    // Today: Priya twice (one through a failing data source), John once (an error).
     await row(company.id, priya, { at: at(0), model: 'anthropic/claude-opus-5.5', paidBy: 'company', provider: 'anthropic', usd: 0.10, tin: 1000, tout: 300, ms: 4000 });
     await row(company.id, priya, { at: at(0, 1), feature: 'quickdot', model: 'anthropic/claude-haiku-5.5', paidBy: 'company', provider: 'anthropic', usd: 0.001, tin: 300, tout: 50, ms: 700,
       sources: [{ name: 'Compass', tool: 'find', ms: 900, ok: false, error: 'HTTP 403 Forbidden' }], status: 'warn', code: 'data_source' });
     await row(company.id, john, { at: at(0, 2), status: 'error', code: 'byok_invalid_key', model: null, ms: 40, first: null });
-    // Two days ago: John and Sarah; a dictation with no model call.
     await row(company.id, john, { at: at(2), feature: 'meeting', model: 'anthropic/claude-sonnet-4-6', paidBy: 'company', usd: 0.05, ms: 9000 });
     await row(company.id, sarah, { at: at(2, 1), feature: 'dictation', model: null, ms: 5 });
-    // The 7 days before: two rows (the comparison); 30 days ago: not counted anywhere here.
     await row(company.id, priya, { at: at(9) });
     await row(company.id, priya, { at: at(10) });
     await row(company.id, priya, { at: at(30) });
@@ -143,7 +122,6 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     expect(o.tokens).toEqual({ input: 1000 + 300 + 100 + 100 + 100, output: 300 + 50 + 20 + 20 + 20 });
     expect(o.spend.companyUsd).toBeCloseTo(0.15, 2);
     expect(o.errors.count).toBe(1);
-    // Response times: only requests that called a model and ended well.
     expect(o.latency.medianMs).toBe(4000);
     expect(o.perDay).toHaveLength(7);
     expect(o.perDay[6]).toMatchObject({ requests: 3, errors: 1 });
@@ -159,7 +137,6 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     expect(o.attention.find((a) => a.kind === 'source')).toMatchObject({ title: 'The Compass data source failed 1 time today' });
     expect(o.attention.find((a) => a.kind === 'update').title).toBe("1 person's app can't update");
     expect(o.attention.find((a) => a.kind === 'key').title).toBe('The Anthropic key was rejected');
-    // Another company's rows are not this one's.
     const { company: other } = await C.createCompany({ name: 'Other', seats: 5, endsOn: nextYear() });
     expect((await AC.overview(other.id, { range: '7d', tz: 'UTC' })).requests.count).toBe(0);
   });
@@ -177,13 +154,11 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     const m = await AC.bounds('month', 'UTC');
     const lastMonth = new Date(clock.month); lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
     expect(m.prevFrom.getTime()).toBe(lastMonth.getTime());
-    // Today: the request yesterday before this time counts, the one after it does not.
     await row(company.id, null, { at: new Date(now - DAY - 60000) });
     if (now - today > 120000) await row(company.id, null, { at: new Date(today - DAY + 1000) });
     await row(company.id, null, { at: new Date(now - DAY + 60000) });
     const o = await AC.overview(company.id, { range: 'today', tz: 'UTC' });
     expect(o.requests.previous).toBe(now - today > 120000 ? 2 : 1);
-    // Today's chart is by the hour, up to this one.
     expect(o.perHour.map((h) => h.hour)).toEqual(Array.from({ length: new Date(now).getUTCHours() + 1 }, (_, i) => i));
     expect((await AC.overview(company.id, { range: '7d', tz: 'UTC' })).perHour).toEqual([]);
   });
@@ -203,10 +178,6 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
   });
 
   it('a request recorded a moment ago is always counted (the window keeps microseconds)', async () => {
-    // The window's end is the DB's now(). It went back to the query as a JS
-    // Date — milliseconds only — so a request recorded in the same millisecond
-    // fell outside it: about 1 in 5 tries missed on a laptop, and 'By person' below
-    // flaked on CI (2026-11-29). Record, then count at once, many times.
     const { company } = await C.createCompany({ name: 'Moment Co', seats: 5, endsOn: nextYear() });
     const u = await user('Mo Ment', 'mo@moment.example');
     await member(company.id, u);
@@ -224,7 +195,6 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     await member(company.id, a, 'admin');
     await member(company.id, b);
     await C.createInvites(company.id, ['tom@people.example'], 'member', a.id);
-    // Awaited: a fixed 100 ms wait lost the race on a slow CI runner (2026-11-13).
     await AC.seen({ company: { id: company.id }, user: { sub: a.sub }, get: (h) => ({ 'x-qm-app': '1.0.15 darwin', 'x-qm-update': 'none' })[h] });
     await AC.seen({ company: { id: company.id }, user: { sub: b.sub }, get: (h) => ({ 'x-qm-app': '1.0.13 win32', 'x-qm-update': 'failed:1.0.15' })[h] });
     await row(company.id, a, { feature: 'command', usd: 0.2, paidBy: 'company', ms: 1500 });
@@ -251,7 +221,6 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     const b = await user('Mike Chen', 'mike@log.example');
     await member(company.id, a);
     await member(company.id, b);
-    // 120 rows; pairs share a millisecond and differ in microseconds.
     const base = Date.now() - 3600000;
     for (let i = 0; i < 60; i++) {
       const ms = new Date(base + i * 1000).toISOString().replace('Z', '');
@@ -285,10 +254,9 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     expect((await AC.requests(company.id, { range: '7d', tz: 'UTC', userId: b.id, limit: 200 })).requests.every((r) => r.email === 'mike@log.example')).toBe(true);
     const lena = await AC.requests(company.id, { range: '7d', tz: 'UTC', q: 'lena', limit: 200 });
     expect(lena.requests).toHaveLength(60);
-    expect((await AC.requests(company.id, { range: '7d', tz: 'UTC', q: '%', limit: 200 })).requests).toHaveLength(0);   // a wildcard is a character
+    expect((await AC.requests(company.id, { range: '7d', tz: 'UTC', q: '%', limit: 200 })).requests).toHaveLength(0);
     const first = lena.requests[0];
     expect(first).toMatchObject({ name: 'Lena Fischer', featureLabel: expect.any(String), modelLabel: 'Claude Haiku 5.5' });
-    // A request id from the detail panel or a CSV, whole or its first characters.
     expect((await AC.requests(company.id, { range: '7d', tz: 'UTC', q: first.id })).requests.map((r) => r.id)).toEqual([first.id]);
     expect((await AC.requests(company.id, { range: '7d', tz: 'UTC', q: first.id.slice(0, 13).toUpperCase(), limit: 200 })).requests.map((r) => r.id)).toContain(first.id);
     const csv = await AC.requestsCsv(company.id, { range: '7d', tz: 'UTC' });
@@ -308,12 +276,10 @@ describe.skipIf(!URL_)('the activity console against a real database', () => {
     const p2 = await AU.list(company.id, { before: p1.next });
     expect(p2.changes.map((c) => c.summary)).toEqual(['Change 4', 'Change 3', 'Change 2', 'Change 1', 'Change 0']);
     expect(p2.next).toBe(null);
-    // From where a range starts: an older change is not in it.
     await pool.query("UPDATE company_audit SET created_at = now() - interval '40 days' WHERE company_id = $1 AND summary = 'Change 0'", [company.id]);
     const recent = await AU.list(company.id, { from: new Date(Date.now() - 30 * DAY), limit: 500 });
     expect(recent.changes).toHaveLength(54);
     expect(recent.changes.some((c) => c.summary === 'Change 0')).toBe(false);
-    // A bad company id records nothing and says so; it never throws.
     expect(await AU.record({ companyId: 'nope', sub: a.sub, action: 'x', summary: 'y' })).toBe(false);
   });
 

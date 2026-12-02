@@ -3,16 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// "When I first open the context menu I only see two Chrome tabs. It needs to
-// show all Safari and Chrome tabs."
-//
-// The picker window (context-picker.js) loaded browsers one after another and
-// merged each one's tabs with `browserTabs.filter(x => x.hwnd !== b.hwnd)` —
-// "drop this browser's old rows". On macOS no browser has a window handle, so
-// every hwnd is null, the filter matched EVERY row, and each browser's tabs
-// wiped the one before. Safari loaded, then Chrome replaced it.
-//
-// These run the real picker in jsdom against a fake main process.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const PICKER = read('context-picker.js');
@@ -70,7 +60,6 @@ describe('the context picker lists every browser’s tabs', () => {
     });
     await flush(); await flush();
     showBrowserTabs();
-    // Safari is on screen before Chrome answers — nothing waits for the slowest.
     expect(labels()).toHaveLength(3);
     releaseChrome();
     await flush(); await flush();

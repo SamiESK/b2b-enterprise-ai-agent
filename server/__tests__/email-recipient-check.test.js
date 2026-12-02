@@ -3,13 +3,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * "Send an email to support@tryquickmind" — the dictated address had no ".com",
- * the confirm card showed it, the user pressed Send, and Gmail answered
- * "Invalid To header". Now the address is checked before Gmail is called, the
- * error names the bad address, and the model is told to complete it from
- * context or ask, instead of proposing a send that cannot work.
- */
 const require_ = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { executeAction, invalidRecipients, ACTION_CAPABILITIES } = require_(path.resolve(SERVER, 'integrations/actions.js'));

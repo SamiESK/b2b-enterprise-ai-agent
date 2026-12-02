@@ -4,25 +4,6 @@ import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import path from 'path';
 
-// ── Screen-context review: twelve bugs, each pinned here ─────────────────────
-//
-// The pure rules are tested directly (lib/activeTabGate, lib/contextRules,
-// lib/screenRef). The files that wire them need a live Electron main process
-// and cannot be loaded here, so their wiring is pinned at the source level —
-// the repo's convention for these files (see screen-task-followups.test.js).
-//
-//  1  a pinned background tab got the ACTIVE tab's PDF/Gmail/extension text
-//  2  voice commands switched browser tabs on Windows to read pinned tabs
-//  3  "[The user's current screen]" was an old capture, even with Screen Context off
-//  4  macOS: from the overlay (QuickMind in front) no picture could ever be sent
-//  5  Windows: no window → no display fallback, though the comment promised one
-//  6  voice follow-ups after a tab switch kept the old, un-fixed screen gate
-//  7  the hotkey read keyed off the focus poller (lags ~1 s) instead of the OS
-//  8  a URL in the command threw away pinned-app text but kept its screenshot
-//  9  pasting an image dropped every pinned/display screenshot (typed path)
-// 10  macOS: short pages and the "could not read" note were thrown away
-// 11  the shared Screen Context switch was ignored by the strip and voice paths
-// 12  Notes "Polish"/auto-title ran on the label "[Screen captured]", not the note
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(HERE, '..', '..', '..');
@@ -44,7 +25,6 @@ const STRIP = read('ipc/strip.js');
 const PILL = read('ipc/pill.js');
 const CONV = read('ipc/conversations.js');
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('1 · active-tab readers only answer for the tab that was asked for', () => {
   it('no specific tab asked → the active tab is the target', () => {
     expect(activeTabServes('', 'Anything')).toBe(true);
@@ -65,28 +45,23 @@ describe('1 · active-tab readers only answer for the tab that was asked for', (
     expect(stripBrowserSuffix('Inbox - Google Chrome')).toBe('Inbox');
     expect(stripBrowserSuffix('Docs - Microsoft Edge')).toBe('Docs');
     expect(stripBrowserSuffix('Untitled - Notepad')).toBe('Untitled - Notepad');
-    // Edge spells its name with a zero-width space
     expect(stripBrowserSuffix('Inbox - Microsoft\u200B Edge')).toBe('Inbox');
     expect(stripBrowserSuffix('Inbox - Microsoft\u200BEdge')).toBe('Inbox');
     expect(WIN).toMatch(/require\('\.\/activeTabGate'\)/);
     expect(WIN).not.toMatch(/const BROWSER_TITLE_SUFFIXES = \[/);
   });
   it('the extension rung, the Mac URL rung and the Windows URL rung all check', () => {
-    expect(PDF).toMatch(/_servesTab\(spec\.tabTitle, r\.title\)/);               // extension
-    expect(PDF).toMatch(/_servesTab\(spec\.tabTitle, active\.title\)/);          // macOS
-    // _servesTab = activeTabServes on the raw title OR on the cleaned one (macOS
-    // focused titles arrive cleaned, AppleScript/extension titles raw)
+    expect(PDF).toMatch(/_servesTab\(spec\.tabTitle, r\.title\)/);
+    expect(PDF).toMatch(/_servesTab\(spec\.tabTitle, active\.title\)/);
     expect(PDF).toMatch(/function _servesTab\(want, activeRaw\)/);
     expect(PDF).toMatch(/activeTabServes\(want, require\('\.\/macCapture'\)\.cleanBrowserTitle\(activeRaw\)\)/);
-    expect(PDF).toMatch(/showing = activeTabServes\(spec\.tabTitle, active\);/);   // Windows
-    expect(PDF).toMatch(/if \(showing\) url = await _getUrlWin\(spec\.hwnd\)/);       // …checked BEFORE the helper runs
-    // macOS reads URL and title in ONE script so they describe the same tab
+    expect(PDF).toMatch(/showing = activeTabServes\(spec\.tabTitle, active\);/);
+    expect(PDF).toMatch(/if \(showing\) url = await _getUrlWin\(spec\.hwnd\)/);
     expect(PDF).toMatch(/\(URL of t\) & linefeed & \(title of t\)/);
     expect(PDF).not.toMatch(/_getUrlMac\(/);
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('2 · voice reads pinned tabs through the same no-switch ladder', () => {
   it('the ladder is one exported function the typed path calls', () => {
     expect(CONTEXT).toMatch(/async function readExplicitAppsWin\(explicitApps, \{ screenshots = true \} = \{\}\)/);
@@ -109,14 +84,11 @@ describe('2 · voice reads pinned tabs through the same no-switch ladder', () =>
     const fn = CONTEXT.slice(CONTEXT.indexOf('async function readExplicitAppsWin'), CONTEXT.indexOf('async function resolveCommandContext'));
     expect(fn).toMatch(/nonBrowserSpecs\.push\(\{ hwnd: t\.hwnd, tabTitle: '',/);
     expect(fn).toMatch(/nonBrowserSpecs\.push\(\{ hwnd: a\.hwnd, tabTitle: '',/);
-    // Non-browser windows are pictured only when the caller wants pictures; an
-    // on-screen tab's window is captured as it is, with no tab title either.
     expect(fn).toMatch(/const failed = screenshots \? failedNonBrowser : \[\];/);
     expect(fn).toMatch(/_shownUnread\.map\(t => \(\{ hwnd: t\.hwnd, tabTitle: '', displayName: t\.displayName \}\)\)/);
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('3 · "the user\'s current screen" is current, and never with Screen Context off', () => {
   const cap = (sig) => ({ text: 'x', imageBuffer: Buffer.from('i'), fgSig: sig });
   it('off → nothing, whatever is remembered', () => {
@@ -130,7 +102,7 @@ describe('3 · "the user\'s current screen" is current, and never with Screen Co
     const l = cap('chrome|Doc');
     expect(pickCurrentScreen({ last: l, nowSig: 'chrome|Doc' })).toBe(l);
     expect(pickCurrentScreen({ last: l, nowSig: 'slack|DM' })).toBe(null);
-    expect(pickCurrentScreen({ last: { text: 'x' }, nowSig: 'slack|DM' })).toBe(null); // unstamped = unknown
+    expect(pickCurrentScreen({ last: { text: 'x' }, nowSig: 'slack|DM' })).toBe(null);
     expect(pickCurrentScreen({ last: l, nowSig: null })).toBe(null);
   });
   it('a label string is not a capture', () => {
@@ -148,7 +120,6 @@ describe('3 · "the user\'s current screen" is current, and never with Screen Co
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('4 · macOS: QuickMind in front still sends a picture of the app behind it', () => {
   it('the retarget screenshots that app\'s own front window when text is thin', () => {
     expect(CAPTURE).toMatch(/mc\.captureAppFrontWindowMac\(prevApp\)/);
@@ -157,13 +128,10 @@ describe('4 · macOS: QuickMind in front still sends a picture of the app behind
   it('that capture is owner-scoped: never another app\'s window, never a title guess, never a region', () => {
     const fn = MAC.slice(MAC.indexOf('async function captureAppFrontWindowMac'), MAC.indexOf('/**', MAC.indexOf('async function captureAppFrontWindowMac')));
     expect(fn).toMatch(/require\('\.\/macWindowProbe'\)\.frontWindowOf\(appName\)/);
-    expect(fn).not.toMatch(/desktopCapturer/);           // no cross-app title matching at all
-    expect(fn).not.toMatch(/tabTitle/);                  // never switches a tab
-    expect(fn).not.toMatch(/captureRegion|screencapture -R/); // never a region (would include our window)
+    expect(fn).not.toMatch(/desktopCapturer/);
+    expect(fn).not.toMatch(/tabTitle/);
+    expect(fn).not.toMatch(/captureRegion|screencapture -R/);
     const probe = read('lib/macWindowProbe.js');
-    // Owner-scoped, compared alike: WhatsApp's owner name carries an invisible
-    // LEFT-TO-RIGHT MARK, which an exact comparison could never match
-    // (mac-window-probe.test.js runs the comparison on that very row).
     expect(probe).toMatch(/if \(w\.kCGWindowLayer !== 0\) continue;\s*\n\s*if \(norm\(w\.kCGWindowOwnerName\) !== want\) continue;/);
   });
   it('the failure marker does not blame games/DRM for every empty capture, and says when Screen Context is off', () => {
@@ -173,7 +141,6 @@ describe('4 · macOS: QuickMind in front still sends a picture of the app behind
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('5 · Windows: no foreground window → the display, but never when QuickMind is in front', () => {
   it('the fallback exists and is gated on who was in front', () => {
     expect(CAPTURE).toMatch(/captureScreenContextForHwnd\(fg, \{ allowDisplayFallback: !selfFront \}\)/);
@@ -182,19 +149,16 @@ describe('5 · Windows: no foreground window → the display, but never when Qui
   });
   it('a blank/failed target window never falls back to a display grab with QuickMind in front', () => {
     expect(CAPTURE).toMatch(/if \(!result\.imageBuffer && allowDisplayFallback\)/);
-    // a 0 handle while our window has focus is QuickMind, not "unknown"
     expect(CAPTURE).toMatch(/BrowserWindow\.getFocusedWindow\(\)\) selfFront = true/);
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('6 · one follow-up gate for typed and voice', () => {
   it('pronouns on a follow-up point at the screen when it changed or Screen Context is on', () => {
     expect(followUpForGate({ isFollowUp: false })).toBe(false);
     expect(followUpForGate({ isFollowUp: true })).toBe(true);
     expect(followUpForGate({ isFollowUp: true, screenChanged: true })).toBe(false);
     expect(followUpForGate({ isFollowUp: true, screenCtxOn: true })).toBe(false);
-    // and the consequence the user sees:
     const q = 'what is this one?';
     expect(commandReferencesScreen(q, { isFollowUp: followUpForGate({ isFollowUp: true, screenChanged: true }) })).toBe(true);
     expect(commandReferencesScreen(q, { isFollowUp: followUpForGate({ isFollowUp: true }) })).toBe(false);
@@ -212,7 +176,6 @@ describe('6 · one follow-up gate for typed and voice', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('7 · the capture names and reads what the OS says is in front', () => {
   it('macOS keys the rich read and the header off the frontmost app + focused title', () => {
     expect(CAPTURE).toMatch(/tryExtractFromBrowser\(\{ appName: appNow, tabTitle \}\)/);
@@ -228,7 +191,6 @@ describe('7 · the capture names and reads what the OS says is in front', () => 
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('8 · URL pages are added to the context, not swapped in for it', () => {
   it('pinned apps / a screen reference → keep what was resolved, then the pages', () => {
     expect(mergeUrlContext({ sc: 'DOC TEXT', urlText: 'PAGE', keepScreen: true }))
@@ -248,9 +210,7 @@ describe('8 · URL pages are added to the context, not swapped in for it', () =>
   it('wired', () => {
     expect(CONTEXT).toMatch(/return _rules\.mergeUrlContext\(\{ sc, urlText, keepScreen \}\);/);
     expect(CONTEXT).toMatch(/const _merged = mergeCommandUrlContext\(\{/);
-    // with a link, a bare "this" points at the LINK: only explicit screen nouns keep the screen
     expect(CONTEXT).toMatch(/commandReferencesScreen\(_rules\.withoutUrls\(command\), \{ isFollowUp: true \}\)/);
-    // voice uses the same helpers (it never fetched spoken URLs)
     expect(PILL).toMatch(/_cc\.fetchCommandUrls\(transcript\)/);
     expect(PILL).toMatch(/_cc\.mergeCommandUrlContext\(\{/);
     expect(commandReferencesScreen(withoutUrls('summarize this https://example.com'), { isFollowUp: true })).toBe(false);
@@ -259,7 +219,6 @@ describe('8 · URL pages are added to the context, not swapped in for it', () =>
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('9 · an attached image is additive in the typed path too', () => {
   const sel = [{ data: 'pinned' }, { data: 'display' }];
   const bare = { data: 'bare' };
@@ -277,10 +236,8 @@ describe('9 · an attached image is additive in the typed path too', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('10 · macOS keeps short pages and still screenshots them', () => {
   it('the frontmost read reports how much it got instead of dropping it', () => {
-    // Whole text first: the front window is read up to the screen-text budget.
     expect(MAC).toMatch(/async function captureFrontmostContextMac\(charLimit = SCREEN_TEXT_MAX, known = \{\}\)/);
     expect(MAC).toMatch(/return \{ appName, text: text \|\| null, hasBody: !!\(text && hasBody\) \}/);
   });
@@ -290,7 +247,6 @@ describe('10 · macOS keeps short pages and still screenshots them', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('11 · the shared Screen Context switch is honoured everywhere', () => {
   it('strip typed path passes it; the overlay checks it too', () => {
     expect(STRIP).toMatch(/bareCapture: state\.screenContextEnabled !== false/);
@@ -304,28 +260,23 @@ describe('11 · the shared Screen Context switch is honoured everywhere', () => 
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 describe('12 · Notes transforms run on the note, not on "[Screen captured]"', () => {
   it('process-command lets the caller\'s context win and never sends the label', () => {
     const at = PILL.indexOf('ipcMain.handle("process-command"');
     const fn = PILL.slice(at, PILL.indexOf('for await (const event of stream)', at))
-      .split('\n').filter(l => !l.trim().startsWith('//')).join('\n'); // code, not the comment explaining it
+      .split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
     expect(fn).toMatch(/const effectiveContext = \(typeof screenContext === "string" && screenContext\.trim\(\)\) \? screenContext : ""/);
     expect(fn).not.toMatch(/state\.lastScreenCapture \|\| screenContext/);
     expect(fn).not.toMatch(/state\.lastScreenContext/);
-    expect(fn).not.toMatch(/state\.lastScreenCapture/);   // no fallback to a remembered screen at all
+    expect(fn).not.toMatch(/state\.lastScreenCapture/);
   });
 });
 
-// ═════════════════════════════════════════════════════════════════════════════
-// QA round 1 — findings from the four review agents, each pinned
-// ═════════════════════════════════════════════════════════════════════════════
 describe('QA · titles that differ only in dash style are the same tab', () => {
   it('en/em dashes fold to "-" (macOS poller stores them folded, AppleScript raw)', () => {
     expect(tabTitlesMatch('Annual Report – 2026.pdf', 'Annual Report - 2026.pdf')).toBe(true);
     expect(tabTitlesMatch('Wikipedia — Paris', 'Wikipedia - Paris')).toBe(true);
     expect(activeTabServes('Annual Report - 2026.pdf', 'Annual Report – 2026.pdf')).toBe(true);
-    // and still not a loose match
     expect(tabTitlesMatch('Google Docs', 'Google Drive')).toBe(false);
   });
 });
@@ -347,7 +298,7 @@ describe('QA · the "app behind QuickMind" screenshot is found by OWNER (CGWindo
   it('frontWindowIdOf: on-screen, layer-0, owned by that app; first in front-to-back order', () => {
     const probe = read('lib/macWindowProbe.js');
     expect(probe).toMatch(/function frontWindowIdOf\(ownerName\)/);
-    expect(probe).toMatch(/const LIST_OPTS = 1 \| 16;/);   // on-screen only, no desktop elements
+    expect(probe).toMatch(/const LIST_OPTS = 1 \| 16;/);
     expect(probe).toMatch(/return \{ id: w\.kCGWindowNumber, pid: w\.kCGWindowOwnerPID \};/);
     expect(MAC).not.toMatch(/_getAppFocusedWindowTitleMac/);
   });
@@ -386,7 +337,6 @@ describe('QA · a follow-up after a tab switch does not get the old tab\'s repla
   it('the replay is dropped when the screen changed and the command points at it (or Screen Context is off)', () => {
     expect(CONTEXT).toMatch(/if \(screenContext && isFollowUp && _screenChanged\s*\n\s*&& require\('\.\/screenRef'\)\.commandReferencesScreen\(command, \{ isFollowUp: false \}\)\) \{\s*\n[^\n]*\n\s*screenContext = null;/);
     expect(CONTEXT).toMatch(/if \(screenContext && isFollowUp && !bareCapture\) \{\s*\n\s*if \(_replayIsHighlight\) \{[\s\S]{0,300}?\} else \{[\s\S]{0,200}?screenContext = null;/);
-    // _screenChanged must be known BEFORE that decision
     expect(CONTEXT.indexOf('const _screenChanged =')).toBeLessThan(CONTEXT.indexOf('if (screenContext && isFollowUp && _screenChanged'));
   });
 });
@@ -420,10 +370,6 @@ describe('QA · our own notices are not screen content', () => {
   });
 });
 
-// ── The ipc/ wiring, checked on CODE (comments stripped) and tied to effect ──
-// The behaviour tests (screen-context-behaviour.test.js) run lib/; the ipc/
-// handlers need a live main process, so these pin each gate together with what
-// it does — a QA mutation run showed name-only checks survive a disabled gate.
 const code = (src) => src.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
 describe('ipc wiring — each gate together with its effect', () => {
   const P = code(PILL), S = code(STRIP), C = code(CONV);
@@ -431,7 +377,6 @@ describe('ipc wiring — each gate together with its effect', () => {
     expect(P).toMatch(/state\.screenContextEnabled === false && aiScreenContext && typeof aiScreenContext !== 'string'\) \{[^}]*aiScreenContext = '';/);
   });
   it('voice: the screen gate uses the shared follow-up rule fed by a real screen-changed signal', () => {
-    // …and keeps the screen when the request names something on it (the typed path's rule).
     expect(P).toMatch(/if \(!_voiceHasExplicit && !_screenRef\.commandReferencesScreen\(effectiveTranscript, \{ isFollowUp: _vFollowUpForGate \}\)\s*&& !_screenRef\.namesScreenContent\(effectiveTranscript, _vScreenText\)\) \{[\s\S]{0,300}?aiScreenContext = '';/);
     expect(P).toMatch(/screenChanged: _vScreenChanged, screenCtxOn: state\.screenContextChipOn === true/);
     expect(P).toMatch(/const _vScreenChanged = !!\(_vFgSig && _vPrevSig && _vFgSig !== _vPrevSig\)/);
@@ -509,13 +454,11 @@ describe('follow-ups — wiring', () => {
     expect(CS).toMatch(/var ctx = GetWindowDpiAwarenessContext\(h\);\s*\n\s*if \(ctx != IntPtr\.Zero && SetThreadDpiAwarenessContext\(ctx\) != IntPtr\.Zero\) return;/);
     expect(cs).toMatch(/EnsurePerMonitorDpiAware\(\);\s*\n\s*using \(var bmp/);
     expect(CS).toMatch(/SetProcessDpiAwarenessContext\(new IntPtr\(-4\)\)/);
-    // One capability a line; mic-users joined it on 2026-11-16 (winMicLive.js).
     expect(CS).toMatch(/case "caps":\s+o\.Write\("dpi-capture\\n(?:[a-z-]+\\n)*"\); return 0;/);
   });
   it('helper: the address bar is found without entering web content, and a scheme-less value is accepted', () => {
     const fb = CS.slice(CS.indexOf('private static AutomationElement FindAddressBar('), CS.indexOf('// tabs <hwnd>'));
     expect(fb).toMatch(/if \(ct == ControlType\.Document && !firefoxPass\) continue;/);
-    // the Document-entering pass accepts ONLY Firefox's address-bar id
     expect(fb).toMatch(/if \(firefoxPass\)\s*\{\s*if \(a == "urlbar-input"\) return el;\s*\}/);
     expect(fb).toMatch(/cls == "OmniboxViewViews"/);
     expect(fb).toMatch(/const int MaxNodes = \d+, MaxDepth = \d+;/);

@@ -7,12 +7,6 @@ import * as W_ from '../../shared/mic-watch.js';
 import { cleanMicLabel, isVirtualMic, realInputs, newInputs, currentMicLabel, decide, DECLINES_BEFORE_QUIET } from '../../shared/mic-watch.js';
 const require_ = createRequire(import.meta.url);
 
-// ── "AirPods Pro connected — switch to it?" ────────────────────────────────
-//
-// When a microphone connects, QuickMind offers to use it. These pin which
-// devices count, what is said and when nothing is said, and the wiring:
-// never mid-recording, the answer sets the same choice as Settings and the
-// menu bar, and a microphone turned down twice is not offered again.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
@@ -72,18 +66,13 @@ describe('what is said', () => {
     expect(currentMicLabel(devices, 'a1')).toBe('AirPods Pro');
   });
 
-  // QuickMind records with the computer's own mic in a headset's place
-  // (lib/readyMic.js targetMic): "now using AirPods" would be untrue, and the
-  // offer would bring back the call-quality switch and the silent first words.
   it('a Bluetooth headset beside the computer\'s own mic: neither offered nor followed', () => {
     const moved = [dev('default', 'Default - AirPods Pro (Bluetooth)', 'g-a'), BUILTIN, AIRPODS];
     expect(decide({ device: air, devices: moved, selected: '' })).toBe(null);
     const stayed = [dev('default', 'Default - MacBook Pro Microphone (Built-in)', 'g-b'), BUILTIN, AIRPODS];
     expect(decide({ device: air, devices: stayed, selected: 'u9' })).toBe(null);
-    // no mic of its own (a desktop Mac, a closed lid): as before
     const alone = [dev('default', 'Default - AirPods Pro (Bluetooth)', 'g-a'), AIRPODS];
     expect(decide({ device: air, devices: alone, selected: '' })).toEqual({ kind: 'following', name: 'AirPods Pro', current: 'AirPods Pro' });
-    // on Auto-detect the user asked to follow the computer, AirPods too
     expect(decide({ device: air, devices: moved, selected: 'auto' })).toEqual({ kind: 'following', name: 'AirPods Pro', current: 'AirPods Pro' });
   });
 

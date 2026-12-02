@@ -1,35 +1,3 @@
-/* ══ THE DRAFT CARD (ADR 0039) ══
- * The part of a reply that is sent or pasted (an email, a message), drawn as
- * the card the user put together from the designs on 2026-11-04 ("a
- * combination of 2, 3 and 5"):
- *
- *   2  it looks like the message about to go out: who it is to (the name in
- *      its greeting), the message, then Copy;
- *   3  it says what happened: when the strip's automatic paste of the reply
- *      lands, its foot turns green ("Pasted into Gmail · just now");
- *   5  versions to choose from are ONE card with a switch, and Copy takes the
- *      one showing.
- *
- * A card never pastes (2026-11-04, from the user, after one offered "Paste
- * into Claude", the app that happened to be behind the strip: "remove that
- * paste to claude button and logic. its gonna cause issues and i dont want it
- * anymore"). The reply's own automatic paste (its PASTE flag, into the app the
- * command came from) is not the card's, and is unchanged.
- *
- * shared/markdown.js draws it as a string, in the strip and the main window
- * alike. One document listener answers every card, because cards are drawn
- * again as a reply streams and when the strip reopens; what the automatic
- * paste sent is remembered by its text, so a card drawn again still says so.
- *
- * A NEW email (2026-11-04, from the user: "it should be a Send via Gmail, and
- * a drop down … to Open in Mail. And when i clicked on Send via Gmail, it
- * would open a compose email tab … with the subject body etc. left for me to
- * add the recipient"). Its draft starts with "Subject: …" (drafts.js
- * splitSubject; the model writes one only for a new email), so its card shows
- * the subject as a field and opens the email ready to send, To left empty:
- * Gmail's compose page, or from the ▾ the computer's own mail app. A reply
- * inside an open thread, or a chat message, has no subject: Copy alone.
- */
 
 import { splitSubject } from './drafts.js';
 
@@ -42,30 +10,20 @@ const ICON = {
   check: `<svg class="i-check" ${_SVG} stroke-width="2.6"><path d="M20 6 9 17l-5-5"></path></svg>`,
   tick: `<svg ${_SVG} stroke-width="3.4"><path d="M20 6 9 17l-5-5"></path></svg>`,
   pen: `<svg ${_SVG} stroke-width="1.9"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`,
-  // Gmail's own mark, in its colours, on what opens Gmail.
   gmail: '<svg class="i-gmail" viewBox="52 42 88 66" aria-hidden="true"><path fill="#4285f4" d="M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6"></path><path fill="#34a853" d="M120 108h14c3.32 0 6-2.69 6-6V59l-20 15"></path><path fill="#fbbc04" d="M120 48v26l20-15v-8c0-7.42-8.47-11.65-14.4-7.2"></path><path fill="#ea4335" d="M72 74V48l24 18 24-18v26L96 92"></path><path fill="#c5221f" d="M52 51v8l20 15V48l-5.6-4.2c-5.94-4.45-14.4-.22-14.4 7.2"></path></svg>',
   plane: `<svg ${_SVG} stroke-width="1.9"><path d="M22 2 11 13"></path><path d="M22 2 15 22l-4-9-9-4Z"></path></svg>`,
   chevron: `<svg ${_SVG} stroke-width="2.2"><path d="m6 9 6 6 6-6"></path></svg>`,
 };
 
-/* ── A new email: the link that opens it, ready to send ──
- * Gmail's compose page, or the computer's own mail app (mailto:), with the
- * subject and the message filled in and To left for the person: the draft
- * names who it is to, not their address. */
 const _WINDOWS = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
-// Electron hands Windows no link past 2,048 characters, and a mail app there
-// takes no more. Past the line the message goes on the clipboard and the link
-// carries the subject alone. A Mac's browser and Mail take far longer links.
 export const LINK_MAX = _WINDOWS ? 2000 : 8000;
 
-/** Gmail's compose page, subject and message filled in, To empty. */
 export function gmailComposeUrl(subject, body) {
   return 'https://mail.google.com/mail/?view=cm&fs=1'
     + (subject ? `&su=${encodeURIComponent(subject)}` : '')
     + (body ? `&body=${encodeURIComponent(body)}` : '');
 }
 
-/** A new message in the computer's own mail app: no address, CRLF line ends. */
 export function mailtoUrl(subject, body) {
   const q = [];
   if (subject) q.push(`subject=${encodeURIComponent(subject)}`);
@@ -73,8 +31,6 @@ export function mailtoUrl(subject, body) {
   return `mailto:${q.length ? `?${q.join('&')}` : ''}`;
 }
 
-/** The message as a mail app shows it: plain text. The card draws markdown's
- * bold and links; Gmail and Mail would show the asterisks and brackets. */
 export function plainMessage(text) {
   return String(text || '')
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, label, url) => (label === url ? url : `${label} (${url})`))
@@ -84,9 +40,6 @@ export function plainMessage(text) {
     .replace(/^```[^\n]*\n?/gm, '');
 }
 
-/** How an email goes out (`how`: 'gmail' or 'mail'): the link to open, its
- * message as plain text, and whether that message had to go on the clipboard
- * because the whole of it would not fit in a link. */
 export function emailLink(how, subject, body, max = LINK_MAX) {
   const build = how === 'mail' ? mailtoUrl : gmailComposeUrl;
   const message = plainMessage(body);
@@ -95,10 +48,6 @@ export function emailLink(how, subject, body, max = LINK_MAX) {
   return { url: build(subject, ''), message, messageCopied: true };
 }
 
-/* ── Who it is to: the name its greeting uses ──
- * "Hi ReelHunter," → ReelHunter. Only a short first line that is a greeting
- * and a name: "Hi Sam, thanks for…" is a sentence, "Hey team," names nobody.
- * A label for the card, never a decision about what the reply means. */
 const _GREETING = /^(?:hi|hello|hey|hiya|dear|greetings|good (?:morning|afternoon|evening))[ ,]+(.+?)[,!:]?$/i;
 const _NOT_A_NAME = /^(?:there|all|everyone|everybody|team|folks|guys|y'all|both|you)$/i;
 export function draftRecipient(text) {
@@ -111,11 +60,6 @@ export function draftRecipient(text) {
   return name;
 }
 
-/* ── Where a paste went: the app behind the strip, by the name its window gives ──
- * Only the green "Pasted into Gmail" after the automatic paste says it. A tab's
- * site, or a window's app, comes last in its title: "Inbox (3) - you@x.com -
- * Gmail", "(3) Feed | LinkedIn", "Report - Word". A title with no such part
- * names a page, not a place, so the app's own name stands. */
 const _BROWSER = /^(?:google chrome|chrome|chromium|safari|microsoft edge|edge|firefox|mozilla firefox|brave|brave browser|arc|opera|vivaldi)$/i;
 export function pasteTargetLabel(app) {
   if (!app) return '';
@@ -128,9 +72,6 @@ export function pasteTargetLabel(app) {
   return own.length <= 24 ? own : '';
 }
 
-/* ── Versions: a label line before each ──
- * "Formal:", "**Casual:**", "Option 1 (formal):". Up to three words, no
- * sentence: "Here are two ways to say it:" introduces, it does not label. */
 function _asLabel(line) {
   let t = String(line || '').trim();
   if (!/:\s*(?:\*\*|__)?\s*$/.test(t)) return null;
@@ -147,9 +88,6 @@ function _trailingLabel(text) {
   return label ? { label, rest: s.slice(0, i + 1) } : null;
 }
 
-// Drafts with nothing but a label between them are versions of one message:
-// one card. A sentence between them, or a draft still being written, keeps
-// them apart (they fold together once the reply is whole).
 function _layout(parts) {
   const items = [];
   for (const p of parts) {
@@ -171,8 +109,6 @@ function _layout(parts) {
     }
     items.push(card);
   }
-  // The label line before the first of several versions belongs to the switch;
-  // before a lone draft ("Here it is:") it stays where it was written.
   for (const it of items) {
     if (it.kind !== 'card') continue;
     if (it.lead && it.drafts.length > 1) { it.drafts[0].label = it.lead.label; it.lead.item.text = it.lead.rest; }
@@ -181,13 +117,10 @@ function _layout(parts) {
   return items;
 }
 
-/* ── State that outlives a drawing of the card ── */
-const _pasted = new Map(); // draft text → { label, at }: what the automatic paste sent, and where
-let _target = '';          // the app behind the strip, by name: where this reply's paste would go
-let _pending = null;       // the automatic paste main has not answered yet
+const _pasted = new Map();
+let _target = '';
+let _pending = null;
 
-// Only the strip pastes a reply by itself (into the app it was opened over),
-// so only its cards can turn green. The main window has nothing behind it.
 function _autoPastes() {
   try { return typeof window !== 'undefined' && !!window.stripAPI && typeof window.stripAPI.replaceSelection === 'function'; } catch { return false; }
 }
@@ -199,7 +132,6 @@ function _when(at) {
   try { return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch { return ''; }
 }
 
-// Send via Gmail, and the ▾ that offers the computer's own mail app.
 const _sendHtml = () => '<span class="qm-draft-send">'
   + `<button type="button" class="qm-draft-gmail" title="Open it in Gmail, ready to send: you add who it goes to">${ICON.gmail}<span>Send via Gmail</span></button>`
   + `<button type="button" class="qm-draft-more" aria-label="More ways to send it" title="More ways to send it" aria-haspopup="menu" aria-expanded="false">${ICON.chevron}</button>`
@@ -210,12 +142,8 @@ function _cardHtml(card, renderBody) {
   const labels = n > 1 && card.drafts.every((d) => d.label)
     ? card.drafts.map((d) => d.label)
     : card.drafts.map((_, i) => `Version ${i + 1}`);
-  // A new email: its subject comes off the top of the message, and it is sent
-  // (Send via Gmail). What Copy takes is the message alone.
   const mails = card.drafts.map((d) => splitSubject(d.text));
   const email = mails.some((m) => m.subject);
-  // Only a lone draft is ever pasted by itself (versions never are), and a new
-  // email keeps its buttons whatever a paste did: those cards can turn green.
   const confirms = _autoPastes() && !email && n === 1;
   const info = confirms ? (_pasted.get(mails[0].body) || null) : null;
   const to = draftRecipient(mails[0].body);
@@ -255,10 +183,7 @@ function _cardHtml(card, renderBody) {
   return h + '</div></div>';
 }
 
-/** A reply that holds drafts, as HTML: its text through `renderBlock`, each
- * card's messages through `renderBody` (shared/markdown.js passes both). */
 export function draftCardsHtml(parts, renderBlock, renderBody) {
-  // The blank lines around a card are its margin's to space, not a <br> each.
   const edges = (t) => String(t || '').replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '');
   return _layout(parts).map((it) => {
     if (it.kind === 'card') return _cardHtml(it, renderBody);
@@ -267,7 +192,6 @@ export function draftCardsHtml(parts, renderBlock, renderBody) {
   }).join('');
 }
 
-/* ── A drawn card's state, from its attributes ── */
 function _apply(card) {
   const bodies = [...card.querySelectorAll('.qm-draft-body')];
   if (!bodies.length) return;
@@ -282,8 +206,6 @@ function _apply(card) {
     const v = subject.querySelector('.qm-draft-subject-v');
     if (v) v.textContent = s;
   }
-  // What the automatic paste did, on the cards that can say it (_cardHtml):
-  // said again, its "· just now" moving on.
   const info = card.querySelector('.qm-draft-done') ? _pasted.get(card.getAttribute('data-draft')) : null;
   card.classList.toggle('is-pasted', !!info);
   if (!info) return;
@@ -293,23 +215,18 @@ function _apply(card) {
   if (when) when.textContent = `· ${_when(info.at)}`;
 }
 
-/** Where this reply's automatic paste would go, by name ("Gmail"): the app
- * behind the strip, which the strip sets as it changes. Only the green "Pasted
- * into Gmail" ever says it: no card offers to paste. */
 export function setDraftTarget(label) { _target = String(label || '').trim(); }
 export function draftTarget() { return _target; }
 
-/** Copy a draft through the app's clipboard. */
 export function copyDraftText(text) {
   if (!text) return;
   try {
     if (window.stripAPI && window.stripAPI.copyToClipboard) return window.stripAPI.copyToClipboard(text);
     if (window.electronAPI && window.electronAPI.copyToClipboard) return window.electronAPI.copyToClipboard(text);
-  } catch { /* fall through to the page's own clipboard */ }
-  try { navigator.clipboard.writeText(text).catch(() => {}); } catch { /* nothing to copy with */ }
+  } catch { }
+  try { navigator.clipboard.writeText(text).catch(() => {}); } catch { }
 }
 
-// A button says what happened for a moment ("Copied", or a tick), then goes back.
 function _flash(btn, said, ms = 1500) {
   clearTimeout(btn._qmFlash);
   btn.classList.add('done');
@@ -326,24 +243,20 @@ function _flash(btn, said, ms = 1500) {
   }, ms);
 }
 
-/* ── Sending a new email ── */
 function _openExternal(url) {
   try {
     if (window.stripAPI && window.stripAPI.openExternalUrl) return window.stripAPI.openExternalUrl(url);
     if (window.electronAPI && window.electronAPI.openExternalUrl) return window.electronAPI.openExternalUrl(url);
-  } catch { /* fall through to the page */ }
-  try { window.open(url, '_blank'); } catch { /* nowhere to open it */ }
+  } catch { }
+  try { window.open(url, '_blank'); } catch { }
   return undefined;
 }
 
-// The version showing: its subject and message are the ones that go.
 function _activeBody(card) {
   const bodies = card.querySelectorAll('.qm-draft-body');
   return bodies[parseInt(card.getAttribute('data-active'), 10) || 0] || bodies[0] || null;
 }
 
-// Open the email ready to send ('gmail' or 'mail'). A message too long for a
-// link goes on the clipboard instead, and the button says so, longer.
 function _sendEmail(card, how) {
   const body = _activeBody(card);
   if (!body) return;
@@ -356,17 +269,15 @@ function _sendEmail(card, how) {
   }
 }
 
-// The ▾'s menu hangs from the page, not the card: the card's rounded clip and
-// the thread's scroll would cut it off. Anything that moves the page closes it.
-let _menu = null; // { el, card, btn }
+let _menu = null;
 function _closeMenu() {
   if (!_menu) return;
-  try { _menu.el.remove(); } catch { /* already gone */ }
-  try { _menu.btn.setAttribute('aria-expanded', 'false'); } catch { /* card drawn again */ }
+  try { _menu.el.remove(); } catch { }
+  try { _menu.btn.setAttribute('aria-expanded', 'false'); } catch { }
   _menu = null;
 }
 function _openMenu(card, btn) {
-  if (_menu && _menu.btn === btn) { _closeMenu(); return; }   // the ▾ again closes it
+  if (_menu && _menu.btn === btn) { _closeMenu(); return; }
   _closeMenu();
   const el = document.createElement('div');
   el.className = 'qm-draft-menu';
@@ -374,7 +285,6 @@ function _openMenu(card, btn) {
   el.innerHTML = `<button type="button" role="menuitem" class="qm-draft-menu-item" data-send="gmail">${ICON.gmail}<span>Send via Gmail</span></button>`
     + `<button type="button" role="menuitem" class="qm-draft-menu-item" data-send="mail">${ICON.plane}<span>Open in Mail</span></button>`;
   document.body.appendChild(el);
-  // Under the ▾, right edges together; above it when the window has no room below.
   const r = btn.getBoundingClientRect();
   const w = el.offsetWidth;
   const h = el.offsetHeight;
@@ -386,21 +296,14 @@ function _openMenu(card, btn) {
   _menu = { el, card, btn };
 }
 
-/** The strip's automatic paste of a draft at the end of a reply (its PASTE
- * flag): when main says it landed, that card turns green. `label` is where it
- * goes (the command's app). */
 export function expectDraftPaste(text, label) {
   if (!text) return;
   if (_pending) clearTimeout(_pending.timer);
   const p = { text, label: String(label || '') };
-  // No answer in 8 s: let it go, claiming nothing.
   p.timer = setTimeout(() => { if (_pending === p) _pending = null; }, 8000);
   _pending = p;
 }
 
-/** Main's answer to that paste (strip-paste-result). Pasted: the draft's card
- * turns green and stays so. Not pasted: the card stays as it was (main left
- * the text on the clipboard, and the reply's own label says so). */
 export function draftPasteResult({ pasted } = {}) {
   const p = _pending;
   if (!p) return;
@@ -411,8 +314,6 @@ export function draftPasteResult({ pasted } = {}) {
   if (typeof document !== 'undefined') document.querySelectorAll('.qm-draft').forEach(_apply);
 }
 
-// One listener for every card: the switch, Copy, and a new email's Send via
-// Gmail, its ▾ and the menu's two ways to send.
 if (typeof document !== 'undefined' && typeof window !== 'undefined' && !window.__qmDraftCardWired) {
   window.__qmDraftCardWired = true;
   document.addEventListener('click', (e) => {
@@ -427,7 +328,6 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined' && !window.
         _sendEmail(card, item.getAttribute('data-send') === 'mail' ? 'mail' : 'gmail');
         return;
       }
-      // Anywhere else closes it (the ▾ itself toggles it, below).
       if (!t || t.closest('.qm-draft-more') !== _menu.btn) _closeMenu();
     }
     const btn = t ? t.closest('.qm-draft-tab, .qm-draft-copy, .qm-draft-gmail, .qm-draft-more') : null;
@@ -445,8 +345,6 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined' && !window.
     copyDraftText(card.getAttribute('data-draft') || '');
     _flash(btn, btn.classList.contains('qm-draft-icon') ? '' : 'Copied');
   }, true);
-  // Escape closes the menu, and only the menu; a scroll, a resize or the
-  // window losing focus closes it too.
   document.addEventListener('keydown', (e) => {
     if (_menu && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _closeMenu(); }
   }, true);

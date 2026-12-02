@@ -4,21 +4,12 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-// ── The menu bar menu ───────────────────────────────────────────────────────
-//
-// Modelled on Wispr Flow's: the next meeting and today's list, past meeting
-// notes, taking notes, tasks, updates, the last dictation, shortcuts, the
-// microphone, screen context, help, quit; and beside the icon, the next
-// meeting's countdown or the running meeting's timer. lib/trayMenu.js is the
-// pure half (a snapshot in, a menu template out), so it is tested directly;
-// lib/trayController.js and the wiring are pinned by reading them.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const require_ = createRequire(import.meta.url);
 const T = require_(path.join(D, 'lib', 'trayMenu.js'));
 
-// Friday Oct 9 2026, 10:18 AM local.
 const NOW = new Date(2026, 9, 9, 10, 18, 0);
 const at = (d, h, m = 0) => new Date(2026, 9, d, h, m, 0).toISOString();
 const MEET = { id: 'm1', title: 'Design review', start: at(9, 10, 30), end: at(9, 11), joinUrl: 'https://meet.google.com/abc-defg-hij', provider: 'Google Meet', calendarUrl: null };
@@ -66,7 +57,6 @@ describe('the menu, as approved', () => {
     const tpl = T.buildTrayTemplate(snap());
     expect(find(tpl, 'Ask QuickMind')).toMatchObject({ accelerator: 'Alt+Z', registerAccelerator: false });
     expect(find(tpl, 'Open QuickMind').accelerator).toBeUndefined();
-    // A shortcut a menu cannot show (a held key, Fn) shows nothing.
     expect(find(T.buildTrayTemplate(snap({ commandShortcut: 'Ctrl+Win' })), 'Ask QuickMind').accelerator).toBeUndefined();
   });
 });
@@ -101,13 +91,10 @@ describe('the submenus', () => {
   });
 
   it('the microphone: Settings\' choices (built-in recommended, Auto-detect, the rest) as radio items', () => {
-    // No mic of its own (the fixture): Auto-detect is the default.
     const sub = find(T.buildTrayTemplate(snap()), 'Microphone').submenu;
     expect(sub.map((x) => [x.label, x.checked])).toEqual([['Auto-detect (MacBook Pro Microphone)', true], ['AirPods Pro', false]]);
     const picked = find(T.buildTrayTemplate(snap({ mics: { devices: [{ id: 'a', label: 'AirPods Pro' }], selected: 'a' } })), 'Microphone').submenu;
     expect(picked.map((x) => x.checked)).toEqual([false, true]);
-    // A mic of its own: "Built-in mic (recommended)" is the default, then
-    // Auto-detect naming what the computer is set to, then the rest.
     const own = { devices: [{ id: 'a', label: 'AirPods Pro' }], builtIn: 'MacBook Pro Microphone', defaultLabel: 'AirPods Pro' };
     const rows = (selected) => find(T.buildTrayTemplate(snap({ mics: { ...own, selected } })), 'Microphone').submenu.map((x) => [x.label, x.checked]);
     expect(rows('')).toEqual([['Built-in mic (recommended)', true], ['Auto-detect (AirPods Pro)', false], ['AirPods Pro', false]]);
@@ -115,7 +102,6 @@ describe('the submenus', () => {
     expect(rows('a').map((r) => r[1])).toEqual([false, false, true]);
     expect(rows('unplugged').map((r) => r[1])).toEqual([true, false, false]);
     expect(read('lib', 'trayController.js')).toContain("const own = require('./readyMic').ownMic(r.ins);");
-    // A chosen mic that is unplugged falls back to the default, as capture does.
     const gone = find(T.buildTrayTemplate(snap({ mics: { devices: [], selected: 'zzz' } })), 'Microphone').submenu;
     expect(gone[0].checked).toBe(true);
   });
@@ -153,9 +139,9 @@ describe('what each item does', () => {
 describe('beside the icon', () => {
   it('the next meeting from 15 minutes out until 5 minutes in', () => {
     expect(T.menuBarTitle(snap(), NOW)).toBe('Design review in 12m');
-    expect(T.menuBarTitle(snap(), new Date(2026, 9, 9, 10, 10))).toBe('');          // 20 minutes out
+    expect(T.menuBarTitle(snap(), new Date(2026, 9, 9, 10, 10))).toBe('');
     expect(T.menuBarTitle(snap(), new Date(2026, 9, 9, 10, 32))).toBe('Design review now');
-    expect(T.menuBarTitle(snap(), new Date(2026, 9, 9, 10, 36))).toBe('');          // 6 minutes in
+    expect(T.menuBarTitle(snap(), new Date(2026, 9, 9, 10, 36))).toBe('');
   });
 
   it('a hidden one stays hidden, and so does its menu item', () => {
@@ -231,11 +217,6 @@ describe('the wiring', () => {
   });
 });
 
-// ── The Dock icon's menu (macOS) ────────────────────────────────────────────
-//
-// Asked for beside a picture of Wispr Flow's (Start Notetaker, Open Notetaker,
-// Open Wispr Flow): QuickMind had none, only macOS's own Show All Windows,
-// Hide and Quit. Same snapshot and actions as the menu bar menu, fewer items.
 
 describe('the Dock menu', () => {
   it('meeting notes first, then the ways in, then the app', () => {
@@ -248,14 +229,11 @@ describe('the Dock menu', () => {
 
   it('offers to join only a meeting with a link, within the hour', () => {
     expect(find(T.buildDockTemplate(snap()), 'Join Design review')).toMatchObject({ sublabel: '10:30 AM · Google Meet' });
-    // 11:45: Design review is over; lunch at 1 has no link, and is more than an hour out.
     const later = labels(T.buildDockTemplate(snap({ now: new Date(2026, 9, 9, 11, 45) })));
     expect(later.filter((l) => /^Join /.test(l))).toEqual([]);
     const far = { ...MEET, start: at(9, 12, 30), end: at(9, 13) };
     expect(labels(T.buildDockTemplate(snap({ calendar: { connected: true, meetings: [far] } }))).filter((l) => /^Join /.test(l))).toEqual([]);
-    // Under way: "now".
     expect(find(T.buildDockTemplate(snap({ now: new Date(2026, 9, 9, 10, 40) })), 'Join Design review').sublabel).toBe('now · Google Meet');
-    // No calendar, nothing to join.
     expect(labels(T.buildDockTemplate(snap({ calendar: { connected: false, meetings: [] } })))[1]).toBe('Meeting notes');
   });
 
@@ -265,7 +243,6 @@ describe('the Dock menu', () => {
     expect(tpl[0]).toMatchObject({ label: 'Stop meeting notes', sublabel: 'Recording · Design review' });
     expect(labels(tpl)).not.toContain('Take meeting notes');
     expect(labels(tpl).filter((l) => /^Join /.test(l))).toEqual([]);
-    // Thirty seconds on, it says the same: nothing in it ticks.
     expect(JSON.stringify(rec(new Date(NOW.getTime() + 30000)))).toBe(JSON.stringify(tpl));
   });
 
@@ -308,15 +285,12 @@ describe('the Dock menu', () => {
     expect(fn).toContain('if (_dockOpenAt && Date.now() - _dockOpenAt < DOCK_OPEN_MAX_MS) return;');
     expect(fn).toMatch(/menu\.on\('menu-will-close', \(\) => \{ _dockOpenAt = 0; refresh\(\); \}\);/);
     expect(fn).toContain('app.dock.setMenu(menu);');
-    // Checked on the title's tick (and so after every refresh and meeting change).
     expect(C).toMatch(/function updateTitle\(\) \{\s*updateDockMenu\(\);/);
     for (const a of ["newChat: () => _navigate('newChat')", "newNote: () => _navigate('newNote')", "settings: () => _navigate('settingsView')", "require('./windowManager').createOnboardingWindow(_store)"]) expect(C, a).toContain(a);
-    // From launch, signed in or not, and after windows exist.
     const main = read('main.js');
     expect(main).toContain("require('./lib/trayController').initDock(store);");
     expect(main.indexOf("require('./lib/trayController').initDock(store);")).toBeGreaterThan(main.indexOf('windowManager.createTray(store);'));
     expect(C).toMatch(/function initDock\(store\) \{\s*if \(!_store\) _store = store;\s*updateDockMenu\(\);/);
-    // Signing out turns it into "Sign in".
     const auth = read('ipc', 'auth.js');
     const out = auth.slice(auth.indexOf('async function _teardownToOnboarding'), auth.indexOf('ipcMain.handle("auth:logout"'));
     expect(out).toContain("require('../lib/trayController').updateDockMenu()");

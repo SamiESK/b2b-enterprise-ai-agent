@@ -1,58 +1,29 @@
 'use strict';
 
-/**
- * Reading a file the user attached, for the AI: images (vision), PDFs, DOCX,
- * XLSX, CSV and plain text. (Legacy binary .xls is not supported: exceljs
- * reads .xlsx only.)
- *
- * This runs in the file reader's own process (fileParseWorker.js, started by
- * fileParseHost.js), NEVER on the main process's thread. It used to run there,
- * inside the parse-file handler: pdf.js's first load alone held that thread for
- * about 1.7 s and a small PDF another half second, and the main thread is the
- * one every window and the global input hook wait on. Picking a file in the
- * strip brought up the beachball and stalled the cursor (2026-10-22).
- *
- * The caller has already checked the path (allowed, real, under the size cap).
- */
 
 const fs = require('fs');
 const pathMod = require('path');
 const { ATTACH_MAX_BYTES, ATTACH_TEXT_MAX, XLSX_STREAM_ABOVE, megabytes } = require('./attachLimits');
 const { cutWithNote } = require('./contextBudget');
 
-// Word and Excel files were capped at 5 MB as a guard against ZIP bombs
-// (2026-11-08: raised to every attachment's limit, attachLimits.js). This
-// process is the file reader's own: a file that expands past its memory ends
-// this read with an error, never the app.
 const ARCHIVE_MAX_SIZE = ATTACH_MAX_BYTES;
 
-/** A file's text as it goes with a command: whole up to ATTACH_TEXT_MAX, else
- *  cut there with a note saying how much was left out (contextBudget.js). */
 const _attachText = (text) => cutWithNote(String(text || '').trim(), ATTACH_TEXT_MAX);
 
-// pdf-parse bundles a browser build of pdf.js that expects DOM globals. Stub
-// them before the first require so the module loads cleanly in Node/Electron.
 function _stubDomGlobals() {
   if (typeof global.DOMMatrix === "undefined")  global.DOMMatrix  = class DOMMatrix  { constructor() {} };
   if (typeof global.ImageData === "undefined")  global.ImageData  = class ImageData  { constructor() {} };
   if (typeof global.Path2D    === "undefined")  global.Path2D     = class Path2D     { constructor() {} };
 }
 
-// Load pdf.js ahead of the first PDF (the file picker asks for this as it
-// opens), so a chosen PDF does not also wait for the load.
 async function warm() {
   _stubDomGlobals();
   try {
     await import('pdfjs-dist/legacy/build/pdf.mjs');
     await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
-  } catch { /* not installed: the PDF path falls back to pdf-parse, and says so */ }
+  } catch { }
 }
 
-// ── Primary PDF text extractor (pdfjs-dist) ─────────────────────────────────
-// Modern pdf.js reads everything pdf-parse's ancient bundle can't: pdfkit output
-// (our own files), object/xref streams, CID fonts, and most real-world PDFs.
-// Defensive: if the optional dependency isn't installed, returns '' so the
-// caller falls back to pdf-parse / the raw extractor instead of throwing.
 async function _extractPdfViaPdfjs(buf) {
   let pdfjs;
   try {
@@ -77,7 +48,6 @@ async function _extractPdfViaPdfjs(buf) {
       for (const it of tc.items) {
         if (typeof it.str !== 'string') continue;
         const y = Array.isArray(it.transform) ? it.transform[5] : null;
-        // New line when the baseline drops (or the item declares an EOL).
         if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) { out += line.replace(/\s+$/, '') + '\n'; line = ''; }
         line += it.str + (it.hasEOL ? '\n' : (it.str.endsWith(' ') ? '' : ' '));
         lastY = y;
@@ -95,15 +65,6 @@ async function _extractPdfViaPdfjs(buf) {
   }
 }
 
-// ── Scanned-PDF page-image extraction (for OCR-by-vision) ───────────────────
-// A scanned PDF has NO text — each page is an embedded image. We pull those page
-// images out (JPEG XObjects) and hand them to the vision model so it can READ the
-// scan. Downscale so 15 pages stay comfortably under the request body limit.
-// Re-encode ANY image to a clean baseline RGB JPEG. pdfkit (used to embed images
-// into generated PDFs) only renders BASELINE JPEGs — a progressive or CMYK JPEG
-// (very common straight from a phone) comes out as garbled grayscale scanlines.
-// Re-encoding through canvas guarantees a baseline RGB image, flattens any alpha
-// on white, and caps the largest dimension so huge photos stay a sane size.
 async function _reencodeImageBaseline(buf, maxDim = 2000, quality = 0.9) {
   const { createCanvas, loadImage } = require('@napi-rs/canvas');
   const img = await loadImage(buf);
@@ -114,7 +75,7 @@ async function _reencodeImageBaseline(buf, maxDim = 2000, quality = 0.9) {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  return c.toBuffer('image/jpeg', quality); // always baseline RGB
+  return c.toBuffer('image/jpeg', quality);
 }
 
 async function _downscaleJpeg(buf, maxW = 1400, quality = 0.68) {
@@ -122,7 +83,7 @@ async function _downscaleJpeg(buf, maxW = 1400, quality = 0.68) {
     const { createCanvas, loadImage } = require('@napi-rs/canvas');
     const img = await loadImage(buf);
     const scale = Math.min(1, maxW / img.width);
-    if (scale >= 1 && buf.length < 200000) return buf; // already small enough
+    if (scale >= 1 && buf.length < 200000) return buf;
     const w = Math.max(1, Math.round(img.width * scale));
     const h = Math.max(1, Math.round(img.height * scale));
     const c = createCanvas(w, h);
@@ -130,7 +91,7 @@ async function _downscaleJpeg(buf, maxW = 1400, quality = 0.68) {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
     return c.toBuffer('image/jpeg', quality);
-  } catch { return buf; } // canvas unavailable — send the original
+  } catch { return buf; }
 }
 async function _extractPdfImages(buf, maxPages = 35) {
   const s = buf.toString('latin1');
@@ -142,17 +103,17 @@ async function _extractPdfImages(buf, maxPages = 35) {
     const dictStart = s.lastIndexOf('<<', m.index);
     if (dictStart === -1) continue;
     const dict = s.slice(dictStart, m.index);
-    if (!/\/Subtype\s*\/Image/.test(dict) || !/\/DCTDecode/.test(dict)) continue; // JPEG page images only
+    if (!/\/Subtype\s*\/Image/.test(dict) || !/\/DCTDecode/.test(dict)) continue;
     const start = m.index + m[0].length;
     const end = s.indexOf('endstream', start);
     if (end === -1) continue;
     let e = end;
     while (e > start && (s[e - 1] === '\n' || s[e - 1] === '\r')) e--;
     const jpg = buf.slice(start, e);
-    if (jpg.length < 4000) continue;                  // skip tiny images (icons/logos)
-    if (jpg[0] !== 0xff || jpg[1] !== 0xd8) continue; // not a JPEG
+    if (jpg.length < 4000) continue;
+    if (jpg[0] !== 0xff || jpg[1] !== 0xd8) continue;
     const key = `${jpg.length}:${jpg[Math.min(100, jpg.length - 1)]}`;
-    if (seen.has(key)) continue;                      // cheap dedup (same image reused)
+    if (seen.has(key)) continue;
     seen.add(key);
     const small = await _downscaleJpeg(jpg);
     out.push({ base64: small.toString('base64'), mimeType: 'image/jpeg' });
@@ -160,12 +121,6 @@ async function _extractPdfImages(buf, maxPages = 35) {
   return out;
 }
 
-// ── Fallback PDF text extractor ─────────────────────────────────────────────
-// pdf-parse bundles an ancient pdf.js (v1.10.100) that throws "bad XRef entry"
-// on PDFs generated by pdfkit — i.e. QuickMind's OWN output can't be re-read.
-// This decodes content streams directly (Flate via zlib) and pulls text from
-// Tj/TJ operators (hex + literal strings), which covers pdfkit's standard-font
-// output. Used only when pdf-parse fails, so normal PDFs keep their better path.
 function _pdfDecodeHex(h) {
   h = h.replace(/\s+/g, '');
   if (h.length % 2) h += '0';
@@ -180,22 +135,20 @@ function _pdfUnescapeLit(s) {
 }
 function _pdfTextFromContent(content) {
   let out = '';
-  // Each pdfkit text fragment is its own BT…Tm…TJ…ET block, so treat Tm/Td/TD/
-  // T*/ET as line/fragment breaks — otherwise heading and body run together.
   const re = /\[((?:[^\]\\]|\\.)*)\]\s*TJ|\(((?:\\.|[^\\()])*)\)\s*Tj|<([0-9A-Fa-f\s]*)>\s*Tj|(T\*|Td|TD|Tm|ET)/g;
   let m;
   while ((m = re.exec(content)) !== null) {
-    if (m[1] !== undefined) {                    // [ ... ] TJ  (array of runs + kerning)
+    if (m[1] !== undefined) {
       const sre = /<([0-9A-Fa-f\s]*)>|\(((?:\\.|[^\\()])*)\)|(-?\d+\.?\d*)/g;
       let t;
       while ((t = sre.exec(m[1])) !== null) {
         if (t[1] !== undefined) out += _pdfDecodeHex(t[1]);
         else if (t[2] !== undefined) out += _pdfUnescapeLit(t[2]);
-        else if (t[3] !== undefined && parseFloat(t[3]) < -120) out += ' '; // big kern → space
+        else if (t[3] !== undefined && parseFloat(t[3]) < -120) out += ' ';
       }
-    } else if (m[2] !== undefined) out += _pdfUnescapeLit(m[2]); // (str) Tj
-    else if (m[3] !== undefined) out += _pdfDecodeHex(m[3]);     // <hex> Tj
-    else if (m[4]) out += '\n';                                  // line move
+    } else if (m[2] !== undefined) out += _pdfUnescapeLit(m[2]);
+    else if (m[3] !== undefined) out += _pdfDecodeHex(m[3]);
+    else if (m[4]) out += '\n';
   }
   return out;
 }
@@ -215,18 +168,13 @@ function _extractPdfTextRaw(buf) {
     let c;
     try { c = zlib.inflateSync(chunk).toString('latin1'); }
     catch { try { c = zlib.inflateRawSync(chunk).toString('latin1'); } catch { c = chunk.toString('latin1'); } }
-    if (c.indexOf('BT') === -1) continue;        // not a text content stream (image/font) — skip
+    if (c.indexOf('BT') === -1) continue;
     out += _pdfTextFromContent(c) + '\n';
-    if (out.length > 200000) break;              // safety cap
+    if (out.length > 200000) break;
   }
   return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/**
- * Parse one file into what an attachment carries: { type: 'image', name,
- * mimeType, base64, … } or { type: 'text', name, content, preview }. Throws an
- * Error whose message is shown to the user.
- */
 async function parseFileAt(filePath, resolved = filePath) {
   const ext = pathMod.extname(filePath).toLowerCase();
   const name = pathMod.basename(filePath);
@@ -239,9 +187,6 @@ async function parseFileAt(filePath, resolved = filePath) {
     const mimeMap = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                       ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp" };
     let mimeType = mimeMap[ext] || "image/png";
-    // Normalize to a baseline RGB JPEG so it (a) renders correctly when embedded
-    // into a generated PDF and (b) is a sane size for vision. A raw progressive/
-    // CMYK phone JPEG embeds as garbled grayscale scanlines otherwise.
     try {
       buf = await _reencodeImageBaseline(buf);
       mimeType = "image/jpeg";
@@ -255,9 +200,6 @@ async function parseFileAt(filePath, resolved = filePath) {
   if (ext === ".pdf") {
     _stubDomGlobals();
     const buf = fs.readFileSync(filePath);
-    // 1. pdfjs-dist — robust modern parser (handles pdfkit output, object
-    //    streams, CID fonts). 2. pdf-parse — fast for classic PDFs. 3. raw
-    //    content-stream extractor. Each returns '' on failure so we chain down.
     let text = await _extractPdfViaPdfjs(buf);
     if (text) console.log('[file] PDF read via pdfjs-dist');
     if (!text) {
@@ -279,9 +221,6 @@ async function parseFileAt(filePath, resolved = filePath) {
       const content = _attachText(text);
       return { type: "text", name, content, preview: content.slice(0, 300) };
     }
-    // No text anywhere → scanned PDF. Pull the page images out and hand them to
-    // the vision model to READ (OCR-by-vision). Each page becomes an image the
-    // model can see, so a scanned contract behaves like an attached document.
     const pageImgs = await _extractPdfImages(buf);
     if (pageImgs.length) {
       console.log(`[file] scanned PDF → ${pageImgs.length} page image(s) for vision (${name})`);
@@ -309,17 +248,12 @@ async function parseFileAt(filePath, resolved = filePath) {
   }
 
   if (ext === ".xls") {
-    // Legacy binary .xls (BIFF) is not supported by exceljs. We dropped the
-    // `xlsx` package due to an unpatched prototype-pollution / ReDoS advisory,
-    // so ask the user to re-save in the modern format.
     throw new Error(`Legacy .xls files aren't supported — please re-save "${name}" as .xlsx and try again.`);
   }
 
   if (ext === ".xlsx") {
     if (stat.size > ARCHIVE_MAX_SIZE) throw new Error(`File too large (max ${megabytes(ARCHIVE_MAX_SIZE)}): ${name}`);
     const ExcelJS = require("exceljs");
-    // A big workbook is read as a stream and stops once its text is in hand:
-    // loaded whole, exceljs takes many times the file's size in memory.
     if (stat.size > XLSX_STREAM_ABOVE) {
       const content = await _xlsxTextStreaming(ExcelJS, resolved);
       return { type: "text", name, content, preview: content.slice(0, 300) };
@@ -329,17 +263,15 @@ async function parseFileAt(filePath, resolved = filePath) {
 
     const MAX_ROWS_PER_SHEET = 5000;
 
-    // Stringify any exceljs cell value (string/number/bool/Date/formula/rich
-    // text/hyperlink/error) and CSV-escape it.
     const csvCell = (v) => {
       let s;
       if (v === null || v === undefined) s = '';
       else if (v instanceof Date) s = v.toISOString();
       else if (typeof v === 'object') {
         if (Array.isArray(v.richText)) s = v.richText.map(t => t.text).join('');
-        else if (v.result !== undefined && v.result !== null) s = String(v.result); // formula → cached result
-        else if (v.text !== undefined && v.text !== null) s = String(v.text);        // hyperlink
-        else if (v.error !== undefined && v.error !== null) s = String(v.error);      // error cell
+        else if (v.result !== undefined && v.result !== null) s = String(v.result);
+        else if (v.text !== undefined && v.text !== null) s = String(v.text);
+        else if (v.error !== undefined && v.error !== null) s = String(v.error);
         else s = '';
       } else s = String(v);
       return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -347,17 +279,15 @@ async function parseFileAt(filePath, resolved = filePath) {
 
     let content = "";
     wb.eachSheet((ws) => {
-      if (content.length > ATTACH_TEXT_MAX) return; // the rest would be cut anyway
+      if (content.length > ATTACH_TEXT_MAX) return;
       const colCount = ws.columnCount;
       const lines = [];
       let rowCount = 0;
       ws.eachRow({ includeEmpty: false }, (row) => {
         if (rowCount >= MAX_ROWS_PER_SHEET) return;
-        // Read by explicit column index (1-based) so empty middle cells stay
-        // aligned — row.values is sparse and would collapse holes under map().
         const cells = [];
         for (let c = 1; c <= colCount; c++) cells.push(csvCell(row.getCell(c).value));
-        while (cells.length && cells[cells.length - 1] === '') cells.pop(); // trim trailing empties
+        while (cells.length && cells[cells.length - 1] === '') cells.pop();
         lines.push(cells.join(','));
         rowCount++;
       });
@@ -375,12 +305,6 @@ async function parseFileAt(filePath, resolved = filePath) {
   throw new Error(`Unsupported file type: ${ext}`);
 }
 
-/**
- * A text file's text as it goes with a command, reading no more of it than
- * that: a 100 MB log is not read whole to send its first 200,000 characters.
- * UTF-8 takes at most 4 bytes a character, so that many bytes always hold the
- * budget; a cut says how much of the file was left.
- */
 function _textFileHead(filePath, size) {
   const want = Math.min(size, ATTACH_TEXT_MAX * 4 + 4);
   const buf = Buffer.alloc(want);
@@ -388,10 +312,9 @@ function _textFileHead(filePath, size) {
   let got = 0;
   try { got = fs.readSync(fd, buf, 0, want, 0); } finally { fs.closeSync(fd); }
   let text = buf.subarray(0, got).toString('utf8');
-  if (got < size) text = text.replace(/\uFFFD+$/, '');   // a character cut by the read
+  if (got < size) text = text.replace(/\uFFFD+$/, '');
   text = text.trim();
   if (text.length > ATTACH_TEXT_MAX) {
-    // Read only in part: how much more there was is not known in characters.
     if (got < size) return `${text.slice(0, ATTACH_TEXT_MAX)}\n\n[… context truncated: the rest of the file was not included]`;
     return _attachText(text);
   }
@@ -402,11 +325,6 @@ function _textFileHead(filePath, size) {
   return text;
 }
 
-/**
- * A big workbook's text, read as a stream (exceljs WorkbookReader): every
- * sheet as CSV, as the in-memory path writes it, stopping once the text
- * reaches ATTACH_TEXT_MAX. The note says it stopped there.
- */
 async function _xlsxTextStreaming(ExcelJS, filePath) {
   const cell = (v) => {
     let s;

@@ -1,11 +1,5 @@
 'use strict';
 
-/**
- * Insights → the icons of the apps on its lists ("Where your words go",
- * "Where you ask"). The page sends the names it is showing; main answers with
- * the icon it has for each (lib/appIconLookup), only the ones found, and the
- * page keeps the monogram for the rest.
- */
 const { ipcMain, nativeImage } = require('electron');
 const fs = require('fs');
 const os = require('os');
@@ -14,11 +8,8 @@ const { execFile } = require('child_process');
 const { state } = require('../lib/appState');
 const { createResolver, mdfindArgs } = require('../lib/appIconLookup');
 
-/** Spotlight's binary by its path: a packaged app's PATH is not the shell's. */
 const MDFIND = '/usr/bin/mdfind';
 
-/** Spotlight, bounded: two seconds, only the app folders that exist (a scope
- *  that is not there made the whole search answer nothing), [] on any failure. */
 function _mdfind(query) {
   return new Promise((resolve) => {
     const args = mdfindArgs(query, { home: os.homedir(), exists: (p) => fs.existsSync(p) });
@@ -33,8 +24,6 @@ function _mdfind(query) {
   });
 }
 
-/** QuickMind's own icon, the way the permission coach draws it (a company's
- *  app: the company's, lib/brand.js appImage). */
 function _ownIcon() {
   try {
     const own = require('../lib/brand').appImage(path.join(__dirname, '..', 'assets', 'icons', 'dock-icon.png'));

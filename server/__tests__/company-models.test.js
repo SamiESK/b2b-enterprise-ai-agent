@@ -6,11 +6,6 @@ const CM = require('../companyModels');
 const { OPENROUTER } = require('../config');
 const M = OPENROUTER.models;
 
-// Which model answers each kind of request in a company's app, and which of
-// its keys runs it (ADR 0037, addendum 2026-11-06, phase 2). The design: "one
-// key per provider", "Automatic, or a model per task", "Models your keys
-// can't reach are never used", and "never moves your requests to another
-// account or model on its own".
 
 const set = (...p) => new Set(p);
 
@@ -44,7 +39,7 @@ describe('which key runs a model (pickProvider, the one rule)', () => {
   it('anything else goes through OpenRouter when there is an OpenRouter key', () => {
     expect(CM.pickProvider(M.gemini, set('anthropic', 'openrouter'))).toBe('openrouter');
     expect(CM.pickProvider(M['claude-opus'], set('openai', 'openrouter'))).toBe('openrouter');
-    expect(CM.pickProvider(M['fast-reply'], set('openai', 'openrouter'))).toBe('openrouter');   // gpt-oss is not OpenAI's API
+    expect(CM.pickProvider(M['fast-reply'], set('openai', 'openrouter'))).toBe('openrouter');
   });
 
   it('with no OpenRouter key, the first direct key (the routing maps the model to its tier there)', () => {
@@ -87,15 +82,14 @@ describe('what an admin may choose per task', () => {
     expect(CM.modelForTask(models, 'quick')).toBe(M.quickdot);
     expect(CM.modelForTask(models, 'web')).toBe(M.gemini);
     expect(CM.modelForTask({ ...models, mode: 'auto' }, 'quick')).toBe(null);
-    expect(CM.modelForTask(models, 'dictation')).toBe(null);           // not a task an admin sets
+    expect(CM.modelForTask(models, 'dictation')).toBe(null);
     expect(CM.modelForTask({ ...models, quick: 'retired-model' }, 'quick')).toBe(null);
   });
 
   it('a key a choice runs only on cannot be removed; one a choice can do without can', () => {
     const models = { mode: 'per_task', commands: 'claude-opus', quick: 'claude-haiku', long: 'claude-opus', web: 'gemini' };
     expect(CM.tasksOnProvider(models, 'openrouter', set('anthropic', 'openrouter'))).toEqual(['web']);
-    expect(CM.tasksOnProvider(models, 'anthropic', set('anthropic', 'openrouter'))).toEqual([]);   // OpenRouter reaches Claude too
-    // The last key: every task runs on it, so removing it waits for Automatic.
+    expect(CM.tasksOnProvider(models, 'anthropic', set('anthropic', 'openrouter'))).toEqual([]);
     const claude = { mode: 'per_task', commands: 'claude-opus', quick: 'claude-haiku', long: 'claude-opus', web: 'claude-sonnet' };
     expect(CM.tasksOnProvider(claude, 'anthropic', set('anthropic'))).toEqual(['commands', 'quick', 'long', 'web']);
     expect(CM.tasksOnProvider(claude, 'openai', set('anthropic', 'openai'))).toEqual([]);

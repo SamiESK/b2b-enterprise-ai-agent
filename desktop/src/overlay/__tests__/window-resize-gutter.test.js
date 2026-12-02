@@ -13,13 +13,6 @@ const renderer = noComments(src('src/overlay/window-resize.js'));
 const preload = noComments(src('preload.js'));
 const ipc = noComments(src('ipc/settings.js'));
 
-/**
- * Resizing the frameless overlay by its edges was finicky: the OS offers a
- * few pixels, and the topbar/sidebar drag regions covered even those at the
- * top. Eight `.win-gutter` strips now ring the window: no-drag (so the drag
- * regions lose the outer 8px) AND real handles — a drag on one resizes the
- * window through the main process from a bounds snapshot.
- */
 describe('overlay window: resize handles', () => {
   it('eight strips — four edges, four corners — first in the body, each tagged with its edge', () => {
     const bodyAt = html.indexOf('<body>');
@@ -31,7 +24,7 @@ describe('overlay window: resize handles', () => {
 
   it('strips are fixed, no-drag, above everything, with the right resize cursors, and gone in fullscreen', () => {
     expect(layout).toMatch(/\.win-gutter\{position:fixed;z-index:2147483000;-webkit-app-region:no-drag;/);
-    expect(layout).not.toMatch(/\.win-gutter\{[^}]*pointer-events:none/);      // they take the pointer now — they ARE the handle
+    expect(layout).not.toMatch(/\.win-gutter\{[^}]*pointer-events:none/);
     expect(layout).toMatch(/\.win-gutter--t\{[^}]*cursor:ns-resize;\}/);
     expect(layout).toMatch(/\.win-gutter--l\{[^}]*cursor:ew-resize;\}/);
     expect(layout).toMatch(/\.win-gutter--tl\{[^}]*cursor:nwse-resize;\}/);
@@ -55,7 +48,6 @@ describe('overlay window: resize handles', () => {
     expect(ipc).toMatch(/if \(edge\.includes\('l'\)\) \{ width = Math\.max\(RESIZE_MIN_W, start\.width - dx\); x = start\.x \+ start\.width - width; \}/);
     expect(ipc).toMatch(/if \(edge\.includes\('t'\)\) \{ height = Math\.max\(RESIZE_MIN_H, start\.height - dy\); y = start\.y \+ start\.height - height; \}/);
     expect(ipc).toMatch(/const RESIZE_MIN_W = 720, RESIZE_MIN_H = 500;/);
-    // the same floor the window was created with
     expect(src('lib/windowManager.js')).toMatch(/minWidth:\s+720,\s*\n\s*minHeight: 500,/);
   });
 

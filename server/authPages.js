@@ -1,46 +1,13 @@
 'use strict';
 
-/**
- * authPages — the two "you're done, close this tab" pages.
- *
- * ── WHY THEY MOVED HERE FROM THE DESKTOP APP ────────────────────────────────
- * Sign-in runs through a loopback listener on 127.0.0.1:43110 (desktop/ipc/
- * auth.js explains why: a plain HTTP hop is the one redirect every browser
- * performs flawlessly). The app served the confirmation page itself, which
- * meant the address bar read `127.0.0.1:43110/...` — the app's own plumbing,
- * shown to the user at the single most trust-sensitive moment it has.
- *
- * The loopback now bounces to these routes instead, so the bar reads the real
- * domain. The COST is real and was accepted deliberately: an unreachable API
- * means the browser lands on its own error page. Sign-in itself still succeeds
- * — the loopback consumes the OAuth params BEFORE redirecting, precisely so
- * this page can never be load-bearing. It is a receipt, not a mechanism.
- *
- * ── NOTHING FROM THE REQUEST IS RENDERED ────────────────────────────────────
- * These take no input at all. Not "escaped input" — none. The OAuth code never
- * reaches this server, and there is no query, header or param on the page, so
- * there is no reflection surface to get wrong later.
- */
 
 const fs = require('fs');
 const path = require('path');
 
-// Read once at load. It is the letters as traced paths plus the mark as an
-// embedded PNG (~137KB), and it is inlined rather than linked so the page is
-// ONE request: a second round trip for a logo is a second chance to show a
-// broken image on the page whose whole job is reassurance.
-//
-// This is a COPY of desktop/assets/icons/quickmind-wordmark.svg, minus the XML
-// prolog (it is inlined into HTML) and the fixed width/height (the CSS width
-// sizes it through the viewBox). It has to be a copy: .dockerignore excludes
-// `desktop/`, so the container genuinely cannot see the client tree.
-// authPages.test.js pins the two files together.
 let WORDMARK = '';
 try {
   WORDMARK = fs.readFileSync(path.join(__dirname, 'assets', 'quickmind-wordmark.svg'), 'utf8').trim();
 } catch (e) {
-  // A missing asset must not take the route down — the words carry the message
-  // on their own, and a sign-in that ends in a 500 looks like a failed sign-in.
   console.warn('[authPages] wordmark asset unavailable:', e.message);
 }
 
@@ -92,20 +59,10 @@ const STYLE = `
   }
 `;
 
-/**
- * Where the "Open QuickMind" button points.
- *
- * NOT `quickmind://callback` — that is the sign-in handoff and it is already
- * spent by the time anyone sees this page; re-firing it would run the callback
- * path a second time with no params. This is a plain "come to the front"
- * request, handled by desktop/ipc/auth.js's open-url / second-instance legs.
- */
 const OPEN_APP_URL = 'quickmind://open';
 
 const _attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** One page shape, a few messages — they differ only in wording and in where
- *  the button points. */
 function renderAuthPage({ title, heading, body, href = OPEN_APP_URL, cta = 'Open QuickMind' }) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

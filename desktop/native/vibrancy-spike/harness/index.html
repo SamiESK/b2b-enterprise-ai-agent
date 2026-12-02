@@ -2,26 +2,10 @@
 <meta charset="utf-8" />
 <title>vibrancy spike — test surface</title>
 <style>
-  /* This window is the SUBJECT of the experiment. It holds no controls — those
-     live in a separate always-on-top window, because the whole question is
-     whether our native view covers this page's content, and controls you can't
-     click once the answer is "yes" make the test unusable.
-
-     TRANSPARENCY GATE 4 of 4. The other three are on the BrowserWindow
-     (transparent:true, backgroundColor '#00000000', and no opaque root); this
-     one is `background: transparent` on html AND body. One opaque link anywhere
-     in that chain hides the native view completely and looks exactly like the
-     view never being inserted. */
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
                font: 600 15px/1.45 ui-monospace, monospace; color: #fff; }
   body { display: flex; align-items: center; justify-content: center; gap: 26px; }
 
-  /* THE ONLY Z-ORDER ORACLE. Fully opaque, dead centre:
-       marker VISIBLE over the blur  -> our view is BEHIND the page  -> we win
-       marker HIDDEN by the blur     -> our view is ON TOP           -> fallback
-     `1b. attach ABOVE` should hide it deliberately. If `1` and `1b` look the
-     same, the ordering parameter isn't controlling anything and the result is
-     worthless whichever way it fell. */
   .marker {
     background: #d81b60;
     border: 3px solid #fff;
@@ -34,11 +18,6 @@
   .marker b { display: block; font-size: 19px; margin-bottom: 8px; }
   .marker span { font-weight: 400; opacity: .92; }
 
-  /* CSS backdrop-filter samples CHROMIUM'S OWN compositor backdrop, which on a
-     transparent window is transparent black — our native view is outside
-     Chromium's compositing world entirely, so this should NOT frost over the
-     material. This repo uses backdrop-filter in ~10 places, so having the
-     answer in the same screenshot saves a round trip. */
   .probe {
     width: 150px; height: 150px;
     border: 2px dashed rgba(255,255,255,.55);

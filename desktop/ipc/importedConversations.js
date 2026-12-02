@@ -9,7 +9,6 @@ const { persistActiveConversation } = require('../lib/focusTracker');
 function register(deps) {
   const { store, conversationMatcher, detectAndParse, syncLocalToCloud, extractMemoriesFromImport } = deps;
 
-  // Open file picker and parse the selected file
   ipcMain.handle("import-conversations", async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({
       title: "Import Conversations",
@@ -41,30 +40,24 @@ function register(deps) {
 
     if (allParsed.length === 0) return { imported: 0, conversations: [] };
 
-    // Merge with existing — deduplicate by id
     const existing = store.get("importedConversations", []);
     const existingIds = new Set(existing.map(c => c.id));
     const newOnes = allParsed.filter(c => !existingIds.has(c.id));
     const merged = [...existing, ...newOnes];
     store.set("importedConversations", merged);
 
-    // Warm up new conversations in the background — generates summaries for
-    // accurate matching. Fire-and-forget; import returns immediately.
     conversationMatcher.warmupConversations(newOnes);
 
     return { imported: newOnes.length, total: merged.length, conversations: newOnes };
   });
 
-  // Get all imported conversations (without full messages for performance)
   ipcMain.handle("get-imported-conversations", () => {
     const convos = store.get("importedConversations", []);
-    // Return summary only — no full messages
     return convos.map(({ id, title, source, date, messageCount }) => ({
       id, title, source, date, messageCount,
     })).sort((a, b) => new Date(b.date) - new Date(a.date));
   });
 
-  // Get the currently active conversation (for mini-strip to restore state on load)
   ipcMain.handle("get-active-conversation", () => {
     const activeId = store.get("activeConversationId");
     if (!activeId) return null;
@@ -84,22 +77,17 @@ function register(deps) {
     };
   });
 
-  // Get full messages for a specific conversation (to load into AI context)
   ipcMain.handle("get-conversation-messages", (_, { id }) => {
     const convos = store.get("importedConversations", []);
     const found = convos.find(c => c.id === id);
     return found ? found.messages : null;
   });
 
-  // Sync conversations saved in overlay localStorage into electron-store
-  // so the mini-strip (separate renderer) can read them via get-imported-conversations
   ipcMain.on("sync-local-conversations", (_, { conversations }) => {
     if (!Array.isArray(conversations)) return;
     const existing = store.get("importedConversations", []);
     const existingIds = new Set(existing.map(c => c.id));
     const incomingIds = new Set(conversations.map(c => c.id));
-    // Merge: keep existing entries (preserving full messages) for IDs still present,
-    // add brand-new ones, and drop any that were removed in the overlay.
     const blacklist = new Set(store.get("deletedConversationIds", []));
     const kept  = existing.filter(c => incomingIds.has(c.id));
     const added = conversations.filter(c => !existingIds.has(c.id) && !blacklist.has(c.id));
@@ -114,32 +102,24 @@ function register(deps) {
         state.miniStripWindow.webContents.send("imported-conversations-updated", summary);
       }
     }
-    // Warm up any conversations that don't have summaries yet — covers both
-    // newly added ones and any that were imported before warmup existed.
     const needsSummary = updated.filter(c => !c.summaryData);
     conversationMatcher.warmupConversations(needsSummary);
   });
 
-  // Delete an imported conversation — permanently blacklists the id so it
-  // cannot be re-added by the overlay's localStorage sync on next startup.
   ipcMain.handle("delete-imported-conversation", (_, { id }) => {
-    // 1. Remove from store
     const convos = store.get("importedConversations", []);
     const updated = convos.filter(c => c.id !== id);
     store.set("importedConversations", updated);
 
-    // 2. Add to permanent blacklist
     const blacklist = store.get("deletedConversationIds", []);
     if (!blacklist.includes(id)) {
       store.set("deletedConversationIds", [...blacklist, id]);
     }
 
-    // 3. Tell the overlay to remove it from localStorage too (best-effort — overlay may not be open)
     if (state.mainWindow && !state.mainWindow.isDestroyed()) {
       state.mainWindow.webContents.send("remove-local-conversation", { id });
     }
 
-    // 4. Notify both windows to refresh their lists
     const summary = updated
       .map(({ id, title, source, date, messageCount }) => ({ id, title, source, date, messageCount }))
       .sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -152,12 +132,10 @@ function register(deps) {
     return true;
   });
 
-  // Sync imported conversations to server DB and trigger memory extraction
   ipcMain.handle("sync-imported-to-server", async (_, { conversations }) => {
     if (!Array.isArray(conversations) || conversations.length === 0) return { success: true };
     console.log(`[Memory] Syncing ${conversations.length} imported conversation(s) to server...`);
     try {
-      // Normalize to server format (source lowercase, date → timestamp)
       const serverConvs = conversations.map(c => ({
         id:           c.id,
         title:        c.title || 'Imported Conversation',
@@ -178,9 +156,7 @@ function register(deps) {
     }
   });
 
-  // Load a conversation into the active thread (makes it continuable via follow-up)
   ipcMain.on("load-conversation-as-active", (_, { id }) => {
-    // If id is null/undefined, clear imported context
     if (!id) {
       state.lastConversation = [];
       state.lastScreenContext = ""; state.lastScreenCapture = null;
@@ -202,7 +178,6 @@ function register(deps) {
     const found = convos.find((c) => c.id === id);
     if (!found) return;
 
-    // Load into lastConversation so follow-up shortcut picks it up
     state.lastConversation = found.messages.map((m) => ({
       role: m.role,
       content: m.content,

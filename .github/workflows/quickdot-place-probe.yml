@@ -1,15 +1,5 @@
 name: QuickDot placement probe (Windows)
 
-# Where does QuickDot think a selection ends, in a chat app on Windows? Opens a
-# chat-like page (message list, focused message box) in an Electron window,
-# selects with the REAL mouse and keyboard (double-click, drag, Ctrl+A), asks
-# every probe the app asks through the real QuickMindUIA.exe and compares each
-# answer with where the selection really ends
-# (desktop/scripts/quickdot-place-probe.js). It needs a Windows desktop session.
-#
-# Runs by hand, or on a push to a dev branch that changes the probe, the
-# helper or the dot's placement. Windows minutes bill at 2x Linux: keep it off
-# main's push path.
 on:
   workflow_dispatch:
   push:

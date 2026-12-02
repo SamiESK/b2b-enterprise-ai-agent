@@ -8,11 +8,6 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-// A company's monthly spending line for its own AI keys (ADR 0037, addendum
-// 2026-11-06, phase 2). The owner's word: it "should warn". The page's: "A
-// monthly spending line for your keys. Reaching it warns admins; nobody's AI
-// stops." These pin when the emails go, to whom, how often, and what they say;
-// company-ai-settings-db.test.js runs the sweep against a real Postgres.
 
 const B = require('../companyBudget');
 const { budgetEmail } = require('../companyEmails');
@@ -103,7 +98,6 @@ describe('the email (in the company\'s name)', () => {
   });
 });
 
-// A database that holds company_ai_settings rows and admins, as the sweep reads them.
 function fakeDb({ companies, admins }) {
   const updates = [];
   return {
@@ -147,18 +141,15 @@ describe('the hourly sweep', () => {
     ]);
     expect(updates).toEqual([[CO, '2026-11', 80]]);
 
-    // The next hour: nothing new to say.
     mail.length = 0;
     expect(await B.sweep(opts)).toBe(0);
     expect(mail).toEqual([]);
 
-    // Past the limit: one more email each.
     spend[CO] = 104.2;
     expect(await B.sweep(opts)).toBe(2);
     expect(mail.map((m) => m.subject)).toEqual(["GOFSCO has reached this month's AI spending limit", "GOFSCO has reached this month's AI spending limit"]);
     expect(mail[0].text).toContain('$104.20');
 
-    // A new month starts the lines afresh.
     mail.length = 0;
     spend[CO] = 81;
     expect(await B.sweep({ ...opts, now: new Date('2026-12-02T09:00:00Z') })).toBe(2);
@@ -173,11 +164,11 @@ describe('the hourly sweep', () => {
     const sendMail = async (m) => (down || m.to === 'bad@gofsco.com' ? { ok: false, error: 'refused' } : { ok: true });
     const opts = { db, now: NOV, sendMail, spendFor: async () => ({ costUsd: 90, calls: 1 }) };
     expect(await B.sweep(opts)).toBe(0);
-    expect(updates).toEqual([]);                       // not marked as told
+    expect(updates).toEqual([]);
     down = false;
     expect(await B.sweep(opts)).toBe(1);
     expect(updates).toEqual([[CO, '2026-11', 80]]);
-    expect(await B.sweep(opts)).toBe(0);               // the bad address is not retried every hour
+    expect(await B.sweep(opts)).toBe(0);
   });
 
   it('a company that fails is logged and the rest go on; a database that fails sends nothing and never throws', async () => {
@@ -201,7 +192,6 @@ describe('the hourly sweep', () => {
     const jobs = read('jobs.js');
     expect(jobs).toMatch(/_acquireJobLock\('company-budget', Math\.floor\(BUDGET_SWEEP_MS \/ 1000\) - 300\)/);
     expect(jobs).toMatch(/setInterval\(sweepCompanyBudgets, BUDGET_SWEEP_MS\)/);
-    // Nothing in the request path reads the budget: it can never pause anyone's AI.
     for (const f of ['llmAuth.js', 'llmGateway.js', 'openrouterClient.js', 'aiServices.js', 'usageMeter.js', 'planGate.js', 'routes/ai.js']) {
       expect(read(f), f).not.toMatch(/companyBudget/);
     }

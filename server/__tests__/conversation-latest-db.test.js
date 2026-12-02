@@ -1,18 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// What the AI reads of a long chat is its LATEST messages (db/messages.js
-// getConversationMessages `latest`, 2026-11-09), against a REAL Postgres. The
-// phone's follow-ups and a Continue read the saved thread, and it was read
-// from its first message, 200 deep: past 200 messages the "recent exchanges"
-// were the chat's oldest, and Continue found the wrong answer. A long answer
-// comes back whole.
-// CI has no database, so this runs when QM_TEST_DATABASE_URL names one:
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/conversation-latest-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -41,14 +29,13 @@ describe.skipIf(!URL_)('a long chat\'s latest messages, against a real database'
       'INSERT INTO users (supabase_id, email, name) VALUES ($1, $2, $3) RETURNING id',
       ['00000000-0000-4000-9200-000000000001', 'long@x.com', 'long']);
     me = rows[0].id;
-    // 130 exchanges: 260 messages, the last answer a 183-facility list.
     for (let i = 1; i <= 129; i++) await M.appendExchange('qm_long', me, `question ${i}`, `answer ${i}`);
     await M.appendExchange('qm_long', me, 'list every facility', `${'Facility line. '.repeat(10000)}183. the last one`);
   }, WAIT_MS + 120000);
 
   afterAll(async () => {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    try { await pool.end(); } catch { /* closed */ }
+    try { await pool.end(); } catch { }
     if (endTurn) await endTurn();
   });
 
@@ -68,7 +55,6 @@ describe.skipIf(!URL_)('a long chat\'s latest messages, against a real database'
     expect(last.role).toBe('assistant');
     expect(last.content.endsWith('183. the last one')).toBe(true);
     expect(last.content.length).toBeGreaterThan(150000);
-    // Positions only order the rows; they never reach the caller.
     expect(last).not.toHaveProperty('position');
   });
 

@@ -9,15 +9,6 @@ import {
 } from '../../shared/tasks.js';
 import { renderMarkdown } from '../../shared/markdown.js';
 
-// ── Scheduled tasks on the desktop (ADR 0023) ───────────────────────────────
-//
-// A task's updates are stored per task on the server, not as messages, so the
-// chat that made a task is shown with its updates WOVEN IN by time. Reopening
-// that chat from History, opening the task from the Tasks page, or from its
-// notification all land on the same view. These pin:
-//   · the pure rules (wording, dates, weaving, folding, which chat is a task's);
-//   · that every surface hides the task markers, live and on reopen;
-//   · the wiring that makes a reopened chat show its task properly.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const ROOT = path.resolve(D, '..');
@@ -25,7 +16,6 @@ const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const require_ = createRequire(import.meta.url);
 const serverRules = require_(path.join(ROOT, 'server', 'scheduledTaskRules.js'));
 
-// Thursday Oct 8 2026, 7:00 PM local.
 const NOW = new Date(2026, 9, 8, 19, 0, 0);
 const at = (d, h = 8, m = 0) => new Date(2026, 9, d, h, m, 0).toISOString();
 
@@ -51,7 +41,6 @@ describe('the words', () => {
     expect(nextShort({ ...t, next_run_at: at(9) }, NOW)).toBe('tomorrow');
     expect(nextShort({ ...t, next_run_at: at(12) }, NOW)).toBe('Monday');
     expect(nextShort({ ...t, next_run_at: at(8, 21) }, NOW)).toBe('today, 9:00 PM');
-    // Travelling: the run lands at another time on this clock, so it is said.
     expect(nextShort({ ...t, next_run_at: at(9, 14) }, NOW)).toBe('tomorrow, 2:00 PM');
     expect(nextLabel(at(9), NOW)).toBe('tomorrow, 8:00 AM');
   });
@@ -143,7 +132,6 @@ describe('a task\'s chat: its updates woven into the chat that made it', () => {
       { kind: 'message', id: null }, { kind: 'message', id: null },
       { kind: 'update', id: 'r3' },
     ];
-    // r2 was followed by a question about it: it stays open.
     expect(foldedUpdates(order)).toEqual(['r1']);
     expect(foldedUpdates([{ kind: 'update', id: 'a' }, { kind: 'update', id: 'b' }, { kind: 'update', id: 'c' }])).toEqual(['a', 'b']);
     expect(foldedUpdates([{ kind: 'update', id: 'only' }])).toEqual([]);
@@ -158,7 +146,6 @@ describe('which saved chat is a task\'s', () => {
   ];
   it('the one made in it, by the chat\'s id', () => {
     expect(taskForSession({ id: 'qm_3', messages: [] }, tasks).id).toBe('c');
-    // A stopped task's chat still opens as its chat: its updates stay.
     expect(taskForSession({ id: 'qm_1', messages: [] }, tasks).id).toBe('a');
   });
   it('a chat whose id changed on the way to the server: by the [TASK] block\'s title, a running one first', () => {
@@ -339,18 +326,14 @@ describe('the Tasks page: like Snippets and Dictionary, with New task, ideas and
 
   it('ideas skip what the user already has a task for, by name or by topic', () => {
     expect(ideasFor([]).map((i) => i.id)).toEqual(['garage', 'ai-news', 'flights', 'concerts', 'mortgage', 'jobs']);
-    // Made in chat, so not named like the idea: the topic still counts.
     const mine = [
       { title: 'Garage sales near Pine Fork Dr', prompt: 'Find yard sales within 5 miles' },
       { title: 'AI news digest', prompt: 'The day\'s top stories' },
       { title: 'Bitcoin and market headlines', prompt: 'Crypto news' },
     ];
     expect(ideasFor(mine, 3).map((i) => i.id)).toEqual(['flights', 'concerts', 'mortgage']);
-    // Made from an idea and kept its name.
     expect(ideasFor([{ title: 'Mortgage rates', prompt: 'x' }]).map((i) => i.id)).not.toContain('mortgage');
-    // A stopped task is gone, so its idea comes back.
     expect(ideasFor([{ title: 'Flight price watch', stopped: true }]).map((i) => i.id)).toContain('flights');
-    // Words that only look alike do not count.
     expect(ideasFor([{ title: 'Jobsite safety rules', prompt: 'OSHA updates' }]).map((i) => i.id)).toContain('jobs');
     expect(T).toContain('const pick = ideasFor(all, all.length ? 3 : 6);');
   });
@@ -359,20 +342,17 @@ describe('the Tasks page: like Snippets and Dictionary, with New task, ideas and
     const css = read('css/overlay/32-tasks.css');
     expect(css).toContain('.qt-list:empty{display:none;}');
     expect(css).toContain('.qt-foot[hidden]{display:none;}');
-    // The day, the time and the name stand level: one height for all three.
     expect(css).toMatch(/\.qt-row2 \.sn-modal-input\{height:46px;color-scheme:dark;\}/);
   });
 
   it('Free: the page is locked, on the server\'s word only, with the way to upgrade', () => {
     expect(tasksLocked({ at: 1, tasks: [], limit: 0 })).toBe(true);
-    // A list that never loaded is not a locked plan: the page shows as usual.
     expect(tasksLocked({ at: 0, tasks: [], limit: 0 })).toBe(false);
     expect(tasksLocked(null)).toBe(false);
     expect(tasksLocked({ at: 1, tasks: [], limit: 10 })).toBe(false);
     for (const part of ['id="qtLock"', 'Unlock Tasks', 'id="qtUpgradeBtn"', 'Included in Pro, Max and Bring Your Own']) expect(view, part).toContain(part);
     expect(T).toContain("view.classList.toggle('qt-locked', tasksLocked(c));");
     expect(T).toContain("window._qm_switchView?.('subscription')");
-    // A locked plan shows no count in the sidebar, even for tasks made before.
     expect(T).toContain("!tasksLocked(c) && _active(c).length");
     const css = read('css/overlay/32-tasks.css');
     expect(css).toContain('#tasksView.qt-locked .qt-lock{display:block;}');
@@ -385,12 +365,9 @@ describe('the Tasks page: like Snippets and Dictionary, with New task, ideas and
       .toBe("QuickMind won't do this task, so it was stopped. I can't keep watch on a private person.");
     expect(selfStopNote({ stopped: true, last_reason: 'declined' })).toBe("QuickMind won't do this task, so it was stopped.");
     expect(selfStopNote({ paused: true, last_reason: 'failing' })).toBe("Paused: it didn't work 3 times in a row. Resume it to try again.");
-    // Resumed: the old reason stays until the next run, but nothing is paused.
     expect(selfStopNote({ paused: false, last_reason: 'failing' })).toBe('');
-    // Stopped by the user, or paused by the user: nothing to explain.
     expect(selfStopNote({ stopped: true, last_reason: null })).toBe('');
     expect(selfStopNote({ paused: true, last_reason: null })).toBe('');
-    // The Tasks page row, the chat (before or after updates), Run now, the chat card.
     expect(T).toContain('const note = selfStopNote(t);\n  if (note) return { text: note, skip: true };');
     expect(T).toContain('else if (selfStopNote(task, runs)) list.appendChild(_noteLine(selfStopNote(task, runs)));');
     expect(T).toContain(`showErr("QuickMind won't do this task", done.summary || 'It was stopped.');`);

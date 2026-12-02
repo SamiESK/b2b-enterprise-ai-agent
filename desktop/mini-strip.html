@@ -12,20 +12,12 @@
 </head>
 <body style="background:transparent; overflow:hidden;">
 
-<!-- ══ COLLAPSED PILL VIEW ══
-     Ported from the retired floating-btn.html — the single window's other
-     visual state, sibling to .strip below. Only one of the two is ever
-     shown (see css/collapsed-pill.css's view-swap rules and
-     src/strip/state-machine.js setViewMode()). Markup/ids/classes here were
-     grepped against .strip's below for collisions before merging — none. -->
 <div class="collapsed-view" id="collapsedView">
 
-  <!-- Hotkey badges (float above pill) -->
   <div class="hotkey-badge badge-left"   id="hotkeyBadgeDict"></div>
   <div class="hotkey-badge badge-center" id="hotkeyBadgeApp"></div>
   <div class="hotkey-badge badge-right"  id="hotkeyBadgeCmd"></div>
 
-  <!-- Hidden compat button for strip open/close -->
   <button class="open-pill-btn" id="openPillBtn">Open</button>
 
   <div class="pill-wrap">
@@ -35,18 +27,13 @@
       <div class="click-ring"  id="clickRing"></div>
       <div class="proc-shimmer" id="procShimmer" style="display:none;"></div>
 
-      <!-- ── IDLE: three circles ── -->
       <div class="region" id="regionIdle">
 
-        <!-- Left: Dictation -->
         <button class="circle-btn btn-mic" id="btnDictation">
           <img src="assets/icons/li_mic.svg" alt="Dictation">
-          <!-- While a meeting records (.pill.mtg-controls): the others' voices as a
-               live waveform (floating-btn.js, meeting:level). -->
           <span class="mtg-wave" id="mtgWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
         </button>
 
-        <!-- Center: Active app icon (dynamic) — clicks open mini strip -->
         <button class="app-icon-wrap" id="appIconWrap">
           <img id="appIconImg" src="" alt="" draggable="false" style="display:none; width:22px; height:22px; object-fit:contain;">
           <div class="app-icon-fallback" id="appIconFallback">
@@ -61,18 +48,12 @@
           </div>
         </button>
 
-        <!-- Right: AI Command -->
         <button class="circle-btn btn-ai" id="btnCommand">
           <img src="assets/icons/1-icon.png" alt="AI" style="width:30px;height:30px;" srcset="assets/icons/1-icon.png 2x">
-          <!-- While a meeting records: Stop. -->
           <span class="mtg-stop" aria-hidden="true"></span>
         </button>
       </div>
 
-      <!-- ── LISTENING ── -->
-      <!-- Confirm (check) on the LEFT, Cancel (x) on the RIGHT — swapped per user
-           preference. Waveform stays centered (flex:1). Same region for dictation
-           and command mode, so this flips both. JS binds by id, not order. -->
       <div class="region" id="regionListening">
         <button class="stop-btn" id="stopBtn" style="display:none;" title="Done">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -93,37 +74,20 @@
         </button>
       </div>
 
-      <!-- ── PROCESSING (legacy generic spinner — kept for non-narrated work) ── -->
-      <!-- ── PROCESSING: spinner + what it is actually doing ──
-           The ring alone said "something is happening" and nothing else, while
-           setState was already being handed a label ("Cleaning…" /
-           "Transcribing…") that no branch read. Now it is shown, and the pill
-           is sized to it — `processing` is a MEASURED rung
-           (surfaceGeometry.MEASURED_RUNGS), so it has no declared width. -->
       <div class="region" id="regionProcessing">
         <div class="spinner-ring"></div>
         <span class="plabel"><span class="sh" id="pillProcLabel">Polishing…</span></span>
       </div>
 
-      <!-- ── BUSY: phase narration ──
-           Replaces the 3-circle row with ONE glyph + ONE label while the
-           server narrates the work. The strip stays collapsed through all of
-           it and only expands once there's an answer to stream (see
-           ipc/pill.js). Glyph tint/icon and the shimmer colour are set by
-           setPillStatus() in floating-btn.js from the server's phase. -->
       <div class="region" id="regionBusy">
         <span class="pg pulse" id="pillGlyph"><i></i></span>
         <span class="plabel"><span class="sh" id="pillBusyLabel">Thinking…</span></span>
       </div>
 
-      <!-- Bottom-edge cues for the busy state: travelling shimmer (default) or
-           a determinate fill for file generation. Siblings of the regions so
-           they span the whole pill; shown/hidden by setState/setPillStatus. -->
       <div class="pshim" id="pillShim" style="display:none;"></div>
       <div class="pfill" id="pillFillBar" style="display:none;"></div>
 
 
-      <!-- ── ERROR ── -->
       <div class="region" id="regionError">
         <div class="error-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -133,18 +97,6 @@
         </div>
       </div>
 
-      <!-- ── NOTIFY: the pill IS the toast ──
-           A RUNG, not an overlay. There is no `#dictToast` any more: it was
-           `position:fixed` and hard-clipped by the 300x130 window ("anything
-           wider/taller gets hard-clipped by the window edge" — collapsed-pill.css),
-           and because it drew a DIFFERENT card whenever the notifier was not up,
-           it shipped as a second, foreign-looking notification design;
-           this lives inside the surface, so the shell can grow to fit it and the
-           composition backdrop follows the same capsule. Driven by
-           lib/pillNotify.js. The card is `width:max-content` because it is
-           MEASURED here, at its intrinsic size, BEFORE the shell grows — an
-           absolutely-positioned box otherwise shrink-to-fits against the resting
-           46px bar and the sentence is clipped to nothing. -->
       <div class="region qn-region" id="regionNotify">
         <div class="qn-card" id="qnCard">
           <span class="qn-dot" id="qnTile"></span>
@@ -157,92 +109,25 @@
         </div>
       </div>
 
-      <!-- AMBIENT tier: no growth at all. The bar tints to the tier colour and
-           one light sweep crosses it (~1.4s). Most notifications are this — if
-           every one widened the pill it would never rest. Siblings of the
-           regions so they span the whole surface at every rung, including the
-           46x7 sliver (which hides `.region`/`.pill-fill`/`.click-ring`, but
-           deliberately not these). -->
       <div class="qn-amb" id="qnAmbient" aria-hidden="true"><i class="qn-sweep"></i></div>
-      <!-- FAILURE's residual tint: stays on the bar after the toast returns and
-           drains the next time the strip is opened. A 4.2s toast the user was
-           looking away from is barely better than silence. -->
       <div class="qn-res" id="qnResidual" aria-hidden="true"></div>
-      <!-- THE SILENT PILL'S SILHOUETTE. On the glass path the resting sliver
-           hands its fill to the native material and the surface paints nothing
-           (surface-morph.css) — which left blurred desktop against blurred
-           desktop, and "I can barely see it when it's in silent mode". A CHILD
-           draws the edge so the surface keeps painting nothing. -->
       <div class="bar-edge" id="barEdge" aria-hidden="true"></div>
-      <!-- Auto-dismiss countdown: a trace along the open strip's top edge that
-           shrinks toward the centre (css/strip/02-layout.css .fade-timer).
-           On the SURFACE beside .bar-edge, not inside the strip layer: the
-           layer is pinned taller than the surface, so its top can sit above
-           the glass, while the surface's top IS the glass's top edge. -->
       <div class="fade-timer" id="fadeTimer" aria-hidden="true"></div>
 
 
-      <!-- ── PANEL layer ──
-           The strip lives INSIDE the surface now. One node (#pill, the
-           .surface) morphs between every state; the strip is a layer that
-           cross-fades inside it. It is never unmounted or re-parented — the
-           whole morph depends on this staying the same DOM node. -->
 <div class="strip layer" id="strip">
 
 
-  <!-- ── NOTIFICATION RAIL (the strip-expanded FALLBACK) ──
-       THE PRIMARY IS NO LONGER HERE. A capsule drawn inside this panel is a
-       capsule ON the strip — it covers the strip's own content, and it re-covers
-       something else the moment the composer grows or the strip is rescaled
-       ("look at where the notification is, it isnt under the mini strip"). The
-       real presentation is THE SHADE below: the strip's own bottom edge
-       extending, with the sentence in the new space. This rail runs only when
-       main answers that it could not open the shade (mid-morph, collapsed, no
-       room above the strip) — a swallowed notification is the failure the whole
-       system exists to end, so the fallback stays.
-
-       When the strip is already open a notification must NOT try to be a pill
-       toast: surface-state.js refuses every collapsed rung while
-       `body.qm-expanded` is set (honouring one would swap the panel out from
-       under an open strip), and a pill behind the strip is invisible anyway.
-       lib/pillNotify.js detects the same `body.qm-expanded` signal at DISPATCH
-       time — not at push time, because a notification can land during the
-       620ms morph.
-
-       The capsule SWELLS OUT OF THE PANEL'S BOTTOM EDGE rather than fading in
-       over the strip: `.strip` is overflow:hidden, so the first half of the
-       travel is genuinely clipped by that edge and the thing reads as extruded.
-       Anchored to bottom:0 for exactly that reason — moving this container up
-       breaks the effect, because there is no edge left to emerge from. -->
   <div class="qn-rail" id="qnRail" aria-live="polite"></div>
 
-  <!-- ── THE SHADE ──
-       The strip's own bottom edge extending, with the sentence in the new
-       space. It is INSIDE THE PANEL, not a separate window, and that is the
-       whole point: it shares the panel's glass because it IS the panel. Four
-       earlier versions lived in a companion window, and two windows means two
-       NSVisualEffectViews — a tone step across the seam that no geometry
-       closes. See ipc/notifyBud.js.
-
-       Here rather than as a sibling of the layer because `.strip` is
-       `position: relative`, so this band's `bottom: 0` resolves to the layer's
-       own bottom edge — which spans the window. The layer reserves the row with
-       `padding-bottom`, which absolutely-positioned children like this one do
-       not see.
-
-       Main grows the WINDOW from the height this band reports each frame. -->
   <div class="qm-shade-band" id="qmShade" aria-live="polite">
     <span class="qm-shade-dot" id="qmShadeDot"></span>
     <span class="qm-shade-title" id="qmShadeTitle"></span>
     <span class="qm-shade-sub" id="qmShadeSub"></span>
-    <!-- ACTIONABLE has no hold — it waits for one of these. Without them the
-         band would sit out forever on a tier main routes here by design. -->
     <span class="qm-shade-acts" id="qmShadeActs"></span>
   </div>
 
-  <!-- ── HEADER ── -->
   <div class="strip-header">
-    <!-- Left buttons: minimize, settings, history -->
     <div class="strip-header-left">
       <button class="hdr-btn" id="minimizeBtn" title="Hide">
         <img src="assets/icons/minimize-strip.svg" alt="Hide" style="width:19px;height:19px;">
@@ -254,24 +139,13 @@
         <img src="assets/icons/li_history.svg" alt="History" style="width:19px;height:19px;">
       </button>
     </div>
-    <!-- Centre: FLEXIBLE SPACER, formerly the logo.
-         The mark is gone, the box is not. `.strip-logo` is `flex: 1; min-width: 0`
-         in the override layer below the header rules — it absorbs the leftover
-         width and shrinks as the recording pill expands, which is what keeps the
-         right-hand cluster inside the window instead of overflowing and pushing
-         the + button out of bounds. Deleting the element takes that behaviour
-         with it. -->
     <div class="strip-logo" aria-hidden="true"></div>
-    <!-- Right: meeting notes + dismiss dot + new chat -->
     <div class="strip-header-right">
-      <!-- Meeting notes pill — fixed width, cross-fades between states -->
       <div class="meeting-pill-wrap" data-qm-feature="meetings">
-        <!-- Idle -->
         <button class="meeting-state meeting-idle-btn meeting-active" id="meetingHeaderBtn" title="Start recording">
           <span class="meeting-dot-icon"></span>
           <span class="meeting-idle-text">Record Meeting</span>
         </button>
-        <!-- Recording -->
         <div id="meetingRecPill" class="meeting-state meeting-rec-pill">
           <span class="meeting-rec-dot"></span>
           <span class="meeting-rec-timer" id="meetingHdrTimer">00:00</span>
@@ -279,18 +153,10 @@
             <span class="meeting-stop-icon"></span>
           </button>
         </div>
-        <!-- Processing -->
         <div id="meetingProcPill" class="meeting-state meeting-proc-pill">
           <span class="meeting-proc-spinner"></span>
           <span>Processing</span>
         </div>
-        <!-- No done/"View Note" state, for the same reason the collapsed pill
-             dropped its own: the finish notification carries a View button and
-             renders in the shade at the bottom of this very window. Two View
-             buttons, one at each end of the strip, both opening the same note,
-             is one too many — and the header one outlived its notification by
-             ten seconds on a timer, so it was also the one more likely to be
-             stale. -->
       </div>
       <button class="hdr-btn hdr-btn-ring" id="notesBtn" title="New note">
         <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;">
@@ -307,12 +173,10 @@
     </div>
   </div>
 
-  <!-- Screen context hidden — value still used by JS when sending commands -->
   <div id="transcriptSection" style="display:none;">
     <textarea id="transcriptInput" readonly style="display:none;"></textarea>
   </div>
 
-  <!-- ── COMMAND SECTION ── -->
   <div class="command-section" id="commandSection">
     <div class="command-row">
       <button class="cmd-mic-btn" id="micBtn" title="Click to dictate">
@@ -329,25 +193,19 @@
       </button>
     </div>
 
-    <!-- Listening pill — shown while mic dictation is active -->
     <div class="listening-pill" id="listeningPill" style="display:none;">
-      <!-- Blue confirm/send button (left — mic position) -->
       <button class="listen-cancel-btn" id="listenCancelBtn" title="Done — transcribe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="20 6 9 17 4 12"/>
         </svg>
       </button>
-      <!-- Center: bars + label -->
       <div class="listen-center">
         <div class="listen-bars">
           <span></span><span></span><span></span><span></span>
         </div>
         <span class="listen-label">Listening...</span>
-        <!-- Elapsed time — the plain answer to "how long have I been talking?",
-             and the one signal that keeps moving even in a silent room. -->
         <span class="listen-time" id="listenTime">0:00</span>
       </div>
-      <!-- X cancel button (right — send position) -->
       <button class="listen-stop-btn" id="listenStopBtn" title="Cancel">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="6" x2="6" y2="18"/>
@@ -356,7 +214,6 @@
       </button>
     </div>
 
-    <!-- Attached file badge — shown when a file is pending -->
     <div class="file-badge-row" id="fileBadgeRow" style="display:none;">
       <div class="file-badge" id="fileBadge">
         <div class="file-badge-icon" id="fileBadgeIcon"></div>
@@ -372,33 +229,23 @@
 
   </div>
 
-  <!-- ── RESULT SECTION ── -->
   <div class="result-section" id="resultSection">
-    <!-- Empty state: shown whenever the thread has nothing in it. This element
-         already existed as a lightning-bolt "Pick a command…" placeholder, but
-         state-machine.js only showed it in S.TRANSCRIBED — a state a new chat
-         never passes through — so in practice the strip opened blank. -->
     <div class="result-placeholder" id="resultPlaceholder">
       <img src="assets/icons/1-icon.png" alt="" class="empty-logo" />
       <p class="empty-greeting" id="stripGreeting">Ready when you are</p>
     </div>
-    <!-- Scrollable conversation thread -->
     <div class="conv-thread" id="convThread"></div>
-    <!-- Jump-to-bottom button: ↓ when idle, animated dots while generating -->
     <button class="conv-scroll-btn" id="convScrollBtn" title="Scroll to bottom" aria-label="Scroll to bottom">
       <svg class="conv-scroll-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>
       </svg>
       <span class="conv-scroll-dots" aria-hidden="true"><span></span><span></span><span></span></span>
     </button>
-    <!-- Meeting notes inline view — shown when View Notes is clicked -->
     <div class="meeting-notes-view" id="meetingNotesView" data-qm-feature="meetings"></div>
-    <!-- Thinking indicator shown while waiting before first chunk -->
     <div class="thinking-indicator" id="thinkingIndicator">
       <img class="thinking-logo" src="assets/icons/1-icon.png" alt="" />
       <span class="thinking-label" id="thinkingLabel">Thinking…</span>
     </div>
-    <!-- Hidden — kept for JS state compatibility -->
     <textarea id="resultBody" style="display:none;" spellcheck="false"></textarea>
     <div class="result-meta" id="resultMeta" style="display:none !important;">
       <span class="intent-chip" id="intentChip"></span>
@@ -407,24 +254,19 @@
     </div>
   </div>
 
-  <!-- ── ACTION BAR (hidden — New button moved to header) ── -->
   <div class="action-bar" id="actionBar" style="display:none;">
     <div class="act-main-row">
       <button class="act-btn act-dark" id="copyBtn" style="display:none;">Copy</button>
     </div>
   </div>
 
-  <!-- ── ACTION CONFIRMATION CARD ── -->
-  <!-- Something in the run card waits for you and is scrolled out of view (ADR 0018) -->
   <div class="run-dock" id="runDock" role="status"><span class="run-dock-dot"></span><span class="run-dock-lbl"></span><button type="button" class="run-dock-go">Review</button></div>
   <div class="action-confirm-card" id="actionConfirmCard" style="display:none;">
     <div class="action-confirm-header">
       <span class="action-confirm-icon" id="actionConfirmIcon">✉</span>
       <span class="action-confirm-title" id="actionConfirmTitle">Send Email?</span>
     </div>
-    <!-- Compact detail for non-email actions -->
     <div class="action-confirm-detail" id="actionConfirmDetail"></div>
-    <!-- Email view mode -->
     <div id="actionEmailFields" style="display:none;">
       <div class="aef-row"><span class="aef-lbl">To</span><span class="aef-val" id="aefTo"></span></div>
       <div class="aef-row" id="aefCcRow" style="display:none;"><span class="aef-lbl">CC</span><span class="aef-val" id="aefCc"></span></div>
@@ -433,7 +275,6 @@
       <div class="aef-row" id="aefAttRow" style="display:none;"><span class="aef-lbl">Attached</span><span class="aef-val" id="aefAtt"></span></div>
       <div class="aef-warn" id="aefWarn" style="display:none;"></div>
     </div>
-    <!-- Email edit mode -->
     <div id="actionEmailEditMode" style="display:none;">
       <input class="action-edit-inp" id="editEmailTo" type="email" placeholder="To" />
       <input class="action-edit-inp" id="editEmailCc" type="email" placeholder="CC (optional)" />
@@ -447,13 +288,11 @@
     </div>
   </div>
 
-  <!-- ── APP CONTEXT BAR ── -->
   <div class="app-context-bar" id="appContextBar">
     <div id="appPickerInline" style="display:none;"></div>
     <div class="app-context-scroll" id="appContextScroll"></div>
   </div>
 
-  <!-- ── CHAT HISTORY PANEL ── -->
   <div class="settings-panel" id="historyPanel">
     <div class="history-panel-header">
       <button class="history-back-btn" id="historyBackBtn">
@@ -461,7 +300,6 @@
         Back
       </button>
       <span class="history-panel-title" style="flex:1; text-align:right;">History</span>
-      <!-- Kept for JS compatibility — not shown in UI -->
       <button id="historyClearAll" style="display:none;"></button>
     </div>
     <div class="settings-body history-list-body" id="historyList">
@@ -469,7 +307,6 @@
     </div>
   </div>
 
-  <!-- ── CHAT HISTORY VIEWER PANEL ── -->
   <div class="settings-panel" id="historyViewerPanel">
     <div class="history-panel-header">
       <button class="history-back-btn" id="historyViewerBack">
@@ -488,29 +325,21 @@
     </div>
   </div>
 
-  <!-- ── Notes editor panel ── -->
   <div class="settings-panel" id="notesEditorPanel">
     <div class="notes-subhead">
       <button class="notes-back" id="noteEditorBack">
         <img src="assets/icons/go back icon.svg" alt="" style="width:18px;height:18px;">
         Back
       </button>
-      <!-- Dictation indicator — the only thing on the right of this row now.
-           Hidden unless dictation is actually landing in this note. -->
       <span class="notes-dictation" id="noteDictation" hidden aria-label="Dictating">
         <span class="notes-dictation-bars" id="noteDictationBars" aria-hidden="true">
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </span>
       </span>
-      <!-- "Auto Saved" — sits in the sub-header directly ABOVE the dictation
-           waveform (both anchored to the same right edge). Out of flow, so it
-           moves nothing when it fades in and out. -->
       <span class="notes-saved" id="noteSavedChip">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(34,197,94,0.9)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         Auto Saved
       </span>
-      <!-- "Not saved" — the other half of the truth. Same slot; stays lit until
-           a save actually lands (offline, server error, note over the limit). -->
       <span class="notes-saved notes-unsaved" id="noteUnsavedChip" role="status">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         <span data-label>Not saved — retrying</span>
@@ -538,7 +367,6 @@
     </div>
   </div>
 
-  <!-- ── Note viewer panel (read-only) ── -->
   <div class="settings-panel" id="noteViewerPanel">
     <div class="history-panel-header">
       <button class="history-back-btn" id="noteViewerBack">
@@ -555,7 +383,6 @@
     </div>
   </div>
 
-  <!-- ── CONVERSATION VIEWER PANEL ── -->
   <div class="settings-panel" id="convoViewerPanel">
     <div class="settings-header">
       <button class="settings-header-back" id="convoViewerBack">
@@ -568,7 +395,6 @@
     </div>
   </div>
 
-  <!-- ── SETTINGS PANEL ── -->
   <div class="settings-panel" id="settingsPanel">
 
     <div class="history-panel-header">
@@ -606,17 +432,6 @@
           </div>
         </div>
 
-        <!-- NO "Strip size" ROW HERE. It used to live in this panel on the
-             reasoning that this was the better place for it — the thing you are
-             resizing is the thing under your cursor. That is exactly what makes
-             it the WORSE place: the slider row is inside the panel it resizes,
-             so the thumb physically travels as you drag. At 140% this row sits
-             somewhere it does not sit at 80%, and the control slides out from
-             under the cursor holding it. No amount of smoothing fixes a target
-             that moves while you aim at it.
-
-             The control lives in Settings → Assistant → Strip size, where it
-             resizes a DIFFERENT window and stays put while it does. -->
 
         <div class="setting-row">
           <div class="setting-row-label">
@@ -687,8 +502,6 @@
             <span>AI Model</span>
             <small>Model used for responses</small>
           </div>
-          <!-- The same choices as Settings › AI Model (server/config.js
-               MODEL_PICKS; model-picks.test.js holds them equal). -->
           <select id="setPreferredModel" class="setting-select">
             <option value="auto">Auto</option>
             <option value="claude-opus">Claude Opus 5.5</option>
@@ -709,14 +522,6 @@
 
 </div>
 
-    <!-- ── Meeting recording indicator (recording / processing / view-note) ──
-         A SIBLING OF #pill, AND IT HAS TO BE. This lived INSIDE #pill, which is
-         `overflow: hidden`, while positioning itself at `bottom: calc(100% + 9px)`
-         — entirely outside its parent's box. It was clipped away in every state,
-         so the timer and Stop button could never appear at all; the interaction
-         code around it (_overMeetingPill, _mpInteractiveHeld) had never had
-         anything to hit. Out here its offset parent is .pill-wrap, which
-         shrink-wraps the pill, so "9px above the pill" means what it says. -->
     <div class="meeting-pill" id="meetingPill" data-qm-feature="meetings">
       <span class="mp-dot"></span>
       <span class="mp-timer" id="mpTimer">00:00</span>
@@ -726,37 +531,18 @@
       <span class="mp-text mp-text-start">Recording Meeting</span>
       <span class="mp-spinner"></span>
       <span class="mp-text mp-text-proc">Processing</span>
-      <!-- No done/"View Note" state: the finish notification carries it, and it
-           renders directly below this pill — two View buttons stacked one above
-           the other, both opening the same note, is one too many. -->
     </div>
 
-<!-- The morph engine must exist before either renderer drives it. -->
 <script src="surface-state.js"></script>
-<!-- …and the notifier after it: its driver subscribes to QMSurface.onState and
-     takes the `notify` rung through the same engine. Classic script, because
-     the pill is a classic script and cannot import the strip's ES modules. The
-     same file is `require`d by the main process and by vitest — it installs the
-     DOM half only when a real #pill is present. -->
-<!-- THE APP'S VOICE. Loaded before floating-btn.js and before the strip
-     bundle, because both read `window.QMSound`. -->
 <script src="lib/uiSound.js"></script>
-<!-- THE ONE LIVE-AUDIO LOOK. Before floating-btn.js (which drives it from the
-     pill's analyser) and before the strip bundle (whose listening capsule binds
-     its own four bars to the same loop). -->
 <script src="lib/waveform.js"></script>
 <script src="lib/pillNotify.js"></script>
-<!-- THE SHADE. After pillNotify, because it reads `window.QMNotifyCore` for the
-     tier's hold and the Mercury swell — one timing table, not two. -->
 <script src="lib/stripShade.js"></script>
-<!-- THE MIC, READY BEFORE THE KEY. Before floating-btn.js, which records
-     through it (`window.QMReadyMic`). -->
 <script src="lib/readyMic.js"></script>
 <script src="floating-btn.js"></script>
 
   </div>
 
-  <!-- Meeting start confirmation overlay -->
   <div class="meeting-confirm-overlay" id="meetingConfirmOverlay" data-qm-feature="meetings" style="display:none;">
     <div class="meeting-confirm-modal">
       <div class="meeting-confirm-icon">

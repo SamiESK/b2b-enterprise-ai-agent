@@ -7,21 +7,12 @@ const require_ = createRequire(import.meta.url);
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 
-/**
- * ADR 0013 — the Zoom OAuth integration is removed. Speaker names come from
- * observing the meeting app's own UI (ADR 0012); the integration's only
- * meeting-side job (join-order name mapping) is obsolete and its other scopes
- * were never wanted. These assertions stop any piece of it creeping back in
- * while the parts that STAY (Zoom meeting DETECTION — `app_context === 'Zoom'`,
- * the memory keyword, the capability text) are untouched.
- */
 
 describe('the Zoom OAuth integration is gone', () => {
   it('is not a provider', () => {
     const { PROVIDERS, CATEGORIES } = require_(path.join(ROOT, 'server', 'integrations', 'config.js'));
     expect(PROVIDERS.zoom).toBeUndefined();
     for (const cat of Object.values(CATEGORIES)) expect(cat.providers).not.toContain('zoom');
-    // The Marketplace-only keys left with it.
     for (const cfg of Object.values(PROVIDERS)) {
       expect(cfg.marketplaceInstall).toBeUndefined();
       expect(cfg.meUrl).toBeUndefined();
@@ -47,7 +38,6 @@ describe('the Zoom OAuth integration is gone', () => {
     expect(routes).not.toMatch(/marketplaceInstall|installPage|install === true|providerIdentity|revokeAtProvider/);
     const pages = read('server/authPages.js');
     expect(pages).not.toMatch(/installPage/);
-    // The state/userId ownership binding is what stayed.
     expect(routes).toMatch(/resolveUserId\(req\)/);
     expect(routes).toMatch(/consumeState\(state\)/);
   });
@@ -68,7 +58,6 @@ describe('the Zoom OAuth integration is gone', () => {
 
   it('Zoom meeting DETECTION stays', () => {
     expect(read('server/memory.js')).toMatch(/'zoom', 'google meet'/);
-    // The assistant's own product knowledge lives in productGuide.js now.
     expect(read('server/productGuide.js')).toMatch(/Meetings: records Zoom, Teams, Google Meet/);
     expect(read('server/actionEngine.js')).toMatch(/\$\{QUICKMIND_OVERVIEW\}/);
   });

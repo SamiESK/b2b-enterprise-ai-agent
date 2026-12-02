@@ -8,13 +8,6 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-// ADR 0022, phase 3 — usage on the user's own AI key. A call on their key
-// costs QuickMind nothing, so it is recorded at zero QuickMind cost, zero
-// credits and not premium, with what their key spent kept beside it. These
-// run the real usageMeter and planGate against a stand-in database and pin:
-// the cost caps and the premium pool stop counting it; the request still
-// counts toward the daily command caps (product limits, not cost limits); and
-// QuickMind's own key behaves exactly as before.
 
 const dbPath = require.resolve('../db');
 const RELOAD = ['../llmAuth', '../usageMeter', '../planGate', '../config'];
@@ -62,7 +55,6 @@ beforeEach(() => {
 
 const onOwnKey = (fn) => A.runWithLlmAuth(A.userAuth({ userId: 'k1', provider: 'openrouter', status: 'ok', apiKey: 'sk-or-v1-' + 'x'.repeat(40) }), fn);
 const insert = (re) => queries.filter((q) => re.test(q.sql));
-// Param positions, from the INSERT column lists in usageMeter.js.
 const USAGE = { requests: 1, cost: 6, userCost: 7 };
 const EVENT = { cost: 8, credits: 10, premium: 11, paidBy: 12, userCost: 13 };
 
@@ -115,9 +107,9 @@ describe('metering a call: who paid', () => {
     })();
     const [t] = insert(/INSERT INTO usage_transactions/);
     const embedCost = U.embeddingCostUsd(1_000_000);
-    expect(t.params[7]).toBeCloseTo(embedCost, 10);   // total_cost_usd
-    expect(t.params[11]).toBeCloseTo(0.02, 10);       // user_cost_usd
-    expect(t.params[9]).toBe(0);                      // premium_credits: none drawn
+    expect(t.params[7]).toBeCloseTo(embedCost, 10);
+    expect(t.params[11]).toBeCloseTo(0.02, 10);
+    expect(t.params[9]).toBe(0);
   });
 });
 
@@ -157,8 +149,6 @@ describe('premium models (allowPremium)', () => {
   });
 
   it('the pool itself only ever counts premium credits QuickMind paid for', () => {
-    // A call on the user's key is written with is_premium = false and credits 0
-    // (above), so the pool's own query needs no change to leave it out.
     expect(read('planGate.js')).toMatch(/SELECT COALESCE\(SUM\(credits\), 0\) AS used FROM usage_events\s+WHERE user_id = \$1 AND is_premium = true AND created_at >= \$2/);
   });
 });
@@ -189,7 +179,6 @@ describe('the schema and what the apps are told', () => {
     const s = read('routes/subscription.js');
     expect(s).toMatch(/SUM\(user_cost_usd\) FROM usage_events\s+WHERE user_id = \$1 AND paid_by = 'user' AND created_at >= \$2::date/);
     expect(s).toContain('ownKey,');
-    // The credit breakdown is untouched: premium, QuickMind-paid credits only.
     expect(s).toMatch(/WHERE user_id = \$1 AND is_premium = true AND created_at >= \$2::date/);
   });
 

@@ -4,16 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 2026-10-29, billing for real customers. A renewal whose card was declined
-// moved the account to Free at the first failure, while Stripe went on
-// retrying: declined on the 1st, Free on the 1st, charged on the 3rd for a
-// month already lost. Now the paid plan stays for BILLING.pastDueGraceDays
-// from the FIRST failure (billingState.js), then Free until it is paid; the
-// webhook keeps the window's start, and an hourly sweep (jobs.js) closes it
-// when Stripe leaves the subscription past due. The Billing page asks Stripe
-// what it will really charge (a coupon is not the list price), on which card,
-// and where receipts go (GET /api/billing/details), and Update card opens the
-// portal on its card form.
 
 const require = createRequire(import.meta.url);
 const { planForSubscription, paymentFailedSince, graceEndsAt, billingDetailsFrom, DAY_MS } = require('../billingState');
@@ -22,7 +12,7 @@ const src = (p) => readFileSync(path.join(SERVER, p), 'utf8');
 
 const NOW = Date.parse('2026-11-01T12:00:00Z');
 const daysAgo = (n, from = NOW) => new Date(from - n * DAY_MS);
-const PERIOD_END = 1795392000;   // 2026-11-22T00:00:00Z
+const PERIOD_END = 1795392000;
 
 describe('planForSubscription: a declined renewal keeps the plan while Stripe retries', () => {
   const plan = (status, failedSince = null) => planForSubscription({ status, planName: 'pro', failedSince, now: NOW, graceDays: 14 });
@@ -34,7 +24,7 @@ describe('planForSubscription: a declined renewal keeps the plan while Stripe re
   });
 
   it('past due: the plan until the window from the FIRST failure closes, then Free', () => {
-    expect(plan('past_due', null)).toBe('pro');             // just declined: the window starts now
+    expect(plan('past_due', null)).toBe('pro');
     expect(plan('past_due', daysAgo(0))).toBe('pro');
     expect(plan('past_due', daysAgo(13.9))).toBe('pro');
     expect(plan('past_due', daysAgo(14))).toBe('free');
@@ -106,7 +96,6 @@ describe('billingDetailsFrom: what Stripe will really charge, and where', () => 
   });
 });
 
-// ── The webhook, the sweep and the routes, against a fake Stripe and database ─
 describe('with Stripe and the database faked', () => {
   const paths = {
     db: require.resolve('../db'),
@@ -223,7 +212,7 @@ describe('with Stripe and the database faked', () => {
       state.failedAt = daysAgo(20, Date.now());
       await deliver('customer.subscription.updated', subObj({ status: 'past_due' }));
       expect(userUpdate().params[0]).toBe('free');
-      expect(userUpdate().params[5]).toBe(null);   // no "ends on" for a plan already gone
+      expect(userUpdate().params[5]).toBe(null);
       expect(userUpdate().params[6]).toEqual(state.failedAt);
     });
 
@@ -260,7 +249,7 @@ describe('with Stripe and the database faked', () => {
 
     it('a database error is logged, never thrown into the timer', async () => {
       const brokenAt = queries.length;
-      state.expired = null;   // .map on null throws inside the fake query
+      state.expired = null;
       await expect(jobs.endExpiredGrace(NOW)).resolves.toBeUndefined();
       expect(queries.length).toBe(brokenAt + 1);
     });

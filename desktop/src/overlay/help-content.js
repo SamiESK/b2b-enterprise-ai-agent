@@ -1,30 +1,4 @@
-/* ══ HELP · RESOURCES CONTENT ══
-   What the Help page's Resources links open: the guides (Documentation) and
-   the release notes (What's new). Plain data, rendered by help-resources.js,
-   so the words can be edited without touching the layout.
 
-   Keep it TRUE: every sentence here describes something the app does today.
-   When a feature changes, change its guide in the same commit. */
-
-/** Guides, grouped, in the order a new user meets them.
- *  tone: the guide's colours ('blue' | 'violet' | 'amber' | 'green' | 'teal' |
- *  'rose'), or, for a page that opens with its own banner, that page's name
- *  ('dictionary' | 'snippets' | 'quickdot' | 'rules'): the guide then wears
- *  the page banner's exact gradient and glow (10-help.css). shortcut: which of the user's own shortcuts
- *  the guide shows live ('dictationShortcut' | 'shortcut' | 'quickdot').
- *  steps: [{ t: title, d: detail }]. tryIt: phrases the user can copy.
- *  good: short "good to know" facts. actions: buttons ({ label, go } to a
- *  settings tab, or { label, url }).
- *  steps[].s: the short form a page's welcome banner shows (guide entry
- *  option D: the three steps in the banner, the full guide one click away).
- *  examples: [{ k, v }] shown under examplesTitle (snippet triggers and
- *  their text, rules and their instruction; click to copy v).
- *  demo: which looping illustration the guide opens with (help-resources.js
- *  DEMOS); reduced motion shows its last frame.
- *  feature: the guide is about a feature a company's app leaves out
- *  ('meetings' | 'quickDot', lib/companyFeatures.js): no guide there.
- *  without: { meetings: { …fields } } the guide's words in an app without
- *  that feature (a company's), field for field; docsFor() applies them. */
 export const DOCS = [
   {
     id: 'start', group: 'Start here', tone: 'blue', icon: 'spark',
@@ -294,13 +268,6 @@ export const DOCS = [
   },
 ];
 
-/**
- * The guides an app shows, given what it leaves out (`off`, the brand's list
- * in a company's app: src/shared/company-features.js). A guide about a
- * feature that is not there goes, and a guide that mentions one in passing
- * says its `without` words instead. Pure; QuickMind's own app (off = []) gets
- * DOCS exactly.
- */
 export function docsFor(off = []) {
   const gone = new Set(Array.isArray(off) ? off : []);
   if (!gone.size) return DOCS;
@@ -312,13 +279,11 @@ export function docsFor(off = []) {
   });
 }
 
-/** The release notes an app shows: an entry about a feature it leaves out goes. Pure. */
 export function changelogFor(off = []) {
   const gone = new Set(Array.isArray(off) ? off : []);
   return gone.size ? CHANGELOG.filter((r) => !(r.feature && gone.has(r.feature))) : CHANGELOG;
 }
 
-/** Release notes, newest first. Written for users: what changed for them. */
 export const CHANGELOG = [
   {
     date: 'Sep 30, 2026',

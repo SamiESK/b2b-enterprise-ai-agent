@@ -1,18 +1,3 @@
-/* ══ SCHEDULED TASKS — the overlay (ADR 0023) ══
- *
- * Everything a user sees of a task here:
- *   · the Tasks page (sidebar, under Notes) — schedule, next run, last update,
- *     a pause switch, Change time;
- *   · a task's CHAT — the chat it was made in, with its updates woven in by
- *     time (shared/tasks.js taskThread): a header with Run now / Pause / Stop,
- *     a line above each update, and earlier updates folded to one line each.
- *     Opening the task, its notification, or its chat from History all land
- *     here, so the chat reads the same whichever way it was reached;
- *   · the card a reply shows for a task it made, changed or stopped.
- *
- * The rules (wording, dates, weaving, folding) are pure and live in
- * shared/tasks.js; this file is the DOM and the calls.
- */
 import { $, showErr, showOk } from './utils.js';
 import { cardButton, setCardSub } from '../shared/action-cards.js';
 import { isCompanyApp } from '../shared/own-key-card.js';
@@ -25,9 +10,8 @@ import { qmConfirm } from './dialog.js';
 
 const api = () => window.electronAPI || {};
 
-// ── The task list, cached briefly: History asks for it on every render ────
 const CACHE_MS = 30 * 1000;
-let _cache = null;          // { at, tasks, limit }
+let _cache = null;
 let _inflight = null;
 
 export async function loadTasks({ force = false } = {}) {
@@ -50,7 +34,6 @@ export async function loadTasks({ force = false } = {}) {
 function _invalidate() { _cache = null; }
 const _active = (c) => ((c && c.tasks) || []).filter((t) => !t.stopped);
 
-/** The sidebar count: tasks that are running (paused ones count, stopped do not). */
 export async function refreshTaskCount({ force = false } = {}) {
   const c = await loadTasks({ force });
   const el = $('navCountTasks');
@@ -58,7 +41,6 @@ export async function refreshTaskCount({ force = false } = {}) {
   return c;
 }
 
-// Why a run did not go ahead, in words (server: scheduledTaskRunner _gate).
 const REASONS = {
   quota: "today's usage limit was reached",
   quota_unavailable: "your usage couldn't be checked",
@@ -73,13 +55,10 @@ const REASONS = {
   byok_unavailable: "your AI key couldn't be read",
   run_failed: 'something went wrong; it tries again next time',
   empty: 'nothing came back; it tries again next time',
-  // The safety nets: the task stopped or paused itself (selfStopNote says more).
   declined: "QuickMind won't do this task",
   failing: "it didn't work 3 times in a row, so it was paused",
 };
 export function reasonText(reason) {
-  // In a company's app the key is the company's (ADR 0037 addendum): nothing
-  // in Settings to fix, and no provider to name.
   if (String(reason || '').startsWith('byok') && isCompanyApp()) return "your company's AI key needs attention, so let your admin know";
   return REASONS[reason] || (String(reason || '').startsWith('byok') ? 'your AI key needs attention in Settings' : 'it tries again next time');
 }
@@ -95,11 +74,9 @@ function _lastLine(t, now) {
   return { text: t.running ? 'Getting its first update…' : 'No updates yet', skip: false };
 }
 
-// ── The Tasks page ─────────────────────────────────────────────────────────
 const _CADENCE_LABEL = { daily: 'Every day', weekdays: 'Weekdays', weekly: 'Every week' };
 const _WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-// The page's own state: which tab, what is typed in search.
 const _page = { tab: 'all', query: '' };
 const _BANNER_KEY = 'qm_tasks_banner_dismissed';
 const _bannerDismissed = () => { try { return localStorage.getItem(_BANNER_KEY) === '1'; } catch { return false; } };
@@ -113,12 +90,10 @@ const _IDEA_ICONS = {
   case: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
 };
 
-/** The Tasks page: counts, the list (by tab and search), the plan line, ideas. */
 export async function renderTasksPage({ force = true } = {}) {
   const view = $('tasksView');
   if (!view) return;
   const c = await refreshTaskCount({ force });
-  // Free: the paywall in place of the page (32-tasks.css .qt-locked).
   view.classList.toggle('qt-locked', tasksLocked(c));
   if (tasksLocked(c)) return;
   const all = _active(c);
@@ -156,7 +131,6 @@ export async function renderTasksPage({ force = true } = {}) {
 
   const ideas = $('qtIdeas');
   if (ideas) {
-    // Every idea when there is nothing yet; three after, none the user already has.
     const pick = ideasFor(all, all.length ? 3 : 6);
     ideas.innerHTML = '';
     if (pick.length) {
@@ -183,9 +157,7 @@ export async function renderTasksPage({ force = true } = {}) {
   }
 }
 
-// ── New task ───────────────────────────────────────────────────────────────
 
-/** Open the New task form, empty or filled from an idea. */
 export function openNewTask(idea = null) {
   const modal = $('qtModal');
   if (!modal) return;
@@ -203,7 +175,6 @@ export function openNewTask(idea = null) {
   setTimeout(() => {
     if (!prompt) return;
     prompt.focus();
-    // An idea's [placeholder] is selected, so typing replaces it.
     const at = firstPlaceholder(prompt.value);
     if (at) prompt.setSelectionRange(at[0], at[1]);
   }, 50);
@@ -252,10 +223,8 @@ async function _createFromForm() {
   renderTasksPage();
 }
 
-// The page's controls, wired once.
 try {
   $('qtAddBtn')?.addEventListener('click', () => openNewTask());
-  // Account → Subscription, like every Upgrade button (views.js SUBVIEWS).
   $('qtUpgradeBtn')?.addEventListener('click', () => window._qm_switchView?.('subscription'));
   $('qtBannerAddBtn')?.addEventListener('click', () => openNewTask());
   $('qtBannerClose')?.addEventListener('click', () => {
@@ -279,7 +248,7 @@ try {
     if (e.key === 'Escape') _closeNewTask();
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) _createFromForm().catch(() => {});
   });
-} catch { /* no page in tests */ }
+} catch { }
 
 function _row(t, now) {
   const row = document.createElement('div');
@@ -323,7 +292,6 @@ function _row(t, now) {
   return row;
 }
 
-/** Change when it runs: cadence, weekday (for weekly), time. In place. */
 function _openEditor(row, t) {
   if (row.querySelector('.qt-edit')) return;
   const main = row.querySelector('.qt-main');
@@ -358,15 +326,9 @@ function _openEditor(row, t) {
   ed.addEventListener('click', (e) => e.stopPropagation());
 }
 
-// ── A task's chat ──────────────────────────────────────────────────────────
-let _openSeq = 0;           // a newer open wins over a slower older one
-let _firstWatch = null;     // polling for a first update while one is shown
+let _openSeq = 0;
+let _firstWatch = null;
 
-/**
- * Open a task: its chat with its updates. `session` is the saved chat when
- * the caller already has it (History). `from` decides which sidebar item
- * stays lit: a task opened from Tasks keeps Tasks lit; from History, Chats.
- */
 export async function openTask(taskId, { session = null, from = 'tasks' } = {}) {
   const seq = ++_openSeq;
   const r = await api().tasksGet?.(taskId);
@@ -380,7 +342,7 @@ export async function openTask(taskId, { session = null, from = 'tasks' } = {}) 
     try {
       const all = await api().getChatHistory();
       session = (all || []).find((s) => s && s.id === task.conversation_id) || null;
-    } catch { /* the updates alone still read */ }
+    } catch { }
   }
   if (seq !== _openSeq) return false;
   const now = new Date();
@@ -395,14 +357,10 @@ export async function openTask(taskId, { session = null, from = 'tasks' } = {}) 
   return true;
 }
 
-/**
- * Open a saved chat from History: the task's chat when it made a task, the
- * plain chat otherwise.
- */
 export async function openChatSession(session) {
   if (!session) return;
   let task = null;
-  try { task = taskForSession(session, (await loadTasks()).tasks); } catch { /* plain chat */ }
+  try { task = taskForSession(session, (await loadTasks()).tasks); } catch { }
   if (task) {
     const ok = await openTask(task.id, { session, from: 'history' });
     if (ok) return;
@@ -410,7 +368,6 @@ export async function openChatSession(session) {
   window._qm_openConversation?.(session);
 }
 
-/** The header, the line above each update, the folds, and the cards. */
 export function decorateTaskChat(task, runs, { now = new Date() } = {}) {
   const list = $('chatsMessages');
   if (!list) return;
@@ -439,7 +396,6 @@ export function decorateTaskChat(task, runs, { now = new Date() } = {}) {
     if (o.kind === 'update') o.el.before(_dayLine(o.el.dataset.ranAt, now));
   }
 
-  // The reply that made the task shows its card, live.
   for (const card of list.querySelectorAll('.qmac-taskcard[data-task-pending]')) {
     if (card.dataset.taskTitle === String(task.title || '').toLowerCase()) _hydrateCard(card, task, { inThread: true });
   }
@@ -449,7 +405,6 @@ export function decorateTaskChat(task, runs, { now = new Date() } = {}) {
   else if (selfStopNote(task, runs)) list.appendChild(_noteLine(selfStopNote(task, runs)));
   if (!hasUpdate && !task.stopped && !task.paused && (task.running || !task.last_run_at)) _watchFirstUpdate(task.id);
 
-  // Opened on the newest update, unless it is long: then on its line.
   requestAnimationFrame(() => {
     const updates = list.querySelectorAll('.chat-msg[data-task-run]:not([hidden])');
     const newest = updates.length ? updates[updates.length - 1] : null;
@@ -502,7 +457,6 @@ function _foldRow(msgEl, group, now) {
   const headline = updateHeadline(msgEl.dataset.headline || (bubble ? bubble.innerText : ''));
   row.querySelector('.qt-fs').textContent = headline ? `· ${headline}` : '';
   row.addEventListener('click', () => {
-    // In place: its line, then the update, where it sits in time.
     msgEl.before(_dayLine(msgEl.dataset.ranAt, now));
     msgEl.hidden = false;
     row.remove();
@@ -511,7 +465,6 @@ function _foldRow(msgEl, group, now) {
   return row;
 }
 
-/** A closing line in a task's chat: why it stopped or paused itself. */
 function _noteLine(text) {
   const el = document.createElement('div');
   el.className = 'qt-wait';
@@ -539,7 +492,6 @@ function _waitLine(task, now, runs = []) {
   return el;
 }
 
-/** While a first update is on its way and its chat is open, look every 5s. */
 function _watchFirstUpdate(taskId) {
   const started = Date.now();
   _firstWatch = setInterval(async () => {
@@ -570,7 +522,6 @@ async function _runNow(task, head) {
   wait.remove();
   const done = r && r.ok && r.data && r.data.run;
   if (!r || !r.ok) {
-    // Includes the daily Run now cap (429 task_run_limit), in the server's words.
     showErr("Couldn't run it", r && r.error);
   } else if (done && done.reason === 'declined') {
     showErr("QuickMind won't do this task", done.summary || 'It was stopped.');
@@ -610,13 +561,7 @@ async function _stop(task, head) {
   refreshTaskCount();
 }
 
-// ── Cards in a chat ────────────────────────────────────────────────────────
 
-/**
- * The card for a [TASK] block in a reply (live, before the server's event,
- * or reopened from History): pending until the live task is known, then
- * filled in by _hydrateCard.
- */
 export function taskBlockCards(text) {
   return taskBlocks(text).map((b) => {
     const card = taskCard(b, { state: 'pending' });
@@ -625,7 +570,6 @@ export function taskBlockCards(text) {
   });
 }
 
-/** Fill a pending card from the live task: its line and its buttons. */
 function _hydrateCard(card, task, { inThread = false, state = null } = {}) {
   const now = new Date();
   const fresh = taskCard(task, { state: state || (task.stopped ? 'stopped' : 'pending'), now });
@@ -655,7 +599,6 @@ function _hydrateCard(card, task, { inThread = false, state = null } = {}) {
   return fresh;
 }
 
-/** A card for a task just made: says so when its first update lands. */
 function _watchCardFirstUpdate(task) {
   const started = Date.now();
   const iv = setInterval(async () => {
@@ -666,7 +609,6 @@ function _watchCardFirstUpdate(task) {
     if (!t || !t.last_run_at || t.running) return;
     clearInterval(iv);
     const ok = (r.data.runs || []).some((x) => x && x.status === 'ok');
-    // QuickMind would not do it: the task is stopped, so the card says so.
     const note = selfStopNote(t, r.data.runs);
     if (note) { const fresh = _hydrateCard(card, t, { state: 'stopped' }); setCardSub(fresh, [note]); return; }
     setCardSub(card, [t.schedule || describeSchedule(t), ok ? 'First update ready' : `First run didn't go ahead: ${reasonText(t.last_reason)}`]);
@@ -675,7 +617,6 @@ function _watchCardFirstUpdate(task) {
   }, 6000);
 }
 
-/** Fill the pending cards of a reopened chat once the task list is in. */
 export async function hydrateReplayCards(root) {
   const pending = root ? root.querySelectorAll('.qmac-taskcard[data-task-pending]') : [];
   if (!pending.length) return;
@@ -690,7 +631,6 @@ export async function hydrateReplayCards(root) {
   }
 }
 
-// A reply made, changed or stopped a task (overlay-chat:task-action).
 try {
   api().onOverlayChatTaskAction?.(({ action, task, message } = {}) => {
     _invalidate();
@@ -717,29 +657,26 @@ try {
     last.appendChild(card);
     _hydrateCard(card, task, { state });
   });
-} catch { /* no bridge in tests */ }
+} catch { }
 
-// The pending-update poll (ipc/tasks.js) found something, or a task changed.
 try {
   api().onTasksChanged?.(() => {
     _invalidate();
     refreshTaskCount({ force: true });
     if ($('tasksView')?.classList.contains('active')) renderTasksPage();
   });
-} catch { /* no bridge in tests */ }
+} catch { }
 
-// A notification's Open: the task (or the Tasks page when there were several).
 try {
   api().onOpenTask?.((taskId) => {
     if (taskId) openTask(taskId, { from: 'notification' });
     else window._qm_switchView?.('tasksView');
   });
-} catch { /* no bridge in tests */ }
+} catch { }
 
 window._qm_loadTasks = renderTasksPage;
 window._qm_openTask = openTask;
 window._qm_openChatSession = openChatSession;
 window._qm_hydrateTaskCards = hydrateReplayCards;
 
-// The count is in the sidebar from the start.
 setTimeout(() => { refreshTaskCount().catch(() => {}); }, 1500);

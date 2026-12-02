@@ -4,21 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * QuickDot runs on its own fast model, thinking off (2026-11-05).
- *
- * "it is slow. the processing time of a quickdot actions. can we refine that
- * further". QUICKDOT.model was 'auto': the command router, reading the whole
- * request. Every QuickDot action's request ends with the output rules, and
- * those say "respond with exactly CANNOT_FULFILL", which the router's reply
- * pattern matches. So Polish, Shorten and Explain, on any text, all went to
- * Gemini 2.5 Flash with its 512-token thinking budget: seconds of hidden
- * reasoning before a light rewrite.
- *
- * These run QuickDot's real requests (the desktop's lib/transformCommand.js,
- * with the built-in prompts) through the real router and the real OpenRouter
- * request settings.
- */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require_ = createRequire(import.meta.url);
 const { QUICKDOT, OPENROUTER, PRICING, CREDITS, isPremiumModel } = require_(path.join(ROOT, 'server/config.js'));
@@ -51,7 +36,6 @@ describe('every QuickDot action runs on QuickDot\'s own model, which does not th
     for (const r of REQUESTS) {
       const model = R._selectModel({ preferredModel: QUICKDOT.model, command: r.command, historyLength: 0, allowPremium: true });
       expect(model.id, r.name).toBe(OPENROUTER.models.quickdot);
-      // Thinking OFF: the one reasoning setting a Claude may be sent here.
       expect(OR._reasoningFor(model.id), r.name).toEqual({ reasoning: { enabled: false } });
     }
   });

@@ -3,20 +3,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * A person's own MCP server (ADR 0011), through the REAL MCP SDK and the real
- * client code, against a stand-in that follows the connection sheet of
- * Compass, an enterprise customer's server (fixtures/fakeCompassMcp.js). Only
- * the database (one row in memory) and the SSRF guard (the stand-in is on
- * 127.0.0.1, which safeFetch rightly refuses) are stubbed.
- *
- * Two faults, found 2026-11-05 while adding Compass, each red here first:
- *   · SDK 1.30 CALLS provider.state(); it was a string property, so auth()
- *     threw "provider.state is not a function" and no server could be added.
- *   · A tool call's provider had no redirect URL, which the SDK reads as a
- *     client-credentials client: on a 401 it never tried the refresh token,
- *     so a connection died with its first access token (an hour, on Compass).
- */
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -60,8 +46,6 @@ beforeAll(async () => {
     require.cache[p] = { id: p, filename: p, loaded: true, exports };
   };
   stub('db', { pool: fakePool() });
-  // The stand-in is on 127.0.0.1, which the real guard refuses (SSRF): here,
-  // fetch as it is. mcpFetch's own part (the User-Agent) still runs.
   stub('safeFetch', { safeFetch: (u, i) => fetch(u, i), checkUrl: (u) => new URL(u) });
   delete require.cache[require.resolve(path.join(SERVER, 'integrations/mcpClient'))];
   delete require.cache[require.resolve(path.join(SERVER, 'integrations/mcpAuth'))];
@@ -82,7 +66,7 @@ describe('a person adds Compass as their own MCP server', () => {
     started = await mcp.startMcpOAuth({ serverId: ROW_ID, userId: USER, serverUrl: fake.mcpUrl, redirectUri: 'http://127.0.0.1:43110/oauth-callback' });
     expect(started.authorizeUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/oauth\/authorize\?/);
     const q = new URL(started.authorizeUrl).searchParams;
-    expect(q.get('state')).toBe(started.state);           // the desktop's loopback matches on it
+    expect(q.get('state')).toBe(started.state);
     expect(q.get('code_challenge_method')).toBe('S256');
     expect(q.get('resource')).toBe(fake.mcpUrl);
     expect(q.get('scope')).toBe('compass.read');
@@ -97,7 +81,7 @@ describe('a person adds Compass as their own MCP server', () => {
     const entry = await consumeMcpState(back.state);
     await mcp.completeMcpOAuth({ serverId: ROW_ID, userId: USER, serverUrl: fake.mcpUrl, code: back.code, codeVerifier: entry.codeVerifier, redirectUri: entry.redirectUri });
     expect(row.status).toBe('connected');
-    expect(row.access_token).toMatch(/^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/);   // iv:tag:ciphertext, never the token
+    expect(row.access_token).toMatch(/^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/);
   });
 
   it('lists its tools and calls one, naming itself (Cloudflare refuses fetch\'s default User-Agent)', async () => {

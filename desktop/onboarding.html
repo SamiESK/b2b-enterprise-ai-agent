@@ -3,7 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none';">
-  <!-- No mobile viewport: device-width can skew layout/zoom in Electron and soften rendering. -->
   <title>QuickMind — Get Started</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,9 +11,6 @@
 </head>
 <body>
   <div id="root"></div>
-  <!-- Classic scripts, loaded BEFORE onboarding.js because it reads them off
-       window at draw time: QMPhrase decides whether the user actually read the
-       line out loud, QMSound is the app's real start/stop dictation chime. -->
   <script src="lib/phraseMatch.js"></script>
   <script src="lib/uiSound.js"></script>
   <script src="lib/soloKey.js"></script>

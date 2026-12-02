@@ -4,12 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// The writing defaults (ADR 0033). A rubric for how QuickMind writes was added
-// in July 2026 to config.js's PROMPTS.commandSystem / conversationSystem, which
-// nothing read: it never reached a model. It is now WRITING_RULES in the one
-// live system prompt, without what that prompt already said and without four
-// lines that fought its rules. These tests keep it there, keep those four out,
-// and keep there being one system prompt to edit.
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -34,7 +28,6 @@ describe('the writing defaults are in the live prompt', () => {
 
   it('yield to the user\'s own settings and the REPLY CONTRACT, named as those blocks are', () => {
     expect(W).toMatch(/^HOW YOU WRITE, by default\. Where the USER RULES block, the WRITING STYLE block or the REPLY CONTRACT says otherwise \(who is greeted, how a message is signed\), follow it instead\./);
-    // A rename of any of the three would leave the defaults pointing at nothing.
     expect(memorySrc).toMatch(/return `USER RULES — the user has set standing rules/);
     expect(memorySrc).toMatch(/return `WRITING STYLE \(user-configured\) — /);
     expect(require('../replyContract').userContext('Jordan Ellis')).toContain('REPLY CONTRACT — when drafting');
@@ -80,8 +73,6 @@ describe('the writing defaults are in the live prompt', () => {
 
   it('write no em dash themselves (the prompt asks the model to avoid them), and stay small', () => {
     expect(W).not.toMatch(/—/);
-    // They ride on every request: about 540 tokens today. Growing them changes
-    // every answer; run scripts/writing-rules-compare.js before you do.
     expect(W.length).toBeLessThan(2500);
   });
 });
@@ -91,7 +82,6 @@ describe('one system prompt, in one place', () => {
     expect(engineSrc.match(/^const [A-Z_]+_SYSTEM_PROMPT = `/gm)).toEqual(['const COMBINED_SYSTEM_PROMPT = `']);
     expect(engineSrc).toMatch(/const systemPrompt = companyPrompt\(withGuide\(livePrompt\(routingOpts\), command\), routingOpts\.companyName\)/);
     expect(engineSrc).toMatch(/const convSystemPrompt = companyPrompt\(withGuide\(livePrompt\(routingOpts\), newCommand\), routingOpts\.companyName\)/);
-    // Unused since the repository's first commit; it misled the first fix of 2026-10-28.
     expect(engineSrc).not.toMatch(/CONVERSATION_SYSTEM_PROMPT|processCommandWithHistory/);
   });
 
@@ -100,7 +90,6 @@ describe('one system prompt, in one place', () => {
     expect(PROMPTS.commandSystem).toBeUndefined();
     expect(PROMPTS.conversationSystem).toBeUndefined();
     expect(configSrc).not.toMatch(/CONTEXT_PRIORITY_RULE|WRITING_CRAFT_RULE|PROMPT_COMMAND|PROMPT_CONVERSATION/);
-    // The prompts that ARE read stay.
     for (const k of ['extraction', 'narrative', 'preferences', 'conversationSummary', 'combinedExtraction', 'continuity', 'dictationCleanup']) {
       expect(typeof PROMPTS[k], k).toBe('string');
     }

@@ -8,11 +8,6 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const { normalizeAbout, aboutChoices, ROLES, USE_CASES, HEARD_FROM, OTHER_MAX } = require('../aboutYou');
 
-/**
- * About you: three optional onboarding questions (what they do, what they
- * want QuickMind for, how they heard of it), stored on the account for
- * analysis in the admin dashboard.
- */
 describe('normalizeAbout', () => {
   it('keeps known answers', () => {
     expect(normalizeAbout({ role: 'product', useCases: ['meetings', 'messages'], heardFrom: 'friend' })).toEqual({
@@ -24,7 +19,7 @@ describe('normalizeAbout', () => {
     const a = normalizeAbout({ role: 'astronaut', useCases: ['meetings', 'teleport', 'meetings'], heardFrom: 'billboard' });
     expect(a.role).toBeNull();
     expect(a.heardFrom).toBeNull();
-    expect(a.useCases).toEqual(['meetings']);   // de-duplicated too
+    expect(a.useCases).toEqual(['meetings']);
     expect(a.skipped).toBe(false);
   });
 
@@ -70,10 +65,8 @@ describe('wiring', () => {
     const r = src('routes/authRoutes.js');
     expect(r).toMatch(/router\.post\('\/onboarding\/about', authenticate/);
     expect(r).toMatch(/const a = normalizeAbout\(req\.body\);/);
-    // skip: only fills what is empty
     expect(r).toMatch(/about_skipped = COALESCE\(about_skipped, true\)/);
     expect(r).toMatch(/about_answered_at = COALESCE\(about_answered_at, NOW\(\)\)/);
-    // the status tells a resumed tour not to ask again
     expect(r).toMatch(/aboutDone: !!\(rows\[0\] && rows\[0\]\.about_answered_at\)/);
   });
 

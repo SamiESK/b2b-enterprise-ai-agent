@@ -1,27 +1,5 @@
 'use strict';
 
-/**
- * POST /mcp — QuickMind's hosted MCP server for Claude's custom connectors
- * (ADR 0015): claude.ai on the web, and through it the Claude phone and
- * desktop apps.
- *
- * Streamable HTTP, stateless: each POST carries one JSON-RPC message and gets
- * one JSON answer (a notification gets 202). No SSE stream, no session — every
- * tool is a single read, so there is nothing to keep open.
- *
- * The protocol is mcpProtocol.js, the same file the desktop ships for Claude
- * Desktop and Cursor (a test holds them identical), and the tools run
- * aiAppsService.runTool — so a tool reads the same wherever it is used.
- *
- * ── WHO GETS IN ─────────────────────────────────────────────────────────────
- * Only a connector access token (connectorAuth.js): hashed lookup, unexpired,
- * grant not revoked. Anything else is a 401 carrying the RFC 9728 pointer,
- * which is how Claude discovers where to sign in. A normal QuickMind session
- * is NOT accepted here, and a connector token is not accepted anywhere else
- * (it is not a GoTrue JWT, so `authenticate` refuses it).
- * The plan is re-checked on every tool call: a lapsed Pro plan stops the tools
- * at once, not when the token expires (fail closed).
- */
 
 const express = require('express');
 const { pool } = require('../db');
@@ -34,8 +12,6 @@ const { BASE } = require('../integrations/config');
 const router = express.Router();
 const jsonBody = express.json({ limit: '64kb' });
 
-/** Browsers must not reach this; Claude calls it server-to-server. If an
- *  Origin is present it must be Claude's own (MCP spec: validate Origin). */
 const ALLOWED_ORIGINS = new Set(['https://claude.ai', 'https://claude.com']);
 
 let _icons = null;
@@ -57,7 +33,6 @@ function _unauthorized(res, error) {
   res.status(401).json({ error: error || 'unauthorized', error_description: 'Connect QuickMind to use these tools.' });
 }
 
-/** The grant behind an access token, or null. Exported for tests. */
 async function grantForToken(token) {
   if (typeof token !== 'string' || !token.startsWith('qmca_') || token.length > 200) return null;
   const { rows } = await pool.query(
@@ -74,7 +49,7 @@ async function _allowedPlan(userId) {
     const { getUserPlan } = require('../planGate');
     const { getPlan } = require('../config');
     return !!getPlan(await getUserPlan(userId)).aiApps;
-  } catch { return false; }   // fail closed
+  } catch { return false; }
 }
 
 router.get('/mcp', (_req, res) => { res.set('Allow', 'POST'); res.status(405).json({ error: 'Use POST' }); });
@@ -96,7 +71,7 @@ router.post('/mcp', jsonBody, async (req, res) => {
     const { hit } = require('../rateLimit');
     const rl = await hit('connmcp', grant.user_id, { max: 120, windowSeconds: 60 });
     if (!rl.ok) return res.status(429).json({ error: 'Too many requests — try again in a minute.' });
-  } catch { /* the limiter fails open */ }
+  } catch { }
 
   const msg = req.body;
   if (Array.isArray(msg)) {
@@ -127,7 +102,7 @@ router.post('/mcp', jsonBody, async (req, res) => {
       }
     },
   });
-  if (!answer) return res.status(202).end();   // a notification
+  if (!answer) return res.status(202).end();
   res.json(answer);
 });
 

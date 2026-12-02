@@ -1,4 +1,3 @@
-/* ══ RUN COMMAND ══ */
 import {
   S, CFG, isProc, setIsProc, streamText, setStreamText,
   conversation, setConversation, originalScreenContext, activeConversationId
@@ -26,7 +25,6 @@ function autoResizeInput() {
 }
 function resetInputHeight() { cmdInput.style.height = 'auto'; cmdInput.style.overflowY = 'hidden'; }
 
-// Helper: place caret at end of contenteditable
 function focusAtEnd(el) {
   el.focus();
   const range = document.createRange();
@@ -37,14 +35,9 @@ function focusAtEnd(el) {
   sel.addRange(range);
 }
 
-// The typed message, minus the zero-width fillers we add after a trailing
-// Shift+Enter newline (see insertNewlineAtCaret). Use this everywhere the message
-// text is read so those fillers never reach the model or the has-text check.
 const inputText = () => cmdInput.textContent.replace(/\u200B/g, '');
 
-// Input handler: auto-resize + clean up empty contenteditable + blue send btn
 cmdInput.addEventListener('input', () => {
-  // Chromium can leave stale <br> tags — clean them so :empty placeholder works
   if (!inputText().trim() && cmdInput.innerHTML !== '') {
     cmdInput.innerHTML = '';
   }
@@ -52,16 +45,8 @@ cmdInput.addEventListener('input', () => {
   sendBtn.classList.toggle('has-text', !!inputText().trim());
 });
 
-// Flatten an image blob onto a white background and re-encode as an OPAQUE JPEG.
-// Clipboard screenshots (e.g. Snipping Tool via Chromium) arrive as RGBA PNGs,
-// and PDFKit renders alpha PNGs BLANK when embedded into a generated PDF. A
-// flattened JPEG has no alpha, so it embeds and renders reliably — and works
-// identically for vision. Falls back to the raw bytes if canvas decode fails.
 function _flattenImageToJpeg(blob) {
   return new Promise((resolve, reject) => {
-    // Load via a data: URL, NOT URL.createObjectURL(blob) — the strip's CSP
-    // (img-src 'self' data: https:) blocks blob: URLs, which would make the
-    // <img> fail to load and silently fall back to the raw alpha PNG.
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('read failed'));
     reader.onload = () => {
@@ -81,15 +66,13 @@ function _flattenImageToJpeg(blob) {
         } catch (err) { reject(err); }
       };
       img.onerror = () => reject(new Error('image decode failed'));
-      img.src = reader.result;   // data: URL — allowed by CSP
+      img.src = reader.result;
     };
     reader.readAsDataURL(blob);
   });
 }
 
-// Paste handler: images → file attachment, text/html → safe inline formatting
 cmdInput.addEventListener('paste', e => {
-  // Check for pasted images — collect ALL images in the paste
   const items = e.clipboardData?.items;
   if (items) {
     const imageItems = [...items].filter(i => i.type.startsWith('image/'));
@@ -99,10 +82,6 @@ cmdInput.addEventListener('paste', e => {
       const _settle = () => {
         pending--;
         if (pending <= 0 && attachedImages.length) {
-          // Images ALWAYS render from attachedImages as their own chips (whether or
-          // not a document is also attached), so there's no document-slot mirror to
-          // maintain — just refresh the chips and snapshot the fresh paste so a
-          // background clear can't lose it before send.
           if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
           _setPasteLatch(attachedImages);
         }
@@ -121,8 +100,6 @@ cmdInput.addEventListener('paste', e => {
           reader.onerror = () => _settle();
           reader.readAsDataURL(blob);
         };
-        // Prefer a flattened opaque JPEG (renders in generated PDFs); fall back
-        // to the raw bytes if the canvas conversion fails.
         _flattenImageToJpeg(blob).then(({ base64, mimeType, ext }) => {
           attachedImages.push({ type: 'image', name: `pasted-image-${attachedImages.length + 1}.${ext}`, mimeType, base64, preview: null });
           _settle();
@@ -136,26 +113,13 @@ cmdInput.addEventListener('paste', e => {
   if (html) {
     e.preventDefault();
     console.log('[paste] raw HTML:', html.slice(0, 500));
-    // Parse into an INERT document, never into a live element. The allowlist
-    // below is sound, but it used to run after `temp.innerHTML = html` on a
-    // div created from THIS document — and setting innerHTML instantiates the
-    // markup for real even on a detached element, so an <img src=x onerror=…>
-    // in the clipboard fired before the cleaner ever saw it. The clipboard is
-    // attacker-controlled: any web page can put arbitrary HTML there from a
-    // `copy` handler. DOMParser builds a separate document where scripts do
-    // not execute, images do not load and handlers do not fire; the cleaner
-    // then works on a tree that has never been alive.
     const temp = new DOMParser().parseFromString(html, 'text/html').body;
-    // Only keep safe formatting tags — strip everything else
     const ALLOWED_TAGS = new Set(['B','STRONG','I','EM','U','A','BR','UL','OL','LI','P','SPAN']);
     const clean = (el) => {
       for (const child of [...el.children]) {
         if (!ALLOWED_TAGS.has(child.tagName)) {
-          // Replace block elements with their inner content + <br> for line break
           if (['DIV','H1','H2','H3','H4','H5','H6','BLOCKQUOTE','PRE','SECTION','ARTICLE','HEADER','FOOTER','TABLE','TR','TD','TH'].includes(child.tagName)) {
-            // Recursively clean children first
             clean(child);
-            // Unwrap: move children out, add <br> after
             const frag = document.createDocumentFragment();
             while (child.firstChild) frag.appendChild(child.firstChild);
             if (frag.textContent.trim()) frag.appendChild(document.createElement('br'));
@@ -164,7 +128,6 @@ cmdInput.addEventListener('paste', e => {
             child.remove();
           }
         } else {
-          // Remove ALL attributes except href on links (with protocol validation)
           [...child.attributes].forEach(attr => {
             if (child.tagName === 'A' && attr.name === 'href') return;
             child.removeAttribute(attr.name);
@@ -178,7 +141,6 @@ cmdInput.addEventListener('paste', e => {
       }
     };
     clean(temp);
-    // Strip leading/trailing empty elements and whitespace
     let result = temp.innerHTML
       .replace(/^(\s*<br\s*\/?>|\s*<p>\s*<\/p>|\s*&nbsp;|\s*\n)+/gi, '')
       .replace(/(\s*<br\s*\/?>|\s*<p>\s*<\/p>|\s*&nbsp;|\s*\n)+$/gi, '')
@@ -199,19 +161,11 @@ cmdInput.addEventListener('wheel', (e) => {
 cmdInput.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    // While a response is generating, Enter queues the message (ChatGPT-style)
-    // instead of starting an overlapping request. It auto-sends when the current
-    // response completes.
     if (isStreaming()) queueMessage(inputText());
     else runCommand();
     return;
   }
   if (e.key === 'Enter' && e.shiftKey) {
-    // New line WITHOUT sending. Insert a real "\n" at the caret rather than the
-    // old execCommand('insertLineBreak') (which inserts a <br> that .textContent —
-    // how we read the message on send — silently drops, so the newline never
-    // reached the model). The input is white-space:pre-wrap, so "\n" both renders
-    // as a line break and survives .textContent.
     e.preventDefault();
     insertNewlineAtCaret();
     setTimeout(autoResizeInput, 0);
@@ -222,10 +176,6 @@ cmdInput.addEventListener('keydown', e => {
   }
 });
 
-// Insert a newline at the caret in the contenteditable command input. Handles the
-// end-of-input case: a trailing "\n" alone isn't shown by the browser until there
-// is something after it, so we append a zero-width filler and drop the caret
-// between them. The filler is stripped before the message is read/sent.
 function insertNewlineAtCaret() {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) { cmdInput.append('\n'); return; }
@@ -233,9 +183,6 @@ function insertNewlineAtCaret() {
   range.deleteContents();
   const nl = document.createTextNode('\n');
   range.insertNode(nl);
-  // A trailing "\n" isn't rendered until there's an inline box after it. "After it"
-  // must ignore Chromium's bogus trailing <br> (and empty/zero-width nodes) \u2014 else
-  // the FIRST Shift+Enter silently collapses and only the second appears to work.
   let sib = nl.nextSibling, hasRealAfter = false;
   while (sib) {
     if (sib.nodeType === Node.TEXT_NODE && sib.textContent.replace(/\u200B/g, '') !== '') { hasRealAfter = true; break; }
@@ -243,8 +190,8 @@ function insertNewlineAtCaret() {
     sib = sib.nextSibling;
   }
   let caretNode = nl;
-  if (!hasRealAfter) {                          // nothing meaningful follows \u2192 show the new line now
-    const filler = document.createTextNode('\u200B'); // zero-width space
+  if (!hasRealAfter) {
+    const filler = document.createTextNode('\u200B');
     nl.parentNode.insertBefore(filler, nl.nextSibling);
     caretNode = filler;
   }
@@ -264,12 +211,11 @@ sendBtn.addEventListener('click', () => {
 });
 
 export function cancelGeneration() {
-  try { window._qm_clearStall?.(); } catch {} // user halted — no timeout message
+  try { window._qm_clearStall?.(); } catch {}
   try { window.stripAPI.cancelStream(); } catch {}
   try { window._qmClearStatusQueue && window._qmClearStatusQueue(); } catch {}
   setIsProc(false);
   try { abortStreaming(); } catch {}
-  // Stopping is an explicit "halt everything" — drop any queued follow-ups too.
   try { clearMessageQueue(); } catch {}
   _hideThinking();
 
@@ -285,8 +231,6 @@ export function cancelGeneration() {
   }
   const convThread = document.getElementById('convThread');
   convThread.querySelectorAll('.conv-think-row').forEach(el => el.remove());
-  // The skeleton loading bars are a SIBLING of the think-row (not a child), so
-  // removing the think-row alone left them shimmering forever after Stop.
   convThread.querySelectorAll('.conv-skel-wrap').forEach(el => el.remove());
   convThread.querySelectorAll('.conv-msg-ai').forEach(el => {
     if (!el.textContent.trim() && !el.querySelector('*:not(.stream-cursor)')) el.remove();
@@ -325,20 +269,10 @@ export function cancelGeneration() {
   adjustHeight();
 }
 
-/* ══ FILE ATTACHMENT ══ */
-// Documents accumulate here (up to MAX_FILES) and are sent as ONE combined
-// context. Images live separately in attachedImages.
 export let attachedFiles = [];
-export let attachedImages = [];  // multiple pasted images accumulate here
+export let attachedImages = [];
 export const MAX_FILES = 5;
 
-// Fresh-paste latch. Background events (main's "attachment consumed" IPC, a
-// context/settings refresh on focus) can wipe attachedImages in the ~1s between
-// a paste and the send — that's why pasted images kept silently vanishing from
-// file-generation commands. The latch snapshots the just-pasted images so
-// runCommand can still send them even if the live array was cleared. It is
-// consumed on send and dropped on an EXPLICIT user removal / strip reset — NOT
-// by clearFileBadge itself (which is exactly the call the background events use).
 let _pasteLatch = { images: [], ts: 0 };
 export function _setPasteLatch(imgs) {
   _pasteLatch = { images: (imgs || []).slice(), ts: Date.now() };
@@ -367,12 +301,8 @@ export function _fileIconFor(name, type) {
 }
 
 export function showFileBadge(fileData) {
-  // Documents accumulate in attachedFiles (max MAX_FILES, deduped by name) and are
-  // sent to the AI as ONE combined context. Images are handled separately (they
-  // live in attachedImages), so an image passed here is ignored by the doc slot.
   if (fileData && fileData.type !== 'image') {
     if (attachedFiles.some(f => f.name === fileData.name)) {
-      // Already attached — ignore the duplicate but still refresh the chips.
       if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
       return;
     }
@@ -383,7 +313,6 @@ export function showFileBadge(fileData) {
     attachedFiles.push(fileData);
   }
 
-  // Populate and show the badge card (hidden legacy DOM — chips are the real UI)
   const iconEl  = document.getElementById('fileBadgeIcon');
   const nameEl  = document.getElementById('fileBadgeName');
   const typeEl  = document.getElementById('fileBadgeType');
@@ -399,18 +328,12 @@ export function showFileBadge(fileData) {
   if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
 }
 
-// Remove a single pasted image (when a document + images are attached, images
-// render as their own chips, each independently removable).
 export function removeAttachedImage(idx) {
   if (idx >= 0 && idx < attachedImages.length) attachedImages.splice(idx, 1);
-  // User dropped one image from a multi-image paste — re-snapshot the latch so a
-  // later rescue doesn't resurrect the removed image.
   _setPasteLatch(attachedImages);
   if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
 }
 
-// Remove a single attached document (documents render as their own chips, each
-// independently removable). Images are removed via removeAttachedImage.
 export function removeAttachedFile(idx) {
   if (idx >= 0 && idx < attachedFiles.length) attachedFiles.splice(idx, 1);
   if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
@@ -437,8 +360,6 @@ export async function processDroppedOrPickedFile(filePath) {
 
 if (attachBtn) {
   attachBtn.addEventListener('click', async () => {
-    // Clicking ADDS another file (up to MAX_FILES) rather than toggling one off —
-    // documents are removed individually via their chip's × button.
     if (attachedFiles.length >= MAX_FILES) {
       if (typeof window._qm_showError === 'function') window._qm_showError('You can attach up to 5 files');
       return;
@@ -468,10 +389,7 @@ export function runCommand(autoCmd) {
   const text = transcriptInput.value.trim();
   const cmd  = (autoCmd || inputText()).trim();
 
-  // Allow sending with just file(s)/image(s) attached (no text required)
   if (!cmd && !attachedFiles.length && !attachedImages.length) { cmdInput.focus(); return; }
-  // If attachments are present with no text, show the filename(s) as the user
-  // message (documents first, then images) — the server needs a non-empty command.
   const effectiveCmd = cmd
     || attachedFiles.map(f => f.name).join(', ')
     || (attachedImages.length ? attachedImages.map(im => im.name).join(', ') : '')
@@ -481,10 +399,8 @@ export function runCommand(autoCmd) {
     import('./state.js').then(m => m.setOriginalScreenContext(text));
   }
 
-  // Capture viewing meeting BEFORE closing notes view (closing clears _currentViewingMeeting)
   const viewingMeeting = typeof window._qm_getViewingMeeting === 'function' ? window._qm_getViewingMeeting() : null;
 
-  // Inject meeting notes as a persistent card in convThread so they remain scrollable above the chat
   if (viewingMeeting) {
     const notesView = document.getElementById('meetingNotesView');
     const convThread = document.getElementById('convThread');
@@ -496,7 +412,6 @@ export function runCommand(autoCmd) {
     }
   }
 
-  // Close meeting notes view immediately so user bubble is visible right away
   try { window._qm_closeMeetingNotesView?.(); } catch {}
 
   clearFadeTimer();
@@ -505,11 +420,9 @@ export function runCommand(autoCmd) {
   cmdInput.innerHTML = ''; resetInputHeight();
   resultSection.classList.add('show');
 
-  // Collect message chips from context bar
   const messageChips = typeof window._qm_getMessageChips === 'function'
     ? window._qm_getMessageChips()
     : [];
-  // Fix up Screen Context chip tooltip with actual window title
   const _sc = transcriptInput.value.trim();
   const _scTitle = (_sc.match(/^\[([^\]]+)\]/) || [])[1] || '';
   const _scChip = messageChips.find(c => c.isScreenContext);
@@ -525,7 +438,6 @@ export function runCommand(autoCmd) {
   const selectedApps = typeof window._qm_getContextApps === 'function' ? window._qm_getContextApps() : [];
   const screenCtx = window._qm_originalScreenContext || transcriptInput.value.trim();
 
-  // Include viewing meeting as context — prepend it so it takes priority over other pinned meetings
   const pinnedMeetingsBase = typeof window._qm_getPinnedMeetings === 'function' ? window._qm_getPinnedMeetings() : [];
   const pinnedMeetings = viewingMeeting && !pinnedMeetingsBase.some(m => m.id === viewingMeeting.id)
     ? [viewingMeeting, ...pinnedMeetingsBase]
@@ -533,7 +445,6 @@ export function runCommand(autoCmd) {
 
   try {
     window._qm_cmdStartTime = Date.now();
-    // What the own-key card's Retry re-sends (shared/own-key-card.js).
     window._qm_lastCommand = effectiveCmd;
     window.stripAPI.textCommand({
       command: effectiveCmd,
@@ -543,18 +454,11 @@ export function runCommand(autoCmd) {
       selectedApps: selectedApps.length > 0 ? selectedApps : undefined,
       pinnedMeetings: pinnedMeetings.length > 0 ? pinnedMeetings : undefined,
       preferredModel: CFG.preferredModel || 'auto',
-      // Carry attachments INSIDE the command payload (race-proof — main's
-      // pendingFileContext raced with the badge-clear IPC). DOCUMENT(S) and
-      // IMAGE(S) can travel together: attachFiles is the document list (combined
-      // into one AI context server-side), attachImages is the image list.
       attachFiles: attachedFiles.length
         ? attachedFiles.map(f => ({ type: f.type, name: f.name, content: f.content }))
         : undefined,
       attachImages: (() => {
         let imgs = (attachedImages && attachedImages.length) ? attachedImages : [];
-        // Rescue: if a background event wiped the live attachment between paste
-        // and now, fall back to the fresh-paste latch so the user's image still
-        // reaches the server instead of the server embedding a stale cached one.
         if (!imgs.length && _pasteLatch.images.length && (Date.now() - _pasteLatch.ts) < 30000) {
           imgs = _pasteLatch.images;
           console.log('[attach] live images were cleared before send — recovered', imgs.length, 'from paste latch');
@@ -562,20 +466,8 @@ export function runCommand(autoCmd) {
         return imgs.length ? imgs.map(im => ({ base64: im.base64, mimeType: im.mimeType, name: im.name })) : undefined;
       })(),
     });
-    // Arm the stall watchdog (ipc-handlers): the command is now in flight, so
-    // if the pipeline goes silent — server stuck in a provider retry ladder, or
-    // a stream that dies without an error frame — the skeleton resolves into a
-    // real message instead of spinning forever.
     try { window._qm_kickStall?.(); } catch {}
-    // This send consumed the paste — drop the latch so a later text-only
-    // follow-up doesn't accidentally re-embed the same image.
     _clearPasteLatch();
-    // Manual selections (pinned apps/tabs, pinned meetings, attached file/images)
-    // were already captured into THIS message's payload above — clear them now
-    // so the next message doesn't silently re-send the same stale attachments.
-    // Screen Context is untouched: getContextApps() already falls back to it
-    // once nothing is pinned. Only clear on a successful dispatch (not in the
-    // catch below) so a failed send leaves the user's selections intact to retry.
     if (attachedFiles.length || attachedImages.length) clearFileBadge();
     if (typeof window._qm_clearPinnedContext === 'function') window._qm_clearPinnedContext();
   } catch (err) {
@@ -586,13 +478,6 @@ export function runCommand(autoCmd) {
   }
 }
 
-/* ══ MESSAGE QUEUE (ChatGPT-style) ══ */
-// While a response streams, typed messages are queued instead of sent. They
-// render as dimmed "pending" bubbles below the current exchange and auto-send,
-// one at a time, as each response completes. Each queued entry snapshots its own
-// file attachment — the main process consumes pendingFileContext per command, so
-// the file is re-armed right before the queued message's send.
-// Entry shape: { text, files, images } — files is the snapshot of attached documents.
 let _messageQueue = [];
 
 function _queueContainer() {
@@ -646,30 +531,19 @@ function _renderQueue() {
     row.appendChild(x);
     el.appendChild(row);
   });
-  // Place the queue at the bottom of the real content but ABOVE the streaming
-  // bottom-spacer (which is always last and can be tall) so the pending bubbles
-  // sit directly under the current exchange instead of below an empty gap.
   const spacer = convThread.querySelector('.conv-bottom-spacer');
   if (spacer) convThread.insertBefore(el, spacer);
   else convThread.appendChild(el);
-  // Intentionally no scrollIntoView — the current exchange is pinned to the top
-  // while the user reads the streaming reply; yanking the scroll to the queued
-  // bubble would be disruptive. The cleared input + dimmed bubble are feedback.
 }
 
 export function queueMessage(text) {
   const t = (text || '').trim();
   const files = attachedFiles.slice();
-  // Allow attachment-only queued messages (mirrors runCommand, which sends files
-  // with no text using the filename(s) as the command).
   if (!t && !files.length && !attachedImages.length) return;
   _messageQueue.push({ text: t, files, images: attachedImages.slice() });
   cmdInput.innerHTML = '';
   resetInputHeight();
   sendBtn.classList.remove('has-text');
-  // This message owns the attachments now — clear the badge so the next thing the
-  // user types starts fresh (and doesn't re-grab the same files). The queued entry
-  // snapshotted its own images, so drop the latch too.
   _clearPasteLatch();
   if (files.length || attachedImages.length) clearFileBadge();
   _renderQueue();
@@ -683,26 +557,16 @@ export function clearMessageQueue() {
 
 export function flushMessageQueue() {
   if (_messageQueue.length === 0) return;
-  // Wait until the previous response has FULLY settled (server done AND the
-  // word-by-word fade finished) before starting the next — otherwise the new
-  // stream would clobber the in-flight finalize of the message that just ended.
   if (isStreamSettling()) { setTimeout(flushMessageQueue, 80); return; }
   const next = _messageQueue.shift();
-  // Re-arm this message's attachments. The attachments now travel inside the
-  // command payload (see runCommand), so restoring attachedFiles/attachedImages
-  // here both re-sends them and makes them show as chips on the bubble.
   attachedImages = next.images || [];
   attachedFiles = (next.files || []).slice();
   if (attachBtn) attachBtn.classList.toggle('has-file', attachedFiles.length > 0);
   if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
   runCommand(next.text);
-  // runCommand → beginStreamingBubble appended a new exchange (and re-homed the
-  // spacer to the end); re-render so remaining queued bubbles land below the new
-  // exchange and above the spacer.
   _renderQueue();
 }
 
 window._qm_flushMessageQueue = flushMessageQueue;
 
-// Expose for lazy window calls
 window._qm_runCommand = runCommand;

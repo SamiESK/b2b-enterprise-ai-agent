@@ -7,13 +7,6 @@ import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..', rel), 'utf8');
 
-/**
- * The Glass tint slider runs from 0, the bare glass ("just keep the 0 be a
- * liquid glass"; a white frost below 0 was tried and removed), to darker than
- * the old 0.55 ceiling under Liquid Glass. One function decides the
- * colour for every surface; main uses lib/glassShade.js, the renderers its
- * copy in src/shared, and the two must never disagree.
- */
 const cjs = cjsMod;
 const ts = [];
 for (let v = -40; v <= 100; v++) ts.push(v / 100);
@@ -44,7 +37,6 @@ describe('glass shade', () => {
   it('the dark end reaches further: near-solid under Liquid Glass, solid without', () => {
     expect(cjs.shade(1, { liquid: true }).a).toBe(0.92);
     expect(cjs.shade(1).a).toBe(1);
-    // Monotonic: every step right is at least as dark.
     let prev = -1;
     for (const t of ts.filter((x) => x >= 0)) {
       const a = cjs.shade(t, { liquid: true }).a;

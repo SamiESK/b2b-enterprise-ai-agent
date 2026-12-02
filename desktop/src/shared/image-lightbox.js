@@ -1,6 +1,3 @@
-// Lightweight image viewer: click an attached/sent image thumbnail to view it
-// large within the strip window; click anywhere or press Esc to close. Only one
-// instance exists at a time.
 
 let _overlay = null;
 let _onKey = null;
@@ -17,7 +14,6 @@ export function openImageLightbox(dataUrl) {
   img.src = dataUrl;
   overlay.appendChild(img);
 
-  // Click anywhere (backdrop or image) closes it.
   overlay.addEventListener('click', closeImageLightbox);
 
   document.body.appendChild(overlay);
@@ -33,13 +29,7 @@ export function closeImageLightbox() {
   if (_overlay) { _overlay.remove(); _overlay = null; }
 }
 
-// ── Photo-grid + gallery (AI image showcase) ────────────────────────────────
-// Shared by the live stream (ipc-handlers) AND history replay (conv-renderer)
-// so reopened chats get the same 3-up grid + gallery lightbox.
 
-// Build the photo display: a 3-up thumbnail grid with a count badge on the last
-// visible tile — or, when there's exactly ONE image (the model asked for a
-// single hero shot to enrich a text answer), one wide tile instead of a grid.
 export function buildImageGrid(images) {
   const grid = document.createElement('div');
   const single = (images || []).length === 1;
@@ -69,11 +59,9 @@ export function buildImageGrid(images) {
   return grid;
 }
 
-// Gallery lightbox: X (top-left) to close, ‹ ›/arrow keys to page, "i / N"
-// counter. Click the backdrop or press Esc to dismiss.
 export function openImageGallery(images, startIndex = 0) {
   if (!images || !images.length) return;
-  closeImageLightbox();   // never stack with the single-image viewer
+  closeImageLightbox();
   const existing = document.getElementById('qmImgLightbox');
   if (existing) existing.remove();
   let idx = Math.max(0, Math.min(startIndex || 0, images.length - 1));
@@ -117,7 +105,7 @@ export function openImageGallery(images, startIndex = 0) {
   prevBtn.addEventListener('click', (e) => { e.stopPropagation(); go(-1); });
   nextBtn.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
   imgEl.addEventListener('click', (e) => e.stopPropagation());
-  box.addEventListener('click', close);   // backdrop
+  box.addEventListener('click', close);
   document.addEventListener('keydown', onKey, true);
   render();
   document.body.appendChild(box);

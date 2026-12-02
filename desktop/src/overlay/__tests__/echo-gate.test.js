@@ -9,34 +9,10 @@ const require_ = createRequire(import.meta.url);
 const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
 const { EchoGate, ECHO_R, LOCK_Z, _internal } = require_(path.resolve(DESKTOP, 'lib', 'echoGate.js'));
 
-/**
- * MIC BLEED — the mic hears the speakers.
- *
- * Recording a podcast through speakers, every "Me" line was the podcast: the
- * mic whisper channel transcribed the far end, the live view showed it as the
- * user, and the saved transcript called it "Speaker 1". The stop-time text
- * dedup caught 4 of 7 — the other 3 had no far-end twin because the far-end
- * channel had dropped its own copy (low confidence, overlap filter). So the
- * decision is made on the AUDIO now: both PCM feeds pass through the main
- * process, and when the mic is hearing the speakers its loudness curve is a
- * delayed copy of the far end's. echoGate.js keeps a syllable-rate envelope per
- * channel, measures the lag between the two capture clocks from the recording
- * (and whether that lag stands out from chance at all — the "lock"), and
- * scores each mic segment by the correlation of the two curves over its span.
- * Correlation is level-free, so there is no loudness number per setup; the
- * lock is a significance, not a similarity, so there is no per-room one either.
- * Headphones: no lock, nothing is touched. Speakers: bleed tracks the far end;
- * the user's own voice pulls the mic curve away from it.
- *
- * The audio here is synthetic (seeded, syllable-like bursts of noise) so the
- * geometry is known exactly: delays, gains, which side is speaking when.
- */
 
 const SR = 16000;
 const rng = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
 
-// Speech-like: bursts of noise with a syllable envelope (80–380 ms on, 30–280 ms
-// off), the odd longer pause, varying loudness.
 function speechLike(sec, seed) {
   const r = rng(seed);
   const n = Math.round(sec * SR);
@@ -52,8 +28,6 @@ function speechLike(sec, seed) {
   return out;
 }
 
-// What a mic hears of a signal played through speakers: delayed, quieter, duller
-// (one-pole low-pass), over the room's noise floor.
 function throughRoom(x, delaySec, gain, seed, { lowpass = 0.7, noise = 0.003 } = {}) {
   const r = rng(seed);
   const d = Math.round(delaySec * SR);
@@ -75,21 +49,16 @@ function toPcm(x) {
   for (let i = 0; i < x.length; i++) b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(x[i] * 32767))), i * 2);
   return b;
 }
-// Feed like the renderer does: 2730-byte chunks (≈85 ms), or any other size.
 function feed(gate, channel, x, chunkBytes = 2730, upToSec = Infinity) {
   const pcm = toPcm(x).subarray(0, Math.min(x.length, Math.round(upToSec * SR)) * 2);
   for (let o = 0; o < pcm.length; o += chunkBytes) gate.feed(channel, pcm.subarray(o, Math.min(pcm.length, o + chunkBytes)));
 }
 
-// Silence one side of a recording over [fromSec, toSec): the far end drops to a
-// digital floor, the user simply is not there.
 const quiet = (x, fromSec, toSec, floor = 0) => { const r = rng(99); for (let i = fromSec * SR; i < Math.min(x.length, toSec * SR); i++) x[i] = floor * (r() * 2 - 1); return x; };
 
 describe('echo gate — the mic hearing the speakers is not the user', () => {
   it('far-end speech heard through the speakers is echo, at the measured lag, once the lag is locked', () => {
     const far = speechLike(30, 1);
-    // The system-audio capture started 0.7 s after the mic's: the same sound sits
-    // 0.7 s later on the mic clock, at under half the level, through the room.
     const mic = throughRoom(far, 0.7, 0.45, 11);
     const g = new EchoGate();
     feed(g, 'mic', mic); feed(g, 'far', far);
@@ -104,8 +73,6 @@ describe('echo gate — the mic hearing the speakers is not the user', () => {
   });
 
   it('headphones: an unrelated far end never locks, so nothing is ever dropped', () => {
-    // Two different voices, no coupling: the best lag is a chance alignment,
-    // and its peak must not stand out from the other 500 lags.
     const far = speechLike(30, 3);
     const mic = speechLike(30, 4);
     const g = new EchoGate();
@@ -132,8 +99,6 @@ describe('echo gate — the mic hearing the speakers is not the user', () => {
   });
 
   it("the user talking over the far end is kept — their voice pulls the mic curve away from the far end's", () => {
-    // The far end talks throughout; the user is silent for 16 s (the lag locks
-    // on that bleed), then talks over them. Both are on the mic at once.
     const far = speechLike(30, 5);
     const user = quiet(speechLike(30, 6), 0, 16);
     const mic = mix(throughRoom(far, 0.7, 0.35, 13), user);
@@ -149,22 +114,18 @@ describe('echo gate — the mic hearing the speakers is not the user', () => {
   });
 
   it("the lock is measured on the far end's speech, so the user taking half the turns does not lose it", () => {
-    // 6 s turns, alternating: user 3 s (far end quiet), far end 3 s (bleed on
-    // the mic). Over the whole window the mic follows the far end only half the
-    // time — which used to pull a window-wide correlation under the threshold
-    // and leave the gate inert in any real conversation.
     const far = speechLike(60, 7), user = speechLike(60, 8);
     for (let t = 0; t < 60; t += 6) { quiet(far, t, t + 3, 0.0005); quiet(user, t + 3, t + 6); }
     const mic = mix(throughRoom(far, 0.7, 0.35, 14), user);
     const g = new EchoGate();
     feed(g, 'mic', mic); feed(g, 'far', far);
-    g.score(30, 36);   // any score runs the scan
+    g.score(30, 36);
     const lag = g.lag();
     expect(lag.locked).toBe(true);
     expect(Math.abs(lag.lagSec - 0.7)).toBeLessThanOrEqual(0.04);
-    const theirs = g.score(33.5, 35.5);   // a far-end turn on the mic: bleed
+    const theirs = g.score(33.5, 35.5);
     expect(theirs.echo).toBe(true);
-    const mine = g.score(30.5, 32.5);     // the user's own turn: kept
+    const mine = g.score(30.5, 32.5);
     expect(mine.ready).toBe(true);
     expect(mine.echo).toBe(false);
   });
@@ -174,13 +135,13 @@ describe('echo gate — the mic hearing the speakers is not the user', () => {
     const mic = throughRoom(far, 0.7, 0.45, 15);
     const g = new EchoGate();
     feed(g, 'mic', mic);
-    feed(g, 'far', far, 2730, 24);          // the far end is 24 s in; the mic is at 30
+    feed(g, 'far', far, 2730, 24);
     const v1 = g.score(24, 29);
     expect(v1.ready).toBe(false);
-    expect(v1.hold).toBe(true);             // undecided is NOT a drop — and worth a short wait
+    expect(v1.hold).toBe(true);
     expect(v1.reason).toBe('far-behind');
     expect(v1.needFarSec).toBeGreaterThan(24);
-    g.feed('far', toPcm(far).subarray(24 * SR * 2));   // the rest lands
+    g.feed('far', toPcm(far).subarray(24 * SR * 2));
     const v2 = g.score(24, 29);
     expect(v2.ready).toBe(true);
     expect(v2.echo).toBe(true);
@@ -188,7 +149,7 @@ describe('echo gate — the mic hearing the speakers is not the user', () => {
 
   it('a far-end capture that started FIRST gives a negative lag and is still echo', () => {
     const src = speechLike(30, 16);
-    const far = throughRoom(src, 0.5, 1, 26, { lowpass: 0, noise: 0 });   // far clock 0.5 s behind the sound
+    const far = throughRoom(src, 0.5, 1, 26, { lowpass: 0, noise: 0 });
     const mic = throughRoom(src, 0, 0.4, 17);
     const g = new EchoGate();
     feed(g, 'mic', mic); feed(g, 'far', far);
@@ -200,7 +161,7 @@ describe('echo gate — the mic hearing the speakers is not the user', () => {
 
   it('bleed is caught at a whisper of a level — the decision is level-free', () => {
     const far = speechLike(30, 18);
-    const mic = throughRoom(far, 0.7, 0.05, 19);   // −26 dB: the speakers barely audible
+    const mic = throughRoom(far, 0.7, 0.05, 19);
     const g = new EchoGate();
     feed(g, 'mic', mic); feed(g, 'far', far);
     const v = g.score(14, 20);
@@ -240,18 +201,7 @@ describe('echo gate — the mic hearing the speakers is not the user', () => {
   });
 });
 
-// ── THE NATIVE ENGINE'S ENVELOPES ARE THE SAME ENVELOPE ─────────────────────
-//
-// On macOS 26 the Apple engine self-captures both channels and hands Node only
-// text, so this gate had NOTHING to score there: a YouTube video through the
-// speakers came out twice, once as "others" and once, garbled, as "Me". The
-// helper now measures the per-frame log-energy itself (Envelope.swift) and
-// streams it; feedEnvelope() must land those frames on the same curve feed()
-// builds from PCM, or the thresholds measured for one path mean nothing on
-// the other.
 const FRAME = Math.round(SR * 0.02);
-// What Envelope.swift computes from a raw capture buffer: 0.5·ln(mean square +
-// EPS2) per 20 ms frame, samples in [-1, 1].
 function envelopeOf(x) {
   const out = [];
   for (let i = 0; i + FRAME <= x.length; i += FRAME) {
@@ -261,8 +211,6 @@ function envelopeOf(x) {
   }
   return out;
 }
-// …in half-second batches, each stamped with the process-clock time of its
-// first frame, starting at the channel's own capture start.
 function feedEnv(gate, channel, x, startSec = 0, batch = 25) {
   const e = envelopeOf(x);
   for (let o = 0; o < e.length; o += batch) gate.feedEnvelope(channel, startSec + o * 0.02, e.slice(o, o + batch));
@@ -284,9 +232,6 @@ describe('echo gate — envelopes measured by the capture process (the native en
   });
 
   it('a channel whose capture started later is padded to the process clock, so its frames index by time', () => {
-    // The system-audio capture came up 0.7 s after the mic's. On the process
-    // clock the far end's audio begins at 0.7; the mic hears it at 0.7 too (no
-    // room delay here) — so once the far envelope is padded, the lag is ~0.
     const far = speechLike(30, 1);
     const mic = throughRoom(far, 0.7, 0.45, 11);
     const g = new EchoGate();
@@ -304,13 +249,12 @@ describe('echo gate — envelopes measured by the capture process (the native en
     const x = speechLike(2, 5);
     feedEnv(g, 'mic', x, 0);
     const once = g.coverage('mic');
-    feedEnv(g, 'mic', x, 0);            // the whole thing again
+    feedEnv(g, 'mic', x, 0);
     expect(g.coverage('mic')).toBe(once);
-    g.feedEnvelope('mic', 1.5, envelopeOf(x).slice(75, 100));   // straddles the end: only the new frames land
+    g.feedEnvelope('mic', 1.5, envelopeOf(x).slice(75, 100));
     expect(g.coverage('mic')).toBe(once);
     g.feedEnvelope('mic', 2.0, [-3, -3, -3]);
     expect(Math.abs(g.coverage('mic') - 2.06)).toBeLessThan(1e-9);
-    // Garbage is the floor, never NaN in the curve.
     g.feedEnvelope('mic', 2.06, [NaN, 'x', null]);
     expect(Math.abs(g.coverage('mic') - 2.12)).toBeLessThan(1e-9);
   });
@@ -327,12 +271,10 @@ describe('echo gate — envelopes measured by the capture process (the native en
     expect(swift).toMatch(/static let eps2 = 1e-8/);
     expect(swift).toMatch(/0\.5 \* log\(sumSq \/ Double\(count\) \+ Self\.eps2\)/);
     expect(swift).toMatch(/"type": "env", "channel": channel, "t0": t0, "e": e/);
-    // Off the capture thread: JSON + a blocking stdout write in an audio callback is not acceptable.
     expect(swift).toMatch(/queue\.async \{ emit\(/);
     const gate = read('lib', 'echoGate.js');
     expect(gate).toMatch(/const FRAME_SEC = 0\.02;/);
     expect(gate).toMatch(/const EPS2 = 1e-8;/);
-    // Both channels are metered, on the RAW buffers, and flushed at stop.
     const main = read('native', 'mac-transcriber', 'Sources', 'QuickMindTranscriber', 'Main.swift');
     expect(main).toMatch(/let micMeter = EnvelopeMeter\(channel: "mic"\)/);
     expect(main).toMatch(/let farMeter = EnvelopeMeter\(channel: "far"\)/);
@@ -349,24 +291,11 @@ describe('echo gate — envelopes measured by the capture process (the native en
     expect(lms).toMatch(/else if \(msg\.type === 'env'\) \{/);
     expect(lms).toMatch(/if \(!this\._echoGate\) this\._echoGate = new EchoGate\(\);\s*\n\s*this\._echoGate\.feedEnvelope\(msg\.channel === 'mic' \? 'mic' : 'far', Number\(msg\.t0\), msg\.e\);/);
     expect(lms).toMatch(/if \(msg\.channel !== 'mic' && this\._meHold\.length\) this\._drainMeHold\(false\);/);
-    // The native engine streams partials before the final; a dropped final
-    // must remove the "Me" line those partials already put on screen.
     const drop = lms.slice(lms.indexOf('_settleMe(seg, v, echo = v.echo) {'), lms.indexOf('// Kept lines log their score too'));
     expect(drop).toMatch(/this\._onRelabel\(\{ removes: \[String\(seg\.start\)\] \}\)/);
   });
 });
 
-// ── THE TWO CHANNELS MUST KEEP ONE CLOCK ────────────────────────────────────
-//
-// Found from the log, not from a test: the same sentence at 00:29 on the mic
-// and 00:33 on the far end, then 00:50 vs 00:56, then 01:19 vs 01:30. The mic
-// channel's clock ran 13% slow because every buffer went through a FRESH
-// sample-rate converter, which emits fewer frames than the ratio and keeps
-// the rest for a next call that never came. The analyzer's timeline is its
-// sample count, so lost samples are lost time — and every rule that lines the
-// channels up by time (this gate's per-segment score, the stop-time dedup's
-// 4 s window) drifted with it. With the gate scoring the wrong stretch of
-// far-end audio, bleed measured r=0.43–0.51 against a 0.65 threshold.
 describe('native engine — one sample-rate converter per capture, for its whole life', () => {
   const ct = read('native', 'mac-transcriber', 'Sources', 'QuickMindTranscriber', 'ChannelTranscriber.swift');
   const sources = read('native', 'mac-transcriber', 'Sources', 'QuickMindTranscriber', 'AudioSources.swift');
@@ -374,7 +303,6 @@ describe('native engine — one sample-rate converter per capture, for its whole
   it('the converter is an object with state, rebuilt only when the source format changes', () => {
     expect(ct).toMatch(/final class FormatConverter \{/);
     expect(ct).toMatch(/if converter == nil \|\| sourceFormat != buffer\.format \{\s*\n\s*sourceFormat = buffer\.format\s*\n\s*converter = AVAudioConverter\(from: buffer\.format, to: target\)/);
-    // No free function that builds one per call.
     expect(ct).not.toMatch(/^func convert\(/m);
     expect(ct.match(/AVAudioConverter\(from:/g)).toHaveLength(1);
   });
@@ -400,9 +328,7 @@ describe('echo gate — wiring (source pins)', () => {
   it('every whisper mic final goes through the gate before it is stored or shown', () => {
     expect(lms).toMatch(/require\('\.\/echoGate'\)/);
     expect(lms).toMatch(/if \(isFinal && seg\.speaker === 'Me' && this\._echoGate\) this\._gateMe\(seg\);/);
-    // The gate sees the same bytes the children do — fed in _feed, both channels.
     expect(lms).toMatch(/this\._echoGate\.feed\(speaker === 'Me' \? 'mic' : 'far', chunk\)/);
-    // A far-end chunk is what can settle a held mic line.
     expect(lms).toMatch(/if \(speaker === 'others' && this\._meHold\.length\) this\._drainMeHold\(false\)/);
   });
 
@@ -421,12 +347,9 @@ describe('echo gate — wiring (source pins)', () => {
   });
 
   it('the first lock sweeps the Me lines already committed and takes back the bleed — live view included', () => {
-    // The lock needs a stretch of both feeds; the bleed that landed before it is
-    // re-scored, dropped from the transcript, and removed from the screen by key.
     expect(lms).toMatch(/_onEchoLock\(\)/);
     expect(lms).toMatch(/echo gate took back Me @/);
     expect(lms).toMatch(/this\._onRelabel\(\{ removes \}\)/);
-    // A held line is settled at the latest by the hold deadline — never parked forever.
     expect(lms).toMatch(/ECHO_HOLD_MS = 2000/);
   });
 });
@@ -449,11 +372,9 @@ describe('"<|endoftext|>" is text the model wrote, not a token that leaked', () 
     const line = src.match(/inCtl = !\(w\.includes\('\|>'\) && w\.lastIndexOf\('\|>'\) > w\.indexOf\('<\|'\)\);/);
     expect(line).not.toBeNull();
     const step = new Function('w', `let inCtl = false; ${line[0]} return inCtl;`);
-    // "<|", "end", "of", "text", "|>" — open stays open, close closes.
     expect(step('<|')).toBe(true);
     expect(step('|>')).toBe(false);
-    expect(step('<|endoftext|>')).toBe(false);   // one piece: skipped, not opened
-    // The walk itself: a run in the middle of real words is dropped whole.
+    expect(step('<|endoftext|>')).toBe(false);
     const walk = (tokens) => {
       const out = []; let inCtl = false;
       for (const w of tokens) {

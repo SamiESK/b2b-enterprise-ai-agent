@@ -3,18 +3,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// Admin › AI models & keys over HTTP (ADR 0037, addendum 2026-11-06, phase 2):
-// the real routes/enterprise.js, companyAiKey, companyModels and companyBudget,
-// with the database held in memory and the provider's check and the rate limit
-// stood in for. What the page relies on:
-//   - one key per provider, added, checked and removed by an ADMIN, always for
-//     their own organization (their membership), never one a request names;
-//   - a key goes in once and never comes back, in an answer or a log line;
-//   - a model per task is checked against the keys present ("Models your keys
-//     can't reach are never used"), and a key a chosen model runs only on
-//     cannot be removed until the choice changes;
-//   - the budget warns only, and every answer is the whole page.
-// company-ai-settings-db.test.js runs the same SQL against a real Postgres.
 
 const CO = '6725b9b7-02c1-499c-ae2c-76acb959a0d9';
 const OTHER = '2b6f1c3e-8a4d-4f1e-9c2b-7d5e6f8a9b0c';
@@ -46,8 +34,7 @@ let outcome = 'ok';
 let spent = 0;
 let server, base, prevEnc;
 
-// ── The database, in memory ───────────────────────────────────────────────────
-const db = { keys: new Map(), settings: new Map() };   // keys: `${company}|${provider}` → row
+const db = { keys: new Map(), settings: new Map() };
 const keysOf = (id) => [...db.keys.values()].filter((r) => r.company_id === id);
 const writes = [];
 
@@ -132,7 +119,7 @@ beforeEach(() => {
 async function call(method, p, body) {
   const r = await fetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
-  let json = null; try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  let json = null; try { json = text ? JSON.parse(text) : null; } catch { }
   return { status: r.status, text, body: json };
 }
 const addKey = (provider, extra = {}) => call('PUT', `/api/enterprise/ai-keys/${provider}`, { apiKey: KEYS[provider], acknowledgeTraining: provider !== 'openrouter', ...extra });
@@ -161,7 +148,6 @@ describe('keys, one per provider', () => {
     expect(r.body.models.choices.find((c) => c.id === 'gemini')).toMatchObject({ reachable: false, needs: 'an OpenRouter key' });
     expect(r.text).not.toContain(KEYS.anthropic);
     expect(JSON.stringify(logs)).not.toContain(KEYS.anthropic);
-    // Saved for the caller's own organization, whatever the request named.
     expect(writes).toEqual([['key', CO, 'anthropic']]);
   });
 
@@ -216,14 +202,11 @@ describe('a model per task', () => {
     const inUse = await call('DELETE', '/api/enterprise/ai-keys/openrouter');
     expect(inUse).toMatchObject({ status: 409, body: { code: 'key_in_use', error: 'This OpenRouter key runs the model you chose for web answers. Choose another model for it first.' } });
     expect(db.keys.has(`${CO}|openrouter`)).toBe(true);
-    // OpenRouter reaches Claude too, so the Anthropic key can go.
     const r = await call('DELETE', '/api/enterprise/ai-keys/anthropic');
     expect(r.status).toBe(200);
     expect(r.body.keys.map((k) => k.provider)).toEqual(['openrouter']);
-    // Now every chosen model runs on the OpenRouter key: Automatic first.
     const last = await call('DELETE', '/api/enterprise/ai-keys/openrouter');
     expect(last).toMatchObject({ status: 409, body: { code: 'key_in_use', error: 'Every model you chose runs on this OpenRouter key. Choose Automatic, or models another key reaches, first.' } });
-    // An installed app's single-key Remove is held to the same rule.
     expect((await call('DELETE', '/api/enterprise/ai-key')).body.code).toBe('key_in_use');
     await call('PUT', '/api/enterprise/ai-models', { mode: 'auto' });
     const gone = await call('DELETE', '/api/enterprise/ai-keys/openrouter');

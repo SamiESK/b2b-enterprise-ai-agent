@@ -1,20 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * Make QuickMind's license-signing key pair (ADR 0047). Run once, on your own
- * computer, never in a shared session:
- *
- *   node server/scripts/license-keygen.js ~/qm-license-signing.pem
- *
- * Writes the PRIVATE key to the file you name (mode 600) and prints only the
- * PUBLIC key. Then:
- *   1. Put the private key in QuickMind's server secrets as LICENSE_SIGNING_KEY
- *      (AWS SSM /quickmind/production/api/LICENSE_SIGNING_KEY; one line with
- *      `base64 < file`), and keep the file somewhere safe offline.
- *   2. Paste the printed public key into server/licenseToken.js PUBLIC_KEYS.
- * Nothing secret is printed.
- */
 
 const crypto = require('crypto');
 const fs = require('fs');

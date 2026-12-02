@@ -1,33 +1,5 @@
 'use strict';
 
-/**
- * companyAiKey.js — an organization's own AI key (ADR 0037, addendum 2026-11-02).
- *
- * One key per company, set by the company's ADMINS in its app (Settings ›
- * Organization, routes/enterprise.js). QuickMind staff see it in the License
- * Manager, read-only (routes/admin.js): the key is the company's, so its
- * people manage it and nobody at QuickMind has to handle it.
- *
- * While a company has one, every member's AI runs on it, the way a person's
- * own key works (ADR 0022): the same three providers, the same check with the
- * provider before it is saved, the same scope (command, chat, MagicDot,
- * meetings, memory import, tasks; dictation, voice, embeddings and the daily
- * brief stay QuickMind's), and the same rule when it cannot be used: the
- * request STOPS. It never moves to QuickMind's key instead.
- *
- * It is not a person's own key. The enterprise plan keeps those off (a
- * company's data must not leave on a personal account), and this key is the
- * company's, chosen by its admins for all its people.
- *
- * Stored like a person's key: AES-256-GCM (integrations/crypto.js), and only
- * its last four characters are ever shown. Reading it for a request is part of
- * llmKeys.activeKeyForSubject's one query (the hot path); this file is the
- * rest: what an admin sees, saves, checks and removes, and what live traffic
- * learns about it (refused, out of credit).
- *
- * Every sentence here reaches a company's admin in the company's app, so none
- * names QuickMind (enterprise-server.test.js reads them all).
- */
 
 const { pool } = require('./db');
 const crypto = require('./integrations/crypto');
@@ -36,8 +8,6 @@ const logger = require('./logger');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Each check is a call to the provider with the company's key: capped per
-// company, so a page left retrying cannot hammer a provider.
 const CHECKS = { max: 10, windowSeconds: 600 };
 
 const MESSAGES = {
@@ -71,7 +41,6 @@ function _id(companyId) {
   return id.toLowerCase();
 }
 
-/** The stored key as an admin (and staff) see it. Never the key, never its ciphertext. */
 function publicKey(row) {
   if (!row) return null;
   return {
@@ -87,16 +56,9 @@ function publicKey(row) {
   };
 }
 
-// The order keys are listed in (and the "primary" one an installed app's
-// single-key page shows: OpenRouter reaches every model, then Anthropic).
 const ORDER = ['openrouter', 'anthropic', 'openai'];
 const _byOrder = (a, b) => ORDER.indexOf(a.provider) - ORDER.indexOf(b.provider);
 
-/**
- * The company's keys, one per provider at most (ADR 0037 addendum 2026-11-06,
- * phase 2), as admins see them. Empty: its people use the AI included with
- * the license.
- */
 async function getKeys(companyId) {
   const id = _id(companyId);
   const { rows } = await pool.query(
@@ -110,32 +72,21 @@ async function getKeys(companyId) {
   return rows.map(publicKey).sort(_byOrder);
 }
 
-/** The providers the company holds a key for (pickProvider's `present`). */
 async function providersOf(companyId) {
   const id = _id(companyId);
   const { rows } = await pool.query('SELECT provider FROM company_ai_keys WHERE company_id = $1', [id]);
   return new Set(rows.map((r) => r.provider));
 }
 
-/**
- * One key: `provider`'s, or (no provider: an installed app's single-key page)
- * the first in ORDER. Null when there is none.
- */
 async function getKey(companyId, provider = null) {
   const keys = await getKeys(companyId);
   return (provider ? keys.find((k) => k.provider === provider) : keys[0]) || null;
 }
 
-/**
- * Store (or replace) a key that has already been checked with its provider.
- * The training confirmation goes with the key it was given for: replacing a
- * key asks for it again. `setBy` is the admin who saved it.
- */
 async function saveKey(companyId, provider, apiKey, status, { workspaceId = null, trainingAck = false, setBy = null } = {}) {
   const id = _id(companyId);
   if (!R.isProvider(provider)) throw httpError(400, 'unknown_provider');
   if (!R.STATUSES.includes(status)) throw Object.assign(new Error('Unknown key status.'), { status: 500, code: 'bad_status' });
-  // Never store a key in the clear: no encryption key, no storage.
   if (!crypto.isConfigured()) throw httpError(503, 'storage_unavailable');
   try {
     await pool.query(
@@ -149,16 +100,12 @@ async function saveKey(companyId, provider, apiKey, status, { workspaceId = null
       [id, provider, crypto.encrypt(apiKey), R.keyHint(apiKey), status, workspaceId || null, !!trainingAck, setBy || null]
     );
   } catch (err) {
-    if (err && err.code === '23503') throw httpError(404, 'not_found');   // the company is gone
+    if (err && err.code === '23503') throw httpError(404, 'not_found');
     throw err;
   }
   return getKey(id, provider);
 }
 
-/**
- * A decrypted key, its provider and workspace, for checking it again:
- * `provider`'s, or the first in ORDER. Null when there is none.
- */
 async function readKey(companyId, provider = null) {
   const id = _id(companyId);
   const { rows } = await pool.query(
@@ -172,7 +119,6 @@ async function readKey(companyId, provider = null) {
   return { provider: row.provider, apiKey, workspaceId: row.workspace_id || null };
 }
 
-/** Record an explicit re-check of one provider's key: status and time, even when unchanged. */
 async function recordCheck(companyId, provider, status) {
   const id = _id(companyId);
   if (!R.STATUSES.includes(status)) throw Object.assign(new Error('Unknown key status.'), { status: 500, code: 'bad_status' });
@@ -182,12 +128,6 @@ async function recordCheck(companyId, provider, status) {
   );
 }
 
-/**
- * What a provider last said about the key, from live traffic (llmAuth): best
- * effort, and a write only on a change, so a busy company costs no extra
- * writes. A key that stops working stops the company's AI, so the change is
- * logged where staff will look.
- */
 async function markStatus(companyId, provider, status) {
   if (!companyId || !UUID_RE.test(String(companyId)) || !R.STATUSES.includes(status)) return;
   const { rowCount } = await pool.query(
@@ -201,11 +141,6 @@ async function markStatus(companyId, provider, status) {
   else logger.warn('company-key', `company ${companyId}: its ${label} key is now "${status}"; its people's AI on it is stopped until an admin fixes it in Admin › AI models & keys`);
 }
 
-/**
- * Remove `provider`'s key, or (no provider: an installed app's single-key
- * page) the key that page showed, the first in ORDER. With none left, the
- * company's people are back on the AI included with the license.
- */
 async function removeKey(companyId, provider = null) {
   const id = _id(companyId);
   const which = provider || ((await getKey(id)) || {}).provider;
@@ -214,11 +149,6 @@ async function removeKey(companyId, provider = null) {
   return rowCount > 0;
 }
 
-/**
- * What the key spent this calendar month (UTC) and on how many calls. An
- * estimate at list prices, from the usage events its members' calls left
- * (paid_by 'company'); the provider's own bill is the real figure.
- */
 async function spendThisMonth(companyId) {
   const id = _id(companyId);
   const { rows } = await pool.query(
@@ -236,32 +166,18 @@ async function _spend(companyId) {
   try { return await spendThisMonth(companyId); } catch (e) { logger.warn('company-key', `spend for ${companyId}: ${e.message}`); return null; }
 }
 
-/**
- * One key (`provider`'s, or the first in ORDER) with this month's spend on
- * ALL the company's keys, or null. What an installed app's single-key page and
- * the old routes show. A spend that cannot be read is left out, never guessed.
- */
 async function view(companyId, provider = null) {
   const key = await getKey(companyId, provider);
   if (!key) return null;
   return { ...key, spend: await _spend(companyId) };
 }
 
-/** Every key, and this month's spend on all of them together. */
 async function viewAll(companyId) {
   const keys = await getKeys(companyId);
   return { keys, spend: keys.length ? await _spend(companyId) : null };
 }
 
-// ── The flows an admin runs (routes/enterprise.js) ──────────────────────────
-// `checkKey` and `hit` come in as arguments so the routes' tests can stand
-// them in; production passes llmKeyCheck.checkKey and rateLimit.hit.
 
-/**
- * Check a pasted key with its provider, then save it for the company. Throws
- * an error with { status, code, message } for anything the admin must fix.
- * The key is used for the check and the save and kept nowhere else.
- */
 async function setChecked(companyId, input, { setBy = null, checkKey, hit } = {}) {
   const id = _id(companyId);
   const provider = input && input.provider;
@@ -270,9 +186,6 @@ async function setChecked(companyId, input, { setBy = null, checkKey, hit } = {}
   if (!R.isProvider(provider)) throw httpError(400, 'unknown_provider');
   const problem = R.keyProblem(provider, apiKey) || R.workspaceProblem(provider, workspaceId);
   if (problem) throw httpError(400, problem, provider);
-  // Anthropic and OpenAI cannot be told per request not to train on a prompt
-  // (OpenRouter can, and is, on every request: providerPrivacy.js). So the
-  // admin confirms their account does not.
   const needsAck = R.NEEDS_TRAINING_ACK.has(provider);
   if (needsAck && !(input && input.acknowledgeTraining === true)) throw httpError(400, 'training_ack_required', provider);
   const rl = await hit('companykeycheck', id, CHECKS);
@@ -289,10 +202,6 @@ async function setChecked(companyId, input, { setBy = null, checkKey, hit } = {}
   return view(id, provider);
 }
 
-/**
- * Check a stored key with its provider again (`provider`'s, or the first in
- * ORDER) and record what it says: a refused key stops the AI that runs on it.
- */
 async function recheck(companyId, { provider = null, checkKey, hit } = {}) {
   const id = _id(companyId);
   const stored = await readKey(id, provider);
@@ -303,16 +212,11 @@ async function recheck(companyId, { provider = null, checkKey, hit } = {}) {
   if (outcome === 'needs_workspace') throw httpError(400, 'key_needs_workspace', stored.provider);
   if (outcome === 'workspace_rejected') throw httpError(400, 'workspace_rejected', stored.provider);
   if (outcome === 'retry') throw httpError(503, 'check_unavailable', stored.provider);
-  await recordCheck(id, stored.provider, outcome);   // ok, no_credit, or invalid
+  await recordCheck(id, stored.provider, outcome);
   logger.info('company-key', `company ${id}: AI key checked: ${stored.provider} → ${outcome}`);
   return view(id, stored.provider);
 }
 
-/**
- * Remove a key (an admin): `provider`'s, or the first in ORDER. Refused while
- * a model the admins chose for a task runs only on it (companyModels): the
- * choice changes first, so nobody's request is moved to another model.
- */
 async function remove(companyId, provider = null) {
   const id = _id(companyId);
   const which = provider || ((await getKey(id)) || {}).provider;

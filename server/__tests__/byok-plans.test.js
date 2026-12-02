@@ -9,9 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const C = require('../config');
 
-// ADR 0022, phase 4 — the Bring Your Own plan ($10): everything in Pro, with
-// all of the user's AI on their own key, no included credits, and no QuickMind
-// AI to fall back on. Own keys are allowed on Bring Your Own, Pro and Max.
 
 describe('the Bring Your Own plan', () => {
   const byo = C.getPlan('byo');
@@ -78,8 +75,6 @@ describe('/api/ai-keys knows the plan', () => {
   });
 
   it('the lookup reads the plan with the key in one query, and the code has its own sentence', () => {
-    // A company's member reads the company's keys (one per provider since the
-    // 2026-11-06 addendum's phase 2), never their own (ADR 0037 addendum).
     expect(read('llmKeys.js')).toMatch(/FROM users u\s+LEFT JOIN company_members cm ON cm\.user_id = u\.id\s+LEFT JOIN LATERAL \([\s\S]*?FROM company_ai_keys WHERE company_id = cm\.company_id\s+\) ck ON TRUE\s+LEFT JOIN company_ai_settings cs ON cs\.company_id = cm\.company_id\s+LEFT JOIN user_llm_keys k ON k\.user_id = u\.id AND k\.active AND cm\.user_id IS NULL/);
     expect(require('../llmKeyRules').byokError('byok_key_required', null).message).toMatch(/runs AI on your own key/);
   });

@@ -3,14 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// "On first launch I don't see all my Safari / Chrome tabs in the context
-// menu." Two causes, both on macOS:
-//   1. The tab list waited for EVERY tab's favicon download before answering —
-//      with nothing cached on a first launch, a busy browser showed nothing
-//      for seconds.
-//   2. Only the first open browser was warmed at launch, so every other one
-//      raised macOS's Automation prompt the first time the picker asked, and
-//      that call timed out empty.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const STRIP = read('ipc', 'strip.js');
@@ -24,7 +16,6 @@ describe('the tab list does not wait for favicons', () => {
     const budget = Number(STRIP.match(/const FAVICON_BUDGET_MS = (\d+);/)[1]);
     expect(budget).toBeLessThanOrEqual(500);
     expect(h).toContain('await Promise.race([pending, new Promise((r) => setTimeout(r, FAVICON_BUDGET_MS))]);');
-    // The old shape — awaiting every download — is gone.
     expect(h).not.toMatch(/await Promise\.all\(tabs\.map/);
   });
 
@@ -54,7 +45,6 @@ describe('every open browser is warmed at launch', () => {
   });
 });
 
-// Reading a picked tab WITHOUT switching to it (macOS).
 describe('reading a selected tab that is not on screen', () => {
   const MC = read('lib', 'macCapture.js');
   const fn = MC.slice(MC.indexOf('async function _extractBrowserTextMac'), MC.indexOf('async function extractTextMac'));
@@ -62,9 +52,6 @@ describe('reading a selected tab that is not on screen', () => {
   it('tries the tab’s own text first, then its address, before anything on screen', () => {
     const byTitle = fn.indexOf('_extractTabByTitleMac(appName, tabTitle, charLimit)');
     const byUrl = fn.indexOf("require('./urlFetch').fetchUrlAsText(url)");
-    // (searched AFTER the by-title read: the consent-pending branch at the top
-    //  of the function has its own Accessibility read, and never scripts the
-    //  browser at all — this ordering is about the scriptable path)
     const ax = fn.indexOf('_extractAXTextMac(appName, charLimit)', byTitle);
     expect(byTitle).toBeGreaterThan(-1);
     expect(byUrl).toBeGreaterThan(byTitle);
@@ -74,7 +61,6 @@ describe('reading a selected tab that is not on screen', () => {
   it('reads the screen only when the selected tab IS the one showing', () => {
     expect(fn).toContain("visible = !!active && require('./tabTitleMatch').tabTitlesMatch(active, tabTitle);");
     expect(fn).toMatch(/if \(visible\) \{\s*const ax = await _extractAXTextMac/);
-    // (and says when the browser refused to be read: chrome-tab-read.test.js)
     expect(fn).toContain('return { text, hasBody: hasBody && !(jsOff && fetched), visible, jsOff };');
   });
 

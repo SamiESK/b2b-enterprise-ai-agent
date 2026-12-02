@@ -4,12 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// What a company's admins decide for everyone, applied in its app
-// (lib/companyPolicy.js, ADR 0037 addendum 2026-11-06). The owner: "screen
-// context and magicdot should be turned off by default. for people who
-// already use it, and new installs", "admins should be able to lock these
-// three settings for everyone", and "this is only for the enterprise
-// solutions. the consumer side of quickmind will remain as it".
 
 const require_ = createRequire(import.meta.url);
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -97,7 +91,7 @@ describe('everyone who had screen context and MagicDot on', () => {
     expect(P.isOn('magicDot')).toBe(false);
     expect(P.setMine('screenContext', true)).toEqual({ ok: true, locked: false, on: true });
     expect(P.isOn('screenContext')).toBe(true);
-    expect(P.isOn('magicDot')).toBe(false);   // one switch at a time
+    expect(P.isOn('magicDot')).toBe(false);
   });
 
   it('nothing is written to switch them off: it is decided, so a second computer or a late cloud pull cannot undo it', () => {
@@ -112,7 +106,6 @@ describe('everyone who had screen context and MagicDot on', () => {
     fresh({ screenContextEnabled: true });
     P.apply(policy('off', 'off', 'on'));
     expect(P.isOn('screenContext')).toBe(false);
-    // the cloud pull writes the synced keys
     mem.screenContextEnabled = true;
     mem.settingChosenAt = { screenContext: T0 + 10 };
     expect(P.isOn('screenContext')).toBe(true);
@@ -126,7 +119,6 @@ describe('an admin\'s change', () => {
     vi.setSystemTime(T0 + 60_000);
     P.apply(policy('off', 'off', 'on', { since: { magicDot: iso(T0 + 30_000) }, now: T0 + 60_000 }));
     expect(P.isOn('magicDot')).toBe(false);
-    // ...and the person may turn it on again
     P.setMine('magicDot', true);
     expect(P.isOn('magicDot')).toBe(true);
   });
@@ -143,7 +135,7 @@ describe('an admin\'s change', () => {
   it('a lock holds from the first moment of the next launch, before the server answers', () => {
     P.apply(policy('off-locked', 'off', 'on'));
     const kept = { ...mem };
-    fresh(kept);                                // the app starts again, offline
+    fresh(kept);
     expect(P.stateOf('screenContext')).toMatchObject({ on: false, locked: true });
   });
 
@@ -155,8 +147,6 @@ describe('an admin\'s change', () => {
   });
 
   it('a person whose clock is behind still flips after the admin\'s change', () => {
-    // The admin changed screen context at server time T0+10min; this computer
-    // reads T0 (ten minutes behind). The flip must still count.
     P.apply(policy('off', 'off', 'on', { since: { screenContext: iso(T0 + 600_000) }, now: T0 + 660_000 }));
     expect(P.setMine('screenContext', true).ok).toBe(true);
     expect(P.isOn('screenContext')).toBe(true);
@@ -164,11 +154,9 @@ describe('an admin\'s change', () => {
   });
 
   it('a person whose clock is ahead does not outrun the admin\'s next change', () => {
-    // this computer reads T0 + 1h; the server reads T0
     vi.setSystemTime(T0 + 3_600_000);
     P.apply(policy('off', 'off', 'on', { now: T0 }));
     P.setMine('screenContext', true);
-    // the admin turns it off 30 minutes later (server time)
     P.apply(policy('off-locked', 'off', 'on', { since: { screenContext: iso(T0 + 1_800_000) }, now: T0 + 1_800_000 }));
     P.apply(policy('off', 'off', 'on', { since: { screenContext: iso(T0 + 1_800_001) }, now: T0 + 1_800_001 }));
     expect(P.isOn('screenContext')).toBe(false);
@@ -179,9 +167,9 @@ describe('telling the windows', () => {
   it('a listener hears each change once, with what changed', () => {
     const heard = [];
     P.onChange((e) => heard.push([e.changed, e.policy.screenContext]));
-    P.apply(policy('off', 'off', 'on'));          // same as the defaults: nothing changed
+    P.apply(policy('off', 'off', 'on'));
     P.apply(policy('on-locked', 'off', 'on'));
-    P.apply(policy('on-locked', 'off', 'on'));    // again: nothing new
+    P.apply(policy('on-locked', 'off', 'on'));
     expect(heard).toEqual([[['screenContext'], { on: true, locked: true }]]);
   });
 
@@ -189,7 +177,7 @@ describe('telling the windows', () => {
     const pushed = [];
     P.setPersist((why) => pushed.push(why));
     P.setMine('runningApps', false);
-    P.setMine('magicDot', true, { persist: false });   // Settings › save pushes itself
+    P.setMine('magicDot', true, { persist: false });
     expect(pushed).toEqual(['company-policy:runningApps']);
     expect(mem.runningAppsEnabled).toBe(false);
   });
@@ -255,21 +243,15 @@ describe('QuickMind\'s own app stays as it is', () => {
     expect(P.setMine('magicDot', false)).toMatchObject({ ok: false, reason: 'not_a_company_app' });
     P.recheck();
     expect(writes).toEqual([]);
-    // screen context stays the person's own "off" (this block's store), as before
     expect(P.snapshot()).toEqual({ active: false, screenContext: { on: false, locked: false }, magicDot: { on: true, locked: false }, runningApps: { on: true, locked: false } });
   });
 
   it('every caller keeps QuickMind\'s own path for its own app', () => {
     const cp = src('ipc/contextPicker.js');
-    // the old line, untouched, after the company branch
     expect(cp).toMatch(/if \(_policy\.active\(\)\) \{[\s\S]*?return r;\s*\}\s*state\.screenContextEnabled = enabled !== false;\s*try \{ if \(store\) store\.set\('screenContextEnabled', state\.screenContextEnabled\); \} catch \{\}/);
     const st = src('ipc/settings.js');
     expect(st).toMatch(/\} else if \(settings\.magicDotEnabled !== undefined\) \{\s*store\.set\("magicDotEnabled", settings\.magicDotEnabled\);/);
     const md = src('ipc/magicDot.js');
-    // A company's app has no dot at all (2026-11-08, lib/companyFeatures.js):
-    // register() returns before anything of it, right after the prompt list.
-    // QuickMind's own app keeps its right-click presets and preset hotkeys
-    // whatever the dot's switch says, as it always has.
     expect(md).toMatch(/registerPromptList\(\{[\s\S]*?\}\);\s*if \(!MAGIC_DOT_ENABLED\) return;[\s\S]{0,800}?if \(!require\('\.\.\/lib\/companyFeatures'\)\.has\('quickDot'\)\) \{[\s\S]*?return;\s*\}/);
     expect(md).not.toContain('_magicDotOffHere');
     expect(md).toContain("state.listQuickDotPresets = () => store.get('quickDotPrompts', DEFAULT_QUICKDOT_PROMPTS);");
@@ -281,7 +263,6 @@ describe('every reader goes through the policy', () => {
     const md = src('ipc/magicDot.js');
     expect(md).not.toMatch(/store\.get\('magicDotEnabled'\)/);
     expect(md.match(/_policy\.isOn\('magicDot'\)/g).length).toBeGreaterThanOrEqual(4);
-    // off closes the dot and lets go of the preset hotkeys; on takes them again
     expect(md).toMatch(/_policy\.onChange\(\(\{ changed \}\) => \{\s*if \(!changed\.includes\('magicDot'\)\) return;[\s\S]*?_dismissDot\(true\)[\s\S]*?_registerQuickDotShortcuts\(\)/);
     expect(src('ipc/settings.js')).toContain("magicDotEnabled: require('../lib/companyPolicy').isOn('magicDot'),");
   });
@@ -306,7 +287,6 @@ describe('every reader goes through the policy', () => {
     expect(strip).toMatch(/async function _runBrowserTabPoll\(primeAll = false\) \{[\s\S]{0,300}isOn\('runningApps'\)/);
     expect(strip).toMatch(/state\._pokeBrowserTabPoll = \(hwnd\) => \{\s*if \(!require\('\.\.\/lib\/companyPolicy'\)\.isOn\('runningApps'\)\) return;/);
     expect(src('main.js')).toMatch(/if \(!require\('\.\/lib\/companyPolicy'\)\.isOn\('runningApps'\)\) \{ console\.log\('\[appTracker\] running apps are off/);
-    // NOT the recent apps: the main composer's screen-context chip takes its icon from them
     const at = strip.indexOf("ipcMain.handle('app-context:get-recent-apps'");
     expect(strip.slice(at, at + 500)).not.toMatch(/return \[\];/);
   });

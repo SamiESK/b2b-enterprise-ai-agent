@@ -1,21 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * pill-cancel-before-mic-probe.js — a take that ends while its microphone is
- * still opening, on the REAL pill page (mini-strip.html: floating-btn.js,
- * lib/readyMic.js) in headless Chromium, with a mic that takes 600 ms to open
- * and a stand-in for main.
- *
- * From the user's log (2026-10-30): a 🌐 tap right after launch was thrown
- * away (one tap) 415 ms after the press, before the cold mic opened; when it
- * opened the pill went on anyway, started a Deepgram stream for nothing and
- * kept the mic about 3 s more.
- *
- *   node scripts/pill-cancel-before-mic-probe.js
- *
- * Prints one line per check and exits 1 if any failed.
- */
 
 /* global window, document, MediaStream, MediaRecorder, AudioContext */
 
@@ -54,8 +39,6 @@ const INIT = (openMs) => {
   });
   window.floatAPI = api; window.stripAPI = api; window.electronAPI = api;
 
-  // A mic that takes `openMs` to open; every stream it hands out is kept, to
-  // see which are still live.
   window.__streams = [];
   const W = new AudioContext();
   const dest = W.createMediaStreamDestination();
@@ -71,7 +54,6 @@ const INIT = (openMs) => {
     note('gum-open');
     return s;
   };
-  // Every recorder the page makes and starts.
   const MR = window.MediaRecorder;
   window.MediaRecorder = class extends MR {
     constructor(...a) { super(...a); note('recorder'); }
@@ -99,13 +81,12 @@ async function main() {
   const start = (page, takeId) => page.evaluate((id) => window.__cbs.onStartRecording({ mode: 'dictation', voiceMode: 'hold', takeId: id, t0: Date.now() }), takeId);
   const tapAlone = (page, takeId) => page.evaluate((id) => window.__cbs.onTapAlone({ takeId: id, hint: false }), takeId);
 
-  // ── 1. One tap, thrown away before the mic opened ─────────────────────────
   {
     const page = await fresh();
     await start(page, 7);
     await page.waitForTimeout(250);
     await tapAlone(page, 7);
-    await page.waitForTimeout(OPEN_MS + 200);   // the mic has opened by now
+    await page.waitForTimeout(OPEN_MS + 200);
     const ss = await calls(page, 'startStream');
     const ml = await calls(page, 'micLive');
     const recs = await calls(page, 'recorder-start');
@@ -116,7 +97,6 @@ async function main() {
     await page.close();
   }
 
-  // ── 2. One tap thrown away, then a hold, both before the mic opened ───────
   {
     const page = await fresh();
     await start(page, 7);
@@ -139,7 +119,6 @@ async function main() {
     await page.close();
   }
 
-  // ── 3. A hold the ordinary way (the mic opens, then the key is let go) ────
   {
     const page = await fresh();
     await start(page, 9);

@@ -1,18 +1,5 @@
 'use strict';
 
-/**
- * licenseAuthority.js — QuickMind's side of a self-hosted server's license
- * (ADR 0047). Runs on QuickMind's own servers, never on a customer's.
- *
- * Staff make an on-prem license in the License Manager (a name, a seat count);
- * its key is shown once and goes into the customer server's settings
- * (QM_ONPREM_LICENSE_KEY). That server checks in here every hour
- * (POST /api/license/checkin) with its key, its member count and its
- * version, and gets back a token signed with LICENSE_SIGNING_KEY: the
- * license's status and seats, valid for the 7-day grace. Pausing the license
- * here is the kill switch: the next check-in returns a signed "paused", and
- * a server that stops checking in stops serving when its last token runs out.
- */
 
 const { pool } = require('./db');
 const L = require('./enterpriseLicense');
@@ -53,7 +40,6 @@ async function list(db = pool) {
   return rows.map(view);
 }
 
-/** A new license and its key (shown once). */
 async function create({ name, seats }, db = pool) {
   const key = L.generateLicenseKey();
   const { rows } = await db.query(
@@ -80,7 +66,6 @@ async function update(id, patch = {}, db = pool) {
   return view(rows[0]);
 }
 
-/** A new key for a license; the old one stops checking in at once. */
 async function rotateKey(id, db = pool) {
   if (!UUID_RE.test(String(id))) throw fail(404, 'not_found', 'No such license.');
   const key = L.generateLicenseKey();
@@ -101,16 +86,10 @@ async function remove(id, db = pool) {
 function signingKey() {
   const raw = process.env.LICENSE_SIGNING_KEY || '';
   if (!raw) return null;
-  // Stored with \n escaped in a one-line secret, or base64 of the PEM.
   const pem = raw.includes('BEGIN') ? raw.replace(/\\n/g, '\n') : Buffer.from(raw, 'base64').toString('utf8');
   return pem.includes('BEGIN') ? pem : null;
 }
 
-/**
- * A check-in: the server's key and what it reports. Returns the signed token,
- * or throws 401 for a key nobody issued. A paused license still gets a token
- * (saying paused), so the server stops at once rather than at the grace's end.
- */
 async function checkIn({ licenseKey, members, version, address }, { now = Date.now(), db = pool } = {}) {
   const key = signingKey();
   if (!key) throw fail(503, 'not_configured', 'Licenses cannot be issued here.');

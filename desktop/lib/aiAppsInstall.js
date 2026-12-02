@@ -1,30 +1,8 @@
 'use strict';
-/**
- * aiAppsInstall — the "Add to Claude" / "Add to Cursor" button (ADR 0014).
- *
- * Both apps read their MCP servers from a JSON file with the same shape:
- *   { "mcpServers": { "<name>": { "command", "args", "env" } }, …anything else }
- * Adding QuickMind is one entry under the key `QuickMind` (the name the app
- * shows); removing it is deleting that key. The user restarts the app and our tools appear.
- *
- * ── THE FILE IS THEIRS ──────────────────────────────────────────────────────
- * It holds the user's other servers and settings. So:
- *   · we touch only our own key (and the lowercase one older builds wrote),
- *     and keep every other key as read;
- *   · a file we cannot parse is left ALONE and reported — never replaced;
- *   · the first time we change a file we keep a copy beside it
- *     (`.quickmind-backup`), once, so the pre-QuickMind state is recoverable;
- *   · writes go to a temp file and are renamed into place.
- *
- * The pure half (paths, entry, merge) is exported and tested directly.
- */
 
 const fs = require('fs');
 const path = require('path');
 
-// The key IS the name the app lists us under ("quickmind" showed in lowercase
-// in Claude's Connectors). Earlier builds wrote the lowercase key; it is
-// replaced on the next add/repair and removed with ours.
 const ENTRY_KEY = 'QuickMind';
 const LEGACY_KEYS = ['quickmind'];
 
@@ -33,10 +11,6 @@ const TARGETS = Object.freeze({
   cursor: { id: 'cursor', label: 'Cursor', restartHint: 'Restart Cursor, or reload its MCP servers in Settings.' },
 });
 
-/**
- * Where each app keeps its MCP config.
- * @returns {{ dir: string, file: string } | null}
- */
 function configLocation(target, { platform = process.platform, home, appData } = {}) {
   if (!home) return null;
   if (target === 'claude') {
@@ -53,10 +27,6 @@ function configLocation(target, { platform = process.platform, home, appData } =
   return null;
 }
 
-/**
- * The entry: run our own bundled binary as plain Node on the MCP script, and
- * tell it where the running app publishes its bridge.
- */
 function buildEntry({ execPath, scriptPath, bridgeFile }) {
   return {
     command: execPath,
@@ -65,8 +35,6 @@ function buildEntry({ execPath, scriptPath, bridgeFile }) {
   };
 }
 
-/** Parse the config text. Empty/missing → {}. Anything that is not a JSON
- *  object → throws, and the caller leaves the file untouched. */
 function parseConfig(text) {
   if (text == null || !String(text).trim()) return {};
   const v = JSON.parse(String(text));
@@ -94,8 +62,6 @@ function withoutEntry(config) {
   return { ...config, mcpServers: _withoutOurs(servers) };
 }
 
-/** Our entry under the current key. A legacy-key entry counts as installed but
- *  never as current, so the boot repair rewrites it under the new name. */
 function entryOf(config) {
   const s = (config && config.mcpServers) || {};
   return s[ENTRY_KEY] || null;
@@ -111,7 +77,6 @@ function sameEntry(a, b) {
   return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 }
 
-// ── I/O ──────────────────────────────────────────────────────────────────────
 
 function _read(file) {
   let text = null;
@@ -121,19 +86,13 @@ function _read(file) {
 
 function _write(file, config, existed) {
   const backup = `${file}.quickmind-backup`;
-  if (existed && !fs.existsSync(backup)) { try { fs.copyFileSync(file, backup); } catch { /* best effort */ } }
+  if (existed && !fs.existsSync(backup)) { try { fs.copyFileSync(file, backup); } catch { } }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + '\n');
   fs.renameSync(tmp, file);
 }
 
-/**
- * @returns {{ target, label, appPresent: boolean, installed: boolean, current: boolean, file: string|null, error?: string }}
- *   appPresent — the app's config folder exists (it has been run here)
- *   installed  — our entry is in the file
- *   current    — and it points at THIS install (not a moved/old copy)
- */
 function status(target, env, wantEntry) {
   const t = TARGETS[target];
   const loc = configLocation(target, env);
@@ -176,15 +135,10 @@ function uninstall(target, env) {
   return { changed: true, file: loc.file };
 }
 
-/** Is this entry the LOCAL connector an earlier build wrote (ADR 0014)? It
- *  launches our script with QM_BRIDGE_FILE; the hosted connector Cursor's
- *  install link adds under the same name is `{ url }` and is not ours to touch. */
 function isLocalEntry(e) {
   return !!(e && typeof e === 'object' && e.env && typeof e.env === 'object' && typeof e.env.QM_BRIDGE_FILE === 'string');
 }
 
-/** Remove only local-connector entries (current or legacy key). A file we
- *  cannot parse is left alone, silently — this runs at every launch. */
 function uninstallLocal(target, env) {
   const loc = configLocation(target, env);
   if (!loc) return { changed: false };

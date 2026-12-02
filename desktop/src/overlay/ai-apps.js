@@ -1,26 +1,7 @@
-/* ══ USE QUICKMIND IN YOUR AI APPS ══ (ADR 0014, ADR 0015)
- *
- * Settings → Connect, between "Connected apps" and "MCP Servers". Everything
- * else on that screen is QuickMind reaching INTO an app; this is the other
- * direction — Claude, ChatGPT, Gemini or any MCP app reading QuickMind's meeting
- * notes, memory, notes and past commands. Read-only; dictations are never
- * shared.
- *
- * ONE CARD PER APP, ONE BUTTON EACH — the shape Wispr Flow's MCP page made
- * familiar. Every app connects to the same hosted connector (`<API>/mcp`), so
- * a Claude connection covers the web, desktop and phone apps at once. What an
- * app may read is chosen on QuickMind's consent screen as it connects; a
- * connected app shows "Connected" and Disconnect here instead of its button.
- *
- * Pro and Max only: Free sees the cards with Upgrade; main re-checks the plan
- * before opening anything, and the server on every call.
- */
 import { qmConfirm } from './dialog.js';
 import { $, showErr, showOk } from './utils.js';
 import { switchView } from './views.js';
 
-// `match` finds an app's connection among the grants by the name it registered
-// under (the client_name it sent to QuickMind's /connector/register).
 const APPS = [
   { id: 'claude',  name: 'Claude',  icon: 'assets/icons/claude-ai-icon.svg',     match: /claude/i,
     desc: 'Ask Claude about your meetings and notes — on the web, desktop and phone.' },
@@ -32,8 +13,6 @@ const APPS = [
 
 const CAT_LABEL = { meetings: 'Meeting notes', memory: 'Memory', notes: 'Notes', commands: 'Commands' };
 
-/** Why the section is locked (ipc/aiApps.js `_access`). Only `plan` means the
- *  account lacks it; the other two must never ask a paying user to upgrade. */
 const LOCK = {
   plan:       { text: 'Included with Pro and Max — ask Claude or ChatGPT about yesterday’s meeting and your notes.', btn: 'Upgrade' },
   server:     { text: 'Your plan includes this, but it hasn’t reached your account yet. Try again in a few minutes.', btn: 'Try again' },
@@ -42,7 +21,7 @@ const LOCK = {
 
 let _state = { allowed: false, reason: 'unverified', url: null };
 let _grants = [];
-const _pending = new Map();   // app id → the steps shown after its button was pressed
+const _pending = new Map();
 
 function _esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,8 +33,6 @@ function _tile(app) {
     : `<div class="qm-app-row__tile" style="background:${app.color};">${_esc(app.letter)}</div>`;
 }
 
-/** Between the app list and the MCP section, whichever of the two renders
- *  first (settings.js `_mcpSectionEl` defers to this one the same way). */
 function _sectionEl() {
   let el = $('aiAppsSection');
   if (el) return el;
@@ -78,13 +55,11 @@ export async function loadAiApps() {
     try {
       const r = await window.electronAPI.aiAppsWebGrants();
       _grants = (r && Array.isArray(r.grants)) ? r.grants : [];
-    } catch { /* the cards still work; the Connected state waits for the next load */ }
+    } catch { }
   }
   renderAiApps();
 }
 
-// Coming back from the browser after connecting is the moment the Connected
-// state changes — re-read then, while the Connect panel is open.
 let _focusTimer = null;
 window.addEventListener('focus', () => {
   if (!_pending.size) return;
@@ -134,8 +109,6 @@ function renderAiApps() {
     const desc = connected ? _grantLine(mine[0]) : (_pending.get(app.id) || app.desc);
     const action = connected
       ? `<div class="qm-app-row__status"><svg width="10" height="10" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="4" fill="#34D399"/></svg>Connected</div>` +
-        // All of this app's connections go together — connecting twice must not
-        // leave one behind a "Disconnected" card.
         `<button class="qm-btn-disconnect" data-grant-revoke="${_esc(mine.map((g) => g.id).join(','))}" data-app-name="${_esc(app.name)}">Disconnect</button>`
       : `<button class="qm-btn-connect" data-ai-open="${app.id}">Add to ${app.name}</button>`;
     return `<div class="qm-app-row" data-ai-app="${app.id}">` + _tile(app) +
@@ -146,8 +119,6 @@ function renderAiApps() {
   };
   const cards = APPS.map(card).join('');
 
-  // Anything else that connected (VS Code, Claude Code, …) still gets a row and
-  // a Disconnect — a connection the user cannot see is one they cannot end.
   const others = _grants.filter((g) => !claimed.has(g.id)).map((g) =>
     `<div class="qm-app-row">` + _tile({ letter: String(g.client_name || '?').slice(0, 2), color: '#3f3f46' }) +
       `<div class="qm-app-row__body">` +
@@ -158,8 +129,6 @@ function renderAiApps() {
       `<button class="qm-btn-disconnect" data-grant-revoke="${_esc(g.id)}" data-app-name="${_esc(g.client_name || 'this app')}">Disconnect</button>` +
     `</div>`).join('');
 
-  // "All other apps": any MCP client can connect with the address — the three
-  // steps Wispr's page uses, because they are the whole story.
   const other = _head('All other apps') +
     `<div class="ai-apps-other">` +
       `<div class="ai-apps-step"><span class="ai-apps-num">1</span><span>Copy your connection URL</span></div>` +

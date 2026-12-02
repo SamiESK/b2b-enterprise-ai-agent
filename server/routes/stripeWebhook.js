@@ -1,10 +1,5 @@
 'use strict';
 
-// ── Stripe webhook ────────────────────────────────────────────────────────────
-// The ONLY thing that flips a user's plan for real. Verified with the raw body +
-// STRIPE_WEBHOOK_SECRET, so it must be mounted with express.raw BEFORE the global
-// express.json (see index.js). Keeps users.plan in sync with the Stripe
-// subscription: active/trialing → the paid plan; anything else → free.
 
 const { stripe, planForPrice } = require('../stripeClient');
 const { endsAt } = require('../planChange');
@@ -12,41 +7,29 @@ const { planForSubscription, paymentFailedSince } = require('../billingState');
 const { pool } = require('../db');
 const logger = require('../logger');
 
-// Apply a Stripe subscription object to our user row (plan + mirror fields).
 async function applySubscription(subscription) {
   const priceId  = subscription.items && subscription.items.data && subscription.items.data[0]
     ? subscription.items.data[0].price.id : null;
-  const planName = planForPrice(priceId);                 // 'byo' | 'pro' | 'max' | null
-  const status   = subscription.status;                   // active|trialing|past_due|canceled|...
+  const planName = planForPrice(priceId);
+  const status   = subscription.status;
   const active   = status === 'active' || status === 'trialing';
   const customerId = subscription.customer;
   const userId = subscription.metadata && subscription.metadata.userId;
-  // A declined renewal keeps the paid plan while Stripe retries the card, for
-  // the grace window from the FIRST failure (billingState.js). The stored start
-  // is read first: a later event while still past due must not restart it.
   let storedFailedAt = null;
   try {
     const { rows: prior } = await pool.query(
       `SELECT payment_failed_at FROM users WHERE ${userId ? 'id = $1' : 'stripe_customer_id = $1'}`, [userId || customerId]);
     storedFailedAt = prior[0] ? prior[0].payment_failed_at : null;
-  } catch { /* before the column exists: the window starts now */ }
+  } catch { }
   const failedSince = paymentFailedSince(status, storedFailedAt);
   const effectivePlan = planForSubscription({ status, planName, failedSince });
-  // current_period_end/start moved from the subscription to its items in API
-  // 2025-03-31.basil (the SDK pins a newer version; the webhook endpoint's
-  // version is chosen in the dashboard). Read whichever the payload carries.
   const _item = subscription.items && subscription.items.data && subscription.items.data[0];
   const _periodEndTs   = subscription.current_period_end   || (_item && _item.current_period_end)   || null;
   const _periodStartTs = subscription.current_period_start || (_item && _item.current_period_start) || null;
   const periodEnd   = _periodEndTs   ? new Date(_periodEndTs * 1000)   : null;
   const periodStart = _periodStartTs ? new Date(_periodStartTs * 1000) : null;
-  // Cancelled, still paid up: the plan stays until it ends (planChange.endsAt
-  // reads cancel_at_period_end or, on flexible billing, cancel_at).
   const _ends = effectivePlan !== 'free' ? endsAt(subscription) : null;
 
-  // Prefer the userId we stamped in metadata; fall back to the customer id.
-  // Each way passes exactly the parameters it names: Postgres refuses one it
-  // cannot type, so an unused $8 would fail every update by customer.
   const cols = [effectivePlan, customerId, subscription.id, status, periodEnd, _ends, failedSince];
   const { rows } = await pool.query(
     `UPDATE users SET
@@ -64,14 +47,6 @@ async function applySubscription(subscription) {
   const uid = rows[0] && rows[0].id;
   if (uid) { try { require('../planGate').bustPlan(uid); } catch {} }
 
-  // Record this billing period so credits/cost reset on the SUBSCRIBER's
-  // renewal date, not the calendar month (server/planGate.js currentPeriodStart).
-  // Only for an ACTIVE/trialing subscription with both boundaries present — a
-  // canceled/incomplete one has nothing to anchor a period to, and the account
-  // is 'free' anyway (downgradeCustomer separately handles deletion). Keyed on
-  // (user_id, period_start): fires on every .updated too, but a renewal is the
-  // only event that changes period_start, so a mid-period webhook (e.g. a plan
-  // swap that keeps the same period) is a harmless no-op via ON CONFLICT.
   if (uid && active && periodStart && periodEnd) {
     try {
       await pool.query(
@@ -86,11 +61,6 @@ async function applySubscription(subscription) {
   logger.info('stripe', `subscription ${subscription.id} → ${effectivePlan} (${status}${failedSince ? `, payment failing since ${failedSince.toISOString()}` : ''}) for user ${uid || userId || customerId}`);
 }
 
-// Record a PAID one-off credit-pack Checkout. Credits/usd come from OUR pack
-// table, never from Stripe metadata (a client can't inflate a pack); the Stripe
-// session id is UNIQUE so a redelivered webhook is a no-op. Only a session that
-// Stripe says is paid counts — an async payment method that later fails never
-// reaches here as 'paid'.
 async function recordTopup(session) {
   const { getTopupPack } = require('../config');
   const userId = session.metadata && session.metadata.userId;
@@ -139,10 +109,8 @@ async function handleStripeWebhook(req, res) {
           await recordTopup(session);
         } else if (session.subscription) {
           const sub = await stripe.subscriptions.retrieve(session.subscription);
-          // carry the session's metadata (userId/plan) onto the subscription object
           sub.metadata = { ...(sub.metadata || {}), ...(session.metadata || {}) };
           await applySubscription(sub);
-          // Conversion analytics — the moment a free user becomes paying.
           try {
             const _uid = (session.metadata && session.metadata.userId) || sub.metadata.userId;
             const _plan = (session.metadata && session.metadata.plan) || sub.metadata.plan || 'pro';
@@ -157,15 +125,12 @@ async function handleStripeWebhook(req, res) {
         break;
       case 'customer.subscription.deleted':
         await downgradeCustomer(event.data.object.customer);
-        // Churn analytics. The Stripe customer id stands in for identity here
-        // (no user UUID in this event) — counts are what matter for the trend.
         try {
           const _uid2 = (event.data.object.metadata && event.data.object.metadata.userId) || `stripe:${event.data.object.customer}`;
           require('../analytics').track(_uid2, 'subscription_cancelled', { $set: { plan: 'free' } });
         } catch {}
         break;
       default:
-        // ignore other event types
         break;
     }
     res.json({ received: true });

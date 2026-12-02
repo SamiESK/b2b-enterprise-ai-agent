@@ -4,19 +4,6 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * THE MAC PAUSE STARTED MUSIC. macOS has no public "pause whatever is playing",
- * so QuickMind presses the play/pause key, which is a TOGGLE sent to the app
- * macOS calls "now playing". It was pressed on every dictation and command,
- * playing or not: with nothing playing it STARTED the user's last paused track
- * or video for the length of the dictation, and the "resume" stopped it again.
- *
- * Then, on macOS 26, the key did not reach Spotify at all ("paused" in the log,
- * music playing on). Now nothing is toggled that can be told: Spotify and Music
- * by their own player state, the rest by the system's media PAUSE command, the
- * key only as a last resort; and only what CoreAudio says is playing. (Windows
- * was always fine: its media sessions take explicit pause and play.)
- */
 
 const require_ = createRequire(import.meta.url);
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -53,7 +40,7 @@ describe('what counts as media playing', () => {
 
   it('what the key started: media playing after that was not before', () => {
     expect(M.newlyPlaying(['com.google.chrome.helper'], ['com.google.chrome.helper', 'com.spotify.client'])).toEqual(['com.spotify.client']);
-    expect(M.newlyPlaying(['com.spotify.client'], [])).toEqual([]);   // paused it: nothing new
+    expect(M.newlyPlaying(['com.spotify.client'], [])).toEqual([]);
     expect(M.newlyPlaying(['com.spotify.client'], ['com.spotify.client'])).toEqual([]);
   });
 });
@@ -64,7 +51,6 @@ describe('who is told, and how', () => {
       .toEqual({ scripted: ['com.spotify.client'], others: ['com.google.chrome.helper'] });
     expect(M.splitPlaying(['com.apple.music'])).toEqual({ scripted: ['com.apple.Music'], others: [] });
     expect(M.splitPlaying([])).toEqual({ scripted: [], others: [] });
-    // No CoreAudio (macOS 13): only the players that answer for themselves.
     expect(M.splitPlaying(null)).toEqual({ scripted: ['com.spotify.client', 'com.apple.Music'], others: [] });
   });
 
@@ -91,7 +77,6 @@ describe('the wiring', () => {
     expect(script).toContain('if (app.playerState() !== "playing") return "idle"');
     expect(script).toContain('app.pause()');
     expect(fn).toMatch(/if \(out === 'paused'\) \{\s+undo\.push\(\{ via: 'script', app: appId \}\);/);
-    // Refused Automation says where to allow it, rather than failing quietly.
     expect(fn).toContain('Privacy & Security → Automation');
   });
 
@@ -100,17 +85,12 @@ describe('the wiring', () => {
     expect(at).toBeGreaterThan(-1);
     expect(at).toBeLessThan(fn.indexOf("const sent = await _macRemote('pause');"));
     expect(fn).toMatch(/if \(r\.kind === 'done'\) \{\s+undo\.push\(\{ via: 'browser', app: name \}\);/);
-    // A browser it paused never also gets the media command (which goes to
-    // "now playing", and could be someone else).
     expect(fn).toContain('const rest = others.filter((id) => !paused.has(B.browserFor(id)));');
-    // The switch it needs is named, once a session, when it is off.
     expect(fn).toContain('Turn on "Allow JavaScript from Apple Events" (Chrome: View ▸ Developer; Safari: Settings ▸ Developer)');
   });
 
   it('3. the rest get the media PAUSE command (not a toggle), confirmed by CoreAudio', () => {
     const remote = PILL.slice(PILL.indexOf("_macJxaRemoteScript = p.join(dir, 'media-remote.js');"));
-    // void, not "bool": a type the bridge may not take would throw, and every
-    // pause fell through to the dead key.
     expect(remote).toContain('ObjC.bindFunction("MRMediaRemoteSendCommand", ["void", ["int", "id"]])');
     expect(remote).toContain('$.MRMediaRemoteSendCommand(argv[0] === "play" ? 0 : 1, null)');
     expect(remote).toContain('return "unavailable: " + e.message');
@@ -145,19 +125,10 @@ describe('the wiring', () => {
     expect(MIC).toContain('return _appsRunning(kAudioProcessPropertyIsRunningOutput);');
     expect(MIC).toContain('return _appsRunning(kAudioProcessPropertyIsRunningInput);');
     expect(MIC).toContain('module.exports = { getActiveMicApps, getActiveOutputApps, isInputInUse, getDefaultOutput };');
-    // Off a Mac there is nothing to read: "cannot tell", never "nothing playing".
     expect(require_(path.join(DESKTOP, 'lib', 'macMic.js')).getActiveOutputApps()).toBe(null);
   });
 });
 
-/**
- * AIRPODS CAME BACK IN PHONE QUALITY. With their mic open, AirPods run in the
- * headset (call) profile: mono, 8 to 24 kHz. They switch back to music only
- * once the mic is let go, and the switch takes a second or so with the sound
- * cut. Music resumed 400 ms after the mic let go played in phone quality, cut
- * out, then came back clear. The AirPods mic stays (the user's choice); the
- * music now waits for the switch.
- */
 describe('AirPods: the music waits until they are back at full quality', () => {
   const AIRPODS = (rate) => ({ name: 'AirPods Pro', rate, bluetooth: true });
   const SPEAKERS = { name: 'MacBook Pro Speakers', rate: 48000, bluetooth: false };
@@ -175,7 +146,6 @@ describe('AirPods: the music waits until they are back at full quality', () => {
   it('call quality is Bluetooth below 32 kHz; music, wired and speakers are not', () => {
     for (const hz of [8000, 16000, 24000]) expect(M.inHeadsetMode(AIRPODS(hz)), hz).toBe(true);
     for (const hz of [32000, 44100, 48000]) expect(M.inHeadsetMode(AIRPODS(hz)), hz).toBe(false);
-    // A wired or USB headset at 16 kHz has no profile to switch back from.
     expect(M.inHeadsetMode({ name: 'USB Headset', rate: 16000, bluetooth: false })).toBe(false);
     expect(M.inHeadsetMode(SPEAKERS)).toBe(false);
     expect(M.inHeadsetMode(null)).toBe(false);
@@ -226,7 +196,7 @@ describe('AirPods: the music waits until they are back at full quality', () => {
     const read = reads(AIRPODS(24000));
     const r = await M.untilMusicQuality(read, { wait: c.wait, now: c.now, cancelled: () => c.now() >= 200 });
     expect(r).toMatchObject({ state: 'cancelled', ms: 200 });
-    expect(read.count).toBe(2);   // stopped looking
+    expect(read.count).toBe(2);
   });
 });
 
@@ -243,29 +213,22 @@ describe('AirPods: the mic lets go before the music comes back', () => {
     expect(wait).toContain("require('../lib/mediaPause').untilMusicQuality(");
     expect(wait).toContain("return require('../lib/macMic').getDefaultOutput();");
     expect(wait).toContain('cancelled: () => seq !== _macResumeSeq');
-    // Called off: the music stays paused for the new recording, never played.
     expect(wait).toMatch(/if \(seq !== _macResumeSeq\) return;[\s\S]*_resumeMacOS\(\);\s*\}\s*$/);
   });
-  // With music on, every take used to let go of the mic at its end, for
-  // speakers too: a quick second take found it closed and lost its first
-  // words, where without music the mic waits 3 s and the take reaches back.
   it('only headphones in their headset profile make the mic let go early', () => {
     const fn = PILL.slice(PILL.indexOf('function _headsetModeNow() {'), PILL.indexOf('function resumeMedia() {'));
     expect(fn).toContain("try { out = require('../lib/macMic').getDefaultOutput(); } catch { out = null; }");
-    // Unreadable is treated as headphones: AirPods keep the old, safe path.
     expect(fn).toContain("return !out || require('../lib/mediaPause').inHeadsetMode(out);");
     const M = require_(path.join(DESKTOP, 'lib', 'mediaPause.js'));
     const decide = (out) => !out || M.inHeadsetMode(out);
-    expect(decide({ name: 'AirPods Pro', rate: 24000, bluetooth: true })).toBe(true);    // their mic was open
-    expect(decide({ name: 'AirPods Pro', rate: 48000, bluetooth: true })).toBe(false);   // the Mac's mic listened
+    expect(decide({ name: 'AirPods Pro', rate: 24000, bluetooth: true })).toBe(true);
+    expect(decide({ name: 'AirPods Pro', rate: 48000, bluetooth: true })).toBe(false);
     expect(decide({ name: 'MacBook Pro Speakers', rate: 48000, bluetooth: false })).toBe(false);
     expect(decide(null)).toBe(true);
   });
   it('a recording during the wait keeps the music paused, and resumes it after', () => {
     const pause = PILL.slice(PILL.indexOf('function pauseMedia(pressedAt) {'), PILL.indexOf('async function _macResumeWhenReady() {'));
     expect(pause).toMatch(/if \(_macResumeWaiting\) \{\s+_macResumeWaiting = false;\s+_macResumeSeq\+\+;\s+_mediaPausedByUs = true;/);
-    // Before the guard that would otherwise see "not paused by us" and look
-    // again, finding nothing playing (it is still paused).
     expect(pause.indexOf('if (_macResumeWaiting)')).toBeLessThan(pause.indexOf('if (_mediaPausedByUs || _pauseInFlight) return;'));
   });
   it('CoreAudio reads the default output: rate, Bluetooth or not, name', () => {
@@ -275,28 +238,17 @@ describe('AirPods: the mic lets go before the music comes back', () => {
     expect(MIC).toContain("const kAudioDeviceTransportTypeBluetooth            = 0x626C7565; // 'blue'");
     expect(MIC).toContain("const kAudioDeviceTransportTypeBluetoothLE          = 0x626C6561; // 'blea'");
     expect(MIC).toContain('rate: rateBuf.readDoubleLE(0),');
-    // Off a Mac: unread, so the resume falls back to the fixed pause.
     expect(require_(path.join(DESKTOP, 'lib', 'macMic.js')).getDefaultOutput()).toBe(null);
   });
   it('the strip lets go, never mid-recording', () => {
     expect(FB).toMatch(/window\.floatAPI\.onReleaseMic\(\(\) => \{\s+if \(\(rec && rec\.state !== 'inactive'\) \|\| cur === S\.LISTENING\) return;\s+if \(_mic\) _mic\.releaseForMusic\(\);/);
-    // lib/readyMic.js lets go only of a mic it does not keep ready: a headset
-    // is never kept ready, and a mic that is kept ready is not holding any
-    // headphones in call mode (ready-mic.test.js drives both).
     const RM = read('lib/readyMic.js');
     expect(RM).toMatch(/function releaseForMusic\(\) \{\s+if \(busy \|\| !stream \|\| lastPolicy\.keep\) return false;\s+_close\('so the music resumes at full quality'\);/);
-    // The idle release of a mic that is not kept ready: three seconds later.
     expect(RM).toMatch(/idleTimer = setTimer\(\(\) => \{ idleTimer = null; if \(!busy\) _close\(`after idle \(\$\{lastPolicy\.why\}\)`\); \}, IDLE_RELEASE_MS\);/);
     expect(RM).toContain('const IDLE_RELEASE_MS = 3000;');
   });
 });
 
-/**
- * THE CHAT MIC LEFT THE MUSIC PLAYING. The hotkeys and the strip's mic pause
- * the music and bring it back; the mic in the main window's chat composer did
- * neither, because it records in its own renderer and main only heard about it
- * to grey out the strip's mic.
- */
 describe('every mic button pauses the music and brings it back', () => {
   const STRIP = read('ipc', 'strip.js');
   const on = (ch) => STRIP.slice(STRIP.indexOf(`ipcMain.on('${ch}'`), STRIP.indexOf('});', STRIP.indexOf(`ipcMain.on('${ch}'`)));
@@ -316,12 +268,9 @@ describe('every mic button pauses the music and brings it back', () => {
   it('the composer says "stopped" once it has let go of the mic, sent or thrown away', () => {
     const H = read('src', 'overlay', 'ipc-handlers.js');
     const stop = H.slice(H.indexOf('rec.onstop = async () => {'), H.indexOf('rec.start(250);'));
-    // Let go first, so AirPods can leave call quality before the music returns.
     expect(stop.indexOf('_releaseMic();')).toBeGreaterThan(-1);
     expect(stop.indexOf('_releaseMic();')).toBeLessThan(stop.indexOf('window.electronAPI.overlayMicStopped()'));
-    // Before the early return for a cancelled take, so a cancel resumes too.
     expect(stop.indexOf('window.electronAPI.overlayMicStopped()')).toBeLessThan(stop.indexOf('if (cancelled || !chunks.length)'));
-    // "Started" only once it is really recording: a refused mic pauses nothing.
     const start = H.slice(H.indexOf('async function _startVoiceInput() {'), H.indexOf('function _stopVoiceInput('));
     expect(start.indexOf('window.electronAPI.overlayMicStarted()')).toBeGreaterThan(start.indexOf('rec.start(250);'));
     expect(start.slice(start.indexOf('} catch (err) {'))).not.toContain('overlayMicStarted');
@@ -341,7 +290,6 @@ describe('browser videos (lib/browserMediaMac.js)', () => {
     expect(B.browserFor('com.spotify.client')).toBe(null);
   });
 
-  // A stand-in page: three media elements, one playing.
   const page = () => {
     const make = (paused) => {
       const attrs = {};
@@ -368,14 +316,12 @@ describe('browser videos (lib/browserMediaMac.js)', () => {
     expect(p.run('pause')).toBe('1');
     expect(p.els.map((e) => e.paused)).toEqual([true, true, true]);
     expect(p.run('play')).toBe('1');
-    // The one it paused plays again; the two the user had paused stay paused.
     expect(p.els.map((e) => e.paused)).toEqual([false, true, true]);
     expect(p.els[1].played + p.els[2].played).toBe(0);
-    expect(p.run('play')).toBe('0');   // nothing marked twice
+    expect(p.run('play')).toBe('0');
   });
 
   it('the AppleScript: every tab of every window, the right verb per browser', () => {
-    // Single quotes only, so the page script sits inside an AppleScript string as it is.
     expect(B.pageScript('pause')).not.toContain('"');
     expect(B.pageScript('play')).not.toContain('"');
     const chrome = B.buildAppleScript('Google Chrome', 'pause');

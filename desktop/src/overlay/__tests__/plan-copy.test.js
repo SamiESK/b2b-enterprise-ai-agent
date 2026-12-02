@@ -8,13 +8,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const ROOT = path.resolve(D, '..');
 
-/**
- * The plan cards said "All AI commands & unlimited meetings", "3× larger
- * premium-model pool", "Heaviest Opus / GPT / Gemini use" — hand-written,
- * vague, and unable to follow the env-tunable limits in server/config.js.
- * The lines are now computed from the plan table the API sends. These are the
- * three plans as config.js defaults them today.
- */
 const FREE = { name: 'Free', price: 0, period: 'day', dailyAiCommands: 15, dailyDictationMin: 10, meetingsPerDay: 1, meetingMaxMinutes: 10, connectedApps: 1, modelSelection: false, premiumModels: false, chatImport: false, memory: false, rules: false, monthlyPremiumCredits: 0, fairUseAiCommands: null, fairUseDictationMin: null, scheduledTasks: 0 };
 const PRO  = { name: 'Pro', price: 20, period: 'month', dailyAiCommands: null, dailyDictationMin: null, meetingsPerDay: null, meetingMaxMinutes: null, connectedApps: null, modelSelection: true, premiumModels: true, chatImport: true, memory: true, rules: true, monthlyPremiumCredits: 2000, fairUseAiCommands: 500, fairUseDictationMin: 300, scheduledTasks: 10 };
 const MAX  = { ...PRO, name: 'Max', price: 40, monthlyPremiumCredits: 4000, fairUseAiCommands: 1000, fairUseDictationMin: 600, scheduledTasks: 25 };

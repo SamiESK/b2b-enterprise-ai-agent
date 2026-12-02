@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { billingView, money, paymentMethodLabel, statusWord } from '../billing-view.js';
 
-// The Billing page's words for the states billing-page.test.js does not walk
-// through the real page: a trial, a yearly price, other ways to pay, and a
-// status a paid plan is not normally in. Pure (billing-view.js).
 
 const PLANS = { free: { name: 'Free' }, pro: { name: 'Pro' }, max: { name: 'Max' } };
 const sub = (billing = {}, over = {}) => ({ plan: 'pro', planName: 'Pro', price: 20, plans: PLANS,

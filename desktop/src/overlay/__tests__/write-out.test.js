@@ -1,9 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { changedRuns, createWriteOut, CARET_CLASS, PENDING_ATTR, WRITING_CLASS, BEFORE_INSERT_EVENT } from '../../shared/write-out.js';
 
-// What the AI wrote into an open note types itself in, as the meeting page's
-// live notes do (2026-11-05: "the same design we have for meeting notes in live
-// mode, where it writes out the words"). Only what changed is typed.
 
 describe('changedRuns: only what changed is typed', () => {
   it('an append types the new runs at the end', () => {
@@ -23,8 +20,6 @@ describe('changedRuns: only what changed is typed', () => {
     expect(changedRuns([], ['x'])).toEqual({ from: 0, to: 1, keep: 0 });
   });
   it('never counts a run twice as start and end', () => {
-    // "a" is both the common start and a candidate end: the end may only use
-    // what the start left.
     expect(changedRuns(['a'], ['a', 'b', 'a'])).toEqual({ from: 1, to: 3, keep: 0 });
   });
 });
@@ -39,7 +34,6 @@ describe('createWriteOut', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   const visibleText = () => {
-    // What a reader sees: text outside hidden (pending) blocks.
     const clone = root.cloneNode(true);
     clone.querySelectorAll(`[${PENDING_ATTR}]`).forEach((el) => el.remove());
     return clone.textContent;
@@ -53,9 +47,7 @@ describe('createWriteOut', () => {
     expect(w.active).toBe(true);
     expect(root.classList.contains(WRITING_CLASS)).toBe(true);
     expect(root.querySelector(`.${CARET_CLASS}`)).not.toBeNull();
-    // Nothing new shows yet; the old line never left.
     expect(visibleText()).toBe('Groceries');
-    // The second bullet waits hidden while the first types: no empty markers.
     const lis = root.querySelectorAll('li');
     expect(lis[1].hasAttribute(PENDING_ATTR)).toBe(true);
 
@@ -66,7 +58,7 @@ describe('createWriteOut', () => {
 
     vi.advanceTimersByTime(2500);
     expect(w.active).toBe(false);
-    expect(root.innerHTML).toBe(html);   // no caret, no marks, no split text left behind
+    expect(root.innerHTML).toBe(html);
   });
 
   it('final() is the whole new content while it is still typing (what a save reads)', () => {
@@ -88,7 +80,7 @@ describe('createWriteOut', () => {
     expect(visibleText().startsWith('Call Bob')).toBe(true);
     vi.advanceTimersByTime(3000);
     expect(root.innerHTML).toBe('<p>Call Bob tomorrow at noon</p>');
-    expect(root.querySelector('p').childNodes.length).toBe(1);   // the split is joined again
+    expect(root.querySelector('p').childNodes.length).toBe(1);
   });
 
   it('an edit in the middle types in place; the paragraphs around it never blink', () => {
@@ -121,7 +113,7 @@ describe('createWriteOut', () => {
     const w = createWriteOut(root, { hidden: () => false });
     expect(w.write('<p>x</p><p>y</p>', { animate: false })).toBe(false);
     expect(root.innerHTML).toBe('<p>x</p><p>y</p>');
-    expect(w.write('<p>x</p><p>y</p>')).toBe(false);   // nothing changed
+    expect(w.write('<p>x</p><p>y</p>')).toBe(false);
     const hiddenW = createWriteOut(root, { hidden: () => true });
     expect(hiddenW.write('<p>x</p><p>y</p><p>z</p>')).toBe(false);
     expect(root.innerHTML).toBe('<p>x</p><p>y</p><p>z</p>');
@@ -160,7 +152,7 @@ describe('createWriteOut', () => {
     root.focus();
     const sel = document.getSelection();
     const r = document.createRange();
-    r.setStart(root.querySelector('p').firstChild, 2);   // "on|e"
+    r.setStart(root.querySelector('p').firstChild, 2);
     r.collapse(true);
     sel.removeAllRanges(); sel.addRange(r);
     const w = createWriteOut(root, { hidden: () => false });

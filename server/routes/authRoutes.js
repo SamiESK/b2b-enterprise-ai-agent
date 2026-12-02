@@ -1,13 +1,5 @@
 'use strict';
 
-/**
- * authRoutes.js — Authentication-related API routes.
- *
- * POST /sync    — upsert user from JWT, run migrations, return { userId }
- * POST /login   — proxy email/password login to the auth server
- * POST /signup  — proxy signup to the auth server
- * POST /refresh — exchange refresh_token for new access token
- */
 
 const express      = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -22,7 +14,6 @@ const { normalizeAbout } = require('../aboutYou');
 
 const router = express.Router();
 
-// ── POST /sync — upsert user and run migrations ───────────────────────────────
 
 router.post('/sync', authenticate, async (req, res, next) => {
   try {
@@ -35,7 +26,6 @@ router.post('/sync', authenticate, async (req, res, next) => {
   }
 });
 
-// ── POST /login — proxy email/password login to the auth server ───────────────
 
 router.post('/login', async (req, res, next) => {
   try {
@@ -50,7 +40,6 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
-// ── POST /signup — proxy signup to the auth server ───────────────────────────
 
 router.post('/signup', async (req, res, next) => {
   try {
@@ -66,30 +55,14 @@ router.post('/signup', async (req, res, next) => {
   }
 });
 
-// ── POST /refresh — exchange refresh_token for new access token ───────────────
 
 router.post('/refresh', async (req, res, next) => {
   try {
     const V = require('../middleware/validate');
     const token = V.str(req.body?.refresh_token, 'refresh_token', { min: 10, max: 4096 });
     const { access_token, refresh_token } = await refreshAccessToken(token);
-    // The rotated refresh token rides along; a client that keeps the old one
-    // is signed out at its next refresh.
     res.json({ access_token, id_token: access_token, ...(refresh_token ? { refresh_token } : {}) });
   } catch (err) {
-    // A DEAD REFRESH TOKEN IS NOT A SERVER ERROR. The auth server answering
-    // "refresh_token_not_found" is it doing its job: some client is holding a
-    // session that no longer exists — one minted by the retired issuer, or left
-    // in a browser tab after a sign-out — and it will keep asking on a timer for
-    // as long as that tab is open. Logged at ERROR, one stale session produces a
-    // steady drip of red that reads like an outage and hides the failures that
-    // actually are one. The response is unchanged at 401; only the level moves.
-    //
-    // AND AN AUTH SERVER THAT DID NOT ANSWER IS NOT A DEAD TOKEN. Only 400/401
-    // from it means "this session is over"; the client signs the user out of
-    // nothing else (apiClient.js, "Keeping the session alive"). A timeout or a
-    // 5xx used to come back 401 too, telling every client that renewed during
-    // a GoTrue restart that its session had ended. 503: try again shortly.
     const expected = err.status === 400 || err.status === 401;
     const line = `POST /refresh: ${err.message}`;
     if (expected) logger.warn('auth', line);
@@ -98,11 +71,9 @@ router.post('/refresh', async (req, res, next) => {
   }
 });
 
-// ── PUT /profile — update user profile (name or password) ───────────────────
 
 router.put('/profile', authenticate, async (req, res) => {
   try {
-    // authenticate has already verified the token with the auth server; reuse it.
     const token = req.headers.authorization.slice(7);
     const { name, password } = req.body;
     const updates = {};
@@ -117,22 +88,15 @@ router.put('/profile', authenticate, async (req, res) => {
   }
 });
 
-// ── GET /onboarding — has THIS ACCOUNT ever completed onboarding? ────────────
-// Per-ACCOUNT (not per-machine): a brand-new account returns onboarded:false and
-// must run the tour once; any account that finished it before returns true and
-// skips straight to the app on any device.
 router.get('/onboarding', authenticate, async (req, res, next) => {
   try {
     const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
     const { rows } = await pool.query('SELECT onboarded_at, about_answered_at FROM users WHERE id = $1', [userId]);
     const onboardedAt = rows[0] && rows[0].onboarded_at ? rows[0].onboarded_at : null;
-    // aboutDone: the About you questions were answered or skipped, so a tour
-    // resumed after a restart does not ask them again.
     res.json({ onboarded: !!onboardedAt, onboardedAt, aboutDone: !!(rows[0] && rows[0].about_answered_at) });
   } catch (err) { next(err); }
 });
 
-// ── POST /onboarding/complete — mark this account onboarded (first time wins) ──
 router.post('/onboarding/complete', authenticate, async (req, res, next) => {
   try {
     const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
@@ -144,10 +108,6 @@ router.post('/onboarding/complete', authenticate, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// ── POST /onboarding/about — the About you answers (or a skip) ───────────────
-// Validated against the one list in aboutYou.js; unknown values are dropped.
-// Answering again overwrites (the person can correct themselves); a SKIP never
-// overwrites real answers given earlier.
 router.post('/onboarding/about', authenticate, async (req, res, next) => {
   try {
     const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
@@ -169,12 +129,9 @@ router.post('/onboarding/about', authenticate, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// ── PUT /avatar — upload profile photo (base64 data URL stored in DB) ────────
 
 router.put('/avatar', authenticate, async (req, res) => {
   try {
-    // Cap at ~700KB to bound a base64 data-URL avatar (~512KB binary) and prevent
-    // DB bloat / DoS via an oversized payload.
     const avatar_url = V.str(req.body?.avatar_url, 'avatar_url', { min: 5, max: 700_000 });
     const userId = await getUserId(req.user.sub);
     if (!userId) return res.status(404).json({ error: 'User not found' });
@@ -187,7 +144,6 @@ router.put('/avatar', authenticate, async (req, res) => {
   }
 });
 
-// ── GET /avatar — fetch profile photo ────────────────────────────────────────
 
 router.get('/avatar', authenticate, async (req, res) => {
   try {
@@ -202,11 +158,6 @@ router.get('/avatar', authenticate, async (req, res) => {
   }
 });
 
-// ── DELETE /account — delete the signed-in person's account ────────────────
-// The order (billing first, fail closed; then every row; then Redis; then the
-// sign-in identity) lives in accountDeletion.js, shared with staff deleting a
-// company with its people (routes/admin.js). The sentences here are the
-// person's own; a refusal deletes nothing.
 const { deleteAccount, AccountDeleteRefused } = require('../accountDeletion');
 const SELF_REFUSALS = {
   billing_unavailable: 'Billing is not available right now, so your subscription could not be cancelled and the account was not deleted. Try again later, or email billing@tryquickmind.com.',

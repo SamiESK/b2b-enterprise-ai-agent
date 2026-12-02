@@ -6,13 +6,6 @@ import path from 'node:path';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 
-/**
- * The BETA badge is gone — from the sidebar, the strip's context bar, the
- * QuickDot page, the Style rail and banner, and the sign-in screens. It was
- * in five places with three different class names, which is how one "remove
- * the beta text" request needs a test: the next badge someone adds in one of
- * those places should fail here, not be found in a screenshot.
- */
 
 function walk(dir, out = []) {
   for (const f of readdirSync(dir)) {

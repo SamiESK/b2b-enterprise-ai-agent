@@ -1,53 +1,17 @@
-/* ══ RUN CARD ══ (ADR 0018)
-
-   One card per request that does real work — looks things up, or makes
-   things (a reminder, a note, a file, an email). It replaces the step trail
-   (step-trail.js), the thinking line and the separate reminder / file / email
-   cards that used to pile into the strip one after another.
-
-     ┌───────────────────────────────────────────────┐
-     │ ◌ Making the PDF…                          4s │  one line: what it is doing
-     │ ✓ Read "Clips Engine Automation" · 49 min      │  lookups (fold away when done)
-     │ ✓ Talk to Ayub · today 5:00 PM        [Undo]   │  one row per thing it made,
-     │ ◌ Making the PDF ▁▁▁▁▁▁▁                       │  with its own buttons
-     │ ○ Email to Ayub                                │  announced early, ticked live
-     └───────────────────────────────────────────────┘
-
-   Rules (the reasons are in docs/adr/0018-run-card.md):
-   · one loader: the head line is the only "working" indicator; no model names
-   · each thing appears ONCE: a row is a placeholder until the real card for
-     it (reminder / note / file / email) is attached in the same slot
-   · grow, never jump: a new row grows in from zero height; nothing already on
-     screen is replaced or re-laid out
-   · when it finishes, the lookups fold into the head line; rows with
-     something to do stay open
-
-   Rows carry the existing qmac-* cards (action-cards.js), restyled as flat
-   rows inside `.qmrun`, so every button keeps the wiring it already has.
-   Both desktop renderers use this module; mobile mirrors it
-   (mobile/src/lib/runCard.ts) from the same step events. */
 
 import { actionCard, busyCard, escHtml } from './action-cards.js';
 
 const STATES = new Set(['queued', 'run', 'done', 'fail', 'wait']);
-const MODEL_LABEL_RE = /^Using\s/i;   // "Using Gemini Flash…" — plumbing, never shown
+const MODEL_LABEL_RE = /^Using\s/i;
 
-/** The write-step id for each kind of thing a request can make (server ai.js _WS_ID). */
 export const ACTION_ID = { reminder: 'w1', note: 'w2', file: 'w3', email: 'w4', event: 'w4' };
 const KIND_OF_ID = { w1: 'rem', w2: 'note', w3: 'file', w4: 'mail' };
 
-/** Is this a status label worth showing on the head line? */
 export function isShowableLabel(label) {
   const s = String(label || '').trim();
   return !!s && !MODEL_LABEL_RE.test(s);
 }
 
-/**
- * The head line once the work is over: what got done, and what still waits.
- * @param {{state:string}[]} actions  one per thing it made
- * @param {number} reads             how many lookups it did
- * @returns {{text:string, mode:'done'|'needs'}}
- */
 export function summarize(actions = [], reads = 0) {
   const n = (st) => actions.filter((a) => a && a.state === st).length;
   const done = n('done'), wait = n('wait'), fail = n('fail');
@@ -83,12 +47,6 @@ function _placeholder(kind, state, title, sub) {
   return c;
 }
 
-/**
- * Build a run card. Returns a controller; the element is `ctl.el`.
- * @param {object} [o]
- * @param {string} [o.label]  first head line (the status line it takes over from)
- * @param {Function} [o.onResize]  called after anything changes height
- */
 export function createRunCard({ label = 'Getting ready…', onResize = null } = {}) {
   const el = document.createElement('div');
   el.className = 'qmrun';
@@ -105,8 +63,8 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
   const readsIn = el.querySelector('.qmrun-readsin');
   const acts = el.querySelector('.qmrun-acts');
   const chev = el.querySelector('.qmrun-chev');
-  const reads = new Map();     // id → {state,label,result,node}
-  const actions = new Map();   // id → {state, slot, card, real}
+  const reads = new Map();
+  const actions = new Map();
   const t0 = Date.now();
   let finished = false;
   const resized = () => { try { onResize && onResize(); } catch {} };
@@ -119,13 +77,12 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
     if (finished || !isShowableLabel(text)) return;
     const t = String(text).trim();
     if (txt.textContent === t) return;
-    if (!txt.textContent) { txt.textContent = t; return; }   // first line: no fade
+    if (!txt.textContent) { txt.textContent = t; return; }
     txt.classList.add('qmrun-out');
     setTimeout(() => { if (!finished) txt.textContent = t; txt.classList.remove('qmrun-out'); }, 110);
   }
   head(label);
 
-  // A slot grows in from zero height, then holds whatever card is in it.
   function _slot(parent) {
     const slot = document.createElement('div');
     slot.className = 'qmrun-grow';
@@ -144,7 +101,6 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
     chev.hidden = !(finished && reads.size);
   }
 
-  /** A lookup step ({id,state,label,result}). */
   function read(s) {
     if (!s || !s.id) return;
     const state = STATES.has(s.state) ? s.state : 'run';
@@ -161,11 +117,6 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
     _layout();
   }
 
-  /**
-   * A thing it makes: announce (queued), progress (run), or settle without its
-   * real card yet (done / fail / wait). Never downgrades a slot that already
-   * holds the real card.
-   */
   function action(id, { state = 'queued', kind, title = '', sub = '' } = {}) {
     if (!id) return;
     let a = actions.get(id);
@@ -181,7 +132,6 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
     _layout();
   }
 
-  /** Put the real card for `id` into its slot (creating the slot if needed). */
   function attach(id, card, state = 'done') {
     if (!id || !card) return;
     let a = actions.get(id);
@@ -193,7 +143,6 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
     if (finished) _summary();
   }
 
-  /** The state of one row changed after the fact (email sent, reminder undone). */
   function settle(id, state) {
     const a = actions.get(id);
     if (!a) return;
@@ -209,11 +158,8 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
     st.innerHTML = s.mode === 'needs' ? '<span class="qmrun-dot qmrun-dot--wait"></span>' : '<span class="qmrun-dot qmrun-dot--ok">✓</span>';
   }
 
-  /** The request is over: fold the lookups, say what happened. */
   function finish() {
     if (finished) return;
-    // A placeholder that never got its card (the model dropped the block, the
-    // server never confirmed) must not spin forever.
     for (const [, a] of actions) {
       if (!a.real && (a.state === 'queued' || a.state === 'run')) {
         a.state = 'fail';
@@ -244,25 +190,12 @@ export function createRunCard({ label = 'Getting ready…', onResize = null } = 
     has: (id) => actions.has(id),
     hasReal: (id) => !!(actions.get(id) && actions.get(id).real),
     get empty() { return !reads.size && !actions.size; },
-    /** Rows waiting on the user, for the docked bar. */
     waiting: () => [...actions.entries()].filter(([, a]) => a.state === 'wait').map(([id, a]) => ({ id, node: a.slot })),
   };
 }
 
-/**
- * The email (or calendar / Drive / tool) confirmation as a run-card row:
- * one line with Review and Send; Review opens the message in place, Edit
- * turns it into fields. Handlers stay with the caller.
- * @param {object} action   the server's pending action
- * @param {object} h
- * @param {(a:object)=>Promise<{ok:boolean,error?:string}>} h.execute
- * @param {Function} [h.onChange]  height changed
- * @param {Function} [h.onSettle]  (state:'done'|'fail'|'cancel')
- */
 export function buildConfirmRow(action, { execute, onChange, onSettle } = {}) {
   const a = { ...action };
-  // A reply in an email's own thread (Microsoft 365, ADR 0043): Outlook sends
-  // it to whoever the thread says, so only the message can be edited.
   const isReply = a.type === 'reply_email';
   const isMail = a.type === 'send_email' || isReply;
   const mailTitle = () => (isReply ? 'Reply to ' : 'Email to ') + _firstName(a.to);
@@ -280,7 +213,6 @@ export function buildConfirmRow(action, { execute, onChange, onSettle } = {}) {
   const [kind, title0, doneLabel] = META[a.type] || ['file', 'Confirm this action', 'Done'];
   const card = actionCard({ kind: kind === 'gone' ? 'rem' : kind, icon: ICONS[kind] || ICONS.mail, title: title0, sub: [_waitSub(a)] });
   card.classList.add('qmac-col', 'qmrun-confirm');
-  // qmac-col wants its first row wrapped: move tile/body/actions into .qmac-crow.
   const crow = document.createElement('div');
   crow.className = 'qmac-crow';
   while (card.firstChild) crow.appendChild(card.firstChild);
@@ -384,7 +316,6 @@ export function buildConfirmRow(action, { execute, onChange, onSettle } = {}) {
 function _firstName(to) {
   const s = String(to || '').split(',')[0].trim();
   if (!s) return 'them';
-  // "Dana Lee <dana@acme.com>": the name, not "Dana Lee <dana".
   const named = s.match(/^"?([^"<]*?)"?\s*<[^>]*>$/);
   if (named && named[1].trim()) return named[1].trim();
   const addr = (s.match(/<([^>]*)>/) || [])[1] || s;

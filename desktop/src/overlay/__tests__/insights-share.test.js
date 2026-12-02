@@ -6,12 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { buildInsightsModel, dayKey } from '../insights-model.js';
 import { shareFacts, drawShareCard, cardSize, qrMatrix, SCALE, QR_URL } from '../insights-share.js';
 
-// Insights → Share (2026-10-22): the Share button makes a receipt of your
-// year to copy, save or send: what you did item by item, the totals, and a QR
-// code that opens tryquickmind.com. It is made to leave the computer, so what
-// may be on it is decided in one place (shareFacts) and is counts only: never
-// anything the user said or wrote, and never an app's name. The main process
-// takes a PNG and nothing else (ipc/share.js).
 
 const require = createRequire(import.meta.url);
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -42,9 +36,6 @@ function busyModel() {
   });
 }
 
-// A 2D context that keeps every string it is asked to draw, counts the
-// squares it fills (the QR code's modules among them) and notes every setting
-// it is given (a shadow would be one).
 function recordingContext() {
   const drawn = [];
   const settings = new Set();
@@ -65,9 +56,7 @@ function recordingContext() {
 describe('the receipt (insights-share.js)', () => {
   it('holds counts only: nothing said or written, no app names', () => {
     const m = busyModel();
-    // The model itself has them (the page shows them to you)...
     expect(JSON.stringify(m)).toContain('Tell Dana the merger slipped');
-    // ...the receipt does not.
     const f = shareFacts(m, { name: 'Alex Rivera', showName: true });
     const json = JSON.stringify(f);
     for (const s of PRIVATE) expect(json).not.toContain(s);
@@ -102,7 +91,7 @@ describe('the receipt (insights-share.js)', () => {
     for (const s of PRIVATE) expect(drawn.join('\n')).not.toContain(s);
     let dark = 0;
     for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.dark(x, y)) dark++;
-    expect(squares()).toBe(dark);   // every dark module, and nothing else
+    expect(squares()).toBe(dark);
   });
 
   it('the picture is the receipt alone: no ground, no shadow, sized to the slip', () => {
@@ -112,12 +101,11 @@ describe('the receipt (insights-share.js)', () => {
     drawShareCard(ctx, f, { qr });
     let dark = 0;
     for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.dark(x, y)) dark++;
-    expect(squares()).toBe(dark);                       // no fill behind the slip
+    expect(squares()).toBe(dark);
     expect(settings.has('shadowBlur') || settings.has('shadowColor')).toBe(false);
     const size = cardSize(f, qr);
     expect(SCALE).toBe(2);
-    expect(size.w).toBe(1280);                          // the slip's 640, twice over
-    // a longer receipt is a taller picture, never a smaller one
+    expect(size.w).toBe(1280);
     const short = shareFacts(buildInsightsModel({
       stats: { firstUseDate: NOW.getTime() - 3600e3, allTime: 1, intentCounts: { general: 1 }, dailyCounts: { [dayKey(NOW)]: 1 }, dailyKinds: { [dayKey(NOW)]: { general: 1 } } },
       now: NOW,
@@ -130,8 +118,7 @@ describe('the receipt (insights-share.js)', () => {
   it('the QR code is a real one, for the site', () => {
     expect(QR_URL).toBe('https://tryquickmind.com');
     const qr = qrMatrix();
-    expect(qr.size).toBe(25);   // version 2: big modules, easy to scan from a screen
-    // the three finder squares in their corners
+    expect(qr.size).toBe(25);
     for (const [ox, oy] of [[0, 0], [qr.size - 7, 0], [0, qr.size - 7]]) {
       for (let i = 0; i < 7; i++) {
         expect(qr.dark(ox + i, oy)).toBe(true);
@@ -166,9 +153,9 @@ describe('what the main process takes (ipc/share.js)', () => {
 
   it('a PNG of a sane size, and nothing else', () => {
     expect(pngBuffer(PNG)).toBeInstanceOf(Buffer);
-    expect(pngBuffer(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0]))).toBeNull();   // a JPEG
-    expect(pngBuffer('iVBORw0KGgo=')).toBeNull();                                          // a string
-    expect(pngBuffer(PNG.slice(0, 8))).toBeNull();                                         // a signature alone
+    expect(pngBuffer(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0]))).toBeNull();
+    expect(pngBuffer('iVBORw0KGgo=')).toBeNull();
+    expect(pngBuffer(PNG.slice(0, 8))).toBeNull();
     const big = new Uint8Array(15 * 1024 * 1024 + 1); big.set(PNG);
     expect(pngBuffer(big)).toBeNull();
   });
@@ -191,7 +178,6 @@ describe('what the main process takes (ipc/share.js)', () => {
       expect(preload).toMatch(new RegExp(`${fn}:\\s*\\([^)]*\\)\\s*=> ipcRenderer\\.invoke\\('${ch}'`));
     }
     expect(read('main.js')).toMatch(/require\('\.\/ipc\/share'\)[\s\S]*ipcShare\.register\(\)/);
-    // the button, and the account menu's Share your year, both through shareYear()
     const ins = read('src/overlay/insights.js');
     expect(ins).toMatch(/\.qm-ins__share'\)\?\.addEventListener\('click', shareYear\);/);
     expect(ins).toMatch(/export function shareYear\(\) \{\s*openShare\(/);

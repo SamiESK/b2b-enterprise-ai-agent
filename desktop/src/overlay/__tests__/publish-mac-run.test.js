@@ -7,16 +7,6 @@ import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── publish-mac.sh, RUN, against a stand-in bucket ──────────────────────────
-//
-// "yes set up the GOFSCO mac one too" (2026-11-04): GitHub had no Mac runner,
-// so a company's Mac app is now published from a Mac too, by the same script as
-// QuickMind's. One bucket holds QuickMind's feed (its root) and every company's
-// (companies/<id>/), and a file in the wrong one replaces somebody's app: a
-// company's app at the root would replace QuickMind on every Mac, QuickMind's
-// in a company's folder would replace that company's app. So this runs the
-// real script with aws, curl, codesign, xcrun, plutil and uname stood in for,
-// and reads what changed in the bucket.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const PUBLIC = 'https://pub-5fe1f33ffd044f149f21750c66b3f161.r2.dev';
@@ -27,8 +17,6 @@ const O = `companies/${OTHER}/`;
 
 const HAVE_BASH = process.platform !== 'win32' && spawnSync('bash', ['-c', 'true']).status === 0;
 
-// The stand-ins. aws keeps the bucket in a folder and logs every call with the
-// credentials it was given; curl answers the public URL from the same folder.
 const STUBS = {
   aws: `#!/usr/bin/env node
 const fs = require('fs'), path = require('path');
@@ -80,8 +68,6 @@ function put(key, value) {
   writeFileSync(f, value);
 }
 
-// What is live: QuickMind Mac 1.0.1077 and Windows 1.0.1078 at the root;
-// GOFSCO Mac 1.0.6 and Windows 1.0.7 (run #6 and run #7); another company.
 function seed() {
   put('latest-mac.yml', 'version: 1.0.1077\nfiles:\n  - url: QuickMind-1.0.1077-arm64-mac.zip\n');
   put('QuickMind-1.0.1077-arm64-mac.zip', 'zip QuickMind 1.0.1077');
@@ -104,7 +90,6 @@ function seed() {
   put(`${O}Acme-1.0.3.dmg`, 'dmg Acme 1.0.3');
 }
 
-/** A finished build as electron-builder leaves it: the app, the zip, the dmg, the manifest. */
 function build({ dist, name, version, feed, companyId = null, appVersion = version }) {
   const D = path.join(T, 'desktop', dist);
   const contents = path.join(D, 'mac-arm64', `${name}.app`, 'Contents');
@@ -192,10 +177,9 @@ describe.skipIf(!HAVE_BASH)('publish-mac.sh, run against a stand-in bucket', () 
     ]);
     expect(after[`${G}latest-mac.yml`]).toMatch(/^version: 1\.0\.7\n/);
     expect(after[`${G}download/mac.dmg`]).toBe('dmg GOFSCO 1.0.7');
-    expect(after[`${G}GOFSCO-1.0.6.dmg`]).toBeUndefined();         // the prune: older Mac files
-    // …but not 1.0.6's blockmap: a Mac on 1.0.6 asks for it to download only what changed.
+    expect(after[`${G}GOFSCO-1.0.6.dmg`]).toBeUndefined();
     expect(after[`${G}GOFSCO-1.0.6-arm64-mac.zip.blockmap`]).toBe('bm GOFSCO 1.0.6');
-    expect(after[`${G}GOFSCO-Setup-1.0.7.exe`]).toBe('exe GOFSCO 1.0.7'); // never Windows
+    expect(after[`${G}GOFSCO-Setup-1.0.7.exe`]).toBe('exe GOFSCO 1.0.7');
     expect(r.out).toMatch(/GOFSCO apps on Macs will offer 1\.0\.7/);
     expect(r.out).toContain(`download: ${PUBLIC}/${G}download/mac.dmg`);
   });

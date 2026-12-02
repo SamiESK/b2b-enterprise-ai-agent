@@ -1,38 +1,5 @@
 'use strict';
 
-/**
- * browserSession.js — read the *currently open* Chromium tabs straight from the
- * browser's on-disk session file:
- *   · URL + title, so favicons can be resolved from the REAL page URL instead
- *     of guessing a domain from the title (Windows tab list);
- *   · which tabs are folded into a collapsed tab group, which no scripting
- *     interface says (macOS picker, foldedTabsMac).
- *
- * Chrome / Edge / Brave persist every open window+tab in an SNSS-format file
- * (`<profile>/Sessions/Session_<ts>`, or the legacy `<profile>/Current Session`).
- *
- * Strictly read-only: the file is never modified. Anything unexpected (wrong
- * magic, an encrypted file, a malformed record) yields an empty result, so
- * every caller falls back to what it did without the file.
- *
- * SNSS framing (little-endian), checked against files Chromium 141 wrote:
- *   header  = "SNSS" (4 bytes) + int32 version. 1 is plain; 3 is plain with a
- *             marker command (id 255, empty) after each full rewrite, and is
- *             what current Chrome writes; 2 and 4 are encrypted (not read).
- *   command = uint16 size  +  size bytes, where byte[0] = command id and the
- *             remaining (size-1) bytes are the contents.
- *   pickle  = uint32 payloadSize + payload (each field 4-byte aligned).
- * The records read here:
- *   6  UpdateTabNavigation   pickle: int32 tabId, int32 navIndex,
- *                            string virtualUrl, string16 title, …(ignored)
- *   16 TabClosed             struct: int32 tabId, (pad), int64 closeTime
- *   25 SetTabGroup           struct: int32 tabId, (pad), 16-byte group token,
- *                            bool hasGroup at byte 24, (pad) — 32 bytes
- *   27 SetTabGroupMetadata2  pickle: 16-byte group token, string16 title,
- *                            uint32 colour, bool collapsed, …(ignored)
- * The tab ids are Chrome's session ids: the same numbers its extension API and
- * its AppleScript `id of tab` report.
- */
 
 const fs = require('fs');
 const os = require('os');
@@ -71,8 +38,6 @@ function _profileDirs(userDataDir) {
   return profiles.map(p => path.join(userDataDir, p));
 }
 
-// The current session lives in the newest Sessions/Session_<ts> (NOT Tabs_<ts>,
-// which is the closed-tab restore list). Older Chrome used "Current Session".
 function _sessionFilesForProfile(profileDir) {
   const files = [];
   try {
@@ -97,7 +62,6 @@ function _sessionFilesForProfile(profileDir) {
 
 const _align4 = (n) => (n + 3) & ~3;
 
-/** A pickle's fields, read in order. A read past its end throws. */
 function _pickleReader(content) {
   if (content.length < 4) throw new Error('eof');
   const payloadSize = content.readUInt32LE(0);
@@ -118,16 +82,12 @@ function _pickleReader(content) {
 function _parseUpdateTabNavigation(content) {
   const r = _pickleReader(content);
   const tabId = r.int();
-  r.int();               // navigation index
-  const url = r.str();   // virtual_url spec
+  r.int();
+  const url = r.str();
   const title = r.str16();
   return { tabId, url, title };
 }
 
-/**
- * The file's commands in order, [{ id, content }], or null when it is not a
- * session file this can read. A command cut short (Chrome mid-write) ends it.
- */
 function _snssCommands(buf) {
   if (!buf || buf.length < 8) return null;
   if (buf.toString('latin1', 0, 4) !== 'SNSS') { console.log('[browserSession] not an SNSS file'); return null; }
@@ -157,17 +117,11 @@ function _parseSnss(buf) {
   return out;
 }
 
-let _cache = null; // { ts, map }
+let _cache = null;
 const _CACHE_MS = 5000;
 
 const _loose = (t) => t.replace(/[^\x20-\x7E]/g, '').trim();
 
-/**
- * Map<title, url> for currently-open Chromium tabs. Stores each title both
- * verbatim and under a loose ASCII-only key ("~<ascii>") so it still matches
- * when UIAutomation and the session file disagree on punctuation/encoding.
- * Later navigations overwrite earlier ones (current page wins). Cached briefly.
- */
 function getOpenTabUrlsByTitle() {
   if (_cache && (Date.now() - _cache.ts) < _CACHE_MS) return _cache.map;
   const map = new Map();
@@ -198,7 +152,6 @@ function getOpenTabUrlsByTitle() {
   return map;
 }
 
-/** Look up a UIAutomation tab title in the session map (exact, then loose). */
 function urlForTitle(map, title) {
   if (!map || !title) return null;
   if (map.has(title)) return map.get(title);
@@ -207,29 +160,15 @@ function urlForTitle(map, title) {
   return null;
 }
 
-// ── Tabs folded into a collapsed tab group ────────────────────────────────────
-// A collapsed group's tabs are open as far as Chrome is concerned: they sit in
-// the tab bar, folded into the group's coloured label. Its AppleScript lists
-// them with the rest and says nothing about groups, so the picker listed every
-// one (2026-10-27). Chrome also shows saved groups in the bookmarks bar, so to
-// the user those tabs were saved ones, like bookmarks, not open ones. The
-// session file records each tab's group (25) and each group's collapsed state
-// (27); the latest record wins.
 
 const _noFragment = (u) => String(u || '').split('#')[0];
 
-/**
- * The tabs a session file shows folded into a collapsed group, as
- * Map<tabId, Set<url>>: each with the addresses the file saw it at (no
- * #fragment), so a caller can confirm it has the same tab. null when the file
- * cannot be read.
- */
 function foldedTabsFromSnss(buf) {
   const commands = _snssCommands(buf);
   if (!commands) return null;
-  const groupOf = new Map();     // tab id → group token
-  const collapsed = new Map();   // group token → collapsed?
-  const urls = new Map();        // tab id → addresses
+  const groupOf = new Map();
+  const collapsed = new Map();
+  const urls = new Map();
   for (const { id, content } of commands) {
     try {
       if (id === KCOMMAND_SET_TAB_GROUP && content.length >= 25) {
@@ -239,9 +178,9 @@ function foldedTabsFromSnss(buf) {
       } else if (id === KCOMMAND_SET_TAB_GROUP_METADATA2) {
         const r = _pickleReader(content);
         const token = r.hex(16);
-        r.str16();   // title
-        r.uint();    // colour
-        collapsed.set(token, r.bool());   // a record without it (Chrome < 88) throws: open
+        r.str16();
+        r.uint();
+        collapsed.set(token, r.bool());
       } else if (id === KCOMMAND_UPDATE_TAB_NAVIGATION) {
         const { tabId, url } = _parseUpdateTabNavigation(content);
         if (!urls.has(tabId)) urls.set(tabId, new Set());
@@ -251,7 +190,7 @@ function foldedTabsFromSnss(buf) {
         groupOf.delete(tabId);
         urls.delete(tabId);
       }
-    } catch { /* one malformed record never sinks the rest */ }
+    } catch { }
   }
   const folded = new Map();
   for (const [tabId, token] of groupOf) {
@@ -260,12 +199,6 @@ function foldedTabsFromSnss(buf) {
   return folded;
 }
 
-/**
- * Is this tab ({ tabId, url } from the browser's own tab list) folded into a
- * collapsed group? The id decides and the address confirms: an id that
- * matches by accident (a stale file, a browser whose ids mean something else)
- * leaves the tab listed.
- */
 function isFoldedTab(folded, tab) {
   if (!folded || !tab || !Number.isSafeInteger(tab.tabId)) return false;
   const seen = folded.get(tab.tabId);
@@ -273,9 +206,6 @@ function isFoldedTab(folded, tab) {
   return !tab.url || seen.size === 0 || seen.has(_noFragment(tab.url));
 }
 
-// Where each browser keeps its profiles on macOS, under Application Support.
-// Only browsers whose groups are Chromium's own tab groups: Arc, Opera and
-// Vivaldi group tabs their own way.
 const USER_DATA_MAC = {
   'Google Chrome': ['Google', 'Chrome'],
   'Chromium': ['Chromium'],
@@ -283,16 +213,8 @@ const USER_DATA_MAC = {
   'Microsoft Edge': ['Microsoft Edge'],
 };
 
-const _foldedCache = new Map();   // session file → { mtimeMs, size, folded }
+const _foldedCache = new Map();
 
-/**
- * Every tab of this macOS browser that is folded into a collapsed group,
- * across its profiles: Map<tabId, Set<url>>, as foldedTabsFromSnss. null when
- * no session file could be read, so the caller lists every tab as before.
- * Each profile's newest Session_ file is the running session's (Chrome starts
- * a new one at launch and on each full rewrite); tab ids are unique across a
- * browser's profiles. A file is parsed again only when it has changed.
- */
 async function foldedTabsMac(appName) {
   const rel = USER_DATA_MAC[appName];
   if (process.platform !== 'darwin' || !rel) return null;
@@ -311,7 +233,7 @@ async function foldedTabsMac(appName) {
         if (!hit.folded) continue;
         read++;
         for (const [tabId, seen] of hit.folded) merged.set(tabId, seen);
-      } catch { /* unreadable: this file says nothing */ }
+      } catch { }
     }
   }
   return read ? merged : null;

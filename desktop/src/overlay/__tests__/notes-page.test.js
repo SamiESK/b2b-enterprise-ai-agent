@@ -3,19 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * 2026-11-05: "the first page should be a list of the notes they have, then a +
- * to start new note … that field input field section at the bottom makes no
- * sense. we can add a SEARCH BAR … top right", then, of the mockups, "i like
- * the C side by side, like if we first click on notes, its just the list, and
- * if they click on the note it becomes a side by side? and what if they want
- * to expand? and can we add transforms? like custom ones?" and "yes share them
- * with quickdot, build it".
- *
- * The REAL page module (src/overlay/notes.js) against the REAL window markup,
- * driven as the user would: clicks, a selection, the Transforms window's rows
- * arriving through onTransformsAction, the New transform dialog.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -33,7 +20,6 @@ const overlayHtml = readFileSync(path.join(D, 'overlay.html'), 'utf8');
 const notesView = overlayHtml.slice(overlayHtml.indexOf('<div class="view" id="notesView">'), overlayHtml.indexOf('<!-- Import moved into Settings'));
 const css = readFileSync(path.join(D, 'css', 'overlay', '23-notes.css'), 'utf8');
 
-// Thursday 5 November 2026, 3 pm, local time.
 const NOW = new Date(2026, 10, 5, 15, 0, 0);
 const at = (daysBack, hh, mm) => { const d = new Date(NOW); d.setDate(d.getDate() - daysBack); d.setHours(hh, mm, 0, 0); return d.toISOString(); };
 const NOTES = [
@@ -114,13 +100,12 @@ beforeEach(async () => {
   h.toasts.length = 0;
   for (const k of ['notesTransform', 'processCommand', 'saveQuickDotPromptChecked', 'deleteQuickDotPrompt', 'transformsMenuOpen', 'updateNote']) api[k].mockClear();
   api.getQuickDotPrompts.mockImplementation(async () => PROMPTS);
-  try { localStorage.removeItem('qm_notes_expanded'); } catch { /* none */ }
+  try { localStorage.removeItem('qm_notes_expanded'); } catch { }
   $('ntSearch').value = '';
   await window._qm_enterNotes();
-  await tick(1500);   // the close's save and anything typed before it
+  await tick(1500);
 });
 
-/* ── THE PAGE ─────────────────────────────────────────────────────────── */
 describe('Notes opens on the list', () => {
   it('a header with search and New note, the notes by day, and no box at the bottom', () => {
     expect(notesView).not.toContain('ntComposeInput');
@@ -166,7 +151,6 @@ describe('a note opens beside the list, expands, and closes', () => {
     expect(document.querySelector('.nt-note-row.is-open .nt-note-title').textContent).toBe('Launch email ideas');
     expect($('ntTitleInput').value).toBe('Launch email ideas');
     expect($('ntMeta').textContent).toMatch(/^Edited yesterday at 6:05\s?PM$/);
-    // A row is a keyboard target too.
     rowFor('Groceries').querySelector('.nt-note-body').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect($('ntTitleInput').value).toBe('Groceries');
   });
@@ -188,11 +172,11 @@ describe('a note opens beside the list, expands, and closes', () => {
     expect(mode()).toBe('expanded');
     expect(localStorage.getItem('qm_notes_expanded')).toBe('1');
     expect($('ntExpandBtn').title).toBe('Show the list');
-    $('ntBackBtn').click();                       // ‹ All notes
+    $('ntBackBtn').click();
     await tick(0);
     expect(mode()).toBe('list');
     await openNote('B');
-    expect(mode()).toBe('expanded');              // as they last had it
+    expect(mode()).toBe('expanded');
     $('ntExpandBtn').click();
     expect(mode()).toBe('split');
     expect(localStorage.getItem('qm_notes_expanded')).toBe('0');
@@ -210,9 +194,9 @@ describe('a note opens beside the list, expands, and closes', () => {
 
   it('opening Notes from the sidebar is the list; an AI note action does not close the note', async () => {
     await openNote('A');
-    await window._qm_loadNotes();                 // what an AI note action calls
+    await window._qm_loadNotes();
     expect(mode()).toBe('split');
-    await window._qm_enterNotes();                // what the sidebar calls (views.js)
+    await window._qm_enterNotes();
     expect(mode()).toBe('list');
     const V = readFileSync(path.join(D, 'src', 'overlay', 'views.js'), 'utf8');
     expect(V).toContain("if (typeof window._qm_enterNotes === 'function') window._qm_enterNotes();");
@@ -226,7 +210,6 @@ describe('a note opens beside the list, expands, and closes', () => {
   });
 });
 
-/* ── TRANSFORMS ───────────────────────────────────────────────────────── */
 describe('Transforms: the menu', () => {
   it('the built-ins, then the user\'s own that change text, escaped, then New transform', async () => {
     await openNote('A');
@@ -234,11 +217,9 @@ describe('Transforms: the menu', () => {
     await tick(0);
     const m = lastMenu();
     expect([...m.querySelectorAll('[data-transform]')].map((b) => b.dataset.transform)).toEqual(['polish', 'professional', 'concise']);
-    // Theirs: a QuickDot prompt that changes text. Not QuickDot's built-ins,
-    // not a read action (it answers about the text; nothing goes back).
     expect([...m.querySelectorAll('[data-mine]')].map((b) => b.dataset.mine)).toEqual(['p-1', 'p-3']);
     expect([...m.querySelectorAll('[data-edit]')].map((b) => b.dataset.edit)).toEqual(['p-1', 'p-3']);
-    expect(m.querySelector('img')).toBeNull();     // a name is text, never markup
+    expect(m.querySelector('img')).toBeNull();
     expect(m.querySelector('[data-mine="p-3"] .nt-transform-name').textContent).toBe('<img src=x onerror="alert(1)">');
     expect(m.querySelector('.xf-pill').textContent).toBe('Also in QuickDot');
     expect(m.querySelector('[data-new]')).not.toBeNull();
@@ -374,7 +355,7 @@ describe('Transforms: making and changing your own (one list with QuickDot)', ()
     await tick(50);
     expect(dialog()).not.toBeNull();
     expect(dialog().textContent).toContain('It’s in QuickDot too, for text you select in any app.');
-    click('[data-idea="0"]');                     // Action items
+    click('[data-idea="0"]');
     const made = { id: 'p-9', name: 'Action items', prompt: 'x', kind: 'replace', isBuiltin: false };
     api.saveQuickDotPromptChecked.mockResolvedValueOnce({ ok: true, prompts: [...PROMPTS, made] });
     api.getQuickDotPrompts.mockImplementation(async () => [...PROMPTS, made]);

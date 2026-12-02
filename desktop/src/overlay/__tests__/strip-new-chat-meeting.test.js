@@ -1,16 +1,3 @@
-/**
- * The strip's + (new chat) while a meeting is being asked about (2026-10-26:
- * "if i open a meeting note, and i now just wanna clear my mini strip to click
- * on the + sign for a new chat. i cant").
- *
- * "Ask about this meeting" in the history viewer renders the meeting's summary
- * straight into the thread — no exchange, no meeting notes view — and the two
- * places that decide whether there is anything to clear (the state machine
- * that greys the +, and the handler that bails out early) each kept their own
- * list of what counts. The meeting was on neither. Now one rule, in
- * thread-content.js, answers for both, and the history viewer tags the block
- * it renders. The rule runs here on a real DOM; the wiring is pinned by source.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +52,6 @@ describe('the wiring', () => {
     expect(a).toMatch(/import \{ threadHasContent \} from '\.\/thread-content\.js';/);
     expect(a).toMatch(/if \(!threadHasContent\(convThread\)\) return false; \/\/ already a new chat/);
     expect(a).toMatch(/cmdInput\.dataset\.placeholder = 'Ask anything';/);
-    // The new chat still clears the meeting's context and the notes view.
     expect(a).toMatch(/setOriginalScreenContext\(''\);/);
     expect(a).toMatch(/window\._qm_closeMeetingNotesView\?\.\(\);/);
   });

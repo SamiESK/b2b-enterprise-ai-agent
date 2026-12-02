@@ -10,11 +10,6 @@ const { estimateProcessingMs, addProcessingSample, SAMPLE_MAX, MIN_MS, MAX_MS } 
 
 const MIN = 60_000;
 
-/**
- * "Can we also add an estimated time for completion of processing?"
- * The estimate learns from this machine's own past write-ups; before it has
- * any, it starts from a guess that grows with the meeting's length.
- */
 describe('estimating the write-up', () => {
   it('starts from a guess that grows with the meeting', () => {
     const short = estimateProcessingMs(5 * MIN, []);
@@ -24,7 +19,6 @@ describe('estimating the write-up', () => {
   });
 
   it('learns this machine\'s pace from past meetings', () => {
-    // Every past meeting took 2 s per weighted minute (5 fixed + its length).
     const samples = [10, 30, 60].map((m) => ({ meetingMs: m * MIN, ms: 2000 * (5 + m) }));
     expect(estimateProcessingMs(45 * MIN, samples)).toBe(2000 * 50);
   });
@@ -47,6 +41,6 @@ describe('estimating the write-up', () => {
     for (let i = 0; i < SAMPLE_MAX + 3; i++) list = addProcessingSample(list, i * MIN, 30_000 + i);
     expect(list).toHaveLength(SAMPLE_MAX);
     expect(list[list.length - 1]).toEqual({ meetingMs: (SAMPLE_MAX + 2) * MIN, ms: 30_000 + SAMPLE_MAX + 2 });
-    expect(addProcessingSample(list, 5 * MIN, 0)).toHaveLength(SAMPLE_MAX);   // a zero-length wait is not a sample
+    expect(addProcessingSample(list, 5 * MIN, 0)).toHaveLength(SAMPLE_MAX);
   });
 });

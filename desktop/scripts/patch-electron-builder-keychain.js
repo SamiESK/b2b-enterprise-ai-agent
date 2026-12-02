@@ -1,45 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * patch-electron-builder-keychain.js — a signed Mac build works on macOS 26.
- * Runs at postinstall, after patch-electron-icon.js.
- *
- * electron-builder 24.13.3 (app-builder-lib/out/codeSign/macCodeSign.js)
- * creates a temporary keychain with a random password, imports the Developer
- * ID certificate into it, and then runs
- *
- *   security set-key-partition-list -S apple-tool:,apple: -s -k <password> <keychain>
- *
- * with the CERTIFICATE's password (CSC_KEY_PASSWORD) where the KEYCHAIN's own
- * password belongs. macOS 15 never checked that password on a keychain that is
- * already unlocked; macOS 26 does, so every signed build on a macos-26 runner
- * stops there with "SecKeychainUnlock: The user name or passphrase you entered
- * is not correct" (2026-11-05: the MODHS and GOFSCO Mac apps of company build
- * #11 and QuickMind's of Auto-update #1088, each on its own machine). The Mac
- * jobs start on macos-26 and only a re-run lands on macos-15, so every first
- * attempt failed, and when macos-15 has no machines nothing could sign at all.
- *
- * electron-builder fixed it upstream (app-builder-lib 26.18: importCerts takes
- * the keychain's password). This makes the same three-line change to the copy
- * we install. Electron-builder 24 → 26 is a bigger upgrade than this fix.
- *
- *   the shape it knows (24.13.3)   → patched
- *   already fixed (by this script, or by a newer electron-builder) → untouched
- *   anything else                  → untouched, with a warning; and
- *     electron-builder-keychain.test.js fails, so an upgrade cannot drop the
- *     fix without anyone noticing.
- *
- *   node scripts/patch-electron-builder-keychain.js [--file <macCodeSign.js>]
- */
 
 const fs = require('fs');
 const path = require('path');
 
 const TAG = '[patch-electron-builder-keychain]';
 
-// [what 24.13.3 says, what it says after the fix]: upstream's change, in its
-// own words, each found exactly once.
 const EDITS = [
   [
     'return await importCerts(keychainFile, certPaths, [cscKeyPassword, cscIKeyPassword].filter(it => it != null));',
@@ -64,10 +31,6 @@ function occurrences(text, needle) {
   return n;
 }
 
-/**
- * The fix applied to macCodeSign.js's source. Pure.
- * @returns {{ status: 'patched' | 'fixed' | 'unknown', source: string }}
- */
 function patchMacCodeSign(source) {
   const text = String(source == null ? '' : source);
   const takesKeychainPassword = /function importCerts\([^)]*\bkeychainPassword\)/.test(text);
@@ -80,7 +43,6 @@ function patchMacCodeSign(source) {
   return { status: 'patched', source: out };
 }
 
-/** Every installed copy of the file electron-builder signs with. */
 function installedFiles(desktopDir = path.join(__dirname, '..')) {
   const rel = path.join('app-builder-lib', 'out', 'codeSign', 'macCodeSign.js');
   return [

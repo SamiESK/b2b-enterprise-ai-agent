@@ -6,14 +6,7 @@ import path from 'node:path';
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * A DELETE SAYS SO, AS AN ADD DOES. "Added "Kubernetes" to Dictionary" had no
- * counterpart: a deleted word, snippet, meeting, chat, note, memory, prompt,
- * rule or connected server just went. Each now confirms with the same toast,
- * worded to mirror its add, and only once the delete has actually happened.
- */
 const CASES = [
-  // [file, the delete call, the toast it shows after]
   ['src/overlay/dictionary.js', 'await gone;', 'showOk(word ? `Deleted "${toastName(word)}" from Dictionary` : \'Word deleted\');'],
   ['src/overlay/snippets.js', 'await gone;', 'showOk(trigger ? `Deleted "${toastName(trigger)}"` : \'Snippet deleted\');'],
   ['src/overlay/meetings.js', 'await gone;', "showOk('Meeting deleted', m ? toastName(_meetingTitle(m)) : '');"],
@@ -37,7 +30,6 @@ describe.each(CASES)('%s', (file, call, toast) => {
     const src = read(file);
     const at = src.indexOf(call);
     expect(at, call).toBeGreaterThan(-1);
-    // The toast follows the delete closely: never before it, never far off.
     const after = src.slice(at, at + 700);
     expect(after).toContain(toast);
     expect(src.slice(Math.max(0, at - 400), at)).not.toContain(toast);

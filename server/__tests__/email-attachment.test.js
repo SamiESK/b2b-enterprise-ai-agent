@@ -4,13 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * "Make a PDF of the meeting and email it to Ayub" made the PDF and then asked
- * "would you like me to send the email with the attached PDF now?": send_email
- * had no way to carry a file, so the model could not offer the confirm card.
- * Now the model sets attach_file, the route attaches the conversation's latest
- * [FILE] spec, and the Gmail send rebuilds it as a real attachment.
- */
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const { buildMimeMessage, ACTION_CAPABILITIES } = require_(path.join(SERVER, 'integrations/actions.js'));

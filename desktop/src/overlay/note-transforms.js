@@ -1,34 +1,10 @@
-/* ══ NOTES — TRANSFORMS: the built-ins, the user's own, the menu, the dialog ══
- *
- * 2026-11-05: "can we add transforms? like custom ones?" … "share them with
- * quickdot". A transform of the user's own IS a QuickDot prompt: one list,
- * stored on the server (quickdot_prompts), the same Free cap, the same edits.
- * One made here is in QuickDot for text selected in any app; one made in
- * QuickDot is here for notes. Notes lists only the ones that CHANGE text
- * (kind 'replace'): a 'read' prompt such as Explain answers about the text and
- * has nothing to put back in a note.
- *
- * The three built-ins stay Notes' own (Polish, More professional, More
- * concise): they are not QuickDot prompts and are not counted.
- *
- * A company's own app has no QuickDot (2026-11-08, lib/companyFeatures.js):
- * the transforms work the same and are stored the same way, and nothing here
- * mentions QuickDot there (every such word is marked data-qm-feature).
- *
- * The menu is drawn here and shown in the native Transforms window
- * (transforms-window.html), which only relays the row picked. Every string
- * from the user (a name, an instruction) is escaped: the window sets the HTML.
- */
 
-/** Notes' own three. `instruction` is what the model is asked to do; the
- *  output rules are added in main (lib/transformCommand.js). */
 export const BUILT_IN_TRANSFORMS = [
   { id: 'polish',       label: 'Polish',            desc: 'Tighten wording and flow.',     instruction: 'Polish this text: tighten the wording and improve the flow. Keep its meaning and its voice.' },
   { id: 'professional', label: 'More professional', desc: 'Formal tone, clear structure.', instruction: 'Rewrite this text in a more professional tone with a clear structure.' },
   { id: 'concise',      label: 'More concise',      desc: 'Trim to the essentials.',       instruction: 'Make this text more concise: trim it to the essentials and keep every key point.' },
 ];
 
-/** Starting points in the New transform dialog. */
 export const TRANSFORM_IDEAS = [
   { label: 'Action items',         name: 'Action items',         instruction: 'Turn this into a checklist of next steps. One per line, each starting with a verb, with the person’s name when the note says who.' },
   { label: 'Summary for my manager', name: 'For my manager',     instruction: 'Summarize this for my manager in three short bullet points: what happened, what is decided, and what I need from them.' },
@@ -40,7 +16,6 @@ export const TRANSFORM_IDEAS = [
 export const NAME_MAX = 40;
 export const INSTRUCTION_MAX = 2000;
 
-/** Is this QuickDot prompt one of the user's own that changes text? */
 export function isNoteTransform(p) {
   if (!p || typeof p !== 'object' || p.id == null) return false;
   if (p.isBuiltin === true || p.is_builtin === true) return false;
@@ -49,12 +24,10 @@ export function isNoteTransform(p) {
   return typeof p.prompt === 'string' && !!p.prompt.trim() && typeof p.name === 'string' && !!p.name.trim();
 }
 
-/** The user's own transforms, in their QuickDot order. */
 export function noteTransformsFrom(prompts) {
   return (Array.isArray(prompts) ? prompts : []).filter(isNoteTransform);
 }
 
-/** The second line of a row of the user's own: what it does, in a line. */
 export function transformSummary(p) {
   const d = String((p && p.description) || '').trim();
   if (d) return d;
@@ -69,11 +42,6 @@ const _esc = (s) => String(s == null ? '' : s)
 const PENCIL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 const PLUS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
 
-/**
- * The menu's markup, for the native Transforms window.
- * @param {{ mine?: object[], hasSelection?: boolean }} o
- * @returns {string}
- */
 export function transformsMenuHtml({ mine = [], hasSelection = false } = {}) {
   const own = noteTransformsFrom(mine);
   const hint = hasSelection
@@ -88,9 +56,6 @@ export function transformsMenuHtml({ mine = [], hasSelection = false } = {}) {
       '</button>');
   }
   out.push('<div class="xf-sep"></div>');
-  // A company's app has no QuickDot (lib/companyFeatures.js): its people's
-  // transforms are Notes' alone, and every word about QuickDot goes there
-  // (brand-preload.js hides data-qm-feature="quickDot").
   out.push('<div class="xf-label"><span>Yours</span><span class="xf-pill" data-qm-feature="quickDot">Also in QuickDot</span></div>');
   if (!own.length) {
     out.push('<p class="xf-empty">Make your own<span data-qm-feature="quickDot">, and it works on text you select in any app too</span>.</p>');
@@ -110,18 +75,6 @@ export function transformsMenuHtml({ mine = [], hasSelection = false } = {}) {
   return out.join('');
 }
 
-/* ── The New / Edit transform dialog ─────────────────────────────────────────
- * An in-app dialog (the shared .qm-dlg material, css/overlay/29-dialogs.css
- * and 04-glass.css), appended to <body> like every other dialog.
- *
- * openTransformDialog({ existing, save, remove, confirmRemove, seePlans })
- *   existing       the prompt being edited, or null for a new one
- *   save(prompt)   → { ok, prompts } | { ok:false, error, code }
- *   remove(id)     → the list after the delete
- *   confirmRemove(name) → Promise<boolean>
- *   seePlans()     opens the plans (Free's cap)
- * Resolves { action: 'saved'|'deleted'|'cancel', prompts?, prompt? }.
- */
 export function openTransformDialog({ existing = null, save, remove, confirmRemove, seePlans } = {}) {
   return new Promise((resolve) => {
     const editing = !!existing;
@@ -229,7 +182,6 @@ export function openTransformDialog({ existing = null, save, remove, confirmRemo
     }
 
     function onKey(e) {
-      // A confirm opened over this one handles its own keys.
       if (backdrop.nextElementSibling && backdrop.nextElementSibling.classList.contains('qm-dlg-backdrop')) return;
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); finish({ action: 'cancel' }); return; }
       if (e.key === 'Enter' && (e.target === nameEl || ((e.metaKey || e.ctrlKey) && e.target === whatEl))) {
@@ -259,6 +211,6 @@ export function openTransformDialog({ existing = null, save, remove, confirmRemo
     for (const el of [nameEl, whatEl]) el.addEventListener('input', () => { el.classList.remove('is-error'); if (errEl.textContent) showError(''); });
 
     document.body.appendChild(backdrop);
-    setTimeout(() => { try { nameEl.focus(); } catch { /* gone */ } }, 40);
+    setTimeout(() => { try { nameEl.focus(); } catch { } }, 40);
   });
 }

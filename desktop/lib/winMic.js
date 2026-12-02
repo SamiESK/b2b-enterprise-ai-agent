@@ -1,17 +1,5 @@
 'use strict';
 
-/**
- * winMic.js — Which apps are CURRENTLY using the microphone, on Windows.
- *
- * Reads the OS privacy "ConsentStore" via the registry API through koffi
- * (no PowerShell, no process spawn). Windows records, per app, a
- * LastUsedTimeStart / LastUsedTimeStop FILETIME under:
- *   HKCU\...\CapabilityAccessManager\ConsentStore\microphone\{NonPackaged|*}
- * An app is using the mic RIGHT NOW when its LastUsedTimeStop == 0.
- *
- * This is the reliable signal for "is a meeting happening" — far better than
- * guessing from window titles (Zoom's title varies; the mic doesn't lie).
- */
 
 const HKEY_CURRENT_USER   = 0x80000001;
 const KEY_READ            = 0x20019;
@@ -19,7 +7,6 @@ const ERROR_NO_MORE_ITEMS = 259;
 const NAME_MAX            = 512;
 const VALNAME             = Buffer.from('LastUsedTimeStop\0', 'utf16le');
 
-// The two stores: classic win32 exes (NonPackaged) and packaged/UWP apps.
 const BASES = [
   'Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone\\NonPackaged',
   'Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone',
@@ -50,7 +37,6 @@ function _openKey(hParent, subPath) {
   return phk.readBigInt64LE(0);
 }
 
-// LastUsedTimeStop == 0 → the app is using the mic at this moment.
 function _isInUse(hSub) {
   const data = Buffer.alloc(8);
   const cb = Buffer.alloc(4); cb.writeUInt32LE(8, 0);
@@ -58,26 +44,16 @@ function _isInUse(hSub) {
   return data.readBigUInt64LE(0) === 0n;
 }
 
-/**
- * Names (registry subkeys) of apps currently capturing the mic. Subkeys look
- * like "C:#Program Files#Zoom#bin#Zoom.exe" (NonPackaged) or a PackageFamilyName.
- * @returns {string[]}
- */
 function getActiveMicApps() {
-  // The audio engine first (winMicLive.js): this registry store can go stale
-  // (it stopped being written on a tester's PC on 2026-10-14, and an entry a
-  // crash left at 0 reads as "on the mic" forever). The registry answers only
-  // while the live reader has nothing fresh (it is starting, or no helper).
   try {
     const live = require('./winMicLive').current();
     if (live !== null) { _source = 'audio engine'; return live; }
-  } catch { /* fall through to the registry */ }
+  } catch { }
   _source = 'registry';
   return _registryMicApps();
 }
 
 let _source = 'registry';
-/** Where the last getActiveMicApps() answer came from: 'audio engine' or 'registry'. */
 function micSource() { return _source; }
 
 function _registryMicApps() {
@@ -104,13 +80,6 @@ function _registryMicApps() {
   return out;
 }
 
-// ── Mic CONSENT (the one real Windows "permission") ──────────────────────────
-// Settings → Privacy & security → Microphone has two switches that gate
-// desktop apps: the master "Microphone access" (parent key Value) and "Let
-// desktop apps access your microphone" (NonPackaged Value). Either on "Deny"
-// and every getUserMedia in the app records silence with NO error — so the
-// settings Permissions page surfaces it. REG_SZ "Allow"/"Deny" at the same
-// keys the usage scan above reads.
 const CONSENT_VALNAME = Buffer.from('Value\0', 'utf16le');
 
 function _consentAt(base) {
@@ -125,7 +94,6 @@ function _consentAt(base) {
   } finally { try { _RegCloseKey(hk); } catch {} }
 }
 
-/** 'granted' | 'denied' | 'unknown' — denied when EITHER switch is off. */
 function getMicConsent() {
   if (!_init()) return 'unknown';
   try {

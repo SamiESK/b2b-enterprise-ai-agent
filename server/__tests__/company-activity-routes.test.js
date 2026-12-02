@@ -3,11 +3,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// The activity console's routes over HTTP (ADR 0037, addendum 2026-11-06,
-// phase 3), through the real routes/enterprise.js with what they call stood
-// in for: only a company's admins reach them, always for their own company;
-// the filters arrive cleaned; a CSV comes back as a download; and what admins
-// change is written to the admin changes in our own words.
 
 const CO = '6725b9b7-02c1-499c-ae2c-76acb959a0d9';
 const OTHER = '2b6f1c3e-8a4d-4f1e-9c2b-7d5e6f8a9b0c';
@@ -112,9 +107,8 @@ beforeEach(() => {
 
 async function call(method, p, body) {
   const r = await fetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  // The raw bytes: Response.text() would drop a leading byte-order mark.
   const text = Buffer.from(await r.arrayBuffer()).toString('utf8');
-  let json = null; try { json = JSON.parse(text); } catch { /* CSV */ }
+  let json = null; try { json = JSON.parse(text); } catch { }
   return { status: r.status, headers: r.headers, text, body: json };
 }
 

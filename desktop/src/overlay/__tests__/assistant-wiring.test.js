@@ -1,8 +1,3 @@
-/**
- * QuickMind Assistant, first slice (ADR 0025): the wiring around the run.
- * Source assertions — the window, the IPC and the streams need a live Electron
- * main process; the run itself is exercised in assistant-controller.test.js.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,17 +23,13 @@ describe('the overlay window', () => {
     expect(ctor).toMatch(/contextIsolation: true/);
     expect(ctor).toMatch(/nodeIntegration: false/);
     expect(ctor).toMatch(/preload-assistant\.js/);
-    // It only draws the hand: nothing on it takes the mouse, not even moves.
     expect(IPC).toMatch(/win\.setIgnoreMouseEvents\(true\);/);
     expect(IPC).not.toMatch(/setIgnoreMouseEvents\(true, \{ forward: true \}\)|setFocusable\(true\)/);
-    // setAlwaysOnTop resets the Space behaviour, so all-Spaces goes on both sides.
     const order = IPC.slice(IPC.indexOf("win.setAlwaysOnTop(true, 'screen-saver'") - 200, IPC.indexOf("win.setAlwaysOnTop(true, 'screen-saver'") + 250);
     expect((order.match(/setVisibleOnAllWorkspaces/g) || []).length).toBe(2);
   });
 
   it('is made only when a run begins (never while the Assistant is off) and destroyed after', () => {
-    // The only constructor is inside _open, which only the controller calls —
-    // after its setting check (assistant-controller.test.js).
     expect((IPC.match(/new BrowserWindow\(/g) || []).length).toBe(1);
     const open = IPC.slice(IPC.indexOf('function _open()'), IPC.indexOf('function _send('));
     expect(open).toContain('new BrowserWindow(');
@@ -46,17 +37,14 @@ describe('the overlay window', () => {
   });
 
   it('takes answers only from the conversation the run is in: no other window can say yes to a send', () => {
-    // The overlay page only says it is ready; it answers nothing.
     expect(IPC.slice(IPC.indexOf("'assistant:ready'"), IPC.indexOf("'assistant:ready'") + 120)).toMatch(/_fromOverlay\(e\)/);
     for (const ch of ['assistant:answer', 'assistant:confirm-result', 'assistant:activity', 'assistant:transcribe', 'assistant:speak']) {
       const at = IPC.indexOf(`'${ch}'`);
       expect(at, ch).toBeGreaterThan(-1);
       expect(IPC.slice(at, at + 120), ch).toMatch(/_fromSurface\(e\)/);
     }
-    // Stopping is always safe: the run's conversation, or the pill (the strip window).
     expect(IPC).toMatch(/'assistant:stop', \(e\) => \{ if \(_fromSurface\(e\) \|\| _fromStrip\(e\)\) _controller\.stop\('user'\); \}/);
     expect(IPC).not.toContain("'assistant:set-interactive'");
-    // The window that may answer is the live run's, set only when that run is the one that starts.
     expect(IPC).toMatch(/function _fromSurface\(e\) \{[\s\S]*?e\.sender === wc/);
     expect(IPC).toMatch(/const mine = surface && !_controller\.isRunning\(\) \? surface : null;\s*if \(mine\) _runSurface = mine;/);
   });
@@ -74,12 +62,10 @@ describe('the overlay window', () => {
       expect(MAIN, ch).toContain(`'${ch}'`);
       expect(IPC, ch).toContain(`'${ch}'`);
     }
-    // Each window hears its own run's events.
     expect(STRIP).toMatch(/onAssistantEvent: \(cb\) => ipcRenderer\.on\("strip-assistant-event"/);
     expect(MAIN).toMatch(/onAssistantEvent: \(cb\) => ipcRenderer\.on\('overlay-chat:assistant-event'/);
     expect(IPC).toContain("w.webContents.send('strip-assistant-event', ev)");
     expect(IPC).toContain("w.webContents.send('overlay-chat:assistant-event', ev)");
-    // The pill's Stop.
     expect(STRIP).toMatch(/assistantStop: \(\) => ipcRenderer\.send\("assistant:stop"\)/);
   });
 
@@ -88,7 +74,6 @@ describe('the overlay window', () => {
     expect(shipsPattern('lib/**/*.js')).toBe(true);
     expect(shipsPattern('ipc/**/*.js')).toBe(true);
     expect(read('main.js')).toMatch(/require\('\.\/ipc\/assistant'\)\.register\(\{ store, transcribeAudioViaAPI, synthesizeSpeechViaAPI, agentStep \}\)/);
-    // Each look is counted like any AI request, so an update restart never lands mid-run.
     expect(read('main.js')).toMatch(/const agentStep = _trackAsync\('an Assistant step', require\(path\.join\(serverPath, 'apiClient'\)\)\.agentStep\);/);
   });
 });
@@ -108,17 +93,12 @@ describe('the three command streams hand an Assistant action to the runner, not 
       expect(branch).toMatch(/isAssistantAction\(event\.action\)/);
       expect(branch).toMatch(/handleStreamAction\(event\.action,/);
       expect(branch).toContain(resultChannel);
-      // The Assistant check comes first: its action never reaches the card.
       expect(branch.indexOf('isAssistantAction')).toBeLessThan(branch.indexOf(cardChannel));
-      // …and every request from it says whether the Assistant is on.
       expect(src).toMatch(/\.\.\.require\('\.\/assistant'\)\.requestFields\(\),/);
     });
   }
 
   it('a reply that proposes one is never pasted into the user\'s app', async () => {
-    // The paste decision goes out with stream-done. The reply's own action
-    // event arrives after it, so the reply text decides; an action the server
-    // recovered by a retry arrives BEFORE it, so that event decides too.
     for (const file of ['ipc/pill.js', 'ipc/strip.js']) {
       const src = read(file);
       expect(src, file).toMatch(/if \(shouldPaste && \(_assistantActed \|\| require\('\.\/assistant'\)\.replyHasAssistantAction\(fullResult\)\)\) shouldPaste = false;/);
@@ -158,7 +138,6 @@ describe('the three command streams hand an Assistant action to the runner, not 
     expect(SH).toMatch(/const hadCard = !!\(result && result\.status !== 'refused' && assistant\.takeShown\(\)\);\s*if \(!hadCard\) appendAssistantNote\(convThread, '\.conv-msg-ai', result\);/);
     const OH = read('src/overlay/ipc-handlers.js');
     expect(OH).toMatch(/const hadCard = !!\(result && result\.status !== 'refused' && _ovAssistant && _ovAssistant\.takeShown\(\)\);\s*if \(!hadCard\) appendAssistantNote\(msgList, '\.chat-msg-ai', result\);/);
-    // The strip and the chat each make the card from the run's events.
     const SA = read('src/strip/assistant.js');
     expect(SA).toMatch(/createAssistantSurface\(\{/);
     expect(SA).toMatch(/mount: \(el\) => mountAssistantRun\(el\)/);
@@ -166,7 +145,6 @@ describe('the three command streams hand an Assistant action to the runner, not 
     expect(SH).toContain("import { assistant } from './assistant.js';");
     expect(OH).toMatch(/_ovAssistant = createAssistantSurface\(\{/);
     expect(OH).toMatch(/E\.onAssistantEvent\(\(ev\) => _ovAssistant\.event\(ev\)\)/);
-    // Each stream hands its run its own conversation.
     expect(read('ipc/strip.js')).toContain('_assistant.handleStreamAction(event.action, (r) => sendToStrip("strip-assistant-result", r), _assistant.stripSurface());');
     expect(read('ipc/pill.js')).toContain('_assistant.handleStreamAction(event.action, (r) => sendToStrip("strip-assistant-result", r), _assistant.stripSurface());');
     expect(read('ipc/conversations.js')).toContain("_assistant.handleStreamAction(event.action, (r) => state.sendToWindow(win, 'overlay-chat:assistant-result', r), _assistant.chatSurface(win));");
@@ -182,10 +160,8 @@ describe('the three command streams hand an Assistant action to the runner, not 
     const FB = read('floating-btn.js');
     expect(FB).toMatch(/window\.setPillAssistant = setPillAssistant;/);
     expect(FB).toMatch(/b\.addEventListener\('click', \(e\) => \{ e\.stopPropagation\(\); try \{ window\.floatAPI\.assistantStop\(\); \} catch \{[^}]*\} \}\);/);
-    // returnToIdle (a stream ending, a dictation ending) gives the pill back to a live run.
     const rti = FB.slice(FB.indexOf('function returnToIdle()'), FB.indexOf('cancelBtn.addEventListener'));
     expect(rti).toMatch(/if \(_assist\) _applyAssist\(\);/);
-    // Never over a dictation or a command's own narration.
     expect(FB).toMatch(/if \(cur !== S\.IDLE && cur !== S\.BUSY\) return;/);
     expect(read('src/strip/assistant.js')).toMatch(/window\.setPillAssistant\(\{ \.\.\.s, glyph: buddySvg\(s\.face \|\| 'work', 26\) \}\)/);
   });

@@ -1,12 +1,5 @@
 'use strict';
 
-// ── Daily Brief ───────────────────────────────────────────────────────────────
-// "Your day with QuickMind": a per-user recap of yesterday's meetings, action
-// items, dictations, and chats, assembled from data the server already stores.
-// Generated ON DEMAND the first time the user's app asks for a given day (so
-// only active users spend anything), cached in daily_briefs, and served from
-// cache after that. The client passes ITS local date + timezone offset — the
-// server never guesses timezones.
 
 const express = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -23,10 +16,6 @@ async function resolveUserId(req) {
 
 const _itemText = (a) => (typeof a === 'string' ? a : (a && a.task) || '');
 
-// GET /api/daily-brief?date=YYYY-MM-DD&tzOffset=<minutes>
-// date     = the LOCAL day the brief covers (the client passes its yesterday).
-// tzOffset = Date.getTimezoneOffset() minutes (positive = behind UTC) — used to
-//            translate that local day into a UTC window for the queries.
 router.get('/', async (req, res) => {
   try {
     const userId = await resolveUserId(req);
@@ -40,7 +29,6 @@ router.get('/', async (req, res) => {
     );
     if (cached.rows.length) return res.json({ brief: cached.rows[0].brief, cached: true });
 
-    // Local day bounds → UTC instants
     const dayStartUtc = new Date(new Date(`${dateStr}T00:00:00Z`).getTime() + tzOffset * 60000);
     const dayEndUtc = new Date(dayStartUtc.getTime() + 24 * 3600 * 1000);
 
@@ -70,8 +58,6 @@ router.get('/', async (req, res) => {
       chats: chats.rows[0].n,
     };
     if (!counts.meetings && !counts.dictations && !counts.chats) {
-      // Nothing happened — do NOT cache: late-arriving data (a recovered
-      // meeting, an offline sync) should still be able to produce a brief.
       return res.json({ brief: null, empty: true });
     }
 
@@ -91,8 +77,6 @@ router.get('/', async (req, res) => {
       .flatMap((m) => m.action_items.map((task) => ({ task, meeting_id: m.id, meeting_title: m.title })))
       .slice(0, 10);
 
-    // One-sentence headline on the chore model. Best-effort — the brief is
-    // fully useful without it, so a model outage never blocks generation.
     let headline = '';
     try {
       const { chatCompletionWithMessages } = require('../aiServices');
@@ -129,9 +113,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/daily-brief/history?limit=14 — past briefs for the Insights archive.
-// The app no longer shows that archive; this stays for installed builds that
-// still ask for it. Delete it once those builds have updated.
 router.get('/history', async (req, res) => {
   try {
     const userId = await resolveUserId(req);

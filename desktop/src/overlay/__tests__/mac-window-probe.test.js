@@ -1,20 +1,3 @@
-/**
- * The window probe on macOS 26, and owner names compared alike (2026-10-25:
- * "seems like quickmind is unable to read whatsapp. why?").
- *
- * Two outputs from the user's Mac are the fixtures here. First, the list
- * itself: `ObjC.deepUnwrap(CGWindowListCopyWindowInfo(…))` came back as
- * "[object Ref]" — no length, no filter — so the probe's loop over `all.length`
- * ran zero times and EVERY app had "no on-screen window"; the CF C functions
- * read all 28 rows. Second, WhatsApp's row: owner "‎WhatsApp" (a
- * LEFT-TO-RIGHT MARK before the W), layer 0, 1200×791, id 22532 — a window the
- * old exact comparison with "WhatsApp" could never match.
- *
- * The probe's pure part is one string of plain JavaScript spliced into both
- * scripts and evaluated in Node, so these tests run the very functions the
- * scripts run, on rows shaped like the real ones; the bridge ladder runs here
- * against fakes of the three shapes the bridge can hand back.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,9 +13,9 @@ const { norm, pickFront, pickLargest, seenOwners } = P._pure;
 const row = (owner, w, h, id, layer = 0, pid = 4242) => ({
   kCGWindowOwnerName: owner, kCGWindowLayer: layer, kCGWindowBounds: { X: 100, Y: 80, Width: w, Height: h }, kCGWindowNumber: id, kCGWindowOwnerPID: pid,
 });
-const WA = row('‎WhatsApp', 1200, 791, 22532);          // the user's Mac, verbatim
-const WA_PANEL = row('‎WhatsApp', 160, 120, 22540);     // a popover: too small to be the window
-const WA_BAR = row('WhatsApp', 1400, 24, 22541, 25);         // a menu-bar item: another layer
+const WA = row('‎WhatsApp', 1200, 791, 22532);
+const WA_PANEL = row('‎WhatsApp', 160, 120, 22540);
+const WA_BAR = row('WhatsApp', 1400, 24, 22541, 25);
 const SAFARI = row('Safari', 1400, 900, 100, 0, 77);
 const SETTINGS = row('System Settings', 715, 600, 3000, 0, 9);
 
@@ -41,7 +24,7 @@ describe('owner names compared alike', () => {
     expect(norm('‎WhatsApp')).toBe('WhatsApp');
     expect(P.normalizeOwner(' ‏Google Chrome​ ')).toBe('Google Chrome');
     expect(norm('‪Messages‬')).toBe('Messages');
-    expect(norm('Café')).toBe('Café');   // composed, so two spellings of one name agree
+    expect(norm('Café')).toBe('Café');
     expect(norm(null)).toBe('');
     expect(norm(undefined)).toBe('');
     expect(norm(42)).toBe('42');

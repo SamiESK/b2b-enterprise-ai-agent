@@ -11,12 +11,6 @@ const require_ = createRequire(import.meta.url);
 const svc = require_(path.join(D, 'lib', 'askService.js'));
 const read = (p) => readFileSync(path.join(D, p), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * "Ask QuickMind" from any app's right-click menu. On macOS that is a Service:
- * a Quick Action bundle in ~/Library/Services that receives the selection and
- * opens quickmind://ask?text=… . The bundle's two files are generated here;
- * these tests pin their shape and the URL contract on the receiving end.
- */
 
 describe('the Quick Action bundle', () => {
   it('Info.plist registers a text service named as the in-app menu row', () => {
@@ -26,18 +20,15 @@ describe('the Quick Action bundle', () => {
     expect(p).toContain('<string>Ask QuickMind</string>');
     expect(p).toContain('<string>runWorkflowAsService</string>');
     expect(p).toContain('<string>public.utf8-plain-text</string>');
-    // The same label the in-app context menu uses — one name for one action.
-    // QuickMind's app reads "Ask QuickMind"; a company's own app shows its name (ADR 0037).
     expect(read('lib/contextMenu.js')).toContain("label: require('./brand').text('Ask QuickMind')");
   });
 
   it('document.wflow is one Run Shell Script action taking the text as arguments', () => {
     const w = svc.serviceWorkflow();
     expect(w).toContain('<string>/System/Library/Automator/Run Shell Script.action</string>');
-    expect(w).toContain('<key>inputMethod</key>\n\t\t\t\t\t<integer>1</integer>'); // as arguments
+    expect(w).toContain('<key>inputMethod</key>\n\t\t\t\t\t<integer>1</integer>');
     expect(w).toContain('<string>com.apple.Automator.servicesMenu</string>');
     expect(w).toContain('<string>com.apple.Automator.text</string>');
-    // The script is inside the plist, XML-escaped, and opens the ask URL.
     expect(w).toContain('open &quot;quickmind://ask?text=$enc&quot;'.replace(/&quot;/g, '"'));
   });
 
@@ -51,7 +42,6 @@ describe('the Quick Action bundle', () => {
 
   it('both files are well-formed plists (every <key> is followed by a value, tags balance)', () => {
     for (const body of [svc.serviceInfoPlist(), svc.serviceWorkflow()]) {
-      // Open tags may carry attributes (<plist version="1.0">); <dict/> is self-closing and skipped.
       const tags = [...body.matchAll(/<(\/?)(dict|array|plist)(?:\s[^>]*)?>/g)];
       const stack = [];
       for (const [, close, name] of tags) {
@@ -59,7 +49,7 @@ describe('the Quick Action bundle', () => {
         else expect(stack.pop()).toBe(name);
       }
       expect(stack).toEqual([]);
-      expect(body).not.toMatch(/<key>[^<]*<\/key>\s*<key>/); // a key with no value
+      expect(body).not.toMatch(/<key>[^<]*<\/key>\s*<key>/);
     }
   });
 });
@@ -97,7 +87,6 @@ describe('the install is idempotent', () => {
     const b = svc.installAskService({ home, refresh });
     expect(b.wrote).toBe(false);
     expect(pokes).toBe(1);
-    // A stale bundle (older script) is rewritten.
     writeFileSync(path.join(a.path, 'Contents', 'document.wflow'), 'old');
     expect(svc.installAskService({ home, refresh }).wrote).toBe(true);
     expect(pokes).toBe(2);
@@ -118,10 +107,8 @@ describe('wiring', () => {
     expect(src).toMatch(/url\.startsWith\(askService\.ASK_URL_PREFIX\)\) \{\s*handleAskUrl\(url\);/);
     expect(src).toMatch(/argv\.find\(\(a\) => a\.startsWith\(askService\.ASK_URL_PREFIX\)\)/);
     const fn = src.slice(src.indexOf('function handleAskUrl'), src.indexOf('app.on("open-url"'));
-    // The SAME delivery the in-app "Ask QuickMind" row uses.
     expect(fn).toContain("state._pendingStripUserMessage = { transcript: ask.text, run: true };");
     expect(fn).toContain("windowManager.expandStrip(store, { mode: 'command' })");
-    // Not before sign-in: nothing to send it to.
     expect(fn).toMatch(/isOnboarding\(\)\) \{ _focusApp\(\); return true; \}/);
   });
 });

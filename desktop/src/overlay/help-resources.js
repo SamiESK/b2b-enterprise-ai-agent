@@ -1,21 +1,6 @@
-/* ══ HELP · RESOURCES ══
-   The four Resources links on the Help page open a sheet each:
-
-     Keyboard shortcuts   the user's OWN shortcuts, read live from settings
-     Documentation        short guides (help-content.js DOCS)
-     What's new           release notes (help-content.js CHANGELOG)
-     System status        live checks: the API, the account, Google,
-                          permissions, the installed version and updates
-
-   Everything shown is either read from the app at the moment the sheet opens
-   or written in help-content.js; nothing is a placeholder. */
 import { docsFor, changelogFor } from './help-content.js';
 import { featureOff } from '../shared/company-features.js';
 
-// The guides and release notes this app shows: a company's app has no meetings
-// and no QuickDot (src/shared/company-features.js), so neither are their guides.
-// Kept while what is off stays the same, so a guide found in it is the same
-// object the next look finds (docPage's previous and next).
 const _off = () => ['meetings', 'quickDot'].filter(featureOff);
 let _docs = null, _docsKey = null;
 function docs() {
@@ -28,13 +13,10 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const api = () => window.electronAPI || {};
 const isMac = () => (api().platform || (navigator.platform || '').toLowerCase()) === 'darwin' || /mac/i.test(navigator.platform || '');
 
-// ── keycaps ────────────────────────────────────────────────────────────────
 const MAC_KEYS = { Alt: '⌥', Option: '⌥', Cmd: '⌘', Command: '⌘', Meta: '⌘', CommandOrControl: '⌘', Ctrl: '⌃', Control: '⌃', Shift: '⇧', Space: 'Space', Enter: '↩', Return: '↩', Escape: 'Esc', Esc: 'Esc',
-  // One right-side modifier on its own (lib/soloKey.js), either platform's name.
   RightOption: 'Right ⌥', RightAlt: 'Right ⌥', RightCommand: 'Right ⌘', RightWin: 'Right ⌘', RightControl: 'Right ⌃', RightCtrl: 'Right ⌃', RightShift: 'Right ⇧' };
 const WIN_KEYS = { Alt: 'Alt', Option: 'Alt', Cmd: 'Ctrl', Command: 'Ctrl', Meta: 'Win', Super: 'Win', CommandOrControl: 'Ctrl', Ctrl: 'Ctrl', Control: 'Ctrl', Shift: 'Shift', Space: 'Space', Enter: 'Enter', Return: 'Enter', Win: 'Win',
   RightAlt: 'Right Alt', RightOption: 'Right Alt', RightWin: 'Right Win', RightCommand: 'Right Win', RightCtrl: 'Right Ctrl', RightControl: 'Right Ctrl', RightShift: 'Right Shift' };
-/** "Alt+Z" → ['⌥', 'Z'] on a Mac, ['Alt', 'Z'] on Windows. Pure. */
 export function keycaps(accel, mac = isMac()) {
   const map = mac ? MAC_KEYS : WIN_KEYS;
   return String(accel || '').split('+').map((k) => k.trim()).filter(Boolean).map((k) => map[k] || (k.length === 1 ? k.toUpperCase() : k));
@@ -42,7 +24,6 @@ export function keycaps(accel, mac = isMac()) {
 const caps = (list) => list.map((k) => `<kbd class="qm-kbd">${esc(k)}</kbd>`).join('<span class="qm-kbd-plus"></span>');
 const capsFor = (accel) => (accel ? caps(keycaps(accel)) : '<span class="qm-res-none">Not set</span>');
 
-// ── the sheet ──────────────────────────────────────────────────────────────
 let _sheet = null;
 function sheet() {
   if (_sheet) return _sheet;
@@ -93,7 +74,6 @@ const ICON = {
   status: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
 };
 
-// ── Keyboard shortcuts ─────────────────────────────────────────────────────
 export async function openShortcuts() {
   const b = open('shortcuts', { icon: ICON.keys, title: 'Keyboard shortcuts', sub: 'Yours, as they are set right now.' }, '<p class="qm-res-muted">Reading your settings…</p>');
   let s = {}, strip = {}, prompts = [];
@@ -102,7 +82,6 @@ export async function openShortcuts() {
   try { prompts = (await api().getQuickDotPrompts()) || []; } catch {}
   if (!Array.isArray(prompts)) prompts = prompts.prompts || [];
   const row =(what, how, accel) => `<div class="qm-sc-row"><div class="qm-sc-what"><b>${esc(what)}</b><span>${esc(how)}</span></div><div class="qm-sc-keys">${accel}</div></div>`;
-  // A company's app has no QuickDot: no preset hotkeys to list, nothing to turn on.
   const dotHere = !featureOff('quickDot');
   const dots = dotHere ? prompts.filter((p) => p && p.shortcut) : [];
   const mod = isMac() ? '⌘' : 'Ctrl';
@@ -127,14 +106,8 @@ export async function openShortcuts() {
   b.querySelectorAll('[data-go]').forEach((btn) => btn.addEventListener('click', () => goSettings('general')));
 }
 
-// ── Documentation ──────────────────────────────────────────────────────────
-// Grouped guides with a search, each opening on a header in its own colour
-// with the user's own shortcut for it, numbered steps, phrases to try (click
-// to copy), what's good to know, and buttons that go where the guide says.
 const DOC_ICONS = {
   spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
-  // The next nine are the sidebar's own icons (overlay.html nav), so a guide
-  // looks like the page it is about.
   mic: { vb: '0 0 20 20', sw: 1.4, body: '<rect x="8" y="2.5" width="4" height="9" rx="2"/><path d="M4.5 9.5C4.5 12.5 7 14.5 10 14.5C13 14.5 15.5 12.5 15.5 9.5"/><line x1="10" y1="14.5" x2="10" y2="17"/><line x1="7" y1="17" x2="13" y2="17"/>' },
   ask: { vb: '0 0 20 20', sw: 1.4, body: '<path d="M3 6C3 4.9 3.9 4 5 4H15C16.1 4 17 4.9 17 6V12C17 13.1 16.1 14 15 14H8L4.5 17V14H5C3.9 14 3 13.1 3 12V6Z"/>' },
   dot: { vb: '0 0 20 20', sw: 1.4, body: '<circle cx="10" cy="10" r="3" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="6.5"/>' },
@@ -158,7 +131,6 @@ const I_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" str
 const I_COPY = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
 const I_SEARCH = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
 
-/** All the words in a guide, for the search box. Pure. */
 export function docText(d) {
   return [d.title, d.lede, d.intro, ...(d.steps || []).flatMap((x) => [x.t, x.d]), ...(d.tryIt || []), ...(d.good || []),
     ...(d.examples || []).flatMap((x) => [x.k, x.v])].join(' ').toLowerCase();
@@ -171,11 +143,6 @@ async function _myKeys() {
   return out;
 }
 
-// ── Guide illustrations ────────────────────────────────────────────────────
-// A short loop at the top of a guide, showing the feature doing its job. Pure
-// HTML + CSS (10-help.css, .qm-demo): every element's RESTING style is the
-// last frame, and the keyframes only add the earlier ones, so reduced motion
-// (which switches the animations off) shows the finished result.
 const DEMOS = {
   dictionary: {
     label: 'A misheard name, fixed once and learned',
@@ -227,8 +194,6 @@ function docPage(d, keys) {
   const key = d.shortcut ? keys[d.shortcut] : null;
   const keyLbl = { dictationShortcut: 'Hold to dictate', shortcut: 'Your shortcut', quickdot: 'First prompt' }[d.shortcut] || '';
   return (
-    // The banner the QuickDot, Snippets and Dictionary pages open with: a soft
-    // gradient in the guide's colours, two glow orbs, a pulse-dot eyebrow.
     `<header class="qm-doc-hero" data-tone="${d.tone || 'blue'}">` +
       '<span class="qm-doc-hero__orb qm-doc-hero__orb--a"></span><span class="qm-doc-hero__orb qm-doc-hero__orb--b"></span>' +
       `<span class="qm-doc-hero__icon">${docIcon(d.icon, 22)}</span>` +
@@ -325,7 +290,6 @@ export async function openDocs(startAt) {
   show(wrap.dataset.current);
 }
 
-// ── What's new ─────────────────────────────────────────────────────────────
 export async function openChangelog() {
   let v = null;
   try { v = await api().getAppVersion(); } catch {}
@@ -335,8 +299,6 @@ export async function openChangelog() {
       `<div class="qm-cl__body"><h3>${esc(r.title)}</h3><ul>${r.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div></li>`).join('') + '</ol>');
 }
 
-// ── System status ──────────────────────────────────────────────────────────
-/** One status row's look: 'ok' | 'warn' | 'bad' | 'wait' | 'off'. Pure. */
 export function permState(v) {
   if (v === true || v === 'granted' || v === 'authorized') return 'ok';
   if (v === 'not-determined' || v === 'unknown' || v == null) return 'warn';
@@ -436,7 +398,6 @@ export async function openStatus() {
   await Promise.allSettled(jobs);
 }
 
-/** Wire the Resources links. */
 export function wireResources(root = document) {
   root.querySelectorAll('.qm-quicklink').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -449,16 +410,7 @@ export function wireResources(root = document) {
   });
 }
 
-// ── The guides, where people look ─────────────────────────────────────────
-// The guides were one link in a side panel under "Share feedback", so
-// finding them took Help → Resources → Documentation. Now they are the first
-// thing on the Help page, a card each, and every feature page has a "How it
-// works" link that opens its own guide.
 
-/** Which guide each feature page links to. The title element it sits beside
- *  is static markup in overlay.html. Exported for the test. */
-// Not Dictionary: its "?" was taken off by request. Its guide is the banner's
-// "Read the full guide" (GUIDE_BANNERS below) and the Help page.
 export const GUIDE_PAGES = [
   { view: 'quickDotView', sel: '.qd-page-title', doc: 'quickdot' },
   { view: 'snippetsView', sel: '.sn-title', doc: 'snippets' },
@@ -467,13 +419,11 @@ export const GUIDE_PAGES = [
   { view: 'tasksView', sel: '.sn-title', doc: 'tasks' },
   { view: 'memoryView', sel: '.atlas-hero__eyebrow', doc: 'memory' },
   { view: 'integrationsView', sel: 'h1', doc: 'google' },
-  // Drawn by style.js after load, which calls wireGuideLinks() itself.
   { view: 'styleView', sel: '.sr-title', doc: 'rules', drawn: true },
 ];
 
 const I_HELP = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.3"/><path d="M12 17h.01"/></svg>';
 
-/** A quiet "?" beside each feature page's title that opens its guide. Idempotent. */
 export function wireGuideLinks(root = document) {
   for (const g of GUIDE_PAGES) {
     const title = root.querySelector(`#${g.view} ${g.sel}`);
@@ -487,23 +437,18 @@ export function wireGuideLinks(root = document) {
     btn.dataset.guide = d.id;
     btn.title = `How ${d.title} works`;
     btn.setAttribute('aria-label', `How ${d.title} works`);
-    // Guide entry option D: a quiet "?" beside the title, on every feature
-    // page, including the ones whose welcome banner also carries the steps.
     btn.innerHTML = '?';
     btn.addEventListener('click', (e) => { e.stopPropagation(); openDocs(d.id); });
     title.appendChild(btn);
   }
 }
 
-// The welcome banners that carry their guide's three steps (option D). The
-// Rules banner is drawn by style.js, which calls guideBannerHtml itself.
 export const GUIDE_BANNERS = [
   { view: 'dictionaryView', banner: '#dvBanner', chips: '.qm-banner__chips', doc: 'dictionary' },
   { view: 'snippetsView', banner: '#snBanner', chips: '.qm-snip__chips', doc: 'snippets' },
   { view: 'tasksView', banner: '#qtBanner', chips: '.qm-snip__chips', doc: 'tasks' },
 ];
 
-/** The steps row a welcome banner shows: each step's short form. Pure. */
 export function guideBannerHtml(docId) {
   const d = docs().find((x) => x.id === docId);
   if (!d || !d.steps || !d.steps.length) return '';
@@ -511,14 +456,12 @@ export function guideBannerHtml(docId) {
     `<li><span class="qm-banner-steps__n">${n + 1}</span><div><b>${esc(st.t)}</b>${st.s ? `<span>${esc(st.s)}</span>` : ''}</div></li>`).join('')}</ol>`;
 }
 
-/** The "Read the full guide" chip a welcome banner shows. Pure. */
 export function guideChipHtml(docId) {
   const d = docs().find((x) => x.id === docId);
   if (!d) return '';
   return `<button type="button" class="qm-banner-guide" data-guide="${esc(d.id)}">${I_HELP}<span>Read the full guide</span></button>`;
 }
 
-/** Put the steps and the guide chip into each page's welcome banner. Idempotent. */
 export function wireGuideBanners(root = document) {
   for (const g of GUIDE_BANNERS) {
     const banner = root.querySelector(`#${g.view} ${g.banner}`);
@@ -531,7 +474,6 @@ export function wireGuideBanners(root = document) {
   }
 }
 
-/** The guide cards and the one search box at the top of the Help page. */
 export function renderLearn(root = document) {
   const grid = root.getElementById ? root.getElementById('qmLearnGrid') : root.querySelector('#qmLearnGrid');
   if (!grid) return;
@@ -548,7 +490,6 @@ export function renderLearn(root = document) {
   const all = document.getElementById('qmLearnAll');
   if (all) all.addEventListener('click', () => openDocs());
 
-  // One search for both: the guides and the answers under "Frequently asked".
   const input = document.getElementById('qmHelpSearch');
   const empty = document.getElementById('qmLearnEmpty');
   if (!input) return;
@@ -563,11 +504,8 @@ export function renderLearn(root = document) {
     document.querySelectorAll('#qmFaqList .qm-faq-item').forEach((f) => {
       const hit = !q || f.textContent.toLowerCase().includes(q);
       f.hidden = !hit; if (hit) answers++;
-      // Open a matching answer, so the search result is the answer itself.
       f.classList.toggle('is-open', !!q && hit);
     });
-    // Only answers matched: step the empty guide section out of the way, so
-    // the answer is what sits under the search box.
     const learn = document.getElementById('qmLearn');
     if (learn) learn.hidden = !!q && guides === 0 && answers > 0;
     if (empty) empty.hidden = !q || guides + answers > 0;

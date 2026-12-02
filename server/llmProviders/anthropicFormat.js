@@ -1,29 +1,12 @@
 'use strict';
 
-/**
- * llmProviders/anthropicFormat.js — QuickMind's request shapes in Anthropic's
- * Messages API form, and Anthropic's answers back in QuickMind's (ADR 0022).
- *
- * Everything upstream speaks the OpenAI chat format that OpenRouter takes:
- * a system string, user/assistant messages whose content is a string or an
- * array of {type:'text'} / {type:'image_url'} parts, and for the tool loops
- * assistant tool_calls answered by role:'tool' messages. This turns that into
- * Messages API params, and a Messages API answer into the OpenAI shape the tool
- * loops read. Pure: no I/O, so every rule here is tested directly.
- *
- * Shapes follow the official SDK's types (@anthropic-ai/sdk).
- */
 
 const EPHEMERAL = Object.freeze({ type: 'ephemeral' });
 
-// The basic web search tool. The newer version (dynamic filtering) only runs
-// on some models and adds a code-execution step; a quick lookup wants neither.
 const WEB_SEARCH_TOOL = Object.freeze({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 
-/** An image_url's URL as an Anthropic image block, or null when it is neither
- *  a supported data URL nor an https URL. */
 function imageBlock(url) {
   const s = String(url || '');
   const m = /^data:(image\/[a-z+.-]+);base64,([\s\S]+)$/i.exec(s);
@@ -37,8 +20,6 @@ function imageBlock(url) {
   return null;
 }
 
-// An Anthropic-style image block already in the history (routes/ai.js keeps
-// them): passed on only in the two shapes the API takes.
 function _passImage(part) {
   const src = part && part.source;
   if (src && src.type === 'base64' && IMAGE_TYPES.has(src.media_type) && typeof src.data === 'string' && src.data) {
@@ -48,8 +29,6 @@ function _passImage(part) {
   return null;
 }
 
-/** OpenAI-format message content as Anthropic content blocks. Empty text and
- *  unknown parts are dropped (the API refuses empty text blocks). */
 function contentBlocks(content) {
   if (typeof content === 'string') return content ? [{ type: 'text', text: content }] : [];
   if (!Array.isArray(content)) {
@@ -67,9 +46,6 @@ function contentBlocks(content) {
   return out;
 }
 
-/** The system prompt as `system` blocks, cache breakpoint after the part that
- *  never changes ([stable, ...variable], as openrouterClient takes it).
- *  undefined when there is no system prompt. */
 function systemBlocks(systemPrompt) {
   const parts = (Array.isArray(systemPrompt) ? systemPrompt : [systemPrompt])
     .filter((t) => typeof t === 'string' && t.length > 0);
@@ -82,7 +58,7 @@ function _toolUse(tc) {
   try {
     const parsed = JSON.parse((tc.function && tc.function.arguments) || '{}');
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed;
-  } catch { /* the tool validates what it gets */ }
+  } catch { }
   return { type: 'tool_use', id: String(tc.id || ''), name: String((tc.function && tc.function.name) || ''), input };
 }
 
@@ -92,21 +68,6 @@ function _toolResultContent(content) {
   return text || '(empty)';
 }
 
-/**
- * OpenAI-format messages as Messages API params: { system, messages }.
- *
- *  - role:'system' messages join the system prompt (the tool loops put theirs
- *    first in the list);
- *  - assistant tool_calls become tool_use blocks, and role:'tool' answers
- *    become tool_result blocks in ONE user turn, as the API requires;
- *  - a message left with no content is dropped (the API refuses empty ones);
- *  - a history that starts with the assistant gets a placeholder user turn
- *    first, since the API requires the first message to be the user's;
- *  - `cacheAt` (an index into `messages`) carries a cache breakpoint, so a
- *    conversation's prefix is reused next turn. Without it only the system
- *    prompt is cached: a one-off message never repeats, and writing it to the
- *    cache costs more than sending it.
- */
 function toAnthropic({ system, messages = [], cacheAt } = {}) {
   const sys = [];
   const out = [];
@@ -153,7 +114,6 @@ function toAnthropic({ system, messages = [], cacheAt } = {}) {
   return { system: systemBlocks(allSystem), messages: out };
 }
 
-/** OpenAI function tools as Messages API tools. */
 function toAnthropicTools(tools) {
   return (Array.isArray(tools) ? tools : [])
     .filter((t) => t && t.type === 'function' && t.function && t.function.name)
@@ -164,8 +124,6 @@ function toAnthropicTools(tools) {
     }));
 }
 
-/** Anthropic usage in the shape usageMeter reads (OpenRouter's): prompt tokens
- *  include cached ones, and cached_tokens says how many were cache reads. */
 function normalizeUsage(u) {
   if (!u) return null;
   const read = Number(u.cache_read_input_tokens) || 0;
@@ -177,15 +135,12 @@ function normalizeUsage(u) {
   };
 }
 
-/** The text of a Messages API answer: every text block, in order. */
 function textOf(message) {
   return ((message && message.content) || []).filter((b) => b && b.type === 'text').map((b) => b.text).join('');
 }
 
 const FINISH = { tool_use: 'tool_calls', max_tokens: 'length', end_turn: 'stop', stop_sequence: 'stop', refusal: 'content_filter' };
 
-/** A Messages API answer in the OpenAI chat-completion shape the tool loops
- *  read: choices[0].message.{content, tool_calls}, finish_reason, usage. */
 function toOpenAiCompletion(message, modelId) {
   const toolCalls = ((message && message.content) || [])
     .filter((b) => b && b.type === 'tool_use')
@@ -201,8 +156,6 @@ function toOpenAiCompletion(message, modelId) {
   };
 }
 
-/** Web-search citations on one text block, as url_citation annotations spanning
- *  that block's place in the whole answer [start, end). */
 function citationAnnotations(citations, start, end) {
   const out = [];
   for (const c of citations || []) {

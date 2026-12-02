@@ -1,48 +1,18 @@
 'use strict';
 
-/**
- * assistant/scripts.js — the AppleScript the Assistant's first hands run
- * (ADR 0025: "talking to the app").
- *
- * EVERY SCRIPT HERE IS CONSTANT. The model never writes AppleScript, and no
- * user or model text is ever spliced into a script: the recipient and the
- * message travel as `argv` (`on run argv`), so a body containing quotes,
- * `end tell` or `do shell script` is just text Messages sends. That is the
- * whole injection story, and it is why these are fixed strings and not
- * templates.
- *
- * ONE MORE DOOR: osascript reads its own options from the same argument list
- * the script's argv comes from, and "-e <text>" means "run this statement". A
- * contact searched for as "-e …", or a message that begins with a dash, could
- * be taken as an option rather than as data. So every argument travels with
- * ARG_PREFIX in front (toArgv), which no option starts with, and each script
- * reads its arguments through `arg`, which drops it.
- *
- * Messages' dictionary is the modern one (macOS 11+, where Messages became a
- * Catalyst app): `account` and `participant`, not `service` and `buddy`.
- * QuickMind already requires macOS 11 for its glass.
- */
 
 const ARG_PREFIX = '_';
 
-/** The arguments as they go to osascript: each behind ARG_PREFIX. */
 function toArgv(values) {
   return (values || []).map((v) => ARG_PREFIX + String(v == null ? '' : v));
 }
 
-// Item `n` of argv without its prefix. Every script below carries this handler.
 const ARG_HANDLER = `on arg(n, argv)
 	set s to item n of argv
 	if (count of s) < 2 then return ""
 	return text 2 thru -1 of s
 end arg`;
 
-/**
- * Send arg 2 to the handle arg 1: over iMessage first, then SMS (which works
- * when the user's iPhone forwards texts). A "not authorized" error (-1743, the
- * per-app Automation consent) is re-raised as is, so the caller can tell a
- * refusal from a failed send.
- */
 const MESSAGES_SEND = `on run argv
 	set theHandle to my arg(1, argv)
 	set theBody to my arg(2, argv)
@@ -70,13 +40,6 @@ end run
 
 ${ARG_HANDLER}`;
 
-/**
- * Every phone number and email of the people whose name or nickname contains
- * arg 1, one per line: name, "phone"|"email", label, value, tab-separated
- * (parsed by assistant/recipients.parseContactRows). At most 20 people, so a
- * one-letter name cannot dump the address book. Contacts is quit again when
- * this was what launched it, so a lookup leaves nothing open behind it.
- */
 const CONTACTS_LOOKUP = `on run argv
 	set q to my arg(1, argv)
 	set out to ""
@@ -106,14 +69,8 @@ end run
 
 ${ARG_HANDLER}`;
 
-/** Bring Messages to the front, so the user watches the message arrive. */
 const MESSAGES_ACTIVATE = `tell application "Messages" to activate`;
 
-/**
- * The front Messages window's frame as "x,y,w,h" in screen points, through
- * System Events (Accessibility), for the hand to point at. Empty when there is
- * no window; any error means the hand points somewhere else, never a failure.
- */
 const MESSAGES_WINDOW = `tell application "System Events"
 	if not (exists process "Messages") then return ""
 	tell process "Messages"
@@ -124,10 +81,6 @@ const MESSAGES_WINDOW = `tell application "System Events"
 end tell
 return (x as text) & "," & (y as text) & "," & (w as text) & "," & (h as text)`;
 
-/**
- * The front window of the app named arg 1, as "x,y,w,h" in screen points, for
- * the hand to point at. Empty when the app or its window is not there.
- */
 const APP_WINDOW = `on run argv
 	set appName to my arg(1, argv)
 	tell application "System Events"
@@ -143,7 +96,6 @@ end run
 
 ${ARG_HANDLER}`;
 
-/** A new TextEdit document holding arg 1, in front. */
 const TEXTEDIT_NEW = `on run argv
 	set theText to my arg(1, argv)
 	set before to 0
@@ -173,7 +125,6 @@ end run
 
 ${ARG_HANDLER}`;
 
-/** A new note in Notes whose body is arg 1 (HTML), shown in front. */
 const NOTES_NEW = `on run argv
 	set theBody to my arg(1, argv)
 	tell application "Notes"
@@ -188,25 +139,6 @@ end run
 
 ${ARG_HANDLER}`;
 
-/**
- * The Assistant's mouse and keys, as CGEvents posted at the HID level — the
- * same way lib/macCapture.js parks the pointer for Safari's Developer menu.
- * JavaScript for Automation, run as osascript -l JavaScript, one operation per
- * call; every argument behind ARG_PREFIX like the AppleScript above:
- *
- *   click  x y left|right count     move   x y
- *   key    code flags               scroll x y lines(down)
- *
- * Coordinates are screen points, top-left origin, as Electron uses. Key codes
- * and flags come from keys.js, so nothing here interprets a key name.
- *
- * A scroll is in pixels, not lines. 2026-10-12: Buddy scrolled a Google Doc
- * seven times and it barely moved: a "line" is a few pixels in a browser. A
- * line is now SCROLL_LINE_PX, sent in steps of at most 120 pixels, the size
- * of one turn of a wheel. It was 60 for a run, and the model's own habit of
- * 20 to 30 lines a scroll shot past what it was looking for; at 30, a dy of
- * 10 is about a third of a screen (server/agentStep.js tells the model so).
- */
 const INPUT_JXA = `ObjC.import('Cocoa');
 ObjC.import('ApplicationServices');
 ObjC.bindFunction('CGEventPost', ['void', ['int', 'id']]);
@@ -263,7 +195,6 @@ function run(argv) {
   throw new Error('unknown operation');
 }`;
 
-/** Parse MESSAGES_WINDOW's "x,y,w,h". Null for anything but four numbers. */
 function parseBounds(text) {
   const parts = String(text || '').trim().split(',').map((s) => Number(s.trim()));
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
@@ -272,7 +203,6 @@ function parseBounds(text) {
   return { x, y, w, h };
 }
 
-/** True when an osascript error is macOS refusing the per-app Automation consent. */
 function isNotAuthorized(err) {
   const s = String((err && (err.stderr || err.message)) || err || '');
   return /-1743\b/.test(s) || /not (?:allowed|authori[sz]ed) to send Apple ?events/i.test(s);

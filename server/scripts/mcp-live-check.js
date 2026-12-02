@@ -1,36 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * mcp-live-check.js — sign in to a real MCP server the way QuickMind does, then
- * look around, through the same code the API runs (integrations/mcpClient.js:
- * the MCP SDK's OAuth with self-registration and PKCE, QuickMind's User-Agent,
- * the SSRF guard). No database, no server, nothing written to disk.
- *
- *   node server/scripts/mcp-live-check.js https://compass.ewpdc.com/api/mcp \
- *     [--call describe] [--call 'count {"status":"open"}'] [--refresh] [--port 43110] [--no-open]
- *
- * It was written for Compass (ADR 0040), the first organization data source an
- * enterprise customer asked for, which the cloud sessions that built the
- * feature could not reach. Run it from any machine that can:
- *
- *   1. discovery    the server's protected-resource and authorization metadata
- *   2. register     as a client of its own, with a loopback redirect
- *                   (http://127.0.0.1:43110/oauth-callback, the desktop's port)
- *   3. sign in      the sign-in address opens in the browser (and is printed);
- *                   a person signs in there with an account on that server.
- *                   The password goes to the server's own page, never here.
- *   4. tokens       the code comes back to the loopback and is traded
- *   5. tools        listed, each with whether the server marks it read-only
- *   6. calls        each --call, in order (describe by default when the server
- *                   has one: Compass asks for it first); the first 1,500
- *                   characters of each answer are printed
- *   7. --refresh    the refresh token is traded for a new access token and
- *                   the tools are listed again on it, as the organization's
- *                   renewal does every hour
- *
- * Tokens stay in memory and are never printed. Exit code 1 if a step failed.
- */
 
 const http = require('http');
 const crypto = require('crypto');
@@ -53,7 +23,6 @@ function parseArgs(argv) {
   return out;
 }
 
-/** 'count {"status":"open"}' → { name: 'count', args: { status: 'open' } } */
 function parseCall(s) {
   const t = String(s || '').trim();
   const sp = t.search(/\s/);
@@ -68,7 +37,6 @@ function parseCall(s) {
   return { name, args };
 }
 
-/** The SDK's OAuthClientProvider, in memory: nothing outlives the run. */
 class MemoryProvider {
   constructor(redirectUri) {
     this._redirect = redirectUri;
@@ -106,7 +74,6 @@ class MemoryProvider {
   }
 }
 
-/** The loopback the browser comes back to, with the code. */
 function listen(port, expectState) {
   let settle;
   const code = new Promise((resolve, reject) => { settle = { resolve, reject }; });
@@ -147,7 +114,7 @@ function openInBrowser(url) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
     : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
       : ['xdg-open', [url]];
-  try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch { /* the address is printed */ }
+  try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch { }
 }
 
 function answerText(result) {
@@ -159,10 +126,6 @@ function answerText(result) {
 
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what}: nothing after ${Math.round(ms / 1000)} s`)), ms).unref())]);
 
-/**
- * The whole check. Returns { ok, steps }. `openBrowser` and `log` are here for
- * the test (mcp-live-check.test.js), which runs it against a Compass stand-in.
- */
 async function run({ url, calls = [], refresh = false, port = DEFAULT_PORT, openBrowser = openInBrowser, log = console.log, signInWaitMs = SIGN_IN_WAIT_MS } = {}) {
   const mcp = require('../integrations/mcpClient');
   const steps = [];
@@ -179,7 +142,6 @@ async function run({ url, calls = [], refresh = false, port = DEFAULT_PORT, open
   provider = new MemoryProvider(catcher.redirectUri);
   let session = null;
   try {
-    // 1–3. Discovery, registration, the sign-in address.
     let first;
     try {
       first = await mcp.authorize(provider, { serverUrl: url });
@@ -216,7 +178,6 @@ async function run({ url, calls = [], refresh = false, port = DEFAULT_PORT, open
       step('signed in', true, 'the server asked for no sign-in');
     }
 
-    // 5. Tools.
     let tools = [];
     try {
       session = await mcp.openSession(provider, url);
@@ -232,7 +193,6 @@ async function run({ url, calls = [], refresh = false, port = DEFAULT_PORT, open
       return done();
     }
 
-    // 6. Calls.
     const wanted = calls.length ? calls : (tools.some((t) => t.name === 'describe') ? ['describe'] : []);
     for (const c of wanted) {
       let call;
@@ -247,7 +207,6 @@ async function run({ url, calls = [], refresh = false, port = DEFAULT_PORT, open
       }
     }
 
-    // 7. Renewal.
     if (refresh) {
       const before = provider._tokens || {};
       if (!before.refresh_token) {
@@ -256,7 +215,7 @@ async function run({ url, calls = [], refresh = false, port = DEFAULT_PORT, open
         try {
           const next = await mcp.refreshWith({ discovery: provider._discovery, clientInformation: provider._client, refreshToken: before.refresh_token });
           provider.saveTokens(next);
-          try { await session.transport.close(); } catch { /* a new one below */ }
+          try { await session.transport.close(); } catch { }
           session = await mcp.openSession(provider, url);
           const r = await session.client.listTools();
           step('renewed with the refresh token, and the new token works', !!next.access_token && next.access_token !== before.access_token && Array.isArray(r.tools),
@@ -268,7 +227,7 @@ async function run({ url, calls = [], refresh = false, port = DEFAULT_PORT, open
     }
     return done();
   } finally {
-    try { if (session) await session.transport.close(); } catch { /* done anyway */ }
+    try { if (session) await session.transport.close(); } catch { }
     await catcher.close();
   }
 }

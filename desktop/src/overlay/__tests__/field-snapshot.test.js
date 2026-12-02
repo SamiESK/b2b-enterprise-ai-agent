@@ -14,10 +14,6 @@ const {
   editDistance, closestSpan, mergedRuns, caseFixes, SHORT_DICTATION_WORDS,
 } = fs_;
 
-// The reported case, verbatim from the field log:
-//   Diffing — field: "My wife's name is Aya a...."
-//   Unmatched — original: [Alaiza], field: [a]
-//   No valid corrections after filtering
 const ORIGINAL = "My wife's name is Aya Alaiza";
 const HALF_TYPED = "My wife's name is Aya a";
 const CORRECTED = "My wife's name is Aya Aleiza";
@@ -40,8 +36,6 @@ describe('isMidEdit', () => {
   });
 
   it('flags a longer fragment too — the case that would have been LEARNED', () => {
-    // "Alai" is 4 chars, inside the 60% edit-distance guard, and not an English
-    // word, so every downstream filter passes it.
     expect(isMidEdit("My wife's name is Aya Alai", ORIGINAL)).toBe(true);
   });
 
@@ -54,7 +48,6 @@ describe('isMidEdit', () => {
   });
 
   it('does not flag a caret word that still appears in full elsewhere', () => {
-    // "Aya Alaiza … Aya" — the tail prefixes nothing that has gone missing.
     expect(isMidEdit('Aya Alaiza and Aya', ORIGINAL)).toBe(false);
   });
 
@@ -89,8 +82,8 @@ describe('pickBestFieldText', () => {
 });
 
 describe('midEditPair', () => {
-  const orig = splitWords(ORIGINAL);      // [My, wife's, name, is, Aya, Alaiza]
-  const half = splitWords(HALF_TYPED);    // [My, wife's, name, is, Aya, a]
+  const orig = splitWords(ORIGINAL);
+  const half = splitWords(HALF_TYPED);
 
   it('names the fragment and its target', () => {
     expect(midEditPair({
@@ -104,8 +97,6 @@ describe('midEditPair', () => {
     })).toBeNull();
   });
 
-  // Only the caret matters: "a" mid-sentence is the article and prefixes some
-  // longer word constantly.
   it('ignores a prefix that is not at the caret', () => {
     const words = ['I', 'saw', 'a', 'Alaiza'];
     expect(midEditPair({
@@ -125,9 +116,6 @@ describe('midEditPair', () => {
   });
 });
 
-// 2026-11-05: a dictated name fixed by hand ("Mods" → "MODHS", "Go FSCO" →
-// "GOFSCO", "Gofsco" → "GOFSCO") was never offered. These three find it; the
-// whole flow on the real module is dictionary-learn.test.js.
 describe('editDistance', () => {
   it('counts letter edits', () => {
     expect(editDistance('mods', 'modhs')).toBe(1);
@@ -213,8 +201,6 @@ describe('caseFixes — a capitalization fixed by hand', () => {
   });
 });
 
-// Source-shape assertions for the parts that need a focused window, a live
-// osascript/UIA read and uiohook at call time (see CLAUDE.md).
 describe('dictionaryCorrection wiring', () => {
   const src = readFileSync(path.join(desktopRoot, 'lib/dictionaryCorrection.js'), 'utf8');
 
@@ -230,8 +216,7 @@ describe('dictionaryCorrection wiring', () => {
   it('refuses to learn from a mid-word reading instead of reporting no corrections', () => {
     const diff = src.slice(src.indexOf('async function _runDiff'));
     expect(diff).toMatch(/captured mid-word/);
-    // The guard must sit BEFORE the pairing loop that would learn the fragment.
-    expect(diff.indexOf('captured mid-word')).toBeLessThan(diff.indexOf('Pair by position proximity'));
+    expect(diff.indexOf('captured mid-word')).toBeLessThan(diff.indexOf('const dist = Math.abs(oi / n - cj / m);'));
   });
 
   it('only applies the caret test when the compared window reaches the caret', () => {
@@ -246,24 +231,6 @@ describe('dictionaryCorrection wiring', () => {
   });
 });
 
-/**
- * "ADDED 'enabled.Screenshot' TO YOUR DICTIONARY"
- *
- * Reported by a tester who had dictated an ordinary sentence and touched
- * nothing else. The dictionary auto-learns corrections by diffing what was
- * pasted against what the field says a moment later, and a code identifier got
- * through every filter on the way in:
- *
- *   · stripPunct removes punctuation only at a token's EDGES, so
- *     "enabled.Screenshot" survives splitWords whole;
- *   · it is not a common English word, so the common-word filter passes it;
- *   · paired against a similar-length word it sits inside the 60%
- *     edit-distance guard.
- *
- * The missing question was the obvious one: could a person have SAID it? The
- * dictionary exists to map speech to spelling, so a token nobody can pronounce
- * as one word is not a correction — it is whatever happened to be on screen.
- */
 describe('isSpeakableTerm — the dictionary is for things people say', () => {
   it('keeps every kind of word the dictionary is for', () => {
     for (const w of ["O'Brien", 'Jean-Luc', 'Waseem', 'pgvector', 'Trye', 'Alaiza', 'Shaaban']) {
@@ -272,8 +239,6 @@ describe('isSpeakableTerm — the dictionary is for things people say', () => {
   });
 
   it('keeps names outside ASCII', () => {
-    // A letters-only rule written as [a-z] would quietly exclude most of the
-    // world's names, which is the opposite of what this feature is for.
     for (const w of ['Müller', 'Renée', 'Ægir', 'Łukasz']) {
       expect(isSpeakableTerm(w), w).toBe(true);
     }

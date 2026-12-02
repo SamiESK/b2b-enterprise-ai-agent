@@ -3,11 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 2026-10-22, from a dev run's log: "Scheduled task tick failed: " (nothing
-// after the colon) every minute, and a stack trace for one reminders list that
-// timed out as the Mac woke. The first came from the local server `npm start`
-// runs beside the app, whose .env database the laptop could not reach, while
-// the app itself talked to the real API.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
@@ -33,6 +28,6 @@ describe('a reminders list that could not be fetched', () => {
     const ipc = read('ipc/reminders.js');
     expect(ipc).toMatch(/ipcMain\.handle\('reminders:list', async \(\) => \{\s*try \{ return await getReminders\(\); \}\s*catch \(e\) \{ console\.warn\(`\[reminders\] list failed: \$\{e && e\.message\}`\); return null; \}/);
     const bell = read('src/overlay/notifications.js');
-    expect(bell).toMatch(/if \(!Array\.isArray\(reminders\)\) return;\s*\/\/ could not be fetched: keep what is shown/);
+    expect(bell).toMatch(/if \(!Array\.isArray\(reminders\)\) return;/);
   });
 });

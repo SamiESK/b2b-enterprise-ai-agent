@@ -1,4 +1,3 @@
-/* ══ ACTIONS ══ */
 import {
   S, CFG, streamText, setStreamText, cur, isProc,
   setConversation, setOriginalScreenContext,
@@ -21,15 +20,8 @@ document.getElementById('copyBtn').addEventListener('click', async () => {
   setTimeout(() => { btn.textContent = 'Copy'; if (CFG.autoDismiss) startFadeTimer(getFadeMs()); }, 1400);
 });
 
-// A NEW CHAT. One function for the + and for the new chats main decides on
-// (lib/stripChat.js: a spoken command that starts fresh, "Ask QuickMind" on a
-// selection, a data wipe), so both clear the same things. Main has already
-// started its new session when it asks (`fromMain`), so nothing goes back to
-// it: sent then, "forget the session" would land on the NEW chat's first turn.
-// An answer still coming in keeps its thread — the + is greyed then, and a
-// request from main waits for nothing.
 export function startNewChat({ fromMain = false } = {}) {
-  if (!threadHasContent(convThread)) return false; // already a new chat
+  if (!threadHasContent(convThread)) return false;
   if (fromMain && (isProc || cur === S.THINKING)) return false;
   clearFadeTimer();
   _closeAllPanels();
@@ -43,7 +35,6 @@ export function startNewChat({ fromMain = false } = {}) {
   setStreamText('');
   clearConvThread(true);
   transcriptInput.value = '';
-  // A meeting being asked about put its own prompt in the field; the new chat is a plain one.
   cmdInput.dataset.placeholder = 'Ask anything';
   const t = document.getElementById('threadCount');
   if (t) t.remove();
@@ -54,7 +45,6 @@ export function startNewChat({ fromMain = false } = {}) {
   }
   setStripMode(STRIP_MODE.MINIMIZED);
   if (typeof window._qm_setState === 'function') window._qm_setState(S.TRANSCRIBED);
-  // Re-apply after animation completes so button states reflect the now-empty thread
   setTimeout(() => { if (typeof window._qm_setState === 'function') window._qm_setState(S.TRANSCRIBED); }, 220);
   return true;
 }

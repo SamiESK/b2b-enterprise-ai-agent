@@ -1,11 +1,7 @@
-/* ══ INTEGRATIONS ══ */
 import { qmConfirm } from './dialog.js';
 import { $, showErr, showOk } from './utils.js';
 import { SHOW_COMING_SOON_INTEGRATIONS } from '../shared/flags.js';
 
-// `ready: true` → live, connectable now (shown under "Available"). Everything else
-// is a "Coming soon" card — kept in the catalog, hidden from the page until
-// SHOW_COMING_SOON_INTEGRATIONS (shared/flags.js) says otherwise.
 const INT_PROVIDERS = {
   google:      { name: 'Google',      desc: 'Calendar, Gmail & Drive',          color: '#4285F4', icon: 'G',  cat: 'Productivity',   ready: true },
   microsoft:   { name: 'Microsoft',   desc: 'Outlook, Teams & OneDrive',        color: '#00A4EF', icon: 'M',  cat: 'Productivity' },
@@ -48,7 +44,6 @@ function renderIntegrations() {
   const ready = entries.filter(([, v]) => v.ready);
   const soon = SHOW_COMING_SOON_INTEGRATIONS ? entries.filter(([, v]) => !v.ready) : [];
 
-  // A ready (connectable) card: Connect / Disconnect.
   const readyCard = ([key, meta]) => {
     const connected = _intConnected.has(key);
     return `<div class="int-card${connected ? ' int-card--connected' : ''}" data-provider="${key}">
@@ -63,7 +58,6 @@ function renderIntegrations() {
 </div>`;
   };
 
-  // A not-yet-available card: greyed out, inert, "Coming Soon" badge instead of a button.
   const soonCard = ([key, meta]) => `<div class="int-card int-card--soon" data-provider="${key}">
   <div class="int-card-logo" style="background:${meta.color}22;color:${meta.color};">${meta.icon}</div>
   <div class="int-card-body">
@@ -84,9 +78,6 @@ function renderIntegrations() {
       const provider = btn.dataset.provider;
       btn.textContent = 'Opening…';
       btn.disabled = true;
-      // Opens the provider consent in the browser. The connect finalizes in the
-      // main process (app-bound flow) and reports back via the
-      // integrations-updated / integration-connect-error events wired below.
       const res = await window.electronAPI.connectIntegration(provider);
       if (res && res.error) showErr('Couldn’t connect', res.error);
       setTimeout(() => { btn.textContent = 'Connect'; btn.disabled = false; }, 5000);
@@ -128,8 +119,6 @@ function startIntPolling() {
 
 window._qm_loadIntegrations = loadIntegrations;
 
-// App-bound connect completes asynchronously in the main process — refresh the
-// connected-apps grid the moment it reports success, and surface failures.
 try {
   window.electronAPI.onIntegrationsUpdated?.(({ provider } = {}) => {
     if (provider) _intConnected.add(provider);
@@ -145,11 +134,6 @@ try {
   $('intRefreshBtn').addEventListener('click', () => loadIntegrations());
 } catch {}
 
-/* ══ MCP SERVERS (ADR 0011) ══
-   A separate section from the fixed OAuth catalog above — servers are
-   arbitrary user-supplied URLs, not a pre-known provider, and there can be
-   several. Section is created on demand right after #intGrid so no HTML
-   template edit is needed. */
 
 let _mcpServers = [];
 let _mcpAdding = false;
@@ -221,9 +205,6 @@ function renderMcpServers() {
       const res = await window.electronAPI.addMcpServer(name, url);
       if (res && res.error) { showErr('Couldn’t add server', res.error); return; }
       _mcpAdding = false;
-      // authorizeUrl case: the browser is opened by the main process; this
-      // just refreshes the list to show the new 'pending' row. The
-      // alreadyAuthorized case (no browser step) is already connected.
       loadMcpServers();
     } finally {
       btn.disabled = false; btn.textContent = 'Add';

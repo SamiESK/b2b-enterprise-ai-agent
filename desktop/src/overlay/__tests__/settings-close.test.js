@@ -1,14 +1,3 @@
-/**
- * Back to QuickMind once a permission lands (2026-10-23): "after I drag and
- * drop it and it's enabled, can we automatically close System Settings to
- * continue with QuickMind?"
- *
- * lib/settingsPane.js notes whether QuickMind launched System Settings and
- * closes only that one; ipc/auth.js `permissions:done` takes the drag helper
- * down, closes it, and brings back the window that asked. Setup and the
- * Finish setup list call it the moment their step turns on
- * (permissions-setup.test.js, setup-checklist.test.js).
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,12 +20,12 @@ describe('only the System Settings QuickMind launched', () => {
 
   it('a process that started after we launched it is ours; one already running is not', () => {
     const launchedAt = 1_000_000_000_000;
-    const now = launchedAt + 60_000;   // a minute later
-    expect(pane.startedSince(launchedAt, 58, now)).toBe(true);    // started 2 s after we asked
-    expect(pane.startedSince(launchedAt, 61, now)).toBe(true);    // 1 s before: LaunchServices slack
-    expect(pane.startedSince(launchedAt, 600, now)).toBe(false);  // open for ten minutes: the user's
-    expect(pane.startedSince(0, 58, now)).toBe(false);            // we never launched one
-    expect(pane.startedSince(launchedAt, null, now)).toBe(false); // can't tell: leave it
+    const now = launchedAt + 60_000;
+    expect(pane.startedSince(launchedAt, 58, now)).toBe(true);
+    expect(pane.startedSince(launchedAt, 61, now)).toBe(true);
+    expect(pane.startedSince(launchedAt, 600, now)).toBe(false);
+    expect(pane.startedSince(0, 58, now)).toBe(false);
+    expect(pane.startedSince(launchedAt, null, now)).toBe(false);
   });
 
   it('notes the launch before opening, and closes with a signal, never an Apple event', () => {
@@ -46,7 +35,6 @@ describe('only the System Settings QuickMind launched', () => {
     const close = src.slice(src.indexOf('function closeSettingsIfOurs('), src.indexOf('function openPrivacyPane('));
     expect(close).toMatch(/if \(!startedSince\(launchedAt, _ageSeconds\(pid\)\)\) continue;/);
     expect(close).toMatch(/process\.kill\(pid, 'SIGTERM'\)/);
-    // `quit app "System Settings"` would ask the user to allow controlling it
     expect(src.replace(/^\s*\/\/.*$/gm, '')).not.toMatch(/osascript|quit app/);
     expect(src).toMatch(/const SETTINGS_PROCESSES = \['System Settings', 'System Preferences'\];/);
   });

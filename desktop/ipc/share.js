@@ -1,9 +1,5 @@
 'use strict';
 
-// Insights → Share (src/overlay/insights-share.js): the page draws a card of
-// your year and hands it over here as PNG bytes, to put on the clipboard, save
-// where you choose, or pass to the Mac's share menu (AirDrop, Messages, Mail…).
-// Only a PNG is taken, and only so big: this is a picture, nothing else.
 
 const { ipcMain, clipboard, nativeImage, dialog, app, BrowserWindow, ShareMenu } = require('electron');
 const fs = require('fs');
@@ -12,14 +8,12 @@ const pathMod = require('path');
 const MAX_BYTES = 15 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** The bytes as a Buffer when they are a PNG of a sane size, else null. */
 function pngBuffer(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length <= PNG_SIGNATURE.length || bytes.length > MAX_BYTES) return null;
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
   return buf.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) ? buf : null;
 }
 
-/** A file name from the page's title for the card: no path, no odd characters. */
 function cardFileName(name) {
   const base = String(name || '').replace(/[/\\:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80);
   return `${base || 'QuickMind'}.png`;
@@ -58,10 +52,6 @@ function register() {
     return { ok: true, name: pathMod.basename(dest) };
   });
 
-  // The Mac's share menu takes files, so the card is written to a folder of
-  // its own under the temp directory first. It holds only the latest card:
-  // the one before is gone by then (AirDrop and Mail read it after the menu
-  // closes, so it cannot be removed as soon as the menu does).
   ipcMain.handle('share:menu', async (e, bytes, name, at) => {
     if (process.platform !== 'darwin' || typeof ShareMenu !== 'function') return { ok: false, error: 'Sharing is on the Mac only.' };
     const buf = pngBuffer(bytes);

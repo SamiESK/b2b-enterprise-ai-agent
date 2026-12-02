@@ -4,14 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// The sidebar's sections (2026-11-08): "the workspace and personalize and the
-// admin section should be … you can drag them around … to put them up or
-// down, and you can … collapse them … And for admin users, make the admin
-// section be at the top." Also: "the left arrow button to … minimize the
-// tabs on the left is … gray. It needs to be white just like all the other
-// tabs." This runs the real module on the real sidebar markup; the drag runs
-// with a stand-in for layout (jsdom has none). scripts/nav-sections-probe.js
-// runs it all on the real page with the real mouse.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
@@ -36,7 +28,6 @@ function fresh({ order: o, folded } = {}) {
   return mod.initNavSections();
 }
 
-/* ── Layout, as the page would have it: each section a fixed height, the box at y=100 ── */
 const HEIGHT = { admin: 210, workspace: 180, personalize: 180 };
 const shown = (s) => !s.querySelector(':scope > .nav-section-label').hidden;
 const shiftOf = (el) => { const m = /translateY\((-?[\d.]+)px\)/.exec(el.style.transform || ''); return m ? Number(m[1]) : 0; };
@@ -70,7 +61,6 @@ beforeAll(async () => {
 beforeEach(() => localStorage.clear());
 
 const ev = (type, init) => new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init });
-/** Press a section's name at its top, move to `y` in steps, and leave the button down. */
 function press(id) {
   const top = section(id).getBoundingClientRect().top + 10;
   label(id).dispatchEvent(ev('pointerdown', { clientX: 40, clientY: top }));
@@ -126,7 +116,6 @@ describe('the markup', () => {
     expect(HTML).toContain('<div class="nav-section-label" id="navAdminLabel" hidden>ADMIN</div>');
     expect(HTML).toContain('<div class="nav-section-label">WORKSPACE</div>');
     expect(HTML).toContain('<div class="nav-section-label">PERSONALIZE</div>');
-    // The admin pages are still siblings after their name (organization.js, admin-activity-probe.js).
     expect(document.querySelectorAll('#navAdminLabel ~ .nav-btn[id^="navAdmin"]').length).toBe(5);
   });
 
@@ -182,7 +171,7 @@ describe('move', () => {
     fresh();
     label('workspace').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
     expect(shownOrder()).toEqual(['personalize', 'workspace']);
-    expect(saved('qm-nav-order')).toEqual(['personalize', 'workspace']);   // no hidden ADMIN in it
+    expect(saved('qm-nav-order')).toEqual(['personalize', 'workspace']);
     expect(section('workspace').classList.contains('is-folded')).toBe(false);
   });
 
@@ -197,7 +186,6 @@ describe('move', () => {
   it('a drag on a name moves its section past the others, and the release folds nothing', () => {
     fresh();
     setAdmin(true);
-    // Personalize (at 100 + 392) up past Workspace (100 + 211) and ADMIN (100).
     press('personalize').to(110).up();
     expect(order()).toEqual(['personalize', 'admin', 'workspace']);
     expect(saved('qm-nav-order')).toEqual(['personalize', 'admin', 'workspace']);
@@ -207,10 +195,9 @@ describe('move', () => {
   it('a section moves only once its middle passes the other\'s', () => {
     fresh();
     const p = press('workspace');
-    // Workspace (180 tall, at 100) down: Personalize's middle is at 100 + 181 + 90.
-    p.to(100 + 10 + 150);   // its middle at 340: not yet
+    p.to(100 + 10 + 150);
     expect(order()).toEqual(['admin', 'workspace', 'personalize']);
-    p.to(100 + 10 + 200);   // its middle at 390, past 371
+    p.to(100 + 10 + 200);
     expect(order()).toEqual(['admin', 'personalize', 'workspace']);
     p.up();
   });
@@ -231,7 +218,7 @@ describe('move', () => {
     expect(shownOrder()).toEqual(['personalize', 'workspace']);
     window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(shownOrder()).toEqual(['workspace', 'personalize']);
-    p.to(130);   // the pointer still moving: nothing follows it now
+    p.to(130);
     expect(shownOrder()).toEqual(['workspace', 'personalize']);
     p.up();
     expect(section('personalize').classList.contains('is-folded')).toBe(false);
@@ -258,7 +245,7 @@ describe('move', () => {
 
 describe('the look', () => {
   it('the collapse arrow is the pages\' white, not --t3\'s gray', () => {
-    const at = CSS.indexOf('\n.sidebar-collapse-btn{');   // the button's own rule, not the rail's turn of it
+    const at = CSS.indexOf('\n.sidebar-collapse-btn{');
     const btn = CSS.slice(at, CSS.indexOf('}', at));
     expect(btn).toContain('color:rgba(255,255,255,0.82)');
     expect(btn).not.toContain('var(--t3)');

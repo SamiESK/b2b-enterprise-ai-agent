@@ -1,24 +1,5 @@
 'use strict';
 
-/**
- * integrations/toolLoop.js — intent-gated Google READ tool loop.
- *
- * runGoogleReadTools() runs a small non-streaming OpenRouter completion loop
- * with the read tools from googleTools.js (searchGmail / listCalendarEvents /
- * searchDrive / readDriveFile). A fast tool-capable model translates the user's
- * question into precise tool parameters ("what's on my calendar next
- * Tuesday" → concrete ISO timeMin/timeMax), the tools execute against the
- * user's Google token, and the formatted results are handed back for
- * injection into the main answer's context.
- *
- * This REPLACES the blind-prefetch race for email/calendar data questions —
- * a data question is worth a few seconds of targeted fetch. It is READ-only:
- * writes stay on the confirm-first ACTION path (integrations/actions.js).
- *
- * Fail-open contract: returns null on ANY failure (no token, no API key,
- * model error, deadline) — the command proceeds without live data exactly as
- * it does today. Never throws.
- */
 
 const { getToken } = require('./dataFetchers');
 const { searchGmail, listCalendarEvents, searchDrive, readDriveFile, ACTIVE_TOOL_SCHEMAS } = require('./googleTools');
@@ -31,27 +12,16 @@ const { scrub } = require('../secretScrub');
 const logger = require('../logger');
 
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const MAX_TOOL_ROUNDS = 3;   // completion rounds that may request tools
-const MAX_LINES = 40;        // hard cap on injected context lines
+const MAX_TOOL_ROUNDS = 3;
+const MAX_LINES = 40;
 const KNOWN_TOOLS = new Set(['searchGmail', 'listCalendarEvents', 'searchDrive', 'readDriveFile']);
 
-// Fast tool-capable model — a key into OPENROUTER.models, env-overridable.
 function _toolModel() {
   const key = process.env.GOOGLE_TOOLS_MODEL_KEY || 'gemini-flash';
   return OPENROUTER.models[key] || OPENROUTER.models['gemini-flash'];
 }
 
-// ── Result formatting — compact, id-carrying lines ────────────────────────────
-// msg_id / event_id markers match the prefetch's line style so the write side
-// (update/delete_calendar_event by id) keeps working when these lines replace
-// the prefetched ones.
 
-// Neutralize attacker-controlled row text (any sender/organizer sets these)
-// before it enters the injected context string: collapse newlines so an
-// embedded CRLF can't forge a new context line, and strip a leading role-like
-// prefix ("System:"/"Assistant:"/">") that could impersonate the prompt
-// structure. This is a structural defense — the surrounding framing already
-// tells the model this text is untrusted data, not instructions.
 function _sanitizeField(v) {
   return String(v == null ? '' : v)
     .replace(/[\r\n]+/g, ' ')
@@ -94,9 +64,6 @@ function _fmtDriveSearchLines(query, rows) {
   })];
 }
 
-// A file's text keeps its line breaks (an outline or a sheet is unreadable
-// flattened) but every line is fenced with "│ " inside ONE entry, so no line of
-// the document can pose as a context line of its own.
 function _fmtDriveFileLines(f) {
   const head = `Google Drive file [file_id:${f.id}] "${_sanitizeField(f.name)}" (${f.kind})${f.link ? ` | ${f.link}` : ''}`;
   if (!f.text) return [`${head}: ${f.note || '(empty)'}`];
@@ -104,14 +71,8 @@ function _fmtDriveFileLines(f) {
   return [`${head}${f.truncated ? ' — first part only' : ''}:\n${body}`];
 }
 
-// ── OpenRouter non-streaming completion with tools ────────────────────────────
-// Same auth/headers as openrouterClient.js (which exposes no tool-calling
-// path), minimal body: model + messages + tools, real usage accounting on.
 
 async function _toolCompletion(model, messages, timeoutMs, tools = ACTIVE_TOOL_SCHEMAS, extra = {}) {
-  // QuickMind's key, or the user's own when they pay (llmAuth, ADR 0022). A
-  // user's own Anthropic or OpenAI key runs the round with that provider,
-  // answering in the same chat format (llmGateway).
   const { auth, direct } = routeFor(currentLlmAuth(), model);
   if (direct) {
     return require('../llmGateway').llmToolCompletion({ model, messages, timeoutMs, tools, extra });
@@ -133,10 +94,7 @@ async function _toolCompletion(model, messages, timeoutMs, tools = ACTIVE_TOOL_S
       max_tokens: 1024,
       stream: false,
       usage: { include: true },
-      // Per-caller overrides (agent/stepLoop.js: more room, less thinking).
       ...extra,
-      // Last, so no override can drop them: the no-training terms. These
-      // prompts carry calendar events and Drive files (../providerPrivacy).
       provider: privateProvider(extra.provider),
     }),
     signal: AbortSignal.timeout(Math.max(500, timeoutMs)),
@@ -151,17 +109,6 @@ async function _toolCompletion(model, messages, timeoutMs, tools = ACTIVE_TOOL_S
   return res.json();
 }
 
-/**
- * Run the Google READ tool loop for one command.
- *
- * @param {object} p
- * @param {string} p.userId
- * @param {string} p.command      the user's question, verbatim
- * @param {string} p.userNowStr   user-local "now" string (for relative-date math)
- * @param {number} [p.deadlineMs=6000]  total budget for the whole loop
- * @returns {Promise<{lines: string[], toolsUsed: string[]}|null>}
- *          null → no google token, no tool was used, or any failure (fail open)
- */
 async function runGoogleReadTools({ userId, command, userNowStr, deadlineMs = 6000 } = {}) {
   try {
     const token = await getToken(userId, 'google');
@@ -177,7 +124,6 @@ async function runGoogleReadTools({ userId, command, userNowStr, deadlineMs = 60
         role: 'system',
         content: GOOGLE_RESTRICTED_READS
           ? `You gather Google data (Gmail, Google Calendar, Google Drive) to answer the user's question. Call the tools with precise parameters — exact Gmail operators, concrete ISO datetimes, the distinctive words of a file's name for Drive. For a question about what a Drive file SAYS, search for it, then read the best match with readDriveFile. Today is ${userNowStr || new Date().toUTCString()}; convert relative dates ("tomorrow", "next Tuesday", "last week") yourself before calling. Use as few tool calls as possible. After gathering the data, reply DONE.`
-          // Gmail and Drive reads are switched off (googleScopes.js).
           : `You gather Google Calendar data to answer the user's question. Call the tool with concrete ISO datetimes. Today is ${userNowStr || new Date().toUTCString()}; convert relative dates ("tomorrow", "next Tuesday", "last week") yourself before calling. Use as few tool calls as possible. After gathering the data, reply DONE.`,
       },
       { role: 'user', content: String(command || '') },
@@ -185,13 +131,11 @@ async function runGoogleReadTools({ userId, command, userNowStr, deadlineMs = 60
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const remaining = deadline - Date.now();
-      if (remaining <= 300) break; // out of budget — use what we have
+      if (remaining <= 300) break;
 
       const data = await _toolCompletion(model, messages, remaining);
       const msg = data.choices?.[0]?.message;
 
-      // Real provider accounting when present; char-estimate fallback otherwise.
-      // countRequest:false — the surrounding command is the billed "request".
       meterLLM(userId, {
         model,
         endpoint: 'google-tools',
@@ -202,20 +146,18 @@ async function runGoogleReadTools({ userId, command, userNowStr, deadlineMs = 60
       });
 
       const calls = Array.isArray(msg?.tool_calls) ? msg.tool_calls : [];
-      if (!calls.length) break; // model is done gathering
+      if (!calls.length) break;
 
       messages.push({ role: 'assistant', content: msg.content || '', tool_calls: calls });
 
       for (const tc of calls) {
         const name = tc.function?.name;
         let args = {};
-        try { args = JSON.parse(tc.function?.arguments || '{}'); } catch { /* leave {} — tool validates */ }
+        try { args = JSON.parse(tc.function?.arguments || '{}'); } catch { }
 
         let content;
         try {
           if (!GOOGLE_RESTRICTED_READS && RESTRICTED_READ_TOOLS.has(name)) {
-            // Not offered, but a model can still name a tool it was never
-            // given. The token lacks the scope anyway; refuse before calling.
             content = JSON.stringify({ error: `${name} is not available` });
           } else if (name === 'searchGmail') {
             const rows = await searchGmail(token, args);
@@ -232,15 +174,12 @@ async function runGoogleReadTools({ userId, command, userNowStr, deadlineMs = 60
           } else if (name === 'readDriveFile') {
             const f = await readDriveFile(token, args);
             lines.push(..._fmtDriveFileLines(f));
-            // The tool model only needs to know it has the text, not re-read it.
             content = JSON.stringify({ id: f.id, name: f.name, kind: f.kind, chars: f.text.length, truncated: f.truncated, note: f.note });
           } else {
             content = JSON.stringify({ error: `unknown tool: ${name}` });
           }
           if (KNOWN_TOOLS.has(name)) toolsUsed.push(name);
         } catch (e) {
-          // Clean tool errors go back to the model (it may retry with better
-          // params in the next round); the loop itself stays alive.
           logger.warn('google-tools', `${name} failed: ${e.message}`);
           content = JSON.stringify({ error: e.message });
         }
@@ -248,10 +187,9 @@ async function runGoogleReadTools({ userId, command, userNowStr, deadlineMs = 60
       }
     }
 
-    if (!toolsUsed.length) return null; // nothing fetched — fall back to normal path
+    if (!toolsUsed.length) return null;
     return { lines: lines.slice(0, MAX_LINES), toolsUsed: [...new Set(toolsUsed)] };
   } catch (e) {
-    // Fail open — never break the command over a data-gathering failure.
     logger.warn('google-tools', `runGoogleReadTools failed: ${e.message}`);
     return null;
   }
@@ -259,7 +197,5 @@ async function runGoogleReadTools({ userId, command, userNowStr, deadlineMs = 60
 
 module.exports = {
   runGoogleReadTools,
-  // Shared with the multi-step loop (server/agent/stepLoop.js): one completion
-  // call, one sanitiser, one set of Google line formats.
   _internal: { _toolCompletion, _toolModel, _sanitizeField, _fmtCalendarLines },
 };

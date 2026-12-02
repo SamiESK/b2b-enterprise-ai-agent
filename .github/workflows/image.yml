@@ -1,19 +1,5 @@
 name: On-prem image
 
-# The server image for a customer's OWN machine (docs/adr/0047, addendum):
-# the same Dockerfile as production and the self-hosted server, but built with
-# PROTECT_CODE=1 so the server code ships as scrambled V8 bytecode. Pushed to a
-# PUBLIC package, ghcr.io/samiesk/quickmind-onprem, so a customer's server pulls
-# it with no GitHub sign-in (no token to read our repository). A pulled image is
-# useless without a valid, active license (server/onpremLicense.js): the
-# protection is the bytecode plus the signed license, not secrecy of the pull.
-#
-# Built from the branch the run is on; the image's tag is its commit, so
-# /health on the server names it.
-#
-# Run by hand (the server pulls `latest`, or a commit tag). Make the package
-# PUBLIC once, in the package's settings on GitHub, after the first push, and
-# give this repository write access to it (README.md, "Setup").
 on:
   workflow_dispatch:
     inputs:
@@ -44,8 +30,6 @@ jobs:
         id: tag
         run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
-      # `latest` is what a client's `qm-onprem update` pulls, so only prod
-      # makes it; a dev build is tagged `dev` (and its commit).
       - name: Build (bytecode)
         env:
           CHANNEL: ${{ github.ref_name == 'prod' && 'latest' || 'dev' }}
@@ -68,7 +52,6 @@ jobs:
           set -euo pipefail
           cid="$(docker create "${IMAGE_REPO}:${{ steps.tag.outputs.tag }}")"
           trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
-          # main entry and a route must be bytecode stubs, not source.
           for f in server/index.js server/routes/ai.js; do
             if docker cp "$cid:/app/$f" - 2>/dev/null | tar -xO 2>/dev/null | grep -qE 'require\("\.\.?/[^"]*qm-bytecode'; then
               echo "ok: /app/$f is a bytecode stub"
@@ -76,12 +59,8 @@ jobs:
               echo "::error::/app/$f is not a bytecode stub — PROTECT_CODE did not run"; exit 1
             fi
           done
-          # the bytecode itself exists
           docker cp "$cid:/app/server/routes/ai.jsc" /tmp/ai.jsc && test -s /tmp/ai.jsc && echo "ok: server/routes/ai.jsc present"
 
-      # Publish to the registry when the token is allowed to (first-time package
-      # creation can be denied). Never fails the job: the downloadable image below
-      # is the path a customer's server uses anyway (qm-onprem `docker load`).
       - name: Push to the registry (best-effort)
         continue-on-error: true
         env:
@@ -92,9 +71,6 @@ jobs:
           docker push --all-tags "${IMAGE_REPO}" && echo "Pushed. If this is the first push, make the package PUBLIC in its GitHub settings." || echo "::warning::registry push denied (first-time package creation); use the downloadable image instead."
           docker logout ghcr.io >/dev/null
 
-      # The image as a file, to carry to a server with no registry access.
-      # The file is always tagged `latest` locally: qm-onprem installs that
-      # tag. Only carry a dev build's file to a test machine.
       - name: Save the image as a downloadable file
         env:
           TAG: ${{ steps.tag.outputs.tag }}

@@ -12,7 +12,6 @@ async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);
 }
 
-// GET /api/notes
 router.get('/', async (req, res) => {
   try {
     const userId = await resolveUserId(req);
@@ -27,18 +26,9 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Limits the clients also enforce (desktop/src/shared/note-saver.js callers);
-// exported so a test can pin that the two agree.
 const TITLE_MAX = 500;
 const BODY_MAX  = 50000;
 
-// POST /api/notes  (create)
-//
-// Validation is INSIDE the try: V.str throws, the handler is async, and Express
-// 4 does not catch a rejected handler — an oversized body used to crash the
-// process (no rejection listener) or hang the request (with Sentry's). The
-// global asyncErrors patch now catches that class everywhere; the try here is
-// belt to that brace, and it answers 400 with the reason the client can show.
 router.post('/', async (req, res) => {
   const V = require('../middleware/validate');
   try {
@@ -58,13 +48,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PUT /api/notes/:id  (update)
-//
-// `base_updated_at` (optional) is the version the editor loaded. With it, the
-// UPDATE is conditional: if the note changed since, nothing is written and the
-// answer is 409 with the CURRENT note, so the editor can reconcile instead of
-// overwriting an edit made on the other surface. Without it (undo cards, older
-// clients) the write is unconditional, as before.
 router.put('/:id', async (req, res) => {
   const V = require('../middleware/validate');
   try {
@@ -75,9 +58,6 @@ router.put('/:id', async (req, res) => {
     if (base && Number.isNaN(Date.parse(base))) return res.status(400).json({ error: 'base_updated_at must be a timestamp' });
     const userId = await resolveUserId(req);
     const result = await pool.query(
-      // Millisecond precision on BOTH sides: the column holds microseconds,
-      // but the client only ever saw the JSON Date (milliseconds), so an exact
-      // compare would 409 every conditional save.
       `UPDATE notes SET title = $1, body = $2, updated_at = NOW()
        WHERE id = $3 AND user_id = $4
          AND ($5::timestamptz IS NULL
@@ -86,7 +66,6 @@ router.put('/:id', async (req, res) => {
       [title, body, noteId, userId, base]
     );
     if (result.rows.length) return res.json({ note: result.rows[0] });
-    // Nothing written: gone, or changed since `base`. Tell them which.
     const cur = await pool.query(
       `SELECT id, title, body, created_at, updated_at FROM notes WHERE id = $1 AND user_id = $2`,
       [noteId, userId]
@@ -99,7 +78,6 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/notes — clear all notes for the user
 router.delete('/', async (req, res) => {
   try {
     const userId = await resolveUserId(req);
@@ -108,7 +86,6 @@ router.delete('/', async (req, res) => {
   } catch (err) { res.status(500).json({ error: 'Internal server error' }); }
 });
 
-// DELETE /api/notes/:id
 router.delete('/:id', async (req, res) => {
   const V = require('../middleware/validate');
   try {

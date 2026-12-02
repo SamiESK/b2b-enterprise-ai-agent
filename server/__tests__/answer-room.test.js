@@ -8,17 +8,6 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(path.join(HERE, '..', rel), 'utf8');
 
-// How long one streamed answer may be (answerRoom.js, 2026-11-09). Every
-// streamed answer had 8,192 tokens, on every path. "Remove those limits … and
-// keep it like that", and "it's not just open router, even when adding API keys
-// like the enterprise server": now each asks for its model's own maximum, on
-// QuickMind's key and on a person's or a company's OpenRouter, Anthropic and
-// OpenAI keys; a refusal about room is asked once more with what the key can
-// take (never less than before); and no answer is stopped at 15 minutes.
-//
-// The real gateway, the OpenRouter client and both direct adapters (Anthropic's
-// through the official SDK) run against a stand-in network that records every
-// request.
 
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const OR_USER_KEY = 'sk-or-v1-user-' + 'u'.repeat(30);
@@ -99,7 +88,6 @@ async function collect(gen) {
   return text;
 }
 const ownKey = (provider, apiKey) => (fn) => A.runWithLlmAuth(A.userAuth({ userId: 'u1', provider, apiKey }), fn);
-// A company's keys (ADR 0037 addendum): one per provider, each call routed by its model.
 const companyKeys = (fn) => A.runWithLlmAuth(A.userAuth({
   userId: 'u2', provider: 'anthropic', apiKey: ANT_KEY, companyId: 'c1', role: 'member',
   keys: [{ provider: 'anthropic', apiKey: ANT_KEY }, { provider: 'openai', apiKey: OAI_KEY }, { provider: 'openrouter', apiKey: OR_USER_KEY }],
@@ -122,7 +110,6 @@ describe('each model\'s own maximum', () => {
       expect(R.roomFor(id), id).toBe(expected[id]);
       expect(R.roomFor(id), id).toBeGreaterThan(8192);
     }
-    // The ids the direct providers take (llmModels.nativeId).
     expect(['claude-haiku-4-5', 'claude-sonnet-4-6', 'claude-opus-5-5', 'gpt-6-luna', 'gpt-6.1-terra'].map(R.roomFor))
       .toEqual([64000, 128000, 128000, 128000, 128000]);
     expect(R.roomFor('mistralai/a-model-not-listed')).toBe(R.UNLISTED_ROOM);
@@ -144,8 +131,6 @@ describe('a refusal about room', () => {
   it('a key\'s credit: what it can afford, never less than answers had before', () => {
     const msg = (n) => JSON.stringify({ error: { message: `This request requires more credits, or fewer max_tokens. You requested up to 128000 tokens, but can only afford ${n}. To increase, visit https://openrouter.ai/settings/credits and add more credits`, code: 402 } });
     expect(ask(402, msg(20313))).toBe(20313);
-    // Less than 8,192: the old request would have been refused as well, and
-    // is again, with the same out-of-credit answer.
     expect(ask(402, msg(3000))).toBe(8192);
   });
 
@@ -159,8 +144,6 @@ describe('a refusal about room', () => {
     expect(ask(400, 'input length and `max_tokens` exceed context limit: 188240 + 128000 > 200000, decrease input length or `max_tokens` and try again')).toBe(200000 - 188240 - 2000);
     expect(ask(400, "This endpoint's maximum context length is 1000000 tokens. However, you requested about 1078000 tokens (950000 of text input, 128000 in the output). Please reduce the length of either one")).toBe(1000000 - 950000 - 10000);
     expect(ask(400, "This model's maximum context length is 400000 tokens. However, you requested 450000 tokens (322000 in the messages, 128000 in the completion).")).toBe(400000 - 322000 - 4000);
-    // The request alone nearly fills the window: the old room would have
-    // failed too, so it is not about room, and the long-request path takes it.
     expect(ask(400, 'input length and `max_tokens` exceed context limit: 195000 + 128000 > 200000')).toBeNull();
   });
 
@@ -229,7 +212,6 @@ describe('on a company\'s own keys (and a person\'s): Anthropic and OpenAI direc
       antStream(['Answered']),
     ];
     expect(await companyKeys(() => collect(G.llmStream('s', 'hi', 'anthropic/claude-sonnet-4-6')))).toBe('Answered');
-    // No SDK retries with the same room in between: two requests, the second smaller.
     expect(calls.map(maxOf)).toEqual([128000, 8192]);
   });
 
@@ -271,8 +253,6 @@ describe('on a company\'s own keys (and a person\'s): Anthropic and OpenAI direc
 
 describe('a rate limit that is only a rate limit', () => {
   it('is tried no more times than before, on either provider, and ends in its code', async () => {
-    // AI_RETRY_MAX is 1 here: before, two tries at 8,192; now the first at the
-    // model's room and the second, the same retry, at 8,192.
     replies = [antError(429, 'rate_limit_error', 'Number of requests has exceeded your per-minute rate limit')];
     await expect(companyKeys(() => collect(G.llmStream('s', 'hi', 'anthropic/claude-opus-5.5')))).rejects.toMatchObject({ byok: true, code: 'byok_rate_limited' });
     expect(calls.map(maxOf)).toEqual([128000, 8192]);

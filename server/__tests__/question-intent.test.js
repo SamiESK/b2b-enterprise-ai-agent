@@ -9,13 +9,6 @@ const { isQuestion } = require('../questionIntent');
 const NI = require('../noteIntent');
 const AI = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../routes/ai.js'), 'utf8');
 
-/**
- * 2026-10-29, the strip: "add a note … about the upcharges" made the note;
- * then "Don't forget to add the super upcharges as well." was answered "I've
- * updated your note" and nothing changed, with no card. The model left out the
- * [NOTE_UPDATE] block. The net for that (needsForcedNote) skips questions, and
- * the route's question test matched "do" at the start of "Don't".
- */
 describe('a question asks; an instruction does', () => {
   it('reads instructions that begin like a question word as instructions', () => {
     for (const c of [
@@ -54,7 +47,6 @@ describe('the note the model said it updated is made', () => {
 
   it('a claimed update with no block is recovered (it was not, read as a question)', () => {
     expect(NI.needsForcedNote(command, reply, { isQuestion: isQuestion(command), history })).toBe(true);
-    // the old reading, for the record: the net was told to stand down
     expect(NI.needsForcedNote(command, reply, { isQuestion: true, history })).toBe(false);
   });
 
@@ -74,7 +66,6 @@ describe('the note the model said it updated is made', () => {
     expect(NI.writesNote(command, history)).toBe(true);
     expect(NI.writesNote('remember to include the deposit', history)).toBe(true);
     expect(NI.writesNote('make sure to add the late fee', history)).toBe(true);
-    // not after a reply that wrote nothing
     expect(NI.writesNote(command, [{ role: 'assistant', content: 'Here is the weather.' }])).toBe(false);
   });
 });

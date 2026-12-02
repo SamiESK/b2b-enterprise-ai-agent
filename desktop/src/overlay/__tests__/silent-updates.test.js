@@ -10,20 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * "If we make autoDownload = true, will users on Windows have to go through
- * the installer and click Next? Can it just be downloaded?"
- *
- * Updates download in the background and install with no window: on quit
- * (`--updated /S`), or on Restart (`/S --force-run`, the app reopens). That
- * holds only while the install is per-user (Program Files = UAC on every
- * update) and the installer is signed by win.publisherName (the updater
- * refuses anything else). Each of those is pinned here, including the
- * electron-updater behaviour it rests on, so a dependency bump that changes
- * it fails a test instead of a user's update.
- */
 
-// ── The real ipc/updater.js, with electron and electron-updater faked ─────────
 const req = createRequire(import.meta.url);
 function loadUpdater(opts = {}) {
   const env = { idleSec: 0, idleState: 'active', meetingBusy: false, appVersion: '2.0.4', userData: mkdtempSync(path.join(os.tmpdir(), 'qm-upd-')) };
@@ -63,7 +50,6 @@ function loadUpdater(opts = {}) {
   const cleanup = () => { for (const k of [...keys, file]) delete req.cache[k]; try { rmSync(env.userData, { recursive: true, force: true }); } catch {} };
   return { updater, handlers, sent, cleanup, env, appState, win, channels: () => sent.map(([c]) => c) };
 }
-// Settles promise chains under fake timers (setTimeout is faked too).
 const tick = () => vi.advanceTimersByTimeAsync(1);
 
 describe('the app downloads and installs updates by itself', () => {
@@ -76,7 +62,7 @@ describe('the app downloads and installs updates by itself', () => {
     expect(U).toMatch(/autoUpdater\.autoInstallOnAppQuit = true;/);
     await u.handlers['update:check']();
     expect(u.updater.downloadUpdate).toHaveBeenCalledTimes(1);
-    expect(u.channels()).toEqual(['update:progress']);          // never update:available — nothing to click
+    expect(u.channels()).toEqual(['update:progress']);
     u.updater._finish(true); await tick();
     expect(u.channels()).toEqual(['update:progress', 'update:downloaded']);
     expect(await u.handlers['update:get-state']()).toEqual({ status: 'downloaded', version: '2.0.5' });
@@ -84,12 +70,12 @@ describe('the app downloads and installs updates by itself', () => {
 
   it('a re-check of a version already on its way or on disk is silent', async () => {
     await u.handlers['update:check']();
-    u.updater.emit('update-available', { version: '2.0.5' });   // the hourly re-check, mid-download
+    u.updater.emit('update-available', { version: '2.0.5' });
     expect(u.updater.downloadUpdate).toHaveBeenCalledTimes(1);
     expect(u.channels()).toEqual(['update:progress']);
     u.updater._finish(true); await tick();
-    u.updater.emit('update-available', { version: '2.0.5' });   // after it is on disk
-    u.updater.emit('update-downloaded', { version: '2.0.5' });  // electron-updater re-announces a cached file
+    u.updater.emit('update-available', { version: '2.0.5' });
+    u.updater.emit('update-downloaded', { version: '2.0.5' });
     expect(u.channels()).toEqual(['update:progress', 'update:downloaded']);
   });
 
@@ -97,19 +83,18 @@ describe('the app downloads and installs updates by itself', () => {
     await u.handlers['update:check']();
     u.updater._finish(false); await tick(); await tick();
     expect(await u.handlers['update:get-state']()).toBe(null);
-    u.updater.emit('update-available', { version: '2.0.5' });   // automatic re-check
+    u.updater.emit('update-available', { version: '2.0.5' });
     expect(u.updater.downloadUpdate).toHaveBeenCalledTimes(1);
-    await u.handlers['update:check']();                          // a person asks
+    await u.handlers['update:check']();
     expect(u.updater.downloadUpdate).toHaveBeenCalledTimes(2);
   });
 
   it('a Check that finds nothing does not leave "a person asked" behind for the next automatic check', async () => {
     await u.handlers['update:check']();
-    u.updater._finish(false); await tick(); await tick();       // 2.0.5 failed → backed off
+    u.updater._finish(false); await tick(); await tick();
     u.updater.checkForUpdates.mockImplementationOnce(async () => { u.updater.emit('update-not-available', {}); return {}; });
     await u.handlers['update:check']();
-    u.updater.emit('update-available', { version: '2.0.5' });   // a later automatic check
-    // The manual Check cleared the back-off, so this one may download — once.
+    u.updater.emit('update-available', { version: '2.0.5' });
     expect(u.updater.downloadUpdate).toHaveBeenCalledTimes(2);
   });
 
@@ -117,13 +102,13 @@ describe('the app downloads and installs updates by itself', () => {
     await u.handlers['update:check']();
     u.updater._finish(true); await tick();
     expect(read('ipc/updater.js')).toMatch(/if \(process\.platform === 'darwin' && latest && latest\.status === 'downloaded'\) return;/);
-    u.updater.emit('update-available', { version: '2.0.6' });   // the hourly check finds the hotfix
+    u.updater.emit('update-available', { version: '2.0.6' });
     expect(u.updater.downloadUpdate).toHaveBeenCalledTimes(2);
   });
 
   it('a 404 during a download is a failed download, not "this build has no feed"', async () => {
     await u.handlers['update:check']();
-    u.updater.emit('error', new Error('HttpError: 404 Not Found'));   // the installer was pruned mid-download
+    u.updater.emit('error', new Error('HttpError: 404 Not Found'));
     expect(u.channels()).not.toContain('update:manual');
   });
 
@@ -145,21 +130,19 @@ describe('the app downloads and installs updates by itself', () => {
   it('Restart installs silently and reopens the app', async () => {
     await u.handlers['update:check']();
     u.updater._finish(true); await tick();
-    // The click is input: idle time is 0 the moment Restart is pressed. It
-    // must still restart at once (it waited for a "quiet minute" instead).
     u.env.idleSec = 0; u.win.visible = true; u.win.focused = true;
     expect(u.handlers['update:install']()).toEqual({ ok: true });
     expect(u.updater.quitAndInstall).toHaveBeenCalledWith(true, true);
-    expect(u.appState.isQuitting).toBe(true);     // or the window's close handler cancels the quit
+    expect(u.appState.isQuitting).toBe(true);
   });
 
   it('Restart while a newer update is still downloading waits for it, then goes through the same checks', async () => {
-    await u.handlers['update:check']();             // downloading, not done
+    await u.handlers['update:check']();
     expect(u.handlers['update:install']()).toEqual({ ok: false, deferred: 'the update is still downloading' });
     expect(u.updater.quitAndInstall).not.toHaveBeenCalled();
     u.env.meetingBusy = true;
     u.updater._finish(true); await tick(); minute();
-    expect(u.updater.quitAndInstall).not.toHaveBeenCalled();   // a meeting started meanwhile
+    expect(u.updater.quitAndInstall).not.toHaveBeenCalled();
     u.env.meetingBusy = false; u.env.idleSec = 60; minute();
     expect(u.updater.quitAndInstall).toHaveBeenCalledTimes(1);
   });
@@ -168,7 +151,7 @@ describe('the app downloads and installs updates by itself', () => {
     await downloaded();
     u.env.idleSec = 600; minute();
     expect(u.updater.quitAndInstall).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(30 * 1000);             // still alive: electron-updater declined
+    vi.advanceTimersByTime(30 * 1000);
     expect(u.appState.isQuitting).toBe(false);
     expect(existsSync(path.join(u.env.userData, 'idle-restart.json'))).toBe(false);
     minute();
@@ -200,7 +183,7 @@ describe('the app downloads and installs updates by itself', () => {
     u.env.meetingBusy = true; u.env.idleSec = 7200;
     for (let i = 0; i < 120; i++) minute();
     expect(u.updater.quitAndInstall).not.toHaveBeenCalled();
-    u.env.meetingBusy = false; minute();                     // meeting over, notes written, still away
+    u.env.meetingBusy = false; minute();
     expect(u.updater.quitAndInstall).toHaveBeenCalledTimes(1);
   });
 
@@ -224,23 +207,19 @@ describe('the app downloads and installs updates by itself', () => {
     expect(r.deferred).toMatch(/meeting/);
     expect(u.updater.quitAndInstall).not.toHaveBeenCalled();
     u.env.meetingBusy = false; u.win.visible = true; u.win.focused = true;
-    u.env.idleSec = 4; minute();                     // reading the notes just written: not yet
+    u.env.idleSec = 4; minute();
     expect(u.updater.quitAndInstall).not.toHaveBeenCalled();
-    u.env.idleSec = 60; minute();                    // a quiet minute, in front: they asked, it goes
+    u.env.idleSec = 60; minute();
     expect(u.updater.quitAndInstall).toHaveBeenCalledTimes(1);
   });
 
   it('a failed download is caught, never an unhandled rejection', () => {
     const U = read('ipc/updater.js');
-    expect(U).toMatch(/autoUpdater\.autoDownload = false;/);   // electron-updater's own download promise went unhandled
+    expect(U).toMatch(/autoUpdater\.autoDownload = false;/);
     expect(U).toMatch(/downloading = autoUpdater\.downloadUpdate\(\)\s*\.catch\(/);
   });
 });
 
-// "I didn't click it and tried restarting my computer, and it was still
-// telling me to click to restart." Windows ends the app at shutdown rather
-// than quitting it, so install-on-quit never ran. Now an update downloaded
-// last session installs at the next start, with no click.
 describe('an update downloaded last time installs at the next start', () => {
   let u;
   const startup = async () => { vi.advanceTimersByTime(2000); await tick(); u.updater._finish(true); await tick(); };
@@ -275,7 +254,7 @@ describe('an update downloaded last time installs at the next start', () => {
     u = loadUpdater({ pending: { version: '2.0.5', attempts: 0 } });
     u.updater.nextVersion = '2.0.6';
     vi.advanceTimersByTime(2000); await tick();
-    vi.advanceTimersByTime(3 * 60 * 1000);           // a long download; the user is working meanwhile
+    vi.advanceTimersByTime(3 * 60 * 1000);
     u.updater._finish(true); await tick();
     expect(u.updater.quitAndInstall).not.toHaveBeenCalled();
   });
@@ -287,7 +266,7 @@ describe('an update downloaded last time installs at the next start', () => {
 
   it('two failed starts for one version stop it trying at start: no restart loop', async () => {
     u = loadUpdater({ pending: { version: '2.0.5', attempts: 2 } });
-    vi.advanceTimersByTime(8000); await tick();      // the ordinary 8 s check: nothing waiting at start
+    vi.advanceTimersByTime(8000); await tick();
     u.updater._finish(true); await tick();
     expect(u.updater.quitAndInstall).not.toHaveBeenCalled();
   });
@@ -346,7 +325,6 @@ describe('Windows installs are per-user, so updates need no admin prompt', () =>
   it('an update never force-kills the app while it is saving notes on quit, and a fresh install kills only this user\'s copy', () => {
     const init = NSH.slice(NSH.indexOf('!macro customInit'), NSH.indexOf('!macroend', NSH.indexOf('!macro customInit')));
     expect(init).toMatch(/\$\{ifNot\} \$\{isUpdated\}\s+nsExec::ExecToLog/);
-    // ${APP_EXECUTABLE_FILENAME} is QuickMind.exe in QuickMind's build, the company's in a company's (ADR 0037).
     expect(init).toMatch(/taskkill \/f \/im "\$\{APP_EXECUTABLE_FILENAME\}" \/fi "USERNAME eq %USERNAME%"/);
   });
 
@@ -372,7 +350,6 @@ describe('the Windows release builds refuse to ship without signing or the glass
     return next === -1 ? src.slice(at) : src.slice(at, at + 2 + next);
   };
 
-  // A company's app has no meeting engine, so no whisper gate (company-build.test.js).
   it('apps.yml windows', () => {
     const j = job(wf('apps.yml'), 'windows');
     expect(j).toMatch(/runs-on: windows-/);
@@ -401,11 +378,7 @@ describe('the Windows release builds refuse to ship without signing or the glass
 
   it('the Windows native modules are signed — only the Windows x64 builds, never another platform\'s binary', () => {
     const exts = JSON.parse(read('package.json')).build.win.signExts;
-    // electron-builder walks with path.sep and matches with endsWith, so on the
-    // Windows runner these are backslash suffixes.
     expect(exts).toEqual(['win32-x64\\qm_backdrop.node', 'win32_x64\\koffi.node', 'win32-x64\\uiohook-napi.node', 'skia.win32-x64-msvc.node']);
-    // A bare ".node" would hand the linux/darwin/freebsd builds koffi and
-    // uiohook ship to signtool, which fails.
     expect(exts).not.toContain('.node');
   });
 

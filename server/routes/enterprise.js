@@ -1,73 +1,5 @@
 'use strict';
 
-/**
- * routes/enterprise.js — a company's own app and people (ADR 0037).
- *
- * Public (no account yet):
- *   GET  /companies/:id/brand   the one name and which logo to fetch
- *   GET  /companies/:id/logo    the logo (PNG), cacheable, loadable cross-origin
- *   POST /activate              a typed license key → the company it names
- *   POST /sign-in/start         email a code to someone who may sign in
- *   POST /sign-in/verify        the code → a session, and membership on first use
- *   POST /sign-in/microsoft/start     Microsoft's sign-in page for this company's app (ADR 0043)
- *   POST /sign-in/microsoft/complete  { state, code } → the same session, when the Microsoft
- *                                      account is an address that may sign in
- *
- * A member (signed in):
- *   GET  /me                    the company, the license's state, my role
- *
- * A company's admins:
- *   GET    /people              members and open invitations
- *   POST   /invites             invite people (emailed in the company's name)
- *   POST   /invites/:id/resend
- *   DELETE /invites/:id
- *   PATCH  /members/:userId     { role }
- *   DELETE /members/:userId
- *   PATCH  /company             { domainJoin }
- *   GET    /ai-key              the organization's AI key (hint, status, who set it, spend)
- *   PUT    /ai-key              { provider, apiKey, workspaceId?, acknowledgeTraining? }
- *   POST   /ai-key/check        ask the provider again
- *   DELETE /ai-key              back to the AI included with the license
- *     (the four /ai-key routes are what installed apps' single-key page calls;
- *      since the 2026-11-06 addendum's phase 2 a company holds one key per provider:)
- *   GET    /ai                  keys, models per task, monthly budget: the AI models & keys page
- *   PUT    /ai-keys/:provider   { apiKey, workspaceId?, acknowledgeTraining? } add or replace one
- *   POST   /ai-keys/:provider/check
- *   DELETE /ai-keys/:provider   refused while a model chosen for a task runs only on it
- *   PUT    /ai-models           { mode: 'auto' | 'per_task', commands, quick, long, web }
- *   PUT    /ai-budget           { limitUsd | null, warnPct: 50 | 80 | 100 } warns only
- *   GET    /activity            ?range=today|7d|month|90d&tz=  the Overview (admins)
- *   GET    /activity/people     each member's numbers and app; open invitations
- *   GET    /activity/requests   the request log: ?status=all|error|problems&feature=&model=&user=&q=&before=
- *   GET    /activity/changes    what admins changed in the range: ?range=&tz=&before=
- *   GET    /activity/export     ?kind=requests|people (+ the filters) as CSV
- *   POST   /mcp-servers         add a data source (an MCP server) and sign in to it
- *   PATCH  /mcp-servers/:id     { name?, description?, enabledTools? }
- *   POST   /mcp-servers/:id/tools/refresh
- *   DELETE /mcp-servers/:id
- *   PUT    /policies            { screenContext?, magicDot?, runningApps? }, each one of
- *                               'on-locked' | 'on' | 'off' | 'off-locked' (ADR 0037, addendum 2026-11-06)
- *   GET    /microsoft           Microsoft 365: everyone: whether it can be connected; its
- *                                admins: the company's own app as saved (never the secret),
- *                                how many connected, and the steps for their IT
- *   PUT    /microsoft           { clientId?, tenantId?, secret? } the company's own Microsoft
- *                                app (ADR 0043 addendum 2026-11-08), checked with Microsoft
- *   DELETE /microsoft           remove it; everyone's Microsoft 365 connection goes with it
- *
- * Anyone in the company:
- *   GET    /policies                     what the admins decided for screen context, MagicDot
- *                                        and running apps (also in GET /me)
- *
- * Anyone in the company (ADR 0040):
- *   GET    /mcp-servers                  the organization's data sources, as the caller may see them
- *   POST   /mcp-servers/:id/sign-in      start a sign-in (their own account; an admin's for a shared one)
- *   POST   /mcp-servers/:id/complete     { state, code } from the desktop's loopback
- *   DELETE /mcp-servers/:id/connection   disconnect their own account
- *
- * Nothing here lets an admin read what a person asks, dictates or records.
- * The license itself (seats, dates, pause, license key) is changed only by
- * QuickMind staff, through the License Manager (routes/admin.js).
- */
 
 const express = require('express');
 const router = express.Router();
@@ -84,24 +16,14 @@ const companyPolicies = require('../companyPolicies');
 const companyAudit = require('../companyAudit');
 const { pool } = require('../db');
 const logger = require('../logger');
-// Microsoft (ADR 0043): its sign-in and its admin approval each carry a
-// one-time state through Microsoft's pages and back.
 const { generateState, consumeState } = require('../integrations/oauthState');
 const microsoftSignIn = require('../microsoftSignIn');
-// Each company's own Microsoft app (ADR 0043 addendum 2026-11-08): sign-in and
-// Microsoft 365 run on it, and there is no other.
 const companyMicrosoftApp = require('../companyMicrosoftApp');
 
-/**
- * What an admin changed, for the activity console's "Admin changes" (ADR 0037
- * addendum 2026-11-06, phase 3): who, and a sentence of our own. Best effort:
- * never stops the change, never names a key beyond its last four characters.
- */
 function audit(req, action, summary, meta) {
   companyAudit.record({ companyId: req.company && req.company.id, sub: req.user && req.user.sub, action, summary, meta }).catch(() => {});
 }
 
-/** A person's name (or email) for an audit sentence. */
 async function personName(companyId, userId) {
   try {
     const { rows } = await pool.query(
@@ -112,7 +34,6 @@ async function personName(companyId, userId) {
   } catch { return 'someone'; }
 }
 
-/** "a@x.com", "a@x.com and b@x.com", "a@x.com, b@x.com and 3 more". */
 function emailList(emails) {
   const a = emails.filter(Boolean);
   if (a.length <= 2) return a.join(' and ');
@@ -120,7 +41,6 @@ function emailList(emails) {
   return `${a[0]}, ${a[1]} and ${a.length - 2} more`;
 }
 
-/** Where the API is reached from outside, for the logo in mail. */
 function apiBase() {
   return process.env.PUBLIC_API_URL || 'https://api.tryquickmind.com';
 }
@@ -138,7 +58,6 @@ async function limited(res, ns, id, max, windowSeconds) {
   return true;
 }
 
-/** What the app is told when someone may not sign in. No product name in any of it. */
 const SIGN_IN_REFUSALS = {
   not_invited: { status: 403, error: "This email isn't invited. Ask your admin to invite you." },
   other_company: { status: 403, error: 'This email already belongs to another organization.' },
@@ -161,15 +80,12 @@ const CODE_REFUSALS = {
   wrong_code: "That code isn't right. Check the email and try again.",
 };
 
-// ── Public ──────────────────────────────────────────────────────────────────
 
 router.get('/companies/:id/brand', async (req, res) => {
   try {
     const b = await companies.getBrand(req.params.id);
     if (!b) return res.status(404).json({ error: 'Not found', code: 'company_missing' });
     res.set('Cache-Control', 'no-cache');
-    // Whether the sign-in screen offers "Continue with Microsoft" (ADR 0043):
-    // only once the company's own Microsoft app is set up and working.
     res.json({ ...b, microsoftSignIn: companyAuth.adminReady() && await companyMicrosoftApp.ready(b.id) });
   } catch (e) { sendError(res, e, 'brand'); }
 });
@@ -178,9 +94,6 @@ router.get('/companies/:id/logo', async (req, res) => {
   try {
     const lg = await companies.getLogo(req.params.id);
     if (!lg) return res.status(404).end();
-    // helmet() sends Cross-Origin-Resource-Policy: same-origin, which keeps the
-    // logo out of the app's windows (file://) and out of the License Manager.
-    // A company's logo is public by nature; the ?v= hash makes it cacheable.
     res.set({
       'Content-Type': 'image/png',
       'Cache-Control': req.query.v === lg.hash ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
@@ -206,8 +119,6 @@ router.post('/sign-in/start', async (req, res) => {
     const companyId = String((req.body && req.body.companyId) || '');
     const email = companies.cleanEmail(req.body && req.body.email);
     if (!email) return refuse(res, 'bad_email');
-    // Without the auth server's admin key the code could be checked and the
-    // sign-in still not made (the code spent): say so before sending one.
     if (!companyAuth.adminReady()) return res.status(503).json({ error: 'Sign-in is not available right now.', code: 'auth_admin_unavailable' });
     if (await limited(res, 'ent-signin-ip', req.ip, 30, 15 * 60)) return;
     if (await limited(res, 'ent-signin-email', email, 5, 15 * 60)) return;
@@ -231,8 +142,6 @@ router.post('/sign-in/verify', async (req, res) => {
     const check = await companyAuth.checkCode(companyId, email, req.body && req.body.code);
     if (!check.ok) return res.status(400).json({ error: CODE_REFUSALS[check.reason] || CODE_REFUSALS.wrong_code, code: check.reason });
 
-    // The code proves the address. Still allowed now (an admin may have
-    // cancelled the invitation in the last ten minutes)?
     const el = await companies.signInEligibility(companyId, email);
     if (!el.ok) return refuse(res, el.reason);
 
@@ -243,12 +152,6 @@ router.post('/sign-in/verify', async (req, res) => {
   }
 });
 
-/**
- * The session for an address that may sign in, however it was proven (the
- * emailed code, or Microsoft): the account made if it is new, a session from
- * the auth server, membership on first use. One answer for both ways in.
- * `name` stands in when the auth account has none of its own.
- */
 async function finishSignIn(res, companyId, email, { name: fallbackName = null, via = '' } = {}) {
   await companyAuth.ensureAuthUser(email);
   const session = await companyAuth.sessionForEmail(email);
@@ -270,11 +173,6 @@ async function finishSignIn(res, companyId, email, { name: fallbackName = null, 
   });
 }
 
-// ── "Continue with Microsoft" (ADR 0043, addendum 2026-11-08) ───────────────
-// The other way in, for an organization on Microsoft 365: Microsoft says who
-// the person is, and the invitation decides, by the code's own rule
-// (microsoftSignIn.js says what Microsoft's answer proves). Both routes are
-// public: there is no session yet.
 const MS_SIGN_IN_REFUSALS = {
   microsoft_not_configured: { status: 503, error: 'Signing in with Microsoft isn’t set up for your organization yet. Use the emailed code.' },
   bad_redirect: { status: 400, error: 'Start signing in from the app.' },
@@ -298,7 +196,6 @@ router.post('/sign-in/microsoft/start', async (req, res) => {
     if (!microsoftSignIn.isRedirect(b.redirectUri)) return refuseMicrosoft(res, 'bad_redirect');
     const brand = await companies.getBrand(String(b.companyId || ''));
     if (!brand) return refuse(res, 'company_missing');
-    // The company's own app, on its own tenant (companyMicrosoftApp.js).
     const app = await companyMicrosoftApp.readApp(brand.id);
     if (!app || !app.usable) return refuseMicrosoft(res, 'microsoft_not_configured');
     const s = microsoftSignIn.newSecrets();
@@ -316,17 +213,13 @@ router.post('/sign-in/microsoft/complete', async (req, res) => {
   try {
     const b = req.body || {};
     if (await limited(res, 'ent-ms-complete-ip', req.ip, 60, 15 * 60)) return;
-    // The state was minted above for this company, once; the code is bound to
-    // it by PKCE, the id_token by its nonce.
     const raw = typeof b.state === 'string' && /^[0-9a-f]{48}$/.test(b.state) ? b.state : null;
     const entry = raw ? await consumeState(raw).catch(() => null) : null;
     if (!entry || entry.provider !== 'microsoft-signin' || entry.companyId !== String(b.companyId || '')) return refuseMicrosoft(res, 'microsoft_expired');
-    // The app this sign-in started on, still set up and working.
     const app = await companyMicrosoftApp.readApp(entry.companyId);
     if (!app || !app.usable || app.clientId !== entry.clientId) return refuseMicrosoft(res, 'microsoft_not_configured');
     const ex = await microsoftSignIn.exchangeCode({ app, code: b.code, codeVerifier: entry.codeVerifier, redirectUri: entry.redirectUri });
     if (!ex.ok) {
-      // A refused or expired secret is the app's, not this person's: the admin's card says so.
       const st = companyMicrosoftApp.appStatusOf(ex.detail);
       if (st) await companyMicrosoftApp.markStatus(entry.companyId, st).catch(() => {});
     }
@@ -354,9 +247,7 @@ router.post('/sign-in/microsoft/complete', async (req, res) => {
   }
 });
 
-// ── A member ────────────────────────────────────────────────────────────────
 
-/** Who am I in my company. Answers even while the license is off, so the app can say so. */
 router.get('/me', authenticate.allowInactiveLicense, authenticate, async (req, res) => {
   try {
     if (!req.company) return res.json({ company: null });
@@ -370,8 +261,6 @@ router.get('/me', authenticate.allowInactiveLicense, authenticate, async (req, r
       role: req.company.role,
       email: req.user.email || null,
       license: { ok: st.ok, reason: st.reason },
-      // What the admins decided for everyone (ADR 0037, addendum 2026-11-06).
-      // Best effort: the app keeps the one it has when this cannot be read.
       policies: await companyPolicies.forCompany(req.company.id).catch((e) => {
         logger.warn('enterprise', `me: policies unreadable: ${e && e.message}`);
         return null;
@@ -388,7 +277,6 @@ router.get('/me', authenticate.allowInactiveLicense, authenticate, async (req, r
   } catch (e) { sendError(res, e, 'me'); }
 });
 
-// ── A company's admins ──────────────────────────────────────────────────────
 
 function requireAdmin(req, res, next) {
   if (!req.company) return res.status(403).json({ error: "You're not part of an organization.", code: 'not_a_member' });
@@ -397,7 +285,6 @@ function requireAdmin(req, res, next) {
 }
 
 async function emailInvite(company, invite, inviterName) {
-  // Without a link from staff, the company's own installers, once a build put them there.
   const downloads = company.downloadUrl ? null : await availableDownloads(company.id).catch(() => null);
   const m = inviteEmail({ company, to: invite.email, role: invite.role, inviterName, apiBase: apiBase(), downloads });
   const sent = await sendMail(m);
@@ -444,7 +331,7 @@ router.post('/invites/:id/resend', authenticate, requireAdmin, async (req, res) 
 router.delete('/invites/:id', authenticate, requireAdmin, async (req, res) => {
   try {
     let email = null;
-    try { const inv = await companies.getOpenInvite(req.company.id, req.params.id); email = inv && inv.email; } catch { /* only for the sentence */ }
+    try { const inv = await companies.getOpenInvite(req.company.id, req.params.id); email = inv && inv.email; } catch { }
     await companies.revokeInvite(req.company.id, req.params.id);
     audit(req, 'invite.revoke', email ? `Cancelled the invitation to ${email}` : 'Cancelled an invitation');
     res.json({ ok: true });
@@ -471,8 +358,6 @@ router.delete('/members/:userId', authenticate, requireAdmin, async (req, res) =
 
 router.patch('/company', authenticate, requireAdmin, async (req, res) => {
   try {
-    // An admin may only switch domain joining; the name, logo and license are
-    // set by QuickMind staff when the company's app is made.
     const patch = {};
     if (req.body && typeof req.body.domainJoin === 'boolean') patch.domainJoin = req.body.domainJoin;
     const c = await companies.updateCompany(req.company.id, patch);
@@ -484,16 +369,9 @@ router.patch('/company', authenticate, requireAdmin, async (req, res) => {
   } catch (e) { sendError(res, e, 'company'); }
 });
 
-// ── The organization's own AI key (ADR 0037, addendum 2026-11-02) ───────────
-// An admin pastes the organization's OpenRouter, Anthropic or OpenAI key in
-// Admin › AI models & keys; every member's AI then runs on it. It is checked
-// with the provider before it is saved, stored encrypted, and never sent back:
-// every answer carries its last four characters. Always the caller's own
-// company (req.company, from their membership), never one named in the request.
 const companyAiKey = require('../companyAiKey');
 const { checkKey } = require('../llmKeyCheck');
 const KEY_STATUS_WORD = { ok: 'working', invalid: 'rejected', no_credit: 'out of credit' };
-/** The key as it stood before a change, for its audit sentence; never stops the change. */
 async function keyBefore(companyId, provider = null) {
   try { return await companyAiKey.getKey(companyId, provider); } catch { return null; }
 }
@@ -506,7 +384,6 @@ router.get('/ai-key', authenticate, requireAdmin, async (req, res) => {
 });
 
 router.put('/ai-key', authenticate, requireAdmin, async (req, res) => {
-  // Off the request first, before anything else can fail and log it.
   const apiKey = req.body && req.body.apiKey;
   if (req.body) delete req.body.apiKey;
   const b = req.body || {};
@@ -530,8 +407,6 @@ router.post('/ai-key/check', authenticate, requireAdmin, async (req, res) => {
 
 router.delete('/ai-key', authenticate, requireAdmin, async (req, res) => {
   try {
-    // The key an installed app's page showed (the first in companyAiKey.ORDER);
-    // what is left, if anything, is what that page shows next.
     const was = await keyBefore(req.company.id);
     await companyAiKey.remove(req.company.id);
     if (was) audit(req, 'ai_key.remove', `Removed the ${keyName(was)} key ${was.hint || ''}`.trim(), { provider: was.provider });
@@ -539,11 +414,6 @@ router.delete('/ai-key', authenticate, requireAdmin, async (req, res) => {
   } catch (e) { sendError(res, e, 'ai-key/remove'); }
 });
 
-// ── AI models & keys (ADR 0037, addendum 2026-11-06, phase 2) ───────────────
-// One key per provider, which model answers each kind of request, and a
-// monthly budget that only warns. One answer draws the whole page. Members
-// never reach any of it (requireAdmin) and are never told a model's or a
-// provider's name.
 const companyModels = require('../companyModels');
 const companyBudget = require('../companyBudget');
 
@@ -571,7 +441,6 @@ router.get('/ai', authenticate, requireAdmin, async (req, res) => {
 });
 
 router.put('/ai-keys/:provider', authenticate, requireAdmin, async (req, res) => {
-  // Off the request first, before anything else can fail and log it.
   const apiKey = req.body && req.body.apiKey;
   if (req.body) delete req.body.apiKey;
   const provider = aiProvider(req, res); if (!provider) return;
@@ -633,9 +502,6 @@ router.put('/ai-budget', authenticate, requireAdmin, async (req, res) => {
 });
 
 // ── The organization's data sources (MCP servers, ADR 0040) ─────────────────
-// Added and set up by an admin, used by everyone in the company through the
-// assistant. Always the caller's own company (req.company, from membership),
-// never one named in the request. No route returns a token or a secret.
 const companyMcp = require('../companyMcp');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -649,9 +515,6 @@ function serverId(req, res) {
   res.status(404).json({ error: 'That data source is gone.', code: 'not_found' });
   return null;
 }
-// The OAuth client a server registers is the company's: the name a server may
-// show on its sign-in page is the company's, never QuickMind's (ADR 0037).
-/** A data source's name for an audit sentence. */
 async function sourceName(companyId, id) {
   try {
     const { rows } = await pool.query('SELECT name FROM company_mcp_servers WHERE company_id = $1 AND id = $2', [companyId, id]);
@@ -753,12 +616,8 @@ router.delete('/mcp-servers/:id/connection', authenticate, requireMember, async 
   } catch (e) { sendError(res, e, 'mcp-servers/disconnect'); }
 });
 
-// ── What the admins decide for everyone (ADR 0037, addendum 2026-11-06) ────
 const POLICY_TITLES = { screenContext: 'Screen context', magicDot: 'MagicDot', runningApps: 'Open apps and tabs in the + menu' };
 const POLICY_WORDS = { 'on-locked': 'On for everyone', on: 'On, each person can turn it off', off: 'Off, each person can turn it on', 'off-locked': 'Off for everyone' };
-// Screen context, MagicDot and the running apps in the + menu: each on or off,
-// locked or a starting point people may change. Every member's app reads it;
-// only admins change it, and always their own organization's.
 router.get('/policies', authenticate, requireMember, async (req, res) => {
   try {
     const admin = req.company.role === 'admin';
@@ -782,17 +641,10 @@ router.put('/policies', authenticate, requireAdmin, async (req, res) => {
   } catch (e) { sendError(res, e, 'policies/set'); }
 });
 
-// ── Microsoft 365 (ADR 0043, addendum 2026-11-08) ──────────────────────────
-// The company's OWN Microsoft app: its IT registers one in its own Microsoft
-// Entra and grants its permissions for the organization; an admin pastes its
-// three values here (companyMicrosoftApp.js). Then each person connects their
-// own account in Settings › Connect, and "Continue with Microsoft" signs them
-// in, on Microsoft pages that show the company's app and nobody else's.
 
 router.get('/microsoft', authenticate, requireMember, async (req, res) => {
   try {
     const admin = req.company.role === 'admin';
-    // A member needs only to know whether there is anything to connect.
     if (!admin) return res.json({ admin: false, ready: await companyMicrosoftApp.ready(req.company.id) });
     const v = await companyMicrosoftApp.getApp(req.company.id);
     res.json({
@@ -802,7 +654,6 @@ router.get('/microsoft', authenticate, requireMember, async (req, res) => {
   } catch (e) { sendError(res, e, 'microsoft'); }
 });
 
-// What each save does, in the Admin changes list (no ID, no secret: never the values).
 const MS_CHANGES = {
   set_up: 'Set up Microsoft 365 with the organization’s own app',
   app: 'Changed the Microsoft 365 app',
@@ -812,8 +663,6 @@ const MS_CHANGES = {
 
 router.put('/microsoft', authenticate, requireAdmin, async (req, res) => {
   try {
-    // Each save is a call to Microsoft with the company's secret: capped, so a
-    // page left retrying cannot hammer it.
     if (await limited(res, 'ent-ms-app', req.company.id, 10, 10 * 60)) return;
     const b = req.body || {};
     const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
@@ -841,10 +690,6 @@ router.delete('/microsoft', authenticate, requireAdmin, async (req, res) => {
   } catch (e) { sendError(res, e, 'microsoft/remove'); }
 });
 
-// ── The activity console (ADR 0037, addendum 2026-11-06, phase 3) ───────────
-// What the organization's people did with its AI, for its admins: details of
-// requests (never what anyone asked, dictated or recorded), each person's app,
-// and what admins changed. Always the caller's own organization.
 const companyActivity = require('../companyActivity');
 const { latestVersion } = require('../companyDownloads');
 
@@ -886,14 +731,12 @@ router.get('/activity/requests', authenticate, requireAdmin, async (req, res) =>
 
 router.get('/activity/changes', authenticate, requireAdmin, async (req, res) => {
   try {
-    // The page's range applies here as on every tab: the changes since it began.
     const o = activityOpts(req);
     const b = await companyActivity.bounds(o.range, o.tz);
     res.json({ range: b.range, tz: b.tz, ...(await companyAudit.list(req.company.id, { before: (req.query || {}).before || null, from: b.from })) });
   } catch (e) { sendError(res, e, 'activity/changes'); }
 });
 
-// A CSV of the request log or of the people, details only.
 router.get('/activity/export', authenticate, requireAdmin, async (req, res) => {
   try {
     if (await limited(res, 'ent-activity-export', req.company.id, 60, 60 * 60)) return;

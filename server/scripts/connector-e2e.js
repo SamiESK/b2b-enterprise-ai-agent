@@ -1,17 +1,4 @@
 'use strict';
-/**
- * End-to-end check of the hosted Claude connector (ADR 0015): the whole flow a
- * Claude custom connector runs — 401 → RFC 9728/8414 discovery → DCR → sign-in
- * page → password / 2FA → consent → PKCE code exchange → /mcp tools → refresh
- * rotation, reuse detection, revoke — against the real routes and a REAL
- * Postgres. Stubbed: GoTrue (auth.js), the plan lookup, memory retrieval and
- * the rate limiter.
- *
- * Needs a scratch database (the migrations run into it). pgvector is optional:
- * the statements that need it are skipped, and nothing here uses them.
- *   PGHOST=/tmp PGPORT=55432 PGUSER=postgres PGDATABASE=postgres node server/scripts/connector-e2e.js
- * NEVER point it at a real database — it writes and truncates.
- */
 const path = require('path'), fs = require('fs'), crypto = require('crypto'), http = require('http');
 const SRV = path.resolve(__dirname, '..');
 const { Pool } = require(SRV + '/../node_modules/pg');
@@ -39,7 +26,6 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   return rows[0].id; } });
 
 (async () => {
-  // migrations, one statement at a time (pgvector is not installed here)
   const src = fs.readFileSync(SRV + '/migrations.js', 'utf8').replace('module.exports = {', 'module.exports = { STATEMENTS,');
   const tmp = SRV + '/.migrations-e2e.js'; fs.writeFileSync(tmp, src);
   const { STATEMENTS } = require(tmp); fs.unlinkSync(tmp);
@@ -70,7 +56,6 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   };
   const ok = (cond, label) => { console.log((cond ? 'PASS ' : 'FAIL ') + label); if (!cond) process.exitCode = 1; };
 
-  // 1. Claude calls /mcp cold → 401 pointing at the resource metadata
   let r = await req('POST', '/mcp', { body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} } });
   ok(r.status === 401 && /resource_metadata="http:\/\/127\.0\.0\.1:\d+\/\.well-known\/oauth-protected-resource\/mcp"/.test(r.headers.get('www-authenticate')), '401 + WWW-Authenticate resource_metadata');
   r = await req('GET', '/.well-known/oauth-protected-resource/mcp');
@@ -78,14 +63,12 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   r = await req('GET', '/.well-known/oauth-authorization-server');
   ok(r.json.code_challenge_methods_supported[0] === 'S256' && r.json.registration_endpoint === BASE + '/connector/register', 'AS metadata');
 
-  // 2. DCR — Claude's callback accepted, a stranger's refused
   r = await req('POST', '/connector/register', { body: { client_name: 'Claude', redirect_uris: ['https://evil.example/cb'], token_endpoint_auth_method: 'none' } });
   ok(r.status === 400 && r.json.error === 'invalid_redirect_uri', 'DCR refuses a foreign redirect');
   r = await req('POST', '/connector/register', { body: { client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'] } });
   ok(r.status === 201 && /^qmcl_/.test(r.json.client_id), 'DCR registers Claude');
   const clientId = r.json.client_id;
 
-  // 3. authorize → sign-in page
   const verifier = crypto.randomBytes(40).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: challenge, code_challenge_method: 'S256', state: 'st8', scope: 'quickmind.read' });
@@ -98,7 +81,6 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   r = await req('GET', '/connector/authorize?' + new URLSearchParams({ ...Object.fromEntries(q), code_challenge_method: 'plain' }));
   ok(r.status === 302 && /error=invalid_request/.test(r.headers.get('location')), 'no S256 → error back to the client');
 
-  // 4. password → consent → code
   r = await req('POST', '/connector/authorize/password', { body: { req: state.req, email: USER.email, password: 'nope' } });
   ok(r.status === 401, 'wrong password refused');
   r = await req('POST', '/connector/authorize/password', { body: { req: state.req, email: USER.email, password: 'pw' } });
@@ -111,12 +93,10 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   ok(loc.origin + loc.pathname === 'https://claude.ai/api/mcp/auth_callback' && loc.searchParams.get('state') === 'st8' && /^qmcc_/.test(loc.searchParams.get('code')), 'consent → redirect with code + state');
   const code = loc.searchParams.get('code');
 
-  // 5. token
   r = await req('POST', '/connector/token', { form: { grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_verifier: 'x'.repeat(50) } });
   ok(r.status === 400 && r.json.error === 'invalid_grant', 'wrong PKCE verifier refused');
   r = await req('POST', '/connector/token', { form: { grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_verifier: verifier } });
   ok(r.status === 400, 'a code burnt by a failed attempt cannot be retried (single use)');
-  // fresh code for the happy path
   const st2 = JSON.parse((await req('GET', '/connector/authorize?' + q)).text.match(/id="qm-state">([\s\S]*?)<\/script>/)[1]);
   const sess2 = (await req('POST', '/connector/authorize/password', { body: { req: st2.req, email: USER.email, password: 'pw' } })).json.session;
   const code2 = new URL((await req('POST', '/connector/authorize/consent', { body: { req: st2.req, session: sess2, approve: true, categories: ['meetings', 'notes'] } })).json.redirect).searchParams.get('code');
@@ -124,7 +104,6 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   ok(r.status === 200 && /^qmca_/.test(r.json.access_token) && /^qmcr_/.test(r.json.refresh_token) && r.headers.get('cache-control') === 'no-store', 'code → access + refresh tokens (no-store)');
   let { access_token: at, refresh_token: rt } = r.json;
 
-  // 6. MCP with the token
   const mcp = (body, tok = at) => req('POST', '/mcp', { body, headers: { authorization: 'Bearer ' + tok } });
   r = await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
   ok(r.json.result.serverInfo.title === 'QuickMind' && r.json.result.serverInfo.icons.length === 2, 'initialize (with icon)');
@@ -152,7 +131,6 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   r = await req('POST', '/mcp', { body: { jsonrpc: '2.0', id: 9, method: 'ping' }, headers: { authorization: 'Bearer ' + at, origin: 'https://evil.example' } });
   ok(r.status === 403, 'a browser Origin other than Claude’s is refused');
 
-  // 7. refresh rotation + reuse detection
   r = await req('POST', '/connector/token', { form: { grant_type: 'refresh_token', refresh_token: rt, client_id: clientId } });
   ok(r.status === 200 && r.json.refresh_token !== rt, 'refresh rotates');
   const at2 = r.json.access_token;
@@ -161,7 +139,6 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   r = await mcp({ jsonrpc: '2.0', id: 10, method: 'ping' }, at2);
   ok(r.status === 401, '…and it revoked the whole grant (the new access token is dead too)');
 
-  // 8. MFA path + deny path
   MFA = true;
   const st3 = JSON.parse((await req('GET', '/connector/authorize?' + q)).text.match(/id="qm-state">([\s\S]*?)<\/script>/)[1]);
   r = await req('POST', '/connector/authorize/password', { body: { req: st3.req, email: USER.email, password: 'pw' } });
@@ -173,7 +150,6 @@ stub('conversationSync.js', { upsertUser: async (sub, email) => {
   r3 = await req('POST', '/connector/authorize/consent', { body: { req: st3.req, session: r3.json.session, approve: false } });
   ok(new URL(r3.json.redirect).searchParams.get('error') === 'access_denied', 'Cancel → access_denied back to Claude');
 
-  // 9. revoke
   MFA = false;
   const st4 = JSON.parse((await req('GET', '/connector/authorize?' + q)).text.match(/id="qm-state">([\s\S]*?)<\/script>/)[1]);
   const s4 = (await req('POST', '/connector/authorize/password', { body: { req: st4.req, email: USER.email, password: 'pw' } })).json.session;

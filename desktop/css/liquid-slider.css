@@ -1,29 +1,16 @@
-/* ══ LIQUID GLASS SLIDERS (src/shared/liquid-slider.js) ══════════════════════
-   macOS 26's slider: a thin track, a white fill and a white capsule knob at
-   rest. While you drag, the knob springs into a clear glass lens that
-   magnifies the track under it, then springs back.
 
-   The real <input type="range"> sits on top, invisible, and stays the control.
-   JS writes two numbers on .lq-slider: --lq-p (0..1, where the value sits)
-   and --lq-w (the track's width in px). Everything else is derived here.
-
-   Imported by overlay.css and mini-strip.css. */
-
-/* Registered so the knob's size can be TRANSITIONED (an unregistered custom
-   property jumps), and with it everything positioned from it. */
 @property --lq-kw { syntax: '<length>'; inherits: true; initial-value: 24px; }
 @property --lq-kh { syntax: '<length>'; inherits: true; initial-value: 16px; }
 
 .lq-slider {
-  --lq-rest-w: 24px;                /* the knob at rest, and the inset the knob's centre travels within */
+  --lq-rest-w: 24px;
   --lq-kw: 24px;
   --lq-kh: 16px;
-  --lq-mag: 1.45;                   /* how much the lens magnifies */
+  --lq-mag: 1.45;
   --lq-fill: rgba(255,255,255,0.92);
   --lq-track: rgba(255,255,255,0.20);
   --lq-p: 0;
   --lq-w: 150px;
-  /* The knob's centre, kept inside the track like the system slider's. */
   --lq-x: calc(var(--lq-p) * (var(--lq-w) - var(--lq-rest-w)) + var(--lq-rest-w) / 2);
   position: relative;
   display: inline-flex;
@@ -63,7 +50,6 @@
   left: var(--lq-x);
   width: var(--lq-kw);
   height: var(--lq-kh);
-  /* --lq-sx/--lq-sy: the stretch while dragging (liquid-slider.js), 1 at rest. */
   transform: translate(-50%, -50%) scale(var(--lq-sx, 1), var(--lq-sy, 1));
   border-radius: 999px;
   background: #fff;
@@ -71,7 +57,6 @@
   pointer-events: none;
   transition: background 0.22s ease, box-shadow 0.22s ease, scale 0.18s ease;
 }
-/* The glass's highlight: a soft specular bloom top-left, only as a lens. */
 .lq-knob::after {
   content: '';
   position: absolute;
@@ -83,7 +68,6 @@
 }
 .lq-slider:hover:not(.is-active):not(.is-disabled) .lq-knob { scale: 1.06; }
 
-/* ── The lens ── */
 .lq-lens {
   position: absolute;
   inset: 0;
@@ -92,7 +76,6 @@
   opacity: 0;
   transition: opacity 0.18s ease;
 }
-/* A copy of the track, lined up under the knob and magnified about its centre. */
 .lq-lens-track {
   width: var(--lq-w);
   left: calc(var(--lq-kw) / 2 - var(--lq-x));
@@ -112,28 +95,12 @@
 .lq-slider.is-active .lq-knob::after,
 .lq-slider.is-active .lq-lens { opacity: 1; }
 
-/* REAL REFRACTION where the window has the lens filter (liquid-slider.js puts
-   #lq-lens in and tags <html>): the bubble bends what is actually behind it,
-   magnified in the middle and pulled in hard at the rim. The magnified copy
-   above is then not needed.
-   The filter sits on .lq-lens, NOT on the knob: Chromium fits the lens map to
-   the filtered element's box INCLUDING any shadow it or its children cast, and
-   with the knob's rim and drop shadow the bend all but vanished (measured: the
-   track 4-5x magnified bare, about 1.5x with the shadow). The lens has no
-   shadow and clips to the knob's shape. */
-/* Nothing of the knob's own may be painted UNDER the lens, or the lens bends
-   it too (ghost rims inside the bubble): no background, and the inset rim
-   moves to ::after, which paints on top of the lens. The drop shadow stays:
-   it falls outside the bubble, where the lens never samples. */
 html.lq-refraction .lq-slider.is-active .lq-knob {
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: 0 3px 10px rgba(0,0,0,0.28), 0 1px 2px rgba(0,0,0,0.20);
 }
-/* CLEAR GLASS: a thin, even rim and the faintest sheen, so the face reads as
-   clear, not as a grey blob (the big specular bloom did that). Light catches
-   the top edge most and the bottom edge a little, as on Apple's lens. */
 html.lq-refraction .lq-slider.is-active .lq-knob::after {
   box-shadow:
     inset 0 0 0 0.75px rgba(255,255,255,0.42),
@@ -149,7 +116,6 @@ html.lq-refraction .lq-lens {
 }
 html.lq-refraction .lq-lens-track { display: none; }
 
-/* ── The real input, on top and invisible ── */
 .lq-slider > .lq-input {
   position: absolute;
   inset: 0;

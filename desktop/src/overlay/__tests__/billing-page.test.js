@@ -3,13 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 2026-10-29, "will this behave properly for a real customer?" The Billing
-// page knew one state, a paying customer with a renewal date, and said it of
-// everyone: a Pro given by hand read "Auto-renews monthly" beside a dash; a
-// declined renewal showed Stripe's raw "past_due" (and the account had already
-// dropped to Free); the price was the plan table's, not what Stripe charges
-// after a coupon; the email was the account's, not where receipts go. These
-// drive the real profile.js in the real Subscription and Billing markup.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const ROOT = path.resolve(DESKTOP, '..');
@@ -52,7 +45,7 @@ beforeAll(async () => {
   api = window.electronAPI = {};
   utils = await import('../utils.js');
   ({ money } = await import('../billing-view.js'));
-  profile = await import('../profile.js');   // once: it listens on the document
+  profile = await import('../profile.js');
 });
 
 beforeEach(() => {
@@ -153,7 +146,7 @@ describe('a declined renewal, inside the grace window', () => {
     expect($('#qmBillStatus').classList.contains('is-warn')).toBe(true);
     expect(text('qmBillManage')).toBe('Update card');
     expect($('#qmBillManage').dataset.billingPortal).toBe('card');
-    expect(visible('qmBillFooter')).toBe(false);   // it points at "Manage billing"
+    expect(visible('qmBillFooter')).toBe(false);
     expect(text('qmBillRenewLabel')).toBe('Next try');
     expect(text('qmBillRenew')).toBe(`${day(RETRY)} · ${money(2000, 'usd')}`);
     expect(text('qmBillRenewSub')).toBe('Stripe tries your card again then.');

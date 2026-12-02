@@ -1,46 +1,19 @@
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;}
 input,textarea,[contenteditable]{user-select:text;-webkit-user-select:text;}
-/* READABLE CONTENT IS SELECTABLE. The reset above is right for the strip's
-   chrome and wrong for what the user reads in it: the note viewer and the
-   meeting notes view were unselectable, so there was nothing to right-click.
-   Chat bubbles opt in in 05-result.css; this is the rest. */
 .note-viewer-title,.note-viewer-content,.note-viewer-content *,
 .meeting-notes-view,.meeting-notes-view *{user-select:text;-webkit-user-select:text;}
 
-/* ═══ UNIFIED SCROLLBAR SYSTEM ═══
-   6px, always-visible subtle thumb — no hover-to-reveal flicker.
-   Brightens on direct thumb hover so it's easy to grab. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 6px; border: 2px solid transparent; background-clip: content-box; transition: background 0.15s; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); border: 2px solid transparent; background-clip: content-box; }
-/* Exception: chip bar hides its scrollbar entirely (drag-to-scroll instead) */
 .app-context-scroll::-webkit-scrollbar { display: none; }
 
 :root {
-  /* Viewport-width BASIS for the strip's fluid type/spacing. Every `Nvw` in
-     03-header.css / 05-result.css is written against this instead of `vw`
-     directly, so the morph can freeze it.
-     Why: `vw` resolves against the OS WINDOW, and the expand animates the
-     window from 46px to ~450px. Left as real `vw`, every fluid value swept on
-     every frame — fonts re-shaped and re-line-broken, the logo resampled, the
-     header grid re-solved, 30-60x during a single open. That is the panel
-     being typeset from scratch mid-morph rather than revealed, and no amount
-     of pinning the layer's box can stop it, because `vw` does not care about
-     the containing block. The morph pins this to the panel's final width for
-     the duration (see _pin in src/strip/ipc-handlers.js).
-     At rest this is exactly 100vw, so every computed value is unchanged. */
   --qm-vwb: 100vw;
   --font:'DM Sans',system-ui,sans-serif;
   --mono:'DM Mono','SF Mono',monospace;
   --bg:rgba(24, 24, 27, 0.3);
-  /* THE SAME MATERIAL WITH THE GLASS TAKEN AWAY — same RGB as --bg, only more
-     opaque. The no-glass fallback in surface-morph.css used to be a literal
-     `rgba(26, 26, 32, .88)`: a hue that matches NEITHER platform's --bg and
-     neither the overlay's --bg-base, so whenever the renderer had not yet been
-     told the glass was live, the strip did not read as a dimmer version of the
-     main app — it read as a different surface sitting next to it. Which is
-     exactly how it was reported. */
   --bg-solid:rgba(24, 24, 27, 0.88);
   --surf:rgba(255,255,255,0.05);
   --elev:rgba(255,255,255,0.07);
@@ -61,5 +34,4 @@ input,textarea,[contenteditable]{user-select:text;-webkit-user-select:text;}
   --ease-back:cubic-bezier(0.34,1.56,0.64,1);
   --sh:none;
 }
-/* macOS: darker tint over native vibrancy */
 [data-platform=darwin] { --bg:rgba(18,18,18,0.52); --bg-solid:rgba(18,18,18,0.88); }

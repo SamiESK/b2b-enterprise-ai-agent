@@ -4,11 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Two things a Claude directory reviewer saw while testing the connector:
-//   1. meetings listed as "This meeting, presented as an episode, discusses the"
-//      — the summary's first eight words, cut mid-sentence;
-//   2. a memory search whose top result was a whole captured web page under a
-//      tracking-laden URL.
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');

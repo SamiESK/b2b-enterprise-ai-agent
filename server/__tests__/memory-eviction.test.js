@@ -3,16 +3,11 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// memory.js requires a live DB/embedding client at call time, so (like the
-// chunkText tests) these are static assertions on the SQL the module issues —
-// the regression being pinned down is query SHAPE, not runtime behaviour:
-// eviction ordered ASC kept the OLDEST rows and deleted everything newer.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const memorySrc = readFileSync(path.join(__dirname, '..', 'memory.js'), 'utf8');
 const convSrc = readFileSync(path.join(__dirname, '..', 'db', 'conversations.js'), 'utf8');
 
-// Extract the body of a top-level `async function name(...)` from a source file.
 function fnBody(src, name) {
   const start = src.indexOf(`async function ${name}(`);
   expect(start).toBeGreaterThan(-1);
@@ -40,8 +35,6 @@ describe('deleteMemory forgets the raw source', () => {
   it('returns source_meeting_id and deletes meeting-sourced chunks too', () => {
     const body = fnBody(memorySrc, 'deleteMemory');
     expect(body).toMatch(/RETURNING source_conversation_id, source_meeting_id/);
-    // conversation-sourced chunks (by source_ref) AND meeting-sourced chunks
-    // (by source_meeting_id column, plus source_ref = meeting id)
     expect(body).toMatch(/DELETE FROM memory_chunks WHERE user_id = \$1 AND source_ref = \$2/);
     expect(body).toMatch(/DELETE FROM memory_chunks WHERE user_id = \$1 AND \(source_meeting_id = \$2 OR source_ref = \$3\)/);
   });
@@ -50,9 +43,7 @@ describe('deleteMemory forgets the raw source', () => {
 describe('retrieval relevance floor', () => {
   it('has no recency last-resort that injects raw chunks past the floor', () => {
     const body = fnBody(memorySrc, 'retrieveRelevantMemories');
-    // The old fallback UNION ALL'd memory_chunks with user_memory by recency.
     expect(body).not.toMatch(/UNION ALL/);
-    // The only remaining fallback (embedding outage) serves facts, never chunks.
     const fallback = body.match(/if \(!embedding\) \{[\s\S]*?\n {4}\}/);
     expect(fallback).not.toBeNull();
     expect(fallback[0]).toMatch(/memory_type = 'fact'/);
@@ -63,8 +54,6 @@ describe('retrieval relevance floor', () => {
     const body = fnBody(memorySrc, 'retrieveRelevantMemories');
     expect(body).toMatch(/w\.length >= MEM\.keywordMinLength && !KEYWORD_STOPWORDS\.has\(w\)/);
     expect(memorySrc).toMatch(/const KEYWORD_STOPWORDS = new Set\(/);
-    // keyword-only rows are gated on keywordMinMatches, capped by term count
-    // so single exact-name lookups still qualify
     expect(body).toMatch(/Math\.max\(1, Math\.min\(MEM\.keywordMinMatches, words\.length\)\)/);
   });
 });
@@ -76,7 +65,6 @@ describe('conversation delete forgets what the chat taught (ADR 0024)', () => {
     const convDel = body.indexOf('DELETE FROM conversations WHERE id = $1 AND user_id = $2');
     expect(forget).toBeGreaterThan(-1);
     expect(convDel).toBeGreaterThan(-1);
-    // After the row goes, the FK's SET NULL has erased the link.
     expect(forget).toBeLessThan(convDel);
   });
 

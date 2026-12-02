@@ -1,16 +1,3 @@
-/**
- * A picked Chrome tab in the background, on macOS, when Chrome's "Allow
- * JavaScript from Apple Events" is off (2026-10-24: a tester picked a WhatsApp
- * tab, asked about unread messages, and was told to bring the tab to the front).
- *
- * Through the REAL lib/macCapture.js extractTextMac, with only osascript,
- * Electron's dialog and the page fetch faked:
- *   · say yes to the offer and click the item → the tab is read for THIS
- *     question (the offer used to be fire-and-forget, so the question that
- *     brought it up was answered from the title alone);
- *   · say no → the read says why, and the model is told to name the setting
- *     rather than ask the user to bring the tab to the front.
- */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -31,16 +18,14 @@ let mac, jsOn, nextAnswer, offers, userData;
 let plat;
 
 beforeAll(() => {
-  // osascript, by what each script asks
   const cp = require('child_process');
   cp.exec = (cmd, opts, cb) => {
     if (typeof opts === 'function') { cb = opts; opts = {}; }
     const file = (cmd.match(/"([^"]+)"$/) || [])[1];
     let script = '';
-    try { script = readFileSync(file, 'utf8'); } catch { /* no script file */ }
+    try { script = readFileSync(file, 'utf8'); } catch { }
     let out = '';
     if (/-l JavaScript/.test(cmd)) {
-      // The menu is open on the item; the user clicks it.
       jsOn = true;
       out = 'QMOPEN:waiting|viewSel=1,pointer=10x10';
     } else if (script.includes('execute active tab of front window javascript "1"')) {
@@ -48,7 +33,7 @@ beforeAll(() => {
     } else if (script.includes('<<<QMBODY>>>')) {
       out = `https://web.whatsapp.com/<<<QMBODY>>>${jsOn ? WHATSAPP_PAGE : ''}`;
     } else if (script.includes('title of active tab of front window')) {
-      out = 'Inbox (2) - Gmail';   // another tab is the one showing
+      out = 'Inbox (2) - Gmail';
     }
     setTimeout(() => cb(null, out, ''), 0);
     return { kill() {} };
@@ -97,7 +82,6 @@ describe('a WhatsApp tab in the background, Chrome’s setting off', () => {
     const r = await readWhatsApp();
     expect(offers).toBe(1);
     expect(r.text).not.toContain('2 unread messages');
-    // what came back is only the sign-in page at its public address, and it says so
     expect(r.text).toContain('could not be read from Google Chrome itself');
     expect(r.text).toContain('only its sign-in page');
     expect(r.jsOffApps).toEqual(['Google Chrome']);
@@ -109,7 +93,7 @@ describe('a WhatsApp tab in the background, Chrome’s setting off', () => {
   });
 
   it('"Don’t Ask Again" on file: no offer, still the reason', async () => {
-    writeFileSync(path.join(userData, '.qm-jsae-prompt-optout'), '1');   // lib/macCapture.js _jsAeOptOutMarker
+    writeFileSync(path.join(userData, '.qm-jsae-prompt-optout'), '1');
     jsOn = false; nextAnswer = 0; offers = 0;
     const r = await readWhatsApp();
     expect(offers).toBe(0);

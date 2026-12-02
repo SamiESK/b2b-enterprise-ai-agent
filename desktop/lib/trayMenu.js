@@ -1,26 +1,7 @@
 'use strict';
-/**
- * trayMenu.js — what the menu bar menu says (the pure half).
- *
- * The QuickMind icon's menu, modelled on Wispr Flow's: the next meeting and
- * today's list (Google Calendar), past meeting notes, taking notes, tasks,
- * updates, the last dictation, shortcuts, the microphone, screen context, help,
- * quit. Beside the icon, on macOS, the next meeting's countdown or the running
- * meeting's timer (menuBarTitle).
- *
- * Everything here is a function of a snapshot and the clock: no Electron, no
- * fetching, no timers. lib/trayController.js gathers the snapshot, supplies the
- * actions, and builds the native menu from this template, so every rule about
- * what the menu shows is unit-tested directly
- * (src/overlay/__tests__/tray-menu.test.js).
- *
- * Native menus draw text only. A second line (`sublabel`) needs macOS 14.4 and
- * a section header (`type: 'header'`) macOS 14; where they do not exist the
- * second line folds into the label and a header becomes a greyed item.
- */
 
-const COUNTDOWN_MS = 15 * 60 * 1000;     // a meeting this close shows beside the icon
-const STARTED_GRACE_MS = 5 * 60 * 1000;  // …and keeps showing "now" this long after it starts
+const COUNTDOWN_MS = 15 * 60 * 1000;
+const STARTED_GRACE_MS = 5 * 60 * 1000;
 const PAST_NOTES = 5;
 const TASKS_MAX = 8;
 const TODAY_MAX = 8;
@@ -40,7 +21,6 @@ function _time(d, locale) {
   return d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
-/** "10:30 AM", "Tomorrow, 9:00 AM", "Monday, 9:00 AM", "Oct 20, 9:00 AM". */
 function whenLabel(v, now, locale) {
   const d = _d(v);
   if (!d) return '';
@@ -53,7 +33,6 @@ function whenLabel(v, now, locale) {
   return `${d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })}, ${_time(d, locale)}`;
 }
 
-/** A past note's date: "Today, 9:00 AM", "Yesterday, 3:30 PM", "Tuesday, 11:00 AM", "Oct 2". */
 function pastLabel(v, now, locale) {
   const d = _d(v);
   if (!d) return '';
@@ -63,7 +42,6 @@ function pastLabel(v, now, locale) {
   return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-/** "12:03" or "1:02:03" for a running meeting. */
 function elapsed(startedAt, now) {
   const s = Math.max(0, Math.floor((now.getTime() - Number(startedAt || now.getTime())) / 1000));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -71,7 +49,6 @@ function elapsed(startedAt, now) {
   return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
 }
 
-/** The meeting the menu calls "next": under way, or the soonest to start. */
 function nextMeeting(meetings, now) {
   const at = now.getTime();
   return (Array.isArray(meetings) ? meetings : []).find((m) => {
@@ -87,11 +64,6 @@ function _short(title, max = 24) {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-/**
- * The text beside the icon (macOS): the running meeting's timer, or the next
- * meeting from 15 minutes before it starts until 5 minutes after, unless the
- * user hid that one. '' for nothing.
- */
 function menuBarTitle(s, now = new Date()) {
   const snap = s || {};
   if (snap.meetings === false) return '';
@@ -102,7 +74,6 @@ function menuBarTitle(s, now = new Date()) {
   return mins > 0 ? `${_short(m.title)} in ${mins}m` : `${_short(m.title)} now`;
 }
 
-/** The meeting the countdown is showing, or null. */
 function countdownMeeting(s, now = new Date()) {
   const snap = s || {};
   if (snap.meetings === false) return null;
@@ -112,24 +83,20 @@ function countdownMeeting(s, now = new Date()) {
   return until <= COUNTDOWN_MS && until > -STARTED_GRACE_MS ? m : null;
 }
 
-/** An accelerator a menu can show for a QuickMind shortcut, or null (Fn, mouse buttons, holds). */
 function acceleratorFor(shortcut) {
   const s = String(shortcut || '').trim();
   if (!/^((Ctrl|Control|Alt|Option|Shift|Cmd|Command|CommandOrControl|Super|Meta)\+)+([A-Z0-9]|F\d{1,2}|Space|`)$/i.test(s)) return null;
   return s.replace(/\bOption\b/gi, 'Alt').replace(/\bCmd\b/gi, 'Command');
 }
 
-/** Can this macOS draw a second line (14.4+) and section headers (14+)? From os.release() (Darwin). */
 function nativeMenuFeatures(platform, release) {
   if (platform !== 'darwin') return { sublabels: false, headers: false };
   const [maj, min] = String(release || '').split('.').map((n) => parseInt(n, 10) || 0);
-  // Darwin 23 = macOS 14; macOS 14.4 = Darwin 23.4.
   return { sublabels: maj > 23 || (maj === 23 && min >= 4), headers: maj >= 23 };
 }
 
 const SEP = { type: 'separator' };
 
-/** A second line where the system draws one; folded into the label elsewhere. */
 function _itemMaker(feat) {
   return (label, sublabel, rest = {}) => {
     if (!sublabel) return { label, ...rest };
@@ -140,11 +107,6 @@ function _itemMaker(feat) {
 }
 const _handlers = (act) => (name, ...args) => () => { if (typeof act[name] === 'function') act[name](...args); };
 
-/**
- * The menu as an Electron template.
- * @param {object} s  snapshot (lib/trayController.js gathers it)
- * @param {object} act  click handlers; each receives what its item is about
- */
 function buildTrayTemplate(s, act = {}) {
   const snap = s || {};
   const now = snap.now ? _d(snap.now) : new Date();
@@ -158,13 +120,9 @@ function buildTrayTemplate(s, act = {}) {
   const signedOut = snap.signedIn === false;
   const SIGN_IN = { label: 'Sign in to QuickMind first', enabled: false };
   const out = [];
-  // A company's app has no meetings (lib/companyFeatures.js): none of the
-  // meeting items below, the calendar's included (it is there to take notes).
   const meetings = snap.meetings !== false;
 
-  // ── The meeting: running, or next ──
   if (!meetings) {
-    // nothing
   } else if (snap.recording) {
     const title = snap.recording.title ? ` · ${snap.recording.title}` : '';
     out.push(item('Stop meeting notes', `Recording${title} · ${elapsed(snap.recording.startedAt, now)}`, { click: fn('stopNotes') }));
@@ -184,7 +142,6 @@ function buildTrayTemplate(s, act = {}) {
     }
   }
 
-  // ── Today's meetings ──
   let today;
   if (!meetings) {
     today = null;
@@ -205,7 +162,6 @@ function buildTrayTemplate(s, act = {}) {
   }
   if (today) out.push({ label: "See today's meetings", submenu: today });
 
-  // ── Past notes ──
   if (meetings) {
     const notes = (snap.pastNotes || []).slice(0, PAST_NOTES);
     out.push({
@@ -227,7 +183,6 @@ function buildTrayTemplate(s, act = {}) {
   out.push({ label: 'Ask QuickMind', click: fn('ask'), ...(askAccel ? { accelerator: askAccel, registerAccelerator: false } : {}) });
   out.push(SEP);
 
-  // ── Tasks ──
   const tasks = (snap.tasks || []).filter((t) => t && !t.stopped).slice(0, TASKS_MAX);
   out.push({
     label: 'Tasks',
@@ -252,7 +207,6 @@ function buildTrayTemplate(s, act = {}) {
   out.push({ label: 'Paste last dictation', enabled: !!snap.lastDictation, click: fn('pasteLast') });
   out.push(SEP);
 
-  // ── Settings ──
   out.push({ label: 'Shortcuts…', click: fn('shortcuts') });
   const mics = snap.mics || { devices: [], selected: '', defaultLabel: '', builtIn: '' };
   const known = (mics.devices || []).some((d) => d.id === mics.selected);
@@ -260,8 +214,6 @@ function buildTrayTemplate(s, act = {}) {
   out.push({
     label: 'Microphone',
     submenu: [
-      // Settings → Microphone's own words for the same choices. An unplugged
-      // pick falls to the built-in mic, as capture does (lib/readyMic.js).
       ...(mics.builtIn
         ? [{ label: 'Built-in mic (recommended)', type: 'radio', checked: !known && mics.selected !== 'auto', click: fn('setMic', '') },
           { ...autoDetect, checked: !known && mics.selected === 'auto', click: fn('setMic', 'auto') }]
@@ -269,8 +221,6 @@ function buildTrayTemplate(s, act = {}) {
       ...(mics.devices || []).map((d) => ({ label: d.label || 'Microphone', type: 'radio', checked: known && d.id === mics.selected, click: fn('setMic', d.id) })),
     ],
   });
-  // Locked by a company's admins: shown, not changeable, and says why where
-  // the menu can carry a second line.
   out.push(snap.screenContextLocked
     ? { label: 'Screen context', type: 'checkbox', checked: snap.screenContext !== false, enabled: false, ...(snap.sublabels ? { sublabel: 'Set by your admin' } : {}) }
     : { label: 'Screen context', type: 'checkbox', checked: snap.screenContext !== false, click: (mi) => fn('setScreenContext', !!(mi && mi.checked))() });
@@ -292,19 +242,8 @@ function buildTrayTemplate(s, act = {}) {
 }
 
 const DOCK_NOTES = 5;
-const DOCK_JOIN_MS = 60 * 60 * 1000;   // a meeting this close is offered to join
+const DOCK_JOIN_MS = 60 * 60 * 1000;
 
-/**
- * The Dock icon's menu (macOS): what is worth a right-click on the Dock, from
- * the same snapshot and actions as the menu bar menu. Wispr Flow's has Start
- * Notetaker, Open Notetaker and Open Wispr Flow; QuickMind's has its meeting
- * notes, the ways in (Ask, a new chat, a new note), and the app itself. macOS
- * puts its own Options, Show All Windows, Hide and Quit below.
- *
- * Built ahead of time, not as it opens (macOS asks for it and does not wait),
- * so nothing in it counts: times are clock times, and a running meeting shows
- * its name rather than a timer that would stop where it was built.
- */
 function buildDockTemplate(s, act = {}) {
   const snap = s || {};
   const now = snap.now ? _d(snap.now) : new Date();
@@ -314,10 +253,7 @@ function buildDockTemplate(s, act = {}) {
   if (snap.signedIn === false) return [{ label: 'Sign in to QuickMind…', click: fn('signIn') }];
 
   const out = [];
-  // ── Meeting notes: stop the one running, or take some, or join the next ──
-  // (none in a company's app, which has no meetings: buildTrayTemplate)
   if (snap.meetings === false) {
-    // nothing
   } else if (snap.recording) {
     out.push(item('Stop meeting notes', snap.recording.title ? `Recording · ${_short(snap.recording.title, 40)}` : 'Recording', { click: fn('stopNotes') }));
   } else {
@@ -345,7 +281,6 @@ function buildDockTemplate(s, act = {}) {
     out.push(SEP);
   }
 
-  // ── The ways in ──
   out.push({ label: 'Ask QuickMind', click: fn('ask') });
   out.push({ label: 'New chat', click: fn('newChat') });
   out.push({ label: 'New note', click: fn('newNote') });
@@ -356,8 +291,6 @@ function buildDockTemplate(s, act = {}) {
   return out;
 }
 
-// A company's app (ADR 0037) shows its own name in these menus: every label
-// passes through brand.text, which leaves QuickMind's own app as it was.
 function _branded(items) {
   const brand = require('./brand');
   return items.map((it) => {

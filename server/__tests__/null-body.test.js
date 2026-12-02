@@ -3,10 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// "Couldn't disconnect Claude — Unexpected token 'n', "null" is not valid JSON."
-// apiClient turned a `null` body argument into the text "null", and the
-// server's strict JSON parser answers that with a 400. Disconnect and the
-// local connector's reads both passed null.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (...p) => readFileSync(path.resolve(HERE, '..', ...p), 'utf8');
 

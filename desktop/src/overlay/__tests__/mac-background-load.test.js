@@ -4,25 +4,11 @@ import Module, { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
-// "When I have QuickMind open, it slows my machine down. Framerate and all
-// that." (the owner, 2026-11-05). On their Mac: 24 AppleScript launches in 10
-// seconds, QuickMind's own processes too quiet to show in `top`, and the Dock
-// watcher's script running nonstop; stopping the watcher alone felt smoother.
-// What ran all the time:
-//   · the front-app check launched an AppleScript every 1.1 s, and every read
-//     sent the whole app list, every icon in it, to three listeners;
-//   · with a browser in front, each read also launched a second AppleScript
-//     400 ms later for the tab's address, to fetch the favicon again;
-//   · the Dock watcher asked System Events where the Dock is every 0.3 s.
-// This runs the real front-app module (lib/focusTracker.js) on a simulated
-// clock, with the Mac stood in for, and counts each of those; and the Dock
-// watcher's rule (lib/macDockProbe.js), which its script runs as written.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require_ = createRequire(import.meta.url);
 const lib = (f) => path.join(D, 'lib', f);
 
-// ── The Mac, stood in for ───────────────────────────────────────────────────
 let execCalls, sends, tabUrlCalls, hook, front, frontPid, slowPidCall, trackerFails, warns;
 const TERMINAL = { name: 'Terminal', path: '/System/Applications/Utilities/Terminal.app', title: 'sami — zsh' };
 const CHROME = { name: 'Google Chrome', path: '/Applications/Google Chrome.app', title: 'Inbox (3) - Gmail - Google Chrome' };
@@ -80,7 +66,6 @@ function loadTracker() {
   FT = require_(lib('focusTracker.js'));
   state = require_(lib('appState.js'));
   state.miniStripWindow = { isDestroyed: () => false, webContents: { send: (ch) => sends.push(ch) } };
-  // Open but not focused (the check pauses while the main window has focus).
   state.mainWindow = { isDestroyed: () => false, webContents: { send() {} } };
 }
 
@@ -97,7 +82,7 @@ beforeEach(() => {
   try { loadTracker(); } finally { console.log = log; console.warn = warn; }
 });
 afterEach(() => {
-  try { FT.stopAppTracking(); } catch { /* not started */ }
+  try { FT.stopAppTracking(); } catch { }
   Object.defineProperty(process, 'platform', realPlatform);
   vi.useRealTimers();
 });
@@ -110,7 +95,6 @@ async function run(ms) {
   try { await vi.advanceTimersByTimeAsync(ms); } finally { console.log = log; console.warn = warn; }
 }
 
-// ── The front-app check ─────────────────────────────────────────────────────
 
 describe('the front-app check, with one app in front for 10 seconds', () => {
   it('launches its AppleScript 3 times, not 9 (once, then every 4 s)', async () => {
@@ -182,8 +166,6 @@ describe('when the in-process check cannot answer', () => {
     frontPid = null;
     FT.startAppTracking();
     await run(10_000);
-    // The first half-second tick 1.1 s after the last read: every 1.5 s,
-    // 0.5 s in and 9.5 s in the last (the old check made 9).
     expect(reads()).toBe(7);
   });
 
@@ -200,8 +182,6 @@ describe('when the in-process check cannot answer', () => {
 });
 
 describe('a stall is still said', () => {
-  // Reads are seconds apart now, so a read that hangs times out (2.5 s)
-  // before the next one is due and no tick ever finds it still running.
   it('reads that keep failing say "stalled" once, then why each time', async () => {
     trackerFails = true;
     FT.startAppTracking();
@@ -218,7 +198,7 @@ describe('a stall is still said', () => {
     await run(5000);
     trackerFails = true;
     warns = [];
-    await run(12_000);   // three failures: not a stall yet
+    await run(12_000);
     expect(warns.filter((w) => /app tracking is stalled/.test(w))).toHaveLength(0);
     await run(13_000);
     expect(warns.filter((w) => /app tracking is stalled/.test(w))).toHaveLength(1);
@@ -233,7 +213,6 @@ describe('the read itself is the same one', () => {
   });
 });
 
-// ── The schedule on its own ─────────────────────────────────────────────────
 
 describe('lib/frontAppSchedule.js', () => {
   const { createFrontAppSchedule } = require_(lib('frontAppSchedule.js'));
@@ -248,7 +227,6 @@ describe('lib/frontAppSchedule.js', () => {
   });
 
   it('another app: read at once, but never within 1.1 s of the last read', () => {
-    // A switch at 1.0 s, 0.5 s after a read, waits for the first tick 1.1 s on.
     expect(tickThrough(createFrontAppSchedule(), 3000, (t) => (t < 1000 ? 1 : 2))).toEqual([500, 2000]);
     expect(tickThrough(createFrontAppSchedule(), 3000, (t) => (t < 2500 ? 1 : 2))).toEqual([500, 2500]);
   });
@@ -262,7 +240,6 @@ describe('lib/frontAppSchedule.js', () => {
   });
 });
 
-// ── The Dock watcher ────────────────────────────────────────────────────────
 
 describe('the Dock watcher asks System Events often only while the Dock can move', () => {
   const P = require_(lib('macDockProbe.js'));
@@ -270,7 +247,6 @@ describe('the Dock watcher asks System Events often only while the Dock can move
   const screens = [{ x: 0, y: 0, w: 1512, h: 982 }];
   const middle = { x: 756, y: 500 };
   const bottom = { x: 756, y: 3 };
-  // The script's loop: wake every 0.3 s, ask when the rule says so.
   function looks(mouseAt, ms, changeAt = [], rule = P.dockShouldLook) {
     const at = [];
     let lastLook = -Infinity, lastChange = -Infinity;
@@ -282,7 +258,7 @@ describe('the Dock watcher asks System Events often only while the Dock can move
     }
     return at;
   }
-  const before = () => true;   // the old script: every wake-up
+  const before = () => true;
 
   it('a minute with the cursor in the middle: 29 looks, where it used to make 201', () => {
     expect(looks(() => middle, 60_000, [], before)).toHaveLength(201);

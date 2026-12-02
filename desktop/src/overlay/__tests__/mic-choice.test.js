@@ -1,15 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { acquireMic } from '../../shared/mic.js';
 
-// ── Settings → Microphone, for every mic but the pill's hotkey take ──────────
-//
-// "Built-in mic (recommended)" is the default, as Wispr Flow's is: on the
-// user's Mac the AirPods mic opened 294–1,573 ms after the key and held the
-// AirPods in call quality for ~3 s after each take; the built-in mic opened in
-// 292–368 ms and the music was never touched. "Auto-detect" ('auto') follows
-// the computer's setting. A meeting follows it too unless a mic is picked:
-// the call app already holds the headset's mic. lib/readyMic.js keeps the same
-// rule for the pill (ready-mic.test.js).
 
 const dev = (deviceId, label) => ({ kind: 'audioinput', deviceId, label, groupId: deviceId });
 const AIRPODS_DEFAULT = [

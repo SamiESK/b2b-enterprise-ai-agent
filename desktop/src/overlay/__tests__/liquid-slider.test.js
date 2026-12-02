@@ -5,11 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sliderFraction, enhanceSlider, enhanceAllSliders, lensMap, stretchFor, LENS } from '../../shared/liquid-slider.js';
 
-/**
- * "Update all sliders to be fancy apple sliders with that native liquid
- * bubble." Every range input is drawn as a macOS 26 slider, and the real input
- * stays the control: the existing settings code must not notice.
- */
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
@@ -129,7 +124,6 @@ describe('the lens bends what is behind it', () => {
     const [rR] = at(map, Math.round(cx * 1.45), Math.floor(cy));
     expect(rL).toBeGreaterThan(128);
     expect(rR).toBeLessThan(128);
-    // Even: the pull grows in proportion to the distance from the centre.
     const pull = (dx) => Math.abs(at(map, Math.round(cx + dx), Math.floor(cy))[0] - 128) / dx;
     expect(LENS.edge).toBe(0);
     expect(pull(LENS.w * 0.4)).toBeCloseTo(pull(LENS.w * 0.15), 1);

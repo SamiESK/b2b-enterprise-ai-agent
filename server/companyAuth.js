@@ -1,28 +1,5 @@
 'use strict';
 
-/**
- * companyAuth.js — signing a company's people in by an emailed code (ADR 0037).
- *
- * No passwords and no "Continue with Google": its consent screen shows the
- * name QuickMind is registered under, and nothing a company's people see may
- * say QuickMind. "Continue with Microsoft" is the one exception, by the
- * owner's choice for organizations on Microsoft 365 (microsoftSignIn.js, ADR
- * 0043 addendum): it ends in the same eligibility check and sessionForEmail
- * below. The code:
- *
- *   1. start: the address must be one that may sign in to this company
- *      (companies.signInEligibility). A 6-digit code goes to it, in the
- *      company's name (companyEmails.codeEmail).
- *   2. verify: the code matches (5 tries, 10 minutes). The account is made if
- *      it is new, and a session for it comes from the auth server itself:
- *      GoTrue's admin generate_link mints a one-time magic-link token without
- *      sending any mail, and /verify exchanges its hash for an ordinary
- *      session. So the app holds the same access and refresh tokens as
- *      everyone else; nothing downstream knows how they were won.
- *
- * Codes live in Redis when there is one (several API processes), else in this
- * process (the single host). Only a hash of the code is kept.
- */
 
 const crypto = require('crypto');
 const { client: redis } = require('./redis');
@@ -30,12 +7,11 @@ const { authUrl, authAnonKey, authServiceKey, apiKeyHeader } = require('./authCo
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
-const _store = new Map();   // key → { hash, expiresAt, attempts }
+const _store = new Map();
 
 function _key(companyId, email) { return `entcode:${companyId}:${String(email).toLowerCase()}`; }
 function _hash(code) { return crypto.createHash('sha256').update(String(code)).digest('hex'); }
 
-/** A fresh 6-digit code, from the crypto RNG. */
 function newCode(randomInt = crypto.randomInt) {
   return String(randomInt(0, 1000000)).padStart(6, '0');
 }
@@ -63,18 +39,12 @@ async function _del(key) {
   if (redis) { try { await redis.del(key); } catch {} }
 }
 
-/** Make and keep a code for this person and company. Returns the code to email. */
 async function issueCode(companyId, email) {
   const code = newCode();
   await _put(_key(companyId, email), { hash: _hash(code), expiresAt: Date.now() + CODE_TTL_MS, attempts: 0 });
   return code;
 }
 
-/**
- * Check a typed code. Resolves { ok: true } or { ok: false, reason } with
- * reason one of no_code, expired, too_many_attempts, wrong_code. A right code
- * is used up; so is one that has run out of tries.
- */
 async function checkCode(companyId, email, typed) {
   const key = _key(companyId, email);
   const entry = await _get(key);
@@ -94,7 +64,6 @@ async function checkCode(companyId, email, typed) {
   return { ok: true };
 }
 
-// ── The auth server ─────────────────────────────────────────────────────────
 
 function _authBase() {
   const base = authUrl(), key = authServiceKey();
@@ -106,14 +75,12 @@ function _authBase() {
   return { base: base.replace(/\/+$/, ''), key };
 }
 
-/** Whether this server can finish a sign-in (it has the auth server's admin key). */
 function adminReady() {
   return !!(authUrl() && authServiceKey());
 }
 
 async function _json(r) { return r.json().catch(() => ({})); }
 
-/** Make the auth account for an address if there is none. Confirmed, no password: codes are the way in. */
 async function ensureAuthUser(email, fetchImpl = fetch) {
   const { base, key } = _authBase();
   const r = await fetchImpl(`${base}/auth/v1/admin/users`, {
@@ -124,18 +91,12 @@ async function ensureAuthUser(email, fetchImpl = fetch) {
   if (r.status === 200 || r.status === 201) return { created: true };
   const d = await _json(r);
   const msg = String(d.msg || d.message || d.error_description || d.error || '');
-  // Already registered: GoTrue answers 422 (email_exists) on current versions.
   if (r.status === 422 || r.status === 409 || /already/i.test(msg)) return { created: false };
   const e = new Error(`auth server refused the account (${r.status})`);
   e.status = 502; e.code = 'auth_admin_failed';
   throw e;
 }
 
-/**
- * A session for an address whose code just checked out: a one-time magic-link
- * token minted by the admin API (no mail is sent), exchanged at /verify.
- * Resolves GoTrue's session { access_token, refresh_token, expires_in, expires_at, user }.
- */
 async function sessionForEmail(email, fetchImpl = fetch) {
   const { base, key } = _authBase();
   const g = await fetchImpl(`${base}/auth/v1/admin/generate_link`, {

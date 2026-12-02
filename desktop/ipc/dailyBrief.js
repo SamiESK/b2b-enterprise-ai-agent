@@ -1,21 +1,15 @@
 'use strict';
 
-// ── Daily Brief (desktop side) ────────────────────────────────────────────────
-// Serves the Home card over IPC, and fires ONE morning
-// notification (8am local, opt-out via the dailyBriefNotify setting) when
-// yesterday actually had activity. The brief itself is generated server-side
-// on demand and cached per (user, local day) — see server/routes/dailyBrief.js.
 
 const { ipcMain, Notification } = require('electron');
 const state = require('../lib/appState');
 
-let _getFn = null;   // apiClient.getDailyBrief
+let _getFn = null;
 let _store = null;
 
 const _pad = (n) => String(n).padStart(2, '0');
 const _localDateStr = (d) => `${d.getFullYear()}-${_pad(d.getMonth() + 1)}-${_pad(d.getDate())}`;
 
-/** The local day the brief covers (yesterday) + tz offset for the server. */
 function _briefTarget() {
   const y = new Date(Date.now() - 24 * 3600 * 1000);
   return { date: _localDateStr(y), tzOffset: y.getTimezoneOffset() };
@@ -27,28 +21,22 @@ async function _fetchBrief() {
   return await _getFn(date, tzOffset);
 }
 
-// One notification per local day, only after 8am, only when there IS a brief.
 async function _maybeNotify() {
   try {
     if (!_store || !_getFn) return;
-    if (_store.get('dailyBriefNotify', true) === false) return; // user opted out
-    if (!_store.get('authUser')) return;                        // signed out
+    if (_store.get('dailyBriefNotify', true) === false) return;
+    if (!_store.get('authUser')) return;
     const now = new Date();
-    if (now.getHours() < 8) return;                             // wait for morning
+    if (now.getHours() < 8) return;
     const todayKey = _localDateStr(now);
     if (_store.get('dailyBriefNotifiedFor') === todayKey) return;
 
     const r = await _fetchBrief();
-    // Mark BEFORE showing: even an empty day counts as "checked today" so a
-    // quiet day never re-polls (and never notifies) all day long.
     _store.set('dailyBriefNotifiedFor', todayKey);
     const b = r && r.brief;
-    if (!b) return; // nothing happened yesterday — stay quiet
+    if (!b) return;
 
     if (!Notification.isSupported()) return;
-    // undefined on macOS — there `icon` is the CONTENT IMAGE and lands to the
-    // RIGHT of a left badge the app cannot choose, so passing it drew the
-    // QuickMind mark twice. See lib/notificationIcon.js.
     const icon = require('../lib/notificationIcon').notificationIcon();
     const c = b.counts || {};
     const bits = [];
@@ -89,8 +77,6 @@ function register(deps) {
     catch (e) { console.warn(`[daily-brief] fetch failed: ${e.message}`); return { brief: null, error: e.message }; }
   });
 
-  // Morning check: shortly after launch, then every 15 min (crosses the 8am
-  // boundary for machines that stay on overnight). Cheap: one cached GET a day.
   setTimeout(() => { _maybeNotify(); }, 30000);
   setInterval(() => { _maybeNotify(); }, 15 * 60 * 1000);
 }

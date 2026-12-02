@@ -12,12 +12,6 @@ const rule = (css, sel) => {
   return css.slice(i, css.indexOf('}', i) + 1);
 };
 
-/**
- * The QuickMind logo above every answer (option A, chosen 2026-10-05): a small
- * mark in a left gutter beside the answer. It used to be a wrapping flex row,
- * so an answer that starts with a card wrapped below the logo and left it
- * alone on a line above the card.
- */
 describe('main window: the logo has its own gutter', () => {
   const css = read('css/overlay/06-history.css');
 

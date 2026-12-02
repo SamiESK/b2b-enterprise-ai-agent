@@ -4,24 +4,11 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-// A plain email reply pasted into Gmail (Safari) came out in Times, larger and
-// double-spaced: the HTML clipboard flavour names no font, so the browser used
-// its default. Unformatted text then pasted as plain text and took the
-// editor's font, but formatted text still went as HTML.
-//
-// 2026-10-29, the same Gmail in Safari: a reply with a numbered list of bold
-// points came out in two fonts, the paragraphs in Times at 16px and the list
-// items in Gmail's Arial with their numbers gone and two blank lines between
-// them. The items had been bare <li>s with no <ol> around them. Now formatted
-// text goes as HTML only where Chromium reads it (the field keeps its font,
-// checked with a real paste) and as plain text everywhere else; and the HTML
-// has real lists.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const md = createRequire(import.meta.url)(path.join(D, 'lib/markdownConvert.js'));
 
 const REPLY = 'Hi Jack,\n\nThank you for reaching out. I am open to a chat this week.\n\nSincerely,\nSami Eskirjeh';
-// That reply, cut down: bold-labelled points, a blank line between each, as the model wrote them.
 const DISPUTE = 'Several critical points undermine your position:\n\n'
   + '1. **The timeline is damning.** The billing began March 12.\n\n'
   + '2. **The credit is inadequate.** The $444.36 credit is short.\n\n'
@@ -29,7 +16,6 @@ const DISPUTE = 'Several critical points undermine your position:\n\n'
   + 'I am formally requesting that the balance be cleared.\n\nSincerely,\nSami Eskirjeh';
 const CHROME_EXE = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
-/** Every <li> in the HTML, and whether it sits in a list. */
 function items(html) {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   return [...doc.querySelectorAll('li')].map((li) => ({ text: li.textContent, inList: /^(OL|UL)$/.test(li.parentElement.tagName), list: li.parentElement }));
@@ -81,7 +67,7 @@ describe('everywhere but Chromium, formatted text pastes as plain text', () => {
   it('Windows: the window\'s program decides, since the app name there is a tab\'s title', () => {
     expect(md.convertForApp(DISPUTE, 'Inbox (3) - Gmail', { program: CHROME_EXE }).html).toMatch(/^Several critical points/);
     expect(md.convertForApp(DISPUTE, 'Inbox - Outlook', { program: 'C:\\Office16\\OUTLOOK.EXE' }).html).toBeNull();
-    expect(md.convertForApp(DISPUTE, 'Inbox (3) - Gmail').html).toBeNull();   // nothing known: plain
+    expect(md.convertForApp(DISPUTE, 'Inbox (3) - Gmail').html).toBeNull();
     for (const p of ['Google Chrome', 'Brave Browser', 'Vivaldi', 'Microsoft\u200b Edge', 'C:\\x\\msedge.exe', 'C:\\x\\brave.exe']) {
       expect(md.keepsFieldFont(p), p).toBe(true);
     }
@@ -112,7 +98,6 @@ describe('the HTML: real lists, and nothing but the text', () => {
     expect(li.every((x) => x.inList && x.list === li[0].list && x.list.tagName === 'OL')).toBe(true);
     expect(html).toContain('position:<ol><li><b>The timeline is damning.</b>');
     expect(html).toContain('<li style="margin-top:0.75em"><b>The credit is inadequate.</b>');
-    // The blank lines around the list are its margins, not extra <br>s.
     expect(html).toContain('</li></ol>I am formally requesting');
   });
 

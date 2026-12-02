@@ -1,43 +1,5 @@
 'use strict';
 
-/**
- * speakerDrivers/index.js — pick and harden the platform speaker driver.
- *
- * A speaker driver watches a meeting app's UI while a meeting is recorded and
- * answers, once per poll, "who is on the call, and who is speaking right now"
- * — the observations that let diarized "Speaker N" labels become real names.
- * Which driver serves which (app, platform) is the TARGETS table in
- * targets.js — the process/window rule per app — and the drivers themselves
- * are generic, because every supported app renders its call in embedded
- * Chromium and exposes the same accessibility tree:
- *
- *   Zoom / Teams / Slack Huddle + win32  → nativeWin.js (signed UIA helper: speakers-watch stream)
- *   Zoom / Teams / Slack Huddle + darwin → nativeMac.js (Accessibility API via koffi, on its own thread)
- *   Google Meet                 + win32  → nativeWin.js (the browser window carrying the meeting code)
- *   Google Meet                 + darwin → nativeMac.js (the browser page showing the call, in any browser)
- *   anything else                        → null         (the poller simply does not run)
- *
- * zoomWin.js / zoomMac.js remain as thin wrappers over the generic drivers.
- *
- * Contract every driver honours, enforced here for all of them:
- *
- *   driver = { source, poll(), dump(), close() }
- *   poll()  → Sample | null   Sample = { participants: [{ name, self? }],
- *                                        speaking: string[] | null, muted: string[],
- *                                        source, reason?, matched? }
- *             null = nothing readable this tick (window gone, helper missing,
- *             no permission). NEVER throws, NEVER hangs (raced against a
- *             timeout), never runs two probes at once.
- *   dump()  → object | null   a bounded snapshot for marker discovery.
- *   close() → releases helpers/handles.
- *
- * `speaking: null` carries `reason: 'indicator_unavailable'` — the same
- * distinction Wispr Flow's observation log makes. A driver reports `[]` when
- * its markers are configured and matched nobody; this wrapper downgrades that
- * to null until a marker has matched at least once in the session, because a
- * marker that has never fired (a stale class hash from an app update) is not
- * evidence of silence. After the first hit, `[]` means silence.
- */
 
 const { loadMarkers } = require('../speakerMarkers');
 const { TARGETS, SOURCES, targetFor } = require('./targets');
@@ -48,16 +10,11 @@ const CLOSE_TIMEOUT_MS = 2000;
 
 const TIMEOUT = Symbol('timeout');
 
-/**
- * Which driver source serves (app, platform), or null — the TARGETS table.
- * @param {string} app  as detectMeetingApp() names it: 'Zoom' | 'Google Meet' | 'Microsoft Teams' | 'Slack Huddle'
- */
 function selectDriver(app, platform = process.platform) {
   const t = targetFor(app, platform);
   return t ? t.source : null;
 }
 
-/** Resolve to the promise's value, or TIMEOUT after `ms`. The timer never keeps the process alive. */
 function withTimeout(promise, ms) {
   let timer = null;
   const timeout = new Promise((resolve) => {
@@ -67,24 +24,12 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, timeout]).finally(() => { if (timer) clearTimeout(timer); });
 }
 
-/**
- * Wrap a raw driver so its methods can never throw, reject or hang. Exported
- * for tests; createSpeakerDriver applies it to every driver it returns.
- */
 function wrap(raw, source, opts = {}) {
-  // A driver whose probe is slower by nature (a browser page: a long walk)
-  // declares its own budget; abandoning every poll would mean no samples.
   const pollMs = opts.pollTimeoutMs || (Number(raw.pollTimeoutMs) > 0 ? Number(raw.pollTimeoutMs) : POLL_TIMEOUT_MS);
   const dumpMs = opts.dumpTimeoutMs || DUMP_TIMEOUT_MS;
   const closeMs = opts.closeTimeoutMs || CLOSE_TIMEOUT_MS;
   const tag = `[speakers:${source}]`;
 
-  // THE USER'S OWN ENTRY, BY THEIR NAME. Meet's own tile and its People-panel
-  // row read the user's display name, not "You", so nothing in the window marks
-  // them; read as a stranger, the user made a 1:1 call look like two other
-  // people and the one-other-person naming never applied. `selfNames` is the
-  // signed-in account's display name (ipc/meeting.js), and a participant or
-  // tile with exactly that name is the user, in every app.
   const _key = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
   const selfKeys = new Set((Array.isArray(opts.selfNames) ? opts.selfNames : []).map(_key).filter(Boolean));
   const isSelfName = (name) => selfKeys.size > 0 && selfKeys.has(_key(name));
@@ -95,11 +40,10 @@ function wrap(raw, source, opts = {}) {
     console.warn(`${tag} ${msg}`);
   };
 
-  let inflight = null;   // the poll still running, if any — polls never stack
-  let proven = false;    // a speaking marker has matched at least once
+  let inflight = null;
+  let proven = false;
   let closed = false;
 
-  // Never throws: a thrown or rejected call is null (logged once per kind).
   async function guarded(name, fn, ms) {
     let p;
     try { p = Promise.resolve(fn()); } catch (e) {
@@ -134,8 +78,6 @@ function wrap(raw, source, opts = {}) {
       out.reason = typeof s.reason === 'string' && s.reason ? s.reason : 'indicator_unavailable';
     }
     if (s.matched && typeof s.matched === 'object') out.matched = s.matched;
-    // Per-participant class tokens, for the speaking-indicator discovery
-    // (lib/speakerDiscovery.js). Passed through as the driver built them.
     if (Array.isArray(s.tiles)) {
       out.tiles = s.tiles.filter((t) => t && typeof t.name === 'string' && t.name && Array.isArray(t.classes))
         .map((t) => ({ name: t.name, self: t.self === true || isSelfName(t.name), classes: t.classes.filter((c) => typeof c === 'string' && c) }));
@@ -145,14 +87,11 @@ function wrap(raw, source, opts = {}) {
 
   return {
     source,
-    // The poller bounds each poll by this too (speakerPoller.js).
     pollTimeoutMs: pollMs,
-    // The target (targets.js entry) rides through: the poller reads its
-    // markersKey to persist a discovered speaking class under the right app.
     target: raw.target || null,
 
     async poll() {
-      if (closed || inflight) return null;   // a slow probe is still running; do not stack another
+      if (closed || inflight) return null;
       let p;
       try { p = Promise.resolve(raw.poll()); } catch (e) {
         warnOnce('poll:throw', `poll threw: ${e && e.message}`);
@@ -177,9 +116,6 @@ function wrap(raw, source, opts = {}) {
       await guarded('close', () => raw.close(), closeMs);
     },
 
-    /** Switch the speaking marker mid-meeting (discovery found it). A class
-     *  that was found by matching has, by definition, matched: `[]` is
-     *  silence from here on. Never throws. */
     setSpeakingClasses(list) {
       if (closed || typeof raw.setSpeakingClasses !== 'function') return false;
       try {
@@ -192,8 +128,6 @@ function wrap(raw, source, opts = {}) {
       }
     },
 
-    /** What the driver could see at its last reading ({ state, why, … }), or
-     *  null when it does not say. For the meeting page's live line. Never throws. */
     status() {
       if (typeof raw.status !== 'function') return null;
       try {
@@ -204,15 +138,6 @@ function wrap(raw, source, opts = {}) {
   };
 }
 
-/**
- * The driver for a meeting app on this platform, wrapped fail-open, or null
- * when the combination is unsupported or the driver cannot initialise.
- *
- * @param {{app: string, platform?: string, markers?: object, userDataDir?: string, timeouts?: object, selfNames?: string[]}} opts
- *   app        the string from lib/meetingCapture.js detectMeetingApp()
- *   markers    an already-loaded markers tree; otherwise loadMarkers({ userDataDir })
- *   selfNames  the signed-in user's display name(s): an entry with one is the user
- */
 function createSpeakerDriver({ app, platform = process.platform, markers, userDataDir, timeouts, selfNames } = {}) {
   const target = targetFor(app, platform);
   if (!target) return null;

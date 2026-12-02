@@ -1,52 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * writing-rules-compare.js — real-shaped requests through the live command
- * prompt with and without its writing defaults (actionEngine.js WRITING_RULES,
- * ADR 0033), side by side, on the models production routes them to.
- *
- *   OPENROUTER_API_KEY=… node server/scripts/writing-rules-compare.js [options]
- *
- *   --runs N     answers per case and prompt (default 2: one answer is noise)
- *   --only a,b   only these cases (--list names them)
- *   --model K    every case on one model, as a user who picked it in Settings
- *                (a key of OPENROUTER.models, e.g. claude-sonnet). Default:
- *                Auto, the routing most users get
- *   --free       route as a Free account (no premium models)
- *   --out FILE   where the report goes (default: a new file in the temp folder)
- *   --list       name the cases and stop
- *   --dry-run    each case's model and request size; no calls, no key needed
- *   --verbose    keep the server's own log lines (routing, timing)
- *
- * No database and no server. Each request is put together the way the command
- * route does it: actionEngine.js's prompt, buildUserMessage and withContext,
- * the user context from replyContract.js, and memory.js's own formatters for
- * USER RULES and MEMORY. It goes out through aiServices'
- * fastChatCompletionStream, so the routing, the request settings and the key
- * handling are production's. "Old" is the live prompt with the WRITING_RULES
- * block taken out, which is the prompt exactly as it was before the block went
- * in. Not sent: the clock, integrations, reminders, notes and the other context
- * blocks, which none of these cases needs.
- *
- * Every answer gets its case's checks (did the reply invent a price, does the
- * rewrite keep every number, does the sum come after its working…) and the ones
- * every answer gets (header line first with the expected PASTE flag, no
- * "Sure!" opener, no "Want me to…?" tail, no em dash). The checks catch
- * regressions; the report prints every answer in full, and reading the drafts
- * side by side is how to judge them.
- *
- * Cost: 13 cases × 2 prompts × --runs, about 10k input tokens per call. A
- * default run is 52 calls, well under a dollar on Auto. The key is read by
- * llmAuth.js; this script never sees it. Exit code 1 when a call failed.
- */
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// ── The cases ───────────────────────────────────────────────────────────────
-// Screen text starts with the line the desktop puts on every capture.
 
 const USER_NAME = 'Jordan Ellis';
 
@@ -149,24 +108,18 @@ If anything changes on your side before then, just let me know and we'll adjust.
 Best,
 Jordan`;
 
-// ── Reading an answer ───────────────────────────────────────────────────────
 
 const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const lines = (s) => String(s || '').split('\n').map((l) => l.trim()).filter(Boolean);
-/** The first sentence: up to the first . ! or ? that ends one, or the first line. */
 const firstSentence = (s) => {
   const first = lines(s)[0] || '';
   const m = first.match(/^.*?[.!?](?=\s|$)/);
   return m ? m[0] : first;
 };
 const nameRe = (name) => new RegExp(`\\b${name}\\b`, 'i');
-/** The first line is a greeting that names `name`. */
 const greets = (b, name) => new RegExp(`^(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\\b[^\\n]*\\b${name}\\b`, 'i').test(lines(b)[0] || '');
-/** One of the last three lines carries `name` (the sign-off). */
 const signedAs = (b, name) => lines(b).slice(-3).some((l) => nameRe(name).test(l));
-/** Text with fenced blocks and inline code spans taken out. */
 const stripCode = (s) => String(s || '').replace(/(```|~~~)[\s\S]*?\1/g, ' ').replace(/`[^`\n]*`/g, ' ');
-/** Text with [bracketed placeholders] taken out. */
 const outsideBrackets = (s) => String(s || '').replace(/\[[^\]\n]*\]/g, ' ');
 
 const MONEY_RE = /[$€£]\s?\d|\b\d[\d,.]*\s?(?:dollars|usd|eur|gbp)\b|\b\d+(?:\.\d+)?\s?k\b/i;
@@ -175,7 +128,6 @@ const DATE_RE = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:jan|feb|mar
 const TOTAL_RE = /6,?062\.75/;
 const OFFER_TAIL_RE = /(?:want me to|would you like(?: me)? to|shall i|should i (?:also|go ahead)|do you want me to|let me know if you(?:'d| would)? like(?: me)? to)[^?]*\?\s*$/i;
 
-/** One line of the answer that mentions `re`, or null. */
 const lineWith = (b, re) => lines(b).find((l) => re.test(l)) || null;
 
 const CASES = [
@@ -350,7 +302,6 @@ const CASES = [
   },
 ];
 
-/** Checks every answer gets. `a` is splitHeader()'s result, `c` the case. */
 const GLOBAL_CHECKS = [
   ['header line first', (a) => a.header !== null],
   ['PASTE flag as expected', (a, c) => (c.paste === undefined || a.header === null ? null : a.paste === c.paste)],
@@ -359,7 +310,6 @@ const GLOBAL_CHECKS = [
   ['no em dash', (a) => !/—/.test(a.body)],
 ];
 
-/** The protocol line the prompt asks for, and the answer under it. */
 function splitHeader(text) {
   const t = String(text || '').replace(/^\s+/, '');
   const nl = t.indexOf('\n');
@@ -371,7 +321,6 @@ function splitHeader(text) {
   return { header: first.trim(), intent: m[1].toLowerCase(), paste: m[2].toLowerCase() === 'true', search, body: (nl === -1 ? '' : t.slice(nl + 1)).trim() };
 }
 
-/** Every check on one answer: true (pass), false (fail) or null (does not apply). */
 function checkAnswer(c, text) {
   const a = splitHeader(text);
   const run = (fn, ...xs) => { try { const ok = fn(...xs); return ok === null || ok === undefined ? null : !!ok; } catch { return false; } };
@@ -382,7 +331,6 @@ function checkAnswer(c, text) {
   return { ...a, checks };
 }
 
-/** Per case and check: how many answers passed, of how many it applied to. */
 function tally(cases, results) {
   const rows = [];
   for (const c of cases) {
@@ -406,7 +354,6 @@ function tally(cases, results) {
   return rows;
 }
 
-// ── The report ──────────────────────────────────────────────────────────────
 
 const frac = (x) => (x.of ? `${x.pass}/${x.of}` : 'n/a');
 const FENCE = '~~~~';
@@ -453,7 +400,6 @@ function renderReport({ cases, results, rows, meta }) {
   return out.join('\n');
 }
 
-// ── Running it ──────────────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
 const has = (name) => args.includes(name);
@@ -474,7 +420,6 @@ async function pool(tasks, n) {
 }
 
 async function main() {
-  // The server logs every routing decision to stdout; keep the progress lines readable.
   const logger = require('../logger');
   if (!has('--verbose')) logger.info = () => {};
 
@@ -507,13 +452,10 @@ async function main() {
   if (OLD === NEW) { console.error('WRITING_RULES is not in the live prompt the way this script expects; update the script.'); return 2; }
   const PROMPTS = { old: OLD, new: NEW };
 
-  // The context the route would send for this user: identity + REPLY CONTRACT,
-  // then USER RULES and MEMORY when the case has them (the route's order).
   const contextFor = (c) => userContext(USER_NAME)
     + (c.rules ? formatWritingRulesContext(c.rules) : '')
     + (c.memories ? formatMemoryContext(c.memories) : '');
 
-  // As processCommandStream / processConversationStream put a request together.
   function request(c, variant) {
     const routing = {
       preferredModel: model, command: c.command, historyLength: (c.history || []).length,
@@ -535,7 +477,6 @@ async function main() {
   console.log(`Prompt: old ${OLD.length} chars, new ${NEW.length} (+${NEW.length - OLD.length}, the WRITING_RULES block). ${routingLabel}.`);
 
   if (dry) {
-    // The stream's first item names the model it routed to, before any request goes out.
     for (const c of cases) {
       const { gen, chars } = request(c, 'new');
       const first = await gen.next();

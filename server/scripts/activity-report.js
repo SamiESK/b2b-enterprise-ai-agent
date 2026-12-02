@@ -1,21 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * activity-report.js — generate a LOCAL, self-contained HTML activity dashboard.
- *
- * Operator-only visibility into WHAT is happening across all users — never what
- * anyone said. Every query reads metadata (counts, durations, engines, models,
- * credits, timestamps); no conversation text, no dictation text, no transcripts,
- * no titles. The output is a single activity-report.html you open in a browser —
- * nothing is hosted, nothing leaves your machine.
- *
- * Run wherever DATABASE_URL is available (repo root with .env):
- *
- *   node server/scripts/activity-report.js               # last 14 days of trend
- *   node server/scripts/activity-report.js --days 30     # wider trend window
- *   node server/scripts/activity-report.js --out my.html # custom output path
- */
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
@@ -53,7 +38,6 @@ async function main() {
   const { pool } = require('../db');
   const q = (sql, params = []) => pool.query(sql, params).then(r => r.rows);
 
-  // ── Metadata-only queries ──────────────────────────────────────────────────
   const [totals]   = await q(`
     SELECT (SELECT COUNT(*) FROM users)                                   AS users,
            (SELECT COUNT(*) FROM conversations)                           AS conversations,
@@ -63,7 +47,6 @@ async function main() {
            (SELECT COALESCE(SUM(duration_seconds),0) FROM meetings)       AS meeting_seconds,
            (SELECT COALESCE(SUM(est_cost_usd),0) FROM usage_events)       AS est_cost`);
 
-  // Daily trend by action kind, from the one-row-per-user-action rollup.
   const daily = await q(`
     SELECT date_trunc('day', created_at)::date AS day, kind, COUNT(*) AS cnt
     FROM usage_transactions
@@ -98,8 +81,6 @@ async function main() {
 
   await pool.end();
 
-  // ── Shape the trend data ───────────────────────────────────────────────────
-  // Kinds fold into three series; anything unrecognized lands in commands.
   const SERIES = [
     { key: 'commands',   label: 'AI commands' },
     { key: 'dictations', label: 'Dictations' },
@@ -120,7 +101,6 @@ async function main() {
 
   const engineRow = Object.fromEntries(engines.map(e => [e.engine, e]));
 
-  // ── Render ─────────────────────────────────────────────────────────────────
   const tiles = [
     { label: 'Users',            value: int(totals.users) },
     { label: 'Conversations',    value: int(totals.conversations), sub: `${int(totals.messages)} messages` },

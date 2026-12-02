@@ -1,21 +1,6 @@
 #!/bin/bash
-# Assemble the on-prem bundle to copy to a customer's server (ADR 0047
-# addendum). Run on your own machine, in a checkout of this repo:
-#
-#   infra/onprem/scripts/pack-stack.sh            → qm-onprem-bundle.tar.gz
-#
-# The bundle is the stack (host + self-hosted + on-prem, laid in that order,
-# so on-prem wins), the qm-onprem command and a bootstrap. It is ONLY shell
-# scripts, Compose files and a Caddyfile — no secrets, no server code (that is
-# the bytecode image, pulled separately) — so it is safe to hand over.
-#
-# On the server:
-#   scp qm-onprem-bundle.tar.gz gofsco@<ip>:/tmp/
-#   ssh gofsco@<ip> 'cd /tmp && tar xzf qm-onprem-bundle.tar.gz && sudo ./bootstrap.sh'
-# then fill /etc/quickmind/onprem.conf, copy settings.env (onprem-settings.sh),
-# and run `sudo qm-onprem install`.
 set -euo pipefail
-cd "$(dirname "$0")/../../.."              # repo root
+cd "$(dirname "$0")/../../.."
 ROOT="$PWD"
 OUT="${1:-$ROOT/qm-onprem-bundle.tar.gz}"
 
@@ -24,7 +9,6 @@ trap 'rm -rf "$work"' EXIT
 stack="$work/stack"
 mkdir -p "$stack"
 
-# Host stack first, then the self-hosted overlay, then the on-prem overlay.
 cp -r "$ROOT/infra/host/stack/." "$stack/"
 cp -r "$ROOT/infra/selfhost/stack/." "$stack/"
 cp -r "$ROOT/infra/onprem/stack/." "$stack/"

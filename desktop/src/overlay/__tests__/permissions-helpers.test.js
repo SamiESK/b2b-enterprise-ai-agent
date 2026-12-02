@@ -1,12 +1,3 @@
-/**
- * The pieces around setup's permissions (docs/adr/0030):
- *  - lib/screenGrant.js: Screen & audio as a NEW process sees it, since this
- *    one cannot see its own grant until it restarts;
- *  - lib/permissionHighlight.js + permission-highlight.html: the arrow from
- *    the drag helper up into System Settings, and the highlight on the list;
- *  - Full Disk Access, asked the first time a question about your texts
- *    cannot read them, never during setup.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -37,9 +28,9 @@ describe('screenGrant: the fresh check', () => {
   it('a reopen is needed only when this process says off AND a new one says on', async () => {
     const yes = () => Promise.resolve(true), no = () => Promise.resolve(false), unknown = () => Promise.resolve(null);
     expect(await g.reopenNeeded({ platform: 'darwin', here: () => false, fresh: yes })).toBe(true);
-    expect(await g.reopenNeeded({ platform: 'darwin', here: () => true, fresh: yes })).toBe(false);   // already live
+    expect(await g.reopenNeeded({ platform: 'darwin', here: () => true, fresh: yes })).toBe(false);
     expect(await g.reopenNeeded({ platform: 'darwin', here: () => false, fresh: no })).toBe(false);
-    expect(await g.reopenNeeded({ platform: 'darwin', here: () => false, fresh: unknown })).toBe(false);   // never restart on a guess
+    expect(await g.reopenNeeded({ platform: 'darwin', here: () => false, fresh: unknown })).toBe(false);
     expect(await g.reopenNeeded({ platform: 'win32', here: () => false, fresh: yes })).toBe(false);
   });
 
@@ -52,15 +43,13 @@ describe('screenGrant: the fresh check', () => {
 
 describe('the arrow and the highlight over System Settings', () => {
   const { highlightGeometry, LIST } = require(path.join(D, 'lib/permissionHighlight.js'));
-  // A 780x620 Settings window at (300, 120); the helper (620x196) parked
-  // just under it, centred, as permissionCoach _place does.
   const anchor = { x: 300, y: 120, w: 780, h: 620 };
   const coach = { x: 380, y: 752, width: 620, height: 196 };
 
   it('covers the window down to the helper, with the box where the list sits', () => {
     const g = highlightGeometry(anchor, coach);
     expect(g).toMatchObject({ x: 300, y: 120, w: 780, h: 752 - 2 - 120 });
-    expect(g.box.x).toBe(Math.round(780 * LIST.leftFrac) + LIST.inset);   // right of the sidebar
+    expect(g.box.x).toBe(Math.round(780 * LIST.leftFrac) + LIST.inset);
     expect(g.box.y).toBe(LIST.top);
     expect(g.box.x + g.box.w).toBe(780 - LIST.inset);
     expect(g.box.y + g.box.h).toBeLessThanOrEqual(620 - LIST.bottomGap);
@@ -76,8 +65,8 @@ describe('the arrow and the highlight over System Settings', () => {
   });
 
   it('draws nothing rather than something wrong: no room under the window, or a window too narrow', () => {
-    expect(highlightGeometry(anchor, { ...coach, y: 420 })).toBe(null);   // the helper sits over the list
-    expect(highlightGeometry({ ...anchor, w: 200 }, coach)).toBe(null);   // the box would be under 120px wide
+    expect(highlightGeometry(anchor, { ...coach, y: 420 })).toBe(null);
+    expect(highlightGeometry({ ...anchor, w: 200 }, coach)).toBe(null);
     expect(highlightGeometry(null, coach)).toBe(null);
   });
 
@@ -90,7 +79,6 @@ describe('the arrow and the highlight over System Settings', () => {
     expect(src).toMatch(/created\.setIgnoreMouseEvents\(true\)/);
     for (const opt of ["frame: false", "transparent: true", "focusable: false", "show: false", "hasShadow: false", "type: 'panel'", "skipTaskbar: true"]) expect(src).toContain(opt);
     expect(src).toMatch(/process\.env\.QM_COACH_HIGHLIGHT === '0'/);
-    // packaged with the app
     expect(JSON.parse(read('package.json')).build.files).toContain('permission-highlight.html');
   });
 
@@ -99,11 +87,9 @@ describe('the arrow and the highlight over System Settings', () => {
     const sync = coachSrc.slice(coachSrc.indexOf('function _syncHighlight()'), coachSrc.indexOf('function _hideHighlight()'));
     expect(sync).toMatch(/if \(!_anchor \|\| !_kind \|\| _granted \|\| !_win \|\| _win\.isDestroyed\(\) \|\| !_win\.isVisible\(\)\) return;/);
     expect(sync).toMatch(/showHighlight\(_anchor, _win\.getBounds\(\), _targetName\)/);
-    // after the probe finds Settings, and inside reveal's fuse window
     expect(coachSrc).toMatch(/_probeAnchor\(\(\) => \{ try \{ if \(!w\.isDestroyed\(\) && _win === w\) \{ _place\(w\); _syncHighlight\(\); \} \} catch \{\} \}\);/);
     const reveal = coachSrc.slice(coachSrc.indexOf('const reveal = () => {'), coachSrc.indexOf('if (_freshWindow)'));
     expect(reveal.indexOf('_syncHighlight()')).toBeGreaterThan(reveal.indexOf("_armFuse(`${_kind}: settling after show`)"));
-    // gone with the bar, on the grant, and on a new flow
     const hide = coachSrc.slice(coachSrc.indexOf('function hidePermissionCoach()'), coachSrc.indexOf('function _syncHighlight()'));
     expect(hide).toMatch(/_hideHighlight\(\);/);
     expect(coachSrc).toMatch(/_granted = !!granted;\s*if \(_granted\) _hideHighlight\(\);/);
@@ -132,9 +118,7 @@ describe('the arrow and the highlight over System Settings', () => {
 describe('Full Disk Access: asked when a question about your texts needs it', () => {
   it('the explainer names it, opens its pane, and the drag helper follows', () => {
     const guard = read('lib/permissionGuard.js');
-    // One grant, two stores: Messages' chat.db and WhatsApp's (ADR 0034).
     expect(guard).toMatch(/fullDisk: \{\s*pane: 'Privacy_AllFiles',\s*message: 'Let QuickMind read Messages and WhatsApp',/);
-    // _showExplainer opens the pane and shows the coach for the same kind
     expect(guard).toMatch(/require\('\.\/permissionCoach'\)\.showPermissionCoach\(kind\)/);
   });
 

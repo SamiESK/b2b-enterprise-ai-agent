@@ -1,38 +1,3 @@
-// QuickMindUIA.cs — native UI Automation helper for QuickMind (Windows).
-//
-// WHY THIS EXISTS
-// QuickMind reads selected/field text from other apps via UI Automation. That
-// used to be done by spawning powershell.exe with inline UIA scripts, which EDRs
-// flag (Sysmon Event ID 1: "PowerShell Semicolon Command Chaining ..."). This
-// helper does the SAME UIA work — using the exact same System.Windows.Automation
-// API the PowerShell used — as a single, signed, first-party executable. No
-// powershell.exe is spawned, so the PowerShell-tradecraft detection no longer
-// matches.
-//
-// Built with the in-box .NET Framework 4.x compiler (csc.exe) — see
-// scripts/build-uia-helper.js. No SDK or runtime to ship; every Windows 10/11
-// has the .NET Framework 4 runtime and the UIAutomation assemblies in the GAC.
-//
-// Protocol: QuickMindUIA.exe <command> [args...]
-//   Writes the result (UTF-8, no trailing newline) to stdout. Mirrors the
-//   PowerShell behaviour: on "no result" or any error it simply writes nothing
-//   (except `editable`, which writes "" to mean "unknown", matching the old script).
-//
-// Commands:
-//   selected-text [maxChars=4000]  Selected text in the focused element.
-//   field-context                  Up to 500 chars of text BEFORE the cursor.
-//   field-value                    Focused field value (ValuePattern, else TextPattern doc).
-//   editable                       "1" editable / "0" not / "" unknown.
-//   line-indent                    Leading whitespace of the focused line (auto-indent).
-//   ax-dump <target> [maxNodes=1500] [maxDepth=12]
-//                                  Speaker-marker discovery: a window's UIA tree, then its
-//                                  MSAA/IAccessible2 tree (HTML `class` per node), as two
-//                                  JSON lines. <target> = hwnd | pid:<pid> | title regex.
-//   speakers <target> [speakingRegex] [mutedRegex] [class1,class2] [participantRegex] [maxNodes] [maxDepth] [budgetMs] [participantKinds]
-//                                  One JSON speaker sample {participants,speaking,muted,matched}.
-//   speakers-watch <target> [intervalMs=800] [...same args as speakers]
-//                                  One sample per line every intervalMs until stdin closes.
-//   caps                           Capability tokens, one per line ("dpi-capture").
 
 using System;
 using System.Collections.Generic;
@@ -48,17 +13,10 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Automation;
-using System.Windows.Automation.Text; // TextPatternRangeEndpoint, TextUnit
+using System.Windows.Automation.Text;
 using System.Xml;
-using Accessibility; // IAccessible (MSAA) — focused-leaf editability for Chromium/Electron
+using Accessibility;
 
-// Opt the process into .NET Framework 4.7.2 semantics. A csc-built exe with NO
-// target-framework moniker runs in .NET 4.0 "quirks" mode, where WinRT projection
-// is DISABLED — so Type.GetType("…, ContentType=WindowsRuntime") returns null and
-// the GSMTC media-pause/media-resume commands bail out (exit 3), which is why
-// audio auto-pause silently did nothing even though the DLL was referenced. This
-// attribute enables WinRT projection at runtime (PowerShell 5.1 was WinRT-aware for
-// the same reason). Everything else the helper does works unchanged on 4.7.2.
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace QuickMind
@@ -99,30 +57,18 @@ namespace QuickMind
                     case "ax-dump":       return AxDump(args, o);
                     case "speakers":      return Speakers(args, o);
                     case "speakers-watch": return SpeakersWatch(args, o);
-                    // mic-users — the programs with an OPEN recording session on
-                    // any microphone right now, from Windows' audio engine. One
-                    // JSON line. mic-watch <ms> — the same, one line per tick
-                    // until stdin closes. See MicUsers below.
                     case "mic-users":     o.Write(MicUsersLine(0)); o.Write("\n"); return 0;
                     case "mic-watch":     return MicWatch(args, o);
-                    // caps — what this build of the helper can do, one token per
-                    // line. "dpi-capture": capture-screen takes PHYSICAL pixels
-                    // (and capture-window measures in them). An older helper
-                    // answers nothing (unknown command), so the caller keeps
-                    // sending DIP coordinates to it — no version skew between an
-                    // app and a not-yet-rebuilt helper.
                     case "caps":          o.Write("dpi-capture\nmic-users\n"); return 0;
                     default:              return 2;
                 }
             }
             catch
             {
-                // Match the old PowerShell `catch {}` — emit nothing.
                 return 0;
             }
         }
 
-        // The TextPattern of the currently focused element, or null if unsupported.
         private static TextPattern FocusedText()
         {
             var el = AutomationElement.FocusedElement;
@@ -181,22 +127,6 @@ namespace QuickMind
                 bool editable = false;
                 string diag = "";
 
-                // Managed UIA's FocusedElement is too coarse for Chromium/Electron — it
-                // returns the read-only page DOCUMENT, not the focused contenteditable, so
-                // it can't tell Discord/Slack/Docs from a read-only article. Go through
-                // MSAA instead: AccessibleObjectFromWindow(OBJID_CLIENT) makes Chromium
-                // expose its tree, accFocus drills to the actually-focused leaf, and that
-                // leaf's STATE_SYSTEM_READONLY bit is the editability signal we need.
-                //
-                // (An earlier version of this function also tried gating on whether the
-                // focused element's OWN UIA TextPattern selection was non-degenerate — the
-                // idea being that a compose box left focused while you select a read-only
-                // message elsewhere shouldn't count. That signal turned out to be exactly
-                // as unreliable as the FocusedElement problem above: it intermittently
-                // reported no selection on genuinely-focused, genuinely-selected editable
-                // fields — e.g. right after Ctrl+A — causing real Replace actions to
-                // disappear. Removed; the role check below is what actually fixes the
-                // false positive.)
                 IntPtr fg = GetForegroundWindow();
                 IntPtr focusHwnd = fg;
                 if (fg != IntPtr.Zero)
@@ -210,15 +140,15 @@ namespace QuickMind
 
                 if (focusHwnd != IntPtr.Zero)
                 {
-                    Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); // IID_IAccessible
+                    Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
                     object accObj;
-                    int hr = AccessibleObjectFromWindow(focusHwnd, 0xFFFFFFFC /*OBJID_CLIENT*/, ref iid, out accObj);
+                    int hr = AccessibleObjectFromWindow(focusHwnd, 0xFFFFFFFC, ref iid, out accObj);
                     if (hr == 0 && accObj is IAccessible)
                     {
                         var leaf = (IAccessible)accObj;
                         object focus = null;
                         try { focus = leaf.accFocus; } catch { }
-                        bool foundFocus = focus != null; // was anything actually focused?
+                        bool foundFocus = focus != null;
                         int guard = 0;
                         while (focus is IAccessible && guard++ < 24)
                         {
@@ -226,25 +156,12 @@ namespace QuickMind
                             focus = null;
                             try { focus = leaf.accFocus; } catch { }
                         }
-                        // After the loop: focus is null (leaf IS the focused object →
-                        // CHILDID_SELF) or a simple-child id (int) of `leaf`.
                         object childId = (focus == null || focus is IAccessible) ? (object)0 : focus;
                         int state = 0, role = -1;
                         try { state = Convert.ToInt32(leaf.get_accState(childId)); } catch { }
                         try { role = Convert.ToInt32(leaf.get_accRole(childId)); } catch { }
-                        bool readOnly  = (state & 0x40) != 0;        // STATE_SYSTEM_READONLY
-                        bool focusable = (state & 0x00100000) != 0;  // STATE_SYSTEM_FOCUSABLE
-                        // STATE_SYSTEM_READONLY is only meaningful on text-bearing roles —
-                        // Chromium sets it on static articles/documents and clears it on
-                        // contenteditable, but the flag is simply never SET on non-text
-                        // roles (grouping, pane, toolbar, button, ...) either. Checking
-                        // "!readOnly" alone without also requiring a text-like role treated
-                        // ANY focused, focusable non-text container as editable — e.g. a
-                        // plain ROLE_SYSTEM_GROUPING wrapper around a read-only web page,
-                        // which is exactly the false positive QuickDot was showing Replace
-                        // on. Require the leaf itself to plausibly BE text content:
-                        // ROLE_SYSTEM_TEXT(42), ROLE_SYSTEM_DOCUMENT(15, contenteditable
-                        // pages), or ROLE_SYSTEM_COMBOBOX(46, has an editable text part).
+                        bool readOnly  = (state & 0x40) != 0;
+                        bool focusable = (state & 0x00100000) != 0;
                         bool roleIsTextLike = role == 15 || role == 42 || role == 46;
                         if (foundFocus && !readOnly && roleIsTextLike) editable = true;
                         diag = "msaa role=" + role + " state=0x" + state.ToString("X") + " ro=" + readOnly + " foc=" + focusable;
@@ -252,8 +169,6 @@ namespace QuickMind
                     else diag = "msaa hr=" + hr;
                 }
 
-                // Native fallback (Win32 edits, native apps where MSAA didn't decide):
-                // managed UIA non-read-only ValuePattern / Edit control type.
                 if (!editable)
                 {
                     try
@@ -276,16 +191,6 @@ namespace QuickMind
             return 0;
         }
 
-        // selection-rect — bounding rectangle of the LAST visual line of the current
-        // text selection, in physical screen pixels: "left,top,width,height". The
-        // caller places the QuickDot at (left+width, top+height/2) — the end of the
-        // last line, vertically centered. Pure text geometry — NO cursor/mouse.
-        //   1) FOCUSED element's TextPattern selection (Chrome articles, Word, VS Code,
-        //      editable fields — the element that has focus owns the selection).
-        //   2) Foreground window's DOCUMENT elements. In read-only Chromium/Electron
-        //      content (Slack, new Outlook) focus stays on a container/list, but the
-        //      selection lives on the page DOCUMENT — the same place Canvas reads it.
-        //      Scan every Document for one with a non-empty TextPattern selection.
         private static int SelectionRect(System.IO.TextWriter o)
         {
             string rect = _selRect(FocusedText());
@@ -317,20 +222,6 @@ namespace QuickMind
             return 0;
         }
 
-        // findtext-rect <base64-tail> [x y] — locate the END of the highlighted text by
-        // SEARCHING the document layout for it (TextPattern.FindText). We search the
-        // FOCUSED element's document and the foreground window's Document element. Used
-        // where GetSelection is unavailable (Electron read-only chat). The caller passes
-        // the tail (~last chars) of the selected text (base64); we return the rect of its
-        // LAST CHARACTER.
-        //
-        // WHICH OCCURRENCE. Chats repeat themselves: a double-clicked word, a name, "sounds
-        // good". Taking the last occurrence in the document put the dot on a different
-        // message further down ("sometimes it'll be in the middle of the screen", 2026-10-29;
-        // scripts/quickdot-place-probe.js measured 374px off for a double-clicked word that
-        // the last message repeated). Given the gesture's point (x y, physical px: where the
-        // double-click landed, where the drag ended), every occurrence is measured and the
-        // one nearest that point wins. Without a point, the last occurrence, as before.
         private static int FindTextRect(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -346,12 +237,6 @@ namespace QuickMind
                 && double.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out ny))
                 near = new System.Windows.Point(nx, ny);
 
-            // Build search candidates, longest→shortest. The clipboard text and the
-            // document's accessibility text can differ by a stray space / format char
-            // (Slack/Discord wrap rich content), so FindText on the full tail misses
-            // even though the text is visually selected. Searching the LAST visual
-            // line — then progressively shorter, still-unique suffixes of it — lands a
-            // match; GetBoundingRectangles()[last] is then the end-of-selection line.
             string lastLine = tail;
             int nl = tail.LastIndexOfAny(new char[] { '\n', '\r' });
             if (nl >= 0 && nl + 1 < tail.Length) lastLine = tail.Substring(nl + 1).Trim();
@@ -370,8 +255,6 @@ namespace QuickMind
             int tpTried = 0;
             try
             {
-                // 1) Walk up from the FOCUSED element looking for a TextPattern provider
-                //    (no cursor — the selection lives in whatever currently has focus).
                 var el = AutomationElement.FocusedElement;
                 for (int i = 0; i < 6 && el != null && rect == null; i++)
                 {
@@ -383,9 +266,6 @@ namespace QuickMind
                     }
                     el = TreeWalker.RawViewWalker.GetParent(el);
                 }
-                // 2) Fallback: the focused chain may expose no TextPattern (e.g. new
-                // Outlook's message body). Search the foreground window's Document element
-                // directly — its DocumentRange spans the whole body.
                 if (rect == null)
                 {
                     var root = AutomationElement.FromHandle(GetForegroundWindow());
@@ -408,14 +288,8 @@ namespace QuickMind
             return 0;
         }
 
-        // How many occurrences of one candidate are measured before giving up on the
-        // rest: a short word in a long chat can match hundreds of times.
         private const int MaxOccurrences = 60;
 
-        // Search a TextPattern's document for any candidate (longest first) and return
-        // the screen rect of the LAST CHARACTER of the chosen occurrence
-        // ("left,top,width,height", physical px), or null. With `near`, the occurrence
-        // nearest that point; without, the last one. Sets `matched` and `how`.
         [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
         private static string _findTailRect(TextPattern tp, List<string> cands, System.Windows.Point? near, ref string matched, ref string how)
         {
@@ -428,13 +302,11 @@ namespace QuickMind
                     int seen = 0;
                     if (near == null)
                     {
-                        best = docRange.FindText(cand, true, false); // backward=true → last occurrence
+                        best = docRange.FindText(cand, true, false);
                         if (best != null) seen = 1;
                     }
                     else
                     {
-                        // Every occurrence, front to back: search the rest of the document
-                        // after each match.
                         double bestD = double.MaxValue;
                         var rest = docRange.Clone();
                         while (seen < MaxOccurrences)
@@ -464,7 +336,6 @@ namespace QuickMind
             return null;
         }
 
-        // Distance from a point to the nearest of a range's line boxes (0 inside one).
         private static double _distance(System.Windows.Rect[] rects, System.Windows.Point p)
         {
             double best = double.MaxValue;
@@ -480,11 +351,6 @@ namespace QuickMind
             return best;
         }
 
-        // The box of a range's LAST CHARACTER: collapse a copy to its End endpoint and
-        // enclose the glyph before it. The whole range's boxes are not enough: Chromium
-        // can return a box for the rest of the text run (the dot landed 50-60px past
-        // the end of a found phrase), or only the FIRST line of a range that spans
-        // several block elements. Null when the provider cannot say.
         [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
         private static System.Windows.Rect? _endGlyphRect(TextPatternRange range)
         {
@@ -498,33 +364,9 @@ namespace QuickMind
             catch { return null; }
         }
 
-        // ia2-selrect — selection END rect via IAccessible2, the API screen readers use,
-        // which Chromium (and every Electron app: Slack, Discord, Teams) implements fully.
-        // NO cursor: start from the FOCUSED leaf. Position comes purely from the text
-        // selection, never the mouse.
-        //
-        // FOLLOW THE END DOWN. In Chromium every element's IAccessibleText is HYPERTEXT:
-        // a child element is one embedded-object character (U+FFFC) in its parent's text.
-        // A chat message is a container with a name and a paragraph in it, so its
-        // selection reads "1..2" — the paragraph's own character — and that character's
-        // box is the whole paragraph (the dot landed at the paragraph's end, or nowhere:
-        // "ia2 sel=1..2 usedOff=-1"). So: from the object that owns the whole selection
-        // (else the focused one, whose children may hold it), follow the selection's
-        // END through embedded objects (IAccessibleHypertext) to the text that holds
-        // the last selected CHARACTER, and measure that (2026-10-29,
-        // scripts/quickdot-place-probe.js: exact, where it had been 50-60px off).
-        //
-        // ASK AGAIN WHILE CHROMIUM IS STILL BUILDING. An app builds its accessibility
-        // tree only once something asks, and the box of a single character only once
-        // something asks for one (get_characterExtents turns on its inline text boxes),
-        // both asynchronously. The first selection after the app starts found an empty
-        // document ("ia2 no-selection (nodes=1)"), and the next one boxes for some
-        // characters and none for the last few (the dot 48px short). So when the tree
-        // looks unbuilt, or a real character at the end has no box yet, the probe asks
-        // again a little later, up to Ia2Attempts times.
         private const int Ia2Attempts = 5;
         private const int Ia2RetryMs = 120;
-        private const int RoleSystemDocument = 0x0F;    // MSAA ROLE_SYSTEM_DOCUMENT
+        private const int RoleSystemDocument = 0x0F;
 
         private static int Ia2SelRect(string[] args, System.IO.TextWriter o)
         {
@@ -542,8 +384,6 @@ namespace QuickMind
             return 0;
         }
 
-        // One look. `cold`: the answer may only be missing because the app is still
-        // building (an empty document, or a real character at the end without a box).
         [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
         private static string _ia2Once(out string diag, out bool cold)
         {
@@ -554,13 +394,9 @@ namespace QuickMind
                 Accessibility.IAccessible acc = _focusedLeaf();
                 if (acc == null) { diag = "ia2 no-focus"; return null; }
 
-                // Walk UP to the document and keep the object reporting the LARGEST
-                // selection: the one that owns the whole selection. All the way up: the
-                // focus can stay in the message box while the selection is in the
-                // conversation, and only their common ancestors report it.
                 IAccessibleHypertext top = null, focused = null;
                 int bestLen = -1, levels = 0;
-                bool document = false;          // a web document with something in it
+                bool document = false;
                 var walk = new System.Text.StringBuilder();
                 object cur = acc;
                 for (; levels < 64 && cur is Accessibility.IAccessible; levels++)
@@ -594,19 +430,11 @@ namespace QuickMind
 
                 if (leaf == null)
                 {
-                    // An app that speaks IAccessible2 with no web document above the
-                    // focus (or an empty one) has not built its tree yet. Without IA2
-                    // at all (a native app) there is nothing to wait for.
                     cold = focused != null && !document;
                     diag = "ia2 no-selection (nodes=" + nodes + " levels=" + levels + " walk=" + walk.ToString().Trim() + ")";
                     return null;
                 }
 
-                // The last REAL glyph with a plausible box, stepping back from the end.
-                // coordType 0 = IA2_COORDTYPE_SCREEN_RELATIVE. Chromium returns 0x0 at the
-                // end-of-text offset; an embedded object's box is its whole element,
-                // never a letter. Whitespace may have no box (a line break); a letter
-                // without one is a layout not sent yet.
                 int used = -1, cx = 0, cy = 0, cw = 0, ch = 0, unboxed = 0;
                 for (int off = end - 1; off >= Math.Max(0, end - 12); off--)
                 {
@@ -628,20 +456,18 @@ namespace QuickMind
             return rect;
         }
 
-        // An accessible's IAccessibleHypertext, through IAccessible2's service.
         private static IAccessibleHypertext _hypertextOf(object acc)
         {
             var sp = acc as IServiceProviderCom;
             if (sp == null) return null;
-            Guid svc = new Guid("E89F726E-C4F4-4c19-BB19-B647D7FA8478");     // IAccessible2 service
-            Guid iid = new Guid("6B4F8BBF-F1F2-418a-B35E-A195BC4103B9");     // IAccessibleHypertext
+            Guid svc = new Guid("E89F726E-C4F4-4c19-BB19-B647D7FA8478");
+            Guid iid = new Guid("6B4F8BBF-F1F2-418a-B35E-A195BC4103B9");
             IntPtr p;
             if (sp.QueryService(ref svc, ref iid, out p) != 0 || p == IntPtr.Zero) return null;
             try { return Marshal.GetObjectForIUnknown(p) as IAccessibleHypertext; }
             finally { Marshal.Release(p); }
         }
 
-        // The child element behind embedded object `index` of `ht`, as hypertext.
         private static IAccessibleHypertext _childAt(IAccessibleHypertext ht, int linkIndex)
         {
             object link;
@@ -649,15 +475,8 @@ namespace QuickMind
             return link as IAccessibleHypertext;
         }
 
-        // How many objects one search may visit: a chat's whole history is a big tree.
         private const int MaxIa2Nodes = 400;
 
-        // From `ht`, find the text object holding the LAST selected character and the
-        // offset just past it. If `ht` reports a selection, follow its end down while
-        // the last selected character is an embedded object (a child element): into the
-        // child's own selection, or, selected whole, to the child's last character. If
-        // it reports none, the selection may sit inside one of its children: search them,
-        // last first (the end of a selection that spans several is in the last one).
         [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
         private static bool _selectionEndLeaf(IAccessibleHypertext ht, int depth, ref int nodes, out IAccessibleHypertext leaf, out int end)
         {
@@ -686,8 +505,6 @@ namespace QuickMind
             return false;
         }
 
-        // `e` is just past the last selected character of `ht`. If that character is an
-        // embedded object, the end is inside (or at the end of) that child: go down.
         [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
         private static bool _endFrom(IAccessibleHypertext ht, int e, int depth, ref int nodes, out IAccessibleHypertext leaf, out int end)
         {
@@ -700,11 +517,9 @@ namespace QuickMind
                 if (ht.get_hyperlinkIndex(e - 1, out li) != 0) return true;
                 var child = _childAt(ht, li);
                 if (child == null || depth > 64 || ++nodes > MaxIa2Nodes) return true;
-                // The child's own selection holds the end, when it reports one…
                 int n, cs, ce;
                 if (child.get_nSelections(out n) == 0 && n > 0 && child.get_selection(0, out cs, out ce) == 0 && ce != cs)
                     return _endFrom(child, Math.Max(cs, ce), depth + 1, ref nodes, out leaf, out end);
-                // …else the child is selected whole: the end is its last character.
                 int nc;
                 if (child.get_nCharacters(out nc) == 0 && nc > 0)
                     return _endFrom(child, nc, depth + 1, ref nodes, out leaf, out end);
@@ -715,10 +530,6 @@ namespace QuickMind
         }
 
         // The currently focused accessible LEAF (no cursor) via MSAA: the foreground
-        // window's focused HWND → AccessibleObjectFromWindow(OBJID_CLIENT) → drill through
-        // accFocus to the deepest focused object. Mirrors the walk in Editable. This is
-        // where the text selection lives in Chromium/Electron, so positioning never needs
-        // the mouse. Returns null if nothing is focused / MSAA can't be reached.
         private static Accessibility.IAccessible _focusedLeaf()
         {
             try
@@ -731,9 +542,9 @@ namespace QuickMind
                 uint tid = GetWindowThreadProcessId(fg, IntPtr.Zero);
                 if (GetGUIThreadInfo(tid, ref gti) && gti.hwndFocus != IntPtr.Zero) focusHwnd = gti.hwndFocus;
 
-                Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); // IID_IAccessible
+                Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
                 object accObj;
-                int hr = AccessibleObjectFromWindow(focusHwnd, 0xFFFFFFFC /*OBJID_CLIENT*/, ref iid, out accObj);
+                int hr = AccessibleObjectFromWindow(focusHwnd, 0xFFFFFFFC, ref iid, out accObj);
                 if (hr != 0 || !(accObj is Accessibility.IAccessible)) return null;
                 var leaf = (Accessibility.IAccessible)accObj;
                 object focus = null;
@@ -750,19 +561,11 @@ namespace QuickMind
             catch { return null; }
         }
 
-        // A single character's screen box is small. Reject implausibly large boxes —
-        // Chromium returns the whole line/paragraph rect (not one glyph) when text
-        // layout is cold, which would misplace the dot at the line end. Thresholds are
-        // generous so high-DPI displays and large fonts (a glyph is ~100px even at 300%)
-        // still pass; no real single character approaches 250px wide / 200px tall.
         private static bool _plausibleCharRect(int w, int h)
         {
             return w > 0 && h > 0 && w <= 250 && h <= 200;
         }
 
-        // The LAST rect in document order with a real text-line area (skips degenerate
-        // 0/1px artifacts some providers append). A genuine line is several px wide and
-        // ≥4px tall; this rejects the 1×1 collapsed rects that misplace the dot.
         private static System.Windows.Rect? _lastSolidRect(System.Windows.Rect[] rects)
         {
             if (rects == null) return null;
@@ -771,13 +574,6 @@ namespace QuickMind
             return null;
         }
 
-        // "left,top,width,height" of the LAST visual line of tp's selection (physical
-        // px), or null when there's no usable selection.
-        //
-        // Catches corrupted-state exceptions: Chromium's text ranges have crashed the
-        // managed UIA client in here (an AccessViolationException out of GetText, which
-        // an ordinary catch does not stop), and that took the whole helper down before
-        // the documents scan or the caller's other probes could answer.
         [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions, System.Security.SecurityCritical]
         private static string _selRect(TextPattern tp)
         {
@@ -786,27 +582,11 @@ namespace QuickMind
             {
                 var sel = tp.GetSelection();
                 if (sel == null || sel.Length == 0) return null;
-                // Reject a DEGENERATE/collapsed range (no actual selected text). Chromium
-                // read-only content hands back an empty range pinned at the element's left
-                // edge, which would plant the dot at the start of the line. Only a range
-                // with real text is a real visual selection. Compared by endpoints, not by
-                // reading its text: GetText on a Chromium chat page threw an
-                // AccessViolationException and killed the helper (2026-10-29,
-                // scripts/quickdot-place-probe.js), so selection-rect never answered there.
                 if (sel[0].CompareEndpoints(TextPatternRangeEndpoint.Start, sel[0], TextPatternRangeEndpoint.End) >= 0) return null;
 
-                // Get the rect of the END of the selection. Don't trust
-                // GetBoundingRectangles() of the whole selection: when a selection spans
-                // MULTIPLE block elements (e.g. rendered-markdown paragraphs on claude.ai),
-                // Chromium returns the ANCHOR/first line's rect — not per-line rects — so
-                // _lastSolidRect picked the FIRST line and the dot landed ABOVE the real
-                // end. Instead clone the range, collapse it to its End endpoint, then
-                // enclose the final glyph and read THAT rect — the true last line, however
-                // the provider reports the whole range.
                 string how = "endglyph";
                 System.Windows.Rect? r = _endGlyphRect(sel[0]);
                 // Fallback: last solid rect of the whole-range rectangles (one per visual
-                // line for a simple wrapped selection; skips degenerate 0/1px artifacts).
                 if (r == null) { r = _lastSolidRect(sel[0].GetBoundingRectangles()); how = "lastline"; }
                 if (r == null) return null;
                 try { Console.Error.WriteLine("selrect-dbg how=" + how + " top=" + (int)r.Value.Top + " left=" + (int)r.Value.Left); } catch { }
@@ -818,9 +598,6 @@ namespace QuickMind
         }
 
         // caret-rect — the focused window's caret rectangle in physical screen pixels:
-        // "left,top,width,height". The caret sits at the active end of a selection, so
-        // this is the fallback for apps (Chromium/Electron text fields like Discord)
-        // whose selection geometry UIA can't read. Empty when there's no caret.
         private static int CaretRect(System.IO.TextWriter o)
         {
             try
@@ -857,25 +634,12 @@ namespace QuickMind
                 var lineRange = sel[0].Clone();
                 lineRange.ExpandToEnclosingUnit(TextUnit.Line);
                 var lineText = lineRange.GetText(-1);
-                // Leading whitespace of the first line (matches the old PS -replace).
                 var leading = Regex.Replace(lineText, "^([ \\t]*).*", "$1");
                 o.Write(leading);
             }
             return 0;
         }
 
-        // url <hwnd> — read a browser's address-bar URL (Chrome/Edge/Firefox).
-        // Matches pdfExtract._getUrlWin and the favicon omnibox read.
-        //
-        // THE ADDRESS BAR ONLY. This used to FindAll(Descendants) over the whole
-        // window — every Edit in the web page included — which (a) took seconds
-        // on a heavy page (Gmail, Docs) and (b) accepted any field whose id
-        // contained "address", so a page's <input id="web-address"> holding a URL
-        // could be returned as the tab's address. FindAddressBar walks the
-        // browser's own UI and never enters web content. A value shown without a
-        // scheme (Chrome/Edge hide "https://" by default, Firefox trims it too)
-        // is returned with https:// added — it was rejected before, so the read
-        // usually came back empty.
         private static int Url(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -894,7 +658,6 @@ namespace QuickMind
             catch { return 0; }
             val = val.Trim();
             if (Regex.IsMatch(val, "^(https?|file)://", RegexOptions.IgnoreCase)) { o.Write(val); return 0; }
-            // A bare host[/path] — never a search phrase (no spaces; has a dot, or is localhost).
             if (val.Length > 3 && !Regex.IsMatch(val, "\\s")
                 && Regex.IsMatch(val, "^(localhost(:\\d+)?|[\\w-]+(\\.[\\w-]+)+)(:\\d+)?([/?#]|$)", RegexOptions.IgnoreCase))
             {
@@ -903,16 +666,6 @@ namespace QuickMind
             return 0;
         }
 
-        // The browser's own address bar, found WITHOUT entering web content:
-        // breadth-first over the control view, skipping every Document subtree
-        // (that is the page), bounded in depth and nodes so a strange window can
-        // never stall the read.
-        //   Chromium (Chrome/Edge/Brave/Vivaldi/Opera): ClassName "OmniboxViewViews"
-        //   Firefox: AutomationId "urlbar-input"; older Chromium: AutomationId "omnibox"
-        // firefoxPass: a second walk for browsers whose OWN UI is exposed as a
-        // Document (Firefox's browser.xhtml can be): Documents are entered, but
-        // the ONLY thing accepted is Firefox's address-bar id "urlbar-input" — a
-        // web page's own fields can never qualify in either pass.
         private static AutomationElement FindAddressBar(AutomationElement root, bool firefoxPass = false)
         {
             var walker = TreeWalker.ControlViewWalker;
@@ -928,7 +681,7 @@ namespace QuickMind
                 ControlType ct = null; string cls = "", aid = "";
                 try { ct = el.Current.ControlType; cls = el.Current.ClassName ?? ""; aid = el.Current.AutomationId ?? ""; }
                 catch { continue; }
-                if (ct == ControlType.Document && !firefoxPass) continue;  // web content — never
+                if (ct == ControlType.Document && !firefoxPass) continue;
                 if (ct == ControlType.Edit)
                 {
                     var a = aid.ToLowerInvariant();
@@ -953,7 +706,6 @@ namespace QuickMind
         }
 
         // tabs <hwnd> — list browser tab titles, one per line. Matches the
-        // focusTracker tab-preload reader.
         private static int Tabs(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -961,7 +713,7 @@ namespace QuickMind
             if (!long.TryParse(args[1], out h)) return 0;
             var root = AutomationElement.FromHandle(new IntPtr(h));
             if (root == null) return 0;
-            try { var _ = root.Current.Name; } catch { } // wake Chrome's a11y provider
+            try { var _ = root.Current.Name; } catch { }
             System.Threading.Thread.Sleep(500);
 
             var tabCond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tab);
@@ -986,8 +738,6 @@ namespace QuickMind
             return 0;
         }
 
-        // omnibox <hwnd> — Chrome/Edge omnibox value (host or URL), even without a
-        // scheme. Matches focusTracker._fetchAndApplyFaviconWin. Prints "URL\t<val>".
         private static int Omnibox(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -995,7 +745,6 @@ namespace QuickMind
             if (!long.TryParse(args[1], out h)) return 0;
             var root = AutomationElement.FromHandle(new IntPtr(h));
             if (root == null) return 0;
-            // The same scoped finder as `url` (never enters web content).
             var omni = FindAddressBar(root, false) ?? FindAddressBar(root, true);
             if (omni == null) return 0;
             object vp;
@@ -1013,12 +762,6 @@ namespace QuickMind
             return s.Replace('–', '-').Replace('—', '-').Replace('‒', '-').Trim();
         }
 
-        // extract-windows <limit> <spec>...  — read document text from one or more
-        // browser-tab/window specs, switching tabs as needed. Mirrors
-        // screenCapture.runExtractBatch's PowerShell, including its marker protocol:
-        //   <<<QM_WINDOW_START>>> / title / <<<QM_WINDOW_BODY>>> / text / <<<QM_WINDOW_END>>>
-        //   or <<<QM_WINDOW_SKIP>>> per spec.
-        // Spec forms: "hwnd|tabTitle" | "hwnd:tabIndex" | "hwnd".
         private static int ExtractWindows(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -1059,11 +802,6 @@ namespace QuickMind
 
             var hwnd = new IntPtr(hwndVal);
 
-            // NON-INTRUSIVE: for a browser-tab spec, only read it if it's ALREADY the
-            // active tab. We never switch tabs — on Chrome, activating a background tab
-            // (by ANY method: InvokePattern.Invoke OR SelectionItemPattern.Select)
-            // visibly raises/switches the browser, which "hijacks" the user. An inactive
-            // selected tab is skipped here and the caller falls back to its title only.
             if (tabTitleStr != "" || legacyTabIdx >= 0)
             {
                 var rootTmp = AutomationElement.FromHandle(hwnd);
@@ -1108,11 +846,6 @@ namespace QuickMind
                     {
                         var tp = (TextPattern)tpo;
                         var raw = tp.DocumentRange.GetText(limit);
-                        // DocumentRange starts at the TOP of the DOM. When the page is
-                        // longer than the budget (chat threads, long docs), head-only
-                        // text misses everything the user is actually looking at — so
-                        // prefer the VIEWPORT text (GetVisibleRanges) for overflowing
-                        // documents. Short pages keep the full-document read.
                         if (raw != null && raw.Length >= limit)
                         {
                             try
@@ -1132,7 +865,7 @@ namespace QuickMind
                                         raw = "[Page is longer than fits — this is the portion currently VISIBLE on the user's screen]\n" + visText;
                                 }
                             }
-                            catch { /* keep head-of-document text */ }
+                            catch { }
                         }
                         var text = Regex.Replace((raw ?? "").Trim(), "\\n{3,}", "\n\n");
                         if (text.Length > 150)
@@ -1161,10 +894,6 @@ namespace QuickMind
             return false;
         }
 
-        // uwp-icon <processName> — resolve a UWP/packaged app's icon as base64 PNG.
-        // Mirrors uwpIcon.js: Appx manifest PNG first (derived from the exe path,
-        // no Get-AppxPackage cmdlet needed), then UIA + WM_GETICON fallback.
-        // Prints "<fullExePath>\t<base64>" on success.
         private static int UwpIcon(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -1179,7 +908,7 @@ namespace QuickMind
             if (proc == null) return 0;
 
             string fullPath = "";
-            IntPtr ph = OpenProcess(0x1000, false, proc.Id); // PROCESS_QUERY_LIMITED_INFORMATION
+            IntPtr ph = OpenProcess(0x1000, false, proc.Id);
             if (ph != IntPtr.Zero)
             {
                 var sb = new StringBuilder(1024);
@@ -1191,30 +920,14 @@ namespace QuickMind
             string b64 = "";
             string src = "none";
 
-            // Primary: the AUTHORITATIVE shell icon. IShellItemImageFactory, given
-            // the app's AppUserModelID, returns the exact bitmap Windows renders in
-            // Start / the app list — correct by construction (blue Outlook, green
-            // Spotify). This avoids guessing which Appx manifest asset is the brand
-            // icon (new Outlook ships an orange targetsize asset) and avoids the
-            // unreliable WM_GETICON window icon (also orange for new Outlook).
             try { b64 = IconFromShell(name); if (!string.IsNullOrEmpty(b64)) src = "shell"; } catch (Exception ex) { Console.Error.WriteLine("shell err: " + ex.Message); }
 
-            // Fallback 1: Appx manifest. The package InstallLocation is the directory
-            // chain containing the exe under ...\WindowsApps\<pkg>\ — find AppxManifest.xml
-            // by walking up from the exe directory (no Get-AppxPackage needed).
             bool isWindowsApps = fullPath.IndexOf("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) >= 0;
             if (string.IsNullOrEmpty(b64) && isWindowsApps)
             {
                 try { b64 = IconFromAppxManifest(fullPath); if (!string.IsNullOrEmpty(b64)) src = "manifest"; } catch (Exception ex) { Console.Error.WriteLine("manifest err: " + ex.Message); }
             }
 
-            // NOTE: no WM_GETICON fallback here. uwp-icon now returns ONLY an
-            // authoritative packaged-app icon (shell or manifest) or "" — so JS
-            // callers can treat a result as trustworthy for ANY app (used to fix
-            // new Outlook, whose host exe isn't under \WindowsApps\ but which the
-            // shell resolves via its AppUserModelID), and fall back to getFileIcon /
-            // WM_GETICON themselves for non-packaged apps. (IconFromWindow remains
-            // available for other callers.)
             Console.Error.WriteLine("uwp-icon name=" + name + " exe=" + fullPath + " winApps=" + isWindowsApps + " src=" + src);
             if (!string.IsNullOrEmpty(b64)) o.Write(fullPath + "\t" + b64);
             return 0;
@@ -1236,13 +949,6 @@ namespace QuickMind
 
             var candidates = new List<string>();
 
-            // 1) STORE LOGO (the package brand icon — <Properties><Logo>). This is
-            //    the icon the Store and Start menu display, and it is the brand
-            //    colour mark (e.g. blue Outlook, green Spotify). Prefer it over the
-            //    Square44x44Logo tile assets, whose *targetsize* variant can be a
-            //    wrong-coloured / monochrome glyph (e.g. new Outlook ships an orange
-            //    targetsize asset while its brand icon is blue; Spotify ships a white
-            //    scale glyph while its brand icon is green).
             var logoEl = FindFirstByLocalName(doc.DocumentElement, "Logo");
             if (logoEl != null)
             {
@@ -1251,10 +957,6 @@ namespace QuickMind
                     AddAssetCandidates(candidates, Path.Combine(installLoc, storeRel));
             }
 
-            // 2) Square44x44Logo / Square150x150Logo tile assets (fallback). For
-            //    apps with no usable StoreLogo we fall back to the standalone
-            //    full-colour taskbar icon: targetsize *_altform-unplated first, then
-            //    plated targetsize, then the scale-* tile glyph (may be monochrome).
             var ve = FindFirstByLocalName(doc.DocumentElement, "VisualElements");
             if (ve != null)
             {
@@ -1271,10 +973,6 @@ namespace QuickMind
             return "";
         }
 
-        // Authoritative app icon: resolve the process's AppUserModelID, then ask the
-        // shell (IShellItemImageFactory on shell:AppsFolder\<AUMID>) for the same
-        // bitmap Start/the app list renders. Returns base64 PNG, or "" if the process
-        // isn't a packaged app or the shell has no image for it.
         private static string IconFromShell(string name)
         {
             string aumid = null;
@@ -1282,13 +980,13 @@ namespace QuickMind
             try { procs = Process.GetProcessesByName(name); } catch { return ""; }
             foreach (var p in procs)
             {
-                IntPtr ph = OpenProcess(0x1000, false, p.Id); // PROCESS_QUERY_LIMITED_INFORMATION
+                IntPtr ph = OpenProcess(0x1000, false, p.Id);
                 if (ph == IntPtr.Zero) continue;
                 try
                 {
                     uint len = 520;
                     var sb = new StringBuilder((int)len);
-                    int rc = GetApplicationUserModelId(ph, ref len, sb); // 0 = ERROR_SUCCESS
+                    int rc = GetApplicationUserModelId(ph, ref len, sb);
                     if (rc == 0 && sb.Length > 0) { aumid = sb.ToString(); break; }
                 }
                 finally { CloseHandle(ph); }
@@ -1296,7 +994,7 @@ namespace QuickMind
             if (string.IsNullOrEmpty(aumid)) { Console.Error.WriteLine("shell: no AUMID for " + name); return ""; }
             Console.Error.WriteLine("shell: AUMID=" + aumid);
 
-            try { CoInitializeEx(IntPtr.Zero, 0x2 /* COINIT_APARTMENTTHREADED */); } catch { }
+            try { CoInitializeEx(IntPtr.Zero, 0x2); } catch { }
 
             IShellItemImageFactory factory = null;
             try
@@ -1310,7 +1008,6 @@ namespace QuickMind
             IntPtr hbmp = IntPtr.Zero;
             try
             {
-                // SIIGBF_ICONONLY (0x4) | SIIGBF_BIGGERSIZEOK (0x1)
                 int hr = factory.GetImage(new SIZE(256, 256), 0x4 | 0x1, out hbmp);
                 if (hr != 0 || hbmp == IntPtr.Zero) { Console.Error.WriteLine("shell: GetImage hr=" + hr); return ""; }
                 return HBitmapToPngBase64(hbmp);
@@ -1322,8 +1019,6 @@ namespace QuickMind
             }
         }
 
-        // Convert a 32bpp top-down ARGB HBITMAP (as returned by IShellItemImageFactory,
-        // premultiplied alpha) into a base64 PNG with straight alpha preserved.
         private static string HBitmapToPngBase64(IntPtr hbmp)
         {
             var bm = new BITMAP();
@@ -1335,18 +1030,17 @@ namespace QuickMind
             {
                 biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER)),
                 biWidth = w,
-                biHeight = -h,   // negative → top-down
+                biHeight = -h,
                 biPlanes = 1,
                 biBitCount = 32,
-                biCompression = 0, // BI_RGB
+                biCompression = 0,
             };
-            byte[] bits = new byte[w * h * 4]; // BGRA
+            byte[] bits = new byte[w * h * 4];
             IntPtr hdc = CreateCompatibleDC(IntPtr.Zero);
             if (hdc == IntPtr.Zero) return "";
             try { if (GetDIBits(hdc, hbmp, 0, (uint)h, bits, ref bi, 0) == 0) return ""; }
             finally { DeleteDC(hdc); }
 
-            // Un-premultiply (premultiplied → straight) so PNG edges aren't darkened.
             bool anyAlpha = false;
             for (int i = 3; i < bits.Length; i += 4) { if (bits[i] != 0) { anyAlpha = true; break; } }
             for (int i = 0; i + 3 < bits.Length; i += 4)
@@ -1371,18 +1065,13 @@ namespace QuickMind
             }
         }
 
-        // Expand a manifest asset reference (e.g. "Assets\Square44x44Logo.png") into
-        // the concrete on-disk variants Windows actually ships, best-colour first.
         private static void AddAssetCandidates(List<string> candidates, string baseP)
         {
             string ext = Path.GetExtension(baseP);
             string stem = baseP.Substring(0, baseP.Length - ext.Length);
             var sizes = new[] { ".targetsize-256", ".targetsize-96", ".targetsize-48", ".targetsize-44", ".targetsize-32", ".targetsize-24" };
-            // targetsize unplated (transparent full-colour) → plated targetsize
             foreach (var t in sizes) candidates.Add(stem + t + "_altform-unplated" + ext);
             foreach (var t in sizes) candidates.Add(stem + t + ext);
-            // scale-* variants (for a tile-glyph asset these can be monochrome, so
-            // they sit after targetsize; for a StoreLogo they are the real brand icon)
             foreach (var s in new[] { ".scale-400", ".scale-200", ".scale-150", ".scale-125", ".scale-100" }) candidates.Add(stem + s + ext);
             candidates.Add(baseP);
         }
@@ -1408,10 +1097,10 @@ namespace QuickMind
             var win = desktop.FindFirst(TreeScope.Children, cond);
             if (win == null) return "";
             var hw = new IntPtr(win.Current.NativeWindowHandle);
-            IntPtr h = SendMessage(hw, 0x7F, new IntPtr(2), IntPtr.Zero);   // WM_GETICON, ICON_SMALL2
-            if (h == IntPtr.Zero) h = SendMessage(hw, 0x7F, IntPtr.Zero, IntPtr.Zero); // ICON_SMALL
-            if (h == IntPtr.Zero) h = GetClassLongPtr(hw, -34); // GCLP_HICON
-            if (h == IntPtr.Zero) h = GetClassLongPtr(hw, -14); // GCL_HICON
+            IntPtr h = SendMessage(hw, 0x7F, new IntPtr(2), IntPtr.Zero);
+            if (h == IntPtr.Zero) h = SendMessage(hw, 0x7F, IntPtr.Zero, IntPtr.Zero);
+            if (h == IntPtr.Zero) h = GetClassLongPtr(hw, -34);
+            if (h == IntPtr.Zero) h = GetClassLongPtr(hw, -14);
             if (h == IntPtr.Zero) return "";
             using (var ic = Icon.FromHandle(h))
             using (var bm = ic.ToBitmap())
@@ -1422,11 +1111,6 @@ namespace QuickMind
             }
         }
 
-        // capture-window <hwnd> <outPng>            — full window via PrintWindow.
-        // capture-window-bottom <hwnd> <frac> <outPng> — bottom fraction only.
-        // Mirrors screenCapture._printWindowFull / captureWindowBottomBase64. Uses
-        // PrintWindow(PW_RENDERFULLCONTENT) so it works on occluded/HW-accelerated
-        // windows. Writes a PNG to outPng (read back by the caller).
         private static int CaptureWindow(string[] args, bool bottom)
         {
             if (args.Length < (bottom ? 4 : 3)) return 2;
@@ -1442,14 +1126,7 @@ namespace QuickMind
             else { outPng = args[2]; }
 
             IntPtr h = new IntPtr(hwndVal);
-            // A minimised window "renders" as its parked caption bar (~160x28):
-            // not a picture of anything. Refuse it so the caller falls back.
             if (IsIconic(h)) return 1;
-            // Measure the window in ITS OWN DPI mode, so GetWindowRect and
-            // PrintWindow's output agree: physical pixels for a DPI-aware window
-            // (Chrome, modern apps), logical for an old DPI-unaware one (which
-            // PrintWindow renders at its logical size — measuring it in physical
-            // pixels left a blank right/bottom strip).
             MatchWindowDpiContext(h);
             RECT r;
             if (!GetWindowRect(h, out r)) return 1;
@@ -1461,7 +1138,7 @@ namespace QuickMind
                 using (var g = Graphics.FromImage(full))
                 {
                     IntPtr dc = g.GetHdc();
-                    PrintWindow(h, dc, 2); // PW_RENDERFULLCONTENT
+                    PrintWindow(h, dc, 2);
                     g.ReleaseHdc(dc);
                 }
                 if (bottom)
@@ -1476,10 +1153,6 @@ namespace QuickMind
             return 0;
         }
 
-        // capture-screen <x> <y> <w> <h> <outPng> — copy a monitor region via GDI
-        // (CopyFromScreen). Unlike desktopCapturer it does NOT init Windows.Graphics.
-        // Capture, so it can't stall the desktop compositor (that froze the whole
-        // machine on command-mode trigger). Mirrors the PowerShell CopyFromScreen.
         private static int CaptureScreen(string[] args)
         {
             if (args.Length < 6) return 2;
@@ -1488,10 +1161,6 @@ namespace QuickMind
                 || !int.TryParse(args[3], out w) || !int.TryParse(args[4], out h)) return 2;
             if (w <= 0 || h <= 0) return 1;
             string outPng = args[5];
-            // The caller passes PHYSICAL pixels (screen.dipToScreenRect in
-            // winCapture.js); CopyFromScreen reads them as such only when this
-            // process is DPI aware — otherwise Windows virtualises the coordinates
-            // and a scaled display came back cropped or offset.
             EnsurePerMonitorDpiAware();
             using (var bmp = new Bitmap(w, h))
             {
@@ -1502,8 +1171,6 @@ namespace QuickMind
             return 0;
         }
 
-        // stitch-images <outJpg> <inPng>...  — stack images vertically into a JPEG.
-        // Mirrors the System.Drawing stitch in screenCapture.captureByHwnds.
         private static int StitchImages(string[] args)
         {
             if (args.Length < 3) return 2;
@@ -1529,8 +1196,6 @@ namespace QuickMind
             return 0;
         }
 
-        // activate-tab <hwnd> <tabTitle>  — select a browser tab by (normalized) title.
-        // Mirrors screenCapture.activateTab.
         private static int ActivateTab(string[] args)
         {
             if (args.Length < 3) return 2;
@@ -1555,13 +1220,6 @@ namespace QuickMind
             return 0;
         }
 
-        // ── Media control (WinRT GSMTC) ──────────────────────────────────────────
-        // media-pause  → pauses media only if something is Playing; prints "paused"
-        //                if it paused, else "none" (caller resumes only what it paused).
-        // media-resume → resumes the current session.
-        // Done via reflection over the WinRT projection (same approach the old inline
-        // PowerShell used) so the build needs no Windows metadata (.winmd) reference —
-        // only System.Runtime.WindowsRuntime for the AsTask() extension.
         private static readonly Type GsmtcType =
             Type.GetType("Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime");
         private static MethodInfo _asTaskOf1;
@@ -1569,10 +1227,6 @@ namespace QuickMind
         private static MethodInfo AsTaskGeneric()
         {
             if (_asTaskOf1 != null) return _asTaskOf1;
-            // Type.GetType won't bind a GAC assembly from its SHORT name — Fusion
-            // needs the full identity (version/culture/PKT). Try the fully-qualified
-            // name first (System.Runtime.WindowsRuntime's identity is stable across
-            // 4.5–4.8), then the short name, then scan the load context.
             Type wrse =
                 Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")
                 ?? Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime");
@@ -1625,9 +1279,6 @@ namespace QuickMind
 
         private static int MediaPause(System.IO.TextWriter o)
         {
-            // Always exit 0 and write a precise reason token so the caller can log
-            // exactly WHY media control failed (which reflection step returned null,
-            // or the real exception) instead of a silent no-op.
             try
             {
                 if (GsmtcType == null) { o.Write("nowinrt:no-gsmtc-type"); return 0; }
@@ -1663,53 +1314,6 @@ namespace QuickMind
             return 0;
         }
 
-        // ── Speaker observation (meeting-app UI polling) ─────────────────────────
-        //
-        // ax-dump / speakers / speakers-watch read a meeting app's window so the
-        // desktop app can tell WHO is on a call and who is speaking, and attach real
-        // names to diarized "Speaker N" labels. Two trees are read:
-        //
-        //   · UIA, via TreeWalker.RawViewWalker — names, control types, class names,
-        //     automation ids. RAW view rather than the control view on purpose:
-        //     Chromium-hosted UI (Zoom's modern client, new Teams' WebView2, Slack's
-        //     Electron and a browser showing Meet all render the call in embedded
-        //     Chromium) marks plain <div>s as non-control elements, and an
-        //     active-speaker marker lives on exactly such a div, which the control
-        //     view would drop. Navigation goes through a CacheRequest so each node
-        //     costs ONE cross-process call instead of one per property.
-        //   · MSAA + IAccessible2 — the same names via accName PLUS the element's
-        //     HTML `class` attribute: Chromium exposes it through IAccessible2's
-        //     object attributes ("class:kssMZb;id:...;tag:div;"), which is how a
-        //     hashed active-speaker class becomes observable at all. The IA2 read is
-        //     per node, inside its own try/catch, and simply absent when the object
-        //     is not IA2 (native Win32/Qt controls) — see Ia2Attributes.
-        //
-        // Nothing app-specific is hardcoded: regexes, class names, control kinds and
-        // walk bounds arrive as arguments (the desktop app loads them from
-        // speaker-markers.json per app, and picks the window per app from its
-        // targets table), so one helper serves Zoom, Teams, Slack and Meet alike
-        // and stays generic across their builds. Chromium's tree is built lazily —
-        // see WakeA11y — so each command touches the root before it walks.
-        //
-        //   ax-dump <target> [maxNodes=1500] [maxDepth=12]
-        //       Two JSON lines: {"kind":"uia",...,"nodes":[...]} then
-        //       {"kind":"ia2","base":<uiaCount>,...,"nodes":[...]}. Node fields:
-        //       name, className, automationId, controlType (UIA) / MSAA role text
-        //       (ia2), depth, parent (index into the concatenated list), rect
-        //       [l,t,w,h], and for ia2 nodes ia2Class / ia2Attrs when obtainable.
-        //       Two lines so a reader keeps the UIA half even if the IA2 half fails.
-        //   speakers <target> [speakingRegex] [mutedRegex] [class1,class2]
-        //            [participantRegex] [maxNodes] [maxDepth] [budgetMs] [participantKinds]
-        //       One compact JSON sample — see SpeakerSample. "" or "-" = unset.
-        //       With classes configured the IA2 tree is walked (it carries the
-        //       classes and the same names); otherwise the UIA tree.
-        //   speakers-watch <target> [intervalMs=800] [...the same args as speakers]
-        //       One sample per line every intervalMs until stdin closes (or stdout
-        //       breaks — the parent is gone). One process per meeting, not one exec
-        //       per second.
-        //   <target> = decimal hwnd | pid:<pid> (that process's main window) |
-        //              case-insensitive title regex over top-level windows (the
-        //              largest match wins, so a meeting window beats a pop-out).
 
         private sealed class AxNode
         {
@@ -1717,9 +1321,9 @@ namespace QuickMind
             public string Name = "";
             public string ClassName = "";
             public string AutomationId = "";
-            public string ControlType = "";   // UIA control type ("ListItem") or MSAA role text ("list item")
-            public string Ia2Class;           // HTML class via IAccessible2; null = not obtainable
-            public string Ia2Attrs;           // raw IA2 attribute string (dump only); null otherwise
+            public string ControlType = "";
+            public string Ia2Class;
+            public string Ia2Attrs;
             public int Depth;
             public int Parent = -1;
             public bool HasRect;
@@ -1729,7 +1333,7 @@ namespace QuickMind
         private sealed class Ia2Item
         {
             public Accessibility.IAccessible Acc;
-            public object ChildId;   // boxed 0 = CHILDID_SELF (a full object); other ints = simple child of Acc
+            public object ChildId;
             public int Parent;
         }
 
@@ -1750,8 +1354,6 @@ namespace QuickMind
             return dflt;
         }
 
-        // "" and "-" both mean "unset": positional arguments can't be skipped, and
-        // an empty argv entry survives Node's quoting less reliably than a dash.
         private static string ArgStr(string[] args, int i)
         {
             if (args.Length <= i) return null;
@@ -1765,7 +1367,7 @@ namespace QuickMind
             var s = ArgStr(args, i);
             if (s == null) return null;
             try { return new Regex(s, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)); }
-            catch { return null; }   // a bad marker disables one rule, never the command
+            catch { return null; }
         }
 
         private static string[] ArgList(string[] args, int i, string[] dflt)
@@ -1795,7 +1397,6 @@ namespace QuickMind
             return op;
         }
 
-        // The window a target string names — see the command comment for the forms.
         private static IntPtr FindTargetWindow(string target)
         {
             if (string.IsNullOrEmpty(target)) return IntPtr.Zero;
@@ -1857,11 +1458,6 @@ namespace QuickMind
             catch { }
         }
 
-        // Breadth-first UIA walk from the window, raw view, bounded by node count,
-        // depth and wall clock. Breadth-first so a cut-off keeps the shallow levels
-        // whole; `Parent` indices let a reader rebuild the tree. Every property read
-        // is cached by the navigation call that produced the element, so a node is
-        // one cross-process round trip.
         private static List<AxNode> WalkUia(IntPtr hwnd, int maxNodes, int maxDepth, int budgetMs, bool wantRect, out bool partial)
         {
             partial = false;
@@ -1907,11 +1503,6 @@ namespace QuickMind
             return nodes;
         }
 
-        // Breadth-first MSAA walk (AccessibleObjectFromWindow → AccessibleChildren),
-        // with the IAccessible2 `class` attribute read per full object. Simple
-        // children (VARIANT ints) are named through their parent and carry no IA2.
-        // `baseIndex` offsets Parent indices so these nodes can follow the UIA
-        // nodes in one concatenated list.
         private static List<AxNode> WalkIa2(IntPtr hwnd, int maxNodes, int maxDepth, int budgetMs, bool wantAttrs, int baseIndex, out bool partial)
         {
             partial = false;
@@ -1920,9 +1511,9 @@ namespace QuickMind
             Accessibility.IAccessible root;
             try
             {
-                Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); // IID_IAccessible
+                Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
                 object accObj;
-                int hr = AccessibleObjectFromWindow(hwnd, 0xFFFFFFFC /*OBJID_CLIENT*/, ref iid, out accObj);
+                int hr = AccessibleObjectFromWindow(hwnd, 0xFFFFFFFC, ref iid, out accObj);
                 if (hr != 0 || !(accObj is Accessibility.IAccessible)) return nodes;
                 root = (Accessibility.IAccessible)accObj;
             }
@@ -1950,8 +1541,6 @@ namespace QuickMind
                 bool full = (it.ChildId is int) && (int)it.ChildId == 0;
                 if (full)
                 {
-                    // Per node, in its own guard: an object that is not IAccessible2
-                    // (native controls) or refuses the call simply has no class.
                     string attrs = null;
                     try { attrs = Ia2Attributes(it.Acc); } catch { attrs = null; }
                     if (attrs != null)
@@ -1981,19 +1570,14 @@ namespace QuickMind
             return nodes;
         }
 
-        // The IAccessible2 object-attribute string of an MSAA object, or null when
-        // the object is not IAccessible2 / has none. Same QueryService plumbing as
-        // Ia2SelRect: the IA2 SERVICE id is IID_IAccessible2 itself, and the
-        // interface asked for is IAccessible2 (IID E89F726E-C4F4-4C19-BB19-
-        // B647D7FA8478). Only get_attributes is ever called — see IAccessible2Attrs.
         private static string Ia2Attributes(object acc)
         {
             try
             {
                 var sp = acc as IServiceProviderCom;
                 if (sp == null) return null;
-                Guid svc = new Guid("E89F726E-C4F4-4c19-BB19-B647D7FA8478");   // IAccessible2 service id == IID_IAccessible2
-                Guid iid = new Guid("E89F726E-C4F4-4c19-BB19-B647D7FA8478");   // IID_IAccessible2
+                Guid svc = new Guid("E89F726E-C4F4-4c19-BB19-B647D7FA8478");
+                Guid iid = new Guid("E89F726E-C4F4-4c19-BB19-B647D7FA8478");
                 IntPtr p;
                 if (sp.QueryService(ref svc, ref iid, out p) != 0 || p == IntPtr.Zero) return null;
                 object obj = Marshal.GetObjectForIUnknown(p);
@@ -2001,14 +1585,12 @@ namespace QuickMind
                 var ia2 = obj as IAccessible2Attrs;
                 if (ia2 == null) return null;
                 string attrs;
-                if (ia2.get_attributes(out attrs) != 0) return null;   // S_FALSE = no attributes
+                if (ia2.get_attributes(out attrs) != 0) return null;
                 return attrs ?? "";
             }
             catch { return null; }
         }
 
-        // Value of one key in an IA2 attribute string ("key:value;key:value;",
-        // with '\' escaping ':' ';' and '\' inside values), or null.
         private static string Ia2AttrValue(string attrs, string key)
         {
             if (string.IsNullOrEmpty(attrs)) return null;
@@ -2034,8 +1616,6 @@ namespace QuickMind
 
         private static readonly Dictionary<int, string> _roleNames = new Dictionary<int, string>();
 
-        // MSAA role → its localized role text ("list item", "push button"), cached.
-        // A provider may answer with a string role (custom); that is returned as-is.
         private static string RoleText(object roleObj)
         {
             if (roleObj == null) return "";
@@ -2055,7 +1635,6 @@ namespace QuickMind
             return s;
         }
 
-        // ── Minimal JSON writer (the helper links no JSON library) ────────────────
         private static void JStr(StringBuilder sb, string s)
         {
             sb.Append('"');
@@ -2124,15 +1703,6 @@ namespace QuickMind
             sb.Append("]}");
         }
 
-        // Chromium builds its accessibility tree LAZILY: nothing below the window
-        // exists until a UIA client asks, and the first property read on the
-        // window's root element is what switches the provider on — after which
-        // the tree fills in over the next few hundred milliseconds. Every speaker
-        // target is Chromium-hosted (Zoom's meeting UI, new Teams' WebView2,
-        // Slack's Electron, a browser showing Meet), so each command touches the
-        // root before its first walk. This is the `tabs` command's wake pattern
-        // (root.Current.Name, then a short sleep), shared. Cheap on an already
-        // awake tree: one cross-process read plus the sleep.
         private static void WakeA11y(IntPtr hwnd, int settleMs)
         {
             try
@@ -2144,7 +1714,6 @@ namespace QuickMind
             if (settleMs > 0) Thread.Sleep(settleMs);
         }
 
-        // ax-dump <target> [maxNodes=1500] [maxDepth=12] — see the section comment.
         private static int AxDump(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -2152,14 +1721,9 @@ namespace QuickMind
             int maxDepth = ClampInt(ArgInt(args, 3, 12), 0, 64);
             IntPtr hwnd = FindTargetWindow(args[1]);
             if (hwnd == IntPtr.Zero) { try { Console.Error.WriteLine("ax-dump: no window for " + args[1]); } catch { } return 0; }
-            // The title read is the wake-up touch (see WakeA11y); the thin-tree
-            // re-walk below is the settle.
             string title = "";
             try { title = AutomationElement.FromHandle(hwnd).Current.Name ?? ""; } catch { }
 
-            // Chromium builds its accessibility tree lazily, on the first client
-            // touch (WakeA11y): a thin first walk is a cold provider, not an
-            // empty window — walk again.
             bool p1;
             var uia = WalkUia(hwnd, maxNodes, maxDepth, 6000, true, out p1);
             if (uia.Count < 20) { Thread.Sleep(700); uia = WalkUia(hwnd, maxNodes, maxDepth, 6000, true, out p1); }
@@ -2167,8 +1731,6 @@ namespace QuickMind
             JSnapshot(sb, "uia", hwnd, title, p1, 0, uia);
             o.Write(sb.ToString()); o.Write("\n"); o.Flush();
 
-            // The IA2 half on its own line, AFTER the UIA line has left the process:
-            // the reader keeps the first line whatever happens to the second.
             bool p2;
             var ia2 = WalkIa2(hwnd, maxNodes, maxDepth, 6000, true, uia.Count, out p2);
             sb.Length = 0;
@@ -2178,10 +1740,6 @@ namespace QuickMind
             return 0;
         }
 
-        // Kinds whose accessible name is a control LABEL, never a participant (the
-        // "Mute" button inside a tile). Compared with spaces removed, case-insensitive,
-        // so UIA "Button" and MSAA "push button" both land here. Mirrors
-        // lib/speakerDrivers/parse.js CONTROL_KINDS — keep the two in step.
         private static readonly HashSet<string> ControlKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "button", "pushbutton", "menubutton", "splitbutton", "popupbutton", "menuitem",
@@ -2208,10 +1766,6 @@ namespace QuickMind
             return false;
         }
 
-        // The participant a subtree names: the root's own name always counts (a
-        // tile that is itself a button named after its participant); below it,
-        // control labels are skipped. Breadth-first, bounded. Null when nothing
-        // names it.
         private static string SubtreeName(List<AxNode> nodes, List<int>[] kids, int root)
         {
             var queue = new Queue<int>();
@@ -2229,10 +1783,6 @@ namespace QuickMind
             return null;
         }
 
-        // The participant a subtree names by the participant regex, or null when
-        // nothing matches. Every name is tried, control labels included: the regex
-        // is explicit, and Meet names a tile only on its button ("More options for
-        // Dana Ruiz").
         private static string SubtreeMatch(List<AxNode> nodes, List<int>[] kids, int root, Regex participant)
         {
             var queue = new Queue<int>();
@@ -2255,10 +1805,6 @@ namespace QuickMind
             return null;
         }
 
-        // Whose tile a speaking marker is on: the node's own subtree, then its
-        // parent's. A participant regex match in either decides; with none, the
-        // first name, the same way, so a marker on a people-panel row is still
-        // named. Mirrors lib/speakerDrivers/parse.js _tileName.
         private static string TileName(List<AxNode> nodes, List<int>[] kids, int i, Regex participant)
         {
             int parent = nodes[i].Parent;
@@ -2275,8 +1821,6 @@ namespace QuickMind
             return who;
         }
 
-        // Capture group 1 names the participant; without one, the matched text is
-        // cut out of the accessible name and the remainder is the name.
         private static string NameFromMatch(string name, Match m)
         {
             if (m.Groups.Count > 1 && m.Groups[1].Success) return m.Groups[1].Value.Trim();
@@ -2293,13 +1837,6 @@ namespace QuickMind
             list.Add(t);
         }
 
-        // One speaker sample as a JSON line, or null when the window yields no tree:
-        //   {"t":ms,"walk":"uia"|"ia2","nodes":n,"partial":b,
-        //    "participants":[{"name":..,"via":"list"|"regex"}],
-        //    "speaking":[..]|null,"muted":[..],"matched":{"byClass":n,"byRegex":n,"unnamed":n}}
-        // `speaking` is null when NO indicator is configured (no classes, no
-        // speaking regex) — silence and "cannot tell" must stay distinguishable.
-        // Names are raw; the desktop side normalises them ("(Host, me)" etc.).
         private static string SpeakerSample(IntPtr hwnd, SpeakerOpts op, long tMs)
         {
             bool partial;
@@ -2330,8 +1867,6 @@ namespace QuickMind
                 if (useIa2 && n.Ia2Class != null && HasAnyClass(n.Ia2Class, op.Classes))
                 {
                     byClass++;
-                    // The marker sits on the tile, on the name, or on an indicator
-                    // beside the name: own subtree first, then the parent's.
                     string who = TileName(nodes, kids, i, op.Participant);
                     if (who != null) AddName(speaking, who); else unnamed++;
                 }
@@ -2348,10 +1883,6 @@ namespace QuickMind
                     try { m = op.Muted.Match(n.Name); } catch { m = null; }
                     if (m != null && m.Success) { byRegex++; var who = NameFromMatch(n.Name, m); if (who.Length > 0) AddName(muted, who); else unnamed++; }
                 }
-                // Both, not one or the other: the pattern finds the people shown
-                // as tiles, the list-item heuristic the ones a people panel lists.
-                // A node the pattern matched is not read a second time as a list
-                // item. Mirrors lib/speakerDrivers/parse.js sampleFromNodes.
                 bool byPattern = false;
                 if (op.Participant != null)
                 {
@@ -2384,28 +1915,20 @@ namespace QuickMind
             return sb.ToString();
         }
 
-        // speakers <target> [speakingRegex] [mutedRegex] [classes] [participantRegex]
-        //          [maxNodes] [maxDepth] [budgetMs] [participantKinds]
         private static int Speakers(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
             var op = ParseSpeakerOpts(args, 2);
             IntPtr hwnd = FindTargetWindow(args[1]);
             if (hwnd == IntPtr.Zero) return 0;
-            // A one-shot is a fresh process, so the provider may be cold: wake it
-            // and give it a moment. 250 ms keeps the command inside the caller's
-            // 1400 ms one-shot timeout with the 600–700 ms walk budget.
             WakeA11y(hwnd, 250);
             string line = SpeakerSample(hwnd, op, 0);
             if (line != null) o.Write(line);
             return 0;
         }
 
-        // Set by the stdin watcher thread when the parent closes our stdin (or dies:
-        // the pipe closes with it). volatile: written on one thread, read on another.
         private static volatile bool _watchStop;
 
-        // speakers-watch <target> [intervalMs=800] [...same args as speakers]
         private static int SpeakersWatch(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -2429,15 +1952,10 @@ namespace QuickMind
                 string line;
                 try
                 {
-                    // A lost window is looked up again on the next tick: the meeting
-                    // window can be re-created (pop-out, screen share layout) with a
-                    // new title while the call is still on.
                     if (refind || hwnd == IntPtr.Zero)
                     {
                         hwnd = FindTargetWindow(args[1]);
                         refind = false;
-                        // Once per (re)acquired window: wake the Chromium provider
-                        // so the first tick is not a thin tree misread as silence.
                         if (hwnd != IntPtr.Zero) WakeA11y(hwnd, 300);
                     }
                     if (hwnd == IntPtr.Zero) { line = "{\"t\":" + t0.ToString(CultureInfo.InvariantCulture) + ",\"error\":\"no-window\"}"; refind = true; }
@@ -2455,7 +1973,7 @@ namespace QuickMind
                     refind = true;
                 }
                 try { o.Write(line); o.Write("\n"); o.Flush(); }
-                catch { break; }   // stdout gone = parent gone
+                catch { break; }
                 long spent = sw.ElapsedMilliseconds - t0;
                 long wait = interval - spent;
                 if (wait < 50) wait = 50;
@@ -2464,22 +1982,6 @@ namespace QuickMind
             return 0;
         }
 
-        // ── Who is using the microphone (meeting detection, 2026-11-16) ─────────
-        //
-        // The meeting detector asked the registry's privacy "ConsentStore" which
-        // apps have the mic (LastUsedTimeStop == 0). On a tester's Windows 11 PC
-        // that store had not been written since 2026-10-14: QuickMind's own entry
-        // said it last used the mic a month before a dictation that morning, and
-        // the one "in use" entry was a Medal version long since replaced, left at 0
-        // by a crash. So no call ever counted as a meeting (no prompt), and a
-        // recording's "is the call still going?" check said no and stopped it.
-        //
-        // This asks the audio engine itself: every ACTIVE capture endpoint, every
-        // session on it in the Active state (a stream that is running, not merely
-        // open), and the program behind it. A browser or WebView call runs its
-        // audio in a child process (Chrome's audio service, Teams' msedgewebview2),
-        // so each program is written with its parents: "child>parent>grandparent",
-        // and the caller matches the meeting app anywhere in the chain.
         private static string MicUsersLine(long t)
         {
             var sb = new StringBuilder();
@@ -2505,7 +2007,7 @@ namespace QuickMind
             try
             {
                 IMMDeviceCollection devices;
-                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1 /* eCapture */, 1 /* DEVICE_STATE_ACTIVE */, out devices));
+                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 1, out devices));
                 uint count;
                 Marshal.ThrowExceptionForHR(devices.GetCount(out count));
                 for (uint d = 0; d < count; d++)
@@ -2516,7 +2018,7 @@ namespace QuickMind
                     {
                         object mgrObj;
                         var iid = typeof(IAudioSessionManager2).GUID;
-                        if (dev.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out mgrObj) != 0 || mgrObj == null) continue;
+                        if (dev.Activate(ref iid, 23, IntPtr.Zero, out mgrObj) != 0 || mgrObj == null) continue;
                         var mgr = (IAudioSessionManager2)mgrObj;
                         IAudioSessionEnumerator sessions;
                         if (mgr.GetSessionEnumerator(out sessions) != 0 || sessions == null) continue;
@@ -2527,7 +2029,7 @@ namespace QuickMind
                             IAudioSessionControl ctl;
                             if (sessions.GetSession(i, out ctl) != 0 || ctl == null) continue;
                             int state;
-                            if (ctl.GetState(out state) != 0 || state != 1 /* AudioSessionStateActive */) continue;
+                            if (ctl.GetState(out state) != 0 || state != 1) continue;
                             var ctl2 = ctl as IAudioSessionControl2;
                             if (ctl2 == null) continue;
                             uint pid;
@@ -2543,8 +2045,6 @@ namespace QuickMind
             return outList;
         }
 
-        // "path>parentPath>grandparentPath" (up to three), the path where Windows
-        // lets us read it, else the bare pid.
         private static string ProcessChain(int pid, Dictionary<int, int> parents)
         {
             var parts = new List<string>();
@@ -2561,7 +2061,7 @@ namespace QuickMind
 
         private static string ProcessPath(int pid)
         {
-            IntPtr ph = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
+            IntPtr ph = OpenProcess(0x1000, false, pid);
             if (ph == IntPtr.Zero) return null;
             try
             {
@@ -2575,7 +2075,7 @@ namespace QuickMind
         private static Dictionary<int, int> ParentMap()
         {
             var map = new Dictionary<int, int>();
-            IntPtr snap = CreateToolhelp32Snapshot(0x2 /* TH32CS_SNAPPROCESS */, 0);
+            IntPtr snap = CreateToolhelp32Snapshot(0x2, 0);
             if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return map;
             try
             {
@@ -2605,7 +2105,7 @@ namespace QuickMind
             {
                 long t0 = sw.ElapsedMilliseconds;
                 try { o.Write(MicUsersLine(t0)); o.Write("\n"); o.Flush(); }
-                catch { break; }   // stdout gone = parent gone
+                catch { break; }
                 long wait = interval - (sw.ElapsedMilliseconds - t0);
                 if (wait < 100) wait = 100;
                 for (long w = 0; w < wait && !_micWatchStop; w += 50) Thread.Sleep(50);
@@ -2630,8 +2130,6 @@ namespace QuickMind
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
 
-        // Core Audio (mmdeviceapi.h, audiopolicy.h). Only the vtable slots used
-        // are called; every slot before them is declared, in order.
         [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
         private class MMDeviceEnumeratorCom { }
 
@@ -2657,7 +2155,7 @@ namespace QuickMind
         [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IAudioSessionManager2
         {
-            [PreserveSig] int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr control);   // IAudioSessionManager
+            [PreserveSig] int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr control);
             [PreserveSig] int GetSimpleAudioVolume(IntPtr sessionGuid, int flags, out IntPtr volume);
             [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessions);
         }
@@ -2678,7 +2176,6 @@ namespace QuickMind
         [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IAudioSessionControl2
         {
-            // IAudioSessionControl's nine, then IAudioSessionControl2's own.
             [PreserveSig] int GetState(out int state);
             [PreserveSig] int GetDisplayName(out IntPtr name);
             [PreserveSig] int SetDisplayName(IntPtr name, IntPtr eventContext);
@@ -2693,10 +2190,8 @@ namespace QuickMind
             [PreserveSig] int GetProcessId(out uint pid);
         }
 
-        // ── P/Invoke ─────────────────────────────────────────────────────────────
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT { public int L, T, R, B; }
-        // Editability via MSAA (Chromium/Electron contenteditable detection).
         [StructLayout(LayoutKind.Sequential)]
         private struct GUITHREADINFO_E
         {
@@ -2715,12 +2210,8 @@ namespace QuickMind
         private static extern int AccessibleObjectFromWindow(IntPtr hwnd, uint dwId, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppvObject);
         [DllImport("oleacc.dll")]
         private static extern int AccessibleObjectFromPoint(POINT ptScreen, [MarshalAs(UnmanagedType.Interface)] out Accessibility.IAccessible ppacc, [MarshalAs(UnmanagedType.Struct)] out object pvarChild);
-        // Speaker observation (WalkIa2): children of an MSAA object as VARIANTs —
-        // an IAccessible for a full object, an int child id for a simple element.
-        // Same signature WinForms' own AccessibleObject uses for this call.
         [DllImport("oleacc.dll")]
         private static extern int AccessibleChildren(Accessibility.IAccessible paccContainer, int iChildStart, int cChildren, [Out] object[] rgvarChildren, out int pcObtained);
-        // ROLE_SYSTEM_* → localized role text ("list item"). Unicode entry point.
         [DllImport("oleacc.dll", CharSet = CharSet.Unicode)]
         private static extern uint GetRoleText(uint lRole, StringBuilder lpszRole, uint cchRoleMax);
         [StructLayout(LayoutKind.Sequential)]
@@ -2738,23 +2229,11 @@ namespace QuickMind
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
-        // DPI AWARENESS — ONLY for the capture commands. A DPI-unaware process is
-        // handed scaled-down window rects (GetWindowRect) while PrintWindow draws
-        // at full pixel size, so on a 125-150% display every window capture was
-        // its top-left part; CopyFromScreen's region was likewise virtualised.
-        // Deliberately NOT process-wide at Main: the selection/caret/findtext
-        // rect commands return coordinates the JS side already maps from today's
-        // (unaware) space — changing that space would move the Quick Dot.
-        // Each command is its own short-lived process, so setting it here affects
-        // only that capture. Per-monitor v2 (-4) on Windows 10 1703+, else
-        // system-aware.
         [DllImport("user32.dll")]
         private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
         [DllImport("user32.dll")]
         private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
 
-        // This THREAD takes the target window's own DPI awareness (Windows 10
-        // 1607+), else the process-wide per-monitor setting below.
         private static void MatchWindowDpiContext(IntPtr h)
         {
             try
@@ -2784,7 +2263,6 @@ namespace QuickMind
         [DllImport("user32.dll", SetLastError = true, EntryPoint = "GetClassLongPtrW")]
         private static extern IntPtr GetClassLongPtr(IntPtr hWnd, int nIndex);
 
-        // ── Shell-icon (authoritative app-list icon) interop ──────────────────────
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetApplicationUserModelId(IntPtr hProcess, ref uint AppModelIDLength, StringBuilder sbAppUserModelID);
         [DllImport("ole32.dll")]
@@ -2827,17 +2305,12 @@ namespace QuickMind
         private static extern bool DeleteObject(IntPtr ho);
     }
 
-    // ── IAccessible2 COM interop (selection geometry in Chromium/Electron) ──────────
-    // Named IServiceProviderCom (not IServiceProvider) to avoid clashing with
-    // System.IServiceProvider.
     [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IServiceProviderCom
     {
         [PreserveSig] int QueryService(ref Guid guidService, ref Guid riid, out IntPtr ppvObject);
     }
 
-    // IAccessibleText — only the vtable up to get_selection is declared (in exact IDL
-    // order); methods past it are unused so omitted.
     [ComImport, Guid("24FD2FFB-3AAD-4a08-8335-A3AD89C0FB4B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IAccessibleText
     {
@@ -2850,11 +2323,6 @@ namespace QuickMind
         [PreserveSig] int get_selection(int selectionIndex, out int startOffset, out int endOffset);
     }
 
-    // IAccessibleHypertext (uuid 6B4F8BBF-F1F2-418a-B35E-A195BC4103B9) : IAccessibleText.
-    // The CLR builds a [ComImport] vtable from THIS interface's members only (see
-    // IAccessible2Attrs below), so all 19 IAccessibleText members come first, in
-    // AccessibleText.idl order — placeholders for the ones never called — then its
-    // own three, in AccessibleHypertext.idl order.
     [ComImport, Guid("6B4F8BBF-F1F2-418a-B35E-A195BC4103B9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IAccessibleHypertext
     {
@@ -2876,53 +2344,20 @@ namespace QuickMind
     }
 
     // IAccessible2 — used by the speaker-observation commands for ONE member,
-    // get_attributes, which is how Chromium exposes an element's HTML class
-    // ("class:kssMZb;id:…;tag:div;").
-    //
-    // IID_IAccessible2 = E89F726E-C4F4-4C19-BB19-B647D7FA8478.
-    // Reference: the IAccessible2 1.3 IDL, api/Accessible2.idl in
-    // https://github.com/LinuxA11y/IAccessible2 —
-    //   interface IAccessible2 : IAccessible { nRelations, relation, relations,
-    //   role, scrollTo, scrollToPoint, groupPosition, states, extendedRole,
-    //   localizedExtendedRole, nExtendedStates, extendedStates,
-    //   localizedExtendedStates, uniqueID, windowHandle, indexInParent, locale,
-    //   attributes }  — 18 members, attributes LAST.
-    // and IAccessible from the Windows SDK's oleacc.idl —
-    //   interface IAccessible : IDispatch { accParent, accChildCount, accChild,
-    //   accName, accValue, accDescription, accRole, accState, accHelp,
-    //   accHelpTopic, accKeyboardShortcut, accFocus, accSelection,
-    //   accDefaultAction, accSelect, accLocation, accNavigate, accHitTest,
-    //   accDoDefaultAction, put_accName, put_accValue }  — 21 members.
-    //
-    // WHY IT IS DECLARED THIS WAY. The CLR lays a [ComImport] interface's vtable
-    // out from the members declared IN THIS INTERFACE ONLY: a C# base interface
-    // contributes NO slots, so `IAccessible2 : Accessibility.IAccessible` would
-    // put get_attributes 21 slots too early and read another method's result as
-    // a BSTR — silently, no exception. Hence every IAccessible member is listed
-    // here first, as a placeholder (a slot is a slot; signatures matter only for
-    // members that are called, and these never are), then the 17 IAccessible2
-    // members that precede get_attributes, in IDL order. InterfaceIsDual, not
-    // InterfaceIsIDispatch: the latter would route the call through
-    // IDispatch::Invoke instead of the vtable. Dual reserves the 3 IUnknown + 4
-    // IDispatch slots, so get_attributes lands at vtable index 7+21+17 = 45.
-    // Same shape as IAccessibleText above: exact IDL order, unused tail omitted.
     [ComImport, Guid("E89F726E-C4F4-4C19-BB19-B647D7FA8478"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
     internal interface IAccessible2Attrs
     {
-        // IAccessible (21 slots, oleacc.idl order) — placeholders, never called.
         void _accParent(); void _accChildCount(); void _accChild(); void _accName();
         void _accValue(); void _accDescription(); void _accRole(); void _accState();
         void _accHelp(); void _accHelpTopic(); void _accKeyboardShortcut(); void _accFocus();
         void _accSelection(); void _accDefaultAction(); void _accSelect(); void _accLocation();
         void _accNavigate(); void _accHitTest(); void _accDoDefaultAction(); void _put_accName();
         void _put_accValue();
-        // IAccessible2 (Accessible2.idl order) — the 17 members before attributes.
         void _nRelations(); void _relation(); void _relations(); void _role();
         void _scrollTo(); void _scrollToPoint(); void _groupPosition(); void _states();
         void _extendedRole(); void _localizedExtendedRole(); void _nExtendedStates();
         void _extendedStates(); void _localizedExtendedStates(); void _uniqueID();
         void _windowHandle(); void _indexInParent(); void _locale();
-        // [propget] HRESULT attributes([out, retval] BSTR *attributes);
         [PreserveSig] int get_attributes([MarshalAs(UnmanagedType.BStr)] out string attributes);
     }
 }

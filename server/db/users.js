@@ -2,10 +2,6 @@
 
 const { pool } = require('../db');
 
-/**
- * Insert or update a user row keyed by supabase_id.
- * Returns the internal UUID used as user_id in all other tables.
- */
 async function upsertUser(supabaseId, email, name) {
   const res = await pool.query(
     `INSERT INTO users (supabase_id, email, name)
@@ -20,10 +16,6 @@ async function upsertUser(supabaseId, email, name) {
   return res.rows[0].id;
 }
 
-/**
- * Look up the internal UUID for a given supabase_id.
- * Returns null if the user does not exist.
- */
 async function getUserId(supabaseId) {
   const res = await pool.query(
     'SELECT id FROM users WHERE supabase_id = $1 LIMIT 1',

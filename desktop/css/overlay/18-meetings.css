@@ -1,6 +1,3 @@
-/* ══════════════════════════════════════════
-   MEETINGS VIEW
-══════════════════════════════════════════ */
 
 .mtg-panel{
   display:flex;flex-direction:column;
@@ -8,7 +5,6 @@
   position:relative;
 }
 
-/* ── List panel header ── */
 .mtg-list-header{
   display:flex;align-items:center;justify-content:space-between;
   padding:28px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 14px;flex-shrink:0;
@@ -25,14 +21,13 @@
   font-size:13px;color:rgba(255,255,255,0.4);
 }
 
-/* ── Record Meeting pill — base ── */
 .record-pill {
   height: 36px;
-  width: 150px;            /* fixed across all states so it never resizes/jumps */
+  width: 150px;
   border-radius: 18px;
   display: inline-flex;
   align-items: center;
-  justify-content: center; /* center content so idle isn't left-aligned with dead space */
+  justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
   padding: 0 14px;
@@ -41,7 +36,6 @@
   transition: background 0.2s, border-color 0.2s;
 }
 
-/* ── State: idle (default) ── */
 .record-pill.idle {
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.10);
@@ -52,11 +46,10 @@
   font-size: 12.5px; font-weight: 500;
   color: rgba(255,255,255,0.95); white-space: nowrap;
 }
-.record-pill.idle .dot {            /* the small white "record" dot */
+.record-pill.idle .dot {
   width: 8px; height: 8px; border-radius: 50%; background: #fff; flex-shrink: 0;
 }
 
-/* ── State: starting ("Recording Meeting" while connecting) ── */
 .record-pill.starting {
   background: rgba(239,68,68,0.14);
   border: 1px solid rgba(239,68,68,0.5);
@@ -71,7 +64,6 @@
   font-size: 12.5px; font-weight: 500; color: #fff; white-space: nowrap;
 }
 
-/* ── State: recording ── */
 .record-pill.recording {
   background: rgba(239,68,68,0.14);
   border: 1px solid rgba(239,68,68,0.5);
@@ -89,7 +81,7 @@
   font-size: 12.5px; font-weight: 500; color: #fff;
   font-variant-numeric: tabular-nums; letter-spacing: 0.5px;
 }
-.record-pill .stop-btn {            /* the square stop button */
+.record-pill .stop-btn {
   width: 22px; height: 22px; border-radius: 50%; padding: 0;
   background: rgba(255,255,255,0.05);
   border: 1.5px solid rgba(255,255,255,0.2);
@@ -97,11 +89,10 @@
   display: inline-flex; align-items: center; justify-content: center;
 }
 .record-pill .stop-btn:hover { background: rgba(255,255,255,0.12); }
-.record-pill .stop-btn > span {     /* the white square glyph */
+.record-pill .stop-btn > span {
   width: 7px; height: 7px; border-radius: 1.5px; background: #fff;
 }
 
-/* ── State: processing ── */
 .record-pill.processing {
   background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.16);
@@ -110,7 +101,6 @@
 .record-pill.processing .label { font-size: 12.5px; font-weight: 500; color: #fff; }
 .record-pill.processing svg { animation: spin 0.9s linear infinite; flex-shrink: 0; }
 
-/* ── State: ready (View Note) ── */
 .record-pill.ready {
   background: rgba(34,197,94,0.14);
   border: 1px solid rgba(34,197,94,0.55);
@@ -120,19 +110,13 @@
   font-size: 12.5px; font-weight: 600; color: #DCFCE7; letter-spacing: 0.2px;
 }
 
-/* ── Keyframes ── */
 @keyframes recDotPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ── List scroll area ── */
-/* The 140px was this view's own hand-rolled centring, from before there was
-   a shared one — a fixed inset, so it centred at exactly one window width and
-   drifted at every other. */
 .mtg-list-scroll{
   padding-top:0;padding-bottom:24px;
 }
 
-/* ── Date separator ── */
 .mtg-date-sep{
   padding:16px 4px 6px;
   font-size:10.5px;font-weight:600;
@@ -141,7 +125,6 @@
 }
 .mtg-date-sep:first-child{padding-top:2px;}
 
-/* ── Meeting list item ── */
 .mtg-item{
   display:flex;align-items:center;gap:14px;
   padding:13px 14px;border-radius:12px;
@@ -177,7 +160,6 @@
   flex-shrink:0;white-space:nowrap;
 }
 
-/* ── Attendee avatars ── */
 .mtg-avatars{display:inline-flex;align-items:center;}
 .mtg-avatars > * + * { margin-left:-7px; }
 .mtg-avatar{
@@ -197,21 +179,17 @@
   font-size:9px;font-weight:600;
 }
 
-/* ── Empty state ── */
 .mtg-empty{
   padding:60px 0;text-align:center;
   color:rgba(255,255,255,0.3);font-size:13px;
 }
 .mtg-empty svg{margin:0 auto 12px;display:block;opacity:0.25;}
 
-/* ── Detail panel ── */
 .mtg-detail-topbar{
   display:flex;align-items:center;justify-content:space-between;
   padding:20px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 0;flex-shrink:0;
 }
 .mtg-detail-backnav{
-  /* Aligned to the column the detail body below it uses, so the back link
-     sits over the content rather than 108px to its left. */
   padding:12px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 0;flex-shrink:0;
   display:flex;align-items:center;justify-content:space-between;
 }
@@ -232,7 +210,6 @@
 }
 .mtg-delete-btn:hover{background:rgba(255,70,70,0.08);color:rgba(255,90,90,0.95);}
 
-/* Share actions (Copy notes / PDF) sit left of Delete in the detail header */
 .mtg-detail-actions{display:flex;align-items:center;gap:4px;}
 .mtg-share-btn{
   display:inline-flex;align-items:center;gap:6px;
@@ -259,7 +236,6 @@
 .mtg-detail-meta svg{flex-shrink:0;opacity:0.6;}
 .mtg-detail-meta .mtg-avatars{margin:0 2px;}
 
-/* ── Chat button (glossy white pill) ── */
 .mtg-chat-btn{
   display:inline-flex;align-items:center;gap:8px;
   padding:11px 18px;border-radius:999px;
@@ -274,13 +250,6 @@
 }
 .mtg-chat-btn:hover{background:#fff;}
 
-/* ── Detail body sections ──
-   Each section carries a data-kind and ONE accent colour (--sec) that the
-   header, the icon, the bullet markers, the notes-heading bar and the
-   action-item rail all read — so a page of white text gains a scannable
-   colour per kind (violet = summary, teal = notes, amber = key points,
-   green = action items, blue = transcript) without any element shouting.
-   Text stays white; only the structure is tinted. */
 .mtg-section{margin-bottom:28px;display:flex;flex-direction:column;gap:10px;--sec:rgba(255,255,255,0.5);--sec-soft:rgba(255,255,255,0.08);}
 .mtg-section[data-kind="summary"]   {--sec:#A78BFA;--sec-soft:rgba(167,139,250,0.14);}
 .mtg-section[data-kind="notes"]     {--sec:#2DD4BF;--sec-soft:rgba(45,212,191,0.14);}
@@ -295,7 +264,6 @@
   color:var(--sec);
 }
 .mtg-section-hdr svg{flex-shrink:0;width:14px;height:14px;opacity:0.95;}
-/* A hairline under the header, fading from the accent — reads as a tab. */
 .mtg-section-hdr::after{
   content:'';flex:1;height:1px;margin-left:6px;
   background:linear-gradient(90deg,var(--sec-soft),transparent 70%);
@@ -309,7 +277,6 @@
   border:1px solid rgba(255,255,255,0.06);
   border-left:2px solid var(--sec);
 }
-/* Detailed notes (preserved live-notes sections) on the saved meeting page */
 .mtg-notes-group{margin-bottom:16px;}
 .mtg-notes-group:last-child{margin-bottom:0;}
 .mtg-notes-heading{
@@ -335,7 +302,6 @@
   background:var(--sec);opacity:0.85;
 }
 
-/* ── Action items ── */
 .mtg-action-items{
   display:flex;flex-direction:column;gap:8px;
 }
@@ -356,7 +322,6 @@
   white-space:nowrap;
 }
 
-/* ── Transcript ── */
 .mtg-transcript{
   display:flex;flex-direction:column;gap:16px;
 }
@@ -378,7 +343,6 @@
 .mtg-seg-time{font-size:10.5px;color:rgba(255,255,255,0.4);font-variant-numeric:tabular-nums;}
 .mtg-seg-text{font-size:13.5px;line-height:1.6;color:rgba(255,255,255,0.85);}
 
-/* ── Record confirm modal ── */
 .mtg-confirm-backdrop{
   position:absolute;inset:0;z-index:50;
   background:rgba(0,0,0,0.75);
@@ -432,7 +396,6 @@
 .mtg-confirm-btn--start:hover{background:#1d4ed8;}
 .mtg-confirm-btn--start>span{width:7px;height:7px;border-radius:50%;background:#fff;}
 
-/* ── Skeleton loading ── */
 @keyframes mtgSkelShimmer{
   0%{background-position:-200% 0;}
   100%{background-position:200% 0;}
@@ -456,12 +419,7 @@
 .mtg-skel-circle{border-radius:50% !important;}
 .mtg-skel-time{height:11px;width:42px;border-radius:4px;flex-shrink:0;}
 
-/* ═══════════════ LIVE MEETING ═══════════════ */
 
-/* Full-bleed container (replaces the Meetings body while recording).
-   Fill the .mtg-panel edge-to-edge via absolute inset — no magic negative
-   margins to guess the section padding (there is none on .mtg-panel), which
-   was cropping the left text and the chat's send button. */
 .live-meeting {
   display: flex;
   flex-direction: column;
@@ -470,7 +428,6 @@
   overflow: hidden;
 }
 
-/* ── Header ── */
 .lm-header {
   flex-shrink: 0;
   padding: 20px 30px 14px;
@@ -481,8 +438,6 @@
   border-bottom: 1px solid rgba(255,255,255,0.06);
 }
 .lm-header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-/* Mic-only banner under the header (meeting:degraded). Amber, not red: the
-   meeting IS recording — it is just recording one side. */
 .lm-notice {
   flex-shrink: 0;
   display: flex; align-items: center; gap: 10px;
@@ -504,8 +459,6 @@
   transition: background 0.15s;
 }
 .lm-notice__btn:hover { background: rgba(245, 158, 11, 0.34); }
-/* What QuickMind can see of the call (meeting:eyes). One quiet line while it
-   watches; amber, with what to do, when it cannot see. */
 .lm-eyes {
   flex-shrink: 0;
   display: flex; align-items: center; gap: 8px;
@@ -559,8 +512,6 @@
   font-size: 13.5px; color: rgba(255,255,255,0.5);
   font-variant-numeric: tabular-nums; letter-spacing: 0.3px;
 }
-/* Icon-only stop button — the square "stop recording" glyph used across the pill
-   and mini-strip (no "Stop" text). */
 .lm-stop {
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; padding: 0; border-radius: 50%; flex-shrink: 0;
@@ -571,10 +522,8 @@
 .lm-stop:hover { background: rgba(239,68,68,0.24); }
 .lm-stop-square { width: 11px; height: 11px; border-radius: 2.5px; background: #FCA5A5; }
 
-/* ── Body: notes (left) + chat (right) ── */
 .lm-body { flex: 1; display: flex; min-height: 0; }
 
-/* ── Notes column: summary + key points scroll; transcript docks at the bottom ── */
 .lm-notes {
   flex: 1; min-width: 0;
   display: flex; flex-direction: column;
@@ -584,8 +533,6 @@
   padding: 22px 28px 20px;
   display: flex; flex-direction: column; gap: 26px;
 }
-/* Anchored transcript — stays pinned at the bottom, scrolls inside itself, so it
-   never slides down as summary/key points grow above it. */
 .lm-transcript-dock {
   position: relative;
   flex-shrink: 0;
@@ -594,9 +541,6 @@
   padding: 14px 28px 18px;
   gap: 10px;
 }
-/* The dock's top edge is a grip. The hit area straddles the border (10px tall,
-   so it can actually be grabbed); the visible line brightens on hover and while
-   dragging so the affordance is discoverable without a permanent handle. */
 .lm-dock-grip {
   position: absolute; left: 0; right: 0; top: -5px; height: 10px;
   cursor: row-resize; z-index: 2;
@@ -610,8 +554,6 @@
 .lm-transcript-dock.is-resizing .lm-dock-grip::after { background: rgba(138,180,255,0.55); }
 .lm-transcript-dock.is-resizing,
 .lm-transcript-dock.is-resizing * { user-select: none !important; -webkit-user-select: none !important; }
-/* "New lines" pill: shown when the user scrolled up to read and speech kept
-   arriving below. Sits over the bottom of the transcript; a click rejoins. */
 .lm-tx-newer {
   position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
   padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(138,180,255,0.35);
@@ -631,7 +573,6 @@
 }
 .lm-section-icon { color: rgba(255,255,255,0.5); }
 
-/* "Refining" pill */
 .lm-refining {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 3px 9px; border-radius: 999px;
@@ -644,7 +585,6 @@
   background: #7BA4FF; animation: recDotPulse 1.2s ease-in-out infinite;
 }
 
-/* Summary text (re-animates each time it refines via key change) */
 .lm-summary-text {
   font-size: 14.5px; line-height: 1.65;
   color: rgba(255,255,255,0.92);
@@ -652,8 +592,7 @@
   animation: coBackdropIn 0.5s ease;
 }
 
-/* Key points, grouped */
-#lmKeypoints { display: flex; flex-direction: column; gap: 22px; }  /* space between topic groups */
+#lmKeypoints { display: flex; flex-direction: column; gap: 22px; }
 .lm-group { display: flex; flex-direction: column; gap: 10px; }
 .lm-group-title {
   font-size: 13.5px; font-weight: 600;
@@ -664,10 +603,9 @@
   font-size: 13.5px; line-height: 1.55;
   color: rgba(255,255,255,0.86);
   padding-left: 2px;
-  animation: coBackdropIn 0.4s ease;      /* each bullet fades in as revealed */
+  animation: coBackdropIn 0.4s ease;
 }
 
-/* Rendered markdown inside live-chat bubbles — keep block spacing tight. */
 .lm-msg-text p { margin: 0 0 8px; }
 .lm-msg-text p:last-child { margin-bottom: 0; }
 .lm-msg-text ul, .lm-msg-text ol { margin: 4px 0 8px; padding-left: 18px; }
@@ -680,25 +618,17 @@
   padding: 1px 4px; border-radius: 4px;
 }
 
-/* The typewriter caret (.lm-caret) lives in css/write-out.css: the notes
-   editors write AI changes out behind the same one. */
 
-/* Live transcript */
 .lm-transcript {
   display: flex; flex-direction: column; gap: 10px;
   max-height: 168px; overflow-y: auto; padding-right: 6px;
 }
-/* Once the user has dragged the grip the transcript takes the height they gave
-   it (a fixed height, not a cap — the dock should not shrink back when the
-   diarizer merges lines). --lm-tx-h is set inline by meetings.js. */
 .lm-transcript-dock.is-sized .lm-transcript { height: var(--lm-tx-h); max-height: none; }
 .lm-tx-line {
   display: flex; gap: 10px; align-items: flex-start;
   opacity: 0.82; animation: coBackdropIn 0.4s ease;
 }
-.lm-tx-line.is-latest { opacity: 1; }     /* newest line at full strength */
-/* An in-progress (streaming) partial — the text is still settling, so it reads
-   a touch lighter with a soft blinking caret until the engine finalizes it. */
+.lm-tx-line.is-latest { opacity: 1; }
 .lm-tx-line.is-interim .lm-tx-text { color: rgba(255,255,255,0.62); }
 .lm-tx-line.is-interim .lm-tx-text::after {
   content: '▍'; margin-left: 1px; color: rgba(255,255,255,0.4);
@@ -710,18 +640,12 @@
   color: rgba(255,255,255,0.5);
   width: 52px; flex-shrink: 0; padding-top: 1px;
 }
-/* Distinct colors per speaker so who-said-what reads at a glance. */
-.lm-tx-line.is-me .lm-tx-speaker     { color: #8AB4FF; }   /* Me — blue */
-.lm-tx-line.is-others .lm-tx-speaker { color: #6FD3A3; }   /* Others — green */
+.lm-tx-line.is-me .lm-tx-speaker     { color: #8AB4FF; }
+.lm-tx-line.is-others .lm-tx-speaker { color: #6FD3A3; }
 .lm-tx-text { flex: 1; font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.82); }
-/* A far-end window the live diarizer split at a speaker change (liveRelabel.js):
-   the line becomes a stack of pieces, one per speaker, each laid out exactly
-   like a line of its own — the same 10px gap the transcript uses between lines,
-   so a split reads as consecutive turns, not as one odd block. */
 .lm-tx-line.is-split { flex-direction: column; }
 .lm-tx-piece { display: flex; gap: 10px; align-items: flex-start; }
 
-/* typing indicator (transcript + chat) */
 .lm-typing { display: flex; gap: 5px; }
 .lm-typing.in-transcript { align-items: center; padding-left: 62px; }
 .lm-typing span {
@@ -732,10 +656,9 @@
 .lm-typing span:nth-child(2) { animation-delay: 0.15s; }
 .lm-typing span:nth-child(3) { animation-delay: 0.30s; }
 
-/* ── AI chat column ── */
 .lm-chat {
   width: 372px; flex-shrink: 0;
-  max-width: 40%;               /* cap on narrow windows so notes keep the majority */
+  max-width: 40%;
   display: flex; flex-direction: column;
   border-left: 1px solid rgba(255,255,255,0.07);
   background: rgba(255,255,255,0.015);
@@ -779,7 +702,6 @@
   color: #fff;
 }
 
-/* Generated file card inside an AI message */
 .lm-file-card {
   display: inline-flex; align-items: center; gap: 8px;
   margin-top: 8px; padding: 7px 11px; border-radius: 10px;
@@ -791,7 +713,6 @@
 .lm-file-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-file-card em { font-style: normal; color: #8AB4FF; font-weight: 600; flex-shrink: 0; }
 
-/* Image results grid inside an AI message */
 .lm-img-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px;
 }
@@ -800,7 +721,6 @@
   border: 1px solid rgba(255,255,255,0.08);
 }
 
-/* chat input */
 .lm-chat-input-wrap { flex-shrink: 0; padding: 10px 14px 16px; }
 .lm-chat-input {
   display: flex; align-items: flex-end; gap: 8px;
@@ -819,14 +739,8 @@
   display: inline-flex; align-items: center; justify-content: center;
   transition: background 0.15s;
 }
-.lm-send.is-active { background: #2563EB; cursor: pointer; }  /* when input has text */
+.lm-send.is-active { background: #2563EB; cursor: pointer; }
 
-/* ── Text selection ───────────────────────────────────────────────────────────
-   The global * { user-select:none } reset (01-tokens.css) makes every page
-   unselectable by default. Meeting content is the user's own record — live
-   notes, the live chat sidebar, the live transcript ticker, and the saved
-   meeting detail (summary / decisions / action items / notes / transcript)
-   must all be highlightable and copyable. */
 .lm-notes-scroll, .lm-notes-scroll *,
 .lm-tx-line, .lm-tx-line *,
 .lm-msg-text, .lm-msg-text *,
@@ -837,7 +751,6 @@
   -webkit-user-select: text;
 }
 
-/* ── Transcript confidence + one-click speaker fix (transcriptAudit.js) ──── */
 .mtg-segment.is-low .mtg-seg-text { color: rgba(255,255,255,0.72); }
 .mtg-seg-doubt {
   display: inline-flex; align-items: center; justify-content: center;

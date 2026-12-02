@@ -1,32 +1,5 @@
 'use strict';
 
-/**
- * controlMarkers.js — the model's control blocks, as every parser expects them.
- *
- * Gemini sometimes escapes markdown in its output, so a reply arrives with
- * `\[REMINDER\]{"title":…,"remind\_at":…}\[/REMINDER\]` or `ACTION\_JSON:{…}`.
- * Rendered as markdown that looks exactly like the real block, but every
- * pattern that parses or hides blocks expects `[REMINDER]`: the reminder was
- * never created and the strip showed the raw JSON to the user.
- *
- * normalizeControlMarkers turns escaped markers back into plain ones and drops
- * markdown escapes inside a block's JSON (`\_` is not a JSON escape, so the
- * payload would not parse). A real backslash (`\\`) is left alone.
- *
- * It also puts back a closer the model forgot. Every block's payload is one
- * JSON object, and the model often emits `[NOTE_CREATE]{…}` and stops — no
- * `[/NOTE_CREATE]`. Nothing downstream matched that: the note was never
- * created, the step read "Not done", and the raw JSON stood in the reply
- * (2026-10-26: a to-do list, "this keeps happening"). The closer goes right
- * after the balanced object (string-aware), unless a closer of that tag
- * already follows before the next block of the same tag. A payload that is
- * still streaming — no complete object yet — is left alone; the display's
- * cut-from-the-opener handles that.
- *
- * Same function in desktop/src/shared/control-blocks.js and
- * mobile/src/lib/markers.ts; server/__tests__/control-markers.test.js runs all
- * three against the same cases.
- */
 
 const TAGS = new Set(['FILE', 'REMINDER', 'IMAGES', 'NOTE_CREATE', 'NOTE_UPDATE', 'NOTE_DELETE',
   'RULE_SUGGEST', 'RULE_CREATE', 'RULE_UPDATE', 'RULE_DELETE', 'DICT_ADD',
@@ -34,13 +7,8 @@ const TAGS = new Set(['FILE', 'REMINDER', 'IMAGES', 'NOTE_CREATE', 'NOTE_UPDATE'
 const ESC_TAG_RE = /\\?\[\\?(\/?)([A-Z]+(?:\\?_[A-Z]+)?)\\?\]/g;
 const BLOCK_RE = /\[(FILE|REMINDER|IMAGES|NOTE_(?:CREATE|UPDATE|DELETE)|RULE_(?:SUGGEST|CREATE|UPDATE|DELETE)|DICT_ADD|TASK(?:_STOP|_UPDATE)?)\]([\s\S]*?)\[\/\1\]/g;
 const OPEN_RE = /\[(FILE|REMINDER|IMAGES|NOTE_(?:CREATE|UPDATE|DELETE)|RULE_(?:SUGGEST|CREATE|UPDATE|DELETE)|DICT_ADD|TASK(?:_STOP|_UPDATE)?)\]/g;
-// A run of backslashes before a markdown-escapable character: an odd run ends
-// in an escape (drop one backslash); an even run is literal backslashes.
 const unescapeMd = (s) => s.replace(/(\\+)([_*[\]#>~`|+.!(){}-])/g, (m, run, ch) => (run.length % 2 ? run.slice(1) : run) + ch);
 
-// The index just past the JSON object that starts (after whitespace) at
-// `from`, or -1 when there is none or it is not complete yet. String-aware:
-// braces and brackets inside a string ("- [ ] shower", "use } here") are text.
 function jsonEnd(s, from) {
   let j = from;
   while (j < s.length && (s[j] === ' ' || s[j] === '\n' || s[j] === '\r' || s[j] === '\t')) j++;
@@ -66,9 +34,9 @@ function closeUnclosedBlocks(text) {
     const after = m.index + m[0].length;
     const next = s.indexOf(`[${tag}]`, after);
     const span = s.slice(after, next === -1 ? s.length : next);
-    if (span.indexOf(`[/${tag}]`) !== -1) continue;          // closed, as written
+    if (span.indexOf(`[/${tag}]`) !== -1) continue;
     const end = jsonEnd(s, after);
-    if (end === -1 || (next !== -1 && end > next)) continue; // no complete object (yet)
+    if (end === -1 || (next !== -1 && end > next)) continue;
     out += s.slice(last, end) + `[/${tag}]`;
     last = end;
     re.lastIndex = end;

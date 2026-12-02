@@ -1,29 +1,13 @@
 'use strict';
 
-/**
- * integrations/officeText.js — the text of a file from OneDrive or SharePoint
- * (ADR 0043): Word, PowerPoint and Excel files, and plain text.
- *
- * Graph hands over a file's bytes, never its text (its only conversion is to
- * PDF), and the server had nothing that reads a .docx. A Word or PowerPoint
- * file is a zip of XML, so this reads the zip (stored and deflated entries,
- * no zip64: an Office file read here is far below 4 GB) and takes the text
- * runs out of the XML; Excel goes through exceljs, already a dependency.
- *
- * Guarded against a zip bomb: no entry is inflated past MAX_ENTRY_BYTES, and
- * the whole file is refused past MAX_FILE_BYTES before it is downloaded
- * (microsoftTools.js). Pure apart from exceljs: tested on real files the
- * `docx` and `exceljs` packages write (office-text.test.js).
- */
 
 const zlib = require('zlib');
 
-const MAX_ENTRY_BYTES = 20 * 1024 * 1024;   // one inflated XML part
-const MAX_FILE_BYTES = 15 * 1024 * 1024;    // a file this reads at all
+const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
 const TEXT_EXT = new Set(['txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'xml', 'log', 'yaml', 'yml', 'ini', 'html', 'htm']);
 
-/** What kind of file this is, for the model and for picking a reader. */
 function fileKind(name, mime) {
   const ext = (/\.([a-z0-9]+)$/i.exec(String(name || '')) || [])[1];
   const e = ext ? ext.toLowerCase() : '';
@@ -40,12 +24,8 @@ function fileKind(name, mime) {
   return e ? `.${e} file` : 'file';
 }
 
-// ── A minimal zip reader ─────────────────────────────────────────────────────
 
-/** The entries of a zip: name → { method, csize, usize, offset }. */
 function _zipEntries(buf) {
-  // The end-of-central-directory record sits in the last 22 bytes, or before a
-  // comment of up to 65535 bytes.
   const minEnd = Math.max(0, buf.length - 22 - 65535);
   let eocd = -1;
   for (let i = buf.length - 22; i >= minEnd; i--) {
@@ -71,7 +51,6 @@ function _zipEntries(buf) {
   return entries;
 }
 
-/** One entry's bytes, inflated. */
 function _zipRead(buf, e) {
   if (e.csize === 0xffffffff || e.usize === 0xffffffff || e.offset === 0xffffffff) throw new Error('a zip64 file');
   if (e.usize > MAX_ENTRY_BYTES) throw new Error('a part of this file is too large to read');
@@ -84,7 +63,6 @@ function _zipRead(buf, e) {
   throw new Error(`a zip compression this cannot read (${e.method})`);
 }
 
-// ── XML to text ──────────────────────────────────────────────────────────────
 
 function _decodeXml(s) {
   return s
@@ -94,11 +72,9 @@ function _decodeXml(s) {
     .replace(/&amp;/g, '&');
 }
 
-/** Word's body: a paragraph per line, tabs and breaks kept. */
 function _docxXmlText(xml) {
   const body = xml.replace(/<w:tab\/>/g, '\t').replace(/<w:(?:br|cr)\b[^>]*\/>/g, '\n')
     .replace(/<\/w:p>/g, '\n').replace(/<\/w:tr>/g, '\n').replace(/<\/w:tc>/g, '\t');
-  // Only the text runs: the XML also holds properties, ids and field codes.
   const out = [];
   const re = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|(\n)|(\t)/g;
   let m;
@@ -106,7 +82,6 @@ function _docxXmlText(xml) {
   return _tidy(out.join(''));
 }
 
-/** A slide's text: a paragraph per line. */
 function _slideXmlText(xml) {
   const body = xml.replace(/<a:br\b[^>]*\/>/g, '\n').replace(/<\/a:p>/g, '\n');
   const out = [];
@@ -133,7 +108,6 @@ function _htmlText(html) {
     .replace(/\n[ \t]+/g, '\n'));
 }
 
-// ── Readers ──────────────────────────────────────────────────────────────────
 
 function docxText(buf) {
   const z = _zipEntries(buf);
@@ -173,11 +147,6 @@ async function xlsxText(buf) {
   return sheets.join('\n\n');
 }
 
-/**
- * The text of a file. Resolves { kind, text } when it could be read, or
- * { kind, text: '', note } saying why not (a PDF, an image, an old binary
- * format). Throws only for a file that claims a kind and is damaged.
- */
 async function extractText({ name, mime, buffer }) {
   const kind = fileKind(name, mime);
   const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || '');

@@ -6,11 +6,6 @@ import { ticketEmails, shortTicketId, SUPPORT_EMAIL, MAIL_FROM } from '../mailer
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * A Help Center ticket used to be a row and a log line — nobody was told, on
- * either end. Now two mails go out. The wording and, more importantly, the
- * ROUTING (who replies to whom) are data from a pure function, pinned here.
- */
 const ticket = { id: '3f9a1c2d-0000-4000-8000-000000000000', issue_type: 'bug', description: 'The strip disappears when I press the hotkey twice.\nSecond line.', created_at: '2026-09-09T20:00:00Z' };
 
 describe('the two mails a ticket produces', () => {

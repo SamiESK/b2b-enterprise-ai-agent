@@ -1,9 +1,3 @@
-/* ══ INSIGHTS: the view ══
- * The three tabs' HTML from the model (insights-model.js). Everything taken
- * from what the user said or typed (commands, phrases, app names, words) goes
- * through esc()/escA(). Cards whose data is not there yet draw their lock: what
- * unlocks them and how close it is.
- */
 import { esc, escA } from './utils.js';
 import { fmt } from './insights-model.js';
 import { featureOff } from '../shared/company-features.js';
@@ -36,7 +30,6 @@ function barRow(label, value, pct, color, strong = false) {
   </div>`;
 }
 
-// ── Your Usage ────────────────────────────────────────────────────────────────
 
 function firstsSection(m) {
   const rows = m.firsts.map((f) => `<li class="qi-first${f.done ? ' is-done' : ''}">
@@ -79,12 +72,8 @@ function timeBackSection(m) {
 
 const CHANGE_TIP = 'The last 4 complete weeks against the 4 before';
 
-// Where each month begins, marked under a line or a row of bars.
 const monthTicks = (ticks) => `<div class="qi-ticks" aria-hidden="true">${ticks.map((t) => `<span style="left:${t.x}%"${t.x > 88 ? ' class="is-end"' : ''}>${esc(t.label)}</span>`).join('')}</div>`;
 
-// The 12 weeks as a line, months marked under it, and over it one hover column
-// per week: its date and amount, and a dot on the line. The busiest week keeps
-// its dot and is named under the line, so a peak has a when.
 function kpiTile(k) {
   const right = k.note ? `<span class="qi-kpi__note">${esc(k.note)}</span>`
     : k.change ? `<span class="qi-kpi__delta${k.change.pct < 0 ? ' is-down' : ''}" data-tip="${CHANGE_TIP}">${k.change.text}</span>` : '';
@@ -126,9 +115,6 @@ function conversationsCard(c) {
   </section>`;
 }
 
-// Your time with QuickMind as a clock: the ring on the left, "Started" and
-// "Today" outside it at either side of the gap at the top; what it says, and
-// how to read it, on the right. Hover a line for its day.
 function yearClockCard(m) {
   const c = m.yearClock;
   const svg = `<svg viewBox="0 0 460 460" role="img" aria-label="${escA(c.headline)}">
@@ -169,8 +155,6 @@ function yearClockCard(m) {
   </section>`;
 }
 
-// How your mix has changed: the weeks stacked by kind, a scale on the left,
-// each band named on the right, and a sentence on what changed. Hover a week.
 function mixCard(m) {
   const x = m.mixWeeks;
   if (!x) {
@@ -230,8 +214,6 @@ function rhythmCard(m) {
 }
 
 const monogram = (name) => esc((name.trim()[0] || '?').toUpperCase());
-/** An app's tile: its monogram until insights.js fills in the icon main has
- *  for that name (`data-app`, _fillAppIcons) — the icon its chip wears. */
 const appTile = (name) => `<span class="qi-app__tile" data-app="${escA(name)}" aria-hidden="true">${monogram(name)}</span>`;
 
 function appsCard(m) {
@@ -259,11 +241,9 @@ function factsRow(m) {
         <div class="qi-split"><i style="width:${Math.round(f.fixes.corrected / f.fixes.total * 100)}%;background:#60A5FA"></i><i style="flex:1;background:#F59E0B"></i></div>
         <span class="qi-muted">${fmt(f.fixes.corrected)} corrections · ${fmt(f.fixes.dictionary)} from your dictionary</span></div>`
     : `<div class="qi-card qi-fact">${eyebrow('Fixed for you')}<span class="qi-fact__num">None yet</span><span class="qi-muted">Words QuickMind corrects in your dictation are counted here.</span></div>`);
-  // Only with something in it: Memory is a Pro feature, and an empty count says nothing.
   if (f.memory && f.memory.count) {
     cards.push(`<div class="qi-card qi-fact">${eyebrow('Remembered')}<span class="qi-fact__num">${fmt(f.memory.count)} thing${f.memory.count === 1 ? '' : 's'}</span><span class="qi-muted">${fmt(f.memory.week)} learned this week.</span></div>`);
   }
-  // Not in a company's app, which has no meetings (src/shared/company-features.js).
   if (f.meetings && !featureOff('meetings')) {
     cards.push(f.meetings.count
       ? `<div class="qi-card qi-fact">${eyebrow('From your meetings')}<span class="qi-fact__num">${fmt(f.meetings.actionItems)} action item${f.meetings.actionItems === 1 ? '' : 's'}</span><span class="qi-muted">From ${fmt(f.meetings.count)} meeting${f.meetings.count === 1 ? '' : 's'} (${shortTime(f.meetings.hours)}), with ${fmt(f.meetings.decisions)} decision${f.meetings.decisions === 1 ? '' : 's'} written down.</span></div>`
@@ -285,7 +265,6 @@ export function usageHtml(m) {
   </div>`;
 }
 
-// ── Your Voice ────────────────────────────────────────────────────────────────
 
 function milestoneStrip(v) {
   if (!v.spoken) {
@@ -308,8 +287,6 @@ function profileSection(m) {
       <div class="qi-spec__mid"><div class="qi-spec__top"><b>${esc(s.name)}</b><small>${esc(s.noun)}</small></div><div class="qi-bar"><i style="width:${Math.min(100, s.pct * 2)}%;background:${s.color}"></i></div></div>
       <b class="qi-spec__pct">${s.pct}%</b>
     </div>`).join('');
-  // The profile in the middle of its half, its mark ringed by the share of
-  // your commands it rests on (the Power User has no one kind, so no ring).
   const ring = p.intent === 'general' ? '' : `<svg class="qi-profile__ring" viewBox="0 0 100 100" aria-hidden="true">
       <circle cx="50" cy="50" r="46" pathLength="100" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="3"/>
       <circle cx="50" cy="50" r="46" pathLength="100" fill="none" stroke="${p.fg}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${p.leadShare} 100" transform="rotate(-90 50 50)"/>
@@ -387,7 +364,6 @@ export function voiceHtml(m) {
   return `<div class="qi">${milestoneStrip(m.voice)}${profileSection(m)}${howWeKnow(m)}${speedAndFixes(m)}${wordsSection(m)}</div>`;
 }
 
-// ── Your Commands ─────────────────────────────────────────────────────────────
 
 export function commandsHtml(m) {
   const c = m.commands;

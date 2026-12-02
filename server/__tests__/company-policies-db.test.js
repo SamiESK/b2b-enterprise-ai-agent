@@ -1,15 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// A company's policies (ADR 0037, addendum 2026-11-06) against a REAL
-// Postgres: the upsert decides which choice CHANGED and moves only that one's
-// `since`, which is SQL and only worth trusting once a database has run it.
-// CI has no database, so this runs when QM_TEST_DATABASE_URL names one, e.g.
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/company-policies-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -66,7 +57,7 @@ describe.skipIf(!URL_)('a company\'s policies against a real database', () => {
 
   it('the first save moves only what differs from the defaults', async () => {
     const v = await P.set(co, { screenContext: 'off', runningApps: 'off-locked' }, { by: admin });
-    expect(v.screenContext).toMatchObject({ choice: 'off', since: null });          // the default again: nothing moved
+    expect(v.screenContext).toMatchObject({ choice: 'off', since: null });
     expect(v.runningApps).toMatchObject({ choice: 'off-locked', locked: true });
     expect(v.runningApps.since).not.toBeNull();
     expect(v.magicDot).toMatchObject({ choice: 'off', since: null });
@@ -78,9 +69,9 @@ describe.skipIf(!URL_)('a company\'s policies against a real database', () => {
     await new Promise((r) => setTimeout(r, 20));
     await P.set(co, { magicDot: 'on', runningApps: 'off-locked' }, { by: admin });
     const after = await since(co);
-    expect(after.running_apps_at.getTime()).toBe(before.running_apps_at.getTime());   // same choice: untouched
+    expect(after.running_apps_at.getTime()).toBe(before.running_apps_at.getTime());
     expect(after.magic_dot_at).not.toBeNull();                                        // changed: moved
-    expect(after.screen_context_at).toBeNull();                                       // not sent: untouched
+    expect(after.screen_context_at).toBeNull();
   });
 
   it('unlocking keeps the value but is a change, so it applies to everyone again', async () => {

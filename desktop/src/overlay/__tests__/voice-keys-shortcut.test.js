@@ -5,23 +5,11 @@ import Module from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── A voice key that turned out to be part of a shortcut (lib/shortcuts.js) ──
-//
-// "the command mode isnt registering only dictation does". Dictation on Right
-// Option, Command on ⌥Z pressed with the right Option key. Held alone for
-// HOLD_MS a solo key starts a dictation (that is what makes it holdable, lib/
-// voiceGesture.js), so when Z arrived a take was running and Command's press
-// counted as "stop the other take": Command never started. Driven here through
-// the real registration and uiohook dispatch, with a fake electron, key hook
-// and pill, in both orders the OS can deliver the Z in (the key hook first, or
-// the hotkey first).
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESK = path.resolve(HERE, '..', '..', '..');
 const require_ = createRequire(import.meta.url);
 
-// uiohook's real codes for the keys used here; every other name gets a code of
-// its own so the key table builds (the native module is not loaded).
 const REAL = { Z: 44, C: 46, V: 47, X: 45, Space: 57, Enter: 28, NumpadEnter: 3612, Escape: 1,
   Alt: 56, AltRight: 3640, Ctrl: 29, CtrlRight: 3613, Shift: 42, ShiftRight: 54, Meta: 3675, MetaRight: 3676 };
 let synthetic = 20000;
@@ -36,7 +24,6 @@ let origLoad;
 let deps;
 const FRESH = ['lib/shortcuts.js', 'lib/appState.js', 'lib/voiceGesture.js', 'lib/soloKey.js', 'lib/pressGate.js', 'lib/micFirst.js'];
 
-// lib/fnKey.js, faked: the Fn key's downs and ups, and what main asked of it.
 const fnListeners = [];
 const fnWants = {};
 const fnKey = {
@@ -59,7 +46,6 @@ beforeAll(() => {
     isDestroyed: () => false, isVisible: () => true,
     webContents: { send: (ch, d) => {
       sent.push([ch, d]);
-      // the pill as main sees it: listening from a start until a stop or cancel
       if (ch === 'pill-start-recording') state.pillListening = true;
       if (ch === 'pill-tap-alone' || ch === 'ptt-stop' || ch === 'hands-free-stop') state.pillListening = false;
     } },
@@ -110,14 +96,12 @@ afterAll(() => {
 });
 
 beforeEach(async () => {
-  // the last take is over, as the pill would say; past the press gate
   for (const [c, d] of sent) if (c === 'pill-start-recording') sc.voiceTakeEnded(d.takeId);
   state.pillListening = false;
   sent.length = 0;
   await sleep(450);
 });
 
-/** ⌥Z pressed with the RIGHT Option key, Option leading by `leadMs`. */
 async function commandWithRightOption(leadMs, zFirst) {
   keydown(UiohookKey.AltRight, 'altKey');
   await sleep(leadMs);
@@ -137,7 +121,6 @@ describe('Command pressed with the right Option key while Dictation is Right Opt
       const dropped = sent.find(([c]) => c === 'pill-tap-alone');
       expect(dropped && dropped[1]).toMatchObject({ hint: false, replaced: true });
       expect(sent.map(([c]) => c)).not.toContain('hands-free-stop');
-      // …and the release ends the Command take, as a hold does
       expect(sent.at(-1)[0]).toBe('ptt-stop');
     });
   }
@@ -156,7 +139,6 @@ describe('Command pressed with the right Option key while Dictation is Right Opt
 });
 
 describe('Fn (🌐) as the Dictation key (lib/fnKey.js feeds it)', () => {
-  // Re-registered with Fn for these, and back to Right Option after.
   const withFn = async (fn) => {
     sc.registerShortcut(storeWith('Fn'), deps);
     try { await fn(); } finally { sc.registerShortcut(storeWith('RightOption'), deps); }
