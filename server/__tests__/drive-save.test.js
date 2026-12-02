@@ -88,7 +88,11 @@ describe('wiring', () => {
 describe('a Google refusal reaches the app with its reason', () => {
   it('uses 424 (Google refused), never a 5xx that arrives as a bare "API error 502"', () => {
     const routes = read('routes/integrations.js');
-    const save = routes.slice(routes.indexOf("router.post('/google/drive/save'"), routes.indexOf('// ── GET /api/integrations/gmail/thread'));
+    const start = routes.indexOf("router.post('/google/drive/save'");
+    const end = routes.indexOf('function _htmlToText(html)', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const save = routes.slice(start, end);
     expect(save).toMatch(/res\.status\(r\.reconnect \? 409 : 424\)\.json\(\{ error: r\.error, code \}\)/);
     expect(save).not.toMatch(/status\(5\d\d\)|: 502\)/);
   });

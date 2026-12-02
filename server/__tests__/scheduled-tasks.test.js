@@ -213,7 +213,11 @@ describe('a task made from the desktop\'s New task form', () => {
     const { fileURLToPath } = await import('node:url');
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const src = fs.readFileSync(path.join(dir, '..', 'routes', 'scheduledTasks.js'), 'utf8');
-    const post = src.slice(src.indexOf("router.post('/', async"), src.indexOf("// GET /api/tasks/runs/pending"));
+    const start = src.indexOf("router.post('/', async");
+    const end = src.indexOf("router.get('/runs/pending'", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const post = src.slice(start, end);
     expect(post).toContain('const conversationId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;');
     expect(post).toMatch(/ST\.createTask\(userId, \{ title, prompt, cadence: b\.cadence, time: b\.time, weekday: b\.weekday \}/);
     expect(post).toMatch(/r\.code === 'task_limit' \|\| r\.code === 'task_plan' \? 409 : 400/);

@@ -2,6 +2,13 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -9,7 +16,7 @@ const ROOT = path.resolve(DESKTOP, '..');
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 const html = src('desktop/overlay.html');
-const PANELS = html.slice(html.indexOf('<!-- ── Subscription panel ── -->'), html.indexOf('<p class="qm-sub__note" id="qmBillFooter"'));
+const PANELS = cutBetween(html, '<div class="qm-account__panel" id="qmAccSubscription">', '<p class="qm-sub__note" id="qmBillFooter"');
 
 vi.mock('../dialog.js', () => ({ qmConfirm: vi.fn(async () => true) }));
 vi.mock('../utils.js', async (orig) => ({ ...(await orig()), showOk: vi.fn(), showErr: vi.fn() }));

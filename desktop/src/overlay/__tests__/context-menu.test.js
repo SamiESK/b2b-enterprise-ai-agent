@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -160,7 +167,7 @@ describe('one wiring, both windows', () => {
   });
 
   it('pops nothing when the template is empty, and nothing at all on the collapsed pill', () => {
-    const fn = WM.slice(WM.indexOf('function _popContextMenu('), WM.indexOf('// ── UI SCALE'));
+    const fn = cutBetween(WM, 'function _popContextMenu(', "const _uiScale = require('./uiScale');");
     expect(fn).toMatch(/if \(!template\.length\) return;/);
     expect(fn).toMatch(/if \(surface === 'strip' && state\.pillViewMode !== 'expanded'\) return;/);
     const gate = fn.indexOf("state.pillViewMode !== 'expanded'");
@@ -175,7 +182,7 @@ describe('one wiring, both windows', () => {
 });
 
 describe('the strip is a special window — verified, restored', () => {
-  const fn = WM.slice(WM.indexOf('function _popContextMenu('), WM.indexOf('// ── UI SCALE'));
+  const fn = cutBetween(WM, 'function _popContextMenu(', "const _uiScale = require('./uiScale');");
 
   it('checks isFocusable before popping, and only ever flips it for the strip', () => {
     expect(fn).toMatch(/if \(surface === 'strip'\) \{\s*\n\s*try \{\s*\n\s*if \(typeof win\.isFocusable === 'function' && !win\.isFocusable\(\)\) \{\s*\n\s*win\.setFocusable\(true\);/);
@@ -210,7 +217,7 @@ describe('the actions reuse what exists', () => {
     expect(DOT).toMatch(/function _showDotAndAutoRun\(prompt, text, via\)/);
     expect(DOT).toMatch(/_showDotAndAutoRun\(currentPrompt, text, `Hotkey \$\{sc\}`\);/);
     expect(DOT).toMatch(/return _showDotAndAutoRun\(prompt, t, 'Context menu'\);/);
-    const run = DOT.slice(DOT.indexOf('state.runQuickDotPreset = '), DOT.indexOf('// ── QuickDot: dynamic global shortcuts'));
+    const run = cutBetween(DOT, 'state.runQuickDotPreset = ', "const { app } = require('electron');");
     expect(run).toMatch(/_pendingSelectionRead = false;/);
     expect(run).toMatch(/_isEditable = !!editable;/);
     expect(run).toMatch(/_editablePromise = Promise\.resolve\(_isEditable\);/);
@@ -233,14 +240,14 @@ describe('the actions reuse what exists', () => {
 
   it('Ask QuickMind rides the existing pending-message delivery, with a run flag the strip honours', () => {
     expect(WM).toMatch(/state\._pendingStripUserMessage = \{ transcript: selection\.trim\(\), run: true \};\s*\n\s*return expandStrip\(store, \{ mode: 'command' \}\);/);
-    const deliver = WM.slice(WM.indexOf('function _deliverPendingStripUserMessage('), WM.indexOf('// Replaces the on-demand createMiniStripWindow'));
+    const deliver = cutBetween(WM, 'function _deliverPendingStripUserMessage(', 'function expandStrip(store,');
     expect(deliver).toMatch(/typeof _raw === 'string' \? \{ transcript: _raw \} : \{ \.\.\._raw \}/);
     expect(deliver).toMatch(/webContents\.send\('strip-user-message', payload\)/);
     expect(read('ipc/pill.js')).toMatch(/state\._pendingStripUserMessage = transcript;/);
     expect(STRIP).toMatch(/onUserMessage\(\(\{ transcript, run \}\) =>/);
     expect(STRIP).toMatch(/if \(run\) \{ runCommand\(transcript\); return; \}/);
     expect(STRIP).toMatch(/import \{[^}]*\brunCommand\b[^}]*\} from '\.\/run-command\.js';/);
-    const h = STRIP.slice(STRIP.indexOf('onUserMessage(({ transcript, run })'), STRIP.indexOf('/* ── Strip mode ── */'));
+    const h = cutBetween(STRIP, 'onUserMessage(({ transcript, run })', "let stripMode = 'command';");
     expect(h.indexOf('if (run)')).toBeLessThan(h.indexOf('beginStreamingBubble('));
   });
 });

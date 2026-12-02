@@ -3,6 +3,13 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { createRequire } from 'module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const require_ = createRequire(import.meta.url);
@@ -291,7 +298,7 @@ describe('echo gate — envelopes measured by the capture process (the native en
     expect(lms).toMatch(/else if \(msg\.type === 'env'\) \{/);
     expect(lms).toMatch(/if \(!this\._echoGate\) this\._echoGate = new EchoGate\(\);\s*\n\s*this\._echoGate\.feedEnvelope\(msg\.channel === 'mic' \? 'mic' : 'far', Number\(msg\.t0\), msg\.e\);/);
     expect(lms).toMatch(/if \(msg\.channel !== 'mic' && this\._meHold\.length\) this\._drainMeHold\(false\);/);
-    const drop = lms.slice(lms.indexOf('_settleMe(seg, v, echo = v.echo) {'), lms.indexOf('// Kept lines log their score too'));
+    const drop = cutBetween(lms, '_settleMe(seg, v, echo = v.echo) {', 'this._commitSegment(seg, true, v.ready ?');
     expect(drop).toMatch(/this\._onRelabel\(\{ removes: \[String\(seg\.start\)\] \}\)/);
   });
 });

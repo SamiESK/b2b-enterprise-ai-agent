@@ -11,7 +11,6 @@ function buildDescription(conv, index) {
     return `${header}\n${lines.join('\n')}`;
   }
 
-  // Fallback: raw preview from first + last messages
   const msgs = conv.messages || [];
   const head = msgs.slice(0, 2);
   const tail = msgs.length > 2 ? msgs.slice(-2) : [];

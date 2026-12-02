@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
@@ -22,7 +29,7 @@ describe('the on-device engine', () => {
   });
 
   it('caps at the roster the poller observed and merges by the sidecar voiceprints', () => {
-    const fn = lms.slice(lms.indexOf('_boundRegions(regions, { live = false } = {})'), lms.indexOf('/** The LIVE relabel payload'));
+    const fn = cutBetween(lms, '_boundRegions(regions, { live = false } = {})', '_labelFromRegions(others, regions) {');
     expect(fn).toContain('rosterFromParticipants(this._observations.participants())');
     expect(fn).toMatch(/boundSpeakers\(regions, \{ centroids: repair && \(repair\.splits\.length \|\| repair\.merges\.length\) \? null : this\._lastCentroids, maxSpeakers: roster \}\)/);
     expect(lms).toContain('this._lastCentroids = Array.isArray(msg.centroids) ? msg.centroids : null;');

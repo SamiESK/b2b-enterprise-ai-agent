@@ -1,4 +1,3 @@
-/* global window, document, MediaStream, MediaRecorder, OfflineAudioContext, AudioContext */
 const { chromium } = require('playwright');
 const path = require('path');
 

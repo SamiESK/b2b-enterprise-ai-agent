@@ -42,7 +42,6 @@ contextBridge.exposeInMainWorld("magicDotAPI", {
   onQuickDotPromptsUpdated: (cb) => ipcRenderer.on('magic-dot:prompts-updated', (_e, data) => cb(data)),
 });
 
-/* global document */
 ipcRenderer.on('glass:tint-css', (_e, payload) => {
   const vars = payload && payload.vars;
   if (!vars) return;

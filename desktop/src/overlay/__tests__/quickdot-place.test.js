@@ -3,6 +3,13 @@ import { readFileSync } from 'fs';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -89,7 +96,7 @@ describe('the helper (native/uia/QuickMindUIA.cs)', () => {
   });
 
   it('never reads the selection\'s text to test it is empty (GetText crashed on chat pages)', () => {
-    const fn = CS.slice(CS.indexOf('private static string _selRect('), CS.indexOf('// caret-rect'));
+    const fn = cutBetween(CS, 'private static string _selRect(', 'private static int CaretRect(');
     expect(fn).not.toMatch(/GetText\(/);
     expect(fn).toMatch(/sel\[0\]\.CompareEndpoints\(TextPatternRangeEndpoint\.Start, sel\[0\], TextPatternRangeEndpoint\.End\) >= 0\) return null;/);
     expect(CS).toMatch(/\[System\.Runtime\.ExceptionServices\.HandleProcessCorruptedStateExceptions, System\.Security\.SecurityCritical\]\s*private static string _selRect\(/);
@@ -141,7 +148,7 @@ describe('macOS: where the dot goes for an AX answer (macSelectionEnd)', () => {
 
 describe('the helper\'s IAccessible2 probe follows the selection\'s end down (QuickMindUIA.cs)', () => {
   const CS = read('native/uia/QuickMindUIA.cs');
-  const fn = CS.slice(CS.indexOf('private static int Ia2SelRect('), CS.indexOf('// The currently focused accessible LEAF'));
+  const fn = cutBetween(CS, 'private static int Ia2SelRect(', 'private static Accessibility.IAccessible _focusedLeaf()');
 
   it('starts from the object owning the selection, else the focused one, and goes down', () => {
     expect(fn).toMatch(/if \(top != null && _selectionEndLeaf\(top, 0, ref nodes, out leaf, out end\)\) from = "selection";/);
@@ -170,7 +177,7 @@ describe('the helper\'s IAccessible2 probe follows the selection\'s end down (Qu
   });
 
   it('declares IAccessibleHypertext with the whole IAccessibleText vtable first', () => {
-    const iface = CS.slice(CS.indexOf('internal interface IAccessibleHypertext'), CS.indexOf('// IAccessible2 — used by the speaker-observation'));
+    const iface = cutBetween(CS, 'internal interface IAccessibleHypertext', 'Guid("E89F726E-C4F4-4C19-BB19-B647D7FA8478")');
     const slots = (iface.match(/(\[PreserveSig\] int [a-zA-Z_]+\(|void _[a-zA-Z]+\(\);)/g) || []).length;
     expect(slots, '19 IAccessibleText members + 3 of its own').toBe(22);
     expect(iface.indexOf('get_nHyperlinks')).toBeGreaterThan(iface.indexOf('_oldText'));

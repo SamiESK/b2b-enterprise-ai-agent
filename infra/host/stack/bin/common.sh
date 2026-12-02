@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-# shellcheck disable=SC1091
 . /etc/quickmind/host.conf
 export AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION"
 export PATH="$PATH:/snap/bin"
@@ -14,7 +13,6 @@ log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 write_compose_env() {
   local tag=latest
   if [ -f "$DATA/image.env" ]; then
-    # shellcheck disable=SC1091
     . "$DATA/image.env"
     tag="${API_TAG:-latest}"
   fi

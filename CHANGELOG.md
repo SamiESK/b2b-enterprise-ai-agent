@@ -26,6 +26,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-02  The last comments removed
+- Requested by: internal
+- Area: server | desktop | admin | infra | clients
+- Needs: nothing (same programs; only shebang lines remain)
+- Effect: no comments left anywhere in the code; tool settings moved to
+  config (test environments, lint globals, shellcheck rules)
+
 ### 2026-12-02  Code comments removed
 - Requested by: internal
 - Area: server | desktop | admin | infra | clients

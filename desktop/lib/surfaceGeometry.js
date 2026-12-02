@@ -295,29 +295,6 @@ function contentRevealAt(frames, box) {
   return Math.max(cross('w', b.w), cross('h', b.h));
 }
 
-/**
- * Resolve Mercury for one morph.
- *
- * @param {{x,y,width|w,height|h}} from  the morph's START, SCREEN space
- * @param {{x,y,width|w,height|h}} to    the morph's END, SCREEN space
- * @param {object} opts
- *   - `stage`      the rect from `morphStageRect` (required — every returned
- *                  box is expressed relative to it)
- *   - `mode`       'expand' | 'collapse'; a collapse mirrors the timeline
- *   - `fromRadius` / `toRadius`  the endpoint corner radii, in px
- *   - `content`    the box the content is pinned at (defaults to the big end) —
- *                  what `reveal` is measured against
- *   - `skipApproach` drop the two frames that lead AWAY from the target (the
- *                  neck and the climb) — an interrupt already past them must
- *                  not pinch back down
- *   - `ms`         override the duration
- *   - `lead`       glass lead in px (default 1)
- * @returns {{ms,easing,cssEasing,stage,frames,glass,css,fade,reveal}}
- *   `frames` — the canonical list: CSS-box geometry, COMPOSITION easing.
- *   `glass`  — `frames` inflated by `lead`, for `backdrop.animateShape`.
- *   `css`    — `frames` with the easing shifted one key frame earlier, for
- *              `element.animate()`. Never re-shift it.
- */
 function mercuryKeyframes(from, to, opts) {
   const o = opts && typeof opts === 'object' ? opts : {};
   const f = readRect(from), t = readRect(to);

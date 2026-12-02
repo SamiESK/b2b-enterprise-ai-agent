@@ -3,6 +3,13 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -457,7 +464,7 @@ describe('follow-ups — wiring', () => {
     expect(CS).toMatch(/case "caps":\s+o\.Write\("dpi-capture\\n(?:[a-z-]+\\n)*"\); return 0;/);
   });
   it('helper: the address bar is found without entering web content, and a scheme-less value is accepted', () => {
-    const fb = CS.slice(CS.indexOf('private static AutomationElement FindAddressBar('), CS.indexOf('// tabs <hwnd>'));
+    const fb = cutBetween(CS, 'private static AutomationElement FindAddressBar(', 'private static int Tabs(string[] args, System.IO.TextWriter o)');
     expect(fb).toMatch(/if \(ct == ControlType\.Document && !firefoxPass\) continue;/);
     expect(fb).toMatch(/if \(firefoxPass\)\s*\{\s*if \(a == "urlbar-input"\) return el;\s*\}/);
     expect(fb).toMatch(/cls == "OmniboxViewViews"/);

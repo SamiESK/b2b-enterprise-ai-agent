@@ -1,9 +1,15 @@
-// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -89,7 +95,7 @@ describe('pressing it: the key let go of, then held again once the press has gon
 
 describe('lib/shortcuts.js uses it', () => {
   it('every Esc the listener or the shortcut reports is checked for QuickMind\'s own before it stops or cancels anything', () => {
-    const fn = SHORT.slice(SHORT.indexOf('function cancelViaEscape('), SHORT.indexOf('/** Claim Escape for the duration of a recording'));
+    const fn = cutBetween(SHORT, 'function cancelViaEscape(', 'function armEscapeGuard() {');
     expect(fn).toMatch(/if \(_ownEscape\.take\(\)\) return;/);
     expect(fn.indexOf('_ownEscape.take()')).toBeLessThan(fn.indexOf('_escClaims.values()'));
     expect(fn.indexOf('_ownEscape.take()')).toBeLessThan(fn.indexOf("'pill-cancel-via-escape'"));

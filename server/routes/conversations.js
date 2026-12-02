@@ -22,12 +22,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
-/**
- * Resolve the internal DB user UUID from the JWT sub.
- * We upsert rather than just look up so that the user row is always present.
- */
 async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);
 }

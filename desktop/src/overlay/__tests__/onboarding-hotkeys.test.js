@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const AUTH = readFileSync(path.join(D, 'ipc/auth.js'), 'utf8');
@@ -19,9 +26,14 @@ const USER_SETTINGS_DEFAULTS = {
   stripSettings: {},
 };
 
-const grab = (start, end) => SHORTCUTS.slice(SHORTCUTS.indexOf(start), SHORTCUTS.indexOf(end, SHORTCUTS.indexOf(start)));
+const grab = (start, end) => {
+  const a = SHORTCUTS.indexOf(start);
+  const b = SHORTCUTS.indexOf(end, a);
+  if (a < 0 || b < 0) throw new Error(`anchor not found: ${a < 0 ? start : end}`);
+  return SHORTCUTS.slice(a, b);
+};
 const { defaultHotkeys, hotkeyAlternatives } = new Function(
-  grab('const MAC_DEFAULT_MAIN_SHORTCUT', '/**\n * A keyboard without')
+  grab('const MAC_DEFAULT_MAIN_SHORTCUT', 'function hotkeyAlternatives')
   + grab('function hotkeyAlternatives', 'const _defaults')
   + '; return { defaultHotkeys, hotkeyAlternatives };')();
 
@@ -71,8 +83,8 @@ describe('Windows: no default swallows a character', () => {
   });
 
   it('"Win" and "Super" are the Windows key — Ctrl+Win parses as a two-modifier chord', () => {
-    const code = grab('const MOD_NAMES', '/**\n * Parse a hotkey') + grab('function parseHotkeyStr', '/**\n * Resolve')
-      + grab('function _normalizeModRequirement', '/**\n * Check if current');
+    const code = grab('const MOD_NAMES', 'function parseHotkeyStr') + grab('function parseHotkeyStr', 'function _normalizeModRequirement')
+      + grab('function _normalizeModRequirement', 'function modsMatch');
     const { parseHotkeyStr, _normalizeModRequirement } = new Function('KEY_NAME_TO_CODE', 'process', 'SOLO_CODES', 'FN_CODE',
       code + '; return { parseHotkeyStr, _normalizeModRequirement };')({ z: 44 }, { platform: 'win32' }, new Set(), 0x1F063);
     for (const s of ['Ctrl+Win', 'Ctrl+Super', 'Ctrl+Meta']) {
@@ -124,13 +136,13 @@ describe('onboarding only writes hotkeys the user chose', () => {
   });
 
   it('claims to be newer than the cloud ONLY when something changed', () => {
-    const block = AUTH.slice(AUTH.indexOf('const _chosen ='), AUTH.indexOf('// Push the onboarding-chosen settings'));
+    const block = cutBetween(AUTH, 'const _chosen =', 'let _synced = null;');
     expect(block).toMatch(/if \(_hotkeysChanged\) store\.set\("_settingsModifiedAt", Date\.now\(\)\)/);
     expect(block).not.toMatch(/if \(data\.shortcut \|\| data\.dictationShortcut/);
   });
 
   it('does not write a store key for an untouched field', () => {
-    const block = AUTH.slice(AUTH.indexOf('const _chosen ='), AUTH.indexOf('// Push the onboarding-chosen settings'));
+    const block = cutBetween(AUTH, 'const _chosen =', 'let _synced = null;');
     for (const set of ['store.set("shortcut"', 'store.set("dictationShortcut"', 'store.set("stripSettings"']) {
       const at = block.indexOf(set);
       expect(at, set).toBeGreaterThan(-1);

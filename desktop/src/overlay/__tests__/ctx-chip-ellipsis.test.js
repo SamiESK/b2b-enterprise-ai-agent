@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const CSS = readFileSync(path.join(D, 'css', 'overlay', '17-context-picker.css'), 'utf8');
@@ -29,7 +36,7 @@ describe('a long chip title ends in an ellipsis and never pushes the × out', ()
   });
 
   it('every chip _makeChip builds wears the label class and the full title', () => {
-    const fn = JS.slice(JS.indexOf('function _makeChip('), JS.indexOf('// ── Picker open/close ──'));
+    const fn = cutBetween(JS, 'function _makeChip(', 'export function togglePicker() {');
     expect(fn).toMatch(/span\.className = 'ctx-chip-label';/);
     expect(fn).toMatch(/span\.textContent = label;/);
     expect(fn).toMatch(/if \(!imageData && label\) chip\.title = label;/);

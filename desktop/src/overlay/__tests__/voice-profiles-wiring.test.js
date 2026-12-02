@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
@@ -14,7 +21,7 @@ describe('the recorder', () => {
   const lms = read('lib/localMeetingStream.js');
 
   it('tags every region with the diarizer\'s id before the repair and the bounds', () => {
-    const fn = lms.slice(lms.indexOf('_boundRegions(regions, { live = false } = {}) {'), lms.indexOf('/** One voiceprint per final label'));
+    const fn = cutBetween(lms, '_boundRegions(regions, { live = false } = {}) {', '_voiceprintsFor(regions, rank) {');
     expect(fn.indexOf("r.src == null ? { ...r, src: r.speaker } : r")).toBeLessThan(fn.indexOf('repairByScreen(regions, ivs)'));
   });
 
@@ -27,7 +34,7 @@ describe('the recorder', () => {
   it('after the screen vote: names by voice, learns from the screen, never learns a conflict', () => {
     const stop = lms.slice(lms.indexOf("const named = this._step('screen naming', () => this._nameSpeakersFromObservations(segments),"), lms.indexOf('for (const s of segments) { if (s.embedding) delete s.embedding;'));
     expect(stop).toContain("const voices = this._step('voice profiles', () => this._applyVoiceProfiles(segments, named.names),");
-    const apply = lms.slice(lms.indexOf('_applyVoiceProfiles(segments, screenNames) {'), lms.indexOf('/** The LIVE relabel payload'));
+    const apply = cutBetween(lms, '_applyVoiceProfiles(segments, screenNames) {', '_labelFromRegions(others, regions) {');
     expect(apply).toContain('if (screen) {');
     expect(apply).toMatch(/_vm\.keyOf\(m\.name\) !== _vm\.keyOf\(screen\)[\s\S]*not learned[\s\S]*continue;/);
     expect(apply).toContain('vp.learn(screen, print.centroid, print.seconds)');
@@ -38,7 +45,7 @@ describe('the recorder', () => {
   });
 
   it('the live view gets voice names for labels the screen left anonymous', () => {
-    const live = lms.slice(lms.indexOf('_labelFromRegions(others, regions) {'), lms.indexOf('_startLiveDiarization() {'));
+    const live = cutBetween(lms, '_labelFromRegions(others, regions) {', '_startLiveDiarization() {');
     expect(live).toContain('const { bySource, speakers, rank } = resegmentBySpeaker(others, regions, off);');
     expect(live).toContain('Object.assign(names, this._voiceNamesFor(this._voiceprintsFor(regions, rank), names));');
   });

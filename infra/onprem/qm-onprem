@@ -10,7 +10,6 @@ die() { echo "qm-onprem: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run with sudo"
 
 [ -f "$ONPREM_CONF" ] || die "no $ONPREM_CONF — see infra/onprem/README.md"
-# shellcheck disable=SC1090
 . "$ONPREM_CONF"
 : "${ADDRESSES:?set ADDRESSES in onprem.conf (the server IP, and a hostname if any)}"
 API_IMAGE_REPO="${API_IMAGE_REPO:-ghcr.io/samiesk/quickmind-onprem}"
@@ -34,7 +33,6 @@ CONF
 
 load_stack() {
   [ -f "$STACK/bin/common.sh" ] || die "the stack is not at $STACK — did install copy it?"
-  # shellcheck disable=SC1091
   . "$STACK/bin/common.sh"
   dc() {
     [ -f "$DATA/compose.env" ] || write_compose_env
@@ -70,7 +68,6 @@ cmd_install() {
   dc up -d postgres
   wait_pg
   "$STACK/bin/init-db.sh"
-  # shellcheck disable=SC1091
   . "$DATA/env/db.env"
   dc exec -T postgres psql -U qm_admin -d postgres -v ON_ERROR_STOP=1 -q \
     <<< "ALTER ROLE quickmind_app WITH BYPASSRLS PASSWORD '${APP_DB_PASSWORD}';" >/dev/null

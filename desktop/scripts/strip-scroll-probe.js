@@ -2,7 +2,6 @@
 'use strict';
 
 
-/* global window, document, requestAnimationFrame */
 
 const fs = require('fs');
 const os = require('os');

@@ -11,11 +11,11 @@ describe('GitHub Actions are pinned to commit SHAs', () => {
   it('finds the workflows', () => { expect(files.length).toBeGreaterThan(3); });
 
   for (const f of files) {
-    it(`${f}: every uses: is owner/repo@<40-hex sha> # version`, () => {
+    it(`${f}: every uses: is owner/repo@<40-hex sha>`, () => {
       const lines = readFileSync(path.join(WF, f), 'utf8').split('\n').filter((l) => /^\s*-?\s*uses:/.test(l));
       for (const l of lines) {
         if (/uses:\s*\.\//.test(l)) continue;
-        expect(l, `${f}: ${l.trim()}`).toMatch(/uses:\s*[\w.-]+\/[\w./-]+@[0-9a-f]{40} # v?\d+\.\d+\.\d+\s*$/);
+        expect(l, `${f}: ${l.trim()}`).toMatch(/uses:\s*[\w.-]+\/[\w./-]+@[0-9a-f]{40}\s*$/);
       }
     });
   }

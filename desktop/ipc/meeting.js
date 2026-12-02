@@ -238,7 +238,6 @@ function _stopLiveNotes() {
   _liveInFlight = false;
 }
 
-// Live meeting AI chat — routes through the FULL AI command pipeline
 async function _handleLiveChat(question) {
   const q = String(question || '').trim().slice(0, 2000);
   if (!q) return { answer: '' };
@@ -683,7 +682,6 @@ function _startSpeakerEyes(appContext, ctx) {
   });
 }
 
-// Stop the speaker poller BEFORE the recorder stops — every `_recorder.stop()`
 async function _stopSpeakerPoller() {
   _stopEyesLook();
   _eyes = null;
@@ -702,7 +700,6 @@ async function _stopSpeakerPoller() {
   }
 }
 
-// Close the meeting's diagnostic bundle: the recorder's stats, the saved
 function _finishDiagnostics(result, summaryResult, extra) {
   if (summaryResult && summaryResult.id && _lastVoiceprints) { _sessionVoiceprints.set(String(summaryResult.id), _lastVoiceprints); _lastVoiceprints = null; }
   let res = null;
@@ -745,7 +742,6 @@ function _finishDiagnostics(result, summaryResult, extra) {
   }
 }
 
-// ── WHEN THE MEETING IS OVER BUT NOBODY PRESSED STOP ────────────────────────
 const END_ROSTER_S = 120;
 const END_SILENCE_S = 15 * 60;
 const END_SILENCE_MIN_S = 20 * 60;

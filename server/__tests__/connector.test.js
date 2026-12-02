@@ -197,9 +197,10 @@ describe('wiring', () => {
   });
 
   it('the plan is checked at code issue, code exchange, refresh, and every tool call', () => {
-    const consent = AUTH.slice(AUTH.indexOf("router.post('/connector/authorize/consent'"), AUTH.indexOf('// ── token'));
+    for (const a of ["router.post('/connector/authorize/consent'", 'function _tokenError(', "router.post('/connector/token'", "router.post('/connector/revoke'"]) expect(AUTH.indexOf(a), a).toBeGreaterThan(-1);
+    const consent = AUTH.slice(AUTH.indexOf("router.post('/connector/authorize/consent'"), AUTH.indexOf('function _tokenError('));
     expect(consent).toContain('await _allowedPlan(s.userId)');
-    const token = AUTH.slice(AUTH.indexOf("router.post('/connector/token'"), AUTH.indexOf('// ── revoke'));
+    const token = AUTH.slice(AUTH.indexOf("router.post('/connector/token'"), AUTH.indexOf("router.post('/connector/revoke'"));
     expect(token.match(/await _allowedPlan\(/g).length).toBe(2);
     expect(MCP).toMatch(/callTool: async \(name, args\) => \{\s*if \(!\(await _allowedPlan\(grant\.user_id\)\)\)/);
     for (const src of [AUTH, MCP]) expect(src).toMatch(/async function _allowedPlan\(userId\) \{[\s\S]*?\} catch \{ return false; \}\n\}/);
@@ -218,7 +219,11 @@ describe('wiring', () => {
   });
 
   it('an unvalidated redirect is never followed — errors render a page instead', () => {
-    const a = AUTH.slice(AUTH.indexOf("router.get('/connector/authorize'"), AUTH.indexOf('// ── authorize: sign in with email'));
+    const start = AUTH.indexOf("router.get('/connector/authorize'");
+    const end = AUTH.indexOf("router.post('/connector/authorize/password'");
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const a = AUTH.slice(start, end);
     expect(a.indexOf('O.redirectMatches(client.redirect_uris, redirectUri)')).toBeLessThan(a.indexOf('const fail ='));
   });
 

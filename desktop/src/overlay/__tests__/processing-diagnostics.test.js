@@ -5,6 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -243,7 +250,7 @@ describe('main keeps it for every stop path', () => {
   });
 
   it('the finish stops the samples even with no bundle, writes the files, and logs the receipt before the tap closes', () => {
-    const fin = ipc.slice(ipc.indexOf('function _finishDiagnostics('), ipc.indexOf('// ── WHEN THE MEETING IS OVER'));
+    const fin = cutBetween(ipc, 'function _finishDiagnostics(', 'const END_ROSTER_S =');
     expect(fin.indexOf('_resources.stop()')).toBeLessThan(fin.indexOf('if (!d) return;'));
     expect(fin).toContain('if (res && res.samples.length) d.writeJson(RESOURCES_FILE, res.samples);');
     expect(fin).toContain('if (replayClock) d.writeJson(CLOCK_FILE, replayClock);');

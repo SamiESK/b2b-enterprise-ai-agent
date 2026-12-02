@@ -3,6 +3,13 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const require = createRequire(import.meta.url);
@@ -13,7 +20,7 @@ const { defaultMainWindowSize, centeredWithin, grownMainWindowBounds, DEFAULT_WI
 describe('the sidebar footer: Settings and Help as rows; the photo in the top bar', () => {
   const html = read('overlay.html');
   const footer = html.slice(html.indexOf('<div class="sidebar-bottom">'), html.indexOf('</aside>'));
-  const topbar = html.slice(html.indexOf('<div class="topbar">'), html.indexOf('<!-- ══════ HOME ══════ -->'));
+  const topbar = cutBetween(html, '<div class="topbar">', '<div class="view active" id="homeView">');
   const css = read('css/overlay/03-sidebar.css');
 
   it('Settings, then Help, as nav rows with their names, like the list above', () => {
@@ -46,7 +53,7 @@ describe('the sidebar footer: Settings and Help as rows; the photo in the top ba
 
   it('hovering the photo names the account: on load, and again after a name change in Profile', () => {
     const handlers = read('src/overlay/ipc-handlers.js');
-    const fill = handlers.slice(handlers.indexOf('async function populateProfile()'), handlers.indexOf('// Show photo or initials'));
+    const fill = cutBetween(handlers, 'async function populateProfile()', 'const avatarUrl = user.avatar_url || null;');
     expect(fill).toMatch(/const profileEl = \$\('topbarProfile'\);\s*if \(profileEl\) profileEl\.title = \[name, email\]\.filter\(Boolean\)\.join\('\\n'\);/);
     expect(read('src/overlay/profile.js')).toMatch(/topbarProfile\.title = \[name, currentUser\?\.email\]\.filter\(Boolean\)\.join\('\\n'\);/);
     for (const f of ['src/overlay/ipc-handlers.js', 'src/overlay/profile.js', 'src/overlay/home.js']) expect(read(f)).not.toMatch(/sidebarAvatar|sidebarProfile\b|populateSidebarProfile/);

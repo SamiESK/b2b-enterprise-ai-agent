@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { stripControlBlocks } from '../../shared/control-blocks.js';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
@@ -29,7 +36,7 @@ describe('a completed action says so on screen', () => {
   });
 
   it('the overlay inserts its card beside the real last message, not by position', () => {
-    const dispatch = OVERLAY.slice(OVERLAY.indexOf('window.electronAPI.onActionPending'), OVERLAY.indexOf('// Note action executed server-side'));
+    const dispatch = cutBetween(OVERLAY, 'window.electronAPI.onActionPending', 'window.electronAPI.onNoteAction(');
     expect(dispatch).toContain("msgList.querySelectorAll('.chat-msg-ai')");
     expect(dispatch).toContain('_ais.length ? _ais[_ais.length - 1] : null');
   });
@@ -77,13 +84,13 @@ describe('every action type is covered, on both surfaces', () => {
   });
 
   it('the overlay no longer drops calendar actions on the floor', () => {
-    const dispatch = OVERLAY.slice(OVERLAY.indexOf('window.electronAPI.onActionPending'), OVERLAY.indexOf('// Note action executed server-side'));
+    const dispatch = cutBetween(OVERLAY, 'window.electronAPI.onActionPending', 'window.electronAPI.onNoteAction(');
     for (const t of TYPES) expect(dispatch, t).toContain(t);
     expect(dispatch).toContain('buildCalendarCard(action)');
   });
 
   it('the overlay calendar card confirms, cancels and reports failure', () => {
-    const fn = OVERLAY.slice(OVERLAY.indexOf('function _calWhen'), OVERLAY.indexOf('// Confirm-first MCP tool call card'));
+    const fn = cutBetween(OVERLAY, 'function _calWhen', 'function buildMcpToolCard(action) {');
     expect(fn).toContain("badge: 'done'");
     expect(fn).toContain('Added to your Google Calendar');
     expect(fn).toContain('Deleted from your calendar');

@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const require_ = createRequire(import.meta.url);
 const D = resolve(__dirname, '../../..');
@@ -34,7 +41,7 @@ describe('the Windows 11 main window', () => {
   });
 
   it('shows at once without the hidden maximize/restore wake cycle unless the WCA accent needs waking', () => {
-    const ready = block.slice(block.indexOf("state.mainWindow.once('ready-to-show'"), block.indexOf('// Wake the WCA acrylic'));
+    const ready = cutBetween(block, "state.mainWindow.once('ready-to-show'", 'state.mainWindow.isMaximized()) { _reveal(); return; }');
     expect(ready).toMatch(/if \(_mainGlass !== 'wca'\) \{[\s\S]*state\.mainWindow\.setOpacity\(targetOpacity\);\s*state\.mainWindow\.show\(\);[\s\S]*return;\s*\}/);
   });
 

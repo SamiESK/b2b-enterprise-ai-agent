@@ -41,7 +41,6 @@ if (process.platform === 'darwin') {
   }
 })();
 
-// changed. No-ops on non-Windows; never blocks startup if compilation fails.
 (function buildUiaHelperIfStale() {
   if (process.platform !== 'win32') return;
   try {
@@ -220,7 +219,6 @@ function stopServerThenExit(code) {
   }, 2000);
 }
 
-// Fallback: launch Electron after timeout even if "listening" wasn't detected
 const fallback = setTimeout(() => {
   if (!electronStarted) {
     console.log('[start-all] Server ready timeout — launching Electron anyway');

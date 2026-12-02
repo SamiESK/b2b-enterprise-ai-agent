@@ -8,6 +8,13 @@ import {
   taskThread, foldedUpdates, updateHeadline, taskForSession, TASK_IDEAS, firstPlaceholder, filterTasks, ideasFor, tasksLocked, selfStopNote,
 } from '../../shared/tasks.js';
 import { renderMarkdown } from '../../shared/markdown.js';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -241,7 +248,7 @@ describe('the rest of the wiring', () => {
 
   it('task writes are never queued for replay: a Run now replayed later is AI nobody waits for', () => {
     const api = readFileSync(path.join(ROOT, 'server', 'apiClient.js'), 'utf8');
-    const block = api.slice(api.indexOf('// ── Scheduled tasks API'), api.indexOf('// ── Snippets API'));
+    const block = cutBetween(api, 'async function getTasks(', 'async function getSnippets() {');
     for (const fn of ['updateTask', 'stopTask', 'runTaskNow', 'markTaskSeen', 'markTaskRunDelivered']) {
       const start = block.indexOf(`async function ${fn}`);
       const body = block.slice(start, block.indexOf('\n}\n', start));
@@ -293,7 +300,7 @@ describe('ipc/tasks.js announcement', () => {
 
 describe('the Tasks page: like Snippets and Dictionary, with New task, ideas and a guide', () => {
   const html = read('overlay.html');
-  const view = html.slice(html.indexOf('<div class="view" id="tasksView">'), html.indexOf('<!-- ══════ IMPORT CHATS / NOTES ══════ -->'));
+  const view = cutBetween(html, '<div class="view" id="tasksView">', '<div class="view" id="notesView">');
   const T = read('src/overlay/tasks.js');
 
   it('the same parts as the other pages: header with New task, tabs, search, banner', () => {
@@ -387,7 +394,7 @@ describe('the Tasks page: like Snippets and Dictionary, with New task, ideas and
   });
 
   it('New task makes it through the bridge, on this machine\'s clock', () => {
-    const modal = html.slice(html.indexOf('<div id="qtModal"'), html.indexOf('<!-- ══════ DICTIONARY MODAL ══════ -->'));
+    const modal = cutBetween(html, '<div id="qtModal"', '<div id="dvModal"');
     for (const id of ['qtPrompt', 'qtCadence', 'qtWeekday', 'qtTime', 'qtName', 'qtModalSave', 'qtModalErr']) expect(modal, id).toContain(`id="${id}"`);
     expect(read('preload.js')).toContain('tasksCreate: (payload)   => ipcRenderer.invoke("tasks:create", payload),');
     const ipc = read('ipc/tasks.js');

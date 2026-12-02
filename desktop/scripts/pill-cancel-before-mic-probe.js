@@ -2,7 +2,6 @@
 'use strict';
 
 
-/* global window, document, MediaStream, MediaRecorder, AudioContext */
 
 const path = require('path');
 const { chromium } = require('playwright');

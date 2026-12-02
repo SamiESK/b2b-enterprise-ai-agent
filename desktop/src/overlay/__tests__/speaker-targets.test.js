@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -454,7 +461,7 @@ describe('QuickMindUIA.cs wakes Chromium\'s accessibility tree before every spea
     const one = S.slice(S.indexOf('privatestaticintSpeakers('), S.indexOf('privatestaticvolatilebool_watchStop;'));
     expect(one.indexOf('WakeA11y(hwnd,250);')).toBeGreaterThan(one.indexOf('if(hwnd==IntPtr.Zero)return0;'));
     expect(one.indexOf('WakeA11y(hwnd,250);')).toBeLessThan(one.indexOf('SpeakerSample(hwnd,op,0)'));
-    const watch = S.slice(S.indexOf('privatestaticintSpeakersWatch('), S.indexOf('//──P/Invoke'));
+    const watch = cutBetween(S, 'privatestaticintSpeakersWatch(', 'privatestaticstringMicUsersLine(');
     expect(watch).toContain('hwnd=FindTargetWindow(args[1]);refind=false;if(hwnd!=IntPtr.Zero)WakeA11y(hwnd,300);');
     expect(watch.split('WakeA11y(').length - 1).toBe(1);
   });

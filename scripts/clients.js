@@ -77,10 +77,12 @@ function deploys(all, { branch, client }) {
 }
 
 function dropdownProblems(all, workflowFile) {
-  const text = fs.readFileSync(workflowFile, 'utf8');
-  const m = text.match(/# clients-dropdown-start[^\n]*\n([\s\S]*?)# clients-dropdown-end/);
-  if (!m) return [`${path.basename(workflowFile)}: no "# clients-dropdown-start" … "# clients-dropdown-end" block`];
-  const offered = [...m[1].matchAll(/^\s*-\s*"?([a-z0-9-]+)"?\s*$/gm)].map((x) => x[1]);
+  const yaml = require('js-yaml');
+  const wf = yaml.load(fs.readFileSync(workflowFile, 'utf8'));
+  const on = wf.on || wf.true || {};
+  const input = (((on.workflow_dispatch || {}).inputs) || {}).client;
+  if (!input || !Array.isArray(input.options)) return [`${path.basename(workflowFile)}: no "client" choice input`];
+  const offered = input.options.map(String);
   const want = [...all.map((c) => c.slug), ALL];
   return JSON.stringify(offered) === JSON.stringify(want)
     ? []

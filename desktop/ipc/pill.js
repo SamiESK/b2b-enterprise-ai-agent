@@ -399,7 +399,6 @@ function _resumeMacOS() {
   }
 }
 
-// ── Windows: GSMTC TryPauseAsync / TryPlayAsync (explicit, not toggle) ───────
 async function _pauseWindows() {
   try {
     const uia = require('../lib/uiaHelper');
@@ -1554,7 +1553,6 @@ function register(deps) {
       try { state.startNewStripChat?.('spoken command starts fresh'); } catch (e) { console.warn('[strip] new chat failed:', e.message); }
     }
 
-    // Queue user message BEFORE showing strip — expandStrip delivers it
     if (transcript) {
       console.log(`[pill-start-stream] queuing strip-user-message: "${transcript.slice(0, 50)}"`);
       state._pendingStripUserMessage = transcript;

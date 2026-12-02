@@ -117,7 +117,6 @@ function register(deps) {
       if (g && g.nodes && g.nodes.length > 0) graph = g;
     } catch (_) { }
 
-    // Fallback: build graph locally from the regular memory list
     if (!graph) {
       try {
         const memories = await getMemories();

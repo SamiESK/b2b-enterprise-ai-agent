@@ -2,7 +2,6 @@
 'use strict';
 
 
-/* global ClipboardItem, document */
 
 const fs = require('fs');
 const path = require('path');

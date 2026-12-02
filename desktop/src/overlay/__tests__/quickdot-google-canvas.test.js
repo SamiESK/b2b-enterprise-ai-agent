@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -18,14 +25,14 @@ describe('QuickDot in Google Docs / Sheets / Slides', () => {
   });
 
   it('places the dot at the gesture and always reads the text at action time', () => {
-    const g = MD.slice(MD.indexOf('const _gCanvas ='), MD.indexOf('// ── FALLBACK: gesture-placed dot'));
+    const g = cutBetween(MD, 'const _gCanvas =', 'let _pointHasText = null;');
     expect(g).toMatch(/const _g = dragEnd\(_dragFrom, _gesturePoint\);\s*endRect = \{ endX: _g\.x, centerY: _g\.y, source: 'gesture' \};/);
     expect(g).toMatch(/_activeSelectionText = '';\s*_pendingSelectionRead = true;/);
     expect(g).toMatch(/macSelected = true;/);
   });
 
   it('is EDITABLE, and the slow osascript probe (hidden input, selLen=0) cannot overwrite it', () => {
-    const g = MD.slice(MD.indexOf('const _gCanvas ='), MD.indexOf('// ── FALLBACK: gesture-placed dot'));
+    const g = cutBetween(MD, 'const _gCanvas =', 'let _pointHasText = null;');
     expect(g).toMatch(/_editableOverride = true;\s*_isEditable = true;\s*_editablePromise = Promise\.resolve\(true\);/);
     expect(g).not.toMatch(/_checkMacEditable\(\)/);
     expect(MD).toMatch(/_isEditable = _editableOverride !== null \? _editableOverride : \(valSettable && selText\.length > 0\);/);

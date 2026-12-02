@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -278,7 +285,7 @@ describe('the Dock menu', () => {
 
   it('the controller keeps it: macOS only, rebuilt only when it changes, never while open', () => {
     const C = read('lib', 'trayController.js');
-    const fn = C.slice(C.indexOf('function updateDockMenu() {'), C.indexOf('// ── The text beside the icon'));
+    const fn = cutBetween(C, 'function updateDockMenu() {', 'function updateTitle() {');
     expect(fn).toContain("if (process.platform !== 'darwin' || !app.dock || typeof app.dock.setMenu !== 'function') return;");
     expect(fn).toContain('const template = T.buildDockTemplate(snapshot(), actions);');
     expect(fn).toContain('if (key === _dockKey) return;');

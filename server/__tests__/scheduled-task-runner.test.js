@@ -327,7 +327,8 @@ describe('the wiring', () => {
   });
 
   it('chat makes, stops and changes tasks, then starts the first run in the background', () => {
-    const at = ai.indexOf('// Parse [TASK] / [TASK_STOP] blocks');
+    const at = ai.indexOf('if (/\\[TASK(?:_STOP|_UPDATE)?\\]/.test(fullResponse)) {');
+    expect(at).toBeGreaterThan(-1);
     const block = ai.slice(at, at + 3000);
     expect(block).toMatch(/_ST\.createTask\(userId, raw, \{ timezone: clientTz, conversationId: activeConvId \}\)/);
     expect(block).toMatch(/_sse\(\{ type: 'task_created', task: r\.task \}\)/);
@@ -338,7 +339,8 @@ describe('the wiring', () => {
   });
 
   it('a task made on a chat\'s first message still belongs to that chat', () => {
-    const at = ai.indexOf('// Parse [TASK] / [TASK_STOP] blocks');
+    const at = ai.indexOf('if (/\\[TASK(?:_STOP|_UPDATE)?\\]/.test(fullResponse)) {');
+    expect(at).toBeGreaterThan(-1);
     const block = ai.slice(at, at + 3500);
     expect(block).toMatch(/if \(creates\.length && !activeConvId && !skipSave\)/);
     expect(block.indexOf('await setActiveConversationId(userId, activeConvId)')).toBeLessThan(block.indexOf('_ST.createTask('));

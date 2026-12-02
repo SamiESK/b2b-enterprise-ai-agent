@@ -3,6 +3,13 @@ import { readFileSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -628,7 +635,7 @@ describe('wiring', () => {
     const src = read('ipc/pill.js');
     expect(src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')).not.toMatch(/state\.pillRung = \{ \.\.\.r, w:/);
     const ss = readFileSync(path.resolve(DESKTOP, 'surface-state.js'), 'utf8');
-    const fn = ss.slice(ss.indexOf('function paintBusyWidth'), ss.indexOf('/** Re-render the current phase'));
+    const fn = cutBetween(ss, 'function paintBusyWidth', 'let _repaint = null;');
     expect(fn).toMatch(/_trackBoxToGlass\(\)/);
     expect(fn).toMatch(/if \(w === _lastPainted\) return;/);
     expect(src).toMatch(/ipcMain\.on\("pill-notify-action"/);
@@ -862,7 +869,7 @@ describe('a close cannot reach past the toast that replaced it', () => {
 describe('surface-state reports the transition’s target, not its first frame', () => {
   const SS = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)),
     '..', '..', '..', 'surface-state.js'), 'utf8');
-  const REPORT = SS.slice(SS.indexOf('function reportSize()'), SS.indexOf('/** Subscribe to rung changes'));
+  const REPORT = cutBetween(SS, 'function reportSize()', 'function onState(fn) {');
 
   it('prefers the inline size — which is exactly the two measured rungs', () => {
     expect(REPORT).toMatch(/parseFloat\(/);
@@ -896,7 +903,7 @@ describe("the window has to actually make room", () => {
     expect(FN).toMatch(/\+\+fitTries < \d+/);
     expect(FN).toMatch(/fitTimer = setTimeout\(ensureFits/);
     expect(SRC).toMatch(/let fitTimer = null;/);
-    const close = SRC.slice(SRC.indexOf('function closeToast()'), SRC.indexOf('// ── timers'));
+    const close = cutBetween(SRC, 'function closeToast()', 'function _armTick() {');
     expect(close).toMatch(/fitTimer = _clearTimer\(fitTimer\)/);
   });
 
@@ -1039,7 +1046,7 @@ describe('a pill label is measured where the number actually exists', () => {
 
   it('and the box refuses to be pinned narrower than its content', () => {
     const ss = readFileSync(path.resolve(DESKTOP, 'surface-state.js'), 'utf8');
-    const fn = ss.slice(ss.indexOf('function paintBusyWidth'), ss.indexOf('/** Re-render the current phase'));
+    const fn = cutBetween(ss, 'function paintBusyWidth', 'let _repaint = null;');
     expect(fn).toMatch(/Math\.max\(Math\.round\(px\), naturalWidth\(\)\)/);
   });
 
@@ -1073,7 +1080,7 @@ describe('naturalWidth measures the label, not the current window', () => {
 
 describe('paintBusyWidth slaves the glass to the box', () => {
   const ss = readFileSync(path.resolve(DESKTOP, 'surface-state.js'), 'utf8');
-  const fn = ss.slice(ss.indexOf('function paintBusyWidth'), ss.indexOf('/** Re-render the current phase'));
+  const fn = cutBetween(ss, 'function paintBusyWidth', 'let _repaint = null;');
 
   it('starts the tracker instead of racing a second animation', () => {
     expect(fn).toMatch(/_trackBoxToGlass\(\)/);

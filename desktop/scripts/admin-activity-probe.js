@@ -2,7 +2,6 @@
 'use strict';
 
 
-/* global window, document */
 
 const fs = require('fs');
 const os = require('os');

@@ -173,7 +173,6 @@ router.get('/connector/authorize', async (req, res) => {
   }
 });
 
-// ── authorize: sign in with email + password ────────────────────────────────
 
 router.post('/connector/authorize/password', jsonBody, async (req, res) => {
   _noStore(res);
@@ -283,7 +282,6 @@ router.post('/connector/authorize/consent', jsonBody, async (req, res) => {
   }
 });
 
-// ── token ────────────────────────────────────────────────────────────────────
 
 function _tokenError(res, status, error, description) {
   _noStore(res);
@@ -370,7 +368,6 @@ router.post('/connector/token', formBody, jsonBody, async (req, res) => {
   }
 });
 
-// ── revoke (RFC 7009) ────────────────────────────────────────────────────────
 
 router.post('/connector/revoke', formBody, jsonBody, async (req, res) => {
   _noStore(res);

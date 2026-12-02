@@ -3,12 +3,19 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire as __cr } from 'module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 const { ships, shipsPattern } = __cr(import.meta.url)('./fixtures/shipped.js');
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
 const html = read('overlay.html');
-const TOPBAR = html.slice(html.indexOf('<div class="topbar">'), html.indexOf('<!-- ══════ HOME ══════ -->'));
+const TOPBAR = cutBetween(html, '<div class="topbar">', '<div class="view active" id="homeView">');
 const day = () => 'Nov 22';
 
 const PLANS = {

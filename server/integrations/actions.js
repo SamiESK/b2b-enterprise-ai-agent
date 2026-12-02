@@ -3,7 +3,6 @@
 
 const logger = require('../logger');
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function apiFetch(url, options = {}) {
   const { timeout = 10_000, ...init } = options;

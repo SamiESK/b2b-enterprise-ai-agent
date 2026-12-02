@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const require = createRequire(import.meta.url);
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -131,7 +138,7 @@ describe('Full Disk Access: asked when a question about your texts needs it', ()
 
   it('is no longer asked in setup', () => {
     const ob = read('onboarding.js');
-    const screen = ob.slice(ob.indexOf('function PermissionsScreen()'), ob.indexOf('/* ═════════════════════════ ABOUT YOU'));
+    const screen = cutBetween(ob, 'function PermissionsScreen()', 'const about = {');
     expect(screen).not.toMatch(/requestFullDiskAccess|requestSpeechPermission|getDisplayMedia/);
   });
 });

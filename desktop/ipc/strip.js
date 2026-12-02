@@ -726,7 +726,6 @@ function register(deps) {
     sendToStrip('strip-stream-error', failed || { message: "That didn't finish. Try again." });
   });
 
-  // Open a URL in the system's default browser (image grid links, the legal
   ipcMain.handle("open-external-url", (_, url) => {
     if (typeof url !== 'string') return;
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('mailto:')) {
@@ -760,7 +759,7 @@ function register(deps) {
   });
 
   ipcMain.on("strip:set-height", () => {
-    return; // eslint-disable-line no-useless-return
+    return;
   });
 
   ipcMain.on("strip:copy-to-clipboard", (_, text) => {
@@ -1465,7 +1464,6 @@ function register(deps) {
         const name = pill.getFocusedAppName();
         if (name) return name;
       } catch {}
-      // Fallback: check recentApps for a non-QuickMind app
       const apps = (state.recentApps || []).filter(a => !OWN_APP_RE.test(a.displayName || ''));
       return apps[0]?.displayName || '';
     })();

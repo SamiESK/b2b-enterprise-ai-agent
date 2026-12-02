@@ -2,7 +2,6 @@
 'use strict';
 
 
-/* global window, document, getComputedStyle, localStorage, innerWidth, innerHeight */
 
 const fs = require('fs');
 const os = require('os');

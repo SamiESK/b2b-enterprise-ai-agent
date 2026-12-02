@@ -2,6 +2,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
@@ -115,7 +122,7 @@ describe('the context picker lists every browser’s tabs', () => {
 
 describe('macOS tab lookup', () => {
   const MC = read('lib', 'macCapture.js');
-  const fn = MC.slice(MC.indexOf('function getBrowserTabsMac('), MC.indexOf('// ── App icon extraction'));
+  const fn = cutBetween(MC, 'function getBrowserTabsMac(', 'async function getAppIconMac(');
 
   it('reads a window’s tabs in bulk, not one Apple event per tab', () => {
     const script = MC.slice(MC.indexOf('function _tabsScript('), MC.indexOf('function parseBrowserTabsOutput('));

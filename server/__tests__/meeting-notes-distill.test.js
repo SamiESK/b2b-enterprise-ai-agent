@@ -99,7 +99,11 @@ describe('wiring in routes/meetings.js', () => {
   });
 
   it('the live prompt now asks for density too, while keeping its never-shrink contract for the live panel', () => {
-    const p = src.slice(src.indexOf('const LIVE_NOTES_PROMPT'), src.indexOf('// ── Resolve user ID'));
+    const start = src.indexOf('const LIVE_NOTES_PROMPT');
+    const end = src.indexOf('async function resolveUserId(req)', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const p = src.slice(start, end);
     expect(p).toMatch(/A bullet earns its place/);
     expect(p).toMatch(/Aim for 3-5 bullets per section/);
     expect(p).toMatch(/NEVER return fewer sections than you were given/);

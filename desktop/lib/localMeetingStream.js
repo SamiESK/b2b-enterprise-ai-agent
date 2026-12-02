@@ -36,7 +36,6 @@ const { MeetingLevels } = require('./meetingLevels');
 
 const ECHO_HOLD_MS = 2000;
 
-// ── Helper/model path resolution (dev vs packaged, env overrides for testing) ──
 function _existing(...candidates) {
   for (const c of candidates) { try { if (c && fs.existsSync(c)) return c; } catch {} }
   return candidates[candidates.length - 1];
@@ -91,10 +90,6 @@ function _bundledModelDir() {
   return null;
 }
 
-/**
- * Resolve a model file by name, preferring a bundled (shipped) copy, then a
- * previously-downloaded copy in userData. Returns an existing path or null.
- */
 function _resolveModelFile(name) {
   const bundled = _bundledModelDir();
   const candidates = [bundled && path.join(bundled, name), path.join(_modelDir(), name)];
@@ -139,10 +134,6 @@ function _download(url, dest, onProgress, _tmp) {
   });
 }
 
-/**
- * Resolve the whisper model path, downloading it on first use if needed.
- * Returns the absolute path to a ready model file, or null on failure.
- */
 async function ensureWhisperModel(onProgress) {
   if (process.env.QM_WHISPER_MODEL && fs.existsSync(process.env.QM_WHISPER_MODEL)) {
     return process.env.QM_WHISPER_MODEL;
@@ -236,7 +227,6 @@ function _findFile(dir, name) {
   return null;
 }
 
-// ── Helper dependency install-on-first-use ──────────────────────────────────
 const REQUIRED_HELPER_MODULES = ['smart-whisper', 'onnxruntime-node', '@huggingface/transformers', 'sherpa-onnx-node'];
 function _missingHelperModules(helperDir) {
   const nm = path.join(helperDir, 'node_modules');
@@ -419,7 +409,6 @@ function _mergeFragments(segments) {
   return out;
 }
 
-/** Pick the local engine for this machine. Override with QM_FORCE_WHISPER=1. */
 function _perChannelThreads() {
   const cores = (os.cpus() || []).length || 4;
   return Math.max(1, Math.min(8, Math.floor((cores - 2) / 2)));
@@ -894,7 +883,6 @@ class LocalMeetingStream {
       if (this._onRelabel) { try { this._onRelabel({ removes: [String(seg.start)] }); } catch {} }
       return;
     }
-    // Kept lines log their score too, so a run's whole distribution is in the
     this._commitSegment(seg, true, v.ready ? ` (echo r=${v.r.toFixed(2)})` : '');
   }
 
@@ -1367,10 +1355,6 @@ class LocalMeetingStream {
     return out.regions;
   }
 
-  /** One voiceprint per final label: the duration-weighted mean of the
-   *  sidecar centroids of the diarizer clusters that ended up under it
-   *  (`src` on each region → this._lastCentroids; `rank` → "Speaker N").
-   *  { "Speaker N": { centroid, seconds } }. */
   _voiceprintsFor(regions, rank) {
     const cents = this._lastCentroids;
     const out = {};
@@ -1445,17 +1429,6 @@ class LocalMeetingStream {
     return out;
   }
 
-  /** The LIVE relabel payload: the SAME word-level re-segmentation the stop
-   *  pass uses (resegmentBySpeaker — one pipeline, two callers), grouped back
-   *  by source segment so the renderer can find each line on screen by its
-   *  start key. Region times are file-relative; segment times are offset from
-   *  the file by _pcmStartOffset (0 for whisper, the dump start for mac-native).
-   *  Speaker 1 is "Me", so the far end starts at Speaker 2.
-   *    labels — { startKey: "Speaker N" } for a line that is one speaker;
-   *    splits — { startKey: [{speaker, text, start, end}, …] } for a whisper
-   *             window that spans a speaker change, so the live view shows the
-   *             same N lines the saved transcript will.
-   *  Nothing is mutated: the stored segments stay "others" until stop. */
   _labelFromRegions(others, regions) {
     const off = Number.isFinite(this._pcmStartOffset) ? this._pcmStartOffset : 0;
     const { bySource, speakers, rank } = resegmentBySpeaker(others, regions, off);

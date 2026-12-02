@@ -2,6 +2,13 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
@@ -83,7 +90,7 @@ describe('chats, notes and memories ask first too', () => {
   it('a note, inside deleteNote, so every way to delete one asks', () => {
     const src = read('src/overlay/notes.js');
     expect(src).toContain("import { qmConfirm } from './dialog.js';");
-    const fn = src.slice(src.indexOf('async function deleteNote(note)'), src.indexOf('// ── Quick compose'));
+    const fn = cutBetween(src, 'async function deleteNote(note)', 'function setup() {');
     expect(fn).toMatch(/if \(!await qmConfirm\(\{\s*title: 'Delete this note\?'[\s\S]*?danger: true,\s*\}\)\) return;/);
     expect(fn.indexOf('qmConfirm(')).toBeLessThan(fn.indexOf('window.electronAPI.deleteNote('));
   });

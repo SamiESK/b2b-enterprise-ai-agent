@@ -31,7 +31,6 @@ function _isCanvasApp(appName) {
   return CANVAS_APP_TOKENS.some(t => n.includes(t));
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function _esc(str) {
   return String(str || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -584,7 +583,6 @@ async function _whatsAppWindowText(appName) {
   return _extractAXTextMac(appName, 30000);
 }
 
-// Chrome/Chromium (and Electron/CEF apps) expose their web page content to the
 const _axManualEnabled = new Set();
 async function _enableChromeAXMac(appName) {
   if (process.platform !== 'darwin' || !CHROME_FAMILY.has(appName)) return false;
@@ -1416,7 +1414,6 @@ async function _whatsAppOpenChatMac(charLimit, windowText) {
   return null;
 }
 
-// ── Screenshot ────────────────────────────────────────────────────────────────
 
 function _stitchVertical(imgs) {
   if (imgs.length === 1) return imgs[0];
@@ -1776,7 +1773,6 @@ end try
 return output`;
 }
 
-// A tab id from the script: plain digits that fit Chrome's (an int32), else null.
 function _tabIdOf(raw) {
   const s = String(raw || '').trim();
   if (!/^\d{1,10}$/.test(s)) return null;
@@ -1860,7 +1856,6 @@ function getBrowserTabsMac(appName) {
   return job;
 }
 
-// ── App icon extraction ───────────────────────────────────────────────────────
 
 async function getAppIconMac(appBundlePath) {
   if (process.platform !== 'darwin' || !appBundlePath) return null;
@@ -2084,16 +2079,6 @@ function _judgeIconDataUrl(dataUrl, bundlePath) {
   }
 }
 
-/**
- * Resolve a macOS .app bundle's icon, or null.
- *
- * NULL IS A REAL ANSWER and callers must honour it: it means "no icon could be
- * established", and the renderer turns that into a letter tile. Returning a
- * plausible-looking grey square instead is the bug this function exists to end.
- *
- * @param {string} bundlePath  path to the .app bundle
- * @returns {Promise<{ dataUrl: string, source: string }|null>}
- */
 let _lastAlsoDrop = [];
 function takeStaleIconPaths() {
   const out = _lastAlsoDrop;

@@ -16,7 +16,6 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);

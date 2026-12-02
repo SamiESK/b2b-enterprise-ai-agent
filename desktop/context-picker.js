@@ -509,7 +509,6 @@
     });
   }
 
-  // ── Data load ───────────────────────────────────────────────────────────────
   function dedupeById(arr) {
     const seen = new Set(); const out = [];
     for (const a of arr) { if (a && a.id != null && !seen.has(a.id)) { seen.add(a.id); out.push(a); } }

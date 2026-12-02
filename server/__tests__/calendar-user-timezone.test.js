@@ -61,13 +61,24 @@ describe('the zone reaches Google as a dateTime+timeZone pair', () => {
   });
 
   it('the calendar zone is read off the response already being made — no extra call', () => {
-    const fn = FETCH.slice(FETCH.indexOf('async function fetchGoogleContext'), FETCH.indexOf('// Gmail:'));
+    const start = FETCH.indexOf('async function fetchGoogleContext');
+    const end = FETCH.indexOf('if (GOOGLE_RESTRICTED_READS) try {', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const fn = FETCH.slice(start, end);
     expect((fn.match(/apiFetch\(/g) || []).length).toBe(1);
   });
 });
 
 describe('the calendar\'s own zone is demoted to what it actually is', () => {
-  const fn = FETCH.slice(FETCH.indexOf('async function fetchGoogleContext'), FETCH.indexOf('// Gmail:'));
+  const start = FETCH.indexOf('async function fetchGoogleContext');
+  const end = FETCH.indexOf('if (GOOGLE_RESTRICTED_READS) try {', start);
+  const fn = FETCH.slice(start, end);
+
+  it('finds the calendar part of the fetch', () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+  });
 
   it('still reported, because the listed event times are drawn in it', () => {
     expect(fn).toContain('const calTz = calRes.data.timeZone;');

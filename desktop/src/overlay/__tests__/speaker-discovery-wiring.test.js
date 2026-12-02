@@ -4,6 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
@@ -85,7 +92,7 @@ describe('the recorders', () => {
   });
 
   it('the screen repairs the regions before the bounds, on the PCM clock', () => {
-    const fn = lms.slice(lms.indexOf('_boundRegions(regions, { live = false } = {}) {'), lms.indexOf('/** The LIVE relabel payload'));
+    const fn = cutBetween(lms, '_boundRegions(regions, { live = false } = {}) {', '_labelFromRegions(others, regions) {');
     expect(fn.indexOf('repairByScreen(regions, ivs)')).toBeLessThan(fn.indexOf('boundSpeakers(regions, {'));
     expect(fn).toContain('startSec: iv.startSec - off, endSec: iv.endSec - off');
   });

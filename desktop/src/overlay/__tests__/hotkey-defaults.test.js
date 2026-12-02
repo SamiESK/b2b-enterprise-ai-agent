@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'module';
 import Module from 'module';

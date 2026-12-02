@@ -1,9 +1,15 @@
-// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -63,7 +69,7 @@ describe('wiring', () => {
 
   it('WhatsApp in front: the chat its window shows, whole from its store, and only that chat', () => {
     const M = read('lib/macCapture.js');
-    const front = M.slice(M.indexOf('async function captureFrontmostContextMac('), M.indexOf('// ── Screenshot'));
+    const front = cutBetween(M, 'async function captureFrontmostContextMac(', 'function _stitchVertical(');
     expect(front).toMatch(/if \(isWhatsAppApp\(appName\)\) \{\s*const whole = await _whatsAppOpenChatMac\(charLimit, text\);\s*if \(whole\) return \{ appName, text: whole, hasBody: true \};\s*\}/);
     expect(front).toMatch(/readChat\(\{ charLimit, visibleText: \(\) => windowText \}\)/);
     expect(front).toMatch(/if \(r && r\.text && r\.chat && r\.chat\.how === 'open'\)/);

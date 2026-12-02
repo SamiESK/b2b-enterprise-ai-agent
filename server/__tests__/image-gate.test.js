@@ -85,22 +85,29 @@ describe('what must keep working', () => {
 
 describe('the gate is the only door', () => {
   const SRC = readFileSync(new URL('../routes/ai.js', import.meta.url), 'utf8');
+  const SHOWCASE = SRC.indexOf("let imgMode = 'gallery';");
+  const SHOWCASE_END = SRC.indexOf('if (imgQuery) {\n        try {', SHOWCASE);
+
+  it('finds the image showcase', () => {
+    expect(SHOWCASE).toBeGreaterThan(-1);
+    expect(SHOWCASE_END).toBeGreaterThan(SHOWCASE);
+  });
 
   it('guards the model header branch, which is the one that fired', () => {
-    const block = SRC.slice(SRC.indexOf('// ── Image showcase'), SRC.indexOf('if (imgQuery) {\n        try {'));
+    const block = SRC.slice(SHOWCASE, SHOWCASE_END);
     expect(block).toMatch(/shouldShowImages\(\{/);
     expect(block).not.toMatch(/const _personalData = /);
   });
 
   it('guards the heuristic fallback branch too', () => {
-    const block = SRC.slice(SRC.indexOf('// ── Image showcase'), SRC.indexOf('if (imgQuery) {\n        try {'));
+    const block = SRC.slice(SHOWCASE, SHOWCASE_END);
     expect(block.match(/shouldShowImages\(/g), 'both branches').toHaveLength(2);
   });
 
   it('detects a screenshot through the plural field the desktop actually sends', () => {
     expect(SRC).toMatch(/const _hasShot = imageList\.length > 0;/);
     expect(SRC).toMatch(/const _wantsWeb = !_hasShot &&/);
-    const showcase = SRC.slice(SRC.indexOf('// ── Image showcase'));
+    const showcase = SRC.slice(SHOWCASE);
     expect(showcase).not.toMatch(/!screenCapture\b/);
   });
 });

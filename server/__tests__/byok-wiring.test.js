@@ -172,7 +172,9 @@ describe('server-wide', () => {
   const index = read('index.js');
 
   it('the error handler answers a user-key problem with 409 and its code, before the generic path', () => {
-    const h = index.slice(index.indexOf('// ── Global error handler'));
+    const at = index.indexOf('app.use((err, req, res, _next) => {');
+    expect(at).toBeGreaterThan(-1);
+    const h = index.slice(at);
     const byok = h.indexOf('if (err && err.byok)');
     expect(byok).toBeGreaterThan(0);
     expect(byok).toBeLessThan(h.indexOf('const status = err.status'));

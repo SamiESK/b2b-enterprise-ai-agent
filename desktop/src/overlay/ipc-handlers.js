@@ -212,7 +212,6 @@ function _actionProvider(a) {
   return a.provider || 'google';
 }
 
-// Confirm-first email card (send_email action). Shows To/Cc/Subject/Body and only
 function buildEmailCard(action) {
   const to = action.to || '', cc = action.cc || '', subject = action.subject || '', body = action.body || '';
   const isReply = action.type === 'reply_email';
@@ -355,7 +354,6 @@ function buildCalendarCard(action) {
   return card;
 }
 
-// Confirm-first MCP tool call card (ADR 0011) — generic, since arguments are
 function buildMcpToolCard(action) {
   const toolName = action.toolName || '';
   const serverName = action.serverName || '';
@@ -663,7 +661,6 @@ async function populateProfile() {
     const profileEl = $('topbarProfile');
     if (profileEl) profileEl.title = [name, email].filter(Boolean).join('\n');
 
-    // Show photo or initials
     const avatarUrl = user.avatar_url || null;
     const el = $('profileAvatarSmall');
     if (el) {
@@ -1795,7 +1792,6 @@ try {
     }
   } catch {}
 
-  // Note action executed server-side (arrives after 'done') — refresh the Notes view
   try {
     window.electronAPI.onNoteAction((data) => {
       if (typeof window._qm_loadNotes === 'function') { try { window._qm_loadNotes(); } catch {} }

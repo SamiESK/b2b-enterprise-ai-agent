@@ -2,7 +2,6 @@
 'use strict';
 
 
-/* global window, document, KeyboardEvent, goToStep, step, shortcuts, session */
 
 const path = require('path');
 const { chromium } = require('playwright');

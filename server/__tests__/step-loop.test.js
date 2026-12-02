@@ -252,8 +252,12 @@ describe('write steps: what the answer made, in the same trail', () => {
   });
 
   it('creates the reminder before the file and the email, the order the trail reads', () => {
-    expect(AI.indexOf('// Parse [REMINDER] blocks')).toBeLessThan(AI.indexOf('// Parse ACTION_JSON from the response'));
-    expect(AI.indexOf('// Parse ACTION_JSON from the response')).toBeLessThan(AI.indexOf("_wsSend('file', _SL.pendingStep('file', spec, 'run'))"));
+    const reminder = AI.indexOf('const reminderMatch = fullResponse.match(/\\[REMINDER\\]');
+    const action = AI.indexOf("const _actionJsonText = require('../actionJson').extractActionJson(fullResponse);");
+    const file = AI.indexOf("_wsSend('file', _SL.pendingStep('file', spec, 'run'))");
+    expect(reminder).toBeGreaterThan(-1);
+    expect(reminder).toBeLessThan(action);
+    expect(action).toBeLessThan(file);
   });
 
   it('pending labels say what is about to happen', () => {

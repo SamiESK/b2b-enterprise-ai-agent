@@ -1,6 +1,5 @@
 'use strict';
 
-/* global window, document, MutationObserver */
 
 
 const { ipcRenderer, contextBridge } = require('electron');

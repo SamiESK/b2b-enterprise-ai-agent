@@ -560,7 +560,6 @@ function register(deps) {
         }
       }
 
-      // ── FALLBACK: gesture-placed dot, NO clipboard at highlight time ──────
       let _pointHasText = null;
       if (_isMac && !macSelected && !endRect && _axUnreadable && _gesturePoint) {
         const probe = [_gesturePoint];
@@ -623,7 +622,6 @@ function register(deps) {
     return '';
   }
 
-  // Fallback: simulate Ctrl+C and poll clipboard (covers apps without TextPattern support)
   async function _readSelectedText(opts) {
     if (process.platform === 'win32') {
       try {
@@ -631,7 +629,6 @@ function register(deps) {
         const text = await readSelectedText();
         if (text) return text;
       } catch {}
-      // Fallback: clipboard approach
       return _readSelectionViaClipboard(opts);
     } else if (process.platform === 'darwin') {
       return _readSelectionViaClipboard(opts);
@@ -734,7 +731,6 @@ function register(deps) {
       x = Math.max(wa.x, Math.min(x, wa.x + wa.width - DOT_W));
       y = Math.max(wa.y, Math.min(y, wa.y + wa.height - DOT_H));
     } else {
-      // Fallback: mouse-based placement (apps that expose no UIA/caret geometry).
       const refPoint = _selectionAnchor || cursor;
       const wa = screen.getDisplayNearestPoint(refPoint).workArea;
       const { leftX = 0, rightX = refPoint.x, bottomY = refPoint.y } = _selectionBounds || {};
@@ -1149,7 +1145,6 @@ function register(deps) {
     return { prompts: cached, editable: _isEditable };
   });
 
-  // ── QuickDot: run a prompt on the active selection ───────────────────────
 
   ipcMain.handle('quickdot:run-prompt', async (_, { promptId }) => {
     const prompts = store.get('quickDotPrompts', DEFAULT_QUICKDOT_PROMPTS);
@@ -1228,7 +1223,6 @@ function register(deps) {
     return _showDotAndAutoRun(prompt, t, 'Context menu');
   };
 
-  // ── QuickDot: dynamic global shortcuts ───────────────────────────────────
 
   const { app } = require('electron');
   let _registeredQdShortcuts = [];

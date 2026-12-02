@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const require_ = createRequire(import.meta.url);
@@ -107,7 +114,7 @@ describe('the wiring', () => {
   });
 
   it('only what was paused is resumed, the way it was paused', () => {
-    const res = PILL.slice(PILL.indexOf('function _resumeMacOS() {'), PILL.indexOf('// ── Windows: GSMTC'));
+    const res = cutBetween(PILL, 'function _resumeMacOS() {', 'async function _pauseWindows() {');
     expect(res).toContain("if (u.via === 'script') _macScriptPlay(u.app)");
     expect(res).toContain("require('../lib/browserMediaMac').run(u.app, 'play')");
     expect(res).toContain("else if (u.via === 'remote') _macRemote('play')");

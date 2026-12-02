@@ -115,7 +115,6 @@ function _popContextMenu(win, store, surface, params) {
   menu.popup({ window: win, ...pos, callback: onClosed });
 }
 
-// ── UI SCALE ────────────────────────────────────────────────────────────────
 const _uiScale = require('./uiScale');
 
 function applyUiScale(win, store) {
@@ -566,7 +565,6 @@ function _collapsedGlassShape(bounds, opts) {
   };
 }
 
-// ── THE STRIP'S EDGE, DRAWN BY THE GLASS ─────────────────────────────────────
 const STRIP_EDGE = Object.freeze({
   bar: 1,
   pill: 1,
@@ -596,17 +594,6 @@ function _stripEdgeTarget(view, rung, mode) {
   return 0;
 }
 
-/**
- * Set the glass's own edge on the strip window.
- *
- * Remembers the target, so the 3s guard tick and a run of identical rung
- * reports cost nothing — except with `from`, which always restarts (the morphs
- * use it to start from a known value). The FIRST call after an attach lands at
- * once: a fresh glass has no line, and fading one in at boot is noise. Each
- * success tells the page the glass draws the line, and it drops its own.
- * Returns false where the glass cannot draw it (older binary, no native glass);
- * the page then keeps its CSS line, exactly as before.
- */
 function _setStripEdge(win, target, ms, extra) {
   if (!win || win.isDestroyed() || !backdrop.isNativeShape(win)) return false;
   const restart = !!(extra && Number.isFinite(extra.from));
@@ -622,26 +609,6 @@ function _setStripEdge(win, target, ms, extra) {
   return true;
 }
 
-/**
- * Put acrylic on the COLLAPSED pill, clipped to the pill's own capsule.
- *
- * Returns true only when the composition engine owns this window and the glass
- * was actually (re)applied. Every caller that also owns the renderer-facing
- * glass flag must treat `false` as "there is no glass here" and let the pill
- * fall back to its opaque chrome — on Windows 10, with QM_BACKDROP=0, with the
- * addon absent, on macOS, or under the kill switch, a translucent pill is an
- * INVISIBLE pill on a light desktop.
- *
- * The verdict comes from `backdrop.isNativeShape(win)` and nothing else; this
- * file never re-derives it from `process.platform`.
- *
- * NO MID-MORPH GUARD HERE — see `_applyCollapsedGlass` below, which is what
- * every caller outside the morph itself uses. The morph's own settle is the one
- * caller that legitimately runs while `state.stripMorphing` is still set: the
- * flag is now held until AFTER the settling setBounds (so the settle's resizes
- * stay invisible to the resize/moved/set-height handlers), and the capsule has
- * to be applied inside that window.
- */
 function _setCollapsedGlass(win, boundsOverride, opts) {
   if (!win || win.isDestroyed()) return false;
   if (!backdrop.isNativeShape(win)) return false;
@@ -2461,7 +2428,6 @@ function createOverlayWindow(store) {
         } catch {}
       };
 
-      // Wake the WCA acrylic with the maximize→restore cycle — the ONLY trigger
       setTimeout(() => {
         try {
           if (!state.mainWindow || state.mainWindow.isDestroyed() || !state.mainWindow.isVisible() || state.mainWindow.isMaximized()) { _reveal(); return; }
@@ -2596,7 +2562,6 @@ function createOverlayWindow(store) {
     try { w.setVibrancy(null); w.setVibrancy('hud'); } catch {}
   };
 
-  // ── macOS FULLSCREEN TRANSITION SHIELD ────────────────────────────────────
   let _fsShieldUp = false;
   let _vibrancyResetPending = false;
   if (isMac) {
@@ -2818,13 +2783,6 @@ function _morphCharacter() {
   return name;
 }
 
-/**
- * Resolve Mercury for one morph, or null to fall back to the window tween.
- *
- * Null on every non-composition path, and on geometry that cannot be animated
- * (a zero-sized endpoint, a display that could not be read) — the caller then
- * SNAPS the window to the target (there is no clip to animate without glass).
- */
 function _mercurySpec(win, from, to, mode, opts) {
   const _bail = (why, extra) => {
     try { console.log(`[winmgr] mercury declined (${mode}) — ${why}` + (extra ? ' ' + JSON.stringify(extra) : '')); } catch {}
@@ -3093,7 +3051,6 @@ function _deliverPendingStripUserMessage(win) {
   else send();
 }
 
-// Replaces the on-demand createMiniStripWindow(...) — the singleton already
 function expandStrip(store, { screenContext = "", mode = "command", hidden = false, noMorph = false } = {}) {
   if (!hidden) captureLastFocusedApp();
 

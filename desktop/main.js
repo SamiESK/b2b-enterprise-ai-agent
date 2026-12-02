@@ -257,7 +257,6 @@ if (!gotLock) {
   app.exit(0);
 }
 
-// ── quickmind:// protocol registration ──────────────────────────────────────
 if (brand.isEnterprise()) {
   console.log('[protocol] a company\'s app leaves quickmind:// to QuickMind');
 } else if (process.defaultApp && process.env.QM_NO_PROTOCOL_REGISTER === '1') {
@@ -268,7 +267,6 @@ if (brand.isEnterprise()) {
   app.setAsDefaultProtocolClient("quickmind");
 }
 
-// ── Register all IPC handlers ────────────────────────────────────────────────
 
 const { saveToChatHistory } = ipcConversations.register({
   store,

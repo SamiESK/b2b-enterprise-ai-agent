@@ -3,12 +3,19 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { topbarUpdateView, paintTopbarUpdate } from '../update-button.js';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 const html = read('overlay.html');
-const TOPBAR = html.slice(html.indexOf('<div class="topbar">'), html.indexOf('<!-- ══════ HOME ══════ -->'));
+const TOPBAR = cutBetween(html, '<div class="topbar">', '<div class="view active" id="homeView">');
 const ICONS = { down: '<svg class="down-icon"></svg>', refresh: '<svg class="refresh-icon"></svg>' };
 
 describe('what the top bar shows', () => {

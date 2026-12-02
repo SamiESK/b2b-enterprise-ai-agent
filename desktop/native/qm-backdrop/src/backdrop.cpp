@@ -1322,7 +1322,6 @@ Napi::Value AnimateShape(const Napi::CallbackInfo& info) {
       } catch (...) {}
     }
 
-    // ── THE CORNER CLIP (Backdrop::cornerClip) ────────────────────────────
     if (b->cornerClip && b->inner) {
       const bool own = !corner.empty();
       const Shape& cdest = own ? corner.back() : dest;
@@ -1414,7 +1413,6 @@ Napi::Value AnimateShape(const Napi::CallbackInfo& info) {
   return out;
 }
 
-// ── reassert(hwndBuffer) ────────────────────────────────────────────────────
 Napi::Value Reassert(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   Napi::Object out = Napi::Object::New(env);

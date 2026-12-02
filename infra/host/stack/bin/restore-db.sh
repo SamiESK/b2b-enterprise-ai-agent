@@ -14,7 +14,6 @@ fi
 psql_() { dc exec -T postgres psql -U qm_admin -v ON_ERROR_STOP=1 "$@"; }
 
 "$STACK/bin/render-env.sh"
-# shellcheck disable=SC1091
 . "$DATA/env/db.env"
 write_compose_env
 dc up -d postgres

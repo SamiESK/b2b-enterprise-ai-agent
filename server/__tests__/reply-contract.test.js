@@ -118,7 +118,6 @@ describe('_REPLY_RE routes email drafting to the reply model', () => {
   function replyRe() {
     const m = aiSvcSrc.match(/const _REPLY_RE = (\/[^\n]+\/i);/);
     expect(m, '_REPLY_RE literal not found in aiServices.js').toBeTruthy();
-    // eslint-disable-next-line no-new-func
     return new Function(`return ${m[1]}`)();
   }
 

@@ -2,6 +2,13 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +24,7 @@ vi.mock('../utils.js', () => ({
 vi.mock('../dialog.js', () => ({ qmConfirm: h.confirm }));
 
 const overlayHtml = readFileSync(path.join(D, 'overlay.html'), 'utf8');
-const notesView = overlayHtml.slice(overlayHtml.indexOf('<div class="view" id="notesView">'), overlayHtml.indexOf('<!-- Import moved into Settings'));
+const notesView = cutBetween(overlayHtml, '<div class="view" id="notesView">', '<div style="display:none"><div id="importedConvList">');
 const css = readFileSync(path.join(D, 'css', 'overlay', '23-notes.css'), 'utf8');
 
 const NOW = new Date(2026, 10, 5, 15, 0, 0);

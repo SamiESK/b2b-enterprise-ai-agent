@@ -22,7 +22,6 @@ function legalLink(label, url) {
   }, label);
 }
 
-/* input limits + validation (client-side guard; the server validates too) */
 const LIMITS = { name: 80, email: 254, password: 256 };
 const OTP_LEN = 8;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -270,11 +269,6 @@ function createListener() {
   };
 }
 
-/* The pill's bars. With `onBars` the CSS loop is switched OFF and the caller
-   drives every bar from REAL microphone amplitude instead — the difference
-   between a graphic that animates whether or not a mic exists and one that
-   proves the machine is hearing you, which is the entire point of the demo.
-   onBars receives a setLevel(0..1). */
 function _pillWave(s, onBars) {
   const delays = [0, .08, .16, .24, .32, .24, .16, .08, 0, .08, .16];
   const h = Math.max(12, Math.round(18 * s));
@@ -368,7 +362,6 @@ function progressDots(total, active, onSelect) {
   return wrap;
 }
 
-/* ───────────────────────── shortcuts ───────────────────────── */
 function soloKeyOf(accel) {
   const S = window.QMSoloKey;
   return S ? S.soloKeyByName(accel) : null;
@@ -421,8 +414,6 @@ function isKeyOf(e, accel) {
     return !!p && (e.code === `Key${p.toUpperCase()}` || e.code === `Digit${p}` || e.code === p || ek === p.toLowerCase());
   });
 }
-/* The modifier keys by side, and whether a modifier OTHER than the one just
-   pressed is held (Left ⌘ then Right ⌥ is a combination, not one key). */
 const MOD_SIDES = new Set(['AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight']);
 const MOD_FLAG = { Alt: 'altKey', Meta: 'metaKey', Control: 'ctrlKey', Shift: 'shiftKey' };
 function otherModsHeld(e) {
@@ -453,8 +444,6 @@ function accelFromEvent(e) {
   return [...mods, key].join('+');
 }
 
-/* live shortcut settings (loaded from main): command + dictation come from
-   get-settings; the strip-toggle lives in strip settings (stripHotkey). */
 const shortcuts = IS_MAC
   ? { command: 'RightCommand', dictation: 'Fn', strip: '' }
   : { command: 'RightCtrl', dictation: 'RightAlt', strip: '' };
@@ -758,9 +747,6 @@ async function routeAfterAuth() {
   goToStep(firstTourStep(aboutDone));
 }
 
-/* The canvas is a fixed 1320×920 design; the OS window is zoomed (setZoomFactor)
-   so the viewport is ~1320×920 and the canvas fills it crisply — no CSS transform
-   (which blurs text). The stage flex-centers any rounding remainder. */
 
 const STEP_KEY = { 'cmd-press': 'command', 'cmd-ai': 'command', 'dict-intro': 'dictation', 'dict-demo': 'dictation' };
 const INTRO_STEP = { command: 'cmd-press', dictation: 'dict-intro' };
@@ -807,8 +793,6 @@ const practice = (() => {
   };
 })();
 
-/* A press of a voice key, wherever it came from. Not while a key is being
-   recorded: that press is the new key, not a take. */
 function voicePress(which, t = Date.now()) {
   if (_keyRecorder) return;
   if (STEP_KEY[step()] !== which) return;
@@ -1271,7 +1255,6 @@ function SignIn() {
   ]);
 }
 
-/* N-digit OTP — cell count matches Supabase's OTP length (OTP_LEN). */
 function otpInput(onChange, len = OTP_LEN) {
   const cells = [];
   const row = el('div', { class: 'ob-otp' });
@@ -1790,7 +1773,6 @@ function PermissionsScreen() {
   return authShell([view]);
 }
 
-/* ═════════════════════════ ABOUT YOU ═════════════════════════ */
 const about = { choices: null, role: null, roleOther: '', useCases: new Set(), heardFrom: null, heardOther: '' };
 async function loadAboutChoices() {
   try { about.choices = await (API.getAboutChoices ? API.getAboutChoices() : null); } catch { about.choices = null; }
@@ -2404,7 +2386,6 @@ function DictDemo() {
   return host;
 }
 
-/* ───────────────────────── Hotkeys (reads/writes real settings) ───────────────────────── */
 function Hotkeys() {
   const cols = [
     { label: 'Command Mode', sub: 'Hold to ask · double-tap for hands-free', settingKey: 'shortcut', live: 'command', target: 'main', strip: false },

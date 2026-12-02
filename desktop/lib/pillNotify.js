@@ -780,7 +780,6 @@ function installPillDriver(doc, host) {
     }, TIMING.fadeOutMs);
   }
 
-  // ── timers ────────────────────────────────────────────────────────────────
   function _armTick() {
     tickTimer = _clearTimer(tickTimer);
     const dl = q.deadlineOf();

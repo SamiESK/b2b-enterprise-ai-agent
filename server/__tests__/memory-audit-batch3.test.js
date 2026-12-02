@@ -64,7 +64,9 @@ describe('Free plan gets no always-on memory context', () => {
 describe('recent-narratives fallback: old work is age-stamped, never framed as current', () => {
   it('selects created_at, caps at 3 rows, and prefixes each with an age tag', () => {
     const body = fnBody(memorySrc, 'getRecentNarratives');
-    const fallback = body.slice(body.indexOf('// Fallback:'));
+    const at = body.indexOf('const { rows: fallback } = await pool.query(');
+    expect(at).toBeGreaterThan(-1);
+    const fallback = body.slice(at);
     expect(fallback).toMatch(/SELECT content, created_at FROM user_memory/);
     expect(fallback).toMatch(/ORDER BY created_at DESC LIMIT 3/);
     expect(fallback).toMatch(/_ageStamp\(r\.created_at\)/);

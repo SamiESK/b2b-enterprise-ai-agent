@@ -5,10 +5,8 @@ ETC="${QM_ETC:-/etc/quickmind}"
 STACK="${QM_STACK:-/opt/quickmind/stack}"
 DATA="${QM_DATA:-/data/quickmind}"
 
-# shellcheck disable=SC1091
 . "$ETC/host.conf"
 SETTINGS="$ETC/settings.env"
-# shellcheck disable=SC2034 # read by the scripts that source this
 GENERATED="$ETC/generated.env"
 
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
@@ -24,7 +22,6 @@ setting() {
 write_compose_env() {
   local tag=latest
   if [ -f "$DATA/image.env" ]; then
-    # shellcheck disable=SC1091
     . "$DATA/image.env"
     tag="${API_TAG:-latest}"
   fi

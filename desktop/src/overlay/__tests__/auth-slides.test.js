@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -14,7 +21,7 @@ describe('consent checkbox: legal links', () => {
   it('desktop: links out via the external-URL bridge, without toggling the box', () => {
     expect(js).toMatch(/legalLink\('Terms of Service', LEGAL_URLS\.terms\)/);
     expect(js).toMatch(/legalLink\('Privacy Policy', LEGAL_URLS\.privacy\)/);
-    const fn = js.slice(js.indexOf('function legalLink('), js.indexOf('/* input limits'));
+    const fn = cutBetween(js, 'function legalLink(', 'const LIMITS = {');
     expect(fn).toMatch(/e\.stopPropagation\(\);/);
     expect(fn).toMatch(/API\.openExternalUrl\?\.\(url\)/);
     expect(fn).toMatch(/role: 'link', tabindex: '0'/);
@@ -111,7 +118,7 @@ describe('auth brand panel: feature slides', () => {
     expect(shell).toMatch(/Math\.abs\(dx\) >= 40 && Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.5/);
     expect(shell).toMatch(/brand\.addEventListener\('wheel'/);
     expect(shell).toMatch(/if \(now - wheelAt < 700\) return;/);
-    const dots = js.slice(js.indexOf('function progressDots('), js.indexOf('/* ───────────────────────── shortcuts'));
+    const dots = cutBetween(js, 'function progressDots(', 'function soloKeyOf(accel) {');
     expect(dots).toMatch(/onSelect\s*\n?\s*\? el\('button', \{ class: cls, type: 'button', 'aria-label': `Slide \$\{i \+ 1\} of \$\{total\}`, onClick: \(\) => onSelect\(i\) \}\)/);
     expect(css).toMatch(/\.ob-dots--nav \.ob-dots__d \{[^}]*cursor: pointer/);
     expect(css).toMatch(/\.auth__brand \{ cursor: grab; user-select: none;[^}]*-webkit-app-region: no-drag/);

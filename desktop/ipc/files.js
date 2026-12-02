@@ -172,7 +172,6 @@ function register(deps) {
       if (filePath && fs.existsSync(filePath)) {
         shell.showItemInFolder(filePath);
       } else {
-        // Fallback: open Downloads folder
         const os = require('os');
         shell.openPath(pathMod.join(os.homedir(), 'Downloads'));
       }

@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createRequire as __cr } from 'module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 const { ships, shipsPattern } = __cr(import.meta.url)('./fixtures/shipped.js');
 
 const read = (p) => readFileSync(resolve(__dirname, '../../..', p), 'utf8');
@@ -56,7 +63,7 @@ describe('onboarding: an unfinished tour is always resumed', () => {
   });
 
   it('routeAfterAuth asks the server, which sets the marker for an account not yet onboarded', () => {
-    const route = OB.slice(OB.indexOf('async function routeAfterAuth()'), OB.indexOf('/* The canvas is a fixed'));
+    const route = cutBetween(OB, 'async function routeAfterAuth()', 'const STEP_KEY =');
     expect(route).toMatch(/await API\.getOnboardingStatus\(\)/);
     const auth = read('ipc/auth.js');
     expect(auth).toMatch(/store\.set\("onboardingInProgress", !onboarded\);/);

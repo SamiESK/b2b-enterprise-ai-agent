@@ -1135,7 +1135,6 @@ async function getRecentNarratives(userId) {
       return result;
     }
 
-    // Fallback: time window was empty (user was away) — return the most recent
     const { rows: fallback } = await pool.query(
       `SELECT content, created_at FROM user_memory
        WHERE user_id = $1 AND memory_type = 'narrative' AND superseded_at IS NULL

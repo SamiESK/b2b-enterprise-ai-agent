@@ -1,9 +1,15 @@
-// @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -38,8 +44,13 @@ describe('lib/voiceGesture.js lives in the setup page too', () => {
 });
 
 describe('the practice screens hear the key go down and come up', () => {
-  const grab = (start, end) => OB.slice(OB.indexOf(start), OB.indexOf(end, OB.indexOf(start)));
-  const code = grab('function matchAccel(', '/* The modifier keys by side');
+  const grab = (start, end) => {
+    const a = OB.indexOf(start);
+    const b = OB.indexOf(end, a);
+    if (a < 0 || b < 0) throw new Error(`anchor not found: ${a < 0 ? start : end}`);
+    return OB.slice(a, b);
+  };
+  const code = grab('function matchAccel(', 'const MOD_SIDES =');
   const SOLO = { RightOption: { side: 'AltRight' } };
   const { matchAccel, isKeyOf } = new Function('IS_MAC', 'soloKeyOf', `${code}; return { matchAccel, isKeyOf };`)(true, (a) => SOLO[a] || null);
   const key = (k, c, mods = {}) => ({ key: k, code: c, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
@@ -70,7 +81,7 @@ describe('the practice screens hear the key go down and come up', () => {
   });
 
   it('the classifier\'s verdicts map onto the screen', () => {
-    const p = grab('const practice = (() => {', '/* A press of a voice key');
+    const p = grab('const practice = (() => {', 'function voicePress(');
     expect(p).toMatch(/onStart: \(a\) => call\(which, 'start', a\) === true,/);
     expect(p).toMatch(/onHoldEnd: \(\) => call\(which, 'finish'\),\s*onStop: \(\) => call\(which, 'finish'\),/);
     expect(p).toMatch(/onTapAlone: \(\) => call\(which, 'tapAlone'\),\s*onAbandon: \(\) => call\(which, 'cancel'\),/);
@@ -79,7 +90,7 @@ describe('the practice screens hear the key go down and come up', () => {
 });
 
 describe('no microphone is left on by a key let go before it opened', () => {
-  const fn = OB.slice(OB.indexOf('function createListener()'), OB.indexOf('/* The pill\'s bars.'));
+  const fn = cutBetween(OB, 'function createListener()', 'function _pillWave(s, onBars) {');
 
   it('a cancelled start throws its stream away; a stop waits for the start', () => {
     expect(fn).toMatch(/cancel\(\) \{\s*gen\+\+;/);
@@ -172,8 +183,13 @@ describe('Fn is practised through main', () => {
 });
 
 describe('setup takes one key or a combination (2026-11-05)', () => {
-  const grab = (start, end) => OB.slice(OB.indexOf(start), OB.indexOf(end, OB.indexOf(start)));
-  const code = grab('function accelFromEvent(', '/* live shortcut settings');
+  const grab = (start, end) => {
+    const a = OB.indexOf(start);
+    const b = OB.indexOf(end, a);
+    if (a < 0 || b < 0) throw new Error(`anchor not found: ${a < 0 ? start : end}`);
+    return OB.slice(a, b);
+  };
+  const code = grab('function accelFromEvent(', 'const shortcuts = IS_MAC');
   const make = (isMac) => new Function('IS_MAC', `${code}; return accelFromEvent;`)(isMac);
   const ev = (c, k, mods = {}) => ({ code: c, key: k, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
 

@@ -44,7 +44,13 @@ describe('revoking at Google', () => {
 });
 
 describe('Disconnect', () => {
-  const del = ROUTES.slice(ROUTES.indexOf("router.delete('/:provider'"), ROUTES.indexOf('// ── GET /api/integrations/gmail/thread'));
+  const delStart = ROUTES.indexOf("router.delete('/:provider'");
+  const delEnd = ROUTES.indexOf("router.post('/google/drive/save'", delStart);
+  const del = ROUTES.slice(delStart, delEnd);
+  it('finds the Disconnect route', () => {
+    expect(delStart).toBeGreaterThan(-1);
+    expect(delEnd).toBeGreaterThan(delStart);
+  });
   it('reads the token, deletes the row FIRST, then revokes — the disconnect never waits on Google to happen', () => {
     const read = del.indexOf('SELECT access_token, refresh_token FROM user_integrations');
     const drop = del.indexOf('DELETE FROM user_integrations');

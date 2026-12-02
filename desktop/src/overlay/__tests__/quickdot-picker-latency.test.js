@@ -10,10 +10,10 @@ const squeeze = (s) => String(s).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\
 const MD = read('ipc', 'magicDot.js');
 
 describe('the picker renders without waiting on the server', () => {
-  const handler = MD.slice(
-    MD.indexOf("ipcMain.handle('quickdot:get-prompts-filtered'"),
-    MD.indexOf('// ── QuickDot: run a prompt on the active selection'),
-  );
+  const _from = MD.indexOf("ipcMain.handle('quickdot:get-prompts-filtered'");
+  const _to = MD.indexOf("ipcMain.handle('quickdot:run-prompt'", _from);
+  if (_from < 0 || _to < 0) throw new Error('the picker handler is not where it was');
+  const handler = MD.slice(_from, _to);
   const H = squeeze(handler);
 
   it('returns the CACHED prompts, not the awaited server result', () => {

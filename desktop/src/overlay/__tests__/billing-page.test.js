@@ -9,7 +9,10 @@ const ROOT = path.resolve(DESKTOP, '..');
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 const html = src('desktop/overlay.html');
-const PANELS = html.slice(html.indexOf('<!-- ── Subscription panel ── -->'), html.indexOf('</p>', html.indexOf('id="qmBillFooter"')) + 4);
+const _panelsAt = html.indexOf('<div class="qm-account__panel" id="qmAccSubscription">');
+const _footerAt = html.indexOf('id="qmBillFooter"');
+if (_panelsAt < 0 || _footerAt < 0) throw new Error('the subscription panel is not where it was');
+const PANELS = html.slice(_panelsAt, html.indexOf('</p>', _footerAt) + 4);
 
 vi.mock('../dialog.js', () => ({ qmConfirm: vi.fn(async () => true) }));
 vi.mock('../utils.js', async (orig) => ({ ...(await orig()), showOk: vi.fn(), showErr: vi.fn() }));

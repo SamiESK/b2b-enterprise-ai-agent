@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createAssistantRun, buddySvg } from '../../shared/assistant-run.js';
 import { createAssistantSurface } from '../../shared/assistant-surface.js';

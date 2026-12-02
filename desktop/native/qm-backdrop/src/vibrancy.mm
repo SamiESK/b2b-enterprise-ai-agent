@@ -323,7 +323,6 @@ static void FitGlass(Backdrop& b) {
   [CATransaction commit];
 }
 
-// Apply b.glassTint to the glass view. tintColor is public NSGlassEffectView
 static void ApplyGlassTint(Backdrop& b) {
   if (!b.glass) return;
   if (![b.glass respondsToSelector:NSSelectorFromString(@"setTintColor:")]) return;
@@ -771,7 +770,6 @@ static void WatchMiniaturize(NSWindow* win) {
       PlaceDockShot(w, lp, shot);
       NSLog(@"[liquid-glass] dock animation: picture of the glass in place (window list, no colour bleed)");
     } else {
-      // Fallback: the translucent stand-in, so at least it is not black.
       lp.savedBg = w.backgroundColor;
       w.backgroundColor = [NSColor colorWithSRGBRed:kDockBacking[0] green:kDockBacking[1]
                                                blue:kDockBacking[2] alpha:kDockBacking[3]];
@@ -1032,7 +1030,6 @@ static Napi::Value SetMaterial(const Napi::CallbackInfo& info) {
         EnsureTintLayer(b);
       } else {
         if (b.glass) { DropTint(b); [b.glass removeFromSuperview]; b.glass = nil; }
-        // Never a DEPRECATED member: .dark/.light/.appearanceBased still compile
         NSVisualEffectMaterial mat = NSVisualEffectMaterialHUDWindow;
         if (matName == "underWindowBackground") mat = NSVisualEffectMaterialUnderWindowBackground;
         else if (matName == "sidebar")          mat = NSVisualEffectMaterialSidebar;
@@ -1364,7 +1361,6 @@ static Napi::Value AnimateShape(const Napi::CallbackInfo& info) {
   }
 }
 
-// ── reassert ────────────────────────────────────────────────────────────────
 static Napi::Value SetTint(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   QM_ENTER(env, "handle");
@@ -1893,7 +1889,6 @@ static void ProbeLayers(Napi::Env env, Napi::Array& out, CALayer* l, int depth, 
     if (s) o.Set("bg", Napi::String::New(env, [[NSString stringWithFormat:@"%.2f,%.2f,%.2f,%.2f",
         s.redComponent, s.greenComponent, s.blueComponent, s.alphaComponent] UTF8String]));
   }
-  // changed with the lens layer held on, so the difference is in here.
   if (l.filters.count) {
     Napi::Array fa = Napi::Array::New(env);
     uint32_t fi = 0;

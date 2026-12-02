@@ -30,7 +30,11 @@ describe('clearing the sources clears what was derived from them', () => {
   });
 
   it('lives on the route, not in one caller of it', () => {
-    const wipe = WIPE.slice(WIPE.indexOf('ipcMain.handle("wipe-all-data"'), WIPE.indexOf('// ── Active Conversation IPC'));
+    const start = WIPE.indexOf('ipcMain.handle("wipe-all-data"');
+    const end = WIPE.indexOf('ipcMain.handle("conversation:get-active"', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const wipe = WIPE.slice(start, end);
     expect(wipe, 'the wipe reaches it through clearMeetings').toMatch(/clearMeetings\(\)/);
     expect(wipe, 'and must NOT need its own brief-specific step').not.toMatch(/daily_?[Bb]rief/);
   });

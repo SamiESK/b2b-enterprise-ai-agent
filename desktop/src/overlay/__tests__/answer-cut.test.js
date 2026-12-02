@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildCutNotice, cutNoticeCopy, placeCutNotice, retireCutNotices } from '../../shared/cut-notice.js';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -92,7 +99,7 @@ describe('the strip', () => {
   });
 
   it('main sends the server the thread, and keeps its copy of the answer whole', () => {
-    const h = STRIP.slice(STRIP.indexOf('ipcMain.on("strip-continue-answer"'), STRIP.indexOf('// Open a URL in the system'));
+    const h = cutBetween(STRIP, 'ipcMain.on("strip-continue-answer"', 'ipcMain.handle("open-external-url"');
     expect(h).toContain('continueAnswer: true,');
     expect(h).toContain('conversationHistory: conv.map((m) => ({ role: m.role, content: m.content })),');
     expect(h).toContain('_replaceAnswer(prior, whole);');

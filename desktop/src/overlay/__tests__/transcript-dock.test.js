@@ -4,6 +4,13 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { atBottom, withFollow, jumpToNewest, wireTranscriptDock, MIN_TRANSCRIPT_PX, MIN_NOTES_PX, HEIGHT_KEY } from '../../shared/transcriptDock.js';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
@@ -167,7 +174,7 @@ describe('the live page is wired to the dock', () => {
   });
 
   it('a new line and a relabel both go through the follow rule — no unconditional scroll-to-bottom is left', () => {
-    const live = MTG.slice(MTG.indexOf('function _appendLiveSegment'), MTG.indexOf('// ── Typewriter caret'));
+    const live = cutBetween(MTG, 'function _appendLiveSegment', 'let _lmTypeQueue = [];');
     expect(live).toMatch(/withFollow\(wrap, \(\) => \{/);
     expect(live).toMatch(/\}, \{ newer: \$\('lmTxNewer'\) \}\);/);
     expect(live).toMatch(/withFollow\(wrap, \(\) => applyLiveRelabel\(/);

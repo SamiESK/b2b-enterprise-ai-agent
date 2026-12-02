@@ -60,15 +60,6 @@ function classifyStyleContext(context = '', fieldContext = '') {
 const STYLE_TONES    = new Set(['formal', 'casual', 'very_casual', 'excited']);
 const CLEANUP_LEVELS = new Set(['none', 'light', 'medium', 'high']);
 
-/**
- * Resolve { tone, cleanup, context } from the user's saved style settings.
- *
- * Unknown or missing values resolve to a null tone and 'medium' cleanup — the
- * behaviour that predates this feature — so a stale or hand-edited settings
- * blob can never break dictation. A NULL TONE IS NEUTRAL, not casual: it once
- * fell through into the casual branch and quietly stripped capitals, which read
- * as "formal was ignored".
- */
 function resolveStylePreset(styleSettings, context = '', fieldContext = '') {
   const s = styleSettings && typeof styleSettings === 'object' ? styleSettings : {};
   const ctx = classifyStyleContext(context, fieldContext);

@@ -666,7 +666,6 @@ $('qmDismissDelay').addEventListener('change', saveMinistripSettings);
     tintLive(a);
   });
 
-  // Seed from the stored value so the handle starts where the glass actually
   (async () => {
     try {
       const s = await window.electronAPI.getSettings();
@@ -707,7 +706,6 @@ $('qmDismissDelay').addEventListener('change', saveMinistripSettings);
     } catch {}
   });
 
-  // Seed from the stored value when settings open.
   (async () => {
     try {
       const s = await window.electronAPI.getStripScale();

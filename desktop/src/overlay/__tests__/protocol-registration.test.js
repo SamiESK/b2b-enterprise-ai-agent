@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -11,7 +18,7 @@ const MAIN = read('main.js');
 const PKG  = JSON.parse(read('package.json'));
 
 
-const block = MAIN.slice(MAIN.indexOf('// ── quickmind:// protocol registration'), MAIN.indexOf('// ── Register all IPC handlers'));
+const block = cutBetween(MAIN, "if (brand.isEnterprise()) {\n  console.log('[protocol]", 'const { saveToChatHistory } = ipcConversations.register({');
 
 describe('the packaged app registers itself, and is named properly', () => {
   it('takes the plain branch when not running from source', () => {

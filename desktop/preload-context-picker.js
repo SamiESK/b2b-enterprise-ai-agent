@@ -27,7 +27,6 @@ contextBridge.exposeInMainWorld('ctxAPI', {
   pointerInside: (v) => ipcRenderer.send('ctx:pointer-inside', !!v),
 });
 
-/* global document */
 ipcRenderer.on('glass:tint-css', (_e, payload) => {
   const vars = payload && payload.vars;
   if (!vars) return;

@@ -109,7 +109,6 @@ router.post('/change', authenticate, noCompanyBilling, async (req, res) => {
       case 'already_ending':
         return res.json({ ok: true, way: step.way, endsAt: step.endsAt.toISOString() });
       case 'free_now': {
-        // changed it, and that subscription must not be paid for on Free.
         const { rowCount } = await pool.query(
           `UPDATE users SET plan = 'free', stripe_subscription_id = NULL, subscription_status = NULL,
              current_period_end = NULL, subscription_cancel_at = NULL, payment_failed_at = NULL
