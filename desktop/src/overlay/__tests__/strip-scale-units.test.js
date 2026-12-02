@@ -75,7 +75,10 @@ describe('the two halves cannot drift apart', () => {
   it('main is never handed a percentage', () => {
     const s = read('src/overlay/settings.js');
     const _at = s.indexOf("const slider = $('qmStripScale')");
-    const fn = s.slice(_at, s.indexOf('// Seed from the stored value', _at));
+    const _end = s.indexOf('(async () => {', _at);
+    expect(_at).toBeGreaterThan(-1);
+    expect(_end).toBeGreaterThan(_at);
+    const fn = s.slice(_at, _end);
     expect(fn).toMatch(/setStripScale\(scale, true\)/);
     expect(fn).toMatch(/scaleLive\(scale\)/);
     expect(fn).toMatch(/setStripScale\(scaleFromPercent\(slider\.value\), false, true\)/);

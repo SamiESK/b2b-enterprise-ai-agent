@@ -2,13 +2,20 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.join(DESKTOP, ...p), 'utf8');
 
 describe('the context picker sizes to its content', () => {
   const SRC = read('context-picker.js');
-  const fn = SRC.slice(SRC.indexOf('function autosize()'), SRC.indexOf('// ── Data load'));
+  const fn = cutBetween(SRC, 'function autosize()', 'function dedupeById(arr) {');
 
   it('measures the list’s real content height', () => {
     expect(fn).toMatch(/elList\.scrollHeight/);

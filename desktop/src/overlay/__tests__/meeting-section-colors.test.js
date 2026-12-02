@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -14,7 +21,7 @@ describe('meeting detail sections are colour-coded by kind', () => {
   const css = read('css', 'overlay', '18-meetings.css');
 
   it('every section the detail body renders declares a data-kind, and no bare .mtg-section survives', () => {
-    const body = js.slice(js.indexOf('function _buildDetailBody'), js.indexOf('// ── Share meeting notes'));
+    const body = cutBetween(js, 'function _buildDetailBody', 'function _shareText(m) {');
     for (const k of KINDS) expect(body).toContain(`<div class="mtg-section" data-kind="${k}">`);
     expect(body).not.toMatch(/<div class="mtg-section">/);
   });

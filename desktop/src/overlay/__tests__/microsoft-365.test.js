@@ -4,6 +4,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildConfirmRow } from '../../shared/run-card.js';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const confirmSpy = vi.fn(async () => true);
@@ -152,7 +159,7 @@ describe('the organization’s own Microsoft app: the IPC', () => {
 
 describe('Admin › Data sources: Microsoft 365’s card', () => {
   const html = read('overlay.html');
-  const PANEL = html.slice(html.indexOf('<!-- ADMIN VIEWS START'), html.indexOf('<!-- ADMIN VIEWS END -->'));
+  const PANEL = cutBetween(html, '<div class="view qm-admin-view" id="adminActivityView">', '<div class="view" id="memoryView"');
   const GUIDE = 'Microsoft 365 for MODHS’s AI app: setup for IT\n…';
   const PERMS = ['openid', 'profile', 'email', 'offline_access', 'User.Read', 'Mail.Read', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite', 'Files.Read.All', 'People.Read'];
   const READY = { clientId: CID, tenantId: TID, secretHint: '…wxyz', status: 'ok', ready: true, setBy: { name: '<b>Jordan</b>', email: 'jordan@modhs.org' }, updatedAt: '2026-11-08T10:00:00.000Z' };
@@ -355,7 +362,7 @@ describe('the other cards and Settings › Connect', () => {
 
   it('the main window’s cards run a type on the one provider that has it', () => {
     const s = read('src/overlay/ipc-handlers.js');
-    const fn = s.slice(s.indexOf('function _actionProvider(a) {'), s.indexOf('// Confirm-first email card'));
+    const fn = cutBetween(s, 'function _actionProvider(a) {', 'function buildEmailCard(action) {');
     expect(fn).toContain("if (a.type === 'save_to_drive') return 'google';");
     expect(fn).toContain("if (a.type === 'save_to_onedrive' || a.type === 'reply_email') return 'microsoft';");
     expect(s).not.toContain("executeAction(action.provider || 'google'");

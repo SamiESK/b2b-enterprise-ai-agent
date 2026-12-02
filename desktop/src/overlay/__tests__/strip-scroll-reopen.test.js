@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const STRIP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../strip');
@@ -45,18 +52,18 @@ describe('reopening lands at the end of the conversation', () => {
   });
 
   it('the end is the last line of real content, never the empty spacer below it', () => {
-    const fn = RENDERER.slice(RENDERER.indexOf('export function showConversationEnd()'), RENDERER.indexOf('// Scroll to the last exchange at viewport top'));
+    const fn = cutBetween(RENDERER, 'export function showConversationEnd()', 'export function _scrollToLast() {');
     expect(fn).toMatch(/_scrollTo\(_contentMaxScrollTop\(\)\);/);
     expect(fn).toMatch(/_trimSpacer\(\);/);
   });
 
   it('leaves a streaming answer to its own pin and follow', () => {
-    const fn = RENDERER.slice(RENDERER.indexOf('export function showConversationEnd()'), RENDERER.indexOf('// Scroll to the last exchange at viewport top'));
+    const fn = cutBetween(RENDERER, 'export function showConversationEnd()', 'export function _scrollToLast() {');
     expect(fn).toMatch(/if \(_pinnedTop >= 0 \|\| _isGenerating\(\)\) return;/);
   });
 
   it('is applied again while the window settles, unless the person has scrolled since', () => {
-    const fn = RENDERER.slice(RENDERER.indexOf('export function showConversationEnd()'), RENDERER.indexOf('// Scroll to the last exchange at viewport top'));
+    const fn = cutBetween(RENDERER, 'export function showConversationEnd()', 'export function _scrollToLast() {');
     expect(fn).toMatch(/if \(_userScrollAt > asked\) return;/);
     expect(fn).toMatch(/for \(const ms of \[120, 360, 720\]\) _endTimers\.push\(setTimeout\(apply, ms\)\);/);
     expect(RENDERER).toMatch(/for \(const ev of \['wheel', 'touchstart', 'mousedown', 'keydown'\]\) \{\s*convThread\.addEventListener\(ev, \(\) => \{ _userScrollAt = performance\.now\(\); \}, \{ passive: true, capture: true \}\);/);

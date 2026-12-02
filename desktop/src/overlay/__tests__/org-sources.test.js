@@ -15,8 +15,10 @@ vi.mock('../utils.js', async (orig) => {
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
 const html = read('overlay.html');
-const start = html.indexOf('<!-- ADMIN VIEWS START');
-const PANEL = html.slice(start, html.indexOf('<!-- ADMIN VIEWS END -->'));
+const start = html.indexOf('<div class="view qm-admin-view" id="adminActivityView">');
+const end = html.indexOf('<div class="view" id="memoryView"', start);
+if (start < 0 || end < 0) throw new Error('the admin views are not where they were');
+const PANEL = html.slice(start, end);
 const CONNECT = '<div class="qm-settings__panel is-active" id="qmPanelConnect"><div id="qmConnectList"></div></div>';
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 

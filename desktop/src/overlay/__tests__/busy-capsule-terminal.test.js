@@ -2,6 +2,18 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
+const cutFrom = (src, from) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  return src.slice(a);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -30,7 +42,7 @@ describe('the hide is as explicit as the show', () => {
 
 describe('every exit clears it', () => {
   it('clears on a silent recording, where no bubble is ever queued', () => {
-    const q = PILL.slice(PILL.indexOf('// Queue user message BEFORE showing strip'));
+    const q = cutFrom(PILL, 'if (transcript) {\n      console.log(`[pill-start-stream] queuing');
     expect(q.slice(0, 700)).toMatch(/} else \{[\s\S]*_clearStripBusyCapsule\(\);/);
   });
 
@@ -78,7 +90,7 @@ describe('the watchdog is the part that makes this class of bug non-fatal', () =
   });
 
   it('is armed by both capsule states, not just processing', () => {
-    const listening  = MIC.slice(MIC.indexOf('export function _showListeningPill'), MIC.indexOf('/* THE SPINNER HAD NO OWNER.'));
+    const listening  = cutBetween(MIC, 'export function _showListeningPill', 'const PROCESSING_MAX_MS =');
     const processing = MIC.slice(MIC.indexOf('export function _showProcessingPill'), MIC.indexOf('export function _hideListeningPill'));
     expect(listening,  '"Listening…" arms it').toMatch(/_armProcessingWatchdog\(\);/);
     expect(processing, '"Processing…" arms it').toMatch(/_armProcessingWatchdog\(\);/);

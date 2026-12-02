@@ -4,6 +4,13 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createRequire as __cr } from 'module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 const { ships, shipsPattern } = __cr(import.meta.url)('./fixtures/shipped.js');
 
 
@@ -93,7 +100,7 @@ describe('QuickMindUIA.cs registers ax-dump / speakers / speakers-watch', () => 
   });
 
   it('speakers-watch runs until stdin closes and stops when stdout breaks', () => {
-    const fn = S.slice(S.indexOf('privatestaticintSpeakersWatch('), S.indexOf('//──P/Invoke'));
+    const fn = cutBetween(S, 'privatestaticintSpeakersWatch(', 'privatestaticstringMicUsersLine(');
     expect(fn).toContain('while(Console.In.ReadLine()!=null){}');
     expect(fn).toContain('_watchStop=true;');
     expect(fn).toContain('while(!_watchStop)');

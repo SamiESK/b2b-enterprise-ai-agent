@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -40,7 +47,7 @@ describe('in-page memory surfaces are never veils', () => {
     expect(root).toMatch(/data-atlas-view="field" role="tab">Map</);
     expect(root).toMatch(/data-atlas-view="index" role="tab">List</);
     expect(root).toMatch(/id="atlasSearchInput"/);
-    const page = html.slice(html.indexOf('id="atlasRoot"'), html.indexOf('<!-- Legacy panels kept for compat -->'));
+    const page = cutBetween(html, 'id="atlasRoot"', '<div id="memoryPanelMap"');
     expect(page).not.toMatch(/3D Map|atlas-seg/);
   });
 

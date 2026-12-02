@@ -2,12 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
 const html = read('overlay.html');
-const modal = html.slice(html.indexOf('<div id="dvModal"'), html.indexOf('<!-- ══════ QUICKDOT MODAL'));
+const modal = cutBetween(html, '<div id="dvModal"', '<div class="qd-modal-backdrop" id="qdModalBackdrop"');
 const js = read('src/overlay/dictionary.js');
 
 describe('the Add word window', () => {

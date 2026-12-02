@@ -56,7 +56,11 @@ describe('billing period: read by planGate.currentPeriodStart, shared with the c
 
   it('is exported, and looks up the most recent row that has not already ended', () => {
     expect(g).toMatch(/module\.exports = \{[\s\S]*currentPeriodStart/);
-    const fn = g.slice(g.indexOf('async function currentPeriodStart('), g.indexOf('/**\n * Overflow'));
+    const start = g.indexOf('async function currentPeriodStart(');
+    const end = g.indexOf('async function _pastPeriodOverflow(', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const fn = g.slice(start, end);
     expect(fn).toMatch(/ORDER BY period_start DESC LIMIT 1/);
     expect(fn).toMatch(/if \(r && new Date\(r\.period_end\) > new Date\(\)\) return new Date\(r\.period_start\);/);
   });

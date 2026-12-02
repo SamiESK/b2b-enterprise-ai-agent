@@ -4,7 +4,14 @@ import { resolve, join } from 'node:path';
 
 const D = resolve(__dirname, '../../..');
 const read = (p) => readFileSync(join(D, p), 'utf8');
-const between = (s, a, b) => s.slice(s.indexOf(a), b ? s.indexOf(b, s.indexOf(a)) : undefined);
+const between = (s, a, b) => {
+  const from = s.indexOf(a);
+  if (from < 0) throw new Error(`anchor not found: ${a}`);
+  if (!b) return s.slice(from);
+  const to = s.indexOf(b, from);
+  if (to < 0) throw new Error(`anchor not found: ${b}`);
+  return s.slice(from, to);
+};
 
 const WM = read('lib/windowManager.js');
 const CPP = read('native/qm-backdrop/src/backdrop.cpp');
@@ -13,7 +20,7 @@ const IDX = read('native/qm-backdrop/index.js');
 const BD = read('lib/backdrop.js');
 const CSS = read('css/collapsed-pill.css');
 
-const pure = between(WM, 'const STRIP_EDGE = Object.freeze({', '/**\n * Set the glass\'s own edge');
+const pure = between(WM, 'const STRIP_EDGE = Object.freeze({', 'function _setStripEdge(');
 const { STRIP_EDGE, _stripEdgeTarget } = new Function(`${pure}; return { STRIP_EDGE, _stripEdgeTarget };`)();
 
 describe('which edge, where', () => {
@@ -68,7 +75,7 @@ describe('which edge, where', () => {
 
   it('sliver ⇄ pill keeps the edge on: the same target, so the hover never re-fades it', () => {
     expect(_stripEdgeTarget('collapsed', 'bar')).toBe(_stripEdgeTarget('collapsed', 'pill'));
-    const set = between(WM, 'function _setStripEdge(', '/**\n * Put acrylic on the COLLAPSED pill');
+    const set = between(WM, 'function _setStripEdge(', 'function _setCollapsedGlass(');
     expect(set).toContain('if (!first && !restart && state._stripEdge === target) return true;');
   });
 
@@ -79,7 +86,7 @@ describe('which edge, where', () => {
 });
 
 describe('main drives it', () => {
-  const set = between(WM, 'function _setStripEdge(', '/**\n * Put acrylic on the COLLAPSED pill');
+  const set = between(WM, 'function _setStripEdge(', 'function _setCollapsedGlass(');
 
   it('only on the native glass, skipping an unchanged target unless restarted `from` a value', () => {
     expect(set).toContain('if (!win || win.isDestroyed() || !backdrop.isNativeShape(win)) return false;');
@@ -178,11 +185,11 @@ describe('Windows: a stroke bound to the clip', () => {
     expect(build).toContain('try { r0 = (b.cornerClip ? b.cornerClip : b.clip).TopLeftRadius(); } catch (...) {}');
     expect(between(CPP, 'void ApplyShapeNow(Backdrop& b, const Shape& sh) {', '\n}\n')).toContain('SetEdgeRadius(b, sh.tl);');
     const anim = between(CPP, 'Napi::Value AnimateShape(', 'Napi::Value Reassert(');
-    const corner = between(anim, '// ── THE CORNER CLIP (Backdrop::cornerClip)', 'if (!refused.empty())');
+    const corner = between(anim, 'if (b->cornerClip && b->inner) {', 'if (!refused.empty())');
     expect(corner).toContain('SetEdgeRadius(*b, rc);');
     expect(corner).toContain('try { b->edgeProps.StartAnimation(L"R", radAnim[0]); } catch (...) {}');
     expect(corner).toContain('if (i == 0) SetEdgeRadius(*b, r);');
-    const boxRadius = between(anim, 'const Shape& start = kfs.front().shape;', '// ── THE CORNER CLIP (Backdrop::cornerClip)');
+    const boxRadius = between(anim, 'const Shape& start = kfs.front().shape;', 'if (b->cornerClip && b->inner) {');
     expect(boxRadius).not.toContain('SetEdgeRadius');
   });
 
@@ -365,7 +372,7 @@ describe('macOS: two bordered layers handed the mask\'s own animations', () => {
     expect(sync).toContain('b.rim.cornerRadius = RimInsetRadius(b.mask.cornerRadius);');
     const bm = between(MM, 'static void BuildMask(', '\n}\n');
     expect(bm).toContain('EnsureRimLayer(b, win);');
-    const anim = between(MM, 'static Napi::Value AnimateShape(', '// ── reassert');
+    const anim = between(MM, 'static Napi::Value AnimateShape(', 'static Napi::Value SetTint(');
     expect(anim).toContain('if (b.rimDark) { @try { [b.rimDark addAnimation:a forKey:keys[i]]; } @catch (NSException*) {} }');
     expect(anim).toContain('CAKeyframeAnimation* ai = (CAKeyframeAnimation*)[a copy];');
     expect(anim).toContain('ai.values = valsIn[i];');

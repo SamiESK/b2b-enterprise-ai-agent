@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '../../..');
@@ -177,7 +184,7 @@ describe('ipc/meeting wiring', () => {
 
   it('names the meeting from the live notes, which outlive _stopLiveNotes', () => {
     expect(src).toMatch(/describeFinish\(payload, _liveNotes && _liveNotes\.title\)/);
-    const stop = src.slice(src.indexOf('function _stopLiveNotes'), src.indexOf('// Live meeting AI chat'));
+    const stop = cutBetween(src, 'function _stopLiveNotes', 'async function _handleLiveChat(');
     expect(stop).not.toMatch(/_liveNotes = null/);
   });
 

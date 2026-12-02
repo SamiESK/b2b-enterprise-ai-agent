@@ -4,6 +4,13 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import path from 'path';
 import * as SHARED from '../../shared/solo-keys.js';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -120,8 +127,13 @@ describe('lib/shortcuts.js', () => {
   const S = read('lib/shortcuts.js');
 
   it('parses a right-side modifier name to its own key code, marked solo', () => {
-    const grab = (start, end) => S.slice(S.indexOf(start), S.indexOf(end, S.indexOf(start)));
-    const code = grab('const MOD_NAMES', '/**\n * Parse a hotkey') + grab('function parseHotkeyStr', '/**\n * Resolve');
+    const grab = (start, end) => {
+    const a = S.indexOf(start);
+    const b = S.indexOf(end, a);
+    if (a < 0 || b < 0) throw new Error(`anchor not found: ${a < 0 ? start : end}`);
+    return S.slice(a, b);
+  };
+    const code = grab('const MOD_NAMES', 'function parseHotkeyStr') + grab('function parseHotkeyStr', 'function _normalizeModRequirement');
     const NAMES = { z: 44, rightoption: RIGHT_ALT, rightalt: RIGHT_ALT };
     const { parseHotkeyStr } = new Function('KEY_NAME_TO_CODE', 'SOLO_CODES', `${code}; return { parseHotkeyStr };`)(NAMES, new Set([RIGHT_ALT]));
     expect(parseHotkeyStr('RightOption')).toEqual({ mods: new Set(), keycode: RIGHT_ALT, mouseButton: null, solo: true });
@@ -187,7 +199,7 @@ describe('lib/shortcuts.js', () => {
   });
 
   it('validation: a left modifier alone says which keys work; a solo key is alone, and not a QuickDot shortcut', () => {
-    const fn = S.slice(S.indexOf('function validateHotkey('), S.indexOf('// System-reserved combos'));
+    const fn = cutBetween(S, 'function validateHotkey(', 'const RESERVED =');
     expect(fn).toMatch(/if \(_preParsed\.mods\.size < 2\) \{\s*return \{ ok: false, message: `One key on its own works when it is a right-side one: \$\{_soloKeysSentence\(\)\}\. The left ones are part of everyday shortcuts\.` \};/);
     expect(fn).toMatch(/if \(_preParsed && _preParsed\.solo\) \{[\s\S]*works on its own: press it without other keys\.[\s\S]*if \(!SOLO_CAPABLE_TARGETS\.has\(targetId\)\)/);
     expect(S).toMatch(/const SOLO_CAPABLE_TARGETS = new Set\(\['main', 'dict', 'strip'\]\);/);

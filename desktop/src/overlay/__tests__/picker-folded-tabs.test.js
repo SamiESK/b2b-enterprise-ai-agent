@@ -4,6 +4,13 @@ import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, rmSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -97,7 +104,7 @@ describe('the tab list script and its output', () => {
   const MC = readFileSync(path.join(D, 'lib/macCapture.js'), 'utf8');
 
   it('Chrome’s script reads every tab’s id in one Apple event and writes it through qmTabId; Safari’s never asks', () => {
-    const script = MC.slice(MC.indexOf('function _tabsScript('), MC.indexOf('// A tab id from the script'));
+    const script = cutBetween(MC, 'function _tabsScript(', 'function _tabIdOf(raw) {');
     expect(script).toMatch(/const readIds = CHROME_FAMILY\.has\(appName\)/);
     expect(script).toMatch(/set tIds to id of every tab of w/);
     expect(script).toMatch(/if \(count of tIds\) >= i then set k to my qmTabId\(item i of tIds\)/);

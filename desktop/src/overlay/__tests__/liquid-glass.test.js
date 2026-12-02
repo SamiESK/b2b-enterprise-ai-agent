@@ -3,6 +3,13 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -80,7 +87,7 @@ describe('the main window is wired for it', () => {
   });
 
   it('every main-window glass repair goes through _rebuildMainGlass, which never sets vibrancy on a Liquid Glass window', () => {
-    const fn = WM.slice(WM.indexOf('const _rebuildMainGlass = '), WM.indexOf('// ── macOS FULLSCREEN TRANSITION SHIELD'));
+    const fn = cutBetween(WM, 'const _rebuildMainGlass = ', 'let _fsShieldUp = false;');
     expect(fn.indexOf('if (state.mainWindowLiquidGlass) {')).toBeLessThan(fn.indexOf('setVibrancy(null)'));
     expect(fn).toMatch(/liquidGlass\.apply\(w, \{ radius: _fillKind\(\) \? 0 : liquidGlass\.LIQUID_GLASS_RADIUS \}\);\s*return;/);
     const hr = WM.slice(WM.indexOf('const _hardResetVibrancy = '), WM.indexOf("state.mainWindow.on('restore', _hardResetVibrancy)"));
@@ -143,14 +150,14 @@ describe('the strip: qm-backdrop hosts NSGlassEffectView under the same mask', (
   });
 
   it('replaces the effect view (never both), reuses a live glass view, and masks the CONTAINER', () => {
-    const br = MM.slice(MM.indexOf('} else if (matName == "liquidGlass" && glassCls) {'), MM.indexOf('// Never a DEPRECATED member'));
+    const br = cutBetween(MM, '} else if (matName == "liquidGlass" && glassCls) {', 'NSVisualEffectMaterial mat = NSVisualEffectMaterialHUDWindow;');
     expect(br).toMatch(/if \(b\.glass && b\.glass\.superview == b\.container\) \{/);
     expect(br.indexOf('b.vev = nil;')).toBeLessThan(br.indexOf('[[glassCls alloc] initWithFrame:GlassFrame(b)]'));
     expect(br).toMatch(/\[b\.container addSubview:b\.glass\];/);
     expect(br).toMatch(/BuildMask\(b, win, CGRectIsNull\(b\.shape\) \? b\.container\.bounds : b\.shape, b\.radius\);/);
     const bm = MM.slice(MM.indexOf('static void BuildMask('), MM.indexOf('static NSString* ApplyShapeNow('));
     expect(bm).toMatch(/if \(b\.vev\) \{[\s\S]*\} else if \(b\.container\) \{[\s\S]*b\.container\.layer\.mask = b\.mask;/);
-    expect(MM).toMatch(/\} else \{[\s\S]{0,200}if \(b\.glass\) \{ DropTint\(b\); \[b\.glass removeFromSuperview\]; b\.glass = nil; \}\n {8}\/\/ Never a DEPRECATED member/);
+    expect(MM).toMatch(/\} else \{[\s\S]{0,200}if \(b\.glass\) \{ DropTint\(b\); \[b\.glass removeFromSuperview\]; b\.glass = nil; \}\n {8}NSVisualEffectMaterial mat = NSVisualEffectMaterialHUDWindow;/);
   });
 
   it('teardown, "none" and the repair pass all know about the glass view', () => {
@@ -175,7 +182,7 @@ describe('the strip glass is tinted dark, like the app', () => {
   it('the native side sets NSGlassEffectView.tintColor, guarded, on create and on reuse', () => {
     expect(MM).toMatch(/if \(!\[b\.glass respondsToSelector:NSSelectorFromString\(@"setTintColor:"\)\]\) return;/);
     expect(MM).toMatch(/\[b\.glass setValue:c forKey:@"tintColor"\];/);
-    const br = MM.slice(MM.indexOf('} else if (matName == "liquidGlass" && glassCls) {'), MM.indexOf('// Never a DEPRECATED member'));
+    const br = cutBetween(MM, '} else if (matName == "liquidGlass" && glassCls) {', 'NSVisualEffectMaterial mat = NSVisualEffectMaterialHUDWindow;');
     expect((br.match(/ApplyGlassTint\(b\);/g) || []).length).toBe(2);
     expect(MM).toMatch(/if \(opts\.Has\("glassTint"\) && opts\.Get\("glassTint"\)\.IsObject\(\)\)/);
   });
@@ -504,7 +511,7 @@ describe('the Dock picture keeps the colour bleed (ScreenCaptureKit, minimize he
 
 describe('the settled open strip gets the main window\'s rim and colour bleed', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
-  const fit = MM.slice(MM.indexOf('static void FitGlass('), MM.indexOf('// Apply b.glassTint to the glass view.'));
+  const fit = cutBetween(MM, 'static void FitGlass(', 'static void ApplyGlassTint(Backdrop& b) {');
 
   it('fitted = the shape and its radius; unfitted = the bled frame', () => {
     expect(fit).toMatch(/const CGRect want = fit \? b\.shape : GlassFrame\(b\);/);

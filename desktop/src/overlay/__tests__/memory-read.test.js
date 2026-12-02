@@ -2,11 +2,18 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const html = readFileSync(path.join(DESKTOP, 'overlay.html'), 'utf8');
-const ATLAS = html.slice(html.indexOf('<div class="atlas-root mood-ink" id="atlasRoot">'), html.indexOf('<!-- Legacy panels kept for compat -->'));
+const ATLAS = cutBetween(html, '<div class="atlas-root mood-ink" id="atlasRoot">', '<div id="memoryPanelMap"');
 
 const ctrl = {};
 const resetCtrl = () => {

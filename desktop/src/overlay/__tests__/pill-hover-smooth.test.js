@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const require = createRequire(import.meta.url);
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -235,7 +242,7 @@ describe('main shapes the glass to the live box, on the engine that needs it', (
   });
 
   it('a live sample of a declared rung is the shape, between the box it leaves and the rung it goes to', () => {
-    const shape = WM.slice(WM.indexOf('function _collapsedGlassShape('), WM.indexOf('// ── THE STRIP\'S EDGE, DRAWN BY THE GLASS'));
+    const shape = cutBetween(WM, 'function _collapsedGlassShape(', 'const STRIP_EDGE = Object.freeze({');
     expect(shape).toMatch(/function _collapsedGlassShape\(bounds, opts\)/);
     expect(shape).toMatch(/if \(!\(opts && opts\.live\) && r && r\.rung !== state\._liveRung\) \{/);
     expect(shape).toMatch(/state\._liveFrom = g \? \{ w: Math\.max\(0, g\.w - 2\), h: Math\.max\(0, g\.h - 2\) \} : null;/);

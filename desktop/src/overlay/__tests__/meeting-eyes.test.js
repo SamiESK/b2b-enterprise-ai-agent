@@ -4,6 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -174,12 +181,12 @@ describe('wiring: main sends the line, the page shows it', () => {
 
   it('with no app at Record, main keeps looking with the prompt\'s own detector, and starts the poller when it finds one', () => {
     expect(ipc).toMatch(/_startSpeakerEyes\(appContext, \{ startedAtMs: _recorder\.startedAt\.getTime\(\), obsLog, discovery \}\);/);
-    const fn = ipc.slice(ipc.indexOf('function _startSpeakerEyes('), ipc.indexOf('// Stop the speaker poller BEFORE the recorder stops'));
+    const fn = cutBetween(ipc, 'function _startSpeakerEyes(', 'async function _stopSpeakerPoller() {');
     expect(fn).toMatch(/_sendEyes\(\{ state: 'searching' \}\);/);
     expect(fn).toMatch(/detect: \(\) => detectActiveMeeting\(state\) \|\| detectMeetingApp\(state\),/);
     expect(fn).toMatch(/stillLooking: \(\) => !!\(_recorder && _recorder\.isRecording && !_speakerPoller\),/);
     expect(fn).toMatch(/if \(!_startSpeakerPollerFor\(app, ctx\)\) _sendEyes\(\{ state: 'unsupported', app \}\);/);
-    const stop = ipc.slice(ipc.indexOf('async function _stopSpeakerPoller()'), ipc.indexOf('// Close the meeting\'s diagnostic bundle'));
+    const stop = cutBetween(ipc, 'async function _stopSpeakerPoller()', 'function _finishDiagnostics(');
     expect(stop).toMatch(/_stopEyesLook\(\);/);
   });
 

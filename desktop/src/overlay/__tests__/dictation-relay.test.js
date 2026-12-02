@@ -2,6 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -49,7 +56,7 @@ describe('dictation relay: the strip indicates a strip-open dictation', () => {
     expect(MIC).toMatch(/_listenLabel\.textContent = app \? `Dictating [^`]*\$\{_shortApp\(app\)\}` : 'Dictating…'/);
     expect(MIC).toMatch(/`Pasted [^`]*\$\{_shortApp\(app\)\}`/);
     expect(MIC).not.toMatch(/_listenLabel\.innerHTML/);
-    const hideFn = MIC.slice(MIC.indexOf('export function _hideListeningPill'), MIC.indexOf('/* ── Dictation relay'));
+    const hideFn = cutBetween(MIC, 'export function _hideListeningPill', 'const APP_NAME_MAX =');
     expect(hideFn).toMatch(/classList\.remove\('processing', 'dictation', 'done'\)/);
   });
 

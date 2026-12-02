@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire as __cr } from 'module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 const { ships, shipsPattern } = __cr(import.meta.url)('./fixtures/shipped.js');
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -13,7 +20,7 @@ const CSS = read('css', 'overlay', '03-sidebar.css');
 
 
 describe('the listener records and transcribes for real', () => {
-  const fn = OB.slice(OB.indexOf('function createListener()'), OB.indexOf('/* The pill\'s bars.'));
+  const fn = cutBetween(OB, 'function createListener()', 'function _pillWave(s, onBars) {');
 
   it('uses the microphone and the existing transcribe bridge — no new IPC', () => {
     expect(fn).toContain('navigator.mediaDevices.getUserMedia');
@@ -111,7 +118,7 @@ describe('the command practice is a mic test: "Say anything"', () => {
 });
 
 describe('the dictation demo types what was actually said', () => {
-  const fn = OB.slice(OB.indexOf('function DictDemo()'), OB.indexOf('/* ───────────────────────── Hotkeys'));
+  const fn = cutBetween(OB, 'function DictDemo()', 'function Hotkeys() {');
 
   it('no longer reveals the hardcoded quote', () => {
     expect(fn).toContain('DICT_QUOTE');

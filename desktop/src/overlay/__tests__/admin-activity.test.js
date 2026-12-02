@@ -2,12 +2,19 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
 const html = read('overlay.html');
-const PANEL = html.slice(html.indexOf('<!-- ADMIN VIEWS START'), html.indexOf('<!-- ADMIN VIEWS END -->'));
+const PANEL = cutBetween(html, '<div class="view qm-admin-view" id="adminActivityView">', '<div class="view" id="memoryView"');
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 
 const NOW = new Date('2026-11-24T15:30:00Z').getTime();

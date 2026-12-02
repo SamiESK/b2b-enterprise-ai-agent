@@ -205,8 +205,13 @@ describe('Fn in lib/shortcuts.js', () => {
   const FN_CODE = 0x1F063;
 
   it('"Fn" (or "Globe") parses alone to its own code, solo; with other keys it is refused', () => {
-    const grab = (start, end) => S.slice(S.indexOf(start), S.indexOf(end, S.indexOf(start)));
-    const code = grab('const MOD_NAMES', '/**\n * Parse a hotkey') + grab('function parseHotkeyStr', '/**\n * Resolve');
+    const grab = (start, end) => {
+    const a = S.indexOf(start);
+    const b = S.indexOf(end, a);
+    if (a < 0 || b < 0) throw new Error(`anchor not found: ${a < 0 ? start : end}`);
+    return S.slice(a, b);
+  };
+    const code = grab('const MOD_NAMES', 'function parseHotkeyStr') + grab('function parseHotkeyStr', 'function _normalizeModRequirement');
     const { parseHotkeyStr } = new Function('KEY_NAME_TO_CODE', 'SOLO_CODES', 'FN_CODE', `${code}; return { parseHotkeyStr };`)({ z: 44 }, new Set(), FN_CODE);
     expect(parseHotkeyStr('Fn')).toEqual({ mods: new Set(), keycode: FN_CODE, mouseButton: null, solo: true, fn: true });
     expect(parseHotkeyStr('Globe').fn).toBe(true);

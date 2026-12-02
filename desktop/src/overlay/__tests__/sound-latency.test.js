@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const require_ = createRequire(import.meta.url);
@@ -139,7 +146,7 @@ describe('the wiring', () => {
   const PRE = read('preload-strip.js');
 
   it('the start message goes out before anything that launches a process', () => {
-    const fn = SC.slice(SC.indexOf('function triggerFloatingPill(config) {'), SC.indexOf('// ── Registration'));
+    const fn = cutBetween(SC, 'function triggerFloatingPill(config) {', 'const MAC_DEFAULT_MAIN_SHORTCUT =');
     const send = fn.indexOf("webContents.send('pill-start-recording'");
     expect(send).toBeGreaterThan(-1);
     expect(send).toBeLessThan(fn.indexOf('setDictationRecording(true, config.mode)'));
@@ -160,7 +167,7 @@ describe('the wiring', () => {
   });
 
   it('command: the screen capture starts after the start message, on both paths', () => {
-    const cb = SC.slice(SC.indexOf('_voiceStarts.command = ({ downAt, takeId } = {}) => {'), SC.indexOf('// ─ 2) Dictation shortcut'));
+    const cb = cutBetween(SC, '_voiceStarts.command = ({ downAt, takeId } = {}) => {', 'const _rawDictStored =');
     const triggers = [...cb.matchAll(/triggerFloatingPill\(\{/g)].map((m) => m.index);
     const captures = [...cb.matchAll(/captureScreenContextFromActiveWindow\(\)/g)].map((m) => m.index);
     expect(triggers).toHaveLength(2);
@@ -170,7 +177,7 @@ describe('the wiring', () => {
   });
 
   it('command with the strip open pauses media once (a second press of play/pause resumed it)', () => {
-    const cb = SC.slice(SC.indexOf('_voiceStarts.command = ({ downAt, takeId } = {}) => {'), SC.indexOf('// ─ 2) Dictation shortcut'));
+    const cb = cutBetween(SC, '_voiceStarts.command = ({ downAt, takeId } = {}) => {', 'const _rawDictStored =');
     const expanded = cb.slice(cb.indexOf("if (state.pillViewMode === 'expanded') {"), cb.indexOf('return true;', cb.indexOf("if (state.pillViewMode === 'expanded') {")));
     expect(expanded).toContain('triggerFloatingPill({');
     expect(expanded).not.toMatch(/pauseMedia\(\)/);

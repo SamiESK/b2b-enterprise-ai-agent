@@ -4,6 +4,13 @@ import { fileURLToPath } from 'url';
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -218,14 +225,14 @@ describe('wiring', () => {
     expect(MAC).toMatch(/async function extractTextMac\(specs, \{ command = '' \} = \{\}\)/);
     const nonBrowser = MAC.slice(MAC.indexOf("if (appName === 'Messages') text = await _extractMessagesDbMac(charLimit);"));
     expect(nonBrowser.indexOf('else if (isWhatsAppApp(appName))')).toBeLessThan(nonBrowser.indexOf('if (!text) text = await _extractAXTextMac(appName, charLimit);'));
-    const fn = MAC.slice(MAC.indexOf('async function _extractWhatsAppStoreMac('), MAC.indexOf('// Chrome/Chromium (and Electron/CEF apps)'));
+    const fn = cutBetween(MAC, 'async function _extractWhatsAppStoreMac(', 'const _axManualEnabled = new Set();');
     expect(fn).toMatch(/if \(r\.reason === 'permission'\) \{\n\s+try \{ require\('\.\/permissionGuard'\)\.explain\('fullDisk'\); \}/);
     expect(CTX).toMatch(/await extractTextMac\(specs, \{ command \}\);/);
   });
 
   it('the window is read to see the open chat only when one is on this desktop', () => {
     expect(MAC).toMatch(/readChat\(\{ command, charLimit, visibleText: \(\) => _whatsAppWindowText\(appName\) \}\)/);
-    const fn = MAC.slice(MAC.indexOf('async function _whatsAppWindowText('), MAC.indexOf('// Chrome/Chromium (and Electron/CEF apps)'));
+    const fn = cutBetween(MAC, 'async function _whatsAppWindowText(', 'const _axManualEnabled = new Set();');
     expect(fn).toMatch(/frontWindowOf\(appName\)[\s\S]*if \(w && w\.id == null\) return null;\n\s+return _extractAXTextMac\(appName, 30000\);/);
   });
 

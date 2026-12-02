@@ -2,6 +2,13 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
+const cutBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) throw new Error(`anchor not found: ${from}`);
+  const b = src.indexOf(to, a);
+  if (b < 0) throw new Error(`anchor not found: ${to}`);
+  return src.slice(a, b);
+};
 
 const require_ = createRequire(import.meta.url);
 const DESKTOP = resolve(__dirname, '../../..');
@@ -144,7 +151,7 @@ describe('every sign-in records its choice', () => {
   });
 
   it('a session saved again keeps its own choice; only a new sign-in sets one', () => {
-    const persist = auth.slice(auth.indexOf('function _persistSession('), auth.indexOf('// ── Two-step verification (ADR 0010)'));
+    const persist = cutBetween(auth, 'function _persistSession(', 'let _mfaPending = null;');
     expect(persist).toContain("if (typeof remember === 'boolean') authRemember.setRemember(remember, store);");
     expect(auth).toContain('_persistSession(session, store.get("authUser")?.email);');
     for (const h of ['ipcMain.handle("auth:signup"', 'ipcMain.handle("auth:reset-password"', 'ipcMain.handle("auth:verify-otp"']) {
@@ -160,7 +167,7 @@ describe('every sign-in records its choice', () => {
 
   it('the screen sends it: the box starts ticked and is wired, for the password and the buttons', () => {
     const ob = read('onboarding.js');
-    const signIn = ob.slice(ob.indexOf('function SignIn() {'), ob.indexOf('/* N-digit OTP'));
+    const signIn = cutBetween(ob, 'function SignIn() {', 'function otpInput(');
     expect(signIn).toContain('let remember = true;');
     expect(signIn).toContain('const r = await API.authLogin(email, password, remember);');
     expect(signIn).toContain('socialRow(() => remember),');

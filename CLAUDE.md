@@ -26,9 +26,9 @@ has the build mechanics.
    server's certificate (public) may be committed.
 4. **App versions** are `1.0.<run number + VERSION_OFFSET>` (apps.yml). Never
    lower the offset: installed apps update only to a higher version.
-5. **The dropdowns** in `apps.yml` and `deploy.yml` list the client slugs
-   between `# clients-dropdown-start` and `# clients-dropdown-end`;
-   `npm run check` holds them equal to `clients/`.
+5. **The dropdowns** in `apps.yml` and `deploy.yml` (the `client` input's
+   options) must list the client slugs and `all`; `npm run check` reads the
+   YAML and holds them equal to `clients/`.
 6. **Servers are a stack in layers:** `infra/host/stack`, then
    `infra/selfhost/stack`, then (on-prem) `infra/onprem/stack`. Anything run
    on a server is tested twice: the second deploy fails in ways the first does
@@ -48,6 +48,15 @@ git config user.name "Sami Eskirjeh"
 git config user.email "32425558+SamiESK@users.noreply.github.com"
 git config commit.gpgsign false
 ```
+
+## No comments in code
+
+The code carries no comments, by decision (2026-12-02): don't add any. Tool
+settings live in config instead: test environments in
+`desktop/vite.config.js` (`environmentMatchGlobs`), lint globals in
+`eslint.config.js`, shellcheck rules in `.shellcheckrc`. Background belongs in
+docs/ (product-notes.md, ADRs, runbooks). Tests anchor on code, never on a
+comment, and a test's cut throws when its anchor is missing.
 
 ## Checks
 

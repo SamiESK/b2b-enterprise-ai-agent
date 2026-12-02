@@ -55,7 +55,9 @@ describe('the route', () => {
   it('PATCH /:id/segments loads the user\'s own meeting, applies the fixes, saves both columns, 400s on FixError', () => {
     const i = src.indexOf("router.patch('/:id/segments'");
     expect(i).toBeGreaterThan(-1);
-    const body = src.slice(i, src.indexOf('// ── Helper', i));
+    const end = src.indexOf('function _formatTime(seconds)', i);
+    expect(end).toBeGreaterThan(i);
+    const body = src.slice(i, end);
     expect(body).toContain("SELECT transcript_json, speaker_names FROM meetings WHERE id = $1 AND user_id = $2");
     expect(body).toContain('applySegmentFixes(');
     expect(body).toContain('UPDATE meetings SET transcript_json = $1, speaker_names = $2 WHERE id = $3 AND user_id = $4');
