@@ -4,10 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// An answer at its length limit, 2026-11-09: "say when one was cut, with a way
-// to continue it". An answer is at most 8,192 tokens; one that got there
-// stopped mid-sentence with no error and no notice (nothing read the
-// provider's "stopped for length").
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.join(__dirname, '..');
@@ -15,9 +11,6 @@ const read = (f) => fs.readFileSync(path.join(SERVER, f), 'utf8');
 const AC = require('../answerContinue');
 
 describe('what goes back to the model: the whole answer, which it goes on from', () => {
-  // Every earlier message goes back whole since 2026-11-09 (history-whole.test.js);
-  // the answer being continued needs no start-and-end of its own any more, and
-  // past what the model reads historyFit keeps its END.
   it('the answer being continued goes whole, as every message does', () => {
     const { sanitizeHistory } = require('../conversationHistory');
     const long = `START${'a'.repeat(40_000)}THE END`;
@@ -52,7 +45,6 @@ describe('where an answer stopped', () => {
     expect(AC.cutWhere('Saved.\n[NOTE_CREATE]{"title":"a","body":"long bo')).toBe('block');
     expect(AC.cutWhere('Set.\n[REMINDER]{"title":"x","remind_at":"2026-')).toBe('block');
     expect(AC.cutWhere('Drafted.\nACTION_JSON:{"type":"send_email","to":"a@b.c","body":"Hi')).toBe('block');
-    // A block whose JSON is whole but whose closer never came is complete.
     expect(AC.cutWhere('Saved.\n[NOTE_CREATE]{"title":"a","body":"b"}')).toBe('text');
   });
 });
@@ -114,7 +106,7 @@ describe('the instruction is the server\'s, and no word list in the route reads 
 
   it('every list the route runs on a request\'s words finds nothing in it', () => {
     for (const [name, re] of Object.entries(AI_JS)) {
-      if (name === 'FILE_VERB_RE') continue;   // a verb alone forces nothing: FILE_NOUN_RE must match too
+      if (name === 'FILE_VERB_RE') continue;
       expect(re.test(I), name).toBe(false);
     }
     expect(require('../ownDataIntent').asksAboutOwnData(I)).toBe(false);
@@ -123,7 +115,6 @@ describe('the instruction is the server\'s, and no word list in the route reads 
     expect(require('../scheduledTaskRules').looksLikeStandingTask(I)).toBe(false);
     expect(require('../screenEditIntent').editsWhatsOnScreen(I)).toBe(false);
     expect(require('../productGuide').isAboutQuickMind(I)).toBe(false);
-    // The reply router (Auto's reply-drafting pick) never sees it: routing uses the original request.
     expect(/\brepl(?:y|ies)\b|\brespon/i.test(I)).toBe(false);
   });
 
@@ -139,7 +130,6 @@ describe('"ran out of room" on the answer stream, only for a caller that asks', 
   const realKey = process.env.OPENROUTER_API_KEY;
   afterEach(() => { globalThis.fetch = realFetch; if (realKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = realKey; });
 
-  // An OpenRouter SSE body: two deltas, then the finish reason, usage and [DONE].
   const sse = (finish) => {
     const lines = [
       { choices: [{ delta: { content: 'Once upon ' } }] },
@@ -214,7 +204,6 @@ describe('the command route', () => {
 
   it('a continuation: the answer from the client\'s thread or the saved one, nothing continued that cannot be', () => {
     expect(route).toContain('let _ex = AC.lastExchange(rawHistory);');
-    // The chat's LATEST messages (a long chat's first 200 are its oldest; conversation-latest-db.test.js).
     expect(route).toContain('const _thread = (await getConversationMessages(activeConvId, 200, { latest: true }))');
     expect(route).toContain("if (!_ex || AC.cutWhere(_ex.answer) !== 'text') {");
     expect(route).toContain('_joiner = AC.createJoiner(_ex.answer);');
@@ -229,7 +218,7 @@ describe('the command route', () => {
       'const useOpenRouterWeb = !_continuing && (_wantsWeb || _explicitSearch);',
       'const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;',
       "if (!_continuing && !_webActive && !_searchRetried && event.query) {",
-      'if (_continuing) return;   // its request is the server\'s instruction, never a note',
+      'if (_continuing) return;',
       'if (!_fileSpec && !_screenEdit && !_continuing) {',
       "if (event.type === 'done' && !_assistantChecked && !_continuing) {",
       '(_leanContext || isEmailSearchIntent || !_plan.memory || _continuing)',

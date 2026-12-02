@@ -1,25 +1,5 @@
-/* ══ SCREEN CONTEXT MENU ══ (a company's app only — ADR 0037, addendum 2026-11-06)
- *
- * In a company's app the screen-context chip opens this instead of flipping:
- * what screen context does, whether it is on, and Turn on / Turn off. When an
- * admin locked it, "Set by your admin" and nothing to press. QuickMind's own
- * app keeps the chip's one-click toggle and never opens this.
- *
- * Since 2026-11-07 a company's chip shows only while screen context is on
- * (showsScreenChip), so the menu opens on "on": Turn off, or who locked it.
- * Off, the chip is gone, and Settings › Assistant turns it back on.
- *
- *   openScreenContextMenu({ anchor, on, locked, company, onSet }) → close()
- *
- * One menu for the strip and the main window's composer: they used to be two
- * copies of one chip and drifted. Everything shown goes in as text.
- */
 
 const STYLE_ID = 'qm-scm-style';
-// no-drag: a window's drag region (the strip's header) swallows the mouse
-// even under an element painted over it. The strip also keeps the window
-// taking the mouse over this menu (src/strip/takes-mouse.js); without that the
-// window went click-through under it and the menu read as frozen (2026-11-07).
 const CSS = `
 .qm-scm { -webkit-app-region: no-drag; position: fixed; z-index: 2147483000; box-sizing: border-box; width: 272px; max-width: calc(100vw - 16px);
   padding: 14px; border-radius: 12px; background: #1F2028; border: 1px solid rgba(255,255,255,0.12);
@@ -50,7 +30,6 @@ function _style() {
   document.head.appendChild(s);
 }
 
-/** What the menu says, from the state alone (tested on its own). */
 export function menuText({ on, locked, company }) {
   const who = String(company || '').trim() || 'The assistant';
   return {
@@ -63,26 +42,15 @@ export function menuText({ on, locked, company }) {
   };
 }
 
-/**
- * Whether the Screen Context chip is shown at all (strip and main window).
- * A company's app shows none while screen context is off (2026-11-07): the
- * admins turned it off, and a chip there only invites a click into what the
- * company does not use. A person who may turn it on does so in Settings ›
- * Assistant; the chip comes back with it. QuickMind's own app always shows
- * its one-click toggle.
- */
 export function showsScreenChip({ active, on }) {
   return !active || !!on;
 }
 
-/** The chip's words in a company's app: who set it, when an admin locked it.
- *  (The Off forms are no longer drawn: the chip hides while it is off.) */
 export function chipLabel({ on, locked }) {
   if (on) return locked ? 'Screen Context · Set by your admin' : 'Screen Context';
   return locked ? 'Screen Context · Off · Set by your admin' : 'Screen Context · Off';
 }
 
-/** Close the menu if one is open. */
 export function closeScreenContextMenu() {
   if (_open) _open();
 }
@@ -126,8 +94,6 @@ export function openScreenContextMenu({ anchor, on, locked, company, onSet } = {
 
   document.body.appendChild(box);
 
-  // Above the chip when there is room (the composer and the strip both sit
-  // low in their windows), else below; never past the window's edges.
   const r = anchor.getBoundingClientRect();
   const w = box.offsetWidth;
   const h = box.offsetHeight;
@@ -151,7 +117,6 @@ export function openScreenContextMenu({ anchor, on, locked, company, onSet } = {
     box.remove();
   }
   _open = close;
-  // Next tick, so the click that opened it is not the one that closes it.
   setTimeout(() => {
     if (_open !== close) return;
     document.addEventListener('pointerdown', onDown, true);

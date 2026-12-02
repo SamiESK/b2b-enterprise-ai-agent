@@ -1,29 +1,10 @@
-/* ══════════════════════════════════════════
-   CONTEXT PICKER — overlay "+" popup
-══════════════════════════════════════════ */
 
-/* ── Popup container ── */
 .ctx-picker-popover {
   position: absolute;
   bottom: calc(100% + 8px);
-  /* ── ANCHORED TO THE COLUMN, NOT TO THE WRAPPER ────────────────────────────
-     This was `left: 0`, which worked only because `.chats-input-wrapper` used
-     to carry `max-width: 580px; margin: 8px auto` — the wrapper WAS the visible
-     column, so its left edge and the composer's were the same line. That
-     max-width had to go (it was silently setting the composer's width, 532px
-     under an 820px thread), and `left: 0` then meant the far gutter: the popup
-     opened well to the left of the "+" it belongs to.
-
-     So it computes the column's left edge from the same two tokens everything
-     else in the thread uses. The containing block is the wrapper's padding box,
-     which is full width, and this is the identical arithmetic
-     `.chats-input-bar`'s `margin: 0 auto` performs — floored at the gutter for a
-     window too narrow for the column, exactly as the bar is. */
   left: max(var(--chat-gutter), calc((100% - var(--chat-col)) / 2));
   width: 320px;
   max-height: 420px;
-  /* Acrylic glass — frosted blur of the overlay behind, like the mini strip's
-     app-context picker. */
   background: rgba(30, 30, 40, 0.62);
   backdrop-filter: blur(40px) saturate(180%);
   -webkit-backdrop-filter: blur(40px) saturate(180%);
@@ -35,7 +16,6 @@
   display: flex;
   flex-direction: column;
   font-family: var(--font);
-  /* Closed state */
   opacity: 0;
   transform: translateY(8px) scale(0.98);
   pointer-events: none;
@@ -50,7 +30,6 @@
   pointer-events: auto;
 }
 
-/* ── Tab switcher ── */
 .ctx-picker-tabs {
   display: flex;
   align-items: center;
@@ -81,7 +60,6 @@
 }
 .ctx-picker-tab:not(.active):hover { color: rgba(255,255,255,0.65); }
 
-/* ── Items list ── */
 .ctx-picker-items {
   overflow-y: auto;
   flex: 1;
@@ -89,7 +67,6 @@
   -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 36px), transparent 100%);
   mask-image: linear-gradient(to bottom, black calc(100% - 36px), transparent 100%);
 }
-/* ── Skeleton loading rows ── */
 @keyframes ctxShimmer {
   0%   { background-position: -400px 0; }
   100% { background-position: 400px 0; }
@@ -135,7 +112,6 @@
   transition: background 0.1s;
 }
 .ctx-picker-item:hover { background: rgba(255,255,255,0.06); }
-/* Brief shake when the user tries to select more than the 4-app cap. */
 .ctx-picker-item--cap { animation: ctxPickerCapFlash 0.3s ease; }
 @keyframes ctxPickerCapFlash {
   0%, 100% { transform: translateX(0); }
@@ -168,7 +144,6 @@
   text-overflow: ellipsis;
 }
 
-/* Radio dot */
 .ctx-picker-item-dot {
   width: 16px;
   height: 16px;
@@ -195,7 +170,6 @@
   transform: rotate(-45deg) translate(0px, -1px);
 }
 
-/* ── Footer ── */
 .ctx-picker-footer {
   border-top: 1px solid rgba(255,255,255,0.07);
   flex-shrink: 0;
@@ -223,7 +197,6 @@
 }
 .ctx-picker-clear-btn:hover { color: rgba(255,255,255,0.6); }
 
-/* Action buttons */
 .ctx-picker-action-btn {
   display: flex;
   align-items: center;
@@ -261,7 +234,6 @@
   line-height: 1;
 }
 
-/* ── Context chips bar (above input) ── */
 .ctx-chips-bar {
   display: flex;
   align-items: center;
@@ -279,8 +251,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  /* Match the mini-strip's .app-chip: full pill radius (fixes the boxy edges) and
-     slightly larger padding/type so the two surfaces read identically. */
   padding: 6px 13px 6px 9px;
   border-radius: var(--r-pill);
   background: rgba(255,255,255,0.07);
@@ -296,16 +266,6 @@
   transition: all 0.14s;
   animation: ctxChipIn 0.15s ease both;
 }
-/* THE LABEL IS WHAT ELLIPSISES, NOT THE CHIP. `text-overflow: ellipsis` used
-   to sit on the chip, and on a flex container it does nothing — it only ever
-   acts on a block's own inline text. The label span had no `min-width: 0`, so
-   as a flex item it refused to shrink below its text, the chip stopped at its
-   200px cap, and a long browser-tab title ("Urgent: Resolution Needed for…")
-   ran straight past it with the × after the text, clipped away by the chip's
-   `overflow: hidden` (2026-10-25: "the × button is not accessible"). The
-   label now gives way and ends in an ellipsis, so the × is always inside the
-   chip; the full title is on the chip's `title` for a hover. The image chip
-   hides its label (`.ctx-chip--image > span`) as before. */
 .ctx-chip-label {
   flex: 0 1 auto;
   min-width: 0;
@@ -314,12 +274,8 @@
   white-space: nowrap;
 }
 
-/* Screen Context chip — persistent default; dims when toggled off */
 .ctx-chip--screen { user-select: none; }
 .ctx-chip--screen .ctx-chip-icon { width: 16px; height: 16px; }
-/* !important beats the ctxChipIn entrance animation's `both` fill (which holds
-   opacity:1) — without it, rebuilding the chip on toggle re-locks it to full
-   opacity and the dimmed state never shows (the "clicks but no fade" bug). */
 .ctx-chip--dim { opacity: 0.4 !important; }
 .ctx-chip--dim:hover { opacity: 0.65 !important; }
 @keyframes ctxChipIn { from { opacity:0; transform:scale(0.9); } to { opacity:1; transform:scale(1); } }
@@ -331,12 +287,10 @@
   object-fit: contain;
   flex-shrink: 0;
 }
-/* Image attachment thumbnail — click to view full-size */
 .ctx-chip-thumb {
   object-fit: cover;
   cursor: zoom-in;
 }
-/* Image attachment — clean thumbnail preview (no filename), remove on hover */
 .ctx-chip--image {
   padding: 3px;
   gap: 0;
@@ -386,14 +340,12 @@
 }
 .ctx-chip-close:hover { color: rgba(255,255,255,0.8); }
 
-/* Screen Context chip — always visible, slightly highlighted */
 .ctx-chip-screen {
   background: rgba(124,106,247,0.15);
   border-color: rgba(124,106,247,0.3);
   color: rgba(255,255,255,0.85);
   transition: all 0.15s ease;
 }
-/* Dismissed state — dimmed, not sending to AI */
 .ctx-chip-screen.ctx-chip-dismissed {
   background: rgba(255,255,255,0.04);
   border-color: rgba(255,255,255,0.08);
@@ -401,18 +353,6 @@
   opacity: 0.6;
 }
 
-/* ── Positioning ONLY ─────────────────────────────────────────────────────────
-   The context popup is absolutely positioned against this wrapper, so it needs
-   a positioned ancestor. That is the entire reason this rule exists.
-   
-   It also used to set `max-width: 580px` and its own margins. This file loads
-   AFTER 06-history.css, so that quietly became the composer's real width — the
-   thread ran at the full 820px column while the box you type into sat at 532
-   (580 less the gutters), on every window. It read as the composer being
-   "shorter than the text above it", which is exactly what it was.
-   
-   A file that exists to position a popup has no business owning the width of
-   the app's main input. That belongs to 06-history.css and its `--chat-col`. */
 .chats-input-wrapper {
   position: relative;
 }

@@ -1,20 +1,5 @@
 'use strict';
 
-/**
- * upcomingMeetings.js — the user's next meetings, for the desktop's menu bar
- * menu: the next meeting (and its countdown beside the icon), and the day's
- * list. Pure: Google Calendar events in, menu-ready meetings out, so every
- * rule here is unit-tested directly (server/__tests__/upcoming-meetings.test.js).
- *
- * What is not a meeting to show is dropped: cancelled events, all-day events
- * (a birthday, a holiday, out of office), focus time and working location,
- * and anything the user declined.
- *
- * Links come from an event the user's calendar holds, which anyone who invites
- * them can write. So only https links on the known meeting hosts are kept as a
- * join link, and only Google's own event page as the calendar link: nothing
- * else in a description ever becomes something the app opens.
- */
 
 const JOIN_HOSTS = [
   [/^https:\/\/meet\.google\.com\/[a-z0-9-]+/i, 'Google Meet'],
@@ -25,7 +10,6 @@ const JOIN_HOSTS = [
 const URL_RE = /https:\/\/[^\s<>"'()]+/gi;
 const CALENDAR_PAGE_RE = /^https:\/\/(www\.)?google\.com\/calendar\/event\?eid=[\w-]+/;
 
-/** The link that joins the call, and whose call it is; null when there is none. */
 function joinLink(e) {
   const ev = e || {};
   const candidates = [];
@@ -44,11 +28,10 @@ function joinLink(e) {
   return null;
 }
 
-/** A Google Calendar event as the menu shows it, or null when it is not one to show. */
 function toMeeting(e) {
   if (!e || typeof e !== 'object' || e.status === 'cancelled') return null;
-  if (!e.start || typeof e.start.dateTime !== 'string') return null;      // all-day
-  if (e.eventType && e.eventType !== 'default') return null;             // focus time, out of office…
+  if (!e.start || typeof e.start.dateTime !== 'string') return null;
+  if (e.eventType && e.eventType !== 'default') return null;
   const self = (Array.isArray(e.attendees) ? e.attendees : []).find((a) => a && a.self);
   if (self && self.responseStatus === 'declined') return null;
   const join = joinLink(e);
@@ -63,7 +46,6 @@ function toMeeting(e) {
   };
 }
 
-/** The meetings not over yet, soonest first. */
 function upcomingFrom(items, { now = new Date(), max = 10 } = {}) {
   const at = now.getTime();
   return (Array.isArray(items) ? items : [])

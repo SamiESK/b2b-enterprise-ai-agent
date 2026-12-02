@@ -1,15 +1,3 @@
-/**
- * The bell's panel (2026-10-23): "it needs to be larger, a cool little icon,
- * text to show all caught up, and two buttons" (the user's Wispr Flow
- * screenshots). Show picks New or Archived; More holds Mark all as read and
- * Archive all. Nothing new is the sleeping bell, "You're all caught up!".
- *
- * Read and archived are two things now. A reminder that went off is unread
- * until it is seen and stays in New until it is archived; before, seeing one
- * (a hover) archived it on the server, and "Dismiss all" deleted every
- * reminder, the ones still to come with them. Driven through the real
- * notifications.js and the window's own script.
- */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -82,10 +70,10 @@ describe('nothing new', () => {
 
 describe('with reminders', () => {
   const LIST = () => [
-    R('new1'),                                              // went off, not seen
-    R('seen', { read_at: ago(5) }),                         // went off, seen
-    R('soon', { fired: false, remind_at: ago(-120) }),      // still to come
-    R('old', { dismissed: true, read_at: ago(900), remind_at: ago(1000) }),   // archived
+    R('new1'),
+    R('seen', { read_at: ago(5) }),
+    R('soon', { fired: false, remind_at: ago(-120) }),
+    R('old', { dismissed: true, read_at: ago(900), remind_at: ago(1000) }),
   ];
   beforeEach(() => load(LIST()));
 
@@ -135,7 +123,7 @@ describe('with reminders', () => {
     const d = shown();
     expect(d.querySelector('.notif-pop__title').textContent).toBe('Archived');
     expect([...d.querySelectorAll('.notif-row')].map((r) => r.dataset.id)).toEqual(['new1', 'seen', 'old']);
-    expect(d.querySelector('.notif-row__dismiss')).toBe(null);   // nothing left to do there
+    expect(d.querySelector('.notif-row__dismiss')).toBe(null);
     expect(d.querySelector('[data-notif-act="view-archived"] .notif-menu__check')).toBeTruthy();
   });
 
@@ -154,7 +142,7 @@ describe('with reminders', () => {
     await open();
     act({ action: 'view', view: 'archived' });
     expect(shown().querySelector('.notif-empty__title').textContent).toBe('Nothing archived');
-    document.getElementById('notifBtn').click();   // close
+    document.getElementById('notifBtn').click();
     await open();
     expect(shown().querySelector('.notif-pop__title').textContent).toBe('Notifications');
   });
@@ -208,10 +196,7 @@ describe('the window: its two menus, and what they send', () => {
   it('larger: one size, open or empty, the page filling it', () => {
     const ctl = read('ipc/notifWindow.js');
     expect(ctl).toMatch(/width: 420,\s*defaultHeight: 520,\s*minHeight: 520,\s*maxHeight: 520,/);
-    // and with no cap: .notif-pop's max-height (400px) left the bottom of the
-    // 520px window as bare acrylic on Windows, under a shaded panel
     expect(read('notif-window.html')).toMatch(/#notifRoot\.notif-pop \{\s*position: static;[\s\S]*?width: 100%; height: 100%; max-height: none;/);
-    // the menu is solid: the rows under it must not show through
     expect(read('css/overlay/25-notifications.css')).toMatch(/\.notif-menu__list \{[\s\S]*?background: #22232b;/);
   });
 });
@@ -228,7 +213,7 @@ describe('read and archived, all the way down', () => {
     expect(unreadCount(null)).toBe(0);
     const ipc = read('ipc/reminders.js');
     for (const ch of ['reminders:read', 'reminders:read-all', 'reminders:archive-all']) expect(ipc).toContain(`ipcMain.handle('${ch}'`);
-    expect(ipc).not.toMatch(/_badgeCount - 1/);   // counted again from the server, never guessed
+    expect(ipc).not.toMatch(/_badgeCount - 1/);
     const pre = read('preload.js');
     expect(pre).toContain('markReminderRead: (id)                                     => ipcRenderer.invoke("reminders:read", { id }),');
     expect(pre).toContain('archiveAllReminders:  ()                                   => ipcRenderer.invoke("reminders:archive-all"),');

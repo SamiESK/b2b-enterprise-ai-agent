@@ -9,12 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../../..');
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 
-/**
- * The step trail (ADR 0017). A request that takes several lookups streams each
- * as a `step` event. It grows out of the status line: no steps is today's line,
- * one step rewords it, two or more become the trail, which folds to "Worked
- * through N steps" once the answer starts.
- */
 const run = (id, label) => ({ id, state: 'run', label });
 const done = (id, label, result) => ({ id, state: 'done', label, result });
 

@@ -3,23 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" />
-  <!-- Design tokens (CSS vars) + the unified custom scrollbar — same as the strip. -->
   <link rel="stylesheet" href="css/strip/01-tokens.css" />
-  <!-- Reuse the exact picker styling (ctx-*, picker-* classes, animations). -->
   <link rel="stylesheet" href="css/strip/07-app-context.css" />
-  <!-- Tag the platform (data-platform / .platform-mac) before paint. -->
   <script src="platform-detect.js"></script>
   <style>
     html, body {
       margin: 0; padding: 0; height: 100%;
-      background: transparent;            /* let native acrylic show */
+      background: transparent;
       overflow: hidden;
       font-family: 'DM Sans', sans-serif;
       -webkit-user-select: none; user-select: none; cursor: default;
     }
-    /* In this standalone window the popover fills the whole window. Its
-       background is translucent so the native WCA acrylic (desktop blur) shows
-       through; if acrylic is unavailable it degrades to a dark panel. */
     #ctxRoot.ctx-popover {
       position: static;
       width: 100%; height: 100vh;
@@ -27,30 +21,15 @@
       display: flex; flex-direction: column;
       background: var(--qm-glass-shade, rgba(22,22,30,0.5));
       backdrop-filter: none; -webkit-backdrop-filter: none;
-      border: none;                       /* no faint edge line on the glass */
+      border: none;
       border-radius: 16px;
       box-shadow: none;
-      overflow: hidden;                   /* clip content to the rounded corners */
+      overflow: hidden;
       transform-origin: bottom center;
       animation: ctxOpen 0.16s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    /* macOS "weird edges" are fixed by the window's hasShadow:true (it draws a
-       rounded window mask that clips the vibrancy to the corners). */
 
-    /* ON macOS THE MATERIAL IS THE SURFACE — nothing paints over it.
-       This window is created with vibrancy:'hud' (ipc/contextPicker.js), which
-       is already a dark translucent material. The rgba(22,22,30,0.5) above then
-       laid a half-opaque sheet on top of it, and what you saw was the acrylic for
-       the instant before the content painted, followed by a flat panel. Two
-       grounds for one window: the tint won, and the material it was covering was
-       the point.
-       The fill stays everywhere else: on Windows it IS the fallback the comment
-       above describes, for when WCA acrylic is unavailable. macOS has no such
-       gap — vibrancy is applied at window creation, and reduced-transparency
-       turns it opaque rather than absent, so there is nothing to degrade to. */
     .platform-mac #ctxRoot.ctx-popover { background: transparent; }
-    /* Open / close animations — scale + fade, anchored to the bottom (it opens
-       above the "+" button). */
     @keyframes ctxOpen {
       from { opacity: 0; transform: scale(0.96) translateY(8px); }
       to   { opacity: 1; transform: scale(1) translateY(0); }
@@ -62,18 +41,10 @@
       animation: none;
       pointer-events: none;
     }
-    /* Let the scroll list flex-fill the available space instead of a fixed height. */
     #ctxRoot .ctx-list { height: auto; flex: 1 1 auto; min-height: 0; }
 
-    /* macOS fix — white/light edges around the box: the window itself is already
-       rounded (hasShadow draws the mask and clips the vibrancy to those corners),
-       so a separate CSS border-radius just makes a smaller box and leaves the raw
-       (light) vibrancy showing in the four corner gaps. Drop the CSS radius on mac
-       so the dark frost fills the entire OS-rounded window, edge to edge. */
     .platform-mac #ctxRoot.ctx-popover { border-radius: 0; }
 
-    /* A company's app with running apps off (lib/companyPolicy.js): one row in
-       place of the list, with Turn on when the person may change it. */
     .ctx-apps-off { display: flex; align-items: center; justify-content: space-between; gap: 10px;
       padding: 10px 12px; margin: 6px 6px 2px; border-radius: 10px; background: rgba(255,255,255,0.05); }
     .ctx-apps-off__text { display: flex; align-items: center; gap: 7px; font-size: 12.5px; line-height: 1.4;

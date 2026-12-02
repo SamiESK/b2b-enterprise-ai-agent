@@ -4,11 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// The screens of a company's policies (ADR 0037 addendum 2026-11-06): the
-// screen-context chip's menu (strip and main window, one module), the
-// Settings switches with their locks, and the admins' Policies page. The
-// pages as a whole run in scripts/company-policy-probe.js and
-// scripts/enterprise-brand-probe.js; these pin the modules' own rules.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
@@ -84,7 +79,6 @@ describe('the Settings switches', () => {
   const PANEL = html.slice(html.indexOf('<div class="qm-row__label">Quick Dot</div>') - 200, html.indexOf('id="qmToggleRunningApps"') + 200);
   beforeEach(async () => {
     vi.resetModules();
-    // From the Quick Dot row's own tag (it carries data-qm-feature="quickDot" since 2026-11-08).
     document.body.innerHTML = `<div>${PANEL.slice(PANEL.indexOf('<div class="qm-row"'))}</div>`;
     calls = [];
     snap = { active: true, screenContext: { on: false, locked: false }, magicDot: { on: false, locked: true }, runningApps: { on: true, locked: false } };
@@ -147,8 +141,6 @@ describe('the admins\' Policies page', () => {
 
   const on = () => [...document.querySelectorAll('.qm-pol__choice.is-on')].map((b) => `${b.dataset.key}=${b.dataset.choice}`);
 
-  // MagicDot was a third until a company's app stopped having it (2026-11-08,
-  // lib/companyFeatures.js): an admin has nothing to decide about it.
   it('two switches, four choices each, the defaults marked; no MagicDot', async () => {
     await P.loadAdminPolicies();
     expect(document.querySelectorAll('.qm-pol')).toHaveLength(2);

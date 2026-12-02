@@ -1,13 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap');
 @import url('css/strip/01-tokens.css');
-/* Collapsed pill view (ported from the retired floating-btn.html) — sibling
-   to #strip, see mini-strip.html. Imported right after tokens so its own
-   :root additions (--mic-bg/--ai-bg) land before anything might reference
-   them, and before 02-layout.css so the view-swap rules read as an intended
-   override, not a cascade accident (they win on specificity either way —
-   see the comment at the top of css/collapsed-pill.css). */
 @import url('css/collapsed-pill.css');
-@import url('css/surface-morph.css');   /* one-node morph engine — must load AFTER collapsed-pill */
+@import url('css/surface-morph.css');
 @import url('css/strip/02-layout.css');
 @import url('css/strip/03-header.css');
 @import url('css/strip/04-command.css');
@@ -20,6 +14,6 @@
 @import url('css/strip/11-dialogs.css');
 @import url('css/strip/12-notes.css');
 @import url('css/action-cards.css');
-@import url('css/write-out.css');     /* the AI's typewriter: meeting notes and notes */
+@import url('css/write-out.css');
 @import url('css/liquid-slider.css');
-@import url('css/stop-button.css');   /* ONE stop button everywhere — must stay last */
+@import url('css/stop-button.css');

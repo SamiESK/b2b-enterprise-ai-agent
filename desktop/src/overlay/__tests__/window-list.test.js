@@ -1,10 +1,3 @@
-/**
- * The Dock icon's menu listed "QuickMind" twice, and "QuickMind Assistant".
- * macOS lists every titled window there, and a page without a <title> takes
- * the app's name: the second "QuickMind" was the drag grid, a transparent
- * window kept up for the life of the app. Only the windows a person opens
- * belong in that list (lib/windowList.js).
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -36,10 +29,6 @@ describe('keepOutOfWindowList', () => {
 });
 
 describe('every window but the main one and the sign-in one is kept out', () => {
-  // Each `new BrowserWindow(` in main-process code, with what follows its
-  // constructor (the formatting closes it at the statement's own indent, or
-  // on its own line when the options come from elsewhere, as the + menu's do:
-  // lib/contextPickerWindow.js).
   const sites = [];
   const files = ['main.js', ...['lib', 'ipc'].flatMap((d) => readdirSync(join(D, d)).filter((f) => f.endsWith('.js')).map((f) => `${d}/${f}`))];
   const closesOnItsLine = (s) => {
@@ -77,7 +66,6 @@ describe('every window but the main one and the sign-in one is kept out', () => 
   it('every other one is kept out, right after it is made', () => {
     const rest = sites.filter((s) => !/state\.(mainWindow|onboardingWindow) = new BrowserWindow\(/.test(s.line));
     for (const s of rest) expect(s.after, `${s.f}: ${s.line}`).toContain('keepOutOfWindowList(');
-    // The drag grid named, since it was the one the Dock showed.
     expect(read('lib/windowManager.js')).toMatch(/\n {2}\}\);\n(?: {2}\/\/[^\n]*\n)*\s*keepOutOfWindowList\(w\);\n {2}try \{ w\.setIgnoreMouseEvents\(true\); \} catch \{\}/);
   });
 });

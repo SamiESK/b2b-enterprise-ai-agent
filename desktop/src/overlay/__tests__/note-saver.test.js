@@ -1,11 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createNoteSaver } from '../../shared/note-saver.js';
 
-/**
- * Each test here is one of the measured data-loss races from the notes
- * lifecycle audit, driven against the pure state machine with fake timers.
- * The editors are thin over this; if it holds here it holds on both surfaces.
- */
 
 function deferred() { let resolve; const p = new Promise((r) => { resolve = r; }); return { p, resolve }; }
 const ok = (note) => ({ ok: true, note });
@@ -39,14 +34,14 @@ describe('a late create never rebinds the editor to the old note (F1)', () => {
 
     h.saver.open(null);
     h.type('Meeting with Bob', '');
-    await vi.advanceTimersByTimeAsync(700);          // debounce → create pending
+    await vi.advanceTimersByTimeAsync(700);
     expect(h.create).toHaveBeenCalledTimes(1);
 
-    h.content.title = ''; h.content.body = '';        // user hit Back, then New
-    h.saver.open(null);                               // new generation, blank editor
+    h.content.title = ''; h.content.body = '';
+    h.saver.open(null);
     d.resolve(ok({ id: 'A', title: 'Meeting with Bob', body: '', updated_at: 't1' }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.saver.noteId()).toBe(null);              // the blank editor did NOT take id A
+    expect(h.saver.noteId()).toBe(null);
 
     h.type('Groceries', '');
     await vi.advanceTimersByTimeAsync(700);
@@ -77,7 +72,7 @@ describe('switching notes flushes the pending save instead of dropping it (F8)',
     const h = harness();
     h.saver.open({ id: 'B', title: 'B', body: 'old', updated_at: 't0' });
     h.type('B', 'old plus new words');
-    await vi.advanceTimersByTimeAsync(300);           // < debounce
+    await vi.advanceTimersByTimeAsync(300);
     h.saver.open({ id: 'C', title: 'C', body: 'c', updated_at: 't0' });
     await vi.advanceTimersByTimeAsync(0);
     expect(h.update).toHaveBeenCalledWith('B', 'B', 'old plus new words', 't0');
@@ -90,8 +85,8 @@ describe('switching notes flushes the pending save instead of dropping it (F8)',
     h.saver.open(null);
     h.type('T', 'one');
     await vi.advanceTimersByTimeAsync(700);
-    h.type('T', 'one two');                            // still in flight
-    await vi.advanceTimersByTimeAsync(700);            // debounce fires: queued, not sent
+    h.type('T', 'one two');
+    await vi.advanceTimersByTimeAsync(700);
     expect(h.create).toHaveBeenCalledTimes(1);
     d.resolve(ok({ id: 'A', title: 'T', body: 'one', updated_at: 't1' }));
     await vi.advanceTimersByTimeAsync(0);
@@ -105,10 +100,9 @@ describe('switching notes flushes the pending save instead of dropping it (F8)',
     h.create.mockReturnValueOnce(d.p);
     h.saver.open(null);
     h.type('Old', 'v1');
-    await vi.advanceTimersByTimeAsync(700);            // create(Old) pending
-    h.type('Old', 'v1 v2');                            // more typing, then immediately switch
+    await vi.advanceTimersByTimeAsync(700);
+    h.type('Old', 'v1 v2');
     h.content.title = 'New'; h.content.body = '';
-    // NB: open() snapshots BEFORE the caller replaces the DOM; emulate the order.
     h.content.title = 'Old'; h.content.body = 'v1 v2';
     h.saver.open(null);
     h.content.title = ''; h.content.body = '';
@@ -129,9 +123,9 @@ describe('failure is failure (F6)', () => {
     expect(h.states).toContain('unsaved');
     expect(h.states).not.toContain('saved');
     expect(h.saver.isDirty()).toBe(true);
-    await vi.advanceTimersByTimeAsync(5000);          // retry #1 → offline
+    await vi.advanceTimersByTimeAsync(5000);
     expect(h.update).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(5000);          // retry #2 → ok
+    await vi.advanceTimersByTimeAsync(5000);
     expect(h.update).toHaveBeenCalledTimes(3);
     expect(h.states.at(-1)).toBe('saved');
     expect(h.saver.isDirty()).toBe(false);
@@ -146,7 +140,7 @@ describe('failure is failure (F6)', () => {
     h.type('T', 'b more');
     await vi.advanceTimersByTimeAsync(700);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(h.create).toHaveBeenCalledTimes(2);        // the retry, not a duplicate per keystroke
+    expect(h.create).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(5000);
     expect(h.create).toHaveBeenCalledTimes(2);
     expect(h.saver.noteId()).toBe('A');
@@ -214,9 +208,6 @@ describe('drafts survive a crash (F5)', () => {
   });
 
   it('a draft whose text is on the wire is NOT restored into the next new note', async () => {
-    // Type, Back, New within the create's round trip: the draft for "new" still
-    // exists (cleared only on success). Restoring it would put the same text in
-    // a second editor and file the note twice.
     const h = harness();
     const d = deferred();
     h.create.mockReturnValueOnce(d.p);
@@ -236,19 +227,19 @@ describe('drafts survive a crash (F5)', () => {
     h.create.mockReturnValueOnce(d.p).mockResolvedValue(ok({ id: 'B', title: 'Second', body: '', updated_at: 't2' }));
     h.saver.open(null);
     h.type('First', '');
-    await vi.advanceTimersByTimeAsync(700);          // create(First) in flight
+    await vi.advanceTimersByTimeAsync(700);
     h.saver.open({ id: 'Z', title: 'Z', body: 'z', updated_at: 't0' });
     h.content.title = 'Z'; h.content.body = 'z';
-    d.resolve({ ok: false, offline: true });         // First fails → queued (stale), draft kept
+    d.resolve({ ok: false, offline: true });
     await vi.advanceTimersByTimeAsync(0);
     h.content.title = ''; h.content.body = '';
-    const r = h.saver.open(null);                    // new note: takes the draft over
+    const r = h.saver.open(null);
     expect(r.restored).toBe(true);
     expect(r.title).toBe('First');
     h.content.title = 'First';
     await vi.advanceTimersByTimeAsync(700);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(h.create.mock.calls.filter((c) => c[0] === 'First').length).toBe(2);   // the failed one + the restored editor's, not three
+    expect(h.create.mock.calls.filter((c) => c[0] === 'First').length).toBe(2);
   });
 
   it('a note the server keeps refusing does not block the note being typed now', async () => {
@@ -283,10 +274,10 @@ describe('flush()', () => {
     let done = false;
     h.saver.flush({ timeoutMs: 1500 }).then(() => { done = true; });
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.update).toHaveBeenCalledTimes(1);        // sent immediately, not after 700ms
+    expect(h.update).toHaveBeenCalledTimes(1);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(1500);
-    expect(done).toBe(true);                          // capped — quitting must not hang
+    expect(done).toBe(true);
   });
 
   it('is a no-op when nothing is dirty', async () => {

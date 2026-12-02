@@ -11,10 +11,6 @@ const R = require('../llmKeyRules');
 const { checkAnthropic, checkKey } = require('../llmKeyCheck');
 const A = require('../llmAuth');
 
-// ADR 0022 — an Anthropic key made outside any workspace must name one on
-// every request (the anthropic-workspace-id header). QuickMind stores the
-// workspace ID beside the key and sends it on the key check and on every
-// request the key pays for.
 
 const KEY = 'sk-ant-api03-' + 'k'.repeat(40);
 const WS = 'wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ';
@@ -75,9 +71,7 @@ describe('the key check sends it', () => {
   it('a workspace Anthropic refuses is about the workspace, not the key', async () => {
     const refused = { type: 'error', error: { type: 'permission_error', message: 'This API key does not have access to the requested workspace.' } };
     expect(await checkAnthropic(KEY, { workspaceId: WS, fetch: fakeFetch(403, refused) })).toEqual({ outcome: 'workspace_rejected' });
-    // Without a workspace, the same 403 is the key's: rejected.
     expect(await checkAnthropic(KEY, { fetch: fakeFetch(403, refused) })).toEqual({ outcome: 'invalid' });
-    // With a workspace, a 401 that says nothing about it is still the key's.
     const badKey = { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } };
     expect(await checkAnthropic(KEY, { workspaceId: WS, fetch: fakeFetch(401, badKey) })).toEqual({ outcome: 'invalid' });
   });
@@ -108,7 +102,6 @@ describe('stored with the key', () => {
     expect(s).toContain('workspace_id = EXCLUDED.workspace_id');
     expect(s).toContain("return { apiKey: key, workspaceId: rows[0].workspace_id || null };");
     expect(s).toMatch(/SELECT u\.id AS user_id, u\.plan, cm\.company_id, cm\.role AS company_role,\s+k\.provider, k\.key_enc, k\.status, k\.workspace_id,\s+ck\.keys AS company_keys,/);
-    // a company's keys, each with its own workspace (one per provider since 2026-11-06)
     expect(s).toContain("json_build_object('provider', provider, 'key_enc', key_enc, 'status', status, 'workspace_id', workspace_id)");
   });
 });

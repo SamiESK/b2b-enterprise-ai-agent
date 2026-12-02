@@ -4,20 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * GOOGLE'S RESTRICTED SCOPES ARE SWITCHED OFF.
- *
- * gmail.readonly and drive.readonly are RESTRICTED: requesting either means a
- * paid CASA security assessment every year before Google verifies the app.
- * They are turned off (integrations/googleScopes.js) rather than deleted, so
- * the Google connection asks only for scopes Google reviews for free:
- * gmail.send, calendar.readonly, calendar.events, drive.file, plus sign-in.
- *
- * What must hold while the switch is off: the connect flow never requests
- * the two scopes, nothing calls a Gmail or Drive READ endpoint, and the model
- * knows it cannot read the inbox (so "any email from Dana?" is not answered
- * with "I checked, nothing").
- */
 const require_ = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => readFileSync(path.resolve(SERVER, ...p), 'utf8');
@@ -71,7 +57,6 @@ describe('nothing reads Gmail or Drive', () => {
     const ai = read('routes/ai.js');
     expect(ai).toMatch(/const isEmailSearchIntent = GOOGLE_RESTRICTED_READS && _emailSearchWords/);
     expect(ai).toMatch(/const _restrictedReadIntent = GOOGLE_RESTRICTED_READS && \(isEmailQueryIntent \|\| isDriveQueryIntent\);/);
-    // The step loop that replaced the calendar lookup has no Gmail or Drive tool.
     const steps = read('agent/stepLoop.js');
     expect(steps).not.toMatch(/searchGmail|searchDrive|readDriveFile/);
   });
@@ -100,7 +85,6 @@ describe('the model is told what the Google connection cannot do', () => {
     const out = formatIntegrationContext([], ['google']);
     expect(out).toMatch(/can NOT read, search or list their Gmail inbox/);
     expect(out).toMatch(/never say you checked and found nothing/);
-    // the write side is untouched
     expect(out).toContain('"type":"send_email"');
     expect(out).toContain('"type":"save_to_drive"');
   });

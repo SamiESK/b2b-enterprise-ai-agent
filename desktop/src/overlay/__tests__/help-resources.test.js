@@ -1,6 +1,3 @@
-/**
- * Help → Resources: each link opens real content, never "coming soon".
- */
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -66,9 +63,6 @@ describe('content', () => {
 });
 
 describe('the guides are where people look', () => {
-  // They were one link in the Resources panel, under "Share feedback":
-  // Help → Resources → Documentation. Now they lead the Help page, and each
-  // feature page links its own guide.
   const html = src('desktop/overlay.html');
 
   it('the Help page opens on one search and a card per guide, above the FAQ', () => {
@@ -80,7 +74,6 @@ describe('the guides are where people look', () => {
     renderLearn();
     const cards = [...document.querySelectorAll('#qmLearnGrid [data-doc]')];
     expect(cards.map((c) => c.dataset.doc)).toEqual(DOCS.map((d) => d.id));
-    // One search covers both: a word only an answer has hides the guides and opens the answer.
     const input = document.getElementById('qmHelpSearch');
     input.value = 'microphone'; input.dispatchEvent(new Event('input'));
     expect(document.getElementById('qmLearn').hidden).toBe(true);
@@ -97,11 +90,10 @@ describe('the guides are where people look', () => {
       expect(html, g.view).toMatch(new RegExp(`id="${g.view}"`));
       expect(DOCS.some((d) => d.id === g.doc), g.doc).toBe(true);
     }
-    // A page whose title is drawn by its own module re-runs the wiring itself.
     expect(src('desktop/src/overlay/style.js')).toMatch(/sr-title[\s\S]*wireGuideLinks\(container/);
     document.body.innerHTML = html.slice(html.indexOf('<body'), html.lastIndexOf('</body>')).replace(/<script[\s\S]*?<\/script>/g, '');
     wireGuideLinks();
-    wireGuideLinks();   // idempotent
+    wireGuideLinks();
     for (const g of GUIDE_PAGES.filter((x) => !x.drawn)) {
       const links = document.querySelectorAll(`#${g.view} ${g.sel} .qm-guide-link`);
       expect(links.length, g.view).toBe(1);
@@ -149,9 +141,6 @@ describe('guide entry option D: steps in the banner, a quiet "?" after', () => {
     expect(src('desktop/src/overlay/help-resources.js')).not.toMatch(/<span>How it works<\/span>/);
   });
 
-  // Memory's "?" sits in .atlas-hero, which floats over the map with
-  // pointer-events: none so drags reach the canvas — the "?" inherited it and
-  // could not be clicked. The button takes clicks back itself, wherever it sits.
   it('the "?" is clickable even inside a layer that passes clicks through', () => {
     const css = src('desktop/css/overlay/10-help.css');
     const rule = css.slice(css.indexOf('.qm-guide-link {'), css.indexOf('}', css.indexOf('.qm-guide-link {')));
@@ -164,7 +153,6 @@ describe('guide entry option D: steps in the banner, a quiet "?" after', () => {
   it('every guide that names a demo has one, and each rests on its last frame', async () => {
     const css = src('desktop/css/overlay/10-help.css');
     for (const d of DOCS.filter((x) => x.demo)) expect(src('desktop/src/overlay/help-resources.js'), d.id).toMatch(new RegExp(`\\n  ${d.demo}: \\{`));
-    // Animations only run when motion is allowed; resting styles are the result.
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.qdx-wrong \{ animation/);
     expect(css).toMatch(/\.qdx-right \{ opacity: 1;/);
   });

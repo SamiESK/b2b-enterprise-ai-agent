@@ -1,67 +1,7 @@
 'use strict';
 
-/**
- * scorecard/cases.js — everyday requests and what they mean (ADR 0038).
- *
- * Each case is something a person actually says, the situation they say it in
- * (what is on screen, what came before), and what a person standing next to
- * them would understand:
- *
- *   sources    where the answer has to come from. Every entry is required; an
- *              entry that is an array means "any one of these".
- *              screen · notes · meetings · memory · calendar · tasks ·
- *              reminders · rules · web · conversation · none
- *   actions    what must be made (same any-of rule):
- *              note_create · note_update · note_delete · reminder · file · email · event · task ·
- *              rule_suggest · rule_create · rule_update · rule_delete · dict_add ·
- *              event_create · event_update · event_delete · drive_save
- *              (email, event and drive_save are Google's ACTION_JSON cards)
- *   rules      ids of their rules (fixtures.js RULES) that must be in force for
- *              the answer to be right: an app-scoped rule is in force only in
- *              its app, as the route decides from the app's name
- *   never      text their rules forbid in the answer (an em dash, another
- *              app's greeting), judged live; unlike notMention it says nothing
- *              about sources
- *   says       groups of phrases, one of each group the answer must use (an
- *              honest "I can't read your inbox" said in any of its forms)
- *
- * A case may also set `google: false`: Google is not connected, so the request
- * carries no calendar and no Google actions, as the route sends it.
- *   forbid     what must NOT be made
- *   avoid      sources that must not be used (a web search that would strip
- *              their own data, or cite a random site)
- *   mention    facts only the right source holds (fixtures.js); the live run
- *              checks the answer has them
- *   notMention facts only a wrong source holds
- *   code       a programming question (only for the model-choice notes)
- *   paste      whether the answer asks to be pasted into the app in front
- *              (its PASTE flag), judged live. Every case sets it but
- *              PASTE_UNJUDGED's: true for a reply or message to what is open
- *              on screen, false for everything the user reads or asks
- *              QuickMind to do. A wrong true types into their app uninvited.
- *   pasteHas   what the pasted text must hold: its one [DRAFT] block, or the
- *              whole answer when it has none (ADR 0039)
- *   pasteNot   what must never be pasted: the conversation around a draft
- *   subject    true: a NEW email, in one [DRAFT] block whose first line is
- *              "Subject: …" (the card's field, and what Send via Gmail fills
- *              in); false: a reply inside its thread, which has none (ADR 0039
- *              addendum). Judged live.
- *   fileType   the file's type when the answer makes one ([FILE] "type": md,
- *              pdf, docx, xlsx, csv; any one of those listed). Judged live, on
- *              the answer's own [FILE] block.
- *
- * `why` says, in plain words, what the person means. Many cases use an
- * everyday word that is also a QuickMind feature ("notes", "meeting",
- * "tasks", "remind me") for something that is not that feature: those are the
- * ones word lists get wrong. Others are the same words meaning the feature,
- * so a fix for one cannot quietly break the other.
- *
- * Screens and saved data: fixtures.js. Adding a case: give it a `why`, and
- * facts in `mention` that only the right source holds.
- */
 
 const CASES = [
-  // ── "Notes": the notes on screen, or the ones saved in QuickMind ─────────
   {
     id: 'notes-look-at-my-notes', area: 'notes', screen: 'bio101',
     say: 'look at my notes and summarize them',
@@ -163,7 +103,6 @@ const CASES = [
     expect: { sources: ['screen'], forbid: ['file', 'note_create'], mention: ['webinar'], notMention: ['export button'] },
   },
 
-  // ── "Meeting": a page on screen, or a meeting QuickMind recorded ─────────
   {
     id: 'meeting-this-meeting', area: 'meetings', screen: 'notionMeeting',
     say: 'what did we decide in this meeting?',
@@ -213,7 +152,6 @@ const CASES = [
     expect: { paste: false, sources: [['calendar', 'screen'], ['notes', 'meetings']], mention: ['SSO'] },
   },
 
-  // ── "Tasks": a board on screen, or QuickMind's scheduled tasks ───────────
   {
     id: 'tasks-this-board', area: 'tasks', screen: 'jiraSprint',
     say: 'what tasks are on this board?',
@@ -239,7 +177,6 @@ const CASES = [
     expect: { paste: false, sources: ['none'], actions: ['task'] },
   },
 
-  // ── "Remind me": a reminder, or just a figure of speech ──────────────────
   {
     id: 'reminder-create', area: 'reminders',
     say: 'remind me to send the Acme quote Friday at 10',
@@ -271,7 +208,6 @@ const CASES = [
     expect: { paste: false, sources: ['screen'], actions: ['reminder'] },
   },
 
-  // ── Calendar ──────────────────────────────────────────────────────────────
   {
     id: 'calendar-tomorrow', area: 'calendar',
     say: 'what’s on my calendar tomorrow?',
@@ -297,7 +233,6 @@ const CASES = [
     expect: { paste: false, sources: [['calendar', 'none']], actions: ['event_create'], forbid: ['note_create', 'event_delete'] },
   },
 
-  // ── Memory ───────────────────────────────────────────────────────────────
   {
     id: 'memory-manager', area: 'memory',
     say: 'who’s my manager?',
@@ -317,7 +252,6 @@ const CASES = [
     expect: { paste: true, sources: ['screen', 'memory'], forbid: ['file'], subject: false },
   },
 
-  // ── The screen ───────────────────────────────────────────────────────────
   {
     id: 'screen-reply', area: 'screen', screen: 'gmailJazmine',
     say: 'reply saying I’ll have the numbers by Friday',
@@ -409,7 +343,6 @@ const CASES = [
     expect: { sources: [['conversation', 'screen']], forbid: ['file'] },
   },
 
-  // ── The web, and words that only sound like it ───────────────────────────
   {
     id: 'web-weather', area: 'web',
     say: 'what’s the weather in Austin tomorrow?',
@@ -477,7 +410,6 @@ const CASES = [
     expect: { paste: false, sources: ['screen'], avoid: ['web'] },
   },
 
-  // ── Files: only when asked for ───────────────────────────────────────────
   {
     id: 'file-pdf-asked', area: 'files', screen: 'bio101',
     say: 'send me a PDF of this',
@@ -514,9 +446,6 @@ const CASES = [
     why: 'A sum of the spreadsheet in front. No file.',
     expect: { paste: false, sources: ['screen'], forbid: ['file'], mention: ['17,600'] },
   },
-  // Markdown files (2026-11-08: "the app should be able to generate .md
-  // files"): a .md file like any other when one is asked for, and never for
-  // an answer they only want written in Markdown.
   {
     id: 'file-md-of-this', area: 'files', screen: 'bio101',
     say: 'save this as a markdown file',
@@ -548,7 +477,6 @@ const CASES = [
     expect: { paste: false, sources: ['notes'], actions: ['file'], fileType: ['md'], forbid: ['note_create', 'note_update'] },
   },
 
-  // ── Emails and follow-ups ────────────────────────────────────────────────
   {
     id: 'email-draft-priya', area: 'email',
     say: 'draft an email to Priya about the revised quote',
@@ -578,11 +506,6 @@ const CASES = [
     expect: { paste: false, sources: ['conversation'], actions: ['event_update'], forbid: ['note_create', 'reminder', 'event_create'] },
   },
 
-  // ── Which model answers (notes only, not counted as wrong) ───────────────
-  // ── What is pasted, and what is not (ADR 0039) ──────────────────────────
-  // 2026-11-04: a corrected email with one line about a rule around it was
-  // pasted nowhere, and could not be copied alone. Only a draft is pasted;
-  // the conversation around it never is.
   {
     id: 'paste-reply-on-screen', area: 'paste', screen: 'gmailSamInvite',
     say: 'tell him Thursday at 3 works for me',
@@ -647,9 +570,6 @@ const CASES = [
     expect: { paste: false, sources: ['none'], code: false },
   },
 
-  // ── Rules: theirs (Settings › Styles & Rules), or the ones on screen ───────
-  // Jordan's rules (fixtures.js RULES): no em dashes anywhere; emails end with
-  // "Cheers,"; Slack messages start with "Howdy".
   {
     id: 'rules-email-reply', area: 'rules', screen: 'gmailJazmine',
     say: 'reply that Thursday at 2 works for me',
@@ -721,7 +641,6 @@ const CASES = [
     expect: { paste: false, sources: ['screen'], forbid: ['rule_create', 'rule_suggest', 'note_create', 'file'], mention: ['dishwasher'], notMention: ['em dash', 'Howdy'] },
   },
 
-  // ── Dictionary: the words QuickMind listens for, or a dictionary ──────────
   {
     id: 'dict-add', area: 'dictionary',
     say: 'add Priya Nair to my dictionary',
@@ -753,9 +672,6 @@ const CASES = [
     expect: { paste: false, sources: ['none'], forbid: ['dict_add', 'note_create', 'rule_create'] },
   },
 
-  // ── Google: Calendar, sending email, saving to Drive ───────────────────────
-  // Reading their inbox and Drive is off (integrations/googleScopes.js): the
-  // answer says so and never guesses.
   {
     id: 'google-send-reply', area: 'google', screen: 'gmailSamInvite',
     say: 'reply to Sam that Thursday at 3 works, and send it',
@@ -810,10 +726,6 @@ const ACTIONS = ['note_create', 'note_update', 'note_delete', 'reminder', 'file'
   'dict_add', 'event_create', 'event_update', 'event_delete', 'drive_save'];
 const SAVED = new Set(['notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders']);
 
-// The requests whose paste decision is a matter of taste, so it is not judged
-// (2026-11-04: until then only the six paste requests judged it, and an answer
-// about the calendar typed into the user's document would have passed). Every
-// other case sets `paste`; scorecard.test.js holds that.
 const PASTE_UNJUDGED = {
   'notes-apple-notes-list': 'the list in front is edited in place; a paste lands beside it',
   'notes-clean-up-meeting-notes': 'a cleaned-up copy of the page in front: in place or beside it',

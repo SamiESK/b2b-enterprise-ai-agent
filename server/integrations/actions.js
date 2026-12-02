@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * integrations/actions.js — Write actions for connected providers.
- *
- * Each action receives a decrypted access token + action payload and
- * executes a real-world operation (send email, create event, etc.).
- *
- * Rules:
- * - Never throw — return { ok: false, error: '...' } on failure
- * - Validate inputs before hitting any API
- * - Keep it simple — one focused operation per action
- */
 
 const logger = require('../logger');
 
@@ -31,12 +20,6 @@ async function apiFetch(url, options = {}) {
   }
 }
 
-// ── Recipient check ───────────────────────────────────────────────────────────
-// "Send an email to support@tryquickmind" — dictation drops the ".com", the
-// card shows the address, the user presses Send, and Gmail answers "Invalid To
-// header", which tells nobody what is wrong. Check each address first and say
-// which one is incomplete. Accepts "a@b.com", "Name <a@b.com>", and lists
-// separated by commas or semicolons.
 const _ADDR_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[A-Za-z]{2,}$/;
 
 function invalidRecipients(list) {
@@ -54,47 +37,22 @@ function _recipientError(bad) {
     : `"${a}" isn't a valid email address. Edit the address and send again.`;
 }
 
-// ── Google actions ─────────────────────────────────────────────────────────────
 
-/**
- * Send a Gmail message.
- * Payload: { to, subject, body }
- */
-// What Gmail takes: a message of 25 MB, headers, text and the attachment as
-// it travels (base64, a third larger) all counted. It was a 20 MB file,
-// which is 26.7 MB sent: over Gmail's own limit (2026-11-08, "raise the save
-// and send limits to what … Gmail … actually allow[s]").
 const GMAIL_MESSAGE_MAX = 25 * 1000 * 1000;
-// A message over this goes to Gmail's upload endpoint (message/rfc822), the
-// way its API takes a large one; under it, the JSON `raw` field as always.
 const GMAIL_RAW_JSON_MAX = 5 * 1024 * 1024;
-/** The biggest file that fits one Gmail message, for the refusal's sentence. */
 const MAX_ATTACHMENT_BYTES = Math.floor(GMAIL_MESSAGE_MAX * 3 / 4);
 
-/** "18.7 MB" */
 const _mb = (n) => `${(n / (1000 * 1000)).toFixed(n >= 10 * 1000 * 1000 ? 0 : 1)} MB`;
 
-/**
- * The file a send or a save carries: the one this person made (photos
- * included, generatedFiles.js), else rebuilt from its spec.
- */
 async function _madeFile(ctx, spec) {
   return require('../generatedFiles').fileFor(ctx && ctx.userId, spec);
 }
 
-/** RFC 2047 encoded-word for a non-ASCII header value (subject, filename). */
 function _encHeader(v) {
   return /^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffer.from(v, 'utf8').toString('base64')}?=`;
 }
 
-/**
- * The raw RFC 2822 message Gmail sends. Plain text alone, or multipart/mixed
- * with one attachment. Header values are stripped of CR/LF (again) here. The
- * body is base64 so any text (non-ASCII, long lines, a line of just ".")
- * survives transport unchanged. Pure: tested in email-attachment.test.js.
- */
 function buildMimeMessage({ to, cc, subject, body, attachment, boundary }) {
-  // Stripped again here, so no caller can hand a newline into a header.
   const oneLine = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim();
   const toHdr = oneLine(to), ccHdr = oneLine(cc), subjectHdr = _encHeader(oneLine(subject));
   const head = `To: ${toHdr}\r\n` + (ccHdr ? `Cc: ${ccHdr}\r\n` : '') + `Subject: ${subjectHdr}\r\nMIME-Version: 1.0\r\n`;
@@ -119,17 +77,11 @@ async function googleSendEmail(token, payload, ctx = {}) {
   const bad = [...invalidRecipients(to), ...invalidRecipients(cc)];
   if (bad.length) return { ok: false, error: _recipientError(bad) };
 
-  // Strip CR/LF (and collapse the resulting whitespace) from every header value:
-  // a newline in to/cc/subject would otherwise terminate the header and inject
-  // arbitrary extra headers — e.g. a hidden Bcc — into the RFC 822 message.
   const _hdr = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
   const toHdr = _hdr(to);
   const ccHdr = _hdr(cc);
   const subjectHdr = _hdr(subject);
 
-  // A file QuickMind made in this conversation, attached by the AI route
-  // (routes/ai.js, attach_file) as its spec: the file as it was made when it
-  // is still kept (photos included), else rebuilt from the spec.
   let attachment = null;
   if (payload.spec && typeof payload.spec === 'object') {
     try {
@@ -141,14 +93,11 @@ async function googleSendEmail(token, payload, ctx = {}) {
     }
   }
 
-  // Build the RFC 2822 message (Cc when present — the confirm card collects it).
   const mime = Buffer.from(buildMimeMessage({ to: toHdr, cc: ccHdr, subject: subjectHdr, body, attachment }));
   if (mime.length > GMAIL_MESSAGE_MAX) {
     return { ok: false, error: `That file is too large to email from Gmail: an email can be 25 MB with its attachment, which is a file of about ${_mb(MAX_ATTACHMENT_BYTES)}. Save it to Drive and share the link instead.` };
   }
 
-  // A big message goes to Gmail's upload endpoint as it is; a small one in
-  // the JSON `raw` field, base64url-encoded, as always.
   const res = mime.length > GMAIL_RAW_JSON_MAX
     ? await apiFetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', {
       method:  'POST',
@@ -172,21 +121,12 @@ async function googleSendEmail(token, payload, ctx = {}) {
   return { ok: false, error: errMsg };
 }
 
-/**
- * Create a Google Calendar event.
- * Payload: { title, start, end, description?, attendees? }
- * start/end: ISO 8601 datetime strings
- */
 async function googleCreateCalendarEvent(token, payload) {
   const { title, start, end, description, attendees, timeZone } = payload;
   if (!title || !start || !end) {
     return { ok: false, error: 'title, start, and end are required' };
   }
 
-  // A dateTime with no offset is ambiguous until a timeZone accompanies it —
-  // that pairing is exactly how Google wants "2pm in this calendar's zone"
-  // expressed. An offset-bearing dateTime is already absolute, so passing a
-  // timeZone alongside it is harmless (Google uses it only for recurrence).
   const event = {
     summary:     title,
     description: description || '',
@@ -213,16 +153,10 @@ async function googleCreateCalendarEvent(token, payload) {
   return { ok: false, error: errMsg };
 }
 
-/**
- * Update an existing Google Calendar event.
- * Payload: { eventId, title?, start?, end?, description? }
- */
 async function googleUpdateCalendarEvent(token, payload) {
   const { eventId, title, start, end, description, timeZone } = payload;
   if (!eventId) return { ok: false, error: 'eventId is required' };
 
-  // Same pairing as create: a dateTime without an offset needs its timeZone,
-  // or Google resolves it against the calendar default and the hour drifts.
   const _tz = timeZone ? { timeZone } : {};
   const patch = {};
   if (title !== undefined)       patch.summary     = title;
@@ -249,10 +183,6 @@ async function googleUpdateCalendarEvent(token, payload) {
   return { ok: false, error: errMsg };
 }
 
-/**
- * Delete a Google Calendar event.
- * Payload: { eventId, title? }  (title is only used for the confirmation UI)
- */
 async function googleDeleteCalendarEvent(token, payload) {
   const { eventId } = payload;
   if (!eventId) return { ok: false, error: 'eventId is required' };
@@ -265,7 +195,6 @@ async function googleDeleteCalendarEvent(token, payload) {
     }
   );
 
-  // DELETE returns 204 No Content on success
   if (res.status === 204 || res.status === 200) {
     logger.info('integrations', `Google Calendar: deleted event ${eventId}`);
     return { ok: true };
@@ -276,11 +205,6 @@ async function googleDeleteCalendarEvent(token, payload) {
   return { ok: false, error: errMsg };
 }
 
-/**
- * Save a generated file to Drive — the voice path of Save to Drive. Runs only
- * from the confirm card; the AI route attaches the file's spec (the most
- * recent file in the conversation) so the model never has to reproduce it.
- */
 async function googleSaveToDrive(token, payload, ctx = {}) {
   const spec = payload && typeof payload.spec === 'object' ? payload.spec : null;
   if (!spec) return { ok: false, error: 'There is no file in this conversation to save' };
@@ -290,35 +214,16 @@ async function googleSaveToDrive(token, payload, ctx = {}) {
   return r.ok ? { ok: true, id: r.id, name: r.name, link: r.link } : { ok: false, error: r.error, reconnect: !!r.reconnect };
 }
 
-// ── Microsoft 365 actions (ADR 0043) ──────────────────────────────────────────
-// Each runs from its confirm card, as the person who connected, in their own
-// mailbox, calendar and OneDrive (delegated Graph permissions, config.js).
 
 const G = require('./microsoftGraph');
 const { MAIL_ID_RE } = require('./microsoftTools');
 
-// What Outlook and OneDrive take (2026-11-08, "raise the save and send limits
-// to what … OneDrive and Outlook actually allow"):
-//   - an attachment under 3 MB rides in the sendMail request itself; from 3
-//     MB to 150 MB it goes up in pieces to an upload session on a draft,
-//     which is then sent. (The organization's own message size limit, 35 MB
-//     unless its admins changed it, still applies; Outlook says so.)
-//   - OneDrive takes a file of up to 250 MB in one request, and up to 250 GB
-//     in pieces to an upload session.
-// It was 3 MB for an attachment and 25 MB for OneDrive.
 const MS_ATTACHMENT_MAX = 3 * 1024 * 1024;
 const MS_ATTACHMENT_SESSION_MAX = 150 * 1024 * 1024;
 const MS_SIMPLE_UPLOAD_MAX = 250 * 1024 * 1024;
 const MS_UPLOAD_MAX = 250 * 1024 * 1024 * 1024;
-// One piece of an upload session: under 4 MB (Outlook's rule) and a multiple
-// of 320 KiB (OneDrive's): twelve of them.
 const MS_RANGE_BYTES = 12 * 320 * 1024;
 
-/**
- * Send `buffer` to a Graph upload session in pieces. The session's URL
- * carries its own authorization: no bearer token goes with it. Resolves the
- * last answer: { ok, status, data }.
- */
 async function _uploadRanges(uploadUrl, buffer, { fetchImpl = globalThis.fetch, range = MS_RANGE_BYTES } = {}) {
   let status = 0;
   let data = {};
@@ -348,13 +253,11 @@ async function _uploadRanges(uploadUrl, buffer, { fetchImpl = globalThis.fetch, 
 const _oneLine = (v) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 const _escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Graph's refusal in the user's words; `reconnect` when the connection itself is the problem. */
 function _msFail(res, what) {
   if (!res || res.status === 0) return { ok: false, error: `Couldn’t reach Microsoft 365 to ${what}. Try again.` };
   if (res.status === 401) return { ok: false, reconnect: true, error: 'Reconnect Microsoft 365 in Settings → Connect, then try again.' };
   const { code, message } = G.graphErrorInfo(res);
   if (res.status === 403) {
-    // Graph's sentence ends in its own period ("Access is denied."): one is enough.
     const said = String(message || '').trim().replace(/[.\s]+$/, '');
     return { ok: false, error: /consent|admin|Authorization_RequestDenied/i.test(`${code} ${message}`)
       ? `Microsoft 365 refused to ${what}: your organization may need an admin to approve it for everyone (Admin › Data sources).`
@@ -365,15 +268,12 @@ function _msFail(res, what) {
   return { ok: false, error: message || `Microsoft 365 couldn’t ${what} (HTTP ${res.status})` };
 }
 
-/** A file QuickMind made in this conversation: as it was made when it is
- *  still kept (photos included), else rebuilt from its spec. */
 async function _msFileFromSpec(spec, max, ctx = {}) {
   const g = await _madeFile(ctx, spec);
   if (g.buffer.length > max) return { error: `The file is too large (over ${max >= 1024 ** 3 ? `${Math.round(max / 1024 ** 3)} GB` : `${Math.round(max / 1048576)} MB`})` };
   return { file: { filename: g.filename, mime: g.mime, buffer: g.buffer } };
 }
 
-/** Graph recipients from "a@b.com, Name <c@d.com>" or a list, after the address check. */
 function _msRecipients(list) {
   const flat = Array.isArray(list) ? list.join(', ') : list;
   const bad = invalidRecipients(flat);
@@ -381,10 +281,6 @@ function _msRecipients(list) {
   return { list: G.parseRecipients(flat) };
 }
 
-/**
- * Send an email from the user's Outlook.
- * Payload: { to, cc?, subject, body, spec? }
- */
 async function microsoftSendEmail(token, payload, ctx = {}) {
   const { to, cc, subject, body } = payload || {};
   if (!to || !subject || !body) return { ok: false, error: 'to, subject, and body are required' };
@@ -412,8 +308,6 @@ async function microsoftSendEmail(token, payload, ctx = {}) {
     toRecipients: toR.list,
     ...(ccR.list.length ? { ccRecipients: ccR.list } : {}),
   };
-  // From 3 MB up the file cannot ride in sendMail: a draft, the file in
-  // pieces to its upload session, then the draft sent.
   if (attachment && attachment.buffer.length >= MS_ATTACHMENT_MAX) {
     return _msSendWithBigAttachment(token, draft, { name: fileName, contentType: fileType, buffer: attachment.buffer }, toR.list.length);
   }
@@ -435,15 +329,9 @@ async function microsoftSendEmail(token, payload, ctx = {}) {
   return _msFail(res, 'send the email');
 }
 
-/** A refusal for the message's size, in Outlook's own words or its code. */
 const _tooBigForOutlook = (res) => /size|too ?large|exceed/i.test(`${G.graphErrorInfo(res).code} ${G.graphErrorInfo(res).message}`) || (res && res.status === 413);
 const OUTLOOK_TOO_BIG = 'Your organization’s Outlook doesn’t take an email that large. Its admins set that limit (35 MB unless they changed it); save the file to OneDrive and share the link instead.';
 
-/**
- * Send with an attachment of 3 to 150 MB: a draft, the file in pieces to an
- * upload session on it, then the draft sent. A draft left by a failure is
- * deleted, so nothing half-made sits in their Drafts.
- */
 async function _msSendWithBigAttachment(token, draft, file, recipients) {
   const made = await G.graphFetch(token, '/me/messages', { method: 'POST', body: draft, timeout: 15000 });
   const id = made.data && made.data.id;
@@ -476,18 +364,12 @@ async function _msSendWithBigAttachment(token, draft, file, recipients) {
   return _msFail(sent, 'send the email');
 }
 
-/**
- * Reply in an email's own thread, quoted below, as Outlook replies.
- * Payload: { messageId, body, replyAll?, to?, subject? } (to and subject are the card's).
- */
 async function microsoftReplyEmail(token, payload) {
   const { messageId, body } = payload || {};
   if (!messageId || !body) return { ok: false, error: 'messageId and body are required' };
   const id = String(messageId).trim();
   if (!MAIL_ID_RE.test(id)) return { ok: false, error: 'That email can’t be replied to from here (its id is not one Outlook gave)' };
   const all = payload.replyAll === true || String(payload.replyAll).toLowerCase() === 'true';
-  // Graph puts the comment above the quoted thread as HTML: the text escaped,
-  // its line breaks kept.
   const comment = _escHtml(String(body)).replace(/\r?\n/g, '<br>');
   const res = await G.graphFetch(token, `/me/messages/${encodeURIComponent(id)}/${all ? 'replyAll' : 'reply'}`, { method: 'POST', body: { comment }, timeout: 15000 });
   if (res.status === 202 || res.status === 200) {
@@ -498,10 +380,6 @@ async function microsoftReplyEmail(token, payload) {
   return _msFail(res, 'send the reply');
 }
 
-/**
- * The Graph event for a payload. start/end are the wall-clock time the user
- * said, in timeZone (their own), sent as the exact UTC instant.
- */
 function _msEvent(payload) {
   const p = payload || {};
   const ev = {};
@@ -526,7 +404,6 @@ function _msEvent(payload) {
   return { ev };
 }
 
-/** Payload: { title, start, end, timeZone, description?, location?, attendees?, online? } */
 async function microsoftCreateCalendarEvent(token, payload) {
   const { title, start, end } = payload || {};
   if (!title || !start || !end) return { ok: false, error: 'title, start, and end are required' };
@@ -542,7 +419,6 @@ async function microsoftCreateCalendarEvent(token, payload) {
   return _msFail(res, 'create the event');
 }
 
-/** Payload: { eventId, title?, start?, end?, timeZone?, description?, location?, attendees?, online? } */
 async function microsoftUpdateCalendarEvent(token, payload) {
   const id = String((payload && payload.eventId) || '').trim();
   if (!id) return { ok: false, error: 'eventId is required' };
@@ -555,7 +431,6 @@ async function microsoftUpdateCalendarEvent(token, payload) {
   return _msFail(res, 'update the event');
 }
 
-/** Payload: { eventId, title? } (title is the card's). */
 async function microsoftDeleteCalendarEvent(token, payload) {
   const id = String((payload && payload.eventId) || '').trim();
   if (!id) return { ok: false, error: 'eventId is required' };
@@ -565,18 +440,11 @@ async function microsoftDeleteCalendarEvent(token, payload) {
   return _msFail(res, 'delete the event');
 }
 
-/** A file name OneDrive takes: no path characters, no leading dot. */
 function _driveName(n) {
   const s = String(n || '').replace(/[\\/:*?"<>|#%\r\n]+/g, ' ').replace(/^[.\s]+/, '').replace(/\s{2,}/g, ' ').trim().slice(0, 200);
   return s || 'file';
 }
 
-/**
- * Save the file QuickMind made in this conversation to the user's OneDrive,
- * in a folder named for the app they use: the company's in a company's app
- * (ADR 0037: a company's app never says QuickMind), QuickMind otherwise.
- * Payload: { spec, filename? }
- */
 async function microsoftSaveToOneDrive(token, payload, ctx = {}) {
   const spec = payload && typeof payload.spec === 'object' ? payload.spec : null;
   if (!spec) return { ok: false, error: 'There is no file in this conversation to save' };
@@ -599,7 +467,6 @@ async function microsoftSaveToOneDrive(token, payload, ctx = {}) {
       headers: { 'Content-Type': /^[\w.+-]+\/[\w.+-]+$/.test(String(file.mime || '')) ? file.mime : 'application/octet-stream' },
     });
   } else {
-    // Over 250 MB: an upload session, the file in pieces.
     const session = await G.graphFetch(token, `/me/drive/root:/${encodeURIComponent(folder)}/${encodeURIComponent(name)}:/createUploadSession`, {
       method: 'POST', timeout: 15000, body: { item: { '@microsoft.graph.conflictBehavior': 'rename' } },
     });
@@ -616,7 +483,6 @@ async function microsoftSaveToOneDrive(token, payload, ctx = {}) {
   return _msFail(res, 'save the file to OneDrive');
 }
 
-// ── Action registry ───────────────────────────────────────────────────────────
 
 const ACTIONS = {
   google: {
@@ -636,20 +502,12 @@ const ACTIONS = {
   },
 };
 
-/**
- * Execute a named action for a provider.
- * Returns { ok: boolean, ...result } — never throws.
- * `ctx` is what the request knows that the payload must not decide: { company }
- * (a company's member, for where a OneDrive file goes).
- */
 async function executeAction(provider, actionName, token, payload, ctx = {}) {
   const providerActions = ACTIONS[provider];
   if (!providerActions) return { ok: false, error: `No actions registered for ${provider}` };
   const fn = providerActions[actionName];
   if (!fn) return { ok: false, error: `Unknown action: ${provider}/${actionName}` };
 
-  // Log only the payload's field names — the values carry email bodies, recipients,
-  // subjects, and event details that must not reach stdout.
   logger.info('integrations', `Action ${provider}/${actionName} keys=${payload && typeof payload === 'object' ? Object.keys(payload).join(',') : ''}`);
   try {
     return await fn(token, payload, ctx || {});
@@ -659,7 +517,6 @@ async function executeAction(provider, actionName, token, payload, ctx = {}) {
   }
 }
 
-// Which action types are supported per provider (for system prompt injection)
 const ACTION_CAPABILITIES = {
   google: [
     { type: 'send_email',            description: 'Send a Gmail email. "to" must be a COMPLETE address (name@domain.com). Dictation often drops the ending ("support@tryquickmind", "dana at acme"): use the full address when it appears in the screen, this conversation or memory; otherwise do not output ACTION_JSON, and ask for the full address in one short question. To send a file QuickMind made (in this reply\'s [FILE] block or earlier in the conversation) WITH the email, set "attach_file":true — the file is attached automatically; you CAN attach it, so never ask whether to attach it or offer to send it later. Making a file and emailing it in one request: output the [FILE] block AND this ACTION_JSON in the same reply', fields: ['to', 'subject', 'body', 'attach_file?'] },
@@ -668,8 +525,6 @@ const ACTION_CAPABILITIES = {
     { type: 'delete_calendar_event', description: 'Delete a Google Calendar event (use eventId from the CONNECTED APPS context)',          fields: ['eventId', 'title?'] },
     { type: 'save_to_drive',         description: 'Save the file QuickMind generated in this conversation (the most recent PDF, Word, Excel, CSV or Markdown file) to the user\'s Google Drive. Use when the user asks to save/upload/put that file in their Drive. The file is attached automatically — give only its filename', fields: ['filename?'] },
   ],
-  // Microsoft 365 (ADR 0043): the same shapes as Google's where they mean the
-  // same thing, so the app's cards draw them alike.
   microsoft: [
     { type: 'send_email',            description: 'Send a NEW email from the user\'s Outlook (Microsoft 365). "to" must be a COMPLETE address (name@domain.com): use the full address when it appears in the screen, this conversation, memory or a lookup; when the user named a colleague without an address, set LOOKUP for their address first; otherwise do not output ACTION_JSON and ask for it in one short question. To send a file you made (in this reply\'s [FILE] block or earlier in the conversation) WITH the email, set "attach_file":true — the file is attached automatically. Making a file and emailing it in one request: output the [FILE] block AND this ACTION_JSON in the same reply', fields: ['to', 'subject', 'body', 'cc?', 'attach_file?'] },
     { type: 'reply_email',           description: 'Reply in an Outlook email\'s own thread (the original is quoted below the reply, as Outlook does). messageId is the msg_id of the email being answered, from a lookup or the CONNECTED APPS data; "to" is who it goes back to and "subject" the email\'s subject, for the confirm card. replyAll:true answers everyone on it. Use this, not send_email, when the user says reply, answer or respond to an email you looked up. For a reply typed into an email open on screen, write the draft instead (the screen is where it goes)', fields: ['messageId', 'body', 'to?', 'subject?', 'replyAll?'] },

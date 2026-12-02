@@ -3,10 +3,6 @@
 <head>
 <meta charset="utf-8">
 <style>
-  /* Transparent window, sized by main to this card exactly (see
-     lib/pointCoach.js); the 24px of body padding (PAD there) is where the
-     card's own shadow draws, and the shadow is kept inside it: one cut off at
-     the window's edge shows as a grey rectangle. */
   * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
   html, body { background: transparent; overflow: hidden; }
   body {
@@ -39,8 +35,6 @@
   body.mode-done  .badge .i-check { display: block; }
   body.mode-done .badge { background: rgba(48, 209, 88, 0.16); }
 
-  /* The arrow points where the box is, and leans that way so the eye follows.
-     Drawn pointing left; turned for the other sides. */
   body.arrow-right .i-arrow { transform: rotate(180deg); }
   body.arrow-up    .i-arrow { transform: rotate(90deg); }
   body.mode-point.arrow-left  .i-arrow { animation: lean-left 1.4s ease-in-out infinite; }
@@ -114,8 +108,6 @@
   </div>
 
 <script>
-  // Main drives everything through point-coach-state; this page renders,
-  // reports its height so the window can fit it exactly, and hands ✕ back.
   const $ = (id) => document.getElementById(id);
   window.pointCoach.onState((s) => {
     const body = document.body;
@@ -128,8 +120,6 @@
     ol.replaceChildren(...(s.steps || []).map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
     report();
   });
-  // Text can rewrap after a state change or a late font: any change in the
-  // card's height goes back to main.
   let last = 0;
   function report() {
     const h = Math.ceil($('card').getBoundingClientRect().height);

@@ -4,24 +4,6 @@ import crypto from 'node:crypto';
 
 const require = createRequire(import.meta.url);
 
-// "Continue with Microsoft" in a company's app (ADR 0043, addendum
-// 2026-11-08): "if the username matches who got invited it should work".
-// The rules on their own with real signed tokens, then both routes over HTTP
-// through the real routes/enterprise.js, the real one-time state and the real
-// checks, with Microsoft's token endpoint and keys, the database and the auth
-// server stood in for. What it must keep:
-//   - only the app's own loopback, only "openid profile email", PKCE and a
-//     nonce bound to the one sign-in; a state used once, for its company;
-//   - it runs on the COMPANY'S OWN Microsoft app, on its own tenant
-//     (companyMicrosoftApp.js, 2026-11-08): no app set up, no Microsoft;
-//   - a token is believed only when Microsoft's key signed it, for the
-//     company's app, from the company's own tenant, fresh, with this
-//     sign-in's nonce; personal accounts and other organizations are refused;
-//   - an address signs in only when Microsoft vouches the organization owns
-//     it (the sign-in name, an email marked xms_edov): an email claim on its
-//     own never does ("nOAuth");
-//   - the invitation decides, by the code's own rule, and the session is the
-//     one the code would have given.
 
 const CO = '6725b9b7-02c1-499c-ae2c-76acb959a0d9';
 const OTHER = '2b6f1c3e-8a4d-4f1e-9c2b-7d5e6f8a9b0c';
@@ -29,7 +11,6 @@ const USER_ID = '99999999-8888-4777-8666-555555555555';
 const TID = '72f988bf-86f1-41af-91ab-2d7cd011db47';
 const CLIENT = 'app-client-id';
 const LOOPBACK = 'http://localhost:43110/oauth-callback';
-// The company's own app, as companyMicrosoftApp.readApp hands it to a flow.
 const APP = { companyId: CO, clientId: CLIENT, tenantId: TID, secret: 'app-secret', status: 'ok', usable: true };
 const OTHER_TID = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a';
 
@@ -50,7 +31,6 @@ beforeAll(async () => {
   keys = jose.createLocalJWKSet({ keys: [jwk] });
 });
 
-// Whether the company has its own Microsoft app set up (and which).
 let msApp = APP;
 const setConfigured = (on) => { msApp = on ? APP : null; };
 
@@ -72,19 +52,16 @@ describe('what Microsoft’s answer proves', () => {
     const ok = await S().readIdToken(await signed({ nonce: 'n1', preferred_username: 'jordan@modhs.org' }), { clientId: CLIENT, tenantId: TID, nonce: 'n1', keys });
     expect(ok).toEqual({ ok: true, tenantId: TID, objectId: 'oid-1', name: 'Jordan Rivera', addresses: ['jordan@modhs.org'] });
     const bad = async (claims, opts = {}, check = {}) => (await S().readIdToken(await signed({ nonce: 'n1', preferred_username: 'jordan@modhs.org', ...claims }, opts), { clientId: CLIENT, tenantId: TID, nonce: 'n1', keys, ...check }));
-    expect(await bad({}, { key: otherKey })).toMatchObject({ ok: false, reason: 'microsoft_failed' });                 // another key
-    expect(await bad({ aud: 'someone-else' })).toMatchObject({ ok: false, reason: 'microsoft_failed' });               // another app
+    expect(await bad({}, { key: otherKey })).toMatchObject({ ok: false, reason: 'microsoft_failed' });
+    expect(await bad({ aud: 'someone-else' })).toMatchObject({ ok: false, reason: 'microsoft_failed' });
     expect(await bad({ iss: 'https://login.microsoftonline.com/f8cdef31-a31e-4b4a-93e4-5f571e91255a/v2.0' })).toMatchObject({ ok: false, detail: 'id_token: the issuer is not its tenant' });
     expect(await bad({ nonce: 'n2' })).toMatchObject({ ok: false, detail: 'id_token: not this sign-in (nonce)' });
     expect(await bad({}, {}, { nonce: '' })).toMatchObject({ ok: false, reason: 'microsoft_failed' });
-    expect(await bad({}, { exp: Math.floor(Date.now() / 1000) - 3600 })).toMatchObject({ ok: false, reason: 'microsoft_failed' });  // expired
-    expect(await bad({}, { iat: Math.floor(Date.now() / 1000) - 3600, exp: '2h' })).toMatchObject({ ok: false, reason: 'microsoft_failed' });  // stale
+    expect(await bad({}, { exp: Math.floor(Date.now() / 1000) - 3600 })).toMatchObject({ ok: false, reason: 'microsoft_failed' });
+    expect(await bad({}, { iat: Math.floor(Date.now() / 1000) - 3600, exp: '2h' })).toMatchObject({ ok: false, reason: 'microsoft_failed' });
     expect(await bad({ tid: 'organizations' })).toMatchObject({ ok: false, detail: 'id_token: no tenant' });
-    // Another organization's account, even one Microsoft signed properly: the
-    // company's app is its own tenant's (and stays so if IT made it multitenant).
     expect(await bad({ tid: OTHER_TID, iss: `https://login.microsoftonline.com/${OTHER_TID}/v2.0` })).toEqual({ ok: false, reason: 'microsoft_other_org', detail: `id_token: tenant ${OTHER_TID}` });
-    expect(await bad({}, {}, { tenantId: undefined })).toMatchObject({ ok: false, reason: 'microsoft_other_org' });   // no tenant to hold it to
-    // An unsigned token is not believed either.
+    expect(await bad({}, {}, { tenantId: undefined })).toMatchObject({ ok: false, reason: 'microsoft_other_org' });
     const none = new jose.UnsecuredJWT({ aud: CLIENT, iss: `https://login.microsoftonline.com/${TID}/v2.0`, tid: TID, nonce: 'n1' }).setIssuedAt().setExpirationTime('1h').encode();
     expect(await S().readIdToken(none, { clientId: CLIENT, nonce: 'n1', keys })).toMatchObject({ ok: false, reason: 'microsoft_failed' });
   });
@@ -104,7 +81,6 @@ describe('what Microsoft’s answer proves', () => {
   });
 });
 
-// ── The routes ───────────────────────────────────────────────────────────────
 
 const paths = {
   db: require.resolve('../db'),
@@ -150,7 +126,6 @@ describe('the sign-in, over HTTP', () => {
     fake(paths.mailer, { sendMail: async () => ({ ok: true }) });
     fake(paths.users, { upsertUser: async (sub, email, name) => { calls.push(['upsertUser', sub, email, name]); return USER_ID; } });
     fake(paths.rate, { hit: async () => ({ ok: true }) });
-    // The company's own Microsoft app: the real module, its rows stood in for.
     const realApp = require('../companyMicrosoftApp');
     fake(paths.msApp, {
       ...realApp,
@@ -168,7 +143,6 @@ describe('the sign-in, over HTTP', () => {
     await new Promise((r) => server.once('listening', r));
     base = `http://127.0.0.1:${server.address().port}`;
     require('../microsoftSignIn')._setKeysForTests(keys);
-    // Microsoft's token endpoint; everything else (this test's own calls) as is.
     globalThis.fetch = async (url, opts = {}) => {
       if (String(url).startsWith('https://login.microsoftonline.com/')) {
         const form = Object.fromEntries(new URLSearchParams(String(opts.body)));
@@ -194,12 +168,11 @@ describe('the sign-in, over HTTP', () => {
     tokenRequests = [];
     claims = { preferred_username: 'jordan@modhs.org' };
     eligibility = (_c, e) => (e === 'jordan@modhs.org' ? { ok: true, how: 'invite', role: 'member' } : { ok: false, reason: 'not_invited' });
-    // Signs whatever the sign-in asked for: its nonce, from its own page.
     tokenAnswer = async (form) => [200, { id_token: await signed({ ...claims, nonce: nonceFor(form) }), access_token: 'graph-at', token_type: 'Bearer' }];
   });
 
-  const nonces = new Map();     // state → the nonce its page carried
-  const verifierOk = new Map(); // state → its code challenge
+  const nonces = new Map();
+  const verifierOk = new Map();
   const nonceFor = () => [...nonces.values()].pop();
   async function call(method, p, body) {
     const r = await fetch(base + p, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -239,12 +212,11 @@ describe('the sign-in, over HTTP', () => {
   });
 
   it('start refuses what it cannot finish: no Microsoft app, another redirect, no such company', async () => {
-    // (127.0.0.1 too: the company's IT registers only localhost, which Microsoft's form takes)
     for (const redirectUri of ['https://evil.example/cb', 'quickmind://oauth-callback', 'http://127.0.0.1:9999/oauth-callback', 'http://127.0.0.1:43110/oauth-callback', '']) {
       expect((await start({ redirectUri })).body.code).toBe('bad_redirect');
     }
     expect((await start({ companyId: '11111111-1111-4111-8111-111111111111' })).status).toBe(404);
-    expect((await start({ companyId: OTHER })).body.code).toBe('microsoft_not_configured');   // GOFSCO has no app
+    expect((await start({ companyId: OTHER })).body.code).toBe('microsoft_not_configured');
     setConfigured(false);
     expect(await start()).toEqual({ status: 503, body: { error: 'Signing in with Microsoft isn’t set up for your organization yet. Use the emailed code.', code: 'microsoft_not_configured' } });
     msApp = { ...APP, status: 'secret_expired', usable: false };
@@ -267,7 +239,6 @@ describe('the sign-in, over HTTP', () => {
       ['upsertUser', 'auth-1', 'jordan@modhs.org', 'Jordan Rivera'],
       ['join', CO, USER_ID, 'jordan@modhs.org'],
     ]);
-    // The code went back with this sign-in's PKCE verifier, to the loopback it named, as the app.
     const t = tokenRequests[0];
     expect(t.url).toBe(`https://login.microsoftonline.com/${TID}/oauth2/v2.0/token`);
     expect(t.form).toMatchObject({ grant_type: 'authorization_code', code: 'the-code', redirect_uri: LOOPBACK, client_id: CLIENT, client_secret: 'app-secret', scope: 'openid profile email' });
@@ -291,7 +262,6 @@ describe('the sign-in, over HTTP', () => {
     let r = await complete((await start()).body.state);
     expect(r).toEqual({ status: 403, body: { error: 'mallory@evil.onmicrosoft.com isn’t invited. Use the email your invitation went to, or ask your admin to invite mallory@evil.onmicrosoft.com.', code: 'not_invited', email: 'mallory@evil.onmicrosoft.com' } });
     expect(calls.map((c) => c[0])).toEqual(['eligibility']);
-    // The same email, marked as its domain owner's by the tenant: that is the person.
     calls.length = 0;
     claims = { preferred_username: 'jordan@modhs.onmicrosoft.com', email: 'ceo@modhs.org', xms_edov: true };
     r = await complete((await start()).body.state);

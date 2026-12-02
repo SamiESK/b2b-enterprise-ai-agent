@@ -1,13 +1,4 @@
 'use strict';
-/**
- * aiAppsTools — what each MCP tool means, in terms of the QuickMind API, and
- * how its answer reads to the model that asked (ADR 0014).
- *
- * Pure: the bridge (lib/aiAppsBridge.js) does the HTTP and the checks; this is
- * the mapping, tested directly. The tool list itself lives in
- * mcp/server-core.js, which is the one both the bridge and the launched
- * process read, so the names and categories cannot drift.
- */
 
 const { toolByName } = require('../mcp/server-core');
 
@@ -22,7 +13,6 @@ const _q = (o) => {
 const _id = (v) => encodeURIComponent(String(v || '').trim().slice(0, 100));
 const _lim = (v) => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : undefined);
 
-/** Tool call → API path. null for an unknown tool. */
 function toolPath(name, args = {}) {
   const a = args || {};
   switch (name) {
@@ -43,7 +33,6 @@ function _date(iso) {
   return isNaN(d) ? '' : d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 }
 
-/** API answer → the text the model reads. */
 function formatResult(name, data) {
   const d = data || {};
   switch (name) {
@@ -82,7 +71,6 @@ function formatResult(name, data) {
   }
 }
 
-/** A failed API call, as a sentence the model can relay to the user. */
 function errorText(err) {
   const status = err && err.statusCode;
   const body = (err && err.body) || {};
@@ -96,16 +84,6 @@ function errorText(err) {
   return body.error || `QuickMind couldn’t complete that (error ${status}).`;
 }
 
-/**
- * May this account use AI apps, and if not, WHY — from the /api/subscription
- * answer (null when it could not be read). Fail closed: anything but
- * `aiApps: true` is not allowed. The reason only picks the words on screen,
- * because a paying user must never be told to upgrade over a failure of ours:
- *   plan        the plan does not include it              → Upgrade
- *   unverified  the subscription could not be read         → Try again
- *   server      a paid plan, but the server predates the flag (a desktop
- *               build running ahead of its API deploy)      → Try again
- */
 function accessFrom(sub) {
   if (!sub || typeof sub !== 'object') return { allowed: false, reason: 'unverified', plan: null };
   const plan = String(sub.plan || 'free').toLowerCase();
@@ -114,7 +92,6 @@ function accessFrom(sub) {
   return { allowed: false, reason: 'plan', plan };
 }
 
-/** Which category a tool belongs to (for the user's on/off switches). */
 function categoryOf(name) {
   const t = toolByName(name);
   return t ? t.category : null;

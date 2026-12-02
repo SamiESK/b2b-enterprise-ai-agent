@@ -1,4 +1,3 @@
-/* QuickMind — Help page */
 .qm-help { display: flex; flex-direction: column; font-family: 'DM Sans', sans-serif; }
 .qm-help__head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
 .qm-help__eyebrow { font-size: 11.5px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase; color: rgba(255,255,255,0.45); }
@@ -9,7 +8,6 @@
 .qm-help__section-title { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: rgba(255,255,255,0.95); }
 .qm-help__section-intro { margin: 0 0 18px; font-size: 13px; line-height: 1.5; color: rgba(255,255,255,0.55); }
 
-/* FAQ accordion */
 .qm-faq-item { border-bottom: 1px solid rgba(255,255,255,0.06); }
 .qm-faq-item__btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 4px; border: none; background: none; text-align: left; font-family: inherit; cursor: pointer; }
 .qm-faq-item__q { font-size: 14px; font-weight: 500; color: rgba(255,255,255,0.9); }
@@ -19,7 +17,6 @@
 .qm-faq-item.is-open .qm-faq-item__body { max-height: 220px; }
 .qm-faq-item__a { margin: 0; padding: 0 4px 16px; max-width: 620px; font-size: 13px; line-height: 1.6; color: rgba(255,255,255,0.6); text-wrap: pretty; }
 
-/* Form fields */
 .qm-field { display: flex; flex-direction: column; gap: 7px; }
 .qm-field__label { font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.85); }
 .qm-help .qm-input, .qm-help .qm-textarea { padding: 10px 13px; border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.9); font-family: inherit; font-size: 13px; outline: none; }
@@ -27,7 +24,6 @@
 .qm-help .qm-input:focus, .qm-help .qm-textarea:focus { border-color: rgba(99,140,255,0.5); }
 .qm-help .qm-input::placeholder, .qm-help .qm-textarea::placeholder { color: rgba(255,255,255,0.35); }
 
-/* Ticket form */
 .qm-ticket { display: flex; flex-direction: column; gap: 14px; }
 .qm-help-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .qm-help-chip { padding: 7px 13px; border: 1px solid rgba(255,255,255,0.10); border-radius: 999px; background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.7); font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; transition: all 0.15s; }
@@ -39,25 +35,21 @@
 .qm-help .qm-btn-secondary { width: 100%; padding: 10px; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.88); font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
 .qm-help .qm-btn-secondary:hover { background: rgba(255,255,255,0.10); }
 
-/* Ticket success */
 .qm-ticket-success { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 20px; text-align: center; }
 .qm-ticket-success__check { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(34,197,94,0.35); border-radius: 50%; background: rgba(34,197,94,0.15); color: #6EE7B7; }
 .qm-ticket-success__title { font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.95); }
 .qm-ticket-success__sub { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.6); }
 .qm-ticket-success__again { margin-top: 4px; padding: 8px 16px; border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.8); font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
 
-/* Side panels */
 .qm-side-panel { padding: 18px; border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; background: rgba(255,255,255,0.025); }
 .qm-side-panel__title { margin: 0 0 14px; font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.92); }
 
-/* Chat with support */
 .qm-support { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; }
 .qm-support__icon { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(99,140,255,0.3); border-radius: 12px; background: rgba(37,99,235,0.15); color: #9DB8FF; }
 .qm-support__name { font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.92); }
 .qm-support__status { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 11.5px; color: rgba(255,255,255,0.6); }
 .qm-support__status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #22C55E; }
 
-/* Feedback */
 .qm-feedback { display: flex; flex-direction: column; gap: 12px; }
 .qm-feedback__ratings { display: flex; gap: 8px; }
 .qm-rating { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 8px; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; background: rgba(255,255,255,0.03); font-family: inherit; cursor: pointer; transition: all 0.15s; }
@@ -70,7 +62,6 @@
 .qm-feedback-success__icon { color: #6EE7B7; }
 .qm-feedback-success__text { font-size: 13px; color: rgba(255,255,255,0.75); }
 
-/* Resources */
 .qm-quicklinks { display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; }
 .qm-quicklink { width: 100%; display: flex; align-items: center; gap: 11px; padding: 10px; border: none; border-radius: 10px; background: transparent; text-align: left; font-family: inherit; cursor: pointer; transition: background 0.15s; }
 .qm-quicklink:hover { background: rgba(255,255,255,0.06); }
@@ -80,9 +71,6 @@
 
 @media (max-width: 860px) { .qm-help__grid { grid-template-columns: 1fr; } }
 
-/* ── Resources sheets (src/overlay/help-resources.js) ── */
-/* The scrim and the panel's material, and how both come in: 04-glass.css
-   (glass panels). */
 .qm-res-overlay { position: fixed; inset: 0; z-index: 9990; display: flex; align-items: center; justify-content: center; padding: 32px;
   font-family: 'DM Sans', sans-serif; }
 .qm-res-overlay[hidden] { display: none; }
@@ -112,14 +100,12 @@
 .qm-res-foot a, .qm-doc-link { color: #9DB8FF; text-decoration: none; }
 .qm-res-foot a:hover, .qm-doc-link:hover { text-decoration: underline; }
 
-/* keycaps */
 .qm-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 6px;
   background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 1px 0 rgba(0,0,0,0.25); color: rgba(255,255,255,0.92);
   font: 600 11.5px 'DM Sans', sans-serif; font-variant-numeric: tabular-nums; }
 .qm-kbd-plus { display: inline-block; width: 5px; }
 .qm-kbd-or { margin: 0 7px; font-size: 11.5px; color: rgba(255,255,255,0.4); }
 
-/* shortcuts */
 .qm-sc-group { display: flex; flex-direction: column; }
 .qm-sc-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.4); margin-bottom: 4px; }
 .qm-sc-label em { font-style: normal; text-transform: none; letter-spacing: 0; color: #FCD34D; font-weight: 500; }
@@ -130,7 +116,6 @@
 .qm-sc-what span { font-size: 12px; color: rgba(255,255,255,0.5); }
 .qm-sc-keys { display: flex; align-items: center; flex-shrink: 0; }
 
-/* documentation: two columns that scroll on their own, inside a fixed sheet */
 .qm-res-overlay[data-kind="docs"] .qm-res { width: min(1000px, 100%); height: min(760px, 100%); }
 .qm-res-overlay[data-kind="docs"] .qm-res__body { padding: 0; overflow: hidden; flex: 1; min-height: 0; }
 .qm-docs { display: grid; grid-template-columns: 268px minmax(0, 1fr); height: 100%; min-height: 0; }
@@ -164,10 +149,6 @@
 .qm-docs__page { min-width: 0; overflow-y: auto; padding: 22px 30px 30px; scrollbar-width: thin; outline: none;
   opacity: 0; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease; }
 .qm-docs__page.is-in { opacity: 1; transform: none; }
-/* Each guide in its own colours, the palettes the QuickDot, Snippets and
-   Dictionary banners already use (22-quickdot.css, 21-snippets.css,
-   20-dictionary.css). --c1..--c3: gradient stops; --o1/--o2: the two orbs;
-   --fg: the tone's text colour. */
 :is(.qm-docs, .qm-learn) [data-tone], .qm-guide-link[data-tone] { --c1: 37,99,235; --c2: 99,102,241; --c3: 167,139,250; --o1: 59,130,246; --o2: 167,139,250; --fg: #BFDBFE;
   --hero-bg: initial; --orb-a: initial; --orb-b: initial; }
 :is(.qm-docs, .qm-learn) [data-tone="violet"], .qm-guide-link[data-tone="violet"] { --c1: 167,139,250; --c2: 37,99,235; --c3: 244,114,182; --o1: 167,139,250; --o2: 244,114,182; --fg: #DDD6FE; }
@@ -175,16 +156,6 @@
 :is(.qm-docs, .qm-learn) [data-tone="rose"], .qm-guide-link[data-tone="rose"] { --c1: 244,114,182; --c2: 167,139,250; --c3: 251,146,60; --o1: 244,114,182; --o2: 251,146,60; --fg: #FBCFE8; }
 :is(.qm-docs, .qm-learn) [data-tone="amber"], .qm-guide-link[data-tone="amber"] { --c1: 251,146,60; --c2: 244,114,182; --c3: 37,99,235; --o1: 251,191,36; --o2: 244,114,182; --fg: #FDE68A; }
 :is(.qm-docs, .qm-learn) [data-tone="green"], .qm-guide-link[data-tone="green"] { --c1: 110,231,183; --c2: 37,99,235; --c3: 167,139,250; --o1: 110,231,183; --o2: 167,139,250; --fg: #A7F3D0; }
-/* The guides whose page opens with a banner wear THAT banner: the same
-   gradient, the same two glow orbs, the same accent, so a guide and its page
-   read as one place. Copied from the pages, and keep them in step:
-     dictionary  04b-banner.css .qm-banner (Dictionary's #dvBanner)
-     snippets    04b-banner.css .qm-snip
-     quickdot    22-quickdot.css .qd-hero
-     rules       30-rules.css .rl-banner
-     tasks       32-tasks.css .qt-banner
-   --hero-bg / --orb-a / --orb-b are whole colours; other tones leave them
-   unset and the header builds its gradient from --c1..--c3 instead. */
 :is(.qm-docs, .qm-learn) [data-tone="dictionary"], .qm-guide-link[data-tone="dictionary"], .qm-banner-steps[data-tone="dictionary"] {
   --c1: 110,231,183; --c2: 37,99,235; --c3: 167,139,250; --o1: 110,231,183; --o2: 167,139,250; --fg: #A7F3D0;
   --hero-bg: linear-gradient(135deg, rgba(110,231,183,0.14) 0%, rgba(37,99,235,0.10) 50%, rgba(167,139,250,0.10) 100%);
@@ -248,7 +219,6 @@
 .qm-doc-good li { display: flex; gap: 10px; font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.72); }
 .qm-doc-good__ic { width: 20px; height: 20px; flex: 0 0 20px; margin-top: 1px; display: grid; place-items: center; border-radius: 50%; background: rgba(var(--o1),0.16); color: var(--fg); }
 .qm-doc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
-/* Previous / Next: two small pills at the ends of a line, not cards */
 .qm-doc-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 26px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.07); }
 .qm-doc-pager > span { flex: 1; }
 .qm-doc-pager button { display: inline-flex; align-items: center; gap: 8px; max-width: 48%; padding: 7px 13px; border-radius: 999px; cursor: pointer;
@@ -260,7 +230,6 @@
 .qm-doc-help { margin-top: 16px; font-size: 12.5px; color: rgba(255,255,255,0.45); }
 .qm-doc-help button { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
 
-/* what's new */
 .qm-cl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .qm-cl__rel { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 18px; padding: 16px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
 .qm-cl__rel:first-child { padding-top: 2px; }
@@ -270,7 +239,6 @@
 .qm-cl__body h3 { margin: 0 0 8px; font-size: 14.5px; font-weight: 600; color: rgba(255,255,255,0.93); }
 .qm-cl__body ul { margin: 0; padding-left: 17px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.68); }
 
-/* system status */
 .qm-st { display: flex; flex-direction: column; }
 .qm-st__row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
 .qm-st__row:last-child { border-bottom: 0; }
@@ -287,15 +255,11 @@
 
 @media (max-width: 760px) { .qm-docs { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } .qm-docs__side { max-height: 220px; border-right: 0; border-bottom: 1px solid rgba(255,255,255,0.07); } .qm-doc-hero__key { display: none; } .qm-cl__rel { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
 @media (prefers-reduced-motion: reduce) { .qm-docs__page { transition: none; opacity: 1; transform: none; } .qm-res-overlay { animation: none; } .qm-st__row[data-state="wait"] .qm-st__dot { animation: none; } }
-/* the latest release gets the same gradient banner */
 .qm-cl__rel.is-latest .qm-cl__body { position: relative; overflow: hidden; padding: 18px 20px; border-radius: 18px;
   background: radial-gradient(200px 160px at 100% 0%, rgba(59,130,246,0.28), transparent 70%),
     linear-gradient(135deg, rgba(37,99,235,0.16) 0%, rgba(167,139,250,0.10) 50%, rgba(110,231,183,0.08) 100%);
   border: 1px solid rgba(255,255,255,0.10); }
 
-/* ── The guides, up front (help-resources.js renderLearn / wireGuideLinks) ──
-   Same palettes and gradient language as the guide banners above, so a card
-   here looks like the guide it opens. */
 .qm-help-search { display: flex; align-items: center; gap: 10px; max-width: 520px; margin-top: 12px; padding: 0 14px; height: 42px;
   border-radius: 12px; border: 1px solid rgba(255,255,255,0.10); background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.45);
   transition: border-color .15s, background .15s; }
@@ -331,12 +295,6 @@
 .qm-faq-item[hidden] { display: none; }
 @media (max-width: 720px) { .qm-learn__card--start { grid-column: auto; } }
 
-/* A quiet "?" beside every feature page's title, banner or not (guide entry
-   option D). Sits inside the title, so it resets the title's type. Grey and
-   small on purpose: the banner carries the steps on a first visit.
-   pointer-events: auto because a title can sit in a layer that passes clicks
-   through: Memory's hero floats over the map with pointer-events: none, and the
-   "?" inside it inherited that and could not be clicked. */
 .qm-guide-link { pointer-events: auto; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 10px; padding: 0; vertical-align: middle;
   border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: transparent; cursor: pointer;
   color: rgba(255,255,255,0.55); font: 600 12px/1 'DM Sans', sans-serif; letter-spacing: 0; text-transform: none;
@@ -344,15 +302,12 @@
 .qm-guide-link:hover, .qm-guide-link:focus-visible { color: rgba(255,255,255,0.92); border-color: rgba(255,255,255,0.34); background: rgba(255,255,255,0.06); }
 .qm-guide-link:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
 
-/* The three steps inside a welcome banner, and its "Read the full guide" chip. */
 .qm-banner-steps { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 @media (max-width: 760px) { .qm-banner-steps { grid-template-columns: minmax(0, 1fr); } }
 .qm-banner-steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; align-items: start; padding: 8px 12px; border-radius: 12px;
   background: rgba(10,11,16,0.35); border: 1px solid rgba(255,255,255,0.08); }
 .qm-banner-steps b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: rgba(255,255,255,0.94); line-height: 1.3; }
 .qm-banner-steps span:not(.qm-banner-steps__n) { display: block; margin-top: 1px; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,0.6); }
-/* The banners that carry steps: a little tighter, and the copy may run the
-   full width so it takes one line instead of two. */
 .dv-banner:has(.qm-banner-steps), .sn-banner:has(.qm-banner-steps) { gap: 12px; padding: 18px 20px; }
 .dv-banner .qm-banner__copy, .sn-banner .qm-snip__copy { max-width: 880px; padding-right: 28px; }
 .dv-banner .qm-banner__chips { gap: 8px; }
@@ -364,7 +319,6 @@
 .qm-banner-guide:hover { background: rgba(255,255,255,0.11); border-color: rgba(255,255,255,0.26); }
 .qm-banner-guide svg { opacity: .85; }
 
-/* Examples in a guide (snippet triggers, rules): click a row to copy its text. */
 .qm-doc-ex { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .qm-doc-ex__row { width: 100%; display: grid; grid-template-columns: minmax(110px, 30%) minmax(0, 1fr) 14px; gap: 12px; align-items: start; text-align: left;
   padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); cursor: pointer;
@@ -375,9 +329,6 @@
 .qm-doc-ex__row svg { margin-top: 3px; opacity: .45; }
 .qm-doc-ex__row.is-copied svg { opacity: 1; color: #6EE7B7; }
 
-/* ── Guide illustrations (help-resources.js DEMOS) ─────────────────────────
-   One 7s loop each. RESTING styles are the last frame; the keyframes only add
-   the earlier ones, so with reduced motion the finished result is what shows. */
 .qm-demo { position: relative; margin: 4px 0 18px; padding: 22px 22px 14px; border-radius: 14px; overflow: hidden;
   border: 1px solid rgba(255,255,255,0.08);
   background: radial-gradient(120% 120% at 100% 0%, rgba(var(--c1),0.16), transparent 60%), rgba(10,11,16,0.45);
@@ -403,19 +354,16 @@
 .qm-demo__rule { display: inline-flex; align-items: center; gap: 9px; padding: 7px 12px; border-radius: 999px; font-size: 13px;
   background: rgba(20,21,28,0.95); border: 1px solid rgba(var(--c1),0.45); color: rgba(255,255,255,0.92); }
 
-/* Dictionary: "Pria" → fixed to "Priya" → Enter → offer → added. */
 .qdx-swap { display: inline-grid; }
 .qdx-swap > span { grid-area: 1 / 1; }
 .qdx-wrong { opacity: 0; text-decoration: underline wavy rgba(248,113,113,0.85); text-underline-offset: 3px; }
 .qdx-right { opacity: 1; color: #A7F3D0; }
 .qdx-caret { display: inline-block; width: 1.5px; height: 1.05em; margin-left: 1px; vertical-align: -2px; background: rgba(255,255,255,0.8); opacity: 0; }
 .qdx-card, .qdx-done { opacity: 1; }
-/* Snippets: the pill hears "my address" → the address is typed. */
 .qsx-wave { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
 .qsx-wave i { width: 2.5px; height: 4px; border-radius: 2px; background: rgba(var(--c1),0.95); }
 .qsx-pill { opacity: .55; }
 .qsx-out { display: inline-block; opacity: 1; color: var(--fg, #FBCFE8); }
-/* QuickDot: a sloppy line is selected → the dot → Polish → rewritten in place. */
 .qm-demo[data-demo="quickdot"] .qkx-field { position: relative; min-height: 160px; }
 .qkx-swap { display: grid; }
 .qkx-swap > span { grid-area: 1 / 1; }
@@ -433,7 +381,6 @@
 .qkx-item kbd { padding: 2px 5px; font-size: 10.5px; border-bottom-width: 1px; }
 .qkx-item--on { background: rgba(59,130,246,0.22); color: #fff; }
 
-/* Rules: a draft full of dashes → rewritten without them. */
 .qm-demo[data-demo="rules"] .qm-demo__field { display: grid; }
 .qm-demo[data-demo="rules"] .qm-demo__field > span { grid-area: 1 / 1; }
 .qrx-before { opacity: 0; color: rgba(255,255,255,0.7); }

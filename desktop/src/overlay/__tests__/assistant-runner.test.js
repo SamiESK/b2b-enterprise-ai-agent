@@ -1,8 +1,3 @@
-/**
- * QuickMind Assistant, first slice (ADR 0025): the safety rules, who "Mom" is,
- * the constant AppleScripts, and one whole run of "send a message", executed
- * for real against fakes of the overlay and the Mac.
- */
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -16,7 +11,6 @@ const recipients = require(path.join(DESKTOP, 'lib', 'assistant', 'recipients.js
 const scripts = require(path.join(DESKTOP, 'lib', 'assistant', 'scripts.js'));
 const { runAction, composeAreaOf } = require(path.join(DESKTOP, 'lib', 'assistant', 'runner.js'));
 
-// ── fakes ───────────────────────────────────────────────────────────────────
 function fakeUi(answers = {}) {
   const log = [];
   const asks = [...(answers.asks || [])];
@@ -61,28 +55,25 @@ describe('a document change (policy: cleanEdits, matchEdits)', () => {
     const doc = 'Bugs\n☐ Fix login\nBug\nbug report';
     const r = policy.matchEdits([{ find: '☐ Fix login', replace: 'x' }, { find: 'Bug', replace: 'y' }, { find: 'gone', replace: 'z' }], doc);
     expect(r.ready.map((e) => e.find)).toEqual(['☐ Fix login']);
-    expect(r.missing.map((e) => e.find)).toEqual(['Bug', 'gone']);   // "Bug" is in three lines, ignoring case
-    expect(policy.countInDocument('a\u00a0b', 'a b')).toBe(1);      // a no-break space reads as a space
+    expect(r.missing.map((e) => e.find)).toEqual(['Bug', 'gone']);
+    expect(policy.countInDocument('a\u00a0b', 'a b')).toBe(1);
   });
 
   it('without its leading box or bullet, for a list that draws its own; never when the box itself changes', () => {
     expect(policy.bareEdit({ find: '\u2610 Fix login', replace: '\u2610 Fix login (done)' })).toEqual({ find: 'Fix login', replace: 'Fix login (done)' });
-    // Added lines lose the same mark: the list draws theirs.
     expect(policy.bareEdit({ find: '\u2022 Milk', replace: '\u2022 Milk\n\u2022 Eggs\nNot an item' })).toEqual({ find: 'Milk', replace: 'Milk\nEggs\nNot an item' });
     expect(policy.bareEdit({ find: '\u2705\ufe0f Ship it', replace: '\u2705 Ship it today' })).toEqual({ find: 'Ship it', replace: 'Ship it today' });
-    expect(policy.bareEdit({ find: '\u2610 Fix login', replace: '\u2611 Fix login' })).toBeNull();   // a tick is a click
-    expect(policy.bareEdit({ find: 'Fix login', replace: 'Fix login (done)' })).toBeNull(); // no mark
+    expect(policy.bareEdit({ find: '\u2610 Fix login', replace: '\u2611 Fix login' })).toBeNull();
+    expect(policy.bareEdit({ find: 'Fix login', replace: 'Fix login (done)' })).toBeNull();
   });
 
   it('a Google Doc\'s export writes its bullets and numbers as text: those come off too, and an added step loses its number', () => {
-    // As written first (runner.js): in TextEdit "- Fix login" is typed text, and is found as it is.
     expect(policy.bareEdit({ find: '* \u2610 Fix login', replace: '* \u2611 Fix login' })).toEqual({ find: '\u2610 Fix login', replace: '\u2611 Fix login' });
     expect(policy.bareEdit({ find: '- Fix login', replace: '- Fixed' })).toEqual({ find: 'Fix login', replace: 'Fixed' });
     expect(policy.bareEdit({ find: '3. Click Preview (next to Render).', replace: '3. Click Preview (next to Render).\n4. Check the preview plays.' }))
       .toEqual({ find: 'Click Preview (next to Render).', replace: 'Click Preview (next to Render).\nCheck the preview plays.' });
-    // Indented added items lose their marks the same way.
     expect(policy.bareEdit({ find: '* Milk', replace: '* Milk\n   * Eggs' })).toEqual({ find: 'Milk', replace: 'Milk\nEggs' });
-    expect(policy.bareEdit({ find: '3. Step', replace: '4. Step' })).toBeNull();   // the number itself changes
+    expect(policy.bareEdit({ find: '3. Step', replace: '4. Step' })).toBeNull();
   });
 
   it('a spreadsheet, by its app or its document, and the changes that would spill into other cells', () => {
@@ -91,7 +82,7 @@ describe('a document change (policy: cleanEdits, matchEdits)', () => {
     expect(policy.isSpreadsheet('Microsoft Excel', '')).toBe(true);
     expect(policy.isSpreadsheet('Safari', 'Safari \u2014 ReelHunter - Google Docs')).toBe(false);
     expect(policy.addsLines({ find: 'a', replace: 'a\nb' })).toBe(true);
-    expect(policy.addsLines({ find: 'a', replace: 'b\n' })).toBe(false);   // a trailing break adds nothing to see
+    expect(policy.addsLines({ find: 'a', replace: 'b\n' })).toBe(false);
   });
 });
 
@@ -117,8 +108,8 @@ describe('what a command request reports (policy.requestFields)', () => {
 describe('the safety rules (policy)', () => {
   it('a send always waits for a yes, and anything unknown is treated the same (fail closed)', () => {
     expect(policy.CONFIRM_KINDS).toEqual(['send', 'post', 'pay', 'delete', 'share', 'install', 'replace']);
-    expect(policy.needsConfirm('document_edit')).toBe(true);   // replacing a document's text
-    expect(policy.needsConfirm('app_type')).toBe(false);        // new text, nothing leaves the Mac
+    expect(policy.needsConfirm('document_edit')).toBe(true);
+    expect(policy.needsConfirm('app_type')).toBe(false);
     expect(policy.needsConfirm('messages_send')).toBe(true);
     expect(policy.needsConfirm('wire_money')).toBe(true);
   });
@@ -127,7 +118,7 @@ describe('the safety rules (policy)', () => {
     expect(policy.isKnownAction('messages_send', 'darwin')).toBe(true);
     expect(policy.isKnownAction('messages_send', 'win32')).toBe(false);
     expect(policy.isKnownAction('do_anything', 'darwin')).toBe(false);
-    expect(policy.isKnownAction('toString', 'darwin')).toBe(false);   // no prototype keys
+    expect(policy.isKnownAction('toString', 'darwin')).toBe(false);
   });
 
   it('never touches password managers, terminals, security settings or itself; users can add more', () => {
@@ -195,7 +186,7 @@ describe('who "Mom" is (recipients)', () => {
     expect(recipients.matchAnswer('two', choices).label).toBe('work');
     expect(recipients.matchAnswer('1', choices).label).toBe('mobile');
     expect(recipients.matchAnswer('Mom · work', choices).label).toBe('work');
-    expect(recipients.matchAnswer('Mom', choices)).toBe(null);          // both are Mom
+    expect(recipients.matchAnswer('Mom', choices)).toBe(null);
     expect(recipients.matchAnswer('the blue one', choices)).toBe(null);
   });
 });
@@ -210,9 +201,6 @@ describe('the AppleScript is constant: what people say travels as arguments, nev
   });
 
   it('no argument can be read as an osascript option ("-e" runs a statement)', () => {
-    // osascript parses its options from the same list the script's argv comes
-    // from: every argument travels behind a prefix no option starts with, and
-    // each script drops it before using the value.
     const argv = scripts.toArgv(['-e', '-l JavaScript', 'do shell script "rm -rf ~"', '', null]);
     expect(argv.every((a) => a.startsWith(scripts.ARG_PREFIX) && !a.startsWith('-'))).toBe(true);
     expect(argv[0]).toBe('_-e');

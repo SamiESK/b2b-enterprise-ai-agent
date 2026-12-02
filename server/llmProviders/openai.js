@@ -1,18 +1,5 @@
 'use strict';
 
-/**
- * llmProviders/openai.js — QuickMind's AI calls on a user's own OpenAI key
- * (ADR 0022, phase 2). Same protocol as openrouterClient.js and anthropic.js:
- *
- *   stream()          text deltas, then { __annotations } and { __usage }
- *   complete()        the answer's text; usage via opts.onUsage
- *   toolCompletion()  an OpenAI chat completion, as the tool loops read it
- *
- * Chat Completions carries everything except web search, which runs through
- * the Responses API and its `web_search` tool (OpenAI's own search). Only ever
- * on the user's key, only to api.openai.com. A refusal about the key becomes
- * its BYOK code; nothing falls back to another model or key.
- */
 
 const logger = require('../logger');
 const { TOKENS, TIMEOUTS } = require('../config');
@@ -30,13 +17,10 @@ const RETRY_BASE_MS = TIMEOUTS.retryBaseDelayMs;
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
-// The quick tiers think little: a reasoning model at its default effort takes
-// seconds before its first word, which is the whole cost of a quick answer.
 function _effort(model) {
   return tierOf(model.id) === 'fast' ? 'low' : undefined;
 }
 
-// 429 is a rate limit to wait out, unless it says the account is out of money.
 function _retryable(status, body) {
   if (status === 429) return !/insufficient_quota|billing|spend_limit|credit_balance/i.test(body || '');
   return status === 500 || status === 502 || status === 503;
@@ -63,9 +47,6 @@ function _networkFailure(err, model) {
   return Object.assign(new Error('OpenAI could not be reached. Please try again.'), { status: 503 });
 }
 
-// An error reported INSIDE a stream that had started fine. A rate limit or an
-// empty account arriving this way is still about the key; anything else ends
-// the answer as a failure rather than passing off half an answer as whole.
 function _streamFailure(auth, e, model) {
   const code = String((e && (e.code || e.type)) || '');
   if (/insufficient_quota|rate_limit/.test(code)) return _httpFailure(auth, 429, code, model);
@@ -73,10 +54,6 @@ function _streamFailure(auth, e, model) {
   return Object.assign(new Error('OpenAI could not finish the answer. Please try again.'), { status: 502 });
 }
 
-/** POST with QuickMind's usual retry ladder. Resolves to the ok response.
- *  `shrink(status, text)`, when given, may answer the first refusal with a
- *  body asking for less room (answerRoom.js); that body is the ladder's next
- *  try, so no request is tried more times than it was before. */
 async function _request(auth, path, body, model, signal, shrink) {
   let shrunk = false;
   for (let attempt = 0; ; attempt++) {
@@ -101,7 +78,6 @@ async function _request(auth, path, body, model, signal, shrink) {
   }
 }
 
-/** The JSON payload of each `data:` line of a server-sent event stream. */
 async function* _sseData(body) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -116,13 +92,11 @@ async function* _sseData(body) {
       if (!line.startsWith('data:')) continue;
       const data = line.slice(5).trim();
       if (!data || data === '[DONE]') continue;
-      try { yield JSON.parse(data); } catch { /* malformed line: skip */ }
+      try { yield JSON.parse(data); } catch { }
     }
   }
 }
 
-/** Text deltas from a Chat Completions stream; the usage chunk and how the
- *  answer finished ("length" at its limit) are reported. */
 async function* _chatEvents(auth, res, model, onUsage, onFinish = () => {}) {
   for await (const chunk of _sseData(res.body)) {
     if (chunk.error) throw _streamFailure(auth, chunk.error, model);
@@ -134,11 +108,9 @@ async function* _chatEvents(auth, res, model, onUsage, onFinish = () => {}) {
   }
 }
 
-/** Text deltas from a Responses API stream, with its web citations collected
- *  and the final usage reported. A failure inside the stream throws. */
 async function* _responsesEvents(auth, res, model, cites, onUsage, onFinish = () => {}) {
   let text = '';
-  const partStart = new Map();   // "output:content" → where that text part begins in the answer
+  const partStart = new Map();
   for await (const ev of _sseData(res.body)) {
     switch (ev.type) {
       case 'response.output_text.delta': {
@@ -156,7 +128,6 @@ async function* _responsesEvents(auth, res, model, cites, onUsage, onFinish = ()
       case 'response.completed':
       case 'response.incomplete':
         if (ev.response && ev.response.usage) onUsage(F.responsesUsage(ev.response.usage));
-        // An answer stopped at max_output_tokens is "incomplete" with that reason.
         if (ev.type === 'response.incomplete' && ev.response && ev.response.incomplete_details
           && ev.response.incomplete_details.reason === 'max_output_tokens') onFinish('length');
         break;
@@ -168,17 +139,6 @@ async function* _responsesEvents(auth, res, model, cites, onUsage, onFinish = ()
   }
 }
 
-/**
- * Stream an answer. `model` is { id, native } (llmModels.directModel); `web`
- * uses the Responses API with OpenAI's web search tool.
- *
- * Its room is the model's own maximum (answerRoom.js, 2026-11-09; every answer
- * had 8,192 tokens before): 128,000 on GPT-6.1 Terra and GPT-6 Luna. OpenAI
- * weighs that maximum against a small account's tokens-per-minute before a
- * word is written ("Request too large … Requested …", a 429), and a request
- * and its room together can pass the model's window (a 400): either way it is
- * asked once more at once with what it can take, never less than before.
- */
 async function* stream({ auth, system, messages, model, web = false, maxTokens, reportCut = false }) {
   let room = maxTokens || roomFor(model.native);
   const effort = _effort(model);
@@ -194,8 +154,6 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
   };
   const promptUrls = web ? extractPromptUrls([{ content: system }, ...(messages || [])]) : null;
 
-  // Abort when NO data arrives for STREAM_TIMEOUT_MS. No total-duration ceiling
-  // (2026-11-09): a long answer can stream for longer than the 15 minutes it was.
   const controller = new AbortController();
   let stalled = false;
   let stallTimer = null;
@@ -215,7 +173,6 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
       : _chatEvents(auth, res, model, (u) => { usage = u; }, (r) => { finish = r; });
     for await (const piece of events) { arm(); yield piece; }
     finished = true;
-    // At its limit rather than its end: said as openrouterClient says it.
     if (reportCut && finish === 'length') yield { __cut: true };
     const sources = cites.resolve(promptUrls);
     if (sources.length) yield { __annotations: sources };
@@ -226,24 +183,21 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
     throw _networkFailure(err, model);
   } finally {
     clearTimeout(stallTimer);
-    // The consumer stopped early: stop the generation too (it is the user's money).
     if (!finished) controller.abort();
   }
 }
 
-/** A whole answer, as text. */
 async function complete({ auth, system, messages, model, maxTokens, onUsage, onFinish }) {
   const body = F.chatBody({ native: model.native, system, messages, maxTokens: maxTokens || TOKENS.sonnetStream, effort: _effort(model) });
   const res = await _request(auth, '/chat/completions', body, model);
   const data = await res.json();
   const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
   if (!text) throw Object.assign(new Error('Empty response from OpenAI'), { status: 503, emptyResponse: true });
-  if (data.usage && typeof onUsage === 'function') { try { onUsage(F.chatUsage(data.usage)); } catch { /* accounting only */ } }
-  if (typeof onFinish === 'function') { try { onFinish((data.choices[0] && data.choices[0].finish_reason) || null); } catch { /* a caller's note only */ } }
+  if (data.usage && typeof onUsage === 'function') { try { onUsage(F.chatUsage(data.usage)); } catch { } }
+  if (typeof onFinish === 'function') { try { onFinish((data.choices[0] && data.choices[0].finish_reason) || null); } catch { } }
   return text;
 }
 
-/** One round of a tool loop, in the chat format the loops are written in. */
 async function toolCompletion({ auth, messages, model, tools, maxTokens, timeoutMs }) {
   const body = F.chatBody({ native: model.native, messages, maxTokens: maxTokens || 1024, tools, effort: _effort(model) });
   let res;

@@ -1,8 +1,3 @@
-/* ══ PROFILE BUTTON & DROPDOWN ══ */
-/* The account's photo at the top bar's far right (#topbarProfile), back from
-   the sidebar footer (2026-10-23), beside the bell as Wispr Flow has it. It
-   opens the account menu (account-menu.js), and hovering it names the account.
-   The bell's 36px, so the two sit as a pair; a soft ring on hover. */
 .profile-btn {
   width: 36px; height: 36px;
   display: flex; align-items: center; justify-content: center;
@@ -97,7 +92,6 @@
 }
 .profile-dropdown-item:hover svg { opacity: 1; }
 
-/* ══ PROFILE / ACCOUNT PAGE ══ */
 .qm-account { display: flex; flex-direction: column; height: 100%; font-family: 'DM Sans', sans-serif; }
 .qm-account__head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
 .qm-account__eyebrow { font-size: 11.5px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase; color: rgba(255,255,255,0.42); }
@@ -107,7 +101,6 @@
 .qm-account__rail-list { display: flex; flex-direction: column; gap: 2px; }
 .qm-account__detail { overflow-y: auto; min-width: 0; max-width: 860px; padding-right: 6px; }
 
-/* Shared atoms */
 .qm-acc-heading { margin: 28px 0 4px; font-size: 16px; font-weight: 600; letter-spacing: -0.2px; color: rgba(255,255,255,0.95); }
 .qm-acc-heading--first { margin-top: 0; }
 .qm-acc-card { padding: 20px; border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; background: rgba(255,255,255,0.025); }
@@ -118,13 +111,11 @@
 .qm-acc-field input::placeholder { color: rgba(255,255,255,0.35); }
 .qm-acc-field__sub { font-size: 12px; color: rgba(255,255,255,0.42); }
 
-/* Buttons — ghost variants */
 .qm-btn-ghost { padding: 9px 16px; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.82); font-family: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background 0.15s; }
 .qm-btn-ghost:hover { background: rgba(255,255,255,0.08); }
 .qm-btn-ghost--danger { border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.06); color: #FB7185; }
 .qm-btn-ghost--danger:hover { background: rgba(239,68,68,0.14); }
 
-/* Profile */
 .qm-profile { display: flex; flex-direction: column; }
 .qm-profile__identity { display: flex; align-items: center; gap: 18px; margin: 16px 0 8px; }
 .qm-profile__avatar { width: 68px; height: 68px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: linear-gradient(135deg, rgba(165,180,252,0.9), rgba(199,184,255,0.9)); color: rgba(20,20,28,0.85); font-size: 24px; font-weight: 600; letter-spacing: 0.5px; }
@@ -136,19 +127,15 @@
 .qm-profile__form-row { display: flex; gap: 14px; }
 .qm-profile__actions { display: flex; gap: 10px; margin-top: 4px; }
 
-/* Security rows */
 .qm-security { margin-top: 10px; }
 .qm-security__row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
 .qm-security__row--first { border-top: 1px solid rgba(255,255,255,0.06); }
 .qm-security__row--last { padding: 16px 0 4px; border-bottom: none; }
-/* ── Two-step verification (profile.js) ── */
 .qm-2fa-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .qm-2fa { display: flex; flex-direction: column; gap: 14px; }
 .qm-2fa .m-body { margin: 0; }
 .qm-2fa-qr { width: 168px; height: 168px; padding: 8px; border-radius: 12px; background: #fff; margin: 2px auto 0; box-sizing: border-box; }
 .qm-2fa-qr svg, .qm-2fa-qr img { width: 100%; height: 100%; display: block; }
-/* Key block: label line, then the key with Copy beside it. The key is 32
-   characters of mono — let it wrap inside its box rather than push Copy out. */
 .qm-2fa-key { display: flex; flex-direction: column; gap: 6px; }
 .qm-2fa-key__label { font-size: 12px; color: rgba(255,255,255,0.5); }
 .qm-2fa-key__row { display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 12px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }
@@ -166,19 +153,15 @@
 .qm-security__label { font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.9); }
 .qm-security__sub { margin-top: 3px; font-size: 12.5px; color: rgba(255,255,255,0.5); }
 
-/* Account panel visibility */
 .qm-account__panel { display: none; }
 .qm-account__panel.is-active { display: block; }
 
-/* Scrollbars */
 .qm-account__rail, .qm-account__detail { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
 .qm-account__rail::-webkit-scrollbar, .qm-account__detail::-webkit-scrollbar { width: 8px; }
 .qm-account__rail::-webkit-scrollbar-thumb, .qm-account__detail::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
 
-/* Primary button (account-scoped) */
 .qm-btn-primary { padding: 9px 18px; border: none; border-radius: 10px; background: #2563EB; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 
-/* Language select */
 .qm-select-field { display: flex; flex-direction: column; gap: 7px; }
 .qm-select-field__label { font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.85); }
 .qm-select { position: relative; max-width: 240px; }
@@ -186,22 +169,18 @@
 .qm-select select option { background: #16161c; color: #fff; }
 .qm-select__caret { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: rgba(255,255,255,0.5); display: flex; }
 
-/* ══ SUBSCRIPTION ══ */
 .qm-sub { display: flex; flex-direction: column; }
 
-/* Current-plan banner */
 .qm-plan-banner { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; margin-top: 14px; padding: 20px; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; background: linear-gradient(135deg, rgba(37,99,235,0.12) 0%, rgba(167,139,250,0.10) 100%); }
 .qm-plan-banner__name-row { display: flex; align-items: center; gap: 10px; }
 .qm-plan-banner__name { font-size: 18px; font-weight: 600; color: rgba(255,255,255,0.96); }
 .qm-plan-banner__meta { margin: 8px 0 0; font-size: 13px; color: rgba(255,255,255,0.65); }
 .qm-plan-banner__actions { display: flex; gap: 10px; flex-shrink: 0; }
 
-/* Badges */
 .qm-badge { padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
 .qm-badge--active { border: 1px solid rgba(99,140,255,0.4); background: rgba(37,99,235,0.18); color: #9DB8FF; }
 .qm-badge--current { border: 1px solid rgba(34,197,94,0.3); background: rgba(34,197,94,0.14); color: #6EE7B7; }
 
-/* Usage meters */
 .qm-usage { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
 .qm-meter { display: flex; flex-direction: column; gap: 8px; }
 .qm-meter__head { display: flex; align-items: baseline; justify-content: space-between; }
@@ -212,7 +191,6 @@
 .qm-meter__fill--blue { background: #60A5FA; }
 .qm-meter__fill--purple { background: #A78BFA; }
 
-/* Plan cards */
 .qm-plans { display: flex; gap: 14px; margin-top: 12px; }
 .qm-plan-card { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; background: rgba(255,255,255,0.025); }
 .qm-plan-card--highlight { border: 1.5px solid rgba(99,140,255,0.45); background: rgba(37,99,235,0.08); }
@@ -225,23 +203,18 @@
 .qm-plan-card__feature { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: rgba(255,255,255,0.7); }
 .qm-plan-card__check { flex-shrink: 0; margin-top: 1px; color: #6EE7B7; }
 .qm-plan-card__cta { margin-top: 4px; }
-/* "From Nov 22", "Not available yet", "Opening…": said, not offered. */
 .qm-plan-card__cta button:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
 .qm-sub__note { margin: 14px 0 8px; font-size: 12px; color: rgba(255,255,255,0.42); }
 
-/* ══ BILLING ══ */
 .qm-billing { display: flex; flex-direction: column; }
 
-/* Payment-method card */
 .qm-pay { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; padding: 20px; border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; background: rgba(255,255,255,0.025); }
 .qm-pay__left { display: flex; align-items: center; gap: 14px; }
 .qm-pay__card-chip { width: 46px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; background: linear-gradient(135deg, #1a2240, #2a3a6b); color: #fff; font-size: 11px; font-weight: 700; font-style: italic; letter-spacing: 0.3px; flex-shrink: 0; }
 .qm-pay__number { font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,0.9); }
 .qm-pay__expiry { margin-top: 2px; font-size: 12.5px; color: rgba(255,255,255,0.5); }
-/* A declined payment: the one line on the page that asks something of the user. */
 .qm-pay__expiry.is-warn { color: #fcd34d; }
 
-/* Billing detail rows */
 .qm-bill-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
 .qm-bill-row[hidden] { display: none; }
 .qm-bill-row--first { border-top: 1px solid rgba(255,255,255,0.06); }
@@ -249,7 +222,6 @@
 .qm-bill-row__sub { margin-top: 3px; font-size: 12.5px; color: rgba(255,255,255,0.5); }
 .qm-bill-row__value { font-size: 13px; color: rgba(255,255,255,0.7); }
 
-/* Invoice table */
 .qm-invoices { margin-top: 12px; border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; overflow: hidden; }
 .qm-invoices__head, .qm-invoices__row { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 12px; align-items: center; }
 .qm-invoices__head { padding: 11px 16px; background: rgba(255,255,255,0.03); font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: rgba(255,255,255,0.42); }

@@ -5,24 +5,6 @@ import Module, { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
-/**
- * A COMPANY'S APP HAS NO MEETINGS AND NO MAGICDOT (2026-11-08, the owner):
- * "company apps only will have the quickdot and meetings removed. including the
- * whisper.cpp models from the package and libraries … keep notes and
- * transforms. for transforms, just remove the quickdot options. keep the
- * custom transforms."
- *
- * One list (lib/companyFeatures.js) drives all of it. In a company's app:
- *   - main never loads the recorder: ipc/meetingOff.js answers the pages with
- *     "no meetings", and removes what earlier builds' meetings left on disk;
- *   - the dot never starts (no selection watch, window, preset hotkeys or
- *     right-click presets), while the prompt list Notes' transforms are made
- *     of stays;
- *   - every way into either is marked data-qm-feature and hidden by
- *     brand-preload.js, and what pages say leaves both out;
- *   - the package has no meeting engine (company-build.test.js).
- * QuickMind's own app is exactly as before.
- */
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require_ = createRequire(import.meta.url);
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
@@ -74,7 +56,7 @@ describe('ipc/meetingOff.js: "no meetings", never "No handler registered"', () =
   it('answers every channel a page asks the recorder', () => {
     expect(invoked.size).toBeGreaterThan(15);
     for (const ch of invoked) {
-      if (!handledByRecorder.has(ch)) continue;   // nobody answers it in QuickMind's app either
+      if (!handledByRecorder.has(ch)) continue;
       expect(Object.keys(OFF.ANSWERS), ch).toContain(ch);
     }
     for (const ch of handledByRecorder) expect(Object.keys(OFF.ANSWERS), ch).toContain(ch);
@@ -131,7 +113,6 @@ describe('ipc/meetingOff.js: "no meetings", never "No handler registered"', () =
       expect(existsSync(path.join(dir, 'settings.json'))).toBe(true);
       expect(said.join('\n')).toMatch(/removed what they left on this computer \(whisper-models, voice-profiles\.bin, meeting-diagnostics\)/);
       expect(said.join('\n')).toMatch(/1 meeting\(s\) whose notes were never saved stay/);
-      // a second start finds nothing to do
       expect(OFF.forgetLeftovers(dir, { log: () => {} })).toEqual([]);
     });
 
@@ -139,7 +120,7 @@ describe('ipc/meetingOff.js: "no meetings", never "No handler registered"', () =
       const handled = {};
       OFF.register({ ipcMain: { handle: (ch, fn) => { handled[ch] = fn; } }, userDataDir: dir, leftoversAfterMs: 5 });
       expect(Object.keys(handled).sort()).toEqual(Object.keys(OFF.ANSWERS).sort());
-      expect(existsSync(path.join(dir, 'voice-profiles.bin'))).toBe(true);   // not yet: off the startup path
+      expect(existsSync(path.join(dir, 'voice-profiles.bin'))).toBe(true);
       await new Promise((r) => setTimeout(r, 40));
       expect(existsSync(path.join(dir, 'voice-profiles.bin'))).toBe(false);
     });
@@ -149,7 +130,6 @@ describe('ipc/meetingOff.js: "no meetings", never "No handler registered"', () =
 describe('ipc/magicDot.js: a company\'s app keeps the prompt list and has no dot', () => {
   let origLoad, handlers, required, state;
   const MD = path.join(D, 'ipc', 'magicDot.js');
-  // Anything Electron: a function that answers every property with itself.
   const chameleon = () => {
     const f = function () { return p; };
     const p = new Proxy(f, { get: (t, k) => (k === 'then' ? undefined : (k in t ? t[k] : p)), apply: () => p });
@@ -187,11 +167,10 @@ describe('ipc/magicDot.js: a company\'s app keeps the prompt list and has no dot
     const s = store();
     require_(MD).register(deps(s));
     expect(Object.keys(handlers).sort()).toEqual(['quickdot:delete-prompt', 'quickdot:get-prompts', 'quickdot:reset-prompts', 'quickdot:save-prompt', 'quickdot:save-prompt-checked']);
-    expect(required).toEqual([]);   // no selection watch: uiohook is never even loaded
-    expect(state.listQuickDotPresets).toBeUndefined();   // so the right-click menu offers none
+    expect(required).toEqual([]);
+    expect(state.listQuickDotPresets).toBeUndefined();
     expect(state.runQuickDotPreset).toBeUndefined();
-    expect(state.registerQuickDotShortcuts).toBeUndefined();   // no preset hotkeys taken from other apps
-    // ...and the list works: Notes' transforms are made of it
+    expect(state.registerQuickDotShortcuts).toBeUndefined();
     expect(await handlers['quickdot:get-prompts']()).toEqual([{ id: 'p1', name: 'Action items', prompt: 'Turn it into steps', kind: 'replace' }]);
     expect(s.get('quickDotPrompts')).toHaveLength(1);
   });
@@ -234,7 +213,6 @@ describe('the pages: every way in is marked, and brand-preload.js hides it', () 
     expect(html).toMatch(/<div class="qm-row" data-qm-feature="quickDot">\s*<div class="qm-row__main">\s*<div class="qm-row__label">Quick Dot<\/div>/);
     expect(html).toMatch(/<div class="qm-row qm-row--top" data-qm-feature="meetings">\s*<div class="qm-row__main">\s*<div class="qm-row__label">Voice profiles<\/div>/);
     expect(html).toContain('recapping yesterday\'s <span data-qm-feature="meetings">meetings, action items and </span>activity.');
-    // a page that still asks for either lands on Home
     expect(read('src/overlay/views.js')).toContain("if (viewOff(id)) id = 'homeView';");
   });
 
@@ -296,10 +274,10 @@ describe('Notes\' transforms: the custom ones stay, every QuickDot word is marke
     for (const mine of [[], [{ id: 'p1', name: 'Action items', prompt: 'Steps', kind: 'replace' }]]) {
       const host = document.createElement('div');
       host.innerHTML = T.transformsMenuHtml({ mine });
-      expect(host.textContent).toMatch(/QuickDot/);   // QuickMind's own app: as before
+      expect(host.textContent).toMatch(/QuickDot/);
       host.querySelectorAll('[data-qm-feature~="quickDot"]').forEach((e) => e.remove());
       expect(host.textContent).not.toMatch(/quick\s?dot/i);
-      expect(host.querySelector('[data-new]')).not.toBe(null);   // New transform stays
+      expect(host.querySelector('[data-new]')).not.toBe(null);
       if (!mine.length) expect(host.querySelector('.xf-empty').textContent).toBe('Make your own.');
       else expect(host.querySelector('[data-mine="p1"]')).not.toBe(null);
     }

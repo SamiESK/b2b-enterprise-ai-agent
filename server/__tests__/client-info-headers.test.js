@@ -1,14 +1,3 @@
-/**
- * What a company's app says about itself on every request (apiClient.js
- * setClientInfo; ADR 0037 addendum 2026-11-06, phase 3): `x-qm-app` is its
- * version and platform, `x-qm-update` how its update stands. A company's
- * admins see both in their activity console, next to each person.
- *
- * The real client against a stand-in API on localhost: both ways a request
- * goes out (request() and the command stream) carry the headers; nothing is
- * sent until main.js says what the app is, which QuickMind's own app never
- * does; and a value that is not a version or a state is dropped, not sent.
- */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -37,7 +26,6 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise((r) => server.close(r)));
 
-/** A fresh client (its state is per module), pointed at the stand-in. */
 function client() {
   process.env.API_BASE_URL = `http://127.0.0.1:${port}`;
   const p = require.resolve('../apiClient.js');
@@ -48,7 +36,6 @@ function client() {
   return c;
 }
 
-/** Read the stream to its end; only the request's headers matter here. */
 async function drain(stream) { const it = stream[Symbol.asyncIterator](); while (!(await it.next()).done); }
 
 beforeEach(() => { seen.length = 0; vi.restoreAllMocks(); });
@@ -94,7 +81,7 @@ describe('a company\'s app says which app it is', () => {
     c.setClientInfo({ version: '1.0.15\r\nx-company-id: evil', platform: 'darwin' });
     c.setClientInfo({ update: 'downloaded:<script>' });
     await c.request('GET', '/api/thing');
-    c.setClientInfo({ version: '1.0.15', platform: 'Mac OS X' });   // not a platform id: the version alone
+    c.setClientInfo({ version: '1.0.15', platform: 'Mac OS X' });
     c.setClientInfo({ update: 'exploded' });
     await c.request('GET', '/api/thing');
     expect(seen.map((s) => [s.app, s.update])).toEqual([[undefined, undefined], ['1.0.15', undefined]]);

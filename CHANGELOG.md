@@ -26,6 +26,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-02  Code comments removed
+- Requested by: internal
+- Area: server | desktop | admin | infra | clients
+- Needs: nothing (every file was checked to be the same program afterwards)
+- Effect: no change for clients; the code carries no comments, and the
+  background lives in docs/ (product-notes.md, the ADRs, the runbooks)
+
 ### 2026-12-02  A changelog for the repository
 - Requested by: internal
 - Area: docs

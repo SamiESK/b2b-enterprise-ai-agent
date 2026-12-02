@@ -5,17 +5,12 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// ── A COMPANY APP TRUSTS ITS OWN ON-PREM SERVER'S CERTIFICATE, AND ONLY IT ────
-// ADR 0047 addendum. GOFSCO's server has no CA and no public IP, so its TLS
-// certificate is one QuickMind makes (onprem-cert.sh); the app pins exactly it
-// by its SHA-256, for exactly the API host. QuickMind's own apps pin nothing.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const T = createRequire(import.meta.url)(path.join(DESKTOP, 'lib', 'serverTrust.js'));
 
 describe('fingerprintOfPem', () => {
   it('is the SHA-256 of the DER, the value onprem-cert.sh prints', () => {
-    // Round-trip: take any DER bytes, wrap as PEM, and check the hash matches.
     const der = crypto.randomBytes(200);
     const pem = `-----BEGIN CERTIFICATE-----\n${der.toString('base64')}\n-----END CERTIFICATE-----`;
     expect(T.fingerprintOfPem(pem)).toBe(crypto.createHash('sha256').update(der).digest('hex'));
@@ -95,25 +90,19 @@ describe('install wires both network stacks', () => {
     const setGlobalDispatcher = vi.fn();
     const Agent = vi.fn(function (opts) { this.opts = opts; });
     const httpsAgent = { options: {} };
-    // tls.createSecureContext is the real fix (Electron ignores the agent CA):
-    // every SecureContext built must get the pinned cert added. Fake the module
-    // and prove install() patches it so addCACert runs on each context.
     const added = [];
     const fakeTls = {
       createSecureContext: () => ({ context: { addCACert: (c) => added.push(c) } }),
     };
     const r = T.install({ app, env, undici: { setGlobalDispatcher, Agent }, httpsAgent, tlsModule: fakeTls });
     expect(r.host).toBe('192.168.0.101');
-    // The TLS layer: a context built after install carries the pinned cert.
     const ctx = fakeTls.createSecureContext({});
     expect(ctx).toBeTruthy();
     expect(added).toContain(pem);
-    // Belt: the https global agent's CA, and undici's dispatcher CA.
     expect(httpsAgent.options.ca).toContain(pem);
     expect(setGlobalDispatcher).toHaveBeenCalledOnce();
     expect(Agent.mock.calls[0][0].connect.ca).toContain(pem);
 
-    // Chromium: the handler accepts the pinned cert, rejects an impostor.
     const ev = { preventDefault: vi.fn() }; let accepted;
     handler(ev, null, 'https://192.168.0.101/api/x', 'err', { data: pem }, (ok) => { accepted = ok; });
     expect(ev.preventDefault).toHaveBeenCalled();

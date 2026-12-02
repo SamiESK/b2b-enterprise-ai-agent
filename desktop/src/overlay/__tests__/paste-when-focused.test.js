@@ -4,19 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-/**
- * QuickDot pastes once the app has the keyboard back, not after a flat 400 ms
- * (lib/pasteWhenFocused.js). 2026-11-05: "it is slow. the processing time of a
- * quickdot actions". On Windows the dot never takes the focus; on a Mac it
- * hands it back as it closes. Either way the app is usually back well before
- * 400 ms, which stays the most it ever waits.
- */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const W = require_(path.join(D, 'lib/pasteWhenFocused.js'));
 
-// A clock and timers that only move when told to.
 function sim() {
   let t = 0;
   const timers = [];

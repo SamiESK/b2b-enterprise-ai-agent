@@ -1,8 +1,3 @@
-/* Native acrylic notification window renderer — a thin render surface.
- * The overlay (src/overlay/notifications.js) owns all state/logic and pushes the
- * fully-rendered popup HTML here; this just displays it, opens the header's two
- * menus, and relays clicks back. The window is a fixed size (ipc/notifWindow.js):
- * the list scrolls inside it, and the empty state sits in its middle. */
 (() => {
   const API = window.notifAPI;
   const root = document.getElementById('notifRoot');
@@ -12,7 +7,6 @@
     root.innerHTML = html || '';
   });
 
-  // Lightweight download-progress patch (no full re-render → no flicker).
   API.onProgress(({ pct, version } = {}) => {
     const row = root.querySelector(`.notif-row[data-id="${UPDATE_ID}"]`);
     if (!row) return;
@@ -23,13 +17,10 @@
     if (text) text.textContent = `${version ? 'Version ' + version : 'A new version'} · ${p}%`;
   });
 
-  // The header's menus (Show, More) open and close here; what is picked in
-  // them goes to the overlay like any other click.
   function closeMenus(except) {
     root.querySelectorAll('.notif-menu.is-open').forEach((m) => { if (m !== except) m.classList.remove('is-open'); });
   }
 
-  // Delegated clicks → relay the intent to the overlay.
   root.addEventListener('click', (e) => {
     const toggle = e.target.closest('[data-menu-toggle]');
     if (toggle) {
@@ -44,7 +35,7 @@
       closeMenus();
       const act = item.dataset.notifAct;
       if (act === 'view-new' || act === 'view-archived') API.action({ action: 'view', view: act === 'view-archived' ? 'archived' : 'new' });
-      else API.action({ action: act });   // markread | archiveall
+      else API.action({ action: act });
       return;
     }
     closeMenus();
@@ -56,7 +47,6 @@
     if (upd) { e.stopPropagation(); API.action({ action: 'update', updateAction: upd.dataset.updateAction }); return; }
   });
 
-  // Hover an unread reminder → mark it read (mirrors the old in-overlay behavior).
   root.addEventListener('mouseover', (e) => {
     const row = e.target.closest('.notif-row:not(.is-read)');
     if (row && row.dataset.id && row.dataset.id !== UPDATE_ID) {

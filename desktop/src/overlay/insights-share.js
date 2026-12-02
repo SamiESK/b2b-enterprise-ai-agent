@@ -1,21 +1,9 @@
-/* ══ INSIGHTS: SHARE ══
- * A receipt of your year with QuickMind, to post or send: what you did, item
- * by item (273 rewrites, 177 replies drafted, 17,560 words dictated…), the
- * totals, and the time talking saved, on a slip of paper with a QR code that
- * opens tryquickmind.com. Drawn on a canvas and handed to the main process to
- * copy, save, or pass to the Mac's share menu (ipc/share.js).
- *
- * What may be on it is decided in one place, shareFacts(): counts, dates, the
- * profile's name, and your first name if you turn it on. Never anything you
- * said or wrote (phrases, words, commands, the last thing dictated) and never
- * an app's name: a receipt is made to leave the computer.
- */
 import QRCode from 'qrcode';
 import { esc, showOk, showErr } from './utils.js';
 import { fmt, hoursText } from './insights-model.js';
 
 export const QR_URL = 'https://tryquickmind.com';
-const NAME_PREF = 'qm_share_name';   // remembers "Show my first name"
+const NAME_PREF = 'qm_share_name';
 
 const MONO = '"DM Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '"DM Sans", system-ui, sans-serif';
@@ -23,7 +11,6 @@ const PAPER = '#F5F2EA', INK = '#17171A', SOFT = '#4A4A50';
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-// One line per kind of command, in a fixed order; dictation is counted in words.
 const KIND_ITEMS = [
   ['rewrite', 'REWRITE', 'REWRITES'],
   ['reply', 'REPLY DRAFTED', 'REPLIES DRAFTED'],
@@ -41,13 +28,11 @@ const stamp = (key, withYear) => {
   return `${MON[d.getMonth()]} ${d.getDate()}${withYear ? `, ${d.getFullYear()}` : ''}`;
 };
 
-/** The receipt's contents, from the Insights model. Counts only. Pure. */
 export function shareFacts(m, { name = '', showName = false } = {}) {
   const first = showName ? String(name || '').trim().split(/\s+/)[0].slice(0, 24) : '';
 
   const counts = {};
   for (const s of m.commands.mix) counts[s.key] = s.n;
-  // a kind this list does not name is still a request: count it as "other"
   const named = new Set(KIND_ITEMS.map(([k]) => k));
   for (const [k, n] of Object.entries(counts)) if (!named.has(k)) counts.general = (counts.general || 0) + n;
 
@@ -86,20 +71,17 @@ export function shareFacts(m, { name = '', showName = false } = {}) {
   };
 }
 
-/** The QR code's modules for a link: { size, dark(x, y) }. */
 export function qrMatrix(url = QR_URL) {
   const { modules } = QRCode.create(url, { errorCorrectionLevel: 'M' });
   return { size: modules.size, dark: (x, y) => !!modules.get(x, y) };
 }
 
-// ── drawing ─────────────────────────────────────────────────────────────────────
 
 const PAPER_W = 640, PAD_X = 52, TEAR = 14, QR_MODULE = 6;
-export const SCALE = 2;   // the picture is drawn at twice the slip's size: sharp in a post or a message
+export const SCALE = 2;
 
 const spacing = (ctx, px) => { if ('letterSpacing' in ctx) ctx.letterSpacing = `${px}px`; };
 
-// The receipt, as lines from the top: each { h, draw(ctx, y, left, right, mid) }.
 function receiptLines(f, qr) {
   const lines = [];
   const add = (h, draw) => lines.push({ h, draw });
@@ -153,19 +135,16 @@ function receiptLines(f, qr) {
 
 const paperHeight = (lines) => lines.reduce((a, l) => a + l.h, 0);
 
-/** The picture's size in pixels: the receipt and nothing around it. A longer receipt is a taller picture. */
 export function cardSize(f, qr = qrMatrix(f.url)) {
   return { w: PAPER_W * SCALE, h: (paperHeight(receiptLines(f, qr)) + TEAR) * SCALE };
 }
 
-/** Draws the receipt onto a cardSize() 2D context: the slip alone, nothing behind it (see-through between its torn teeth). */
 export function drawShareCard(ctx, f, { qr = qrMatrix(f.url) } = {}) {
   const lines = receiptLines(f, qr);
   const paperH = paperHeight(lines);
   ctx.save();
   ctx.scale(SCALE, SCALE);
 
-  // the slip, its bottom edge torn off
   ctx.beginPath();
   ctx.moveTo(0, 0); ctx.lineTo(PAPER_W, 0); ctx.lineTo(PAPER_W, paperH);
   const teeth = 32;
@@ -183,14 +162,13 @@ export function drawShareCard(ctx, f, { qr = qrMatrix(f.url) } = {}) {
   ctx.restore();
 }
 
-// ── the window ──────────────────────────────────────────────────────────────────
 
 async function paint(canvas, facts, qr) {
   try {
     await Promise.all([document.fonts.load(`500 21px ${MONO}`), document.fonts.load(`400 21px ${MONO}`), document.fonts.load(`600 34px ${SANS}`)]);
-  } catch { /* the system's own monospace */ }
+  } catch { }
   const { w, h } = cardSize(facts, qr);
-  canvas.width = w;    // sizing a canvas also clears it
+  canvas.width = w;
   canvas.height = h;
   drawShareCard(canvas.getContext('2d'), facts, { qr });
 }
@@ -208,14 +186,13 @@ const ICON = {
 };
 
 const readPref = () => { try { return localStorage.getItem(NAME_PREF) === '1'; } catch { return false; } };
-const writePref = (on) => { try { localStorage.setItem(NAME_PREF, on ? '1' : '0'); } catch { /* not remembered */ } };
+const writePref = (on) => { try { localStorage.setItem(NAME_PREF, on ? '1' : '0'); } catch { } };
 
-/** Opens the Share window for an Insights model. */
 export async function openShare(model) {
   if (!model || document.querySelector('.qi-share')) return;
   const api = window.electronAPI || {};
   let name = '';
-  try { const u = await api.getAuthUser?.(); name = (u && u.name) || ''; } catch { /* no name to offer */ }
+  try { const u = await api.getAuthUser?.(); name = (u && u.name) || ''; } catch { }
   const mac = api.platform === 'darwin' && typeof api.shareMenu === 'function';
   let showName = !!name && readPref();
 
@@ -251,11 +228,10 @@ export async function openShare(model) {
   const qr = qrMatrix(QR_URL);
   const facts = () => shareFacts(model, { name, showName });
   const fileName = () => `QuickMind - ${facts().title}`;
-  // The receipt as PNG bytes, made as soon as it is drawn, so Copy is instant.
   let png = null;
   const draw = () => {
     png = paint(canvas, facts(), qr).then(() => pngBytes(canvas));
-    png.catch(() => { /* the action that awaits it reports it */ });
+    png.catch(() => { });
   };
 
   let closed = false;

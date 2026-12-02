@@ -45,7 +45,6 @@ describe('mineSubstitutions', () => {
       'open the deep gram dashboard',
       'open the Deepgram dashboard'
     );
-    // "deep gram" → "Deepgram" shows up as a sub + del (or similar) — at least one sub
     expect(mishears.length).toBeGreaterThan(0);
   });
 
@@ -56,8 +55,6 @@ describe('mineSubstitutions', () => {
     );
     expect(mishears).toEqual([]);
     expect(casings).toContainEqual({ raw: 'github', cleaned: 'GitHub' });
-    // Sentence-start "push"→"Push" is also a casing pair — fine, it gets
-    // filtered later by the min-count threshold across many rows.
   });
 
   it('does not count removed fillers as substitutions', () => {
@@ -67,7 +64,6 @@ describe('mineSubstitutions', () => {
 
   it('skips numeral formatting changes', () => {
     const { mishears } = mineSubstitutions('meet at eight pm', 'meet at 8pm');
-    // "eight"→"8pm" involves a numeral — excluded
     expect(mishears.every(s => !/^\d+$/.test(s.cleaned))).toBe(true);
   });
 });
@@ -90,8 +86,8 @@ describe('analyzePairs', () => {
     expect(a.total).toBe(4);
     expect(a.paths.llm_groq).toBe(2);
     expect(a.safetyRejects).toBe(1);
-    expect(a.confidence.belowRetranscribeThreshold).toBe(1); // 0.65
-    expect(a.confidence.belowFastPathGate).toBe(2);          // 0.65 + 0.85
+    expect(a.confidence.belowRetranscribeThreshold).toBe(1);
+    expect(a.confidence.belowFastPathGate).toBe(2);
   });
 
   it('flags confident-but-heavily-edited rows (STT confidently wrong)', () => {
@@ -102,7 +98,7 @@ describe('analyzePairs', () => {
         confidence: 0.96,
         cleanup_path: 'llm_groq',
       }),
-      mkRow(), // benign row
+      mkRow(),
     ]);
     expect(a.editRatio.confidentButHeavilyEdited).toBe(1);
   });
@@ -111,7 +107,7 @@ describe('analyzePairs', () => {
     const rows = [
       mkRow({ raw_text: 'check quickmind logs', cleaned_text: 'Check QuickMind logs' }),
       mkRow({ raw_text: 'restart quickmind now', cleaned_text: 'Restart QuickMind now' }),
-      mkRow({ raw_text: 'open zoom', cleaned_text: 'Open Zoom' }), // only once → filtered
+      mkRow({ raw_text: 'open zoom', cleaned_text: 'Open Zoom' }),
     ];
     const a = analyzePairs(rows, { minSubCount: 2 });
     expect(a.dictionaryCandidates).toContainEqual({ fix: 'quickmind → QuickMind', count: 2 });

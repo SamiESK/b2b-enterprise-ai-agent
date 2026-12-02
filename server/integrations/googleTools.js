@@ -1,32 +1,10 @@
 'use strict';
 
-/**
- * integrations/googleTools.js — Query-directed Google READ tools (Gmail,
- * Calendar, Drive).
- *
- * The blind prefetch (fetchGoogleContext) grabs "next 7 days + recent inbox"
- * whether or not that answers the question. These two tools instead fetch
- * EXACTLY what a question needs — a Gmail search with real operators, or a
- * calendar window the model picked itself ("next Tuesday" → concrete ISO
- * bounds). They are executed by the tool loop in integrations/toolLoop.js.
- *
- * READ-ONLY by design: the write side (send_email, calendar mutations) lives
- * in integrations/actions.js and is confirm-first — nothing here changes that.
- *
- * Rules:
- * - 3.5s timeout per API call (TOOL_TIMEOUT_MS)
- * - throw clean Errors on failure — the tool loop converts them into tool
- *   results the model can see (and the whole loop fails open)
- */
 
 const { apiFetch } = require('./dataFetchers');
 
 const TOOL_TIMEOUT_MS = 3500;
 
-// ── Tool schemas (OpenAI function-calling format) ─────────────────────────────
-// Kept strict-JSON so tests can JSON.parse the literal straight out of this
-// source file. Parameter descriptions matter: they are what teaches the model
-// Gmail's q syntax and the calendar's ISO datetime expectations.
 const TOOL_SCHEMAS = [
   {
     "type": "function",
@@ -118,21 +96,12 @@ const TOOL_SCHEMAS = [
   }
 ];
 
-// The schemas the model is actually offered. searchGmail, searchDrive and
-// readDriveFile need a RESTRICTED scope, which is switched off
-// (googleScopes.js), so only the calendar tool is offered until it is back on.
 const { GOOGLE_RESTRICTED_READS, RESTRICTED_READ_TOOLS } = require('./googleScopes');
 const ACTIVE_TOOL_SCHEMAS = GOOGLE_RESTRICTED_READS
   ? TOOL_SCHEMAS
   : TOOL_SCHEMAS.filter((t) => !RESTRICTED_READ_TOOLS.has(t.function.name));
 
-// ── Tools ─────────────────────────────────────────────────────────────────────
 
-/**
- * Search Gmail: list matching message ids, then fetch each message's headers
- * (From/Subject/Date) + snippet in parallel.
- * @returns {Promise<Array<{id, from, subject, date, snippet}>>}
- */
 async function searchGmail(token, { query, max = 8 } = {}) {
   if (!query || typeof query !== 'string') throw new Error('searchGmail: query is required');
   const cap = Math.max(1, Math.min(parseInt(max, 10) || 8, 20));
@@ -170,10 +139,6 @@ async function searchGmail(token, { query, max = 8 } = {}) {
   return rows;
 }
 
-/**
- * List primary-calendar events in [timeMin, timeMax], optionally filtered by q.
- * @returns {Promise<Array<{id, title, start, end, location?, attendees}>>}
- */
 async function listCalendarEvents(token, { timeMin, timeMax, query, max = 15 } = {}) {
   if (!timeMin || !timeMax) throw new Error('listCalendarEvents: timeMin and timeMax are required');
   const cap = Math.max(1, Math.min(parseInt(max, 10) || 15, 25));
@@ -210,12 +175,6 @@ async function listCalendarEvents(token, { timeMin, timeMax, query, max = 15 } =
   });
 }
 
-/**
- * Primary-calendar events in [timeMin, timeMax] as Google returns them, with
- * only the fields the menu bar needs (join link, the user's own response,
- * the event page). Shaped by upcomingMeetings.js, not here. Google's timeMin
- * bounds an event's END, so a meeting already under way is included.
- */
 async function fetchCalendarItems(token, { timeMin, timeMax, max = 25 } = {}) {
   if (!timeMin || !timeMax) throw new Error('fetchCalendarItems: timeMin and timeMax are required');
   const params = new URLSearchParams({
@@ -235,13 +194,11 @@ async function fetchCalendarItems(token, { timeMin, timeMax, max = 25 } = {}) {
   return Array.isArray(res.data && res.data.items) ? res.data.items : [];
 }
 
-// ── Google Drive (drive.readonly) ─────────────────────────────────────────────
 
-const DRIVE_TEXT_MAX = 12000;   // chars of a file handed to the model
+const DRIVE_TEXT_MAX = 12000;
 
 const { DRIVE_EXPORT, TEXT_MIME_RE, DRIVE_ID_RE, driveQuery, driveKind } = require('./driveUtil');
 
-/** GET returning text (exports and media are not JSON). */
 async function _fetchText(url, token) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TOOL_TIMEOUT_MS);
@@ -256,10 +213,6 @@ async function _fetchText(url, token) {
   }
 }
 
-/**
- * Search Drive by name and content.
- * @returns {Promise<Array<{id, name, kind, modified, link}>>}
- */
 async function searchDrive(token, { query, max = 8 } = {}) {
   if (!query || typeof query !== 'string' || !query.trim()) throw new Error('searchDrive: query is required');
   const cap = Math.max(1, Math.min(parseInt(max, 10) || 8, 15));
@@ -285,11 +238,6 @@ async function searchDrive(token, { query, max = 8 } = {}) {
   }));
 }
 
-/**
- * Read one file's text. Google Docs/Slides → text, Sheets → CSV (first sheet),
- * text files as-is. Other types return the name and a note, never bytes.
- * @returns {Promise<{id, name, kind, link, text, truncated, note?}>}
- */
 async function readDriveFile(token, { id } = {}) {
   if (!id || typeof id !== 'string' || !DRIVE_ID_RE.test(id)) throw new Error('readDriveFile: a valid file id is required');
   const metaRes = await apiFetch(

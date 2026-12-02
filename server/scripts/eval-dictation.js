@@ -1,19 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * eval-dictation.js — Dictation accuracy report over the dictation_pairs table.
- *
- * Run wherever DATABASE_URL is available — your machine with the repo .env, or a
- * one-off task inside the VPC (the production RDS instance is private):
- *
- *   node server/scripts/eval-dictation.js                  # last 30 days
- *   node server/scripts/eval-dictation.js --days 90        # wider window
- *   node server/scripts/eval-dictation.js --limit 10000    # row cap (default 5000)
- *   node server/scripts/eval-dictation.js --json           # machine-readable output
- *
- * Read-only — runs a single SELECT, never writes.
- */
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 

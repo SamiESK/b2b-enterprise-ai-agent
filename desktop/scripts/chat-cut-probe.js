@@ -1,30 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * chat-cut-probe.js — an answer that reached its length limit, in the main
- * window's chat on the real overlay page (2026-11-09: "say when one was cut,
- * with a way to continue it").
- *
- *   npm run build:renderer && node scripts/chat-cut-probe.js [outDir]
- *
- * The real overlay (overlay.html, its CSS and the built bundle) served from
- * desktop/; Electron is a stand-in that records the sends and the Continue
- * (electronAPI.overlayChatContinue) and plays main's side: chunks, done with
- * `cut` / `continued`, an error.
- *
- * Checks:
- *   1. A cut answer gets a card under it, with Continue.
- *   2. Continue asks main once and reopens the same answer, its card gone.
- *   3. Done: one answer, the list across the cut is one list, the half word
- *      whole, no card.
- *   4. A continuation that fails puts the answer back as it was, and its card
- *      says why, with Continue.
- *   5. Cut inside something it was making: the card says so, no Continue.
- *   6. A new question takes the Continue away from the answer above it.
- *   7. A card the first half made (a reminder) is not drawn twice.
- * Prints one line per check; exits 1 if any failed. Screenshots go to outDir.
- */
 
 /* global window, document */
 
@@ -116,7 +92,6 @@ async function main() {
   const clickContinue = () => page.locator('#chatsMessages .qm-cut-continue').last().click();
   const conts = () => page.evaluate(() => window.__calls.cont);
 
-  // ── 1–3. Cut, Continue, whole ──────────────────────────────────────────────
   await answer('write the quarter plan', FIRST, { cut: true, continuable: true });
   const cut = await read();
   await page.screenshot({ path: path.join(OUT, '1-cut.png') });
@@ -138,7 +113,6 @@ async function main() {
     whole.answers === cut.answers && whole.lists === 1 && whole.items === 4 && whole.text.includes('Move the support team to the new tool.') && !whole.card,
     `${whole.answers} answer(s), ${whole.lists} list(s), ${whole.items} item(s), card "${whole.card}"`);
 
-  // ── 4. A continuation that fails ───────────────────────────────────────────
   await answer('one more', FIRST, { cut: true, continuable: true });
   await clickContinue();
   await sleep(120);
@@ -151,13 +125,11 @@ async function main() {
     failed.text.includes('Move the sup') && !failed.text.includes('port tea') && /today's limit/.test(failed.card) && failed.cont === 1,
     `card "${failed.card.replace(/\s+/g, ' ').slice(0, 70)}", ${failed.cont} Continue`);
 
-  // ── 5. Cut inside something it was making ──────────────────────────────────
   await answer('save this as a note', 'Saving it.', { cut: true, continuable: false });
   const block = await read();
   check('cut inside something it was making: the card says so, no Continue',
     /still making something/.test(block.card) && block.cont === 0, `${block.cont} Continue`);
 
-  // ── 6. A new question retires the Continue above it ────────────────────────
   await answer('cut one', FIRST, { cut: true, continuable: true });
   const before = await read();
   await ask('something else');
@@ -167,7 +139,6 @@ async function main() {
   await fire('onOverlayChatDone', {});
   await sleep(400);
 
-  // ── 7. A first-half card is not drawn twice ────────────────────────────────
   const REM = 'Done.\n[REMINDER]{"title":"Call Dana","remind_at":"2026-11-10T15:00:00Z"}[/REMINDER]\n\nAnd the list:\n\n1. One\n2. Tw';
   const remStart = (await read()).reminders;
   await answer('remind me to call Dana and list three things', REM, { cut: true, continuable: true });

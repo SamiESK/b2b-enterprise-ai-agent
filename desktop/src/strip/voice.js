@@ -1,4 +1,3 @@
-/* ══ VOICE ══ */
 import { S, setCur, cleanDisfluencies, applyVoiceEdits, capitalizeFirst } from './state.js';
 import { transcriptInput } from './elements.js';
 import { closeStrip } from './fade.js';
@@ -7,17 +6,13 @@ import { acquireMic } from '../shared/mic.js';
 let mediaRec = null, audioChunks = [], vadInt = null;
 let lastSpeak = null, spoken = false, noSpeakTO = null;
 let actx = null, analysr = null, lvlRAF = null, lvlData = null;
-// VAD AudioContext — MUST be closable so it's torn down on stop. A never-closed
-// AudioContext with a MediaStreamSource keeps the OS microphone device open (and
-// the macOS mic indicator lit) for the whole process, even after the tracks stop.
 let vCtx = null;
 
-// Partial transcription state — active only in hands-free mode
 let partialIntv = null;
-let partialGeneration = 0; // incremented to invalidate in-flight partial requests
+let partialGeneration = 0;
 
 function startPartialTranscription(getMime) {
-  stopPartialTranscription(); // clear any previous interval
+  stopPartialTranscription();
   partialIntv = setInterval(async () => {
     if (!audioChunks.length || !spoken) return;
     const gen = ++partialGeneration;
@@ -25,20 +20,19 @@ function startPartialTranscription(getMime) {
       const blob = new Blob([...audioChunks], { type: getMime() });
       const ab = await blob.arrayBuffer();
       const data = await window.stripAPI.transcribeAudio(ab, getMime(), { clean: false });
-      // Discard if a newer partial or the final transcript has already arrived
       if (gen !== partialGeneration) return;
       const partial = data?.transcript?.trim() || '';
       if (partial) {
         transcriptInput.value = partial;
         transcriptInput.style.opacity = '0.5';
       }
-    } catch { /* ignore partial errors silently */ }
+    } catch { }
   }, 2000);
 }
 
 function stopPartialTranscription() {
   if (partialIntv) { clearInterval(partialIntv); partialIntv = null; }
-  partialGeneration++; // invalidate any in-flight partial
+  partialGeneration++;
   transcriptInput.style.opacity = '';
 }
 
@@ -67,7 +61,7 @@ export async function startListening() {
       stopLevel(); clearVAD();
       if (!audioChunks.length || !spoken) { closeStrip(); return; }
       if (typeof window._qm_setState === 'function') window._qm_setState(S.THINKING);
-      transcriptInput.style.opacity = ''; // clear partial opacity before final result
+      transcriptInput.style.opacity = '';
       try {
         const blob = new Blob(audioChunks, { type: mime });
         const ab = await blob.arrayBuffer();
@@ -85,7 +79,6 @@ export async function startListening() {
     };
 
     mediaRec.start(250);
-    // Pre-roll: buffer 250 ms before returning so the first syllable is never clipped.
     await new Promise(r => setTimeout(r, 250));
     startLevel(stream);
     setupVAD(stream);
@@ -93,24 +86,18 @@ export async function startListening() {
     const noSpeakMs = voiceMode === 'hands-free' ? 30000 : 6000;
     noSpeakTO = setTimeout(() => { if (!spoken) stopListening(); }, noSpeakMs);
 
-    // Start partial transcription in hands-free mode (sessions are long enough to benefit)
     if (voiceMode === 'hands-free') {
       startPartialTranscription(() => mime);
     }
   } catch (err) {
     const missing = err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError' || err?.name === 'OverconstrainedError';
     showError(missing ? 'No microphone found' : 'Mic access denied');
-    // Permission explainer only for actual denials — a missing device isn't one.
     if (!missing) { try { window.stripAPI.micPermissionDenied(); } catch {} }
   }
 }
 
 export function stopListening() {
   clearVAD();
-  // Flush delay: the final word — said right as the hotkey is hit — needs ~300ms
-  // to travel mic → MediaRecorder buffer before we stop, or it gets clipped (the
-  // command mic does the same). A cut last word also breaks trailing corrections
-  // like "…scratch that".
   if (mediaRec && mediaRec.state !== 'inactive') {
     try { mediaRec.requestData(); } catch {}
     setTimeout(() => { if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); }, 300);
@@ -145,19 +132,6 @@ function setupVAD(stream) {
         }
         lastSpeak = Date.now();
       } else if (spoken && lastSpeak && (Date.now() - lastSpeak > (window._vadSilMs || 1800))) {
-        // ── SILENCE NEVER ENDS A DICTATION ────────────────────────────────
-        // Both shipped voice modes end on an EXPLICIT signal: hands-free on a
-        // second hotkey press, push-to-talk on the key being released. Neither
-        // wants a timer deciding for them — pausing to think while holding the
-        // key is not the end of a sentence, and being cut off mid-thought is
-        // unrecoverable, since the half-transcript is already pasted.
-        //
-        // This branch used to fire for push-to-talk here while the pill's copy
-        // (floating-btn.js) excluded BOTH modes, so the same pause cut you off
-        // in one surface and not the other. The pill was right.
-        //
-        // Kept rather than deleted because the no-speech watchdog above still
-        // needs this else-branch, and a future third mode may want it.
         const voiceMode = window._qm_voiceMode || 'hands-free';
         if (voiceMode !== 'hands-free' && voiceMode !== 'hold' && voiceMode !== 'push-to-talk') {
           stopListening();
@@ -170,7 +144,6 @@ function setupVAD(stream) {
 function clearVAD() {
   if (vadInt) { clearInterval(vadInt); vadInt = null; }
   if (noSpeakTO) { clearTimeout(noSpeakTO); noSpeakTO = null; }
-  // Close the VAD context so the OS releases the mic device (not just the tracks).
   if (vCtx) { try { vCtx.close(); } catch {} vCtx = null; }
 }
 

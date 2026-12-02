@@ -1,20 +1,5 @@
 'use strict';
 
-/**
- * Main side of the file reader. Attached files are read in their own utility
- * process (fileParseWorker.js), so nothing about a file can block the main
- * process's thread. That thread runs every window and the global input hook:
- * reading a PDF on it (pdf.js's first load alone held it about 1.7 s) brought
- * up the beachball the first time a file was attached from the strip, and the
- * cursor stalled with it (2026-10-22).
- *
- * One process, started on first use or by warm() (the file picker calls that
- * as it opens, so pdf.js has loaded by the time a file is chosen), stopped
- * after IDLE_STOP_MS without work. A file that takes longer than
- * PARSE_TIMEOUT_MS is given up on and the process restarted. Only when the
- * process cannot be started at all is a file read in this process, the old
- * way, so attaching still works.
- */
 
 const pathMod = require('path');
 
@@ -24,14 +9,14 @@ const IDLE_STOP_MS = 5 * 60_000;
 function createFileParseHost({ fork, parseInProcess, workerPath, setTimer = setTimeout, clearTimer = clearTimeout, log = console }) {
   let child = null;
   let nextId = 1;
-  const pending = new Map();   // id → { resolve, reject, timer }
+  const pending = new Map();
   let idleTimer = null;
 
   const stop = (why) => {
     if (!child) return;
     const c = child;
     child = null;
-    try { c.kill(); } catch { /* already gone */ }
+    try { c.kill(); } catch { }
     log.log(`[file-reader] stopped (${why})`);
   };
 
@@ -56,7 +41,6 @@ function createFileParseHost({ fork, parseInProcess, workerPath, setTimer = setT
     });
     c.on('exit', (code) => {
       if (child === c) child = null;
-      // Whatever was still being read went with it.
       for (const p of pending.values()) {
         clearTimer(p.timer);
         p.reject(new Error("Couldn't read this file: the file reader stopped. Try attaching it again."));
@@ -69,13 +53,11 @@ function createFileParseHost({ fork, parseInProcess, workerPath, setTimer = setT
   };
 
   return {
-    /** Start the process and load pdf.js now, ahead of a file being chosen. */
     warm() {
       try { start().postMessage({ type: 'warm' }); armIdle(); }
       catch (e) { log.warn('[file-reader] could not start:', e?.message); }
     },
 
-    /** The parse-file result for a checked path, read in the file reader. */
     parse(filePath, resolved) {
       let c;
       try { c = start(); }
@@ -89,7 +71,7 @@ function createFileParseHost({ fork, parseInProcess, workerPath, setTimer = setT
           if (!pending.has(id)) return;
           pending.delete(id);
           reject(new Error('This file took too long to read. Try a smaller file.'));
-          stop('a file took too long');   // and any other reads with it (on exit)
+          stop('a file took too long');
         }, PARSE_TIMEOUT_MS);
         pending.set(id, { resolve, reject, timer });
         c.postMessage({ id, filePath, resolved });
@@ -100,9 +82,6 @@ function createFileParseHost({ fork, parseInProcess, workerPath, setTimer = setT
   };
 }
 
-// The app's one file reader, an Electron utility process. Its console output
-// goes to the main process's log (quickmind.log), where file reading always
-// logged.
 let _host = null;
 function _appHost() {
   if (_host) return _host;
@@ -111,7 +90,7 @@ function _appHost() {
     fork: (modulePath) => {
       const { utilityProcess } = require('electron');
       const c = utilityProcess.fork(modulePath, [], { serviceName: 'QuickMind File Reader', stdio: 'pipe' });
-      const relay = (write) => (chunk) => { try { write(String(chunk)); } catch { /* log closed */ } };
+      const relay = (write) => (chunk) => { try { write(String(chunk)); } catch { } };
       if (c.stdout) c.stdout.on('data', relay((s) => process.stdout.write(s)));
       if (c.stderr) c.stderr.on('data', relay((s) => process.stderr.write(s)));
       return c;

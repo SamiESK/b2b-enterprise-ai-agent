@@ -4,12 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// ADR 0037, the server's pure parts and its wiring: who a request may come
-// from (companyGate), what a company's people receive by mail
-// (companyEmails, mailer.fromWithName), how they sign in by code
-// (companyAuth), the prompt they get (companyPrompt) and the plan
-// (config.getPlan('enterprise')). The SQL is exercised against a real
-// database in enterprise-db.test.js.
 
 const require = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,9 +15,6 @@ const lic = (over = {}) => ({ status: 'active', seats: 5, starts_at: '2026-01-01
 const member = (over = {}) => ({ companyId: COMPANY, role: 'member', userId: 'u1', name: 'Acme', license: lic(), ...over });
 
 describe('companyGate.gate: a database that cannot answer', () => {
-  // QuickMind's own apps (no x-company-id) go on as they did before companies
-  // existed; their quota and plan reads still refuse what they cannot verify.
-  // A company's own app is refused: its license is unverifiable.
   function load(query) {
     const dbPath = require.resolve('../db');
     const gatePath = require.resolve('../companyGate');
@@ -235,7 +226,6 @@ describe('signing in by code', () => {
         { url: 'https://auth.example.com/auth/v1/admin/generate_link', body: { type: 'magiclink', email: 'sam@acme.com' } },
         { url: 'https://auth.example.com/auth/v1/verify', body: { type: 'magiclink', token_hash: 'h4sh' } },
       ]);
-      // supabase-js's shape puts the token under properties.
       const nested = async (url) => url.endsWith('/admin/generate_link') ? res(200, { properties: { hashed_token: 'n' } }) : res(200, { access_token: 'a', refresh_token: 'r' });
       expect(await A.sessionForEmail('x@y.com', nested)).toMatchObject({ access_token: 'a' });
       await expect(A.sessionForEmail('x@y.com', async () => res(200, {}))).rejects.toMatchObject({ code: 'auth_admin_failed' });
@@ -252,7 +242,6 @@ describe('signing in by code', () => {
       expect(A.adminReady()).toBe(false);
       const route = src('routes/enterprise.js');
       const start = route.slice(route.indexOf("router.post('/sign-in/start'"), route.indexOf("router.post('/sign-in/verify'"));
-      // Checked before anything is counted, issued or mailed.
       expect(start.indexOf('companyAuth.adminReady()')).toBeGreaterThan(-1);
       expect(start.indexOf('companyAuth.adminReady()')).toBeLessThan(start.indexOf('limited('));
       expect(start.indexOf('companyAuth.adminReady()')).toBeLessThan(start.indexOf('issueCode('));
@@ -281,8 +270,6 @@ describe('the prompt a company\'s people get', () => {
     expect(out).toMatch(/- Notes: create \("put this in my notes"\)/);
   });
 
-  // 2026-11-08: a company's app has no meetings and no MagicDot
-  // (desktop/lib/companyFeatures.js). Its assistant never offers either.
   it('says nothing about meetings or MagicDot as things the app does', () => {
     for (const q of ['what can quickmind do?', 'how do I record a meeting?', 'what does the quick dot do?', 'reply to this email']) {
       const out = both(q);
@@ -299,9 +286,6 @@ describe('the prompt a company\'s people get', () => {
     expect(out).toMatch(/or a file\.\n/);
   });
 
-  // Each rewrite names its sentence exactly: if the guide is reworded and one no
-  // longer finds it, this fails, rather than a company's assistant offering a
-  // meeting again.
   it('every meetings and MagicDot rewrite still finds its sentence in QuickMind\'s prompt and guide', () => {
     const { FEATURE_BLOCKS, FEATURE_LINE, FEATURE_PHRASES } = require('../companyPrompt');
     const full = AE.__prompt.withGuide(AE.__prompt.COMBINED_SYSTEM_PROMPT, 'what can quickmind do?');
@@ -337,27 +321,19 @@ describe('the enterprise plan', () => {
   it("has Max's allowances, no connector in other AI apps and no personal key", () => {
     expect(ENTERPRISE_PLAN).toMatchObject({ memory: true, rules: true, aiApps: false, ownKey: false, dailyAiCommands: null });
   });
-  // A GOFSCO admin (2026-11-02): "as a corporate account, nothing related to
-  // other models should show". The app has no model picker, so the server pins
-  // a company's people to Auto as it pins Free, whatever pick was stored...
   it('runs on Auto, enforced: a stored pick routes nobody anywhere', () => {
     expect(ENTERPRISE_PLAN.modelSelection).toBe(false);
     expect(src('routes/ai.js')).toContain("const _effectiveModel = _plan.modelSelection ? modelPick(preferredModel) : 'auto';");
   });
-  // ...and never names the model that answered: not in a command's or a chat's
-  // stream, not in QuickDot's, not in a "premium credits used up" card.
   it('never tells a company\'s people which model answered', () => {
     const ai = src('routes/ai.js');
     const forward = ai.slice(ai.indexOf("if (event.type === 'chunk') event.content = sanitizeOutput(event.content);"));
     const skip = forward.indexOf("if (event.type === 'model_used' && _plan.enterprise) continue;");
     expect(skip).toBeGreaterThan(-1);
     expect(skip).toBeLessThan(forward.indexOf('res.write(`data: ${JSON.stringify(event)}'));
-    // Recorded for metering BEFORE it is withheld.
     expect(ai.indexOf("if (event.type === 'model_used') { modelUsed = event.model;")).toBeLessThan(ai.indexOf("if (event.type === 'model_used' && _plan.enterprise) continue;"));
     expect(ai).toContain('const _qHideModel = !!getPlan(_qPlanName).enterprise;');
     expect(ai).toContain("if (!_qHideModel) res.write(`data: ${JSON.stringify({ type: 'model_used'");
-    // The "premium credits used up" card names the model the user picked; on
-    // Auto there is none to name (Auto maps to no model), so it never fires.
     expect(require('../config').OPENROUTER.models.auto).toBeUndefined();
     expect(ai).toContain('const _pickedId = OPENROUTER.models[_effectiveModel];');
   });
@@ -403,11 +379,8 @@ describe('routes', () => {
   it('nothing a company\'s people are told names QuickMind', () => {
     const { SIGN_IN_REFUSALS } = require('../routes/enterprise');
     const { LICENSE_MESSAGES } = require('../companyGate');
-    // ...including an organization key that stopped working, and everything an
-    // admin is told while setting one (ADR 0037 addendum).
     const { COMPANY_BYOK_MESSAGES, COMPANY_ADMIN_BYOK_MESSAGES } = require('../llmKeyRules');
     const keyMessages = Object.values(require('../companyAiKey').MESSAGES).map((m) => (typeof m === 'function' ? m('openrouter') : m));
-    // ...and what an admin is told while changing the policies (addendum 2026-11-06).
     const policyMessages = Object.values(require('../companyPolicies').MESSAGES);
     for (const m of [...Object.values(SIGN_IN_REFUSALS).map((r) => r.error), ...Object.values(LICENSE_MESSAGES),
       ...Object.values(COMPANY_BYOK_MESSAGES), ...Object.values(COMPANY_ADMIN_BYOK_MESSAGES), ...keyMessages, ...policyMessages]) {

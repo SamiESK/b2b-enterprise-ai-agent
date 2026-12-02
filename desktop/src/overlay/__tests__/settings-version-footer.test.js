@@ -7,14 +7,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 
-/**
- * SETTINGS SHOWS WHAT IS INSTALLED, AND ONE CONTROL FOR UPDATING IT.
- *
- * The footer carries the version (and the build commit when the build has
- * one), and a button whose face is the updater's state: check, up to date,
- * update available, downloading, restart. It reads the state the updater
- * already holds, so an update found before Settings opened is shown at once.
- */
 
 describe('the footer', () => {
   it('exists at the end of the settings panel with the version and the update button', () => {
@@ -37,22 +29,18 @@ describe('the footer', () => {
     for (const face of ["'Checking…'", "'Up to date'", "`Update available${_upd.version ? ` — ${_upd.version}` : ''}`", "'Installs automatically · Restart now'"]) {
       expect(js).toContain(face);
     }
-    // Downloading fills the button (update-button-fills.test.js).
     expect(js).toContain("case 'downloading': return paintDownloading(btn, _upd.percent, _UPD_ICON.down);");
     expect(read('src/overlay/update-button.js')).toContain('label.textContent = `Downloading ${pct}%`;');
     expect(js).toContain("if (_upd.state === 'available') {");
     expect(js).toContain("window.electronAPI.downloadUpdate()");
     expect(js).toContain("if (_upd.state === 'downloaded') {\n      const r = await window.electronAPI.installUpdate();");
     expect(js).toContain("window.electronAPI?.onUpdateNone?.(() => _setUpdate({ state: 'none' }));");
-    // opening Settings after the updater already found something shows it at once
     expect(js).toContain("window.electronAPI.getUpdateState()");
   });
 
   it('a build with no feed manifest (the unsigned Mac build) offers the website download, not an error', () => {
     const upd = read('ipc/updater.js');
     expect(upd).toContain("const MANUAL_URL = process.platform === 'darwin' ? 'https://tryquickmind.com/download/mac' : 'https://tryquickmind.com/download/windows';");
-    // QuickMind's own app only: a company's app is never sent to QuickMind's
-    // download page (company-feed.test.js runs both).
     expect(upd).toContain('const manualUrl = company ? null : MANUAL_URL;');
     expect(upd).toContain("catch (e) { return { ok: false, error: e.message, manual: !!manualUrl && _manualReason(e.message), url: manualUrl }; }");
     expect(upd).toContain("if (manualUrl && !downloading && _manualReason(err?.message)) _send('update:manual', { url: manualUrl, reason: err?.message || '' });");
@@ -65,8 +53,6 @@ describe('the footer', () => {
 
   it('a dev run answers the check cleanly (no "No handler registered" in the main log) and the footer reads it as unavailable', () => {
     const upd = read('ipc/updater.js');
-    // A company build without a feed of its own (ADR 0037) takes the same
-    // branch, with its own reason; so does a company feed that cannot be set.
     expect(upd).toMatch(/if \(!app\.isPackaged \|\| disabled\) \{\s*_registerUnavailable\(disabled \|\| 'a development run has no updater'\);\s*return;/);
     const none = upd.slice(upd.indexOf('function _registerUnavailable(why) {'), upd.indexOf('\n}\n', upd.indexOf('function _registerUnavailable(why) {')));
     for (const ch of ['update:get-state', 'update:check', 'update:download', 'update:install']) expect(none).toContain(`ipcMain.handle('${ch}'`);

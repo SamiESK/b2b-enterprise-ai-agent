@@ -3,14 +3,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── One accent colour per section of the saved meeting page ─────────────────
-//
-// The detail page was one shade of white: Summary, Notes, Key Points, Action
-// Items and Transcript all read the same, so nothing was scannable. Each
-// section now carries a data-kind and a single accent (--sec) that the header,
-// icon, bullet markers, notes-heading bar and action-item rail all read. Text
-// stays white; only the structure is tinted. These pin that every rendered
-// section declares its kind and that the CSS defines an accent for each.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');

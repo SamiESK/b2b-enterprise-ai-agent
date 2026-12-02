@@ -4,12 +4,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildCutNotice, cutNoticeCopy, placeCutNotice, retireCutNotices } from '../../shared/cut-notice.js';
 
-// An answer at its length limit, 2026-11-09: "say when one was cut, with a way
-// to continue it". The server marks its done `cut` (server/answerContinue.js);
-// the strip and the main window put this card under it, and Continue streams
-// the rest into the same answer. The real pages are driven by
-// scripts/strip-cut-probe.js and scripts/chat-cut-probe.js; this holds the
-// card itself and the wiring around it.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
@@ -51,7 +45,7 @@ describe('the card', () => {
     expect(b.querySelectorAll('.qm-cut-continue')).toHaveLength(1);
     retireCutNotices(thread);
     expect(thread.querySelectorAll('.qm-cut-continue')).toHaveLength(0);
-    expect(thread.querySelectorAll('.qm-cut-notice')).toHaveLength(2);   // what happened stays said
+    expect(thread.querySelectorAll('.qm-cut-notice')).toHaveLength(2);
   });
 
   it('wraps its sentence inside the card (card subtitles are one line elsewhere)', () => {

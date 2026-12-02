@@ -1,24 +1,4 @@
 'use strict';
-/**
- * trayController.js — the menu bar menu at run time (the impure half).
- *
- * lib/trayMenu.js decides what the menu says from a snapshot; this gathers
- * that snapshot, supplies the actions behind each item, and keeps the text
- * beside the icon current (the next meeting's countdown, or the running
- * meeting's timer).
- *
- * The menu is built fresh each time it opens, from data kept warm in the
- * background: the calendar, past notes and tasks every five minutes, and
- * again right after each open, so the next open is current. Nothing is
- * fetched while the menu waits to appear.
- *
- * macOS: a click on the icon opens the menu (Wispr Flow's behaviour).
- * Windows: a click opens QuickMind and a right-click opens the menu, the
- * tray's usual convention there.
- *
- * It also keeps the Dock icon's menu (macOS): a shorter one from the same
- * data and actions (updateDockMenu, lib/trayMenu.js buildDockTemplate).
- */
 
 const path = require('path');
 const os = require('os');
@@ -56,18 +36,15 @@ function _signedIn() {
 function _meeting() {
   try { return require('./companyFeatures').meetingsIpc(); } catch { return null; }
 }
-/** A company's app has no meetings (lib/companyFeatures.js): no meeting notes, calendar or countdown in its menus. */
 function _meetingsHere() {
   try { return require('./companyFeatures').has('meetings'); } catch { return true; }
 }
 
-/** Everything the menu is drawn from, right now. */
 function snapshot(now = new Date()) {
   const meetings = _meetingsHere();
   const rec = meetings ? (() => { try { return _meeting()?.recordingInfo?.() || null; } catch { return null; } })() : null;
   let recording = null;
   if (rec && rec.recording) {
-    // The calendar meeting under way names it; the call app otherwise.
     const cur = T.nextMeeting(_data.calendar.meetings, now);
     const underway = cur && new Date(cur.start).getTime() <= now.getTime() ? cur.title : null;
     recording = { startedAt: rec.startedAt || now.getTime(), title: underway || rec.app || null };
@@ -81,7 +58,6 @@ function snapshot(now = new Date()) {
     sublabels: feat.sublabels,
     headers: feat.headers,
     signedIn: _signedIn(),
-    // false in a company's app: lib/trayMenu.js leaves every meeting item out.
     meetings,
     recording,
     calendar: _data.calendar,
@@ -91,8 +67,6 @@ function snapshot(now = new Date()) {
     lastDictation: !!(state._lastDictationPaste && state._lastDictationPaste.text),
     mics: _data.mics,
     screenContext: state.screenContextEnabled !== false,
-    // A company's app whose admins locked screen context (lib/companyPolicy.js):
-    // the item shows it and cannot change it.
     screenContextLocked: (() => { try { return require('./companyPolicy').stateOf('screenContext').locked === true; } catch { return false; } })(),
     alwaysOnTop: (() => { try { return !!_store.get('alwaysOnTop'); } catch { return false; } })(),
     commandShortcut: (() => { try { return require('./shortcuts').usableHotkey(_store.get('shortcut'), 'main'); } catch { return null; } })(),
@@ -100,7 +74,6 @@ function snapshot(now = new Date()) {
   };
 }
 
-// ── Data, kept warm ──────────────────────────────────────────────────────────
 
 async function _refreshCalendar(api) {
   try {
@@ -109,7 +82,6 @@ async function _refreshCalendar(api) {
       _data.calendar = { connected: r.connected, reconnect: !!r.reconnect, meetings: Array.isArray(r.meetings) ? r.meetings : [] };
     }
   } catch (e) {
-    // A failed read keeps what the menu had; it asks again on the next round.
     console.log('[tray] calendar refresh failed:', e.message);
   }
 }
@@ -122,11 +94,6 @@ async function _refreshTasks(api) {
   try { _data.tasks = (await api.getTasks()).tasks || []; } catch (e) { console.log('[tray] tasks refresh failed:', e.message); }
 }
 
-/**
- * The microphones, as the app's own windows see them (the picker in Settings
- * reads the same list), and the one chosen there. Reading the list never
- * opens a microphone.
- */
 async function _refreshMics() {
   const w = state.mainWindow;
   if (!w || w.isDestroyed()) return;
@@ -140,9 +107,6 @@ async function _refreshMics() {
       return { ins, selected };
     })()`, true);
     if (r && Array.isArray(r.ins)) {
-      // Settings → Microphone's choices (lib/readyMic.js targetMic): the
-      // built-in mic, recommended and the default; Auto-detect, naming what
-      // the computer is set to; then every other mic.
       const own = require('./readyMic').ownMic(r.ins);
       const def = r.ins.find((d) => d.deviceId === 'default');
       const clean = (l) => String(l || '').replace(/^(Default|Communications)\s*-\s*/i, '').replace(/\s*\((Built-in|Bluetooth|USB|Virtual)\)\s*$/i, '');
@@ -160,7 +124,6 @@ async function _refreshMics() {
   }
 }
 
-/** Refresh everything in the background; concurrent calls share one round. */
 function refresh(what = 'all') {
   if (_refreshing) return _refreshing;
   _refreshing = (async () => {
@@ -169,8 +132,6 @@ function refresh(what = 'all') {
       if (!_signedIn()) return;
       const api = _api();
       const jobs = [];
-      // The calendar and past meeting notes feed only the meeting items, which
-      // a company's app does not have: nothing is asked for them there.
       const meetings = _meetingsHere();
       if (meetings && (what === 'all' || what === 'calendar')) jobs.push(_refreshCalendar(api));
       if (meetings && (what === 'all' || what === 'notes')) jobs.push(_refreshNotes(api));
@@ -184,15 +145,8 @@ function refresh(what = 'all') {
   return _refreshing;
 }
 
-// ── The Dock icon's menu (macOS) ─────────────────────────────────────────────
-//
-// lib/trayMenu.js buildDockTemplate says what it holds. macOS asks for the
-// menu as it opens and does not wait, so it is built ahead from the same warm
-// data, and built again only when what it says changes — checked on the menu
-// bar title's tick, so it is never more than 20 s behind a meeting starting.
-// Not swapped while it is open; it refreshes the data once it closes.
 
-const DOCK_OPEN_MAX_MS = 60 * 1000;   // a close that never came is not "open" for ever
+const DOCK_OPEN_MAX_MS = 60 * 1000;
 let _dockKey = null;
 let _dockOpenAt = 0;
 
@@ -201,12 +155,12 @@ function updateDockMenu() {
   if (_dockOpenAt && Date.now() - _dockOpenAt < DOCK_OPEN_MAX_MS) return;
   try {
     const template = T.buildDockTemplate(snapshot(), actions);
-    const key = JSON.stringify(template);   // what it says; the click handlers drop out
+    const key = JSON.stringify(template);
     if (key === _dockKey) return;
     const menu = Menu.buildFromTemplate(template);
     menu.on('menu-will-show', () => { _dockOpenAt = Date.now(); });
     menu.on('menu-will-close', () => { _dockOpenAt = 0; refresh(); });
-    app.dock.setMenu(menu);   // Electron holds it from here
+    app.dock.setMenu(menu);
     _dockKey = key;
   } catch (e) {
     console.warn('[dock] menu failed:', e.message);
@@ -224,7 +178,6 @@ function updateTitle() {
     _lastTitle = title;
     try { _tray.setTitle(title ? ` ${title}` : ''); } catch {}
   }
-  // A running meeting ticks every second; a countdown every 20.
   const every = snap.recording ? TITLE_TICK_RECORDING_MS : TITLE_TICK_MS;
   if (every !== _titleEvery) {
     _titleEvery = every;
@@ -234,7 +187,6 @@ function updateTitle() {
   }
 }
 
-// ── What each item does ──────────────────────────────────────────────────────
 
 function _navigate(viewId) {
   try {
@@ -243,13 +195,12 @@ function _navigate(viewId) {
   } catch (e) { console.warn('[tray] open view failed:', e.message); }
 }
 
-/** Only https links leave the app (the server already allows only known meeting hosts). */
 function _openLink(url) {
   try {
     const u = new URL(String(url || ''));
     if (u.protocol !== 'https:') return;
     shell.openExternal(u.toString());
-  } catch { /* not a link */ }
+  } catch { }
 }
 
 function _notify(item, onAction) {
@@ -267,8 +218,6 @@ const actions = {
     } catch (e) { console.warn('[tray] open note failed:', e.message); }
   },
   allNotes: () => _navigate('meetingsView'),
-  // The overlay owns the microphone for a meeting, as with the detected-meeting
-  // prompt's Record (ipc/meeting.js).
   takeNotes: () => {
     const w = state.mainWindow;
     if (!w || w.isDestroyed()) { actions.open(); return; }
@@ -280,7 +229,6 @@ const actions = {
   },
   open: () => { if (_deps.activateOverlay) _deps.activateOverlay(); },
   ask: () => { if (_deps.expandStrip) _deps.expandStrip(); },
-  // The Dock menu's (lib/trayMenu.js buildDockTemplate).
   newChat: () => _navigate('newChat'),
   newNote: () => _navigate('newNote'),
   settings: () => _navigate('settingsView'),
@@ -306,7 +254,6 @@ const actions = {
   pasteLast: () => {
     const text = state._lastDictationPaste && state._lastDictationPaste.text;
     if (!text) return;
-    // Into the app that was in front: the menu closing hands focus back to it.
     setTimeout(() => {
       try { require('./clipboard').pasteIntoLastApp(text, clipboard.readText()); } catch (e) { console.warn('[tray] paste failed:', e.message); }
     }, 150);
@@ -347,14 +294,9 @@ function popup() {
   } catch (e) {
     console.warn('[tray] menu failed:', e.message);
   }
-  // Fresh for the next open.
   refresh();
 }
 
-/**
- * Take over a freshly made Tray. `deps`: activateOverlay(), expandStrip(),
- * setGlass(on) (Windows), quit().
- */
 function attach(tray, store, deps = {}) {
   _tray = tray;
   _store = store;
@@ -372,19 +314,16 @@ function attach(tray, store, deps = {}) {
   clearInterval(_refreshTimer);
   _refreshTimer = setInterval(() => refresh(), REFRESH_MS);
   if (_refreshTimer.unref) _refreshTimer.unref();
-  // After sign-in and the overlay have had a moment.
   setTimeout(() => refresh(), 8000);
   updateTitle();
 }
 
-/** A meeting started or stopped (ipc/meeting.js _broadcastMeeting). */
 function onMeeting(channel, payload) {
   if (channel === 'meeting:recording-changed') updateTitle();
   if (channel === 'meeting:finished') setTimeout(() => refresh('notes'), 4000);
   void payload;
 }
 
-/** At launch, before any tray exists (signed out): the Dock menu offers to sign in. */
 function initDock(store) {
   if (!_store) _store = store;
   updateDockMenu();

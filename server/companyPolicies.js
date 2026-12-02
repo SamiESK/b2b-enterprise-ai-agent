@@ -1,36 +1,10 @@
 'use strict';
 
-/**
- * companyPolicies.js — what a company's admins decide for everyone in it
- * (ADR 0037, addendum 2026-11-06).
- *
- * Three switches in a company's app:
- *   screenContext  what is on screen goes with a request
- *   magicDot       the dot that appears beside selected text
- *   runningApps    the open apps and browser tabs listed in the + menu
- *
- * Each is one of four choices:
- *   'on-locked'    on for everyone; nobody can turn it off
- *   'on'           on until a person turns it off
- *   'off'          off until a person turns it on
- *   'off-locked'   off for everyone; nobody can turn it on
- *
- * A company with no row has DEFAULTS: screen context and MagicDot off, running
- * apps on, none locked. The app decides what each person gets
- * (desktop/lib/companyPolicy.js): a locked choice always; otherwise the
- * admin's choice from the moment it changed (`since`), until the person flips
- * the switch themselves. That is how people who had screen context on are
- * switched off once and can still turn it back on.
- *
- * Only for a company's people. QuickMind's own app never asks for this.
- * Every sentence here reaches a company's admin, so none names QuickMind.
- */
 
 const { pool } = require('./db');
 
 const CHOICES = ['on-locked', 'on', 'off', 'off-locked'];
 const DEFAULTS = Object.freeze({ screenContext: 'off', magicDot: 'off', runningApps: 'on' });
-// The API's names → the table's columns.
 const COLUMNS = Object.freeze({ screenContext: 'screen_context', magicDot: 'magic_dot', runningApps: 'running_apps' });
 const KEYS = Object.keys(DEFAULTS);
 
@@ -54,7 +28,6 @@ function _id(companyId) {
 
 const _iso = (t) => (t == null ? null : new Date(t).toISOString());
 
-/** One switch as the app reads it. */
 function choiceOut(choice, since) {
   const c = CHOICES.includes(choice) ? choice : null;
   return {
@@ -65,12 +38,6 @@ function choiceOut(choice, since) {
   };
 }
 
-/**
- * The policy as every member's app reads it: each switch, and `now` (the
- * server's clock, so an app whose clock is off still orders a person's own
- * switch against the admin's change correctly). A missing row is the
- * defaults, never changed.
- */
 function view(row, { now = new Date() } = {}) {
   const out = {};
   for (const k of KEYS) {
@@ -82,10 +49,6 @@ function view(row, { now = new Date() } = {}) {
   return out;
 }
 
-/**
- * What an admin may send: any of the three keys, each one of the four
- * choices. Anything else is refused whole, so a typo never half-applies.
- */
 function cleanPatch(body) {
   const b = body && typeof body === 'object' ? body : {};
   const patch = {};
@@ -103,14 +66,12 @@ const SELECT = `SELECT p.*, u.name AS updated_by_name, u.email AS updated_by_ema
                   LEFT JOIN users u ON u.id = p.updated_by
                  WHERE p.company_id = $1`;
 
-/** The company's policy (its defaults when it never set one). */
 async function forCompany(companyId, { db = pool } = {}) {
   const id = _id(companyId);
   const { rows } = await db.query(SELECT, [id]);
   return view(rows[0] || null);
 }
 
-/** The policy as its admins see it: who changed it last too. */
 async function forAdmin(companyId, { db = pool } = {}) {
   const id = _id(companyId);
   const { rows } = await db.query(SELECT, [id]);
@@ -121,18 +82,11 @@ async function forAdmin(companyId, { db = pool } = {}) {
   };
 }
 
-/**
- * An admin's change. Only the switches whose choice CHANGED get a new `since`:
- * saving the same choice again moves nobody, and changing MagicDot leaves
- * whatever people chose for screen context alone. The first save compares
- * against the defaults.
- */
 async function set(companyId, body, { by = null, db = pool } = {}) {
   const id = _id(companyId);
   const patch = cleanPatch(body);
   const v = KEYS.map((k) => (patch[k] === undefined ? null : patch[k]));
   const d = KEYS.map((k) => DEFAULTS[k]);
-  // $2..$4 the new choices (NULL = keep), $5..$7 the defaults, $8 the admin.
   await db.query(
     `INSERT INTO company_policies AS p
             (company_id, screen_context, magic_dot, running_apps,

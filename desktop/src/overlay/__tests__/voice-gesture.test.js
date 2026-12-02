@@ -4,14 +4,6 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── Hold to talk, double-tap for hands-free (lib/voiceGesture.js) ───────────
-//
-// "you can double tap the hotkey to make it hands free and it shows the x,
-// waveform and checkmark. but if you hold it, its push to talk." The press
-// decides, not a setting: held past 300 ms is push to talk; two taps within
-// 350 ms is hands-free; one tap is nothing. The take starts at the first key
-// down either way, so a hold keeps its first words and a double-tap keeps the
-// take it already has.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -93,7 +85,7 @@ describe('double-tap: hands-free', () => {
     expect(h.log).toEqual([['start', 1, 10_000], ['lock', 1, false]]);
     expect(h.g.phase).toBe('locked');
     h.advance(90); h.up();
-    expect(h.g.phase).toBe('locked');   // the lock press's release changes nothing
+    expect(h.g.phase).toBe('locked');
     expect(h.names()).toEqual(['start', 'lock']);
   });
 
@@ -111,7 +103,7 @@ describe('double-tap: hands-free', () => {
   it('a third tap right on the heels of the lock is the double-tap bouncing, not stop', () => {
     const h = harness();
     h.down(); h.advance(90); h.up(); h.advance(100); h.down(); h.advance(40); h.up();
-    h.advance(60); h.down();   // 100 ms after the lock
+    h.advance(60); h.down();
     expect(h.names()).toEqual(['start', 'lock']);
     h.advance(50); h.up();
     h.advance(400); h.down();
@@ -150,7 +142,7 @@ describe('the other ways a press is spent', () => {
     expect(h.log).toEqual([['stop', 0, 'other']]);
     others = false;
     h.advance(400); h.up();
-    expect(h.names()).toEqual(['stop']);   // its release is nothing
+    expect(h.names()).toEqual(['stop']);
     h.advance(500); h.down();
     expect(h.names()).toEqual(['stop', 'start']);
   });
@@ -178,7 +170,7 @@ describe('the other ways a press is spent', () => {
     const h = harness();
     h.down();
     h.advance(4000);
-    h.down();   // no repeats in between: the key went up unseen and down again
+    h.down();
     expect(h.log.at(-1)).toEqual(['holdEnd', 1, true]);
     expect(h.g.phase).toBe('idle');
     h.advance(200); h.up();
@@ -187,9 +179,6 @@ describe('the other ways a press is spent', () => {
 });
 
 describe('abandon(): the key was part of a shortcut after all', () => {
-  // Dictation on Right Option, Command on ⌥Z pressed with the right Option key:
-  // Option alone for 150 ms started a dictation, then Z arrived. The dictation
-  // was never meant; it goes quietly and Command starts instead.
   function withAbandon() {
     const h = harness();
     const dropped = [];
@@ -259,8 +248,8 @@ describe('ended(): the take finished some other way', () => {
 
   it('a late idle from the last take does not end the next one', () => {
     const h = harness();
-    h.down(); h.advance(100); h.up(); h.advance(400);   // take 1 thrown away
-    h.down();                                          // take 2, held
+    h.down(); h.advance(100); h.up(); h.advance(400);
+    h.down();
     expect(h.g.ended(1)).toBe(false);
     expect(h.g.phase).toBe('held');
     h.advance(900); h.up();

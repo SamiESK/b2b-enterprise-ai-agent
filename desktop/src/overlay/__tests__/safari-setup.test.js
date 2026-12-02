@@ -6,20 +6,6 @@ import { createRequire } from 'node:module';
 import { createRequire as __cr } from 'module';
 const { ships, shipsPattern } = __cr(import.meta.url)('./fixtures/shipped.js');
 
-// ── Safari's "Allow JavaScript from Apple Events", set up for the user ──────
-//
-// With it off, a Google Meet call in Safari is "Speaker 1" from start to finish
-// (the Meet reader runs a page script, and Safari refuses every one). The fix
-// is one checkbox two panes deep in Safari's Settings, behind another checkbox.
-// lib/safariSetup.js walks there, points at it (lib/pointCoach.js), and turns
-// green the moment Safari actually runs a script.
-//
-// None of Safari, System Events or AppleScript exists where these tests run, so:
-//   · the pure parts (reading a probe, deciding a watch tick, placing the card)
-//     are tested directly;
-//   · the flow runs end to end against a fake osascript that answers like
-//     Safari would, with the card and the macOS permission check stubbed;
-//   · the scripts and the wiring are pinned by reading them.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const require_ = createRequire(import.meta.url);
@@ -46,8 +32,6 @@ describe('reading the probe', () => {
   });
 
   it('macOS refusing QuickMind is its own answer, checked before "off"', () => {
-    // "-1743 Not authorized to send Apple events" contains "Apple events" too;
-    // read as "off" it would send the user to the wrong fix.
     expect(t('QMERR:-1743 Not authorized to send Apple events to Safari.')).toBe('automation');
   });
 
@@ -74,7 +58,6 @@ describe('a tick of the watch', () => {
     const a = step(s0, 'unknown', 'on');
     expect(a.act).toBe('wait');
     expect(step(a.s, 'unknown', 'on').act).toBe('done');
-    // With a page to ask, the probe wins: a ticked box Safari ignores is not on.
     const b = step(s0, 'off', 'on');
     expect(step(b.s, 'off', 'on').act).toBe('wait');
   });
@@ -114,7 +97,6 @@ describe('where the card goes', () => {
     const box = { x: 520, y: 300, w: 280, h: 18 };
     const r = coach.placeCard({ target: box, anchor: { x: 400, y: 150, w: 600, h: 480 }, workArea: wa, size, aim: coach.AIM });
     expect(r.y + coach.AIM.y).toBeCloseTo(box.y + box.h / 2, 0);
-    // AIM is the badge's centre: PAD, the card's padding (16 left, 15 top), half the 38px badge.
     expect(coach.AIM).toEqual({ x: coach.PAD + 16 + 19, y: coach.PAD + 15 + 19 });
     const html = read('point-coach.html');
     expect(html).toMatch(/padding: 15px 44px 16px 16px;/);
@@ -146,7 +128,6 @@ describe('where the card goes', () => {
 describe('the flow, against a fake Safari', () => {
   let fake, shown, updates, hidden, origPlatform, tokenSeq;
 
-  // What the fake Safari and System Events say. Tests flip fields mid-flow.
   const scenario = (over = {}) => ({
     probe: SAFARI_OFF,
     walk: { ok: true, step: 'pointing', ticked: true, parked: true, win: { x: 400, y: 150, w: 600, h: 480 }, box: { x: 520, y: 300, w: 280, h: 18 } },
@@ -168,8 +149,6 @@ describe('the flow, against a fake Safari', () => {
       else if (args.includes(setup.READ_JXA)) { fake.calls.push('read'); out = fake.read; }
       else if (args.includes(setup.CLOSE_JXA)) { fake.calls.push('close'); out = 'closed'; }
       else fake.calls.push(`other:${file}`);
-      // A microtask, not setImmediate: the fake timers freeze setImmediate, and
-      // the flow awaits several of these back to back.
       queueMicrotask(() => cb(null, out));
       return {};
     });
@@ -183,7 +162,6 @@ describe('the flow, against a fake Safari', () => {
   });
 
   afterEach(async () => {
-    // End any flow a test left watching, so the next one starts clean.
     if (shown.length && shown[shown.length - 1].opts && shown[shown.length - 1].opts.onClose) shown[shown.length - 1].opts.onClose();
     await vi.runOnlyPendingTimersAsync();
     vi.useRealTimers();
@@ -205,21 +183,18 @@ describe('the flow, against a fake Safari', () => {
     const { state } = shown[0];
     expect(state.mode).toBe('point');
     expect(state.title).toBe(setup.COPY.point.title);
-    expect(state.note).toBe(setup.COPY.ticked);          // it says it turned on the dev features
+    expect(state.note).toBe(setup.COPY.ticked);
     expect(state.target).toEqual(fake.walk.box);
     expect(state.anchor).toEqual(fake.walk.win);
 
-    // Nothing yet: still off.
     await vi.advanceTimersByTimeAsync(2000);
     expect(updates).toHaveLength(0);
 
-    // The user ticks the box.
     fake.probe = 'OK';
     await vi.advanceTimersByTimeAsync(1000);
     expect(updates).toEqual([{ token: 1, patch: { mode: 'done', ...setup.COPY.done } }]);
-    expect(await setup.safariJsAeStatus()).toBe('granted');   // the Settings row flips at once
+    expect(await setup.safariJsAeStatus()).toBe('granted');
 
-    // Then Settings closes and the card goes.
     await vi.advanceTimersByTimeAsync(2000);
     expect(fake.calls).toContain('close');
     expect(hidden).toContain(1);
@@ -244,7 +219,7 @@ describe('the flow, against a fake Safari', () => {
     expect(state.mode).toBe('steps');
     expect(state.steps).toEqual(setup.COPY.steps.steps);
     expect(state.anchor).toEqual(fake.walk.win);
-    expect(state.note).toBe('');                          // nothing was ticked for them
+    expect(state.note).toBe('');
 
     fake.probe = 'OK';
     await vi.advanceTimersByTimeAsync(1000);
@@ -257,7 +232,6 @@ describe('the flow, against a fake Safari', () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(hidden).toContain(1);
     expect(updates).toHaveLength(0);
-    // And it is over: a later "on" changes nothing.
     fake.probe = 'OK';
     await vi.advanceTimersByTimeAsync(3000);
     expect(updates).toHaveLength(0);
@@ -324,7 +298,6 @@ describe('the scripts — the contract with Safari and System Events', () => {
   });
 
   it('NEVER clicks "Allow JavaScript from Apple Events" — that click is the user\'s', () => {
-    // The pointer is moved onto it; nothing presses it.
     expect(setup.WALK_JXA).not.toMatch(/box\.click\(/);
     expect(setup.WALK_JXA).toMatch(/kCGEventMouseMoved/);
     expect(setup.WALK_JXA).not.toMatch(/MouseDown|MouseUp|AXPress/);
@@ -368,9 +341,6 @@ describe('wiring', () => {
   });
 
   it('a meeting never asks for the JavaScript switch: names are read through Accessibility (ADR 0012 addendum)', () => {
-    // The meeting's Set up notice belonged to the page-script name reader,
-    // which is retired. The switch is still offered from Settings, for reading
-    // a Safari tab's text into a command.
     expect(meeting).not.toMatch(/startSafariSetup/);
     expect(meeting).not.toMatch(/enableJsFromAeViaMenu/);
     expect(meeting).not.toMatch(/openPrivacyPane\('Privacy_Automation'\)/);

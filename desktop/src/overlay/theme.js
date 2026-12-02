@@ -1,9 +1,7 @@
-/* ══ THEME — dark only ══ */
 import { qmConfirm } from './dialog.js';
 import { State } from './state.js';
 import { $ } from './utils.js';
 
-/* ══ PLATFORM ══ */
 try { document.documentElement.setAttribute('data-platform', window.electronAPI.platform); } catch {}
 
 export function applyTheme() {
@@ -13,7 +11,6 @@ export function applyTheme() {
   try { window.electronAPI.pushThemeToStrip('dark'); } catch {}
 }
 
-/* ══ PROFILE DROPDOWN ══ */
 (async () => {
   try {
     const user = await window.electronAPI.getAuthUser();
@@ -28,12 +25,10 @@ export function applyTheme() {
   } catch {}
 })();
 
-// Profile dropdown removed — these are safe no-ops if elements don't exist
 try { $('profileBtn')?.addEventListener('click', (e) => { e.stopPropagation(); $('profileDropdown')?.classList.toggle('open'); }); } catch {}
 try { document.addEventListener('click', (e) => { $('profileDropdown')?.classList.remove('open'); }); } catch {}
 try {
   $('logoutBtn')?.addEventListener('click', async () => {
-    // Warn if a meeting is recording — logging out stops and discards it.
     try {
       if (await window.electronAPI.meetingIsRecording()) {
         const proceed = await qmConfirm({

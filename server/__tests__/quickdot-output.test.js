@@ -1,15 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
-/**
- * A rewrite is pasted as written (server/quickdotOutput.js).
- *
- * 2026-11-05: "character like ";" or "'" get pasted weirdly its all broken".
- * A model with HTML or JSON habits writes an apostrophe as &#39; or \', and
- * QuickDot pasted "it&#39;s" into the person's email. An escape the model ADDED
- * is undone; one the person's text has, or an answer that is markup or code,
- * is left exactly as written.
- */
 const require_ = createRequire(import.meta.url);
 const { undoAddedEscapes } = require_('../quickdotOutput');
 

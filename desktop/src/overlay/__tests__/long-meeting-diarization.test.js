@@ -11,27 +11,7 @@ const { clusterSpeakers, MAX_FOUNDERS, MIN_FOUNDER_SEC, _internal } =
   require_(path.resolve(DESKTOP, 'native', 'whisper-transcriber', 'speaker-cluster.js'));
 const { silhouette, chooseFounders } = _internal;
 
-/**
- * A LONG MEETING STILL GETS ITS VOICES.
- *
- * A 38-minute, five-person Google Meet came back with names on the lines the
- * screen could name by itself and "Others" on the rest: not one far-end line
- * carried a voice label. That is the transcript of a stop-time diarization
- * that returned nothing. Measured here: the pass that decides how many voices
- * there are (speaker-cluster.js, ADR 0009) partitioned again for every
- * founder it demoted and scored every possible count each time — 0.3 s at 300
- * regions, 6.7 s at 1,000, 37 s at 1,500, past eight minutes at 1,200 noisier
- * ones — while the parent kills the diarizer at ~0.6× the audio's length and
- * a killed pass returns no regions at all. The same pass is what kept one core
- * busy for the whole "processing" after End.
- *
- * Pinned: the search is bounded (MAX_FOUNDERS, chosen from every part of the
- * meeting), under the bound nothing changes, the scoring is the same number to
- * the last bit, and a pass out of time answers with the count it has.
- */
 
-// The physics of speaker-cluster.test.js (whole = mean of halves, seeded
-// isotropic noise), at meeting scale.
 const DIM = 32;
 function prng(seed) {
   let s = (seed * 2654435761 + 1013904223) >>> 0;
@@ -39,7 +19,6 @@ function prng(seed) {
 }
 const axis = (a) => { const v = new Array(DIM).fill(0); v[a % DIM] = 1; return v; };
 const noise = (seed, sc) => { const r = prng(seed); return Array.from({ length: DIM }, () => sc * (r() * 2 - 1)); };
-/** `n` back-to-back regions of `voices` voices, 0.6–12 s each; `truth[i]` is region i's voice. */
 function longMeeting(n, voices, spread = 0.35, seed = 7) {
   const pick = prng(seed);
   const units = [], truth = [];
@@ -53,7 +32,6 @@ function longMeeting(n, voices, spread = 0.35, seed = 7) {
   }
   return { units, truth };
 }
-/** Share of speech whose label's majority voice is its own voice. */
 function purity(units, truth, labels) {
   const by = new Map();
   units.forEach((u, i) => { const m = by.get(labels[i]) || new Map(); m.set(truth[i], (m.get(truth[i]) || 0) + (u.end - u.start)); by.set(labels[i], m); });
@@ -94,13 +72,11 @@ describe('a long meeting', () => {
     const idx = units.map((u, i) => i).filter((i) => F[i].w >= MIN_FOUNDER_SEC);
     const kept = chooseFounders(units, F, idx, 200);
     expect(kept).toHaveLength(200);
-    expect(kept).toEqual(kept.slice().sort((a, b) => a - b));   // meeting order, as the search has always seen them
-    // Every twentieth of the meeting gives up its share…
+    expect(kept).toEqual(kept.slice().sort((a, b) => a - b));
     const end = units[units.length - 1].end;
     const perBin = new Array(20).fill(0);
     for (const i of kept) perBin[Math.min(19, Math.floor((units[i].start / end) * 20))]++;
     expect(Math.min(...perBin)).toBeGreaterThanOrEqual(9);
-    // …and within its stretch, nothing kept is shorter than anything left out.
     const keptSet = new Set(kept);
     for (let b = 0; b < 20; b++) {
       const inBin = idx.filter((i) => Math.min(19, Math.floor((units[i].start / end) * 20)) === b);
@@ -108,7 +84,6 @@ describe('a long meeting', () => {
       const longestLeft = Math.max(-Infinity, ...inBin.filter((i) => !keptSet.has(i)).map((i) => F[i].w));
       expect(shortestKept, `bin ${b}`).toBeGreaterThanOrEqual(longestLeft);
     }
-    // Under the cap it is the same array.
     expect(chooseFounders(units, F, idx, idx.length)).toBe(idx);
   });
 
@@ -119,16 +94,14 @@ describe('a long meeting', () => {
     expect(res.trace[res.trace.length - 1]).toBe('time budget reached: the count is the one validated so far');
     expect(res.k).toBeGreaterThanOrEqual(1);
     const set = new Set(Array.from(res.labels));
-    for (let i = 0; i < res.k; i++) expect(set.has(i)).toBe(true);   // dense 0..k-1, every region labelled
+    for (let i = 0; i < res.k; i++) expect(set.has(i)).toBe(true);
     expect(Array.from(res.labels).every((l) => l >= 0 && l < res.k)).toBe(true);
     expect(purity(units, truth, res.labels)).toBeGreaterThan(0.9);
-    // With time to spare the same meeting is not marked.
     expect(clusterSpeakers(units, { deadline: Date.now() + 600000 }).timedOut).toBe(false);
   });
 });
 
 describe('the scoring is the same number', () => {
-  // The silhouette as it was, allocations and all: the reference.
   function silhouetteBefore(D, n, labels, k, w) {
     if (k < 2) return -1;
     const cnt = new Array(k).fill(0); for (let i = 0; i < n; i++) cnt[labels[i]]++;
@@ -167,11 +140,10 @@ describe('the diarizer settles its count inside the parent\'s time', () => {
     expect(fn).toMatch(/segModel: models\.segModel, embModel: models\.embModel, threshold, budgetMs: timeoutMs,/);
     const SIDE = read('native', 'whisper-transcriber', 'diarize-audio.js');
     expect(SIDE).toMatch(/const COUNT_BUDGET_SHARE = 0\.85;/);
-    expect(SIDE).toMatch(/^const STARTED_AT = Date\.now\(\);$/m);   // the parent's clock starts at the spawn
+    expect(SIDE).toMatch(/^const STARTED_AT = Date\.now\(\);$/m);
     expect(SIDE).toMatch(/const deadline = budgetMs > 0 \? STARTED_AT \+ budgetMs \* COUNT_BUDGET_SHARE : null;/);
     expect(SIDE).toMatch(/diarizeSelfCalibrated\(sherpa, segs, samples, sampleRate, embModel, deadline\)/);
     expect(SIDE).toMatch(/clusterSpeakers\(units, \{ deadline \}\)/);
-    // and the receipt says when it was bounded or out of time
     expect(SIDE).toMatch(/self-calibrated from \$\{searched\} founders\$\{r\.timedOut \? ' \(out of time: the count validated so far\)' : ''\}/);
   });
 });

@@ -9,12 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const R = createRequire(import.meta.url)(path.join(D, 'lib/updateRestart.js'));
 
-/**
- * "What happens if someone is actively using it? In a meeting and it is
- * recording, doing a dictation, mid conversation with command mode?"
- * A downloaded update restarts the app only when none of that is happening
- * AND nobody is at the keyboard (or the screen is locked).
- */
 const away = { idleSec: R.IDLE_RESTART_S, locked: false, mainInFront: false, aiInFlight: [] };
 
 describe('when an update may restart the app', () => {
@@ -39,7 +33,7 @@ describe('when an update may restart the app', () => {
   it('not while the user is active, or has QuickMind in front', () => {
     expect(R.restartBlocker({ ...away, idleSec: R.IDLE_RESTART_S - 1 })).toMatch(/active/);
     expect(R.restartBlocker({ ...away, mainInFront: true })).toMatch(/in front/);
-    expect(R.restartBlocker({ ...away, idleSec: NaN })).toMatch(/active/);   // unknown idle time = active
+    expect(R.restartBlocker({ ...away, idleSec: NaN })).toMatch(/active/);
   });
 
   it('a locked screen counts as away', () => {
@@ -48,7 +42,7 @@ describe('when an update may restart the app', () => {
 
   it('a Restart the user pressed waits for running work, then one quiet minute — not ten, and in front is fine', () => {
     expect(R.restartBlocker({ asked: true, idleSec: R.ASKED_IDLE_S, mainInFront: true })).toBe(null);
-    expect(R.restartBlocker({ asked: true, idleSec: 5, mainInFront: true })).toMatch(/active/);   // reading the notes just written
+    expect(R.restartBlocker({ asked: true, idleSec: 5, mainInFront: true })).toMatch(/active/);
     expect(R.restartBlocker({ asked: true, idleSec: 600, meetingBusy: true })).toMatch(/meeting/);
     expect(R.restartBlocker({ asked: true, idleSec: 600, dictating: true })).toMatch(/dictation/);
   });
@@ -80,14 +74,14 @@ describe('the note that an update is waiting', () => {
   it('installs a newer waiting version at start; forgets an installed one; gives up after two tries', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'qm-pending-'));
     try {
-      expect(R.installOnLaunch(dir, '1.0.1017')).toBe(null);                     // nothing waiting
+      expect(R.installOnLaunch(dir, '1.0.1017')).toBe(null);
       R.writePending(dir, '1.0.1018');
       expect(R.installOnLaunch(dir, '1.0.1017')).toEqual({ version: '1.0.1018', attempts: 0 });
       R.writePending(dir, '1.0.1018', 2);
-      expect(R.installOnLaunch(dir, '1.0.1017')).toBe(null);                     // two failed starts
-      R.writePending(dir, '1.0.1019');                                           // a newer one starts over
+      expect(R.installOnLaunch(dir, '1.0.1017')).toBe(null);
+      R.writePending(dir, '1.0.1019');
       expect(R.readPending(dir)).toEqual({ version: '1.0.1019', attempts: 0 });
-      expect(R.installOnLaunch(dir, '1.0.1019')).toBe(null);                     // it installed
+      expect(R.installOnLaunch(dir, '1.0.1019')).toBe(null);
       expect(existsSync(path.join(dir, R.PENDING_FILE))).toBe(false);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
@@ -98,10 +92,10 @@ describe('counting AI requests in flight', () => {
     async function* gen() { yield 1; yield 2; }
     const tracked = R.trackGenerator('a command', gen);
     const it = tracked();
-    expect(R.busyNow()).toEqual([]);              // not started until pulled
+    expect(R.busyNow()).toEqual([]);
     await it.next();
     expect(R.busyNow()).toEqual(['a command']);
-    await it.return();                            // the consumer breaks out
+    await it.return();
     expect(R.busyNow()).toEqual([]);
 
     async function* boom() { yield 1; throw new Error('x'); }
@@ -145,7 +139,7 @@ describe('coming back the way it was', () => {
       expect(existsSync(path.join(dir, R.MARKER_FILE))).toBe(false);
       expect(R.consumeMarker(dir, 2000)).toBe(null);
       R.writeMarker(dir, { mainVisible: true }, 1000);
-      expect(R.consumeMarker(dir, 1000 + R.MARKER_FRESH_MS + 1)).toBe(null);   // stale: not ours
+      expect(R.consumeMarker(dir, 1000 + R.MARKER_FRESH_MS + 1)).toBe(null);
       writeFileSync(path.join(dir, R.MARKER_FILE), '{oops');
       expect(R.consumeMarker(dir, 1000)).toBe(null);
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -184,7 +178,6 @@ describe('coming back the way it was', () => {
     expect(m).toMatch(/const streamAICommand = _trackGen\("a command", _streamAICommandRaw\);/);
     expect(m).toMatch(/const streamQuickDot = _trackGen\("a QuickDot answer", _streamQuickDotRaw\);/);
     expect(m).toMatch(/const chatViaAPI = _trackAsync\("a chat request", _chatViaAPIRaw\);/);
-    // …and _liveChat (the meeting's live chat) is taken from the counted one, after it.
     expect(m.indexOf('const _liveChat = streamAICommand;')).toBeGreaterThan(m.indexOf('const streamAICommand = _trackGen('));
   });
 });

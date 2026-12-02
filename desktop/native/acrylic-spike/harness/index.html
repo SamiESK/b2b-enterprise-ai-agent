@@ -2,18 +2,10 @@
 <meta charset="utf-8" />
 <title>spike — test surface</title>
 <style>
-  /* This window is the SUBJECT of the experiment. It holds no controls — those
-     live in a separate always-on-top window, because the whole question is
-     whether our composition visual covers this page's content, and controls
-     you can't click once the answer is "yes" make the test unusable. */
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
                font: 600 15px/1.45 ui-monospace, monospace; color: #fff; }
   body { display: flex; align-items: center; justify-content: center; }
 
-  /* The marker. Fully opaque, dead centre. It is the ONLY thing that answers
-     the z-order question:
-       marker VISIBLE over the blur  → visual is BEHIND the page  → we win
-       marker HIDDEN by the blur     → visual is ON TOP of the page → fallback */
   .marker {
     background: #d81b60;
     border: 3px solid #fff;

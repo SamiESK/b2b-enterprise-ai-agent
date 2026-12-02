@@ -3,13 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * 2026-11-05, an enterprise tester: "how does the invite member work … does
- * it send a link for download to the person who is invited?" It did only when
- * QuickMind staff had typed a link into the License Manager. Now, without one,
- * the invitation offers the company's own installers, each once a build has
- * published it (companyDownloads.js).
- */
 
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);

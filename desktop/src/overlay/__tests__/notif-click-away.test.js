@@ -1,13 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// ── Clicking away from the bell's popup closes it ───────────────────────────
-//
-// The popup is a native window (ipc/popoverWindow.js). Its global mouse hook
-// closes it for clicks OUTSIDE QuickMind, but deliberately ignores clicks on
-// the main window and leaves those to the overlay — and the overlay never
-// decided, so the popup stayed open until the bell was clicked again. Now any
-// press in the overlay that is not on the bell closes it (and Escape), the
-// same rule as the Notes Transforms menu.
 
 let calls;
 
@@ -34,7 +26,7 @@ describe('the notification popup closes when you click away', () => {
   beforeEach(load);
 
   it('a press anywhere else in the window closes it', () => {
-    document.getElementById('notifBtn').click();                 // open
+    document.getElementById('notifBtn').click();
     expect(calls.at(-1)[0]).toBe('render');
     press(document.getElementById('inner'));
     expect(calls.at(-1)).toEqual(['close']);
@@ -50,11 +42,11 @@ describe('the notification popup closes when you click away', () => {
 
   it('a press on the bell itself is left to the bell (it toggles)', () => {
     const bell = document.getElementById('notifBtn');
-    bell.click();                                                // open
+    bell.click();
     const n = calls.length;
     press(bell);
-    expect(calls.length).toBe(n);                                // not closed by the press…
-    bell.click();                                                // …the bell's own click closes it
+    expect(calls.length).toBe(n);
+    bell.click();
     expect(calls.at(-1)).toEqual(['close']);
   });
 

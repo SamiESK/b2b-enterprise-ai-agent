@@ -1,40 +1,11 @@
 'use strict';
-// ── RICH TEXT IN AND OUT OF QUICKDOT ─────────────────────────────────────────
-// QuickDot used to read a selection as PLAIN text and paste the answer back as
-// plain text. A formatted document lost everything on the way in (a table
-// arrived as one cell per line, so the model rebuilt it with the wrong columns)
-// and the model's Markdown came back as literal `**`, `###` and `|` characters
-// on the way out. Field report, on a Google Doc: "it isn't really good at
-// cleaning documents, multi lines, adding bold/italics … and lines".
-//
-//   htmlToMarkdown(html)  the HTML a rich app puts on the clipboard (Google
-//                         Docs, Word, Pages, Notion, mail) → Markdown the model
-//                         can read: headings, bold, italic, strikethrough,
-//                         links, lists (nested), checkboxes, tables, rules.
-//   markdownToHtml(md)    the model's Markdown → HTML a rich editor pastes as
-//                         real formatting: the same set, with real <table>s,
-//                         <ul>/<ol>, and checkboxes kept as ☐ / ☑.
-//
-// Dependency-free and deliberately small: a tag tokenizer, not a full HTML
-// parser, tuned for clipboard HTML (which is generated, regular, and noisy in
-// known ways: Google Docs wraps everything in a <b style="font-weight:normal">
-// and marks bold with inline font-weight on <span>s).
 
-// ── HTML → Markdown ──────────────────────────────────────────────────────────
 
-// Every HTML reference, named or numeric (lib/htmlEntities.js). It knew six
-// names, so Word's &rsquo; &ldquo; &ndash; &hellip; reached the model as
-// written and were pasted back that way: "It&rsquo;s here". A no-break space
-// reads as a space, as it always did here.
 const { decodeEntities: _decodeAll } = require('./htmlEntities');
 function decodeEntities(s) {
   return _decodeAll(s).replace(/\u00a0/g, ' ');
 }
 
-// Word's list marker sits in a conditional section only Word reads, between
-// <![if !supportLists]> and <![endif]>. Those two aren't tags, so their text
-// ("![if !supportLists]>") was pasted into the selection. The marker becomes
-// the list's own: a number stays, anything else (Symbol's ·, o, §) is "• ".
 function _wordConditionals(src) {
   return src
     .replace(/<!\[if\s+!supportLists\]>([\s\S]*?)<!\[endif\]>/gi, (_, marker) => {
@@ -50,7 +21,6 @@ function attr(attrs, name) {
   return m ? (m[2] ?? m[3] ?? m[4] ?? '') : null;
 }
 
-// Inline style → which emphasis this element turns ON (or explicitly OFF).
 function styleEmphasis(tag, attrs) {
   const style = (attr(attrs, 'style') || '').toLowerCase();
   const fw = /font-weight\s*:\s*(\d+|bold|bolder|normal)/.exec(style);
@@ -68,9 +38,6 @@ const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr
 
 function htmlToMarkdown(html) {
   if (!html || typeof html !== 'string') return '';
-  // Drop what never carries text: comments, Word's conditional sections (its
-  // list markers kept as text), declarations (<!DOCTYPE …>), XML processing
-  // instructions (Word's <?xml:namespace …>), and the head.
   let src = _wordConditionals(html.replace(/<!--[\s\S]*?-->/g, ''))
     .replace(/<![^>]*>/g, '')
     .replace(/<\?[\s\S]*?>/g, '')
@@ -79,12 +46,12 @@ function htmlToMarkdown(html) {
   const bodyM = /<body\b[^>]*>([\s\S]*)<\/body>/i.exec(src);
   if (bodyM) src = bodyM[1];
 
-  const out = [];          // finished block lines
-  let line = '';           // the inline run being built
-  let prefix = '';         // the current block's prefix ("## ", "- ", "1. ")
-  const emph = [];         // stack of {tag, bold, italic, strike, href}
-  const lists = [];        // stack of {ordered, n}
-  let table = null;        // { rows: [[cell]], cell: string|null, row: [] | null }
+  const out = [];
+  let line = '';
+  let prefix = '';
+  const emph = [];
+  const lists = [];
+  let table = null;
   let inPre = false;
 
   const active = (k) => { for (let i = emph.length - 1; i >= 0; i--) if (emph[i][k] !== null && emph[i][k] !== undefined) return emph[i][k]; return false; };
@@ -104,8 +71,6 @@ function htmlToMarkdown(html) {
     if (table && table.cell !== null) table.cell += t;
     else line += t;
   };
-  // An empty flush keeps the prefix: Google Docs wraps every list item's text
-  // in a <p>, and opening that <p> must not throw away the item's "1. ".
   const flush = () => {
     const text = line.replace(/[ \t]+/g, ' ').replace(/\*\*\s*\*\*/g, '').trim();
     line = '';
@@ -115,7 +80,6 @@ function htmlToMarkdown(html) {
   };
   const blankLine = () => { if (out.length && out[out.length - 1] !== '') out.push(''); };
 
-  // A "<" that opens no tag is text ("5 < 6"); it used to be dropped.
   const tokenRe = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b([^>]*?)(\/?)>|([^<]+|<)/g;
   let m;
   while ((m = tokenRe.exec(src))) {
@@ -167,7 +131,6 @@ function htmlToMarkdown(html) {
       continue;
     }
 
-    // closing tags
     if (/^h[1-6]$/.test(tag)) { flush(); blankLine(); continue; }
     if (tag === 'p' || tag === 'div') { if (table && table.cell !== null) { table.cell += ' '; continue; } flush(); if (!lists.length) blankLine(); continue; }
     if (tag === 'li') { flush(); continue; }
@@ -214,17 +177,12 @@ function htmlToMarkdown(html) {
     .trim();
 }
 
-// ── Markdown → HTML ──────────────────────────────────────────────────────────
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-// A backslash before ASCII punctuation is that character, literally (Markdown):
-// "\*" is a star, never emphasis, and the backslash is not pasted.
 const BACKSLASH_ESCAPE_RE = /\\([!-/:-@[-`{-~])/g;
 
 function inline(s) {
-  // code first, so markers inside it stay literal; then backslash escapes,
-  // which code spans keep as written
   const codes = [];
   let t = String(s).replace(/`([^`]+)`/g, (_, c) => { codes.push(esc(c)); return `\u0000${codes.length - 1}\u0000`; });
   const lits = [];
@@ -278,7 +236,6 @@ function markdownToHtml(md) {
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
     if (h) { flushPara(); html.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); i++; continue; }
 
-    // A table: a pipe row followed by a separator row.
     if (l.includes('|') && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1])) {
       flushPara();
       const head = splitRow(l);
@@ -294,8 +251,7 @@ function markdownToHtml(md) {
 
     if (LIST_RE.test(l)) {
       flushPara();
-      // One list block, nested by indentation.
-      const stack = [];   // { indent, ordered }
+      const stack = [];
       const parts = [];
       while (i < lines.length && LIST_RE.test(lines[i].trimEnd())) {
         const mm = LIST_RE.exec(lines[i].trimEnd());
@@ -341,11 +297,8 @@ function markdownToHtml(md) {
   return html.join('');
 }
 
-/** Markdown → readable plain text, for the plain flavour beside the HTML. */
 function markdownToPlain(md) {
   if (!md) return '';
-  // Code spans first, kept as written (a backslash in one is literal); then
-  // backslash escapes, so "\*" is a star and never emphasis.
   const codes = [];
   const lits = [];
   return String(md)
@@ -365,22 +318,10 @@ function markdownToPlain(md) {
     .trim();
 }
 
-/** Does this Markdown carry structure worth pasting as rich text? */
 function hasStructure(md) {
   return /(^|\n)\s*(#{1,6}\s|[-*+•]\s|\d+[.)]\s|\|.*\||>\s|```|---\s*$)|\*\*[^*]+\*\*|(?<![*\w])\*[^*\s][^*]*\*(?![*\w])|~~.+?~~/.test(md || '');
 }
 
-/**
- * What the model is sent for a selection read with its HTML: the Markdown of
- * that HTML when it has structure (headings, lists, bold, tables), else the
- * plain text as it was copied.
- *
- * `html` must be markup. On a Mac, Electron's readHTML() answers with the
- * PLAIN text when the copy had no HTML (Chromium falls back to the string
- * flavour), and reading that as HTML lost every "<" and merged the lines; so
- * HTML with no tag in it, or the plain text itself, counts as none.
- * @returns {{ text: string, rich: boolean }}
- */
 function selectionForModel(text, html) {
   const plain = String(text == null ? '' : text);
   const h = String(html == null ? '' : html);
@@ -389,12 +330,6 @@ function selectionForModel(text, html) {
   return md && hasStructure(md) ? { text: md, rich: true } : { text: plain, rich: false };
 }
 
-/**
- * The clipboard for pasting an answer: formatted (HTML, and a readable plain
- * form beside it) when the selection was formatted and the answer has
- * structure, else the answer exactly as written.
- * @returns {{ text: string, html?: string }}
- */
 function clipboardFlavours(answer, { rich = false } = {}) {
   const t = String(answer == null ? '' : answer);
   if (rich && hasStructure(t)) return { text: markdownToPlain(t), html: '<meta charset="utf-8">' + markdownToHtml(t) };

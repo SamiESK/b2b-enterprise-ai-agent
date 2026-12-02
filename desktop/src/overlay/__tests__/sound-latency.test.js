@@ -4,26 +4,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * THE HOTKEY SOUNDS ARRIVED LATE. Two causes, neither of them the sound.
- *
- * 1. The start message waited on process launches. On macOS a hotkey launched
- *    up to three osascripts (the focused app, the focused field, the media
- *    pause), on the main thread, before telling the strip to start; the strip
- *    plays the sound the moment that message lands.
- *
- * 2. The speakers were asleep. Chromium's Web Audio stops the real output
- *    after 30 silent seconds while the context still reports 'running', and
- *    the next sound waits for the device to wake. Between dictations the app
- *    is silent far longer than that. uiSound now keeps the output awake a beat
- *    before a hotkey (its modifier going down) and through a recording.
- */
 
 const require_ = createRequire(import.meta.url);
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
 
-// A stand-in AudioContext that records what the keep-awake does.
 class FakeCtx {
   constructor() {
     this.state = 'running';
@@ -72,8 +57,6 @@ describe('the output is kept awake exactly when a sound is about to be wanted', 
     const [node] = ctx.sources;
     expect(node.connectedTo).toBe(ctx.destination);
     expect(node.started).toBe(true);
-    // Not zero (which is all Chromium's silence check looks at), and nowhere
-    // near anything a speaker can reproduce.
     expect(node.offset.value).toBeGreaterThan(0);
     expect(node.offset.value).toBeLessThanOrEqual(1e-5);
     expect(S.isAwake()).toBe(true);
@@ -90,7 +73,7 @@ describe('the output is kept awake exactly when a sound is about to be wanted', 
     vi.advanceTimersByTime(2000);
     S.warm(3000);
     expect(ctx.sources).toHaveLength(1);
-    vi.advanceTimersByTime(2000);        // 4s in: past the first, inside the second
+    vi.advanceTimersByTime(2000);
     expect(ctx.sources[0].stopped).toBe(false);
     vi.advanceTimersByTime(1200);
     expect(ctx.sources[0].stopped).toBe(true);
@@ -98,7 +81,7 @@ describe('the output is kept awake exactly when a sound is about to be wanted', 
 
   it('hold(): awake for a whole recording, however long; asleep once it ends', () => {
     S.hold(true);
-    vi.advanceTimersByTime(5 * 60 * 1000);   // a five-minute dictation
+    vi.advanceTimersByTime(5 * 60 * 1000);
     expect(ctx.sources[0].stopped).toBe(false);
     S.hold(false);
     expect(ctx.sources[0].stopped).toBe(true);
@@ -135,11 +118,8 @@ describe('which key presses wake the sound (lib/soundWarm.js)', () => {
   const W = require_(path.join(DESKTOP, 'lib', 'soundWarm.js'));
 
   it('the modifiers of the command and dictation hotkeys, and only those', () => {
-    // macOS defaults: Option+Z and Option+Space.
     expect(W.warmModsFor([{ alt: true }, { alt: true }])).toEqual({ ctrl: false, alt: true, shift: false, meta: false });
-    // Windows: Ctrl+Win to dictate.
     expect(W.warmModsFor([{ ctrl: true, meta: true }, null])).toEqual({ ctrl: true, alt: false, shift: false, meta: true });
-    // A hotkey with no modifier (a mouse button, a bare F-key) gives no warning.
     expect(W.warmModsFor([{}])).toEqual({ ctrl: false, alt: false, shift: false, meta: false });
   });
 
@@ -148,8 +128,8 @@ describe('which key presses wake the sound (lib/soundWarm.js)', () => {
     expect(W.shouldWarmSound('alt', mods, 10_000, 0)).toBe(true);
     expect(W.shouldWarmSound('alt', mods, 10_400, 10_000)).toBe(false);
     expect(W.shouldWarmSound('alt', mods, 11_000, 10_000)).toBe(true);
-    expect(W.shouldWarmSound('shift', mods, 20_000, 0)).toBe(false);   // not a hotkey modifier
-    expect(W.shouldWarmSound(null, mods, 20_000, 0)).toBe(false);      // not a modifier at all
+    expect(W.shouldWarmSound('shift', mods, 20_000, 0)).toBe(false);
+    expect(W.shouldWarmSound(null, mods, 20_000, 0)).toBe(false);
   });
 });
 
@@ -165,19 +145,12 @@ describe('the wiring', () => {
     expect(send).toBeLessThan(fn.indexOf('setDictationRecording(true, config.mode)'));
     expect(send).toBeLessThan(fn.indexOf('pill.captureFieldContext()'));
     expect(send).toBeLessThan(fn.indexOf('.pauseMedia(config.t0)'));
-    // …and they wait for the pill's mic to open, not just for the start to
-    // go out: its getUserMedia waits on this thread (lib/micFirst.js).
     expect(fn.indexOf('_micFirst.press();')).toBeLessThan(send);
     expect(fn).toMatch(/_micFirst\.after\(\(\) => \{\s+try \{\s+const pill = require\('\.\.\/ipc\/pill'\);/);
-    // …and it carries the key time for the timing log.
     expect(fn).toContain("{ ...config, t0: config.t0 || Date.now() }");
   });
 
   it('dictation on macOS: the focused-app osascript waits until the start is out', () => {
-    // The app is captured before the start now (2026-10-24), so the app name
-    // the start carries is this dictation's: natively on macOS, a millisecond
-    // (lib/macSelection.js). The osascript is only the fallback, and it still
-    // waits: captureLastFocusedApp launches it on setImmediate.
     const cb = SC.slice(SC.indexOf('_voiceStarts.dictation = ({ downAt, takeId } = {}) => {'), SC.indexOf("addVoiceHotkey('dictation'"));
     expect(cb.indexOf('captureLastFocusedApp();')).toBeGreaterThan(-1);
     expect(cb.indexOf('captureLastFocusedApp();')).toBeLessThan(cb.indexOf('triggerFloatingPill('));

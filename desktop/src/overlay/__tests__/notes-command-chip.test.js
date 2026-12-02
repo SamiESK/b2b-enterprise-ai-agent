@@ -4,16 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * "If I'm in the notes and it's command mode, the voice chip needs to be
- * highlighted just like the pill, the same blue. Dictation can stay the way it
- * is." (2026-10-29)
- *
- * Both hotkeys light the notes editor's listening chip, through one broadcast
- * that said only "recording". A command spoken over a note looked exactly like
- * dictation into it. Main now names the mode, and the chip wears the pill's
- * command light for a command.
- */
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 const require = createRequire(import.meta.url);
@@ -62,7 +52,7 @@ describe('main says which mode is recording (lib/dictationState.js)', () => {
     setDictationRecording(true, 'command');
     setDictationRecording(false);
     setDictationRecording(false);
-    expect(sent.map(([, d]) => d.recording)).toEqual([false, false]);   // one change, two windows
+    expect(sent.map(([, d]) => d.recording)).toEqual([false, false]);
   });
 
   it('the hotkey start names the mode it starts', () => {
@@ -85,8 +75,6 @@ describe('both notes chips wear the pill\'s command blue for a command', () => {
     expect(NOTES).toMatch(/el\.classList\.remove\('is-live', 'is-command'\);/);
   });
 
-  // The same blue as the pill, not a near miss: the rim, inner glow and outer
-  // glow colours are read from the pill's own command rule.
   const rule = (css, selector) => {
     const i = css.indexOf(selector);
     expect(i, `${selector} exists`).toBeGreaterThan(-1);

@@ -4,21 +4,11 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import rtMod from '../../../lib/richText.js';
 
-/**
- * "It isn't really good at cleaning documents, multi lines, adding bold/
- * italics… and lines." On a Google Doc, QuickDot read the selection as PLAIN
- * text (the table arrived as one cell per line, so the model rebuilt it with
- * the wrong columns) and pasted the model's Markdown back as plain text (literal
- * `**`, `###`, `|`). Now the clipboard's HTML goes in as Markdown and the answer
- * goes back as rich text.
- */
 const rt = rtMod;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const MD = readFileSync(path.join(D, 'ipc/magicDot.js'), 'utf8');
 
-// Shaped like Google Docs' clipboard HTML: a font-weight:normal <b> wrapper,
-// emphasis as inline styles on <span>s, every block's text inside a <p>.
 const GDOC = `<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">
 <h1 dir="ltr"><span style="font-size:20pt;font-weight:400">ReelHunter — Phase 1</span></h1>
 <p dir="ltr"><span style="font-weight:700">Overview</span></p>
@@ -84,9 +74,6 @@ describe('QuickDot uses it', () => {
   });
   it('the model gets the Markdown form and a rule to keep the structure; a plain selection is told not to invent Markdown', () => {
     expect(MD).toMatch(/const sel = _selectionForModel\(\);/);
-    // The request is built in one place, shared with Notes' transforms
-    // (lib/transformCommand.js, transform-command.test.js): the selection's
-    // text and whether it is rich go in, the rules for each come out.
     expect(MD).toContain('buildTransformCommand({ instruction: prompt.prompt, text: sel.text, rich: sel.rich })');
     const TC = readFileSync(path.join(D, 'lib', 'transformCommand.js'), 'utf8');
     expect(TC).toMatch(/Text:\\n\$\{text\}/);
@@ -94,7 +81,6 @@ describe('QuickDot uses it', () => {
     expect(TC).toMatch(/Do not add Markdown symbols/);
   });
   it('a Replace pastes rich text (HTML + plain) when the selection was rich; Copy does the same', () => {
-    // The flavours are richText.clipboardFlavours, one place for both.
     expect(MD).toMatch(/clipboardFlavours\(text, \{ rich: _lastResultRich \}\)/);
     expect(MD).toMatch(/if \(f\.html\) \{ clipboard\.write\(f\); return 'rich'; \}/);
     expect(rt.clipboardFlavours('**Hi** there', { rich: true })).toEqual({ text: 'Hi there', html: '<meta charset="utf-8"><p><b>Hi</b> there</p>' });
@@ -106,8 +92,6 @@ describe('QuickDot uses it', () => {
   it('a selection read any other way (AX, right-click) carries no stale HTML', () => {
     expect(MD).toMatch(/_activeSelectionText = ax\.text;\s*_activeSelectionHtml = '';/);
     expect(MD).toMatch(/_activeSelectionText = t;\s*_activeSelectionHtml = '';/);
-    // A read through UIAutomation leaves the last copy's HTML in place: it is
-    // used only with the text it was copied with.
     expect(MD).toMatch(/_activeSelectionHtmlText = text \|\| null;/);
     expect(MD).toMatch(/const html = _activeSelectionHtmlText === _activeSelectionText \? _activeSelectionHtml : '';/);
   });

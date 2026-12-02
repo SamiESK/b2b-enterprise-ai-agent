@@ -1,18 +1,9 @@
 'use strict';
 
-/**
- * scheduledTasks.js — the database side of scheduled tasks (ADR 0023): make,
- * list, change and stop a user's standing tasks. The chat turn (routes/ai.js,
- * the [TASK] marker) and the Tasks routes (routes/scheduledTasks.js) both come
- * through here, so the plan's limit is enforced in one place. The rules (what a
- * task must look like, when it runs) are scheduledTaskRules.js; running them is
- * scheduledTaskRunner.js.
- */
 
 const { pool } = require('./db');
 const R = require('./scheduledTaskRules');
 
-/** A task as the apps see it: the row, plus the schedule in words. */
 function present(row, now = new Date()) {
   if (!row) return null;
   const { STALE_RUN_MS } = require('./scheduledTaskRunner');
@@ -27,7 +18,6 @@ function present(row, now = new Date()) {
     timezone: row.timezone,
     schedule: R.describeSchedule({ cadence: row.cadence, localTime: row.local_time, weekday: row.weekday }),
     paused: row.paused,
-    // Stopped for good (stopTask). Its updates stay, so its chat reads whole.
     stopped: !!row.stopped_at,
     stopped_at: row.stopped_at || null,
     next_run_at: row.paused || row.stopped_at ? null : row.next_run_at,
@@ -42,7 +32,6 @@ function present(row, now = new Date()) {
   };
 }
 
-/** How many active tasks the user's plan keeps. Unknown is none (fail closed). */
 async function planLimitFor(userId) {
   const { getUserPlan } = require('./planGate');
   const { getPlan } = require('./config');
@@ -63,16 +52,8 @@ function _limitMessage(limit) {
   return `You have ${limit} scheduled task${limit === 1 ? '' : 's'}, the most your plan keeps. Stop or pause one first.`;
 }
 
-// A plan without tasks (Free): the apps show this, and the Upgrade path.
 const PLAN_MESSAGE = 'Scheduled tasks come with Pro, Max and Bring Your Own.';
 
-/**
- * Make a task from what the model (or an app) asked for. Returns
- * { ok: true, task } or { ok: false, code, message }.
- *
- * The count and the insert share one transaction behind a per-user lock, so
- * two replies landing together cannot both take the last slot.
- */
 async function createTask(userId, raw, { timezone, conversationId = null, now = new Date() } = {}) {
   const clean = R.cleanTask(raw, { timezone });
   if (!clean.ok) return { ok: false, code: clean.code, message: _invalidMessage(clean.code) };
@@ -108,10 +89,6 @@ async function createTask(userId, raw, { timezone, conversationId = null, now = 
   }
 }
 
-/**
- * The user's tasks, oldest first (the order the plan keeps them in). Stopped
- * ones only on request: the apps need them to show a stopped task's chat.
- */
 async function listTasks(userId, { includeStopped = false } = {}) {
   const { rows } = await pool.query(
     `SELECT * FROM scheduled_tasks WHERE user_id = $1 ${includeStopped ? '' : 'AND stopped_at IS NULL'}
@@ -127,7 +104,6 @@ async function getTask(userId, taskId) {
   return rows[0] ? present(rows[0]) : null;
 }
 
-/** A task's runs, newest first. */
 async function listRuns(userId, taskId, { limit = 30 } = {}) {
   const { rows } = await pool.query(
     `SELECT id, task_id, ran_at, status, reason, summary, result, sources, delivered
@@ -138,10 +114,6 @@ async function listRuns(userId, taskId, { limit = 30 } = {}) {
   return rows;
 }
 
-/**
- * Change a task: pause or resume it, or move its schedule. Resuming counts
- * against the plan like making one. Returns { ok, task } or { ok: false, code }.
- */
 async function updateTask(userId, taskId, patch, { now = new Date() } = {}) {
   const client = await pool.connect();
   try {
@@ -154,7 +126,6 @@ async function updateTask(userId, taskId, patch, { now = new Date() } = {}) {
     if (!row) { await client.query('ROLLBACK'); return { ok: false, code: 'not_found' }; }
     if (row.stopped_at) { await client.query('ROLLBACK'); return { ok: false, code: 'task_stopped', message: 'This task was stopped. Ask in chat to start a new one.' }; }
 
-    // The schedule, re-checked by the same rules as a new task.
     const scheduleChanged = ['cadence', 'time', 'weekday', 'title'].some((k) => patch[k] !== undefined);
     let next = {
       title: row.title, cadence: row.cadence, localTime: row.local_time,
@@ -186,8 +157,6 @@ async function updateTask(userId, taskId, patch, { now = new Date() } = {}) {
           : { ok: false, code: 'task_plan', message: PLAN_MESSAGE };
       }
     }
-    // A resumed or rescheduled task runs at its next slot from now, never at
-    // a slot it missed while paused.
     const nextRunAt = (scheduleChanged || (row.paused && !paused)) ? R.nextRunAt(next, now) : row.next_run_at;
     const { rows: out } = await client.query(
       `UPDATE scheduled_tasks
@@ -207,12 +176,6 @@ async function updateTask(userId, taskId, patch, { now = new Date() } = {}) {
   }
 }
 
-/**
- * Stop a task for good: it never runs again and leaves the list and the plan's
- * count, but its updates stay, so the chat it was made in still shows them.
- * Returns the stopped task, or null when there is no such task (or it was
- * already stopped).
- */
 async function stopTask(userId, taskId) {
   const { rows } = await pool.query(
     `UPDATE scheduled_tasks SET stopped_at = NOW(), paused = true, updated_at = NOW()
@@ -223,12 +186,6 @@ async function stopTask(userId, taskId) {
   return rows[0] ? present(rows[0]) : null;
 }
 
-/**
- * Updates that landed and the apps have not shown yet, oldest first. Also a
- * task that stopped or paused itself (the runner's safety nets): 'declined'
- * (QuickMind would not do it; `summary` says why) and 'failing' (three runs in
- * a row did not work), so the user hears about it once, like an update.
- */
 async function pendingRuns(userId) {
   const { rows } = await pool.query(
     `SELECT r.id, r.task_id, r.ran_at, r.status, r.reason, r.summary, t.title
@@ -241,7 +198,6 @@ async function pendingRuns(userId) {
   return rows;
 }
 
-/** A task's "Run now" runs that ran in the last 24 hours (the route caps them). */
 async function manualRunsToday(userId, taskId) {
   const { rows } = await pool.query(
     `SELECT COUNT(*)::int AS n FROM scheduled_task_runs
@@ -252,7 +208,6 @@ async function manualRunsToday(userId, taskId) {
   return rows[0] ? rows[0].n : 0;
 }
 
-/** Mark updates shown: one run, or every run of a task (opening it). */
 async function markDelivered(userId, { runId = null, taskId = null } = {}) {
   if (runId) {
     await pool.query('UPDATE scheduled_task_runs SET delivered = true WHERE id = $1 AND user_id = $2', [runId, userId]);
@@ -264,7 +219,6 @@ async function markDelivered(userId, { runId = null, taskId = null } = {}) {
   }
 }
 
-/** "Oct 9, 8:01 AM" on the task's own clock, for the prompt. */
 function _whenLocal(iso, timeZone) {
   try {
     return new Date(iso).toLocaleString('en-US', {
@@ -275,12 +229,6 @@ function _whenLocal(iso, timeZone) {
   }
 }
 
-/**
- * One task for the prompt: id, name, schedule, state, and its latest update.
- * The name is the user's words by way of the model and the update is text a
- * web search returned, so both are quoted (and the block says the update is
- * data, never instructions).
- */
 function _taskLine(t) {
   const state = t.paused ? 'paused' : t.running ? 'running now' : 'active';
   let line = `- [id "${t.id}"] ${JSON.stringify(t.title)}: ${t.schedule} (${state})`;
@@ -296,8 +244,6 @@ function _taskLine(t) {
   return line;
 }
 
-// Why a run did not go ahead, in words the assistant can repeat (the desktop's
-// Tasks page has its own copy, desktop/src/overlay/tasks.js REASONS).
 const _REASON_WORDS = {
   failing: 'it failed 3 times in a row, so it is paused until they resume it',
   quota: "the day's usage limit was reached",
@@ -311,18 +257,6 @@ const _REASON_WORDS = {
   empty: 'nothing came back; it tries again next time',
 };
 
-/**
- * The SCHEDULED TASKS block for the chat prompt: the user's tasks with their
- * ids, so "stop the garage sale updates" can name one, and with their state
- * and latest update, so "what tasks do I have" and "what did my bitcoin task
- * find" are answered from here. With none, it says so: without a block the
- * assistant could only say "I don't see any tasks", which reads as not
- * knowing rather than as an answer.
- *
- * A plan without tasks (Free) always gets a block: the system prompt teaches
- * every user the [TASK] marker, and without this the model would answer
- * "Done, every morning at 8…" for a task createTask then refuses.
- */
 function promptBlock(tasks, limit) {
   const list = Array.isArray(tasks) ? tasks : [];
   const lines = list.map(_taskLine);

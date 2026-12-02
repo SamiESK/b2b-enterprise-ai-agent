@@ -11,14 +11,6 @@ const DESKTOP = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 const RUNNER = path.join(DESKTOP, 'scripts', 'eval-speakers.js');
 
-/**
- * THE CORPUS RUNNER IS USABLE WITHOUT THE MODELS, UP TO THE POINT IT NEEDS THEM.
- *
- * `init` builds a truth skeleton from a bundle's segments.json (far-end lines
- * only, roster from the observations); `run` refuses clearly without models
- * or truth. The diarizer itself cannot run here. The bundle writes
- * segments.json so init has something to read.
- */
 
 describe('the bundle', () => {
   it('writes segments.json at finalize (speaker, times, text, confidence, flags)', () => {
@@ -51,7 +43,6 @@ describe('eval-speakers init', () => {
         { start: 3.12, end: 9.5, speaker: 'Speaker 1', text: 'hello back' },
         { start: 10, end: 14, speaker: 'Speaker 2', text: 'and me' },
       ]);
-      // refuses to overwrite a truth someone has corrected
       let code = 0; try { execFileSync(process.execPath, [RUNNER, 'init', dir], { stdio: 'pipe' }); } catch (e) { code = e.status; }
       expect(code).toBe(2);
       expect(existsSync(path.join(dir, 'truth.json'))).toBe(true);
@@ -72,11 +63,6 @@ describe('eval-speakers init', () => {
   });
 });
 
-// ── replay and bench (the long-meeting work's Phase 0) ───────────────────────
-//
-// A fake sidecar stands in for the speech models: it answers like
-// diarize-audio.js, with two voices taking 10 s turns over whatever audio it is
-// given, and reports the cost a real pass would.
 const FAKE_SIDECAR = `
 const fs = require('fs');
 let buf = '';
@@ -103,8 +89,6 @@ function fixtureDir() {
   return { dir, models, sidecar: path.join(dir, 'fake-sidecar.js') };
 }
 
-/** A 60 s meeting: Dana speaks [0,10) [20,30) [40,50), Lee the other tens; the saved transcript has
- *  names on some lines, "others" on the rest, and one WRONG name (52–58 s is Lee, saved as Dana). */
 function makeBundle(dir) {
   const b = path.join(dir, '2026-10-18T16-16-51-706Z');
   mkdirSync(b);
@@ -145,7 +129,6 @@ describe('eval-speakers replay: a saved meeting through the app\'s own stop pipe
       expect(rep.results[0].counts).toEqual({ same: 3, named: 2, unnamed: 0, changed: 1, lost: 0 });
       expect(rep.results[0].finalPass).toMatchObject({ kind: 'final', cpuMs: 4200, maxRssMB: 123, regions: 6 });
       expect(Object.keys(rep.results[0].timeline)).toEqual(expect.arrayContaining(['drainMs', 'prepMs', 'diarizationMs', 'namingMs', 'voiceProfilesMs', 'auditMs', 'totalMs']));
-      // The bundle keeps its audio: the pipeline consumed a copy.
       expect(existsSync(path.join(b, 'far-end.pcm'))).toBe(true);
       expect(readFileSync(path.join(b, 'far-end.pcm')).length).toBe(60 * 32000);
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -154,8 +137,6 @@ describe('eval-speakers replay: a saved meeting through the app\'s own stop pipe
   it('a bundle older than clock.json gets its clock rebuilt, the audio offset estimated from the audio itself', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'qm-eval-'));
     try {
-      // Voice (a 300 Hz tone) on the FILE clock at [3,9) and [20,26); the lines say [3.8,9.8) and [20.8,26.8):
-      // the file starts 0.8 s into the segment clock.
       const pcm = Buffer.alloc(40 * 32000);
       for (const [a, b] of [[3, 9], [20, 26]]) for (let i = a * 16000; i < b * 16000; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin(2 * Math.PI * 300 * i / 16000)), i * 2);
       const f = path.join(dir, 'far.pcm');
@@ -166,7 +147,6 @@ describe('eval-speakers replay: a saved meeting through the app\'s own stop pipe
       expect(est.match).toBeGreaterThan(0.95);
       const clock = lib.replayClockFor({ meta: { startedAt: '2026-10-18T16:16:51.706Z', stats: { engine: 'mac-native' } }, obs: { meta: { startedAtEpochMs: 1760804211706 } }, pcmPath: f, saved: lines });
       expect(clock).toMatchObject({ engine: 'mac-native', exact: false, startedAtMs: 1760804211706, helperEpochWallMs: 1760804211706, pcmStartOffset: 0.8 });
-      // clock.json, when there, is taken as recorded
       expect(lib.replayClockFor({ clockJson: { engine: 'whisper', farClocks: [[1, 0]] } })).toMatchObject({ engine: 'whisper', exact: true });
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
@@ -175,7 +155,7 @@ describe('eval-speakers replay: a saved meeting through the app\'s own stop pipe
     const saved = [{ speaker: 'Dana', start: 0, end: 4, text: 'a' }, { speaker: 'others', start: 4, end: 8, text: 'b' }, { speaker: 'Lee', start: 8, end: 12, text: 'c' }, { speaker: 'Me', start: 0, end: 12 }];
     const replayed = [{ speaker: 'dana', start: 0, end: 3 }, { speaker: 'Lee', start: 3, end: 4.2 }, { speaker: 'Speaker 2', start: 4, end: 12 }];
     const { lines, counts } = lib.compareLines(saved, replayed);
-    expect(lines.map((l) => l.change)).toEqual(['same', 'unnamed', 'lost']);   // names compare without case
+    expect(lines.map((l) => l.change)).toEqual(['same', 'unnamed', 'lost']);
     expect(counts).toEqual({ same: 1, named: 0, unnamed: 1, changed: 0, lost: 1 });
   });
 });
@@ -184,7 +164,6 @@ describe('eval-speakers bench: what the sidecar costs at each meeting length', (
   it('tiles the clip to each length, runs the sidecar with the app\'s time budget, and records the cost', () => {
     const { dir, models, sidecar } = fixtureDir();
     try {
-      // a 2 s, 16 kHz mono 16-bit WAV
       const data = Buffer.alloc(2 * 32000);
       const hdr = Buffer.alloc(44);
       hdr.write('RIFF', 0); hdr.writeUInt32LE(36 + data.length, 4); hdr.write('WAVE', 8); hdr.write('fmt ', 12);
@@ -199,7 +178,6 @@ describe('eval-speakers bench: what the sidecar costs at each meeting length', (
       const res = JSON.parse(readFileSync(out, 'utf8'));
       expect(res.machine).toMatchObject({ platform: process.platform, cores: expect.any(Number) });
       expect(res.rows.map((r) => [r.minutes, r.regions, r.speakers, r.cpuSec, r.peakMB])).toEqual([[0.5, 3, 2, 4.2, 123], [1, 6, 2, 4.2, 123]]);
-      // a baseline that was cheaper is a regression; the same numbers are not
       const base = path.join(dir, 'base.json');
       writeFileSync(base, JSON.stringify({ rows: res.rows.map((r) => ({ ...r, peakMB: 50 })) }));
       let code = 0; try { execFileSync(process.execPath, [RUNNER, 'bench', '--minutes', '0.5', '--clip', clip, '--models', models, '--sidecar', sidecar, '--out', out, '--baseline', base], { stdio: 'pipe' }); } catch (e) { code = e.status; }
@@ -217,7 +195,6 @@ describe('eval-speakers bench: what the sidecar costs at each meeting length', (
       hdr.writeUInt16LE(2, 22); hdr.writeUInt32LE(44100, 24); hdr.writeUInt16LE(16, 34); hdr.write('data', 36); hdr.writeUInt32LE(0, 40);
       writeFileSync(path.join(dir, 'stereo.wav'), hdr);
       expect(() => lib.readClipPcm(path.join(dir, 'stereo.wav'))).toThrow(/ffmpeg -i in -ac 1 -ar 16000/);
-      // tilePcm writes exactly the asked length
       const out = path.join(dir, 't.pcm');
       expect(lib.tilePcm(Buffer.alloc(3200), 1.5, out)).toBe(48000);
       expect(readFileSync(out).length).toBe(48000);

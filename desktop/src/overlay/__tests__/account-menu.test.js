@@ -1,17 +1,3 @@
-/**
- * The account menu (src/overlay/account-menu.js): what the photo beside the
- * bell opens, 2026-10-23 (the design canvas's AcctMenu and AcctPlans boards).
- * You, your plan at a glance, Use QuickMind in Claude & ChatGPT, Share your
- * year, Manage account, Sign out. Every part is a door to something that
- * exists: the plan's button is profile.js's own (data-plan-cta /
- * data-billing-portal, run by planButton), the rows open Profile, Settings →
- * Connect, the share card and the sign-out confirm.
- *
- * It is a window of its own on the app's glass, as the bell's popup is
- * (ipc/accountWindow.js, account-window.html): "I want this window for the
- * profile to be the liquid glass, like the other windows". The overlay
- * renders it and runs what is clicked; the window shows it and relays.
- */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +11,6 @@ const html = read('overlay.html');
 const TOPBAR = html.slice(html.indexOf('<div class="topbar">'), html.indexOf('<!-- ══════ HOME ══════ -->'));
 const day = () => 'Nov 22';
 
-// /api/subscription as the Plans page reads it (server/routes/subscription.js)
 const PLANS = {
   free: { name: 'Free', price: 0, aiApps: false },
   byo: { name: 'Bring Your Own', price: 10, aiApps: true, ownKeyRequired: true },
@@ -54,7 +39,6 @@ describe('the plan part, per plan', () => {
       { label: 'Dictation today', used: 4, limit: 10, unit: ' min' },
     ]);
     expect(v.button).toEqual({ label: 'Upgrade to Pro · $20/mo', primary: true, attrs: { 'data-plan-cta': 'pro' } });
-    // Pro with no Stripe price can't be bought: the Plans page, not a dead button
     expect(mod.planView({ ...FREE, billing: { ...FREE.billing, purchasable: [] } }, { day }).button).toEqual({ label: 'See plans', act: 'plans' });
   });
 
@@ -71,7 +55,6 @@ describe('the plan part, per plan', () => {
     const v = mod.planView(ending, { day });
     expect(v).toMatchObject({ note: 'Ends Nov 22, then Free', ending: true, hint: 'Auto answers stay unlimited until then.' });
     expect(v.button).toEqual({ label: 'Keep Pro', primary: true, attrs: { 'data-billing-portal': 'renew' } });
-    // nothing billed behind it (a beta plan): nothing to renew in the portal
     expect(mod.planView({ ...ending, billing: { ...ending.billing, hasSubscription: false } }, { day }).button).toEqual({ label: 'Manage plan', act: 'plans' });
   });
 
@@ -89,22 +72,17 @@ describe('the plan part, per plan', () => {
     expect(mod.menuHTML({ name: 'Sami', email: 'sami@example.com' }, null)).toContain('Loading your plan…');
   });
 
-  // 2026-10-29: a declined renewal keeps the plan while Stripe retries the
-  // card, until graceEndsAt (server/billingState.js); the menu said "Renews".
   it('a declined renewal: Payment failed, by when, and Update card (Stripe\'s card form) on any plan', () => {
     const failing = (s) => ({ ...s, billing: { ...s.billing, status: 'past_due', paymentFailed: true, graceEndsAt: '2026-11-12T00:00:00Z' } });
     const card = { label: 'Update card', primary: true, attrs: { 'data-billing-portal': 'card' } };
     const v = mod.planView(failing(PRO), { day });
     expect(v).toMatchObject({ note: 'Payment failed', ending: true, hint: 'Update it by Nov 22 to keep Pro.' });
     expect(v.button).toEqual(card);
-    // Bring Your Own with no key still asks for the card first: no plan, no key to add.
     const byo = mod.planView(failing(sub('byo', { ownKey: null })), { day });
     expect(byo.button).toEqual(card);
     expect(byo.hint).toBe('Update it by Nov 22 to keep Bring Your Own.');
-    // Past the window the account is Free; paying brings the plan back.
     const free = mod.planView({ ...FREE, billing: { ...FREE.billing, hasSubscription: true, status: 'past_due', paymentFailed: true } }, { day });
     expect(free).toMatchObject({ note: 'Last payment didn’t go through', ending: true, button: card });
-    // No subscription behind it, nothing to update.
     expect(mod.planView({ ...FREE, billing: { ...FREE.billing, paymentFailed: true } }, { day }).button.label).toMatch(/^Upgrade to Pro/);
   });
 });
@@ -135,9 +113,9 @@ describe('the menu', () => {
   it('a photo rides in a data attribute, never in a style attribute', () => {
     const url = "https://x.test/a.png');background:red;(\"";
     const s = mod.menuHTML({ ...user, avatar_url: url }, PRO);
-    expect(s.split('x.test').length).toBe(2);   // once: in the data attribute
+    expect(s.split('x.test').length).toBe(2);
     const ph = text(s).querySelector('.acct-pop__photo');
-    expect(ph.dataset.photoUrl).toBe(url);   // escaped in, read back whole
+    expect(ph.dataset.photoUrl).toBe(url);
     expect(ph.getAttribute('style')).toBe(null);
   });
 
@@ -174,13 +152,13 @@ describe('open, act, close', () => {
     photo().click();
     expect(photo().getAttribute('aria-expanded')).toBe('true');
     expect(renders).toHaveLength(1);
-    expect(Object.keys(renders[0].anchorRel)).toEqual(['x', 'y', 'width', 'height']);   // the photo's own rect
+    expect(Object.keys(renders[0].anchorRel)).toEqual(['x', 'y', 'width', 'height']);
     expect(shown().textContent).toContain('Loading your plan…');
     await flush();
     expect(renders).toHaveLength(2);
     expect(shown().textContent).toContain('640 of 2,000');
-    expect(window.__qmPlan).toBe(PRO);   // profile.js's _changePlan reads it
-    photo().click();   // again: closes
+    expect(window.__qmPlan).toBe(PRO);
+    photo().click();
     expect(api.accountMenuClose).toHaveBeenCalledTimes(1);
     expect(photo().getAttribute('aria-expanded')).toBe('false');
   });
@@ -191,7 +169,7 @@ describe('open, act, close', () => {
     const go = async (to) => {
       photo().click(); await flush();
       api.accountMenuClose.mockClear();
-      mod.onMenuAction({ action: 'go', to });   // what account-window.js relays
+      mod.onMenuAction({ action: 'go', to });
       expect(api.accountMenuClose).toHaveBeenCalledTimes(1);
       expect(photo().getAttribute('aria-expanded')).toBe('false');
     };
@@ -223,7 +201,7 @@ describe('open, act, close', () => {
     expect(api.accountMenuClose).toHaveBeenCalledTimes(1);
     photo().click(); await flush();
     photo().dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    expect(api.accountMenuClose).toHaveBeenCalledTimes(1);   // the photo's own click decides
+    expect(api.accountMenuClose).toHaveBeenCalledTimes(1);
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(api.accountMenuClose).toHaveBeenCalledTimes(2);
     photo().click(); await flush();
@@ -246,7 +224,6 @@ describe('a company’s own app (ADR 0037): the company where the plan is', () =
     expect(d.querySelector('.acct-pop__logo').getAttribute('src')).toBe(LOGO);
     expect([...d.querySelectorAll('[data-acct]')].map((b) => b.dataset.acct)).toEqual(['org', 'settings', 'help', 'account', 'signout']);
     expect([...d.querySelectorAll('.acct-pop__row')].map((b) => b.textContent.trim())).toEqual(['Settings', 'Help', 'Manage account', 'Sign out']);
-    // Nothing of QuickMind's plan: a company's people are never billed.
     expect(d.textContent).not.toMatch(/plan|Upgrade|credits|Claude|Share your year|Loading/i);
     expect(d.querySelector('[data-plan-cta],[data-billing-portal]')).toBe(null);
   });
@@ -255,7 +232,6 @@ describe('a company’s own app (ADR 0037): the company where the plan is', () =
     const d = text(mod.menuHTML(user, null, mod.companyView(ME, {})));
     expect(d.querySelector('.acct-pop__id b').textContent).toBe('focav48853');
     expect(d.querySelector('.acct-pop__id span').textContent).toBe('focav48853@hiringview.com');
-    // A real name is still the name.
     expect(text(mod.menuHTML({ name: 'Layla', email: 'l@gofsco.com.kw' }, null, mod.companyView(ME, {}))).querySelector('.acct-pop__id b').textContent).toBe('Layla');
   });
 
@@ -274,7 +250,6 @@ describe('a company’s own app (ADR 0037): the company where the plan is', () =
     expect(text(mod.menuHTML(user, null, member)).querySelector('.acct-pop__org-id span').classList.contains('is-warn')).toBe(true);
     const admin = mod.companyView({ ...ME, license: paused }, {});
     expect(admin).toMatchObject({ line: 'Your organization’s access is paused.', warn: true, manage: false });
-    // Manage people would open a page the server refuses while the license is off.
     expect(text(mod.menuHTML(user, null, admin)).querySelector('[data-acct="org"]')).toBe(null);
   });
 
@@ -307,7 +282,7 @@ describe('a company’s own app (ADR 0037): the company where the plan is', () =
 
     it('reads who the person is in the company, never the subscription', async () => {
       photo().click();
-      expect(shown().querySelector('.acct-pop__org-id b').textContent).toBe('GOFSCO');   // at once, from the brand
+      expect(shown().querySelector('.acct-pop__org-id b').textContent).toBe('GOFSCO');
       await flush();
       expect(api.entMe).toHaveBeenCalledTimes(1);
       expect(api.getSubscription).not.toHaveBeenCalled();
@@ -316,7 +291,6 @@ describe('a company’s own app (ADR 0037): the company where the plan is', () =
     });
 
     it('Manage people opens Admin › People & invites; Settings and Help open their pages', async () => {
-      // Settings › Organization became the sidebar's Admin group (ADR 0037 addendum 2026-11-06).
       const go = async (to) => { photo().click(); await flush(); mod.onMenuAction({ action: 'go', to }); };
       await go('org');
       expect(window._qm_switchView).toHaveBeenLastCalledWith('adminPeopleView');
@@ -353,7 +327,6 @@ describe('the window it opens in', () => {
     expect(pre).toContain('onAccountMenuAction: (cb)      => ipcRenderer.on("acct:action", (_, p) => cb(p)),');
     expect(read('preload-account-window.js')).toContain("contextBridge.exposeInMainWorld('acctAPI', {");
     for (const f of ['account-window.html', 'account-window.js', 'preload-account-window.js']) expect(ships(f), f).toBe(true);
-    // the tint slider and the Windows z-order loops reach it, as they reach the bell's
     const wm = read('lib/windowManager.js');
     expect(wm).toContain('for (const w of [state.notifWindow, state.contextPickerWindow, state.transformsWindow, state.accountWindow]) {');
     expect(wm).toContain('state.notifWindow, state.transformsWindow, state.accountWindow]) {');
@@ -384,7 +357,7 @@ describe('the window it opens in', () => {
     expect(page.indexOf('<script src="platform-detect.js"></script>')).toBeLessThan(page.indexOf('<style>'));
     expect(page).toMatch(/#acctRoot\.acct-pop \{[\s\S]*?background: var\(--qm-glass-shade, rgba\(22,22,30,0\.5\)\);[\s\S]*?border-radius: 16px;/);
     expect(page).toContain('.platform-mac #acctRoot.acct-pop { background: transparent; border-radius: 0; }');
-    expect(page).not.toMatch(/background: #1d1e24/);   // the solid panel it was
+    expect(page).not.toMatch(/background: #1d1e24/);
   });
 });
 
@@ -404,7 +377,6 @@ describe('wired in', () => {
     expect(prof).toMatch(/export async function signOut\(\) \{\s*if \(!await qmConfirm\(\{/);
     expect(prof).toContain("$('qmSignOut')?.addEventListener('click', signOut);");
     expect(prof).toContain('window._qm_signOut = signOut;');
-    // the plan buttons on the Plans page and the menu's go through one function
     expect(prof).toContain('window._qm_planButton = planButton;');
     expect(prof).toContain("if (manage) { await planButton({ billingPortal: manage.dataset.billingPortal }); return; }");
     expect(prof).toContain('await planButton({ planCta: cta.dataset.planCta }, cta);');

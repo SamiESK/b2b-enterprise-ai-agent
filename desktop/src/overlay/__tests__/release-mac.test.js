@@ -6,13 +6,6 @@ import path from 'path';
 
 const require = createRequire(import.meta.url);
 
-// ── npm run release:mac [-- --company <id>] ─────────────────────────────────
-//
-// One script makes QuickMind's Mac release and a company's (ADR 0037) on a Mac,
-// for the days GitHub has no Mac runner ("yes set up the GOFSCO mac one too",
-// 2026-11-04: GOFSCO's run #7 built Windows 1.0.7, its Mac job was cancelled
-// after 15 minutes in the queue). Its steps are a pure plan, read here; the
-// gates are listed once and must be at least CI's.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const { RELEASE_GATES, COMPANY_RELEASE_GATES, MEETING_ENGINE_GATES, PRODUCTION, COMPANY_CONFIG, parseArgs, releasePlan, main } = require(path.join(DESKTOP, 'scripts', 'release-mac.js'));
@@ -43,12 +36,11 @@ describe('QuickMind\'s release', () => {
     expect(plan.steps[1].env.AUTH_URL).toBe('https://api.tryquickmind.com');
     const own = releasePlan({ env: { API_BASE_URL: 'https://staging.example.com', AUTH_URL: '' }, pkg });
     expect(own.steps[1].env.API_BASE_URL).toBe('https://staging.example.com');
-    expect(own.steps[1].env.AUTH_URL).toBe(PRODUCTION); // empty means unset, as ${AUTH_URL:-…} did
+    expect(own.steps[1].env.AUTH_URL).toBe(PRODUCTION);
   });
 });
 
 describe('a company\'s release (ADR 0037)', () => {
-  // A QM_FEED_URL left in the shell must not move a company's numbering elsewhere.
   const plan = releasePlan({ company: GOFSCO, env: { QM_FEED_URL: 'https://elsewhere.example/' }, pkg });
 
   it('makes the company\'s app, numbers it from the company\'s feed, builds it with the company\'s config', () => {
@@ -74,8 +66,6 @@ describe('a company\'s release (ADR 0037)', () => {
     expect(staging.steps[2].env.API_BASE_URL).toBe('https://staging.example.com');
   });
 
-  // A company's app has no meetings (2026-11-08): build:mac:company stages no
-  // meeting engine, and the two gates that require one are not set.
   it('passes QuickMind\'s gates but the meeting engine\'s two', () => {
     expect(MEETING_ENGINE_GATES).toEqual(['QM_REQUIRE_MAC_BUNDLE', 'QM_REQUIRE_WHISPER_BUNDLE']);
     for (const [k, v] of Object.entries(RELEASE_GATES)) {
@@ -102,9 +92,7 @@ describe('the release gates', () => {
       expect(on.length, `${file} ${name}`).toBeGreaterThan(3);
       for (const gate of on) expect(gates[gate], `${file} ${name}: ${gate}`).toBe('1');
     }
-    // A company's Mac job has no meeting engine to require (2026-11-08).
     for (const gate of MEETING_ENGINE_GATES) expect(job('apps.yml', 'mac')).not.toContain(gate);
-    // Stricter than CI where CI reads a variable: the native transcriber is required here.
     expect(RELEASE_GATES.QM_REQUIRE_MAC_BUNDLE).toBe('1');
     expect(RELEASE_GATES.QM_BACKDROP_ARCH).toBe('arm64');
   });

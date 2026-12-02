@@ -1,20 +1,3 @@
-/**
- * Dictation into QuickMind's own text fields (2026-10-26: "if I wanna dictate
- * into a note section or a chat or whatever, and I hit my hotkey, it needs to
- * paste into it. It pastes it into a different app.").
- *
- * The paste target is never QuickMind (focusTracker skips it, on purpose, so a
- * click on the pill does not become the target). So at every hotkey the
- * QuickMind window with keyboard focus is recorded, and the transcript is
- * offered to it before anything is pasted out; a page script puts the text at
- * the caret of the focused text field, or answers "none" and the paste goes
- * out as before.
- *
- * Here the page script runs for real in jsdom on a textarea, an input and a
- * contenteditable (jsdom has no execCommand, so this is the fallback path —
- * the execCommand path is Chromium's and was checked there), the routing runs
- * with fake windows, and the wiring is pinned by source.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -119,7 +102,6 @@ describe('the route: the window that had focus at the hotkey, if it still has it
     const [script, gesture] = win.webContents.executeJavaScript.mock.calls[0];
     expect(script).toContain(JSON.stringify('pick up milk'));
     expect(gesture).toBe(true);
-    // One hotkey, one dictation: the snapshot is gone.
     expect(await OF.insertIntoOwnField('again', { BrowserWindow: BW })).toEqual({ ok: false, why: 'no QuickMind window had focus at the hotkey' });
   });
 
@@ -135,10 +117,10 @@ describe('the route: the window that had focus at the hotkey, if it still has it
     let focused = win;
     const BW = makeBW(() => focused, [win, other]);
     OF.captureOwnFocus(BW);
-    focused = null;   // the user went to another app
+    focused = null;
     expect(await OF.insertIntoOwnField('x', { BrowserWindow: BW })).toEqual({ ok: false, why: 'focus moved' });
-    OF.captureOwnFocus(BW);   // focused is null now → nothing recorded
-    focused = win; OF.captureOwnFocus(BW); focused = other;   // another of our windows
+    OF.captureOwnFocus(BW);
+    focused = win; OF.captureOwnFocus(BW); focused = other;
     expect(await OF.insertIntoOwnField('x', { BrowserWindow: BW })).toEqual({ ok: false, why: 'focus moved' });
     expect(win.webContents.executeJavaScript).not.toHaveBeenCalled();
   });
@@ -168,7 +150,7 @@ describe('the route: the window that had focus at the hotkey, if it still has it
 describe('the wiring', () => {
   it('every hotkey records the focused QuickMind window first', () => {
     const ft = read('lib', 'focusTracker.js');
-    expect(ft).toMatch(/function captureLastFocusedApp\(\) \{\s*\n\s*try \{ require\('\.\/ownFieldDictation'\)\.captureOwnFocus\(BrowserWindow\); \} catch \{ \/\* [^*]+ \*\/ \}/);
+    expect(ft).toMatch(/function captureLastFocusedApp\(\) \{\s*\n\s*try \{ require\('\.\/ownFieldDictation'\)\.captureOwnFocus\(BrowserWindow\); \} catch \{ \}/);
   });
 
   it('the transcript goes to the strip note, then a QuickMind field, then out — in that order', () => {

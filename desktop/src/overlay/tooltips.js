@@ -1,6 +1,3 @@
-/* ══ CUSTOM STYLED TOOLTIPS ══
-   Replaces native browser title= tooltips with styled .qm-tooltip popups.
-   Mirrors the mini strip's tooltip system (strip-init.js). */
 
 let tipEl = null;
 let tipTarget = null;
@@ -11,7 +8,6 @@ function showTip(target) {
   const text = target.dataset.tip;
   if (!text) return;
   tipEl = document.createElement('div');
-  // Insights' charts: a bigger tip, read at a glance as you move along them
   tipEl.className = target.closest('.qi') ? 'qm-tooltip is-large' : 'qm-tooltip';
   tipEl.textContent = text;
   document.body.appendChild(tipEl);

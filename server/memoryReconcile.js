@@ -1,24 +1,5 @@
 'use strict';
 
-/**
- * memoryReconcile.js — Fact supersession logic.
- *
- * When new facts are extracted, existing facts in the same semantic
- * neighborhood may be OUTDATED by them ("my flight is at 3pm" → "my flight
- * moved to 5pm"). A small LLM call decides which old facts the new ones
- * update or contradict; those are deleted so retrieval serves current truth.
- *
- * This module contains only the pure pieces (prompt building + response
- * parsing) so they can be unit-tested. The DB candidate query and the actual
- * deletion live in memory.js.
- *
- * Design notes:
- *  - CONSERVATIVE: the prompt only marks supersession for same-subject,
- *    same-attribute updates/contradictions. Complementary or merely similar
- *    facts are kept. A parse failure or invalid id means "supersede nothing" —
- *    the system degrades to today's append-only behavior, never deletes blindly.
- *  - Candidates get short labels (C1, C2…) in-prompt; UUIDs never reach the LLM.
- */
 
 const RECONCILE_PROMPT = `You maintain a user's fact memory. Given NEW facts and nearby OLD facts, decide which OLD facts are SUPERSEDED.
 
@@ -41,12 +22,6 @@ Respond with ONLY a JSON array. One object per NEW fact that supersedes somethin
 [{"new": <new fact number>, "supersedes": ["<old fact label>", ...]}]
 If nothing is superseded, respond with [].`;
 
-/**
- * Build the user-message content for the reconcile call.
- *
- * @param {Array<{index:number, fact:string, candidates:Array<{label:string, content:string}>}>} items
- * @returns {string}
- */
 function buildReconcileContent(items) {
   const lines = [];
   for (const item of items) {
@@ -58,17 +33,6 @@ function buildReconcileContent(items) {
   return lines.join('\n');
 }
 
-/**
- * Parse + validate the LLM's reconcile response.
- *
- * Strict: anything malformed, out of range, or referencing a candidate that
- * doesn't belong to that NEW fact is dropped. Returns a Map of
- * newFactIndex → Set of superseded candidate labels.
- *
- * @param {string} raw — LLM output
- * @param {Array<{index:number, candidates:Array<{label:string}>}>} items
- * @returns {Map<number, Set<string>>}
- */
 function parseReconcileDecisions(raw, items) {
   const decisions = new Map();
   if (!raw || typeof raw !== 'string') return decisions;
@@ -80,7 +44,6 @@ function parseReconcileDecisions(raw, items) {
   try { arr = JSON.parse(match[0]); } catch { return decisions; }
   if (!Array.isArray(arr)) return decisions;
 
-  // index → set of labels that legitimately belong to that item
   const validLabels = new Map(
     items.map(it => [it.index, new Set(it.candidates.map(c => c.label))])
   );

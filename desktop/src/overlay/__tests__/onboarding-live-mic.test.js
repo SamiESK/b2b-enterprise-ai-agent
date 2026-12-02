@@ -11,15 +11,6 @@ const OB = read('onboarding.js');
 const HTML = read('onboarding.html');
 const CSS = read('css', 'overlay', '03-sidebar.css');
 
-// ── The tour stopped pretending ─────────────────────────────────────────────
-//
-// Both demos were theatre. "Say this out loud: What is on my screen?" showed a
-// static pill and advanced on ANY keypress, and the dictation screen typed a
-// hardcoded quote on a setInterval. A first-run demo that fakes the microphone
-// is worse than none: it tells the user their mic works when nothing on their
-// machine was touched, so the first real dictation is where they find out.
-//
-// Both now record for real and show the user their own words back.
 
 describe('the listener records and transcribes for real', () => {
   const fn = OB.slice(OB.indexOf('function createListener()'), OB.indexOf('/* The pill\'s bars.'));
@@ -28,7 +19,6 @@ describe('the listener records and transcribes for real', () => {
     expect(fn).toContain('navigator.mediaDevices.getUserMedia');
     expect(fn).toContain('new MediaRecorder(');
     expect(fn).toContain('API.transcribeAudio(await blob.arrayBuffer(), mime)');
-    // That bridge is the one the overlay's voice input already uses.
     expect(read('preload.js')).toMatch(/transcribeAudio: \(audioBuffer, mimeType\)/);
   });
 
@@ -78,11 +68,6 @@ describe('the waveform moves with the user\'s actual voice', () => {
 });
 
 describe('the command practice is a mic test: "Say anything"', () => {
-  // 2026-11-05: "remove the need to speak the words for command mode and
-  // dictation. Just make it a test that I can pick up audio, so it could be,
-  // like, say anything." It used to pass only on the set line (matchPhrase).
-  // Anchor on the function: `cmdKeys`/`formatAccel` also appear in CmdPress
-  // earlier in the file, which silently inverted this slice.
   const CMDAI = OB.slice(OB.indexOf('function CmdAI()'), OB.indexOf('function DictIntro()'));
   const fn = CMDAI.slice(CMDAI.indexOf('const SAY_LINE ='), CMDAI.indexOf('function panelChat()'));
 
@@ -100,7 +85,7 @@ describe('the command practice is a mic test: "Say anything"', () => {
     const say = CMDAI.slice(CMDAI.indexOf("if (phase === 'say') {"), CMDAI.indexOf('const playSummon'));
     expect(say).toContain("'Say anything'");
     expect(say).not.toContain('Say this out loud');
-    expect(say).toContain('Need an idea? ');   // the line is an idea, not the test
+    expect(say).toContain('Need an idea? ');
     expect(say).toContain('Didn’t hear anything. Check your microphone and try again.');
   });
 
@@ -108,13 +93,10 @@ describe('the command practice is a mic test: "Say anything"', () => {
     const listener = OB.slice(OB.indexOf('function createListener()'), OB.indexOf('async stop()', OB.indexOf('function createListener()')));
     expect(listener).toMatch(/if \(level > peak\) peak = level;/);
     expect(listener).toContain('get peak() { return peak; }');
-    expect(listener).toMatch(/stream = s;\s*peak = 0;/);   // reset at every take's start
+    expect(listener).toMatch(/stream = s;\s*peak = 0;/);
   });
 
   it('the command hotkey drives the recording as the real one does: held, double-tapped, tapped once', () => {
-    // lib/voiceGesture.js through the page's practice router: the press starts
-    // the take, the release (or, hands-free, the next press) ends it, and a
-    // lone tap drops it. scripts/onboarding-practice-probe.js drives it.
     expect(fn).toMatch(/_cleanups\.push\(practice\.claim\('command', \{/);
     expect(fn).toMatch(/voice = 'held';\s*beginSay\(\);\s*return true;/);
     expect(fn).toMatch(/finish: \(\) => endSay\(\),/);
@@ -124,7 +106,7 @@ describe('the command practice is a mic test: "Say anything"', () => {
   it('nobody is trapped on a screen that needs working hardware', () => {
     const say = CMDAI.slice(CMDAI.indexOf("if (phase === 'say') {"), CMDAI.indexOf('const playSummon'));
     expect(say).toContain("ghostLink('Skip this step'");
-    expect(say).toContain("heard ? `“${heard}”` : ''");   // their own words, echoed back
+    expect(say).toContain("heard ? `“${heard}”` : ''");
   });
 });
 
@@ -132,12 +114,10 @@ describe('the dictation demo types what was actually said', () => {
   const fn = OB.slice(OB.indexOf('function DictDemo()'), OB.indexOf('/* ───────────────────────── Hotkeys'));
 
   it('no longer reveals the hardcoded quote', () => {
-    // DICT_QUOTE survives only as an idea of something to read...
     expect(fn).toContain('DICT_QUOTE');
     expect(fn).toContain("'Need an idea? '");
     expect(fn).toContain("'Say anything'");
     expect(fn).not.toContain('Say this out loud');
-    // ...and what gets typed out is the transcript.
     expect(fn).toContain('spoken = await listener.stop()');
     expect(fn).toContain('const words = spoken.split(/\\s+/)');
     expect(fn).not.toMatch(/typed = DICT_QUOTE/);

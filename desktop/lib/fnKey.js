@@ -1,27 +1,5 @@
 'use strict';
 
-/**
- * fnKey.js — the Fn (🌐) key as a hotkey, on a Mac.
- *
- * 2026-10-30: "the fn is not an option to select in the hotkeys … if wispr
- * flow is open, and i hit the fn key which is assigned for dictation for wispr
- * flow, it will override the emoji menu and use dictation for wispr flow."
- *
- * uiohook never sees Fn, so lib/fnKeyWorker.js watches it with an event tap
- * of its own, on a thread of its own. It runs only while QuickMind wants the
- * key, and while it runs it keeps the 🌐 key's own press (key code 179, sent
- * as a lone tap comes up) from macOS, which is what opens the emoji picker
- * (or does whatever "Press 🌐 key to" is set to):
- *   'hotkey'   Fn is Command's, Dictation's or the strip's key (lib/shortcuts.js)
- *   'capture'  a shortcut is being recorded, so pressing Fn can record it
- * Nobody wants it: the thread takes its tap down and ends, and the key is the
- * system's again. A thread that has not ended a second after 'stop' is
- * terminated (see fnKeyWorker.js on why it is asked first).
- *
- * Off with QM_FN=0. QM_FN_TAP=session puts the tap at the session level
- * only, instead of the HID level first. QM_FN_TRACE=1 logs what the next 10
- * presses send (fnKeyWorker.js TRACE).
- */
 
 const path = require('path');
 
@@ -41,9 +19,9 @@ function createFnKey({
   const listeners = new Set();
   let worker = null;
   let flag = null;
-  let state = 'off';       // off | starting | on | failed
+  let state = 'off';
   let lastError = '';
-  let globeLogs = 3;       // "kept the 🌐 key" said the first few times a launch
+  let globeLogs = 3;
 
   const keep = () => { if (flag) Atomics.store(flag, 0, wants.size > 0 ? 1 : 0); };
 
@@ -61,8 +39,6 @@ function createFnKey({
       return;
     }
     worker = w;
-    // A thread on its way out says nothing more: its Fn reports would land
-    // twice beside the new one's.
     w.on('message', (m) => {
       if (!m || w !== worker) return;
       if (m.type === 'ready') { state = 'on'; log.log(`[fn-key] watching Fn (${m.tap} tap${m.trace ? ', tracing the next 10 presses' : ''}), keeping the 🌐 key's own press from macOS while QuickMind uses it`); return; }
@@ -99,28 +75,24 @@ function createFnKey({
     worker = null;
     state = 'off';
     if (!w) return;
-    const kill = setTimer(() => { try { w.terminate(); } catch { /* gone */ } }, STOP_WAIT_MS);
+    const kill = setTimer(() => { try { w.terminate(); } catch { } }, STOP_WAIT_MS);
     if (kill && kill.unref) kill.unref();
     w.on('exit', () => clearTimer(kill));
-    try { w.postMessage('stop'); } catch { try { w.terminate(); } catch { /* gone */ } }
+    try { w.postMessage('stop'); } catch { try { w.terminate(); } catch { } }
     log.log('[fn-key] stopped: Fn is the system’s again');
   }
 
   return {
     available: () => isAvailable(),
 
-    /** Turn the watch on or off for one reason. */
     want(reason, on) {
       if (on) wants.add(reason); else wants.delete(reason);
       keep();
       if (!isAvailable()) return;
-      // A start that failed (no Accessibility yet) is tried again the next
-      // time the key is wanted: hotkeys registered again, a recorder opened.
       if (wants.size > 0 && !worker) start();
       else if (wants.size === 0 && worker) stop();
     },
 
-    /** Fn went down or came up: fn({ down, t }). Returns an unsubscribe. */
     onChange(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);

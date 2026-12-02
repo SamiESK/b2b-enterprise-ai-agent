@@ -7,11 +7,6 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Sign in with Apple (ADR 0027). Apple's "client secret" is a JWT we sign with
-// the Sign in with Apple key and that Apple refuses past six months; GoTrue
-// takes it as-is and cannot renew it. So it is minted, never stored: by the
-// host at every deploy and monthly (infra/host/stack/bin/apple-secret.sh),
-// inside the API image (node server/appleClientSecret.js).
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -37,7 +32,7 @@ describe('the client secret', () => {
   it('is an ES256 JWT that the key actually signed', () => {
     expect(parts(jwt)).toHaveLength(3);
     expect(json(parts(jwt)[0])).toEqual({ alg: 'ES256', kid: 'ABC123DEFG' });
-    expect(Buffer.from(parts(jwt)[2], 'base64url')).toHaveLength(64);   // raw r||s, not DER
+    expect(Buffer.from(parts(jwt)[2], 'base64url')).toHaveLength(64);
     expect(verifies(jwt)).toBe(true);
   });
 
@@ -81,9 +76,6 @@ describe('the command the host runs', () => {
   });
 });
 
-// The host script, run for real with stand-ins for `aws` and `docker`. The
-// docker stand-in runs the real command above, with the environment the real
-// `docker run -e` would hand the container.
 describe('bin/apple-secret.sh on the host', () => {
   let dir, data;
   const PRIOR = "GOTRUE_JWT_SECRET='jwt'\nGOTRUE_EXTERNAL_APPLE_ENABLED='true'\nGOTRUE_EXTERNAL_APPLE_SECRET='stale'\n";
@@ -102,7 +94,6 @@ describe('bin/apple-secret.sh on the host', () => {
       'write_compose_env() { echo "API_IMAGE=registry/qm:abc" > "$DATA/compose.env"; }',
       'dc() { echo "DC $*"; }',
     ].join('\n'));
-    // aws ssm get-parameter --name /quickmind/production/apple/<NAME> …
     writeFileSync(path.join(dir, 'bin', 'aws'), `#!/bin/bash
 name=""; while [ $# -gt 0 ]; do [ "$1" = --name ] && name="$2"; shift; done
 case "$name" in
@@ -111,7 +102,6 @@ case "$name" in
 esac
 echo "ParameterNotFound" >&2; exit 254
 `);
-    // docker run --rm --pull=never -e NAME[=VALUE]… IMAGE node SCRIPT
     writeFileSync(path.join(dir, 'bin', 'docker'), `#!/bin/bash
 echo "$*" > "$DOCKER_ARGS_LOG"
 shift # run
@@ -127,7 +117,6 @@ exec env -i PATH="$PATH" "\${envs[@]}" "$@"
 `);
     chmodSync(path.join(dir, 'bin', 'aws'), 0o755);
     chmodSync(path.join(dir, 'bin', 'docker'), 0o755);
-    // `node server/scripts/…` inside the image: the repo's own copy here.
     writeFileSync(path.join(dir, 'bin', 'node'), `#!/bin/bash\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(ROOT)}/"$@"\n`);
     chmodSync(path.join(dir, 'bin', 'node'), 0o755);
     const src = read('infra/host/stack/bin/apple-secret.sh')
@@ -153,8 +142,7 @@ exec env -i PATH="$PATH" "\${envs[@]}" "$@"
     const secret = r.gotrue.match(/^GOTRUE_EXTERNAL_APPLE_SECRET='([^']+)'$/m)[1];
     expect(verifies(secret)).toBe(true);
     expect(json(parts(secret)[1])).toMatchObject({ iss: '3WATNNLJXB', sub: 'com.tryquickmind.signin' });
-    expect(r.gotrue.match(/GOTRUE_EXTERNAL_APPLE_SECRET=/g)).toHaveLength(1);   // the stale one is gone
-    // The key went through the environment, never the command line.
+    expect(r.gotrue.match(/GOTRUE_EXTERNAL_APPLE_SECRET=/g)).toHaveLength(1);
     const args = readFileSync(path.join(dir, 'docker-args'), 'utf8');
     expect(args).toMatch(/-e APPLE_SIGNIN_KEY -e/);
     expect(args).not.toMatch(/PRIVATE KEY/);
@@ -172,7 +160,7 @@ exec env -i PATH="$PATH" "\${envs[@]}" "$@"
     const r = run({ FAKE_KEY: 'not a key', FAKE_KID: IDS.keyId });
     expect(r.status).toBe(0);
     expect(r.stdout).toMatch(/minting the client secret failed, Apple sign-in is OFF/);
-    expect(r.stdout).not.toMatch(/not a key/);   // the key's contents never reach the log
+    expect(r.stdout).not.toMatch(/not a key/);
     expect(r.gotrue).toBe("GOTRUE_JWT_SECRET='jwt'\n");
   });
 
@@ -193,16 +181,11 @@ describe('wiring', () => {
     const ids = compose.match(/^\s+GOTRUE_EXTERNAL_APPLE_CLIENT_ID: "([^"]+)"$/m)[1].split(',');
     expect(ids[0]).toBe(script.match(/^SERVICES_ID=(\S+)/m)[1]);
     expect(compose).toMatch(/^\s+GOTRUE_EXTERNAL_APPLE_REDIRECT_URI: "https:\/\/\$\{DOMAIN\}\/auth\/v1\/callback"$/m);
-    // Compose's environment overrides env_file: set here, these would win.
     expect(compose).not.toMatch(/^\s+GOTRUE_EXTERNAL_APPLE_(ENABLED|SECRET):/m);
     expect(script).toMatch(/^TEAM_ID=3WATNNLJXB$/m);
   });
 
   it('what the host runs inside the API image is in the image', () => {
-    // The first deploy ran node server/scripts/…, which .dockerignore leaves
-    // out of the image, so the mint failed and Apple stayed off. The test
-    // above ran the repo's copy and could not see it. Rules match from the
-    // context root and cover everything under a matched directory.
     const rules = read('.dockerignore').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
     const glob = (g) => new RegExp(`^${g.replace(/^\/|\/$/g, '').replace(/[.+^${}()|[\]\\]/g, '\\$&')
       .replace(/\*\*/g, '\0').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\0/g, '.*')}$`);
@@ -216,7 +199,7 @@ describe('wiring', () => {
       }
       return out;
     };
-    expect(leftOut('server/scripts/apple-client-secret.js')).toBe(true);   // the old path
+    expect(leftOut('server/scripts/apple-client-secret.js')).toBe(true);
     const ran = script.match(/"\$API_IMAGE" node (\S+)/)[1];
     expect(ran).toBe('server/appleClientSecret.js');
     expect(leftOut(ran)).toBe(false);

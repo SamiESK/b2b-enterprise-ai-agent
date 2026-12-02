@@ -7,14 +7,6 @@ const require_ = createRequire(import.meta.url);
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const { normalize, tokens, matchPhrase, heardSomething, SPEECH_LEVEL } = require_(path.join(D, 'lib/phraseMatch.js'));
 
-// ── "Did they actually read the line?" ──────────────────────────────────────
-//
-// The onboarding tour asks the user to read a line out loud and only
-// celebrates if they did. Speech-to-text gives back no punctuation,
-// inconsistent contractions and the occasional filler word, so exact equality
-// would fail on almost every real utterance. These pin the tolerance, on the
-// tour's first line ("What is on my screen?"); the line it asks for now is
-// below (the last describe).
 
 const TARGET = 'What is on my screen?';
 
@@ -68,7 +60,6 @@ describe('matchPhrase — the utterances that must pass', () => {
   });
 
   it('accepts one dropped word, which is the common transcription slip', () => {
-    // 4 of 5 target words = 0.8, over the 0.7 default.
     expect(ok('what is on my')).toBe(true);
     expect(ok('what on my screen')).toBe(true);
   });
@@ -127,20 +118,17 @@ describe('the tour\'s line today: "Write a thank-you note to my team" (2026-11-0
     expect(matchPhrase('Write a thank you note to my team.', LINE).ok).toBe(true);
     expect(matchPhrase('write a thank-you note to my team', LINE).ok).toBe(true);
     expect(matchPhrase('um, write a thank you note to my team please', LINE).ok).toBe(true);
-    expect(matchPhrase('write a note to my team', LINE).ok).toBe(true);          // 6 of 8 words
+    expect(matchPhrase('write a note to my team', LINE).ok).toBe(true);
     expect(matchPhrase('what is on my screen', LINE).ok).toBe(false);
     expect(matchPhrase('thank you', LINE).ok).toBe(false);
   });
 });
 
-// ── A MIC TEST, NOT A READING TEST (2026-11-05) ──────────────────────────────
-// "Remove the need to speak the words for command mode and dictation. Just make
-// it a test that I can pick up audio, so it could be, like, say anything."
 describe('heardSomething: the practice screens pass on anything said', () => {
   it('any words pass, whatever they are', () => {
     expect(heardSomething({ text: 'hello hello testing', peak: 0 })).toBe('words');
     expect(heardSomething({ text: 'Write a thank you note to my team.', peak: 0.9 })).toBe('words');
-    expect(heardSomething({ text: 'um', peak: 0 })).toBe('words');   // a word is a word
+    expect(heardSomething({ text: 'um', peak: 0 })).toBe('words');
   });
 
   it('no transcript, but a voice on the meter: the microphone works', () => {
@@ -151,7 +139,7 @@ describe('heardSomething: the practice screens pass on anything said', () => {
   it('silence (or a quiet room) is the only miss', () => {
     expect(heardSomething({ text: '', peak: 0 })).toBe('nothing');
     expect(heardSomething({ text: '', peak: 0.12 })).toBe('nothing');
-    expect(heardSomething({ text: '...', peak: 0.05 })).toBe('nothing');   // punctuation only
+    expect(heardSomething({ text: '...', peak: 0.05 })).toBe('nothing');
     expect(heardSomething({})).toBe('nothing');
     expect(heardSomething()).toBe('nothing');
   });

@@ -1,7 +1,5 @@
 'use strict';
 
-// Operator utility: preview or append one exact callback to one API SSM setting.
-// No application imports, client registration, host commands, or service restart.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -44,7 +42,7 @@ function validateCallback(value) {
   try { parsed = new URL(callback); } catch { throw new OperatorError('Callback is not a valid HTTPS URL.'); }
   requireValue(parsed.protocol === 'https:' && parsed.hostname && !parsed.username && !parsed.password
     && !parsed.hash && !callback.includes('#'), 'Callback must have an HTTPS host and no credentials or fragment.');
-  return callback; // Exact string; do not normalize a client's port/path/query.
+  return callback;
 }
 
 function appendCallback(current, callback) {
@@ -86,8 +84,6 @@ function configure(options, callbackInput, io) {
   }
   io.saveBackup(options.backupFile, { parameter: name, account: options.accountId, region: options.region,
     existed: before !== null, before, metadata, capturedAt: new Date().toISOString() });
-  // SSM has no compare-and-swap write. Detect changes so far; operators must also
-  // serialize updates to this parameter during the final read/write interval.
   const current = parameter(io.request, name);
   requireValue(JSON.stringify(current) === JSON.stringify(before), 'Parameter changed after preview; backup kept, no write attempted.');
   const payload = { Name: name, Type: before ? before.Type : 'String', Value: plan.value, Overwrite: before !== null };

@@ -3,20 +3,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── A reply keeps its own sources, however the strip draws it ─────────────
-//
-// A note update in the strip showed its source as a favicon chip; minimized
-// and shown again, the same source was a bare number (2026-10-22). Two causes
-// behind the one symptom:
-//
-//  · The strip draws a saved conversation from four places. Two of them (the
-//    strip shown again after a minimize, which reads the conversation back
-//    from the server, and the earlier replies redrawn when a new message
-//    starts) passed each reply without its saved photos and sources, and a
-//    citation with no sources stays a number.
-//  · strip.js and pill.js put a reply's sources on "the last assistant
-//    message" as they arrived. They arrive before done, and the reply is only
-//    added at done, so they landed on the reply BEFORE it.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
@@ -26,7 +12,6 @@ describe('every redraw of a saved strip reply passes its photos and sources', ()
   for (const f of ['src/strip/conv-renderer.js', 'src/strip/ipc-handlers.js']) {
     for (const m of read(f).matchAll(/_appendCompletedExchange\(([^;]*?)\);/g)) calls.push({ f, args: m[1] });
   }
-  // A redraw of a saved reply names that message: `<list>[i + 1].content`.
   const redraws = calls.filter((c) => /\w+\[i \+ 1\]\.content/.test(c.args));
 
   it('finds all three (the thread, shown again, earlier replies)', () => {
@@ -49,10 +34,8 @@ describe("a reply's sources are saved with that reply", () => {
     const s = read('ipc/strip.js');
     const onSources = branch(s, 'event.type === "sources"', 'event.type === "images"');
     expect(onSources).toMatch(/_turnSources = event\.sources;/);
-    // "The last assistant message" is this reply only once done has saved it.
     expect(onSources).toMatch(/if \(_turnSaved\) \{\s*try \{\s*const _attach/);
     expect(s).toMatch(/const _reply = \(\) => \(\{ role: "assistant", content: fullResult, ts: Date\.now\(\), \.\.\.\(_turnSources && _turnSources\.length \? \{ sources: _turnSources \} : \{\}\) \}\);/);
-    // Every save of this reply goes through _reply, done, reconnect and give-up alike.
     expect(s).not.toMatch(/\.push\(\{ role: ["']assistant["'], content: fullResult, ts: Date\.now\(\) \}\)/);
     expect(s.match(/\.push\(_reply\(\)\)/g).length).toBeGreaterThanOrEqual(5);
   });

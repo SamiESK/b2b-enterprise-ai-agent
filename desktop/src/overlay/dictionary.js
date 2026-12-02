@@ -1,9 +1,7 @@
-/* ══ DICTIONARY VIEW ══ */
 import { $, esc, escA, showOk, showErr, collapseOut, toastName } from './utils.js';
 import { qmConfirm } from './dialog.js';
 import { setNavCount } from './nav-counts.js';
 
-// ── Persistent starred state ──
 const STAR_KEY   = 'qm_dict_starred';
 const BANNER_KEY = 'qm_dict_banner_dismissed';
 function _getStarred() {
@@ -14,13 +12,11 @@ function _isBannerDismissed() { return localStorage.getItem(BANNER_KEY) === '1';
 function _dismissBanner()     { localStorage.setItem(BANNER_KEY, '1'); }
 
 
-// ── State ──
 let _words     = [];
-let _tab       = 'all';   // 'all' | 'starred'
+let _tab       = 'all';
 let _query     = '';
-let _editingId = null;    // non-null when modal is in edit mode
+let _editingId = null;
 
-// ── Time-ago helper ──
 function _timeAgo(ts) {
   if (!ts) return '';
   const diff = Date.now() - new Date(ts).getTime();
@@ -36,16 +32,11 @@ function _timeAgo(ts) {
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-// ── Build a word row ──
-// Left: star column (yellow star visible only if starred)
-// Right: time (normal) | actions (hover, absolutely positioned)
 function _buildRow(w, starred) {
   const isStarred = starred.has(w.id);
   const autoTag   = w.autoLearned ? '<span class="dv-word-auto">Auto</span>' : '';
-  // The spelling rule: when QuickMind writes `from`, it writes the word instead.
   const fromTag   = w.from ? `<span class="dv-word-from" title="When QuickMind writes “${escA(w.from)}”, it writes “${escA(w.word)}” instead">heard as “${esc(w.from)}”</span>` : '';
 
-  // Left star column — empty div if not starred so layout is consistent
   const starColHTML = isStarred
     ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5">
          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -81,14 +72,11 @@ function _buildRow(w, starred) {
     </div>`;
 }
 
-// ── Render word list ──
-// Owns ALL display state: counts + list are always updated together.
 function _renderList() {
   const listEl = $('dvList');
   if (!listEl) return;
   const starred = _getStarred();
 
-  // Always sync counts from current state — starred reads fresh localStorage
   _updateCounts();
 
   const q = _query.trim().toLowerCase();
@@ -105,7 +93,6 @@ function _renderList() {
 
   listEl.innerHTML = `<div class="dv-list-card">${visible.map(w => _buildRow(w, starred)).join('')}</div>`;
 
-  // Star/unstar
   listEl.querySelectorAll('.dv-word-act-star').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -117,7 +104,6 @@ function _renderList() {
     });
   });
 
-  // Edit
   listEl.querySelectorAll('.dv-word-act-edit').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -125,7 +111,6 @@ function _renderList() {
     });
   });
 
-  // Delete — asked first: one stray click on the bin used to drop the word.
   listEl.querySelectorAll('.dv-word-act-del').forEach(btn => {
     btn.addEventListener('click', async e => {
       e.stopPropagation();
@@ -137,9 +122,6 @@ function _renderList() {
         confirmText: 'Delete',
         danger: true,
       })) return;
-      // In place: the row closes up and the list follows the data. It used to
-      // reload, and the reload painted the skeleton over the list first: the
-      // jitter, and a long list lost its scroll.
       const gone = window.electronAPI.deleteDictionaryWord(id);
       _words = _words.filter(w => String(w.id) !== String(id));
       const set = _getStarred(); set.delete(id); _saveStarred(set);
@@ -151,22 +133,18 @@ function _renderList() {
   });
 }
 
-// ── Update counts in tabs ──
 function _updateCounts() {
   const el = $('dvCountAll');     if (el) el.textContent = String(_words.length);
   const es = $('dvCountStarred'); if (es) es.textContent = String(_getStarred().size);
-  // …and the sidebar's, so a delete or an add moves it too.
   setNavCount('navCountDictionary', _words.length);
 }
 
-// ── Banner visibility ──
 function _updateBanner() {
   const b = $('dvBanner');
   if (!b) return;
   b.style.display = _isBannerDismissed() ? 'none' : '';
 }
 
-// ── Skeleton placeholder ──
 function _showSkeleton() {
   const listEl = $('dvList');
   if (!listEl) return;
@@ -180,37 +158,29 @@ function _showSkeleton() {
   listEl.innerHTML = `<div class="dv-list-card">${rows}</div>`;
 }
 
-// ── Reload from API ──
-// The skeleton is for the FIRST load only: on a reload (an edit, a word added
-// from elsewhere, coming back to the page) it painted eight grey rows over the
-// list and then the list again, which jumped.
 let _loaded = false;
 async function _reload() {
   if (!_loaded) _showSkeleton();
   try { _words = await window.electronAPI.getDictionary(); }
   catch { _words = []; }
   _loaded = true;
-  // Cache word list for fix tracking in Insights
   try { localStorage.setItem('qm_dict_words', JSON.stringify(_words.map(w => w.word))); } catch {}
   _updateCounts();
   _renderList();
 }
 
-// ── Public entry ──
 export async function loadDictionaryView() {
   _updateBanner();
   await _reload();
 }
 window._qm_loadDictionaryView = loadDictionaryView;
 
-// ── Banner events ──
 $('dvBannerClose')?.addEventListener('click', () => {
   _dismissBanner();
   const b = $('dvBanner'); if (b) b.style.display = 'none';
 });
 $('dvBannerAddBtn')?.addEventListener('click', () => _openModal());
 
-// ── Tabs ──
 $('dvTabAll')?.addEventListener('click', () => {
   _tab = 'all';
   $('dvTabAll')?.classList.add('active');
@@ -224,16 +194,13 @@ $('dvTabStarred')?.addEventListener('click', () => {
   _renderList();
 });
 
-// ── Search ──
 $('dvSearch')?.addEventListener('input', e => {
   _query = e.target.value;
   _renderList();
 });
 
-// ── Header add btn ──
 $('dvAddBtn')?.addEventListener('click', () => _openModal());
 
-// ── Modal ──
 function _openModal(opts = {}) {
   const modal      = $('dvModal');          if (!modal) return;
   const titleEl    = modal.querySelector('.dv-modal-title');
@@ -247,8 +214,6 @@ function _openModal(opts = {}) {
   if (titleEl) titleEl.textContent = isEdit ? 'Edit word' : 'Add a word';
   if (saveBtn) saveBtn.textContent = isEdit ? 'Save'      : 'Add word';
   if (wordIn)      wordIn.value  = opts.word  || '';
-  // Editing a word that has a spelling rule opens with the rule in its field,
-  // so a save keeps it instead of silently dropping it.
   if (soundsIn)    soundsIn.value = (opts.from && String(opts.from).trim()) || '';
   modal.style.display = 'flex';
   document.querySelector('.main')?.classList.add('qd-blurred'); document.querySelector('.sidebar')?.classList.add('qd-blurred');
@@ -272,11 +237,6 @@ $('dvModalSave')?.addEventListener('click', async () => {
   const word     = wordIn?.value.trim();
   if (!word) { wordIn?.focus(); return; }
 
-  // "It keeps coming out as" is a SPELLING RULE on this word: when QuickMind
-  // writes the misheard version ("cubernetes"), it writes the word
-  // ("Kubernetes") instead. It used to be saved as a second dictionary word,
-  // which taught QuickMind to expect the misspelling. Optional; a rule that
-  // only repeats the word is no rule.
   const typed      = soundsIn?.value.trim() || '';
   const soundsLike = typed.toLowerCase() === word.toLowerCase() ? '' : typed;
 
@@ -307,5 +267,4 @@ $('dvModalSave')?.addEventListener('click', async () => {
   });
 });
 
-// Auto-refresh when dictation correction adds a word
 try { window.electronAPI.onDictionaryChanged(() => _reload()); } catch {}

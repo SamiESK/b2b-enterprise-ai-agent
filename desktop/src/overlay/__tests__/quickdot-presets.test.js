@@ -3,11 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * QuickDot's built-ins: Polish, Shorten, Explain (Explain is a READ action, so
- * text that cannot be edited still has something to offer). Prompt Engineer and
- * Improve retire only where the user never touched them.
- */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
@@ -40,7 +35,6 @@ describe('QuickDot presets: Polish, Shorten, Explain', () => {
       expect(block, id).toMatch(/rules: \[/);
       expect(block, id).toMatch(/example: `/);
     }
-    // Explain's example shows the source and the answer; nothing is struck through.
     const ex = Q.slice(Q.indexOf('  explain: {'), Q.indexOf("  'prompt-engineer': {"));
     expect(ex).toMatch(/class="ex-source"/);
     expect(ex).toMatch(/class="ex-answer"/);

@@ -1,14 +1,5 @@
 'use strict';
 
-// ── Stripe billing routes ─────────────────────────────────────────────────────
-// Hosted Checkout + Customer Portal (no card data ever touches our servers).
-//   POST /api/billing/change    {plan, now?} → { way, url? | plan? | endsAt? }  (authed)
-//   POST /api/billing/checkout  {plan}  → { url }  (authed)  open in browser
-//   POST /api/billing/portal  {flow?}   → { url }  (authed)  manage/cancel/invoices; flow 'card' = the card form
-//   GET  /api/billing/details           → what Stripe bills: card, price, next charge, email (authed)
-//   GET  /api/billing/return            → tiny "return to the app" HTML (public)
-// The webhook that actually flips a user's plan lives in stripeWebhook.js and is
-// mounted separately (it needs the raw request body for signature verification).
 
 const express = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -29,13 +20,6 @@ async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);
 }
 
-// Get (or lazily create) the Stripe customer for this user.
-//
-// The stored id is verified against Stripe first: a customer created under the
-// TEST key does not exist under the LIVE key (the 2026-09-09 switch left every
-// beta user's row pointing at a test-mode customer → "No such customer" on
-// every checkout), and a customer deleted in the dashboard is gone too. Either
-// way the right move is a fresh customer, not a 500.
 async function ensureCustomer(userId, email, name) {
   const { rows } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [userId]);
   const existing = rows[0] && rows[0].stripe_customer_id;
@@ -58,7 +42,6 @@ async function ensureCustomer(userId, email, name) {
   return customer.id;
 }
 
-// A hosted Checkout for a new subscription to `plan` at `price`.
 async function checkoutUrl(req, userId, plan, price) {
   const customer = await ensureCustomer(userId, req.user.email, req.user.name);
   const base = baseUrl(req);
@@ -67,8 +50,6 @@ async function checkoutUrl(req, userId, plan, price) {
     customer,
     line_items: [{ price, quantity: 1 }],
     client_reference_id: userId,
-    // metadata on BOTH the session and the subscription so the webhook can always
-    // resolve the user, whichever event arrives.
     metadata: { userId, plan },
     subscription_data: { metadata: { userId, plan } },
     allow_promotion_codes: true,
@@ -78,8 +59,6 @@ async function checkoutUrl(req, userId, plan, price) {
   return session.url;
 }
 
-// A Customer Portal session on QuickMind's own configuration (billingPortal.js),
-// opened on a flow (cancel, switch) or on the portal's home page.
 async function portalUrl(customer, base, flow) {
   const session = await stripe.billingPortal.sessions.create({
     customer,
@@ -90,8 +69,6 @@ async function portalUrl(customer, base, flow) {
   return session.url;
 }
 
-// The live subscription on a customer, by asking Stripe. A customer Stripe has
-// never heard of (a TEST-mode id after the live switch) has none.
 async function liveSubscription(customerId) {
   if (!customerId) return null;
   try {
@@ -103,17 +80,6 @@ async function liveSubscription(customerId) {
   }
 }
 
-// ── POST /change — change plan, whichever way that takes (planChange.js) ──────
-// Answers { way, url } for a Stripe page to open in the browser, { way, plan }
-// for a change already made (only ever down to Free, for a plan nothing is
-// billed for, and only with { now: true }: the user agreed to lose it at once),
-// or { way, endsAt } when the plan already ends. 409 confirm_now asks the
-// client to get that agreement. When Stripe cannot be read nothing changes:
-// moving to Free with a subscription still billing is the one outcome worse
-// than an error.
-// A company's people (ADR 0037) are never billed: their organization's license
-// is invoiced outside the app, so nothing here may start a Checkout, open the
-// portal or move them to another plan. companyGate sets req.company.
 function noCompanyBilling(req, res, next) {
   if (req.company) return res.status(403).json({ error: 'Your organization manages this account. There is nothing to buy or change here.', code: 'enterprise_no_billing' });
   next();
@@ -143,9 +109,7 @@ router.post('/change', authenticate, noCompanyBilling, async (req, res) => {
       case 'already_ending':
         return res.json({ ok: true, way: step.way, endsAt: step.endsAt.toISOString() });
       case 'free_now': {
-        // WHERE plan = the plan just read: a Checkout finishing in between
         // changed it, and that subscription must not be paid for on Free.
-        // (An account pinned by PLAN_OVERRIDES is pinned again at the next boot.)
         const { rowCount } = await pool.query(
           `UPDATE users SET plan = 'free', stripe_subscription_id = NULL, subscription_status = NULL,
              current_period_end = NULL, subscription_cancel_at = NULL, payment_failed_at = NULL
@@ -153,7 +117,7 @@ router.post('/change', authenticate, noCompanyBilling, async (req, res) => {
         if (!rowCount) return res.status(409).json({ error: 'Your plan just changed. Reopen Subscription and try again.', code: 'plan_moved' });
         bustPlan(userId);
         logger.info('billing', `${userId}: ${current} → free (nothing billed behind it)`);
-        try { require('../analytics').track(userId, 'plan_downgraded', { from: current, to: 'free', billed: false, $set: { plan: 'free' } }); } catch { /* analytics never blocks billing */ }
+        try { require('../analytics').track(userId, 'plan_downgraded', { from: current, to: 'free', billed: false, $set: { plan: 'free' } }); } catch { }
         return res.json({ ok: true, way: step.way, plan: 'free' });
       }
       case 'checkout':
@@ -162,7 +126,7 @@ router.post('/change', authenticate, noCompanyBilling, async (req, res) => {
         return res.json({ ok: true, way: step.way, url: await portalUrl(live.customer, base, cancelFlow(live.id, base)) });
       case 'switch':
         return res.json({ ok: true, way: step.way, url: await portalUrl(live.customer, base, switchFlow(live.id, step.itemId, targetPrice, base)) });
-      default:   // 'portal'
+      default:
         return res.json({ ok: true, way: 'portal', url: await portalUrl(live.customer, base, null) });
     }
   } catch (err) {
@@ -172,8 +136,6 @@ router.post('/change', authenticate, noCompanyBilling, async (req, res) => {
   }
 });
 
-// ── POST /checkout — start a subscription for byo|pro|max ──────────────────────
-// Desktop builds before /change still call this (and /portal) themselves.
 router.post('/checkout', authenticate, noCompanyBilling, async (req, res) => {
   if (!isConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
   try {
@@ -189,10 +151,6 @@ router.post('/checkout', authenticate, noCompanyBilling, async (req, res) => {
   }
 });
 
-// ── POST /topup — buy a credit pack (one-off) ─────────────────────────────────
-// Paid plans only: Free has no premium models to spend credits on (it upgrades
-// instead). mode 'payment' → the webhook sees a session with no subscription
-// and metadata.kind === 'topup', and records the purchase.
 router.post('/topup', authenticate, noCompanyBilling, async (req, res) => {
   if (!isConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
   try {
@@ -225,12 +183,6 @@ router.post('/topup', authenticate, noCompanyBilling, async (req, res) => {
   }
 });
 
-// ── GET /details — the Billing page's facts, from Stripe ──────────────────────
-// What the customer is actually charged, when, on which card, and where the
-// receipts go: Stripe's answers, not the plan table's. A coupon makes the next
-// charge differ from the list price, and an email changed on Stripe's page is
-// where receipts go now. Asked only when the Billing page opens; anything Stripe
-// cannot answer is null, and the page keeps what it already knows.
 router.get('/details', authenticate, noCompanyBilling, async (req, res) => {
   if (!isConfigured()) return res.json({ ok: false, code: 'billing_unavailable' });
   try {
@@ -241,7 +193,6 @@ router.get('/details', authenticate, noCompanyBilling, async (req, res) => {
     const [subscription, customer, preview] = await Promise.allSettled([
       stripe.subscriptions.retrieve(r.stripe_subscription_id, { expand: ['default_payment_method', 'latest_invoice'] }),
       stripe.customers.retrieve(r.stripe_customer_id, { expand: ['invoice_settings.default_payment_method'] }),
-      // Fails for a subscription that ends at the period's close: no next invoice.
       stripe.invoices.createPreview({ customer: r.stripe_customer_id, subscription: r.stripe_subscription_id }),
     ]);
     const got = (p) => (p.status === 'fulfilled' ? p.value : null);
@@ -256,16 +207,12 @@ router.get('/details', authenticate, noCompanyBilling, async (req, res) => {
   }
 });
 
-// ── POST /portal — open the Stripe Customer Portal ────────────────────────────
-// { flow: 'card' } opens it on the card form: a declined renewal's one step.
 router.post('/portal', authenticate, noCompanyBilling, async (req, res) => {
   if (!isConfigured()) return res.status(503).json({ error: 'Billing is not configured yet.' });
   try {
     const userId = await resolveUserId(req);
     const customer = await ensureCustomer(userId, req.user.email, req.user.name);
     const base = baseUrl(req);
-    // Our configuration, so cancel and switch are on offer; Stripe's default
-    // rather than no billing page at all if ours can't be had right now.
     let configuration;
     try { configuration = await portalConfigurationId(); }
     catch (e) { logger.warn('billing', `portal configuration unavailable, using Stripe's default: ${errorText(e)}`); }
@@ -286,9 +233,6 @@ router.post('/portal', authenticate, noCompanyBilling, async (req, res) => {
   }
 });
 
-// ── GET /return — where Stripe redirects the browser afterwards (public) ──────
-// One page per way back. 'portal' is the portal's own back link, taken with or
-// without a change made, so it promises nothing.
 const RETURN_PAGES = {
   success:  ['All set!', 'Your plan is updating now. Close this tab and return to QuickMind — it’ll refresh in a moment.'],
   cancel:   ['Checkout cancelled', 'No changes were made. You can close this tab and head back to QuickMind.'],

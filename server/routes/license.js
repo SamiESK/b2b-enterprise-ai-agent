@@ -1,11 +1,5 @@
 'use strict';
 
-/**
- * /api/license — where a self-hosted server checks in for its signed license
- * (ADR 0047, licenseAuthority.js). No sign-in: the license key is the
- * credential, and an unknown key gets 401 and nothing else. Rate-limited with
- * the auth routes. Staff manage these licenses under /api/admin/onprem-licenses.
- */
 
 const express = require('express');
 const router = express.Router();

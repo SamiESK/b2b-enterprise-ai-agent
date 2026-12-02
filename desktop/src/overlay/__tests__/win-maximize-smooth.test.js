@@ -10,19 +10,6 @@ const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 const WM = read('lib/windowManager.js');
 const SETTINGS = read('ipc/settings.js');
 
-/**
- * MAXIMIZE / RESTORE ON WINDOWS 11 FELT JANKY (2026-10-06).
- *
- * The overlay's glass is WCA acrylic, which DWM stops rendering while it
- * animates a maximize, restore or un-minimize, so the app covers the window
- * with a solid ground for the transition. Three things made that a two-step
- * glass → dark → glass with a hitch in the middle:
- *   1. the solid was requested from the 'maximize' event, which Windows sends
- *      as the animation STARTS, so it landed a frame or two into the grow;
- *   2. the glass was re-applied 60ms in, and every re-apply ends in
- *      SWP_FRAMECHANGED, which interrupts DWM's animation;
- *   3. the solid held until 550ms and then snapped back over 160ms.
- */
 describe('Windows maximize / restore: no mid-animation flash or hitch', () => {
   it('the maximize button paints the solid ground BEFORE the window moves, like minimize', () => {
     const h = SETTINGS.slice(SETTINGS.indexOf('ipcMain.handle("maximize-window"'));
@@ -32,7 +19,6 @@ describe('Windows maximize / restore: no mid-animation flash or hitch', () => {
     expect(shield).toBeGreaterThan(-1);
     expect(shield).toBeLessThan(body.indexOf('.maximize()'));
     expect(shield).toBeLessThan(body.indexOf('.unmaximize()'));
-    // Minimize has always worked this way.
     expect(SETTINGS).toMatch(/await state\._shieldMainWindowSolid\(\); \} catch \{\}\s*\n\s*if \(state\.mainWindow && !state\.mainWindow\.isDestroyed\(\)\) state\.mainWindow\.minimize\(\);/);
   });
 
@@ -42,7 +28,6 @@ describe('Windows maximize / restore: no mid-animation flash or hitch', () => {
     expect(fn).toMatch(/setTimeout\(_applyGlass, MAX_ANIM_MS \+ 20\)/);
     expect(fn).not.toMatch(/setTimeout\(_applyGlass, 60\)/);
     expect(WM).toMatch(/const MAX_ANIM_MS = 300;/);
-    // The 60ms pass stays for show / load, where nothing is animating.
     expect(WM).toMatch(/webContents\.on\('did-finish-load', _reapplyGlass\)/);
   });
 
@@ -62,11 +47,6 @@ describe('Windows maximize / restore: no mid-animation flash or hitch', () => {
   });
 });
 
-/**
- * macOS: coming back from the Dock emits BOTH 'restore' and 'show', and each
- * tore the vibrancy view down and rebuilt it in the open, twice in a row, as
- * the window landed. One rebuild now, under a solid ground, then a fade.
- */
 describe('macOS un-minimize: one vibrancy rebuild, covered, then a fade', () => {
   const hr = WM.slice(WM.indexOf('const _hardResetVibrancy = '), WM.indexOf("state.mainWindow.on('restore', _hardResetVibrancy)"));
 
@@ -81,9 +61,7 @@ describe('macOS un-minimize: one vibrancy rebuild, covered, then a fade', () => 
     expect(ground).toBeGreaterThan(-1);
     expect(ground).toBeLessThan(hr.indexOf('_rebuildMainGlass(win)'));
     expect(hr).toMatch(/_paintGround\('transparent', 240\)/);
-    // A fullscreen shield or a newer rebuild owns the ground: never fade under it.
     expect(hr).toMatch(/if \(tok !== _rebuildTok \|\| _fsShieldUp\) return;/);
-    // The paint is confirmed on screen (double rAF), not just requested.
     expect(WM).toMatch(/const _paintGround = [\s\S]{0,700}requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\)/);
   });
 
@@ -96,12 +74,6 @@ describe('macOS un-minimize: one vibrancy rebuild, covered, then a fade', () => 
   });
 });
 
-/**
- * "When the app first launches or when I open it from minimize, it starts
- * solid, then does the liquid glass. The mini strip doesn't." The show/restore
- * rebuild (solid ground, tear down + re-add the material, fade) is the
- * vibrancy's cure; Liquid Glass never needed it and the strip never ran it.
- */
 describe('macOS Liquid Glass: no solid flash on launch or un-minimize', () => {
   const hr = WM.slice(WM.indexOf('const _hardResetVibrancy = '), WM.indexOf("state.mainWindow.on('restore', _hardResetVibrancy)"));
   it('the show/restore rebuild is skipped entirely on a Liquid Glass window, before any ground is painted', () => {

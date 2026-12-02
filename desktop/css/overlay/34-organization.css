@@ -1,6 +1,3 @@
-/* ══ Settings → Organization (a company's own app, its admins only — ADR 0037) ══
-   Built from the Settings page's own pieces (qm-heading, qm-row, qm-toggle,
-   qm-btn-connect, qm-btn-ghost): same type, same glass, no new colours. */
 .qm-org__head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .qm-org__brand { display: flex; align-items: center; gap: 14px; }
 .qm-org__logo { width: 44px; height: 44px; border-radius: 11px; object-fit: contain; flex-shrink: 0; }
@@ -18,8 +15,6 @@
 .qm-org__emails:focus { border-color: rgba(99,140,255,0.55); }
 .qm-org__invite-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .qm-org__role-label { font-size: 13px; color: rgba(255,255,255,0.72); }
-/* The role dropdowns are the app's own .qm-select (07-settings.css), sized to
-   their two words; in the table, a little shorter to sit in a row. */
 .qm-org__role { width: 132px; flex: none; }
 .qm-org__table .qm-org__role select { padding-top: 7px; padding-bottom: 7px; }
 .qm-org__invite-row .qm-btn-connect { margin-left: auto; }
@@ -40,9 +35,6 @@
 .qm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 
-/* The organization's data sources (org-sources.js, ADR 0040): the Connect
-   tab's own rows (.qm-app-row), a status dot, and the tools an admin turns on
-   or off under each. Shared by Settings › Organization and Settings › Connect. */
 .qm-org__sources { margin-bottom: 8px; max-width: 760px; }
 .qm-src { border-bottom: 1px solid var(--qm-border-1); }
 .qm-src .qm-app-row { border-bottom: none; flex-wrap: wrap; }
@@ -89,9 +81,6 @@
 .qm-src__choice-sub { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: rgba(255,255,255,0.6); }
 .qm-src__form-row { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* Microsoft 365 (org-sources.js, ADR 0043 addendum 2026-11-08): the
-   organization's own Microsoft app. What IT registers, to copy, and the form
-   for its three values, under the card like a source's tools. */
 .qm-ms__needs, .qm-ms__form { margin: 0 4px 12px 56px; }
 .qm-ms__needs { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); }
 .qm-ms__need { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
@@ -100,15 +89,11 @@
 .qm-ms__need .qm-btn-ghost { padding: 5px 10px; font-size: 12px; }
 .qm-ms__form { margin-top: 0; }
 
-/* ══ Admin pages (the sidebar's Admin group — ADR 0037 addendum 2026-11-06) ══
-   What was Settings › Organization, one page per job, on the Settings page's
-   own pieces and tokens (.qm-settings). */
 .qm-admin-scroll { padding-top: 28px; padding-bottom: 84px; }
 .qm-settings.qm-admin { height: auto; }
 .qm-admin__lede { margin: 2px 0 0; max-width: 660px; font-size: 13px; line-height: 1.5; color: var(--qm-text-3); }
 .qm-admin__body { max-width: 860px; }
 
-/* Policies (src/overlay/admin-policies.js): one card per switch, four choices. */
 .qm-pol { display: flex; flex-wrap: wrap; gap: 16px 24px; padding: 18px 20px; margin-bottom: 12px;
   border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
 .qm-pol__text { flex: 1 1 240px; min-width: 0; }
@@ -126,10 +111,6 @@
 .qm-pol__hint { font-size: 12px; color: var(--qm-text-3); }
 .qm-pol__foot { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--qm-text-3); }
 
-/* Admin › AI models & keys (src/overlay/admin-ai.js, ADR 0037 addendum
-   2026-11-06, phase 2): a key per provider, a model per task, the monthly
-   budget. The personal key screen's form pieces (31-own-key.css: .qm-ok-input,
-   .qm-ok-ack, .qm-ok__error) on the Settings page's tokens. */
 .qm-admin__only { align-self: flex-start; margin-top: 6px; padding: 3px 10px; border-radius: 999px;
   font-size: 11.5px; font-weight: 600; color: var(--qm-text-3); background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
 .qm-ai__section { margin-bottom: 30px; }
@@ -142,10 +123,6 @@
 .qm-ai-load p { flex: 1; margin: 0; font-size: 13px; color: var(--qm-text-3); }
 .qm-ai-load.is-bad p { color: #fca5a5; }
 
-/* Provider keys: one row each, a form under its row while adding. Every row
-   is two lines on one grid, whatever its state: the provider and how its key
-   stands, then what that means and what can be done. In a narrow window the
-   actions take a line of their own. */
 .qm-ai-keys { container-type: inline-size; display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--qm-border-2); background: var(--qm-surface-2); }
 .qm-ai-key { padding: 14px 18px; border-top: 1px solid var(--qm-border-1); }
 .qm-ai-key:first-child { border-top: none; border-radius: 14px 14px 0 0; }
@@ -183,7 +160,6 @@
 .qm-ai-form__actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .qm-ai-form__note { font-size: 12px; color: var(--qm-text-3); }
 
-/* Models: Automatic or a model per task. */
 .qm-ai-seg { display: inline-flex; gap: 2px; margin-top: 12px; padding: 3px; border-radius: 11px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
 .qm-ai-seg__opt { padding: 7px 16px; border: none; border-radius: 8px; background: transparent; color: var(--qm-text-3);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s var(--qm-ease), color .15s var(--qm-ease); }
@@ -208,7 +184,6 @@
 .qm-ai-cost { font-weight: 600; letter-spacing: .04em; color: var(--qm-text-1); white-space: nowrap; }
 .qm-ai-cost__off { color: rgba(255,255,255,0.22); }
 
-/* The monthly budget: what was spent, the line, when admins are emailed. */
 .qm-ai-budget { margin-top: 12px; padding: 16px 18px; border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
 .qm-ai-budget__top { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--qm-text-2); }
 .qm-ai-budget__spent b { font-size: 16px; font-weight: 700; color: var(--qm-text-1); }
@@ -227,7 +202,6 @@
 .qm-ai-money input { flex: 1; min-width: 0; padding: 9px 0; border: none; background: transparent; outline: none;
   color: rgba(255,255,255,0.92); font-family: inherit; font-size: 13px; }
 
-/* If a key stops working, and Save. */
 .qm-ai-note { max-width: 760px; padding: 14px 18px; border-radius: 14px; border: 1px dashed var(--qm-border-3); }
 .qm-ai-note b { font-size: 13px; color: var(--qm-text-1); }
 .qm-ai-note p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--qm-text-3); }
@@ -236,14 +210,7 @@
 .qm-ai-save__msg { font-size: 12.5px; color: var(--qm-text-3); }
 .qm-ai-save__msg.is-bad { color: #fca5a5; }
 
-/* Admin › Activity (src/overlay/admin-activity.js, ADR 0037 addendum
-   2026-11-06, phase 3): totals, a chart, bars, tables and a detail panel, on
-   the Settings page's tokens. Details of requests only: no text anyone wrote. */
 .qm-admin__body--wide { max-width: 1180px; }
-/* The activity console is tables and a chart, not reading: its page column is
-   the design's 1180px where the window allows, not the app's 960px. Only the
-   variable the scroller's padding reads changes (02-layout.css), so the
-   gutters and the scrollbar stay where every page has them. */
 #adminActivityView { --content-col: 1180px; }
 .qm-admin__lede--icon { display: flex; align-items: center; gap: 8px; }
 .qm-admin__lede--icon svg { flex-shrink: 0; }
@@ -287,13 +254,9 @@
 .qm-act-dim2 { color: var(--qm-text-2); }
 .qm-act-mono { font-family: var(--qm-mono); font-size: 12px; color: var(--qm-text-3); overflow-wrap: anywhere; }
 
-/* Overview: six totals (six across, else three, else two: never one left on
-   a row of its own), then the chart, then four cards. */
 .qm-act-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @container (min-width: 520px) { .qm-act-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 880px) { .qm-act-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-/* Each total's label, figure and note share rows with its neighbours', so a
-   label that wraps ("Spend on your keys") never pushes its figure out of line. */
 .qm-act-tile { min-width: 0; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start;
   padding: 16px; border-radius: 14px; background: var(--qm-surface-2); border: 1px solid var(--qm-border-2); }
 .qm-act-tile__k { font-size: 13px; color: var(--qm-text-3); }
@@ -307,8 +270,6 @@
 .qm-act-card__head > .qm-act-sub { margin: 0; font-size: 12px; }
 .qm-act-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
 
-/* The chart: three lines at a whole step, a bar per day (per hour today);
-   today's bar is lighter, being only part of a day. */
 .qm-act-chart { display: flex; gap: 10px; }
 .qm-act-chart__y { display: flex; flex-direction: column; justify-content: space-between; width: 34px; height: 200px; font-size: 11px; color: var(--qm-text-3); text-align: right; font-variant-numeric: tabular-nums; }
 .qm-act-chart__y span:first-child { transform: translateY(-6px); }
@@ -324,8 +285,6 @@
 .qm-act-bar.is-hover > span { background: var(--qm-accent-text); }
 .qm-act-chart__x { display: flex; gap: 2px; }
 .qm-act-chart__x span { flex: 1 1 0; min-width: 0; overflow: visible; white-space: nowrap; font-size: 11px; color: var(--qm-text-3); }
-/* A few days (early in a month, a week): bars of a sensible width, centred
-   in their day, with the day under each. */
 .qm-act-chart--few .qm-act-bar { justify-content: center; }
 .qm-act-chart--few .qm-act-bar > span { max-width: 44px; }
 .qm-act-chart--few .qm-act-chart__x span { text-align: center; }
@@ -336,7 +295,6 @@
 .qm-act-tip__e { margin-top: 2px; font-size: 12px; color: var(--qm-text-2); }
 .qm-act-daytable { max-height: 260px; overflow-y: auto; border-radius: 10px; border: 1px solid var(--qm-border-2); }
 
-/* Bars with a label and a value (features, models, a person's mix). */
 .qm-act-row { display: grid; grid-template-columns: 130px minmax(0, 1fr) 64px; align-items: center; gap: 12px; font-size: 13px; }
 .qm-act-row--wide { grid-template-columns: 150px minmax(0, 1fr) 72px; }
 .qm-act-row--sm { grid-template-columns: 124px minmax(0, 1fr) 36px; gap: 10px; font-size: 12px; }
@@ -346,7 +304,6 @@
 .qm-act-row--sm .qm-act-meter { height: 8px; }
 .qm-act-meter > span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--qm-accent); }
 
-/* Needs attention. */
 .qm-act-attn { display: flex; align-items: flex-start; gap: 12px; }
 .qm-act-ico { display: inline-flex; flex-shrink: 0; margin-top: 1px; }
 .qm-act-ico--bad { color: #fca5a5; }
@@ -357,7 +314,6 @@
 .qm-act-attn--bad .qm-act-attn__t { color: #fecaca; }
 .qm-act-attn__d { margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--qm-text-3); }
 
-/* Tables. */
 .qm-act-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .qm-act-table th { padding: 11px 12px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--qm-text-3); border-bottom: 1px solid var(--qm-border-2); white-space: nowrap; }
 .qm-act-table td { padding: 8px 12px; color: var(--qm-text-1); border-top: 1px solid var(--qm-border-1); vertical-align: middle; }
@@ -373,8 +329,6 @@
 .qm-act-table--people { min-width: 640px; }
 .qm-act-table--log { min-width: 740px; }
 .qm-act-table--log td:nth-child(2), .qm-act-table--log td:nth-child(3) { white-space: nowrap; }
-/* A narrow page keeps the columns that matter in view rather than scrolling
-   them off the side: what the details panel also shows goes first. */
 @container (max-width: 759px) {
   .qm-act-c-model, .qm-act-c-tokens { display: none; }
   .qm-act-table--log { min-width: 0; }
@@ -412,7 +366,6 @@
 .qm-act-time { min-height: 34px; padding: 0; border: none; background: transparent; color: var(--qm-text-1); font: inherit; font-size: 13px;
   font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255,255,255,0.25); text-underline-offset: 3px; }
 
-/* Filters above the tables. */
 .qm-act-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .qm-act-input { flex: 1 1 220px; max-width: 320px; min-height: 38px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; outline: none;
   background: var(--qm-surface-3); color: var(--qm-text-1); border: 1px solid var(--qm-border-2); font: inherit; font-size: 13.5px; }
@@ -430,10 +383,6 @@
   background: transparent; color: var(--qm-text-2); cursor: pointer; }
 .qm-act-chip button:hover { background: var(--qm-hover); color: var(--qm-text-1); }
 
-/* A table beside its detail panel. The table keeps the room its columns need
-   (the log's seven, the people's five); when the window can't give both, the
-   panel goes under it rather than squeezing a column off the side. Beside a
-   long table, the panel stays in view as it scrolls. */
 .qm-act-split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin-top: 14px; }
 .qm-act-split--log > .qm-act-tablewrap { flex-basis: 740px; }
 .qm-act-split--people > .qm-act-tablewrap { flex-basis: 600px; }

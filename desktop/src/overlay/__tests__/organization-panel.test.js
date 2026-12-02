@@ -4,19 +4,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// Settings › Organization in a company's own app (ADR 0037). Its two role
-// pickers ("Join as", and each person's role) were bare <select>s: on Windows
-// they opened as the system's white list, the white option text unreadable on
-// it ("it looks white. It doesn't match the aesthetic"). They are the app's own
-// dropdown now, .qm-select with its caret and its dark options, as every other
-// dropdown in Settings (Microphone, Language) is. This runs the real module on
-// the real panel.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
 const html = read('overlay.html');
-// The Admin pages (the sidebar's Admin group; Settings › Organization until
-// 2026-11-06): one block in overlay.html between two markers.
 const start = html.indexOf('<!-- ADMIN VIEWS START');
 const PANEL = html.slice(start, html.indexOf('<!-- ADMIN VIEWS END -->'));
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
@@ -53,7 +44,7 @@ describe('the Organization panel’s role pickers are the app’s own dropdown',
     await org.loadOrganization();
     await flush();
     const roles = [...document.querySelectorAll('#qmOrgPeople select')];
-    expect(roles).toHaveLength(1);   // the member; an invitation's role is text
+    expect(roles).toHaveLength(1);
     expect(roles.every(isAppDropdown)).toBe(true);
     expect(roles[0].value).toBe('admin');
     expect(roles[0].getAttribute('aria-label')).toBe('Role for focav48853@hiringview.com');

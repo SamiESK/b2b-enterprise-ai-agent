@@ -1,24 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * admin-activity-preview.js — a company app's main window, opened at Admin ›
- * Activity, in a browser, with sample data (scripts/fixtures/activity-sample.js:
- * a made-up company, "Acme"). To look at and click through the page without a
- * server, an account or a company build. Nothing leaves this computer.
- *
- *   cd desktop
- *   npm run preview:activity                       (builds the page, then serves it)
- *   node scripts/admin-activity-preview.js --port 5200
- *
- * then open the address it prints. The page is the real HTML, CSS and
- * scripts, with brand-preload.js as a company's app runs it. Only the
- * Electron side is a stand-in, and it asks this script, which answers from
- * the sample the way the server would (server/companyActivity.js): the range
- * changes the numbers, the log's filters filter, a new request arrives every
- * 15 seconds (so "Live · today" moves), and Export CSV downloads the sample
- * with the server's columns. Ctrl+C stops it.
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -39,9 +21,7 @@ if (!fs.existsSync(BUILT)) {
   process.exit(1);
 }
 
-/* ── What the server would answer ───────────────────────────────────────── */
 
-// A request every 15 seconds since this script started (the newest 50 are kept).
 function live(s, now) {
   const n = Math.floor((now - STARTED) / LIVE_MS);
   const who = [
@@ -67,7 +47,6 @@ function overview(s, q, now) {
   return { ...o, requests: { ...o.requests, count: o.requests.count + n }, perDay: bump(o.perDay || []), perHour: bump(o.perHour || []) };
 }
 
-// The log's filters, as server/companyActivity.js applies them.
 function requestRows(s, q, now) {
   let rows = live(s, now).rows.concat(s.requests.requests);
   if (q.status === 'error') rows = rows.filter((r) => r.status === 'error');
@@ -82,7 +61,6 @@ function requestRows(s, q, now) {
   return rows;
 }
 
-// The CSV, with the columns of server/companyActivity.js requestsCsv / peopleCsv.
 const PROVIDER_LABEL = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter' };
 const PLATFORM_LABEL = { mac: 'Mac', windows: 'Windows', linux: 'Linux' };
 const RESULT_LABEL = { ok: 'OK', warn: 'Warning', error: 'Error', stopped: 'Stopped' };
@@ -112,10 +90,7 @@ function exportCsv(s, q, now) {
     ])]);
 }
 
-/* ── The stand-in for Electron's main process, loaded first in the page ──── */
 
-// A file of its own, not an inline script: the page's Content-Security-Policy
-// allows scripts from 'self' only.
 function standIn() {
   const preload = fs.readFileSync(path.join(ROOT, 'brand-preload.js'), 'utf8');
   return `(() => {
@@ -178,7 +153,6 @@ ${preload}
 `;
 }
 
-/* ── The server ─────────────────────────────────────────────────────────── */
 
 const ANSWERS = { activity: overview, people: (s) => s.people, requests: (s, q, now) => ({ ok: true, next: null, requests: requestRows(s, q, now) }), changes: (s) => s.changes };
 
@@ -202,7 +176,6 @@ const server = http.createServer((req, res) => {
       return res.end(exportCsv(s, q, now));
     }
     if (!ANSWERS[what]) { res.writeHead(404); return res.end(); }
-    // About as long as the real API takes, so the loading states show.
     return setTimeout(() => {
       res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(ANSWERS[what](s, q, now)));
@@ -212,9 +185,6 @@ const server = http.createServer((req, res) => {
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
   if (p === '/overlay.html') {
-    // The stand-in first, and a dark ground for the desktop the app's glass
-    // shows through (the page itself is see-through; over a browser's white
-    // it reads washed out).
     const html = fs.readFileSync(file, 'utf8').replace(/<head>/i, '<head>\n  <script src="/__preview/stand-in.js"></script>\n  <style>html:root { background: #202125 !important; }</style>');
     res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store' });
     return res.end(html);

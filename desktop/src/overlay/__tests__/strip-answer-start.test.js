@@ -1,21 +1,3 @@
-/**
- * A strip answer opens at its first line (2026-10-24: "when asking questions
- * on the mini strip, the answer displays at the bottom instead of the
- * beginning. I have to scroll up to read the answer from the start").
- *
- * The question is pinned to the top of the thread and the answer grows under
- * it. The view used to chase the end of the growing answer (the follow loop)
- * and, when it finished, jump to the very bottom — so a long answer was
- * always read from its last line. Now it follows only when the user asks:
- * they scroll down to the end themselves, or tap the ↓ button mid-answer.
- *
- * NO LAYOUT HERE: jsdom has no geometry, so these pin the rule in the source.
- * The behaviour was checked in headless Chromium against the real strip page
- * (mini-strip.html + src/strip): a 2,588 px answer in a 360 px thread used to
- * end scrolled to its bottom with its first line 2,258 px above the view; it
- * now stays on the question and the answer's first line, and after a tap on ↓
- * it rides to the end as before.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

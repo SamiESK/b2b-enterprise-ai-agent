@@ -4,11 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * QuickMind Assistant, slice 2 (ADR 0025): type into apps, edit the document in
- * front, and look and click. The server offers the actions and runs every look
- * of the looking and clicking (POST /api/agent/step); the desktop does the rest.
- */
 const require_ = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(SERVER, f), 'utf8');
@@ -34,9 +29,6 @@ describe('what is offered', () => {
   });
 
   it('not for a Google Doc whose own text the desktop could not read: only its outline was', () => {
-    // 2026-10-12: Docs paints the document into a canvas; without its export
-    // the desktop reads menus and the outline, and says so in this note
-    // (desktop/lib/macCapture.js). An edit built from the outline is not offered.
     const { GDOC_NOT_READ_NOTE } = require_(path.join(SERVER, '..', 'desktop', 'lib', 'macCapture.js'));
     const page = '[Browser tab — ReelHunter - Google Docs · https://docs.google.com/document/d/1AbC/edit]\nFile Edit View\n1. Bug: Preview button does nothing';
     expect(A.screenTextComplete(page)).toBe(true);
@@ -68,7 +60,7 @@ describe('an action in the reply', () => {
       .toEqual({ type: 'app_type', provider: 'assistant', app: 'TextEdit', new_document: 'true', text: 'test' });
     expect(A.screenAction({ type: 'app_type', provider: 'assistant', new_document: true, text: 'a' }, offered, 'x').new_document).toBe('true');
     expect(A.screenAction({ type: 'app_type', provider: 'assistant', new_document: 'nope', text: 'a' }, offered, 'x').new_document).toBe('false');
-    expect(A.screenAction({ type: 'app_type', provider: 'assistant', app: 'TextEdit' }, offered, 'x')).toBeNull();   // no text
+    expect(A.screenAction({ type: 'app_type', provider: 'assistant', app: 'TextEdit' }, offered, 'x')).toBeNull();
   });
 
   it('document_edit: changes made in place, each one in the document exactly once', () => {
@@ -76,8 +68,6 @@ describe('an action in the reply', () => {
     const ok = A.screenAction({ type: 'document_edit', provider: 'assistant', summary: 'Marked done',
       edits: [{ find: '☐ Fix login', replace: '☑ Fix login' }] }, offered, 'x', doc);
     expect(ok).toEqual({ type: 'document_edit', provider: 'assistant', summary: 'Marked done', edits: [{ find: '☐ Fix login', replace: '☑ Fix login' }] });
-    // A change whose text is not in the document, or is there twice, would be
-    // made in the wrong place: it is left out, and with none left, so is the action.
     const two = { screenText: `${DOC}
 ☐ Fix login` };
     expect(A.screenAction({ type: 'document_edit', provider: 'assistant', summary: 's', edits: [{ find: '☐ Fix login', replace: '☑ Fix login' }] }, offered, 'x', two)).toBeNull();
@@ -85,29 +75,22 @@ describe('an action in the reply', () => {
     const some = A.screenAction({ type: 'document_edit', provider: 'assistant', summary: 's',
       edits: [{ find: '☐ Add export', replace: '☑ Add export' }, { find: 'not in it', replace: 'y' }] }, offered, 'x', doc);
     expect(some.edits).toEqual([{ find: '☐ Add export', replace: '☑ Add export' }]);
-    // The old shape, the whole document retyped, is never passed on.
     expect(A.screenAction({ type: 'document_edit', provider: 'assistant', summary: 'Marked done', text: '☑ Fix login\n☑ Add export' }, offered, 'x', doc)).toBeNull();
-    // Without the document there is nothing to check a change against.
     expect(A.screenAction({ type: 'document_edit', provider: 'assistant', summary: 's', edits: [{ find: '☐ Fix login', replace: '☑ Fix login' }] }, offered, 'x')).toBeNull();
   });
 
   it('document_edit: a change is one line or less, changes something, and stays within limits', () => {
-    expect(A.documentEdits([{ find: '☐ Fix login\n☐ Add export', replace: 'x' }], DOC)).toBeNull();   // an app's Find cannot cross lines
-    expect(A.documentEdits([{ find: '☐ Fix login', replace: '☐  Fix login' }], DOC)).toBeNull();      // changes nothing
+    expect(A.documentEdits([{ find: '☐ Fix login\n☐ Add export', replace: 'x' }], DOC)).toBeNull();
+    expect(A.documentEdits([{ find: '☐ Fix login', replace: '☐  Fix login' }], DOC)).toBeNull();
     expect(A.documentEdits([{ find: '☐ Fix login', replace: 'x'.repeat(4001) }], DOC)).toBeNull();
     expect(A.documentEdits('[{"find":"☐ Fix login","replace":"☑ Fix login"}]', DOC)).toEqual([{ find: '☐ Fix login', replace: '☑ Fix login' }]);
-    // An app's Find ignores case, so does the count.
     expect(A.countInDocument('Fix Login\nfix login', 'fix login')).toBe(2);
-    // A line may be added after one that is there.
     expect(A.documentEdits([{ find: '☐ Add export', replace: '☐ Add export\n☐ Add import' }], DOC)).toEqual([{ find: '☐ Add export', replace: '☐ Add export\n☐ Add import' }]);
     const many = Array.from({ length: 50 }, (_, i) => ({ find: `line ${i} end`, replace: `LINE ${i}` }));
     expect(A.documentEdits(many, many.map((e) => e.find).join('\n'))).toHaveLength(A.EDIT_LIMITS.max);
   });
 
   it('document_edit: the server and the desktop keep the same rules (one rule, two files)', () => {
-    // The desktop checks every change again against a fresh read
-    // (desktop/lib/assistant/policy.js). If the two drift, a change the
-    // server let through is refused at the user's Mac, or the reverse.
     const D = require_(path.join(SERVER, '..', 'desktop', 'lib', 'assistant', 'policy.js'));
     expect(D.EDIT_LIMITS).toEqual(A.EDIT_LIMITS);
     const doc = 'Bugs\n☐ Fix login\n☐ Add export\nBug\nbug report\nA B  c';
@@ -131,13 +114,12 @@ describe('an action in the reply', () => {
   });
 
   it('document_edit: new content goes after a whole line found once, in markdown (2026-10-12)', () => {
-    // "Using the same format, add a section": a change in place is plain text.
     const doc = 'Bugs\n☐ Fix login\nThe end of the plan.';
     expect(A.documentEdits([{ after: 'The end of the plan.', insert: '## 3. New\r\n- [ ] x\n' }], doc))
       .toEqual([{ after: 'The end of the plan.', insert: '## 3. New\n- [ ] x' }]);
-    expect(A.documentEdits([{ after: 'Fix', insert: 'x' }], doc)).toBeNull();                 // mid-line
-    expect(A.documentEdits([{ after: 'Gone', insert: 'x' }], doc)).toBeNull();                // not there
-    expect(A.documentEdits([{ after: 'end of the plan.', insert: '   ' }], doc)).toBeNull();   // nothing to add
+    expect(A.documentEdits([{ after: 'Fix', insert: 'x' }], doc)).toBeNull();
+    expect(A.documentEdits([{ after: 'Gone', insert: 'x' }], doc)).toBeNull();
+    expect(A.documentEdits([{ after: 'end of the plan.', insert: '   ' }], doc)).toBeNull();
     const act = A.screenAction({ type: 'document_edit', provider: 'assistant', summary: 'Added a section',
       edits: [{ after: 'The end of the plan.', insert: '## 3. New' }, { find: '☐ Fix login', replace: '☑ Fix login' }] }, offered, 'x', { screenText: doc });
     expect(act.edits).toEqual([{ after: 'The end of the plan.', insert: '## 3. New' }, { find: '☐ Fix login', replace: '☑ Fix login' }]);
@@ -278,7 +260,6 @@ describe('the step route fails closed', () => {
       expect(at(gate), gate).toBeGreaterThan(-1);
       expect(at(gate), gate).toBeLessThan(call);
     }
-    // An unreadable quota or count is a refusal, not a pass.
     expect(R).toMatch(/\} catch \{\n\s*return res\.status\(503\)\.json\(\{ error: 'Could not check your usage\.', code: 'quota_unavailable' \}\);/);
   });
 

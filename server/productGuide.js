@@ -1,23 +1,5 @@
 'use strict';
 
-// productGuide.js — what QuickMind knows about itself.
-//
-// The assistant answers "what can you do?", "how do I…?" and "can you…?"
-// from this file, so every sentence here has to be TRUE of the app today,
-// written from the user's side of the screen (what they see, click, press),
-// never from the code's. It replaced a list in actionEngine.js that had gone
-// stale: it said Slack, Notion, GitHub and others fed the assistant data (only
-// Google does), and it knew nothing of files, photos, the snap grid or plans.
-//
-// Two parts:
-//   QUICKMIND_OVERVIEW  always in the system prompt (short).
-//   QUICKMIND_GUIDE     the full guide, added only when the message is ABOUT
-//                       QuickMind (isAboutQuickMind), so an ordinary task does
-//                       not pay for ~2k tokens it will never use.
-//
-// When a feature changes, change it here in the same commit, and the Help
-// guides too (desktop/src/overlay/help-content.js): the two are what users
-// and the assistant read, and they must not disagree.
 
 const QUICKMIND_OVERVIEW = `ABOUT QUICKMIND — what this app actually does (answer product questions from this, never from general AI knowledge):
 - Dictation: talk and QuickMind types clean text into whatever field the user is in, in any app.
@@ -157,9 +139,6 @@ const ANSWERING_ABOUT_QUICKMIND = `ANSWERING QUESTIONS ABOUT QUICKMIND — you A
 - Speak from the user's side of the screen: what they see, click and press. Never mention how QuickMind is built.
 - Keep it warm and brief. No marketing tone, no exclamation marks in every line.`;
 
-// Is this message ABOUT QuickMind (so the full guide is worth sending)?
-// Deliberately generous: a false positive costs a couple of thousand cached
-// tokens, a false negative makes the assistant answer from the short overview.
 const _ABOUT_RES = [
   /\bquick\s?mind\b/i,
   /\bquick\s?dot\b|\bmagic dot\b/i,

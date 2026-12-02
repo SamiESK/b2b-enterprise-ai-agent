@@ -1,25 +1,5 @@
 'use strict';
 
-/**
- * routes/admin.js — read-only usage-analytics reports for the operator (you).
- *
- * Gated by a single shared secret, NOT the normal Supabase auth: set
- * ADMIN_API_TOKEN in the environment and pass it as the `x-admin-token` header
- * (header ONLY — a `?token=` query param is rejected, since query strings land in
- * access logs, browser history, and Referer headers). If the env var is unset the
- * whole router 404s, so it can't be probed on deployments that never configured it.
- *
- * Every endpoint joins the per-user usage tables to `users` so a userId is
- * always resolved to a name + email. `?format=csv` on the list endpoints returns
- * a spreadsheet-ready download; otherwise JSON.
- *
- * Data sources:
- *   usage         — per-user, per-DAY rollup (requests, tokens, stt_seconds, cost)
- *   usage_events  — per-REQUEST rows with a feature `endpoint` label + model
- *   users         — id, email, name, created_at
- *   conversations / messages — chat CONTENT, read only by the two
- *                   /user/:id/conversations endpoints at the bottom (audited)
- */
 
 const express = require('express');
 const crypto = require('crypto');
@@ -27,19 +7,12 @@ const router = express.Router();
 const { pool } = require('../db');
 const logger = require('../logger');
 
-// ── auth: shared admin token ────────────────────────────────────────────────
-// A token this short is a placeholder, not a secret. Production ran for a
-// while with ADMIN_API_TOKEN set to the word "unused" (a filler value typed
-// into Secrets Manager), which made the whole admin API, including plan
-// changes and two-step resets for ANY account, open to anyone who guessed it.
-// Below this length the router stays off, exactly as if the token were unset.
-// `openssl rand -hex 32` gives 64 characters.
 const ADMIN_TOKEN_MIN_LENGTH = 32;
 let _weakTokenWarned = false;
 
 router.use((req, res, next) => {
   const configured = process.env.ADMIN_API_TOKEN;
-  if (!configured) return res.status(404).json({ error: 'not found' }); // feature off
+  if (!configured) return res.status(404).json({ error: 'not found' });
   if (configured.length < ADMIN_TOKEN_MIN_LENGTH) {
     if (!_weakTokenWarned) {
       _weakTokenWarned = true;
@@ -47,12 +20,7 @@ router.use((req, res, next) => {
     }
     return res.status(404).json({ error: 'not found' });
   }
-  // Header ONLY — never read the token from the query string, where it would be
-  // captured in access logs, browser history, and the Referer header.
   const supplied = req.get('x-admin-token') || '';
-  // Constant-time comparison so the token can't be recovered byte-by-byte via
-  // response timing. timingSafeEqual throws on unequal lengths, so guard first —
-  // an early length mismatch here doesn't leak the secret (its length is public).
   const a = Buffer.from(String(supplied));
   const b = Buffer.from(configured);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
@@ -61,13 +29,11 @@ router.use((req, res, next) => {
   next();
 });
 
-// Window in days from ?days= (clamped 1..365, default 30).
 function days(req) {
   const n = parseInt(req.query.days, 10);
   return Number.isFinite(n) ? Math.min(365, Math.max(1, n)) : 30;
 }
 
-// Render rows (array of flat objects) as CSV.
 function toCsv(rows) {
   if (!rows.length) return '';
   const cols = Object.keys(rows[0]);
@@ -79,7 +45,6 @@ function toCsv(rows) {
   return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }
 
-// Send rows as CSV download or JSON depending on ?format.
 function send(req, res, rows, filename) {
   if ((req.query.format || '').toLowerCase() === 'csv') {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -94,7 +59,6 @@ async function q(sql, params) {
   return rows;
 }
 
-// ── GET /api/admin/usage/summary?days=30 — one-glance overview ───────────────
 router.get('/usage/summary', async (req, res) => {
   try {
     const d = days(req);
@@ -116,7 +80,6 @@ router.get('/usage/summary', async (req, res) => {
   } catch (e) { logger.warn('admin', `summary: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/by-user?days=30[&format=csv] — per-user rollup ──────
 router.get('/usage/by-user', async (req, res) => {
   try {
     const d = days(req);
@@ -140,7 +103,6 @@ router.get('/usage/by-user', async (req, res) => {
   } catch (e) { logger.warn('admin', `by-user: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/by-feature?days=30[&format=csv] — per-feature ───────
 router.get('/usage/by-feature', async (req, res) => {
   try {
     const d = days(req);
@@ -162,10 +124,6 @@ router.get('/usage/by-feature', async (req, res) => {
   } catch (e) { logger.warn('admin', `by-feature: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/by-model?days=30[&format=csv] — model distribution ──
-// Which models the router actually chose, and what each cost. This is how you
-// verify the cost-first routing is working: Flash/Haiku/Lite should dominate
-// call counts while Sonnet/Pro/GPT-4o stay a small (earned) slice.
 router.get('/usage/by-model', async (req, res) => {
   try {
     const d = days(req);
@@ -187,7 +145,6 @@ router.get('/usage/by-model', async (req, res) => {
   } catch (e) { logger.warn('admin', `by-model: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/by-day?days=30[&format=csv] — daily totals ──────────
 router.get('/usage/by-day', async (req, res) => {
   try {
     const d = days(req);
@@ -207,7 +164,6 @@ router.get('/usage/by-day', async (req, res) => {
   } catch (e) { logger.warn('admin', `by-day: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/user/:id?days=30 — drill into one user ──────────────
 router.get('/usage/user/:id', async (req, res) => {
   try {
     const d = days(req);
@@ -234,8 +190,6 @@ router.get('/usage/user/:id', async (req, res) => {
   } catch (e) { logger.warn('admin', `user: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/export.csv?days=30 — raw events + name/email ────────
-// The firehose: one row per metered call, attributed, for your own pivots.
 router.get('/usage/export.csv', async (req, res) => {
   try {
     const d = days(req);
@@ -253,9 +207,6 @@ router.get('/usage/export.csv', async (req, res) => {
   } catch (e) { logger.warn('admin', `export: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/user/:id/transactions?days=30&limit=200 ─────────────
-// Every user-facing ACTION (command / dictation / meeting / quickdot) as one row:
-// its credit burn, the model that led it, and how many sub-calls it fanned into.
 router.get('/usage/user/:id/transactions', async (req, res) => {
   try {
     const d = days(req);
@@ -269,7 +220,6 @@ router.get('/usage/user/:id/transactions', async (req, res) => {
        ORDER BY created_at DESC LIMIT $3`,
       [req.params.id, String(d), limit]
     );
-    // Handy totals so you can eyeball the user's spend without summing by hand.
     const [tot] = await q(
       `SELECT COUNT(*) AS actions,
               ROUND(COALESCE(SUM(total_cost_usd),0)::numeric, 4) AS cost_usd,
@@ -284,9 +234,6 @@ router.get('/usage/user/:id/transactions', async (req, res) => {
   } catch (e) { logger.warn('admin', `user-transactions: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/usage/transaction/:txnId — one action's sub-call breakdown ─
-// The "1, 2, 3": every metered call this single action fanned into, with each
-// call's model + credits — so you can see exactly what an AI command consumed.
 router.get('/usage/transaction/:txnId', async (req, res) => {
   try {
     const [txn] = await q(
@@ -304,11 +251,6 @@ router.get('/usage/transaction/:txnId', async (req, res) => {
   } catch (e) { logger.warn('admin', `transaction: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── POST /api/admin/user/plan — set a user's plan (no Stripe yet) ─────────────
-// Body: { plan: 'free'|'pro'|'max', id?: <uuid>, email?: <string> }. Identify the
-// user by id OR email. Used to stand up test accounts (a FreeTest / MaxTest) and
-// to promote/demote anyone by hand while billing doesn't exist. Busts the
-// planGate cache so the change takes effect immediately, not after the 30s TTL.
 router.post('/user/plan', async (req, res) => {
   try {
     const plan = String(req.body?.plan || '').toLowerCase();
@@ -330,14 +272,6 @@ router.post('/user/plan', async (req, res) => {
   } catch (e) { logger.warn('admin', `set-plan: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── POST /api/admin/user/mfa-reset — the lost-everything case (ADR 0010) ─────
-// Body: { email } or { id } (our users.id). Someone lost their authenticator
-// AND their recovery codes: the only exit is a person vouching for them, and
-// this is that person's one call. Unenrols every factor through GoTrue's
-// admin API and deletes the recovery codes, so the next sign-in is password
-// only. Identity is verified BEFORE this is called, by a human, against the
-// policy in docs/runbooks/mfa-reset.md — the endpoint does not and cannot.
-// Logged at WARN with the email: every reset is an audit line.
 router.post('/user/mfa-reset', async (req, res) => {
   try {
     const id = req.body?.id, email = req.body?.email;
@@ -375,12 +309,6 @@ router.post('/user/mfa-reset', async (req, res) => {
   } catch (e) { logger.warn('admin', `mfa-reset: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── POST /api/admin/user/reset-usage — wipe a user's usage for retesting ──────
-// Body: { id?: <uuid>, email?: <string>, includeMeetings?: bool }. Clears the
-// usage rollup + per-event + per-transaction rows so every meter/cap resets to
-// zero (AI commands, dictation minutes, premium credits). Meetings/dictation
-// pairs are only cleared when includeMeetings is true (that also deletes their
-// notes, so it's opt-in). Busts the planGate usage cache so it takes effect now.
 router.post('/user/reset-usage', async (req, res) => {
   try {
     const { id, email, includeMeetings } = req.body || {};
@@ -410,7 +338,6 @@ router.post('/user/reset-usage', async (req, res) => {
   } catch (e) { logger.warn('admin', `reset-usage: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/users — list users + plan (to find ids for plan-set) ───────
 router.get('/users', async (req, res) => {
   try {
     const rows = await q(
@@ -420,17 +347,9 @@ router.get('/users', async (req, res) => {
 });
 
 // ── Newcomers: who signed up, and what they have DONE ────────────────────────
-// Activity only, never content: counts, features, timing. No message,
-// dictation, note or meeting text is selected by either endpoint below, and
-// nothing from Google. The admin page (website, unlisted path) renders these.
-// (Conversation text has its own two endpoints further down, audited.)
-// An "action" is one usage_transactions row: command, quickdot, dictation,
-// meeting, meeting-keep. Dictations on the local fast path skip the
-// transaction and are counted from dictation_pairs instead.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// ── GET /api/admin/newcomers?days=30 — signups in the window, with activity ──
 router.get('/newcomers', async (req, res) => {
   try {
     const d = days(req);
@@ -483,7 +402,6 @@ router.get('/newcomers', async (req, res) => {
   } catch (e) { logger.warn('admin', `newcomers: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/user/:id/activity — one user's timeline (no content) ──────
 router.get('/user/:id/activity', async (req, res) => {
   try {
     const id = req.params.id;
@@ -510,19 +428,10 @@ router.get('/user/:id/activity', async (req, res) => {
   } catch (e) { logger.warn('admin', `user activity: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── Conversations: what a user asked and what QuickMind answered ─────────────
-// CONTENT, unlike everything above: what the user sent and what QuickMind
-// answered. Read-only, one user at a time. The list returns titles and counts;
-// message text comes back one conversation at a time, and every conversation
-// opened is logged at WARN with the user's email, the same audit line an MFA
-// reset gets. Conversations can include Gmail and Calendar content, which
-// Google's Limited Use policy restricts human access to; reading them here is
-// an operator decision made knowingly (2026-09-30).
 
 const CONV_LIST_MAX = 500;
 const CONV_MESSAGES_MAX = 2000;
 
-// ── GET /api/admin/user/:id/conversations?limit=200 — titles, newest first ───
 router.get('/user/:id/conversations', async (req, res) => {
   try {
     const id = req.params.id;
@@ -531,8 +440,6 @@ router.get('/user/:id/conversations', async (req, res) => {
     const [user] = await q(`SELECT id FROM users WHERE id = $1`, [id]);
     if (!user) return res.status(404).json({ error: 'user not found' });
     const [conversations, [tot], byDay] = await Promise.all([
-      // Counted from messages, not conversations.message_count, which the
-      // client maintains and can lag.
       q(`SELECT c.id, c.title, c.source, c.created_at, c.updated_at,
                 (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS messages
          FROM conversations c
@@ -553,9 +460,6 @@ router.get('/user/:id/conversations', async (req, res) => {
   } catch (e) { logger.warn('admin', `user conversations: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/user/:id/conversations/:convId — one conversation's text ──
-// Scoped to the user in the path: a conversation id belonging to someone else
-// answers 404, so the page can never show one user's chat under another's name.
 router.get('/user/:id/conversations/:convId', async (req, res) => {
   try {
     const { id, convId } = req.params;
@@ -577,20 +481,13 @@ router.get('/user/:id/conversations/:convId', async (req, res) => {
   } catch (e) { logger.warn('admin', `user conversation: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── About you: the onboarding answers, for analysis ──────────────────────────
-// What people do, what they came for, and where they heard of QuickMind
-// (server/aboutYou.js). These are answers people chose to give us, not
-// content; the free text is only what they typed into "Other" (80 characters).
 const { ROLES, USE_CASES, HEARD_FROM } = require('../aboutYou');
 
-// Every choice, in list order, with its count (zeros included, so a choice
-// nobody picked still shows up as nobody).
 function tally(list, counts) {
   const by = new Map(counts.map((r) => [r.id, Number(r.n)]));
   return list.map((c) => ({ id: c.id, label: c.label, n: by.get(c.id) || 0 }));
 }
 
-// ── GET /api/admin/about?days=30 — the breakdown for signups in the window ────
 router.get('/about', async (req, res) => {
   try {
     const d = days(req);
@@ -611,8 +508,6 @@ router.get('/about', async (req, res) => {
           WHERE ${win} AND about_role_other IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, [d]),
       q(`SELECT about_heard_other AS text, COUNT(*) AS n FROM users u
           WHERE ${win} AND about_heard_other IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, [d]),
-      // Who sticks around, by role: of the people in each role, how many did
-      // anything in the last 7 days.
       q(`SELECT u.about_role AS id, COUNT(*) AS users,
                 COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM usage_transactions t
                   WHERE t.user_id = u.id AND t.created_at > NOW() - INTERVAL '7 days')) AS active_7d
@@ -636,8 +531,6 @@ router.get('/about', async (req, res) => {
   } catch (e) { logger.warn('admin', `about: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── GET /api/admin/about/responses?days=30&format=csv — one row per person ────
-// For a spreadsheet: each signup's answers next to how much they have used it.
 router.get('/about/responses', async (req, res) => {
   try {
     const d = days(req);
@@ -657,12 +550,6 @@ router.get('/about/responses', async (req, res) => {
   } catch (e) { logger.warn('admin', `about responses: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── Companies: the License Manager (ADR 0037) ────────────────────────────────
-// QuickMind staff add a company here (website/site-src/qm-lic-*.html): the one
-// name and logo its people see, its seats, the day its license ends, and its
-// admins, who are emailed an invitation in the company's name. The key is
-// returned whole only when it is made. Behind the same token as every route
-// above; a company's own admins manage their people in routes/enterprise.js.
 const companies = require('../companies');
 const { inviteEmail } = require('../companyEmails');
 const { sendMail } = require('../mailer');
@@ -685,9 +572,6 @@ async function emailCompanyInvite(company, invite) {
   return sent;
 }
 
-// ── Self-hosted servers' licenses (ADR 0047) ─────────────────────────────────
-// A license here is what a customer's own server checks in against; pausing
-// it is the kill switch. Its key is shown once, at creation or replacement.
 const onpremAuthority = require('../licenseAuthority');
 function onpremError(res, e, what) {
   if (e && e.status) return res.status(e.status).json({ error: e.message, code: e.code });
@@ -748,8 +632,6 @@ router.post('/companies', async (req, res) => {
         invites.push({ email: inv.email, sent: !!s.ok, error: s.ok ? null : 'Not sent. Use Send again.' });
       }
     } catch (e) {
-      // The company exists; say what went wrong with its admins instead of
-      // losing the key, which is shown only now.
       invites = adminEmails.map((email) => ({ email, sent: false, error: e.message }));
     }
     logger.info('admin', `company created: ${company.name} (${company.id}), ${company.seats} seats`);
@@ -774,10 +656,6 @@ router.patch('/companies/:id', async (req, res) => {
   } catch (e) { companyError(res, e, 'update'); }
 });
 
-// Delete a company for good, with the accounts of the people staff chose
-// (companies.deleteCompany). Body: { confirm: "<the company's name>",
-// deleteAccounts: [<user ids of its members>] }. Nothing is undone: the
-// License Manager makes staff type the name and lists who goes.
 router.delete('/companies/:id', async (req, res) => {
   try {
     const b = req.body || {};
@@ -831,12 +709,6 @@ router.delete('/companies/:id/invites/:inviteId', async (req, res) => {
   } catch (e) { companyError(res, e, 'revoke'); }
 });
 
-// ── An organization's own AI key (ADR 0037, addendum 2026-11-02) ────────────
-// Read-only here. The company's admins set, check and remove it in their app
-// (Settings › Organization, routes/enterprise.js): the key is the company's,
-// so nobody at QuickMind handles it. Staff see whose AI the company runs on,
-// whether the key works, who set it and what it spent this month, which is
-// what a support question needs. The key itself never leaves the server.
 const companyAiKey = require('../companyAiKey');
 
 function aiKeyView(companyId) {

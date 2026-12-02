@@ -4,16 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * The NOTES block: each saved note's id, title and first words, in every
- * command's context (routes/ai.js), so the model can name a note to update.
- *
- * The live scorecard, 2026-11-04 (4 answers a side): "what's in my Acme note?"
- * was answered, 1 run in 4, with the note's first 100 characters quoted as if
- * they were all of it («Your "Acme renewal" note says: "… and she wants SSO
- * before the"»), and "what did I promise Priya?" from the same words, with no
- * lookup. Nothing said the preview was cut. Now a cut preview says so.
- */
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const { notesIndexContext } = require_(path.join(SERVER, 'notesIndex.js'));

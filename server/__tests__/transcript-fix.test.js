@@ -6,14 +6,6 @@ import { applySegmentFixes, FixError, MAX_CHANGES } from '../transcriptFix.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * A USER'S CORRECTION LANDS EXACTLY WHERE THEY POINTED, WITHIN BOUNDS.
- *
- * The desktop's one-click fix sends { index, speaker, all? }. The server
- * applies it to the stored transcript with limits a client cannot exceed,
- * refuses reserved labels as targets, keeps speaker_names consistent, and
- * the route wires it in with the same ownership check every meeting route has.
- */
 
 const segs = () => [
   { speaker: 'Speaker 1', text: 'a', start: 0, end: 5, confidence: 0.6 },
@@ -30,7 +22,7 @@ describe('applySegmentFixes', () => {
     expect(r.applied).toBe(1);
     expect(r.segments[1]).toEqual({ speaker: 'Dana Cruz', text: 'b', start: 6, end: 10, confidence: 0.99, fixedBy: 'user' });
     expect(r.segments[0].speaker).toBe('Speaker 1');
-    expect(r.speakerNames).toEqual({ 'Speaker 1': 'Speaker 1', Me: 'Me', 'Dana Cruz': 'Dana Cruz' });   // Speaker 2 has no lines now
+    expect(r.speakerNames).toEqual({ 'Speaker 1': 'Speaker 1', Me: 'Me', 'Dana Cruz': 'Dana Cruz' });
     expect(input[1].speaker).toBe('Speaker 2');
   });
 

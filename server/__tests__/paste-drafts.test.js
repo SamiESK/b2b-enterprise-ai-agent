@@ -4,14 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * What is pasted (ADR 0039). 2026-11-04: a corrected email, with one line
- * about the sign-off rule it had just fixed, was pasted nowhere: a paste was
- * the whole reply or nothing, and the model rightly chose nothing. The prompt
- * now puts the message in a [DRAFT] block whenever anything else is said, and
- * the apps paste only that (drafts.test.js holds the parser). The scorecard
- * judges both: whether an answer asks to be pasted, and what would be.
- */
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const P = require_(path.join(SERVER, 'actionEngine.js')).__prompt;
@@ -35,12 +27,8 @@ describe('the prompt', () => {
     expect(P.DRAFT_RULES).toMatch(/A reply that is only that text needs no block, unless it is a new email \(next rule\)\./);
   });
 
-  // 2026-11-04: "it should be a Send via Gmail … a compose email tab … with the
-  // subject body etc. left for me to add the recipient." The card can only fill
-  // Gmail's Subject if the draft carries one, and only shows a card for a block.
   it('a new email always gets a block, its Subject line first; a reply in its thread never has one', () => {
     expect(P.DRAFT_RULES).toMatch(/A NEW email, one that starts a conversation rather than answering inside a thread that is open on screen, always goes in a block, even when it is all your reply holds\. Its first line is "Subject: " and the subject, then a blank line, then the message, like this:\n\[DRAFT\]\nSubject: Parking at the new office\n\nHi Leila,\n…\n\[\/DRAFT\]\n/);
-    // 2026-11-04 live run: Flash-Lite gave 3 of 4 in-thread replies "Subject: Re: …".
     expect(P.DRAFT_RULES).toMatch(/A reply in an open thread, a chat message or a post never has a Subject line, not even "Re: …": the thread keeps its own\./);
     expect(P.DRAFT_RULES).toMatch(/Inside the block, only the message \(after a new email's Subject line\)/);
   });
@@ -105,8 +93,6 @@ describe('the scorecard judges what is pasted', () => {
   });
 });
 
-// A new email carries its subject for the card's field and Send via Gmail; a
-// reply inside its thread has none (ADR 0039 addendum, 2026-11-04).
 describe('the scorecard judges a new email\'s Subject line', () => {
   const live = require_(path.join(SERVER, 'scorecard/live.js'));
   const NEW = { id: 'n', expect: { sources: ['none'], paste: false, subject: true } };
@@ -118,9 +104,6 @@ describe('the scorecard judges a new email\'s Subject line', () => {
     expect(judge(NEW, `Here it is.\n\n[DRAFT]\nSubject: Monthly payroll from January 2027\n\n${MAIL}\n[/DRAFT]`, false).status).toBe('ok');
   });
 
-  // 2026-11-04 live run: the model sometimes wrote the payroll email with no
-  // block, Subject line first. The apps make that the email's card all the same
-  // (renderReply), so it is right; with a line before it, there is no card.
   it('right too: the whole reply is the email, Subject line first, with no block', () => {
     expect(judge(NEW, `Subject: Monthly payroll\n\n${MAIL}`, false).status).toBe('ok');
   });
@@ -138,14 +121,10 @@ describe('the scorecard judges a new email\'s Subject line', () => {
     expect(judge(REPLY, 'Subject: Thursday at 3\n\nHi Sam,\n\nThursday works.', true).misses).toContain('gives a reply in its thread a Subject line');
   });
 
-  // The app drops a "Re: …" subject line (drafts.js splitSubject): the reply is
-  // shown and pasted as a reply, and the judge reads it the same way
-  // (2026-11-04: Flash-Lite wrote one on 4 of 4 in-thread replies, Flash on 1).
   it('a reply carrying its thread\'s "Subject: Re: …" is right: the app drops the line', () => {
     const answer = '[DRAFT]\nSubject: Re: Quick sync?\n\nHi Sam,\n\nThursday at 3 works.\n[/DRAFT]';
     expect(judge(REPLY, answer, true).status).toBe('ok');
     expect(live.pastedText(answer)).toBe('Hi Sam,\n\nThursday at 3 works.');
-    // …and a new email that calls itself "Re:" has no subject of its own.
     expect(judge(NEW, '[DRAFT]\nSubject: Re: payroll\n\nHi Irene,\n\nMonthly from January 2027.\n[/DRAFT]', false).misses).toContain('the new email has no Subject line');
   });
 
@@ -154,9 +133,7 @@ describe('the scorecard judges a new email\'s Subject line', () => {
     const { PASTE_UNJUDGED } = require_(path.join(SERVER, 'scorecard/cases.js'));
     const payroll = CASES.find((x) => x.id === 'email-new-payroll');
     expect(payroll.expect.subject).toBe(true);
-    expect(payroll.expect.forbid).toContain('email');   // no address, and they asked to write it: no send card
-    // Like Priya's: a new email with nothing open to paste into, so PASTE is
-    // taste (the first live run marked every answer "pasted", rightly by the rules).
+    expect(payroll.expect.forbid).toContain('email');
     expect('paste' in payroll.expect).toBe(false);
     expect(PASTE_UNJUDGED['email-new-payroll']).toBeTruthy();
     for (const id of ['paste-reply-on-screen', 'screen-reply', 'rules-email-reply', 'google-send-reply', 'memory-reply-my-way']) {

@@ -7,11 +7,6 @@ import { distillNotes, normalizeSections, bulletKey, DEFAULTS } from '../meeting
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-// "It is a bit TOO MUCH information with the notes. It needs to grab the most
-// important info, not literally everything." The saved Notes were the live
-// log verbatim — built to grow and never shrink. Now they are the summary
-// model's distilled sections from the full transcript, hard-capped, with the
-// live notes only as the fallback.
 
 const live = {
   title: 'Content sourcing',
@@ -29,7 +24,6 @@ describe('distillNotes — the saved Notes are the model\'s distilled sections',
     const out = distillNotes([{ heading: 'Repost detection', bullets: ['Cutting a scene from the original movie is treated as new content, not a repost.'] }], live);
     expect(out.distilled).toBe('model');
     expect(out.sections).toEqual([{ heading: 'Repost detection', bullets: ['Cutting a scene from the original movie is treated as new content, not a repost.'] }]);
-    // metadata still comes from the live notes
     expect(out.title).toBe('Content sourcing');
     expect(out.decisions).toEqual(live.decisions);
     expect(out.action_items).toEqual(live.action_items);

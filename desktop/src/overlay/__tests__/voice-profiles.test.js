@@ -11,20 +11,9 @@ const require_ = createRequire(import.meta.url);
 const vm = require_(path.join(DESKTOP, 'lib', 'voiceMatch.js'));
 const { createVoiceProfiles, FILE } = require_(path.join(DESKTOP, 'lib', 'voiceProfiles.js'));
 
-/**
- * A PERSON'S VOICE CARRIES THEIR NAME FROM ONE MEETING TO THE NEXT.
- *
- * voiceMatch is the arithmetic: a duration-weighted running mean of TitaNet
- * centroids per person, matched by cosine distance with a margin and an
- * absolute bar that loosens when the roster has narrowed the field.
- * voiceProfiles is the encrypted store around it. Vectors here are toy
- * 3-vectors; the rules are dimension-free.
- */
 
-// Four axes: three people plus a spare one to tilt toward, so a vector can be
-// a chosen distance from John while staying far from everyone else.
 const JOHN = [1, 0, 0, 0], MARTIN = [0, 1, 0, 0], DANA = [0, 0, 1, 0];
-const near = (v, eps) => vm.l2(v.map((x, i) => x + (i === 3 ? eps : 0)));   // tilt toward the spare axis
+const near = (v, eps) => vm.l2(v.map((x, i) => x + (i === 3 ? eps : 0)));
 
 describe('voiceMatch.learn', () => {
   it('a profile is a normalised running mean whose spread tracks how far samples sat from it', () => {
@@ -34,9 +23,8 @@ describe('voiceMatch.learn', () => {
     expect(p.n).toBe(2); expect(p.seconds).toBe(70);
     expect(p.spread).toBeGreaterThan(0); expect(p.spread).toBeLessThan(0.1);
     expect(Math.hypot(...p.centroid)).toBeCloseTo(1, 6);
-    // the mean leans toward the newer sample but stays John's
     expect(vm.cosDist(p.centroid, JOHN)).toBeLessThan(0.02);
-    expect(vm.learn(p, [NaN, 0, 0], 30)).toBe(p);   // a broken vector teaches nothing
+    expect(vm.learn(p, [NaN, 0, 0], 30)).toBe(p);
   });
 });
 
@@ -47,7 +35,7 @@ describe('voiceMatch.match', () => {
     const r = vm.match(near(JOHN, 0.2), profiles);
     expect(r.name).toBe('John');
     expect(r.distance).toBeLessThan(0.05);
-    expect(['Martin', 'Dana']).toContain(r.runnerUp.name);   // both exactly 1.0 away: a tie
+    expect(['Martin', 'Dana']).toContain(r.runnerUp.name);
     expect(r.narrowed).toBe(false);
   });
 
@@ -61,13 +49,11 @@ describe('voiceMatch.match', () => {
   });
 
   it('the roster narrows the field, and the bar loosens for a small field', () => {
-    // 0.40 from John (cos 0.6), 1.0 from everyone else: over the unbounded bar (0.35), under the narrowed one (0.45)
     const v = vm.l2([0.6, 0, 0, 0.8]);
     expect(vm.match(v, profiles).name).toBeNull();
     const r = vm.match(v, profiles, { candidates: ['john', 'Dana'] });
     expect(r.narrowed).toBe(true);
     expect(r.name).toBe('John');
-    // a roster that matches no profile leaves nothing to match
     expect(vm.match(v, profiles, { candidates: ['Nobody'] })).toBeNull();
   });
 
@@ -83,7 +69,6 @@ describe('the store', () => {
   beforeEach(() => { tmp = mkdtempSync(path.join(os.tmpdir(), 'qm-voice-')); });
   afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
-  // A stand-in for Electron's safeStorage: reversible, and visibly not plaintext.
   const fakeSafe = (available = true) => ({
     isEncryptionAvailable: () => available,
     encryptString: (s) => Buffer.from('ENC:' + Buffer.from(s, 'utf8').toString('base64')),
@@ -95,17 +80,17 @@ describe('the store', () => {
     expect(a.learn('John Smith', JOHN, 45)).toBe(true);
     expect(a.learn('John Smith', near(JOHN, 0.2), 30)).toBe(true);
     expect(a.learn('Martin Lee', MARTIN, 60)).toBe(true);
-    expect(a.learn('Speaker 2', DANA, 60)).toBe(false);     // a placeholder is not a person
-    expect(a.learn('Dana', DANA, 5)).toBe(false);           // too little speech to teach
+    expect(a.learn('Speaker 2', DANA, 60)).toBe(false);
+    expect(a.learn('Dana', DANA, 5)).toBe(false);
     expect(a.save()).toBe(true);
     const raw = readFileSync(path.join(tmp, FILE));
     expect(raw.toString('utf8').startsWith('ENC:')).toBe(true);
-    expect(raw.toString('utf8')).not.toContain('John');       // nothing readable on disk
+    expect(raw.toString('utf8')).not.toContain('John');
 
     const b = createVoiceProfiles({ userDataDir: tmp, safeStorage: fakeSafe() });
     expect(b.list().map((p) => [p.name, p.n, p.seconds])).toEqual([['John Smith', 2, 75], ['Martin Lee', 1, 60]]);
     expect(b.match(near(JOHN, 0.1)).name).toBe('John Smith');
-    expect(b.match(near(JOHN, 0.1), { roster: ['Martin Lee'] }).name).toBeNull();   // John is not on this call
+    expect(b.match(near(JOHN, 0.1), { roster: ['Martin Lee'] }).name).toBeNull();
   });
 
   it('without OS encryption nothing is written, but the running meeting still works', () => {
@@ -119,7 +104,7 @@ describe('the store', () => {
 
   it('rename moves a profile (merging into an existing one), remove deletes one, removeAll deletes the file', () => {
     const s = createVoiceProfiles({ userDataDir: tmp, safeStorage: fakeSafe() });
-    s.learn('Speaker A', JOHN, 60);   // (a real display name that happens to look odd is fine)
+    s.learn('Speaker A', JOHN, 60);
     s.learn('Jon Smith', JOHN, 60);
     s.learn('John Smith', near(JOHN, 0.1), 60);
     expect(s.rename('Jon Smith', 'John Smith')).toBe(true);
@@ -142,7 +127,7 @@ describe('the store', () => {
     expect(s.hasMe()).toBe(true);
     expect(s.distanceToMe(DANA)).toBe(0);
     expect(s.distanceToMe(JOHN)).toBe(1);
-    expect(s.list()).toEqual([]);                 // not a person in the list
+    expect(s.list()).toEqual([]);
     expect(s.removeMe()).toBe(true);
     expect(s.hasMe()).toBe(false);
   });

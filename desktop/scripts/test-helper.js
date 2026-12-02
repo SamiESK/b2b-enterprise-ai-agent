@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * test-helper.js — validate the compiled native UIA helper on Windows.
- *
- *   npm run build:uia        # compile native/uia/QuickMindUIA.exe first
- *   node scripts/test-helper.js
- *
- * Gives you 5s to switch to an app and SELECT text, then runs the helper's
- * commands through lib/uiaHelper.js (the exact path the app uses) and prints the
- * results. No powershell.exe is spawned.
- */
 
 const uia = require('../lib/uiaHelper');
 

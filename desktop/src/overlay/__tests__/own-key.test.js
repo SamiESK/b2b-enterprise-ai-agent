@@ -7,9 +7,6 @@ import { ownKeyView, ownKeyUsageRow, spendText } from '../own-key.js';
 import { isOwnKeyCode, ownKeyCopy, buildOwnKeyCard } from '../../shared/own-key-card.js';
 import { planFeaturesOwnKey } from '../../shared/plan-copy.js';
 
-// Your own AI key on the desktop (ADR 0022, phase 4): Settings → AI Model, the
-// card a command gets when the key can't be used (with Retry), and the
-// Bring Your Own plan on the Subscription screen.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const require_ = createRequire(import.meta.url);
@@ -33,7 +30,6 @@ describe('Settings → AI Model: ownKeyView', () => {
     for (const status of [null, 404, 500]) {
       expect(ownKeyView({ loadError: { status } }), String(status)).not.toMatch(/your key settings|load your key/i);
     }
-    // The controller hands the view the status of the failed read.
     expect(read('src/overlay/own-key.js')).toContain('_loadError = _snap ? false : { status: (k && k.status) || null };');
   });
 
@@ -56,13 +52,13 @@ describe('Settings → AI Model: ownKeyView', () => {
     expect(h).toContain('Add your key to use AI');
     expect(h).toContain('AI commands are paused');
     expect(h).toContain('qm-ok--warn');
-    expect(h).not.toContain('credits stop counting');   // it has none
+    expect(h).not.toContain('credits stop counting');
   });
 
   it('every button is a styled one', () => {
     const all = [ownKeyView({ loadError: true }), ownKeyView({ snap: snap(), ui: { mode: 'add', provider: 'openai' } }),
       ownKeyView({ snap: snap({ keys: [key('openai', { status: 'invalid' })] }) })].join('');
-    expect(all).not.toContain('qm-btn-secondary');   // only Help styles that class
+    expect(all).not.toContain('qm-btn-secondary');
   });
 
   it('a working key shows its spend and, on Pro, an off switch', () => {
@@ -129,7 +125,7 @@ describe('Settings → AI Model: ownKeyView', () => {
 
   it('the controller never keeps the pasted key, and confirms before removing one', () => {
     const src = read('src/overlay/own-key.js');
-    expect(src).toContain("key = '';                                    // never kept past the call");
+    expect(src).toMatch(/const saved = await a\.aiKeysSave\(sel, key, workspaceId \|\| undefined\);\s*key = '';/);
     expect(src).toMatch(/qmConfirm\(\{[\s\S]*?confirmText: 'Remove', danger: true/);
     expect(src).not.toMatch(/console\.(log|info|warn|error)\([^)]*key/i);
   });
@@ -219,10 +215,6 @@ describe('the card a command gets when the key cannot be used', () => {
   });
 });
 
-// A company's own AI key (ADR 0037, addendum 2026-11-02): the server stops a
-// member's request with the same byok_ codes and a sentence that names no
-// provider. The company's app has no AI Model page and its people cannot fix
-// the company's key, so the card points at their admin and offers Retry only.
 describe('in a company\'s app the key is the company\'s', () => {
   const MSG = "Your company's AI key was refused. Let your admin know; AI is paused until it's replaced.";
   const company = () => { window.qmBrand = { get: () => ({ enterprise: true, name: 'GOFSCO' }) }; };
@@ -241,7 +233,6 @@ describe('in a company\'s app the key is the company\'s', () => {
       buttons[0].click();
       expect(onRetry).toHaveBeenCalledTimes(1);
       expect(onSettings).not.toHaveBeenCalled();
-      // No sentence from the server: still the company's words, never Settings.
       expect(ownKeyCopy('byok_unavailable', '')).toEqual({ title: "Your company's AI key couldn't be used", detail: 'Let your admin know, then retry.', settings: false });
     } finally { quickmind(); }
   });
@@ -259,11 +250,6 @@ describe('in a company\'s app the key is the company\'s', () => {
   });
 });
 
-// The REAL client is the repo-root server/apiClient.js: a dev run loads it from
-// there (main.js serverPath), and packaging copies it into desktop/server/,
-// which is gitignored (scripts/stage-server.js). Phase 4 first landed in that
-// copy, so it never reached the repo: nothing could fetch or save a key, and
-// the section said "QuickMind couldn't be reached". These read the real file.
 describe('the desktop\'s server client carries the own-key calls', () => {
   const API = read('..', 'server', 'apiClient.js');
 
@@ -298,8 +284,6 @@ describe('a refusal before the stream starts reaches the surface', () => {
   });
 });
 
-// ipc/aiKeys.js takes ipcMain/shell from electron at require time: load it
-// with a stand-in electron and collect the handlers it registers.
 function loadBridge({ api = {}, shell = {} } = {}) {
   const handlers = {};
   const Module = require_('node:module');
@@ -385,9 +369,6 @@ describe('Profile → Subscription: the Bring Your Own plan (layout B)', () => {
   });
 });
 
-// An Anthropic key made outside any workspace must name one on every request
-// (ADR 0022). The form asks for the workspace only once the server says the
-// key needs one, and never makes the user paste the key twice.
 describe('an Anthropic key that needs a workspace', () => {
   const WS = 'wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ';
 
@@ -421,11 +402,9 @@ describe('an Anthropic key that needs a workspace', () => {
     const src = read('src/overlay/own-key.js');
     expect(src).toContain('const saved = await a.aiKeysSave(sel, key, workspaceId || undefined);');
     expect(src).toMatch(/saved\.code === 'key_needs_workspace'\) \{[\s\S]*?needsWorkspace: true \};/);
-    // what was typed moves from the old field to the new one on every re-render
     expect(src).toContain("const TYPED_FIELDS = ['qmOwnKeyInput', 'qmOwnKeyWorkspace'];");
     expect(src).toMatch(/for \(const \[id, value\] of typed\) \{ const el = value && host\.querySelector/);
-    // and the JS copy of the key still goes the moment the call returns
-    expect(src).toContain("key = '';                                    // never kept past the call");
+    expect(src).toMatch(/const saved = await a\.aiKeysSave\(sel, key, workspaceId \|\| undefined\);\s*key = '';/);
   });
 
   it('the bridge and preload pass it through, and only when there is one', async () => {

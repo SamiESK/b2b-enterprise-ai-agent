@@ -3,11 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The Pro lock screens (Memory, memory.js; Tasks, 32-tasks.css) have no ground
-// of their own: on the glass at tint 0 the wallpaper is right behind the words.
-// Memory's text was var(--t3), #464c68, and its list var(--t2), #8a90aa, and on
-// a blue-green wallpaper the paragraph all but vanished (2026-10-22). Both locks
-// now use white at the same set alphas.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');

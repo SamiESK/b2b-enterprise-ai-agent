@@ -1,14 +1,5 @@
 name: Mic users probe (Windows)
 
-# Does the helper's `mic-users` / `mic-watch` (QuickMindUIA.exe) build and ask
-# Windows' audio engine without failing? Meeting detection reads it to know
-# which programs hold a microphone (desktop/lib/winMicLive.js, 2026-11-16): the
-# registry list it read before had gone stale on a tester's PC. GitHub's
-# Windows machines have no microphone, so the list is empty here; this proves
-# the build, the COM calls and the output shape. The real list is the
-# `[mic-live] audio engine answering: …` line in a user's quickmind.log.
-#
-# Runs by hand, or on a push to a dev branch that changes the helper.
 on:
   workflow_dispatch:
   push:
@@ -48,7 +39,6 @@ jobs:
           if ($j.error) { throw "mic-users failed: $($j.error)" }
           if ($null -eq $j.apps) { throw 'mic-users gave no apps list' }
 
-          # mic-watch: a line every tick until stdin closes, then it exits.
           $psi = New-Object System.Diagnostics.ProcessStartInfo
           $psi.FileName = $exe; $psi.Arguments = 'mic-watch 500'
           $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false

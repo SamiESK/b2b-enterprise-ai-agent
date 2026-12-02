@@ -4,9 +4,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { scrubSentryEvent } = require('../sentryScrub');
 
-// ADR 0022 — a request body can hold a user's own AI key (PUT /api/ai-keys),
-// and headers carry bearer tokens. Error reports keep what they are for (the
-// method, the path, the stack) and lose the rest.
 
 describe('scrubSentryEvent', () => {
   it('drops the body and cookies, blanks credential headers, keeps the rest', () => {
@@ -30,7 +27,7 @@ describe('scrubSentryEvent', () => {
       },
     };
     const out = scrubSentryEvent(event);
-    expect(out).toBe(event);   // the report still goes out, just without the secrets
+    expect(out).toBe(event);
     expect(out.request.data).toBeUndefined();
     expect(out.request.cookies).toBeUndefined();
     expect(out.request.headers).toEqual({

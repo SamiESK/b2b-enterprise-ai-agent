@@ -4,9 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-// The Dictionary's "sounds like" saved the misspelling as a second word, and
-// the rule it should have been lived only on one computer. It is now a column
-// on the word, and "add Priya to my dictionary" in a chat writes the same row.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require_ = createRequire(import.meta.url);
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
@@ -32,10 +29,9 @@ describe('sounds-like is a rule on the word', () => {
 });
 
 describe('normalizeSoundsLike', () => {
-  // Loaded without a database: the module only touches the pool when called.
   it('drops empty values and ones equal to the word', () => {
     const src = read('server/dictionaryStore.js');
-    const body = src.slice(src.indexOf('function normalizeSoundsLike'), src.indexOf('/**', src.indexOf('function normalizeSoundsLike')));
+    const body = src.slice(src.indexOf('function normalizeSoundsLike'), src.indexOf('async function addDictionaryWord'));
     const clean = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 200);
     const normalizeSoundsLike = new Function('clean', `${body}; return normalizeSoundsLike;`)(clean);
     expect(normalizeSoundsLike('Priya', '')).toBe(null);
@@ -47,9 +43,6 @@ describe('normalizeSoundsLike', () => {
 
 describe('"add it to my dictionary" in a chat', () => {
   it('the model is told how, and only on request, in the prompt the route sends', () => {
-    // These lines went only into actionEngine.js's CONVERSATION_SYSTEM_PROMPT,
-    // which nothing sent, so from 2026-10-03 to 10-28 no model was ever told
-    // about [DICT_ADD]. They are in COMBINED_SYSTEM_PROMPT now (ADR 0033).
     const { __prompt } = require_('../actionEngine');
     const p = __prompt.COMBINED_SYSTEM_PROMPT;
     expect(p).toMatch(/\[DICT_ADD\]\{"word":"Priya","soundsLike":"pria"\}\[\/DICT_ADD\]/);

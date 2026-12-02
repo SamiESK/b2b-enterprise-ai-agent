@@ -4,9 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Save to Google Drive: files QuickMind generates (PDF, Word, Excel, CSV) go
-// into the user's Drive — from a button on the file card, or "save that to my
-// Drive" confirmed on a card. Scope drive.file: only files QuickMind creates.
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '..');
@@ -46,7 +43,6 @@ describe('the upload', () => {
     expect((await D.uploadToDrive('t', { filename: 'a.pdf', buffer: buf }, { fetchImpl: fakeFetch(403, { error: { message: 'quota' } }) })).reconnect).toBeUndefined();
     expect(await D.uploadToDrive('t', { filename: 'a.pdf', buffer: buf }, { fetchImpl: fakeFetch(500, {}) })).toMatchObject({ ok: false });
     expect(await D.uploadToDrive('t', { filename: 'a.pdf', buffer: buf }, { fetchImpl: async () => { throw new Error('x'); } })).toMatchObject({ ok: false });
-    // Past Drive's own 5,120 GB (QuickMind's 15 MB limit is gone, 2026-11-08).
     const overDrive = Object.defineProperty(Buffer.alloc(1), 'length', { value: D.MAX_BYTES + 1 });
     expect(await D.uploadToDrive('t', { filename: 'a.pdf', buffer: overDrive }, { fetchImpl: fakeFetch(200, { id: 'x' }) }))
       .toMatchObject({ ok: false, error: 'That file is larger than Google Drive takes (5,120 GB)' });
@@ -85,7 +81,7 @@ describe('wiring', () => {
     const block = ai.slice(ai.indexOf("if (action && action.type === 'save_to_drive')"), ai.indexOf("res.write(`data: ${JSON.stringify({ type: 'action', action })}"));
     expect(block).toMatch(/action\.spec = spec;/);
     expect(block).toMatch(/action\.provider = 'google';/);
-    expect(block).toMatch(/if \(!spec\) \{/);                       // no file → no card
+    expect(block).toMatch(/if \(!spec\) \{/);
   });
 });
 

@@ -7,25 +7,11 @@
   <title>QuickMind</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- FIRST PAINT WEARS THE USER'S TINT, not the stylesheet default. --bg-base
-       ships in 01-tokens.css at a stock value and the user's own arrives later
-       over IPC — which painted the whole app one colour and switched it a beat
-       after boot. Inline and BEFORE the stylesheet, so the variable exists
-       before the first style resolution; the cached value is what this same
-       renderer wrote the last time main pushed (settings.js), so it is stale
-       only across an actual settings change from another machine — and the
-       authoritative push still lands and corrects it, now invisibly, because
-       it almost always matches. try/catch: localStorage can throw in previews,
-       and a missing value must fall through to the stylesheet default. -->
   <script>
     try {
       var qmBg = localStorage.getItem('qm-bg-base');
-      // Not a white frost cached by an older build (the frost was removed).
       if (qmBg && /^rgba?\([\d.,\s]+\)$/.test(qmBg) && !/^rgba?\(\s*255\s*,/.test(qmBg)) {
         document.documentElement.style.setProperty('--bg-base', qmBg);
-        // The bare alpha too — the fullscreen tint rule derives from it
-        // (01-tokens.css); settings.js writes the same pair at runtime.
-        // The bare alpha when stored, else read off the colour.
         var qmBare = localStorage.getItem('qm-bg-alpha');
         var qmA = /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)$/.exec(qmBg);
         if (qmBare && /^[\d.]+$/.test(qmBare)) document.documentElement.style.setProperty('--bg-alpha', qmBare);
@@ -37,12 +23,6 @@
   <script src="platform-detect.js"></script>
 </head>
 <body>
-<!-- Resize handles: 8px strips on every edge and corner (src/overlay/
-     window-resize.js). Two jobs. They are no-drag, so the topbar/sidebar drag
-     regions — which reach the window edge and, on a frameless window, beat the
-     OS resize zone — lose the outer 8px. And they are real handles: a drag on
-     one resizes the window through the main process, so the target is a fat
-     8px band instead of the OS's few pixels. -->
 <div class="win-gutter win-gutter--t" data-edge="t"></div><div class="win-gutter win-gutter--b" data-edge="b"></div>
 <div class="win-gutter win-gutter--l" data-edge="l"></div><div class="win-gutter win-gutter--r" data-edge="r"></div>
 <div class="win-gutter win-gutter--tl" data-edge="tl"></div><div class="win-gutter win-gutter--tr" data-edge="tr"></div>
@@ -52,17 +32,11 @@
 <div class="orb orb-3"></div>
 
 <div class="app">
-<!-- ─────────── SIDEBAR ─────────── -->
 <aside class="sidebar">
   <div class="sidebar-drag" id="titlebar"></div>
 
   <div class="sidebar-hdr">
     <div class="sidebar-brand">
-      <!-- The real lockup. The SVG already CONTAINS the mark and the words, so
-           it replaces both the icon and the text span that used to sit here —
-           showing the PNG beside it would draw the mark twice. The icon stays
-           for the collapsed rail, where there is no room for the words; the CSS
-           shows exactly one of these two at a time. -->
       <img src="assets/icons/quickmind-wordmark.svg" class="sidebar-wordmark" alt="QuickMind">
       <img src="assets/icons/1-icon.png" class="sidebar-logo-icon" alt="QuickMind">
     </div>
@@ -86,14 +60,8 @@
       <span class="nav-text">Insights</span>
     </button>
 
-    <!-- THE SECTIONS (src/overlay/nav-sections.js, 2026-11-08): each folds to
-         its name on a click and can be dragged up or down; the order and
-         what is folded are remembered on this computer. ADMIN is first: an
-         admin who never moved a section sees it on top. -->
     <div class="nav-sections" id="navSections">
     <div class="nav-section" data-section="admin">
-      <!-- A company's app, its admins only (src/overlay/organization.js shows them,
-           ADR 0037 addendum 2026-11-06). -->
       <div class="nav-section-label" id="navAdminLabel" hidden>ADMIN</div>
       <button class="nav-btn" data-view="adminActivityView" id="navAdminActivity" hidden>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
@@ -163,8 +131,6 @@
         <span class="nav-text">Styles &amp; Rules</span>
         <span class="nav-count" id="navCountRules"></span>
       </button>
-      <!-- Memory sat after the last section, so it read as part of whichever
-           section came last; it folds and moves with Personalize now. -->
       <button class="nav-btn" data-view="memoryView">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
         <span class="nav-text">Memory</span>
@@ -172,7 +138,6 @@
     </div>
     </div>
 
-    <!-- Hidden (preserved for compat) -->
     <button class="nav-btn" data-view="transformsView" style="display:none">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
       <span class="nav-text">Transforms</span>
@@ -182,9 +147,6 @@
     <div class="nav-spacer"></div>
   </nav>
 
-  <!-- Finish setup (src/overlay/setup-checklist.js): only while Microphone,
-       Accessibility or Screen & audio is still off on this Mac, and until
-       "Hide this". Opens the list of what is left, never a pop-up of its own. -->
   <div class="setup-chip-wrap" id="setupChipWrap" hidden>
     <button class="setup-chip" id="setupChip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Finish setup">
       <svg class="setup-chip__ring" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.4"/><circle id="setupChipArc" cx="10" cy="10" r="8" fill="none" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0 50.27" transform="rotate(-90 10 10)"/></svg>
@@ -193,8 +155,6 @@
     </button>
   </div>
 
-  <!-- Settings and Help, rows like the list above. The account's photo is in
-       the top bar beside the bell (2026-10-23), as Wispr Flow has it. -->
   <div class="sidebar-bottom">
     <button class="nav-btn" data-view="settingsView">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -207,13 +167,10 @@
   </div>
 </aside>
 
-<!-- ─────────── MAIN ─────────── -->
 <main class="main">
   <div class="topbar">
     <div class="topbar-drag"></div>
     <div class="topbar-actions">
-      <!-- An update, beside the photo: only while a newer version exists
-           (settings.js paints it with the Settings footer's button). -->
       <div class="topbar-update" id="topbarUpdateWrap" hidden>
         <button type="button" class="qm-update-btn" id="topbarUpdateBtn"></button>
       </div>
@@ -225,13 +182,9 @@
         <span class="notif-bell__badge" id="notifBadge"></span>
       </button>
       <div id="notifPopMount"></div>
-      <!-- The account's photo, at the far right (2026-10-23): opens the account
-           menu (account-menu.js); hovering it names the account
-           (ipc-handlers.js populateProfile). -->
       <button type="button" class="profile-btn" id="topbarProfile" aria-label="Your account" aria-haspopup="dialog" aria-expanded="false">
         <span class="profile-avatar" id="profileAvatarSmall">?</span>
       </button>
-      <!-- Windows: custom window controls (no titleBarOverlay so acrylic works) -->
       <div class="win-controls platform-win-only">
         <button class="win-ctrl" id="winMinBtn" title="Minimize">
           <svg width="12" height="12" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>
@@ -246,13 +199,11 @@
     </div>
   </div>
 
-  <!-- Profile dropdown removed — profile/logout accessed via sidebar profile card + profile view -->
 
   <!-- ══════ HOME ══════ -->
   <div class="view active" id="homeView">
     <div class="view-scroll home-scroll">
 
-      <!-- Header: date + greeting + new chat -->
       <div class="home-header">
         <div>
           <div class="home-date" id="homeDate"></div>
@@ -265,11 +216,8 @@
       </div>
 
 
-      <!-- Daily brief — yesterday's meetings, action items, and activity.
-           Hidden until the fetch returns a non-empty brief. -->
       <div class="home-brief" id="homeBriefCard" style="display:none;"></div>
 
-      <!-- Insight banner — starts with skeleton, replaced by JS -->
       <div class="qm-hero" id="homeInsightBanner" style="min-height:132px;">
         <span class="qm-hero__orb qm-hero__orb--green"></span>
         <span class="qm-hero__orb qm-hero__orb--purple"></span>
@@ -290,7 +238,6 @@
         </button>
       </div>
 
-      <!-- Stats row -->
       <div class="home-stats">
         <div class="home-stat-card">
           <div class="home-stat-label">CHATS TODAY</div>
@@ -322,9 +269,7 @@
         </div>
       </div>
 
-      <!-- Two columns: recent chats + recent dictations -->
       <div class="home-columns">
-        <!-- Recent chats -->
         <div class="home-col-card">
           <div class="home-col-hdr">
             <div class="home-col-title-row">
@@ -340,7 +285,6 @@
             <div style="padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;"><div style="flex:1;min-width:0;"><div class="mtg-skel" style="height:13px;width:74%;border-radius:4px;margin-bottom:7px;"></div><div class="mtg-skel" style="height:10px;width:48%;border-radius:4px;"></div></div><div class="mtg-skel" style="height:10px;width:44px;border-radius:4px;flex-shrink:0;"></div></div>
           </div>
         </div>
-        <!-- Recent dictations -->
         <div class="home-col-card">
           <div class="home-col-hdr">
             <div class="home-col-title-row">
@@ -358,7 +302,6 @@
         </div>
       </div>
 
-      <!-- Hidden: old home elements kept for JS compat -->
       <div style="display:none">
         <div id="homeBanner"></div>
         <div id="homeBannerClose"></div>
@@ -371,7 +314,6 @@
   </div>
 
 
-  <!-- ══════ MINI STRIP ══════ -->
   <div class="view" id="miniStripView">
     <div class="view-scroll ms-view-scroll">
 
@@ -425,10 +367,6 @@
     </div>
   </div>
 
-  <!-- ══════ TASKS (ADR 0023) ══════ -->
-  <!-- The same parts as Snippets and Dictionary: header, tabs, welcome banner
-       (its three steps and guide chip come from help-resources.js), then the
-       list and the ideas, which src/overlay/tasks.js draws. -->
   <div class="view" id="tasksView">
     <div class="sn-panel">
       <div class="sn-header">
@@ -455,7 +393,6 @@
       </div>
 
       <div class="view-scroll sn-scroll" id="qtScroll">
-        <!-- Free: tasks are a paid feature (tasks.js renderTasksPage). -->
         <div class="qt-lock" id="qtLock">
           <div class="qt-lock-ic"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
           <div class="qt-lock-k">Pro feature</div>
@@ -494,18 +431,9 @@
   </div>
 
   <!-- ══════ IMPORT CHATS / NOTES ══════ -->
-  <!-- ══════ NOTES ══════
-       One page, three ways to stand (src/overlay/notes.js setMode, 2026-11-05):
-       the LIST when Notes is opened; a note open BESIDE the list once one is
-       picked (or made with New note); the note on its own, EXPANDED. The list
-       and its header are the same markup in all three: the header goes compact
-       when the list is a column. Nothing to type into at the bottom ("that
-       field input field section at the bottom makes no sense"): New note,
-       and search top right. -->
   <div class="view" id="notesView">
     <div class="nt-shell" id="ntShell" data-mode="list">
 
-      <!-- ── THE LIST ── -->
       <section class="nt-browse" id="ntPanelList" aria-label="Your notes">
         <header class="nt-head">
           <div class="nt-head-titles">
@@ -525,14 +453,11 @@
         </header>
         <div class="nt-count" id="ntCount" aria-live="polite"></div>
         <div class="nt-list-scroll" id="ntListScroll">
-          <!-- Rendered by JS: date groups + note rows -->
         </div>
       </section>
 
-      <!-- ── THE OPEN NOTE ── -->
       <section class="nt-open" id="ntPanelEditor" aria-label="Open note">
         <div class="nt-toolbar" role="toolbar" aria-label="Note">
-          <!-- Expanded (and a column too narrow for the list): back to the list. -->
           <button class="nt-back-btn" id="ntBackBtn" type="button">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
             All notes
@@ -559,7 +484,6 @@
             </button>
           </div>
           <div class="nt-toolbar-spacer"></div>
-          <!-- Save status: "Saved" once a save lands, "Not saved" until one does. -->
           <span class="nt-save-status" id="ntSaveStatus" role="status" hidden></span>
           <div class="nt-transforms-wrap">
             <button class="nt-transforms-btn" id="ntTransformsBtn" type="button" aria-haspopup="menu">
@@ -567,11 +491,7 @@
               <span class="nt-xf-label" id="ntTransformsLabel">Transforms</span>
               <svg class="nt-xf-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
-            <!-- The menu itself is a native acrylic window (transforms-window.html,
-                 ipc/transformsWindow.js) anchored below this button — not a div
-                 here, which .app / .view.active would capture and clip. -->
           </div>
-          <!-- Beside the list: expand to the whole page. Expanded: the list back beside it. -->
           <button class="nt-icon-btn nt-expand-btn" id="ntExpandBtn" type="button" title="Expand" aria-label="Expand the note">
             <svg class="nt-ic-expand" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             <svg class="nt-ic-collapse" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
@@ -581,13 +501,10 @@
           </button>
         </div>
 
-        <!-- Editor area -->
         <div class="nt-editor-area" id="ntEditorArea">
           <article class="nt-article">
             <div class="nt-title-row">
               <input class="nt-title-input" id="ntTitleInput" type="text" placeholder="Untitled note" autocomplete="off">
-              <!-- Dictation indicator. Hidden until dictation actually starts, so it
-                   costs the title row nothing the rest of the time. -->
               <div class="nt-dictation" id="ntDictation" hidden aria-label="Dictating">
                 <span class="nt-dictation-bars" aria-hidden="true">
                   <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -608,9 +525,7 @@
        loadImportedList / clearActiveConversation paths in import.js. -->
   <div style="display:none"><div id="importedConvList"></div><span id="importedCount"></span><div id="importedList"></div></div>
 
-  <!-- ══════ CHATS (History + Chat) ══════ -->
   <div class="view" id="historyView">
-    <!-- Tab switcher -->
     <div class="chats-tab-bar">
       <div class="chats-tab-switcher">
         <button class="chats-tab active" data-chats-tab="history">History</button>
@@ -621,7 +536,6 @@
       </button>
     </div>
 
-    <!-- History tab -->
     <div class="chats-panel" id="chatsHistoryPanel">
       <div class="chats-search">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -630,7 +544,6 @@
       <div class="chats-history-list" id="historyList"></div>
     </div>
 
-    <!-- Chat tab -->
     <div class="chats-panel" id="chatsChatPanel" style="display:none;">
       <div class="chats-chat-empty" id="chatsChatEmpty">
         <img src="assets/icons/1-icon.png" class="chats-chat-logo" alt="">
@@ -644,7 +557,6 @@
         </div>
       </div>
       <div class="chats-messages" id="chatsMessages" style="display:none;"></div>
-      <!-- Jump-to-bottom button: ↓ when idle, animated dots while generating -->
       <button class="chats-scroll-btn" id="chatsScrollBtn" title="Scroll to bottom" aria-label="Scroll to bottom">
         <svg class="chats-scroll-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>
@@ -653,10 +565,8 @@
       </button>
     </div>
 
-    <!-- Bottom input bar + popup -->
     <div class="chats-input-wrapper">
       <div id="ctxPickerMount" style="display:none;"></div>
-      <!-- Context chips + add button (the + sits right above the mic) -->
       <div class="ctx-chips-row">
         <button class="ctx-add-btn" id="chatsAttachBtn" title="Add context">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -667,11 +577,6 @@
         <button class="chats-input-mic" id="chatsMicBtn" title="Voice input">
           <img src="assets/icons/li_mic.svg" alt="Mic" style="width:20px;height:20px;">
         </button>
-        <!-- LISTENING STATE — same vocabulary as the mini strip's listening
-             pill: confirm in the mic's slot (your cursor is already there),
-             live level bars + label + elapsed time in the middle, cancel in
-             the send slot. Hidden until recording; .recording on the bar
-             swaps it in for the mic + textarea + send. -->
         <button class="chats-listen-confirm" id="chatsListenConfirm" title="Done — transcribe and send">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         </button>
@@ -693,26 +598,22 @@
       </div>
     </div>
 
-    <!-- Hidden compat elements -->
     <div style="display:none;">
       <button id="clearHistoryBtn"></button>
       <div id="histFilters"></div>
     </div>
   </div>
 
-  <!-- ══════ SETTINGS ══════ -->
   <div class="view" id="settingsView">
     <div class="view-scroll" style="padding-top:28px;padding-bottom:84px;">
       <div class="qm-settings">
 
-        <!-- Header -->
         <div class="qm-settings__head">
           <div class="qm-settings__eyebrow">SETTINGS</div>
           <h2 class="qm-settings__title" id="qmSettingsTitle">General</h2>
         </div>
 
         <div class="qm-settings__body">
-          <!-- Left rail -->
           <div class="qm-settings__rail">
             <div class="qm-settings__rail-list">
               <button class="qm-rail-item is-active" data-settings-tab="general">
@@ -753,10 +654,8 @@
             </div>
           </div>
 
-          <!-- Right detail -->
           <div class="qm-settings__detail">
 
-            <!-- === GENERAL === -->
             <div class="qm-settings__panel is-active" id="qmPanelGeneral">
               <h3 class="qm-heading qm-heading--first">Microphone</h3>
               <div class="qm-row qm-row--top qm-row--wrap">
@@ -806,11 +705,6 @@
                 </div>
               </div>
 
-              <!-- macOS permission health — rows are rendered by settings.js
-                   (renderPermissions) from live check-permissions status, with a
-                   fix action per row (OS prompt when still possible, otherwise a
-                   deep link to the exact System Settings pane). Hidden entirely
-                   on Windows. -->
               <div id="qmPermsSection" style="display:none;">
                 <h3 class="qm-heading">Permissions</h3>
                 <p class="qm-intro">System permissions QuickMind needs. If something was denied — even long ago — fix it from here.</p>
@@ -839,11 +733,7 @@
               </div>
             </div>
 
-            <!-- === MINI STRIP === -->
             <div class="qm-settings__panel" id="qmPanelMinistrip">
-              <!-- QuickMind Assistant (ADR 0025): one switch for QuickMind doing
-                   things in the user's apps. Off by default; shown where this
-                   build can act (macOS for now) by settings.js. -->
               <div id="qmAssistantSection" style="display:none">
                 <h3 class="qm-heading qm-heading--first">QuickMind Assistant</h3>
                 <p class="qm-intro">Ask QuickMind to do something, and it does it in your apps while you watch. It starts with texting people from Messages.</p>
@@ -894,8 +784,6 @@
                     </div>
                     <div class="qm-row__control"><span class="qm-row__badge">Built in</span></div>
                   </div>
-                  <!-- Messages and Contacts: macOS asks once per app; these rows
-                       show the answer and the way back (settings.js). -->
                   <div id="qmAssistantPerms"></div>
                 </div>
               </div>
@@ -951,7 +839,6 @@
                 </div>
               </div>
 
-              <!-- Liquid Glass trial (macOS 26 only; hidden elsewhere by settings.js). -->
               <div class="qm-row" id="qmLiquidGlassRow" style="display:none">
                 <div class="qm-row__main">
                   <div class="qm-row__label">Liquid Glass</div>
@@ -982,9 +869,6 @@
                 </div>
               </div>
 
-              <!-- No "Trigger shortcut" row here. It was a read-only echo of
-                   the Assistant Strip binding; the one place to see AND change
-                   it is Settings → General → Shortcuts (qmSetStripToggle). -->
 
               <div class="qm-row">
                 <div class="qm-row__main">
@@ -1016,12 +900,6 @@
                 </div>
               </div>
 
-              <!-- Meeting detection, cloud-vs-local transcription and anonymous
-                   usage stats are no longer toggles: detection is always on
-                   (ipc/meeting.js), meetings always transcribe on-device
-                   (Deepgram cloud is only the automatic fallback when the
-                   on-device engine is missing), and usage stats are always
-                   shared (lib/analytics.js). -->
 
               <div class="qm-row">
                 <div class="qm-row__main">
@@ -1076,8 +954,6 @@
                 </div>
               </div>
 
-              <!-- A company's app only (src/overlay/company-settings.js, ADR 0037
-                   addendum 2026-11-06): two more switches its admins can set. -->
               <div class="qm-row" id="qmRowScreenContext" hidden>
                 <div class="qm-row__main">
                   <div class="qm-row__label">Screen context</div>
@@ -1101,7 +977,6 @@
               </div>
             </div>
 
-            <!-- === CONNECT === -->
             <div class="qm-settings__panel" id="qmPanelConnect">
               <h3 class="qm-heading qm-heading--first">Connected apps</h3>
               <p class="qm-intro">Link the apps QuickMind can reach into. Once connected, it can pull context and act on your behalf &mdash; you control access for each one, and can revoke it anytime.</p>
@@ -1110,32 +985,25 @@
                 <input type="text" placeholder="Search apps and integrations" id="qmConnectSearch">
               </div>
               <div id="qmConnectList">
-                <!-- JS renders connected + available apps here -->
               </div>
             </div>
 
-            <!-- === AI MODEL === -->
             <div class="qm-settings__panel" id="qmPanelAimodel">
-              <!-- Your own AI key (ADR 0022) — rendered by src/overlay/own-key.js -->
               <div class="qm-own-key" id="qmOwnKey"></div>
               <h3 class="qm-heading qm-models-heading">Default model</h3>
               <p class="qm-intro" id="qmModelIntro">The model QuickMind uses for AI commands and the Assistant. You can still override it per request from the strip.</p>
               <div class="qm-models" id="qmModelList">
-                <!-- JS renders model cards here -->
               </div>
             </div>
 
-            <!-- === IMPORT CHATS === -->
             <div class="qm-settings__panel" id="qmPanelImport">
               <h3 class="qm-heading qm-heading--first">Import a conversation</h3>
               <p class="qm-intro">Bring your chat history in from another assistant. QuickMind reads it and extracts memories in the background &mdash; nothing is shared anywhere else.</p>
 
-              <!-- Free-plan lock (shown/hidden by import.js from the user's plan) -->
               <div id="importLockBanner" hidden style="display:none;padding:14px 16px;margin-bottom:16px;border:1px solid var(--ac-bdr);background:var(--ac-bg);border-radius:10px;font-size:13px;line-height:1.5;color:var(--t1);">
                 <strong>Importing chats is a Pro feature.</strong><br>Building memory from your past ChatGPT, Claude, and Gemini conversations is available on Pro and Max. Upgrade in Account &rarr; Subscription.
               </div>
 
-              <!-- Hidden file inputs (triggered by the source cards) -->
               <input type="file" id="fileInputChatGPT" accept=".json" style="display:none">
               <input type="file" id="fileInputClaude"  accept=".json" style="display:none">
               <input type="file" id="fileInputGemini"  accept=".json" style="display:none">
@@ -1178,14 +1046,12 @@
           </div>
         </div>
 
-        <!-- Footer: the installed version and the update control (settings.js) -->
         <div class="qm-settings__footer">
           <span class="qm-version" id="qmAppVersion">QuickMind</span>
           <button type="button" class="qm-update-btn" id="qmUpdateBtn" title="Check for updates"><span>Check for updates</span></button>
         </div>
       </div>
     </div>
-    <!-- Hidden compat elements for legacy code that references old IDs -->
     <div style="display:none">
       <select id="micSelect"></select>
       <button id="micRefreshBtn"></button>
@@ -1210,7 +1076,6 @@
     </div>
   </div>
 
-  <!-- ══════ MEMORY ══════ -->
   <!-- ADMIN VIEWS START — a company's app, its admins only (src/overlay/organization.js,
        ADR 0037 addendum 2026-11-06). What was Settings › Organization, one page per
        job, and the activity console. -->
@@ -1222,7 +1087,6 @@
           <h2 class="qm-settings__title">Activity</h2>
           <p class="qm-admin__lede qm-admin__lede--icon"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Details of requests, never what anyone asked, dictated or recorded.</p>
         </div>
-        <!-- Overview, By person, Request log, Admin changes (src/overlay/admin-activity.js). -->
         <div class="qm-admin__body qm-admin__body--wide qm-act" id="qmAdminActivity"></div>
       </div>
     </div>
@@ -1237,7 +1101,6 @@
           <p class="qm-admin__lede">Choose which AI your organization uses and whose account pays for it. Your people never see a model’s or a provider’s name.</p>
           <span class="qm-admin__only">Only admins see this page</span>
         </div>
-        <!-- Provider keys, models per task and the monthly budget (src/overlay/admin-ai.js). -->
         <div class="qm-admin__body qm-ai" id="qmOrgAi"></div>
       </div>
     </div>
@@ -1318,10 +1181,6 @@
   <div class="view" id="memoryView" style="position:relative;">
     <div class="atlas-root mood-ink" id="atlasRoot">
 
-      <!-- VIEW BAR: Map / List as underlined tabs, search on the same line.
-           Above the stage, not floating over it, so nothing covers the map.
-           (The ids are what memory.js wires: atlasDock / atlasViewToggle /
-           atlasSearchInput.) -->
       <div class="atlas-bar" id="atlasDock">
         <div class="atlas-tabs" id="atlasViewToggle" role="tablist" aria-label="Memory view">
           <button class="atlas-tab is-active" data-atlas-view="field" role="tab">Map</button>
@@ -1333,21 +1192,14 @@
         </label>
       </div>
 
-      <!-- STAGE -->
       <div class="atlas-stage" id="atlasStage">
 
-        <!-- FIELD VIEW (3D canvas + overlays) -->
         <div class="atlas-canvas-wrap" id="atlasCanvasWrap">
           <canvas id="atlasCanvas"></canvas>
         </div>
 
-        <!-- While the memories load: a grey nebula in the map's own shape that
-             pulses outward in waves (memory.js _showLoading), not an empty stage. -->
         <div class="atlas-loading" id="atlasLoading" aria-hidden="true" hidden></div>
 
-        <!-- The left column: the title, and the topics right under it (no gap
-             between them). Hovering a topic lights it on the map; clicking it
-             opens it in the reading panel (memory.js renderLegend). -->
         <div class="atlas-side" id="atlasSide">
           <div class="atlas-hero" id="atlasHero">
             <div class="atlas-hero__eyebrow">What QuickMind remembers</div>
@@ -1369,13 +1221,8 @@
           <div class="atlas-tip__meta" id="atlasTipMeta"></div>
         </div>
 
-        <!-- READING PANEL: a topic's memories, what a search found, or what is
-             new this week, listed beside the map, each with Edit and Forget
-             (memory.js renderRead). A pane of the window like the detail
-             panel, which opens over it. -->
         <section class="atlas-read" id="atlasRead" aria-label="Memories" hidden></section>
 
-        <!-- DETAIL PANEL -->
         <div class="atlas-detail" id="atlasDetail">
           <div class="atlas-detail__head">
             <div class="atlas-detail__eyebrow-row">
@@ -1392,7 +1239,6 @@
           </div>
         </div>
 
-        <!-- INDEX VIEW -->
         <div class="atlas-index scrollArea" id="atlasIndex">
           <div class="atlas-index__inner" id="atlasIndexInner"></div>
         </div>
@@ -1498,11 +1344,9 @@
     </div>
   </div>
 
-  <!-- ══════ QUICKDOT ══════ -->
   <div class="view" id="quickDotView">
     <div class="view-scroll qd-scroll">
 
-      <!-- Header -->
       <div class="qd-page-header">
         <div>
           <div class="qd-section-label">PERSONALIZE</div>
@@ -1516,8 +1360,6 @@
         </button>
       </div>
 
-      <!-- Hero banner -->
-      <!-- QuickDot banner -->
       <div class="qm-dot">
         <span class="qm-dot__orb"></span>
         <div class="qm-dot__copy">
@@ -1535,7 +1377,6 @@
         </div>
       </div>
 
-      <!-- Section header -->
       <div class="qd-section-header">
         <span class="qd-section-title">My prompts</span>
         <button class="qd-reset-btn" id="qdResetBtn">
@@ -1544,17 +1385,14 @@
         </button>
       </div>
 
-      <!-- Prompts grid (rendered by JS) -->
       <div class="qd-grid" id="qdGrid"></div>
 
     </div>
   </div>
 
-  <!-- ══════ SNIPPETS ══════ -->
   <div class="view" id="snippetsView">
     <div class="sn-panel">
 
-      <!-- Header -->
       <div class="sn-header">
         <div>
           <div class="sn-section-label">PERSONALIZE</div>
@@ -1566,7 +1404,6 @@
         </button>
       </div>
 
-      <!-- Tabs + Search -->
       <div class="sn-tabs-row">
         <div class="sn-tabs">
           <button class="sn-tab active" id="snTabAll">All <span class="sn-tab-count" id="snCountAll">0</span></button>
@@ -1578,10 +1415,8 @@
         </div>
       </div>
 
-      <!-- Scrollable area -->
       <div class="view-scroll sn-scroll" id="snScroll">
 
-        <!-- Banner -->
         <div class="qm-snip sn-banner" id="snBanner">
           <span class="qm-snip__orb qm-snip__orb--pink"></span>
           <span class="qm-snip__orb qm-snip__orb--purple"></span>
@@ -1600,18 +1435,15 @@
           </div>
         </div>
 
-        <!-- Snippet list -->
         <div id="snList"></div>
       </div>
     </div>
 
   </div>
 
-  <!-- ══════ DICTIONARY ══════ -->
   <div class="view" id="dictionaryView">
     <div class="dv-panel">
 
-      <!-- Header -->
       <div class="dv-header">
         <div>
           <div class="dv-section-label">PERSONALIZE</div>
@@ -1623,7 +1455,6 @@
         </button>
       </div>
 
-      <!-- Tabs + Search -->
       <div class="dv-tabs-row">
         <div class="dv-tabs">
           <button class="dv-tab active" id="dvTabAll">All <span class="dv-tab-count" id="dvCountAll">0</span></button>
@@ -1635,10 +1466,8 @@
         </div>
       </div>
 
-      <!-- Scrollable area -->
       <div class="view-scroll dv-scroll" id="dvScroll">
 
-        <!-- Onboarding banner -->
         <div class="qm-banner dv-banner" id="dvBanner">
           <span class="qm-banner__orb qm-banner__orb--green"></span>
           <span class="qm-banner__orb qm-banner__orb--purple"></span>
@@ -1657,14 +1486,12 @@
           </div>
         </div>
 
-        <!-- Word list -->
         <div id="dvList"></div>
       </div>
     </div>
 
   </div>
 
-  <!-- ══════ INTEGRATIONS ══════ -->
   <div class="view" id="integrationsView">
     <div class="view-scroll">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
@@ -1676,7 +1503,6 @@
     </div>
   </div>
 
-  <!-- ══════ PROFILE / ACCOUNT ══════ -->
   <div class="view" id="profileView">
     <div class="view-scroll" style="padding-top:28px;padding-bottom:32px;">
       <div class="qm-account">
@@ -1685,7 +1511,6 @@
           <h2 class="qm-account__title" id="qmAccTitle">Profile</h2>
         </div>
         <div class="qm-account__body">
-          <!-- Rail -->
           <div class="qm-account__rail">
             <div class="qm-account__rail-list">
               <button class="qm-rail-item is-active" data-acc-tab="profile">
@@ -1702,10 +1527,8 @@
               </button>
             </div>
           </div>
-          <!-- Detail -->
           <div class="qm-account__detail">
 
-            <!-- ── Profile panel ── -->
             <div class="qm-account__panel is-active" id="qmAccProfile">
               <div class="qm-profile">
                 <h3 class="qm-acc-heading qm-acc-heading--first">Profile</h3>
@@ -1761,9 +1584,6 @@
                     </div>
                     <button class="qm-btn-ghost" id="qmChangePassword">Change password</button>
                   </div>
-                  <!-- Two-step verification (ADR 0010). Status text and the
-                       button label are filled by profile.js from mfaStatus();
-                       the recovery-codes button only shows while it is on. -->
                   <div class="qm-security__row">
                     <div>
                       <div class="qm-security__label">Two-step verification</div>
@@ -1781,14 +1601,6 @@
                     </div>
                     <button class="qm-btn-ghost qm-btn-ghost--danger" id="qmSignOut">Sign out</button>
                   </div>
-                  <!-- The handler for this has existed in profile.js since the
-                       delete endpoint shipped; the button never did, and
-                       `$('qmDeleteAccount')?.addEventListener` swallowed the
-                       miss without a sound. So the whole path — renderer, preload
-                       bridge, IPC channel, DELETE /account, the GoTrue admin
-                       delete — was reachable by nothing at all.
-                       Right-to-erasure has to be actionable, so this is not an
-                       optional row. -->
                   <div class="qm-security__row qm-security__row--last">
                     <div>
                       <div class="qm-security__label">Delete account</div>
@@ -1820,7 +1632,6 @@
                 </div>
                 <h3 class="qm-acc-heading">Plans</h3>
                 <div class="qm-plans">
-                  <!-- Free -->
                   <div class="qm-plan-card" data-plan="free">
                     <div class="qm-plan-card__head"><span class="qm-plan-card__name">Free</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
                     <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$0</span><span class="qm-plan-card__per">/mo</span></div>
@@ -1833,7 +1644,6 @@
                     </div>
                     <div class="qm-plan-card__cta"><button class="qm-btn-ghost" data-plan-cta="free">Downgrade</button></div>
                   </div>
-                  <!-- Pro -->
                   <div class="qm-plan-card" data-plan="pro">
                     <div class="qm-plan-card__head"><span class="qm-plan-card__name">Pro</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
                     <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$20</span><span class="qm-plan-card__per">/mo</span></div>
@@ -1847,7 +1657,6 @@
                     </div>
                     <div class="qm-plan-card__cta"><button class="qm-btn-primary" data-plan-cta="pro">Upgrade</button></div>
                   </div>
-                  <!-- Max -->
                   <div class="qm-plan-card" data-plan="max">
                     <div class="qm-plan-card__head"><span class="qm-plan-card__name">Max</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
                     <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$40</span><span class="qm-plan-card__per">/mo</span></div>
@@ -1860,9 +1669,6 @@
                     <div class="qm-plan-card__cta"><button class="qm-btn-primary" data-plan-cta="max">Upgrade</button></div>
                   </div>
                 </div>
-                <!-- Bring Your Own (ADR 0022): wide, under the three. profile.js fills
-                     the price and lines from the plan table, and hides it on an API
-                     that has no such plan. -->
                 <div class="qm-plan-card qm-plan-card--wide" data-plan="byo" hidden>
                   <div class="qm-plan-card__head"><span class="qm-plan-card__name">Bring Your Own</span><span class="qm-badge qm-badge--current" data-current-badge hidden>Current</span></div>
                   <div class="qm-plan-card__price-row"><span class="qm-plan-card__price">$10</span><span class="qm-plan-card__per">/mo</span></div>
@@ -1873,7 +1679,6 @@
               </div>
             </div>
 
-            <!-- ── Billing panel ── -->
             <div class="qm-account__panel" id="qmAccBilling">
               <div class="qm-billing">
                 <h3 class="qm-acc-heading qm-acc-heading--first">Billing</h3>
@@ -1920,21 +1725,18 @@
     </div>
   </div>
 
-  <!-- ══════ HELP ══════ -->
   <div class="view" id="helpView">
     <div class="view-scroll" style="padding-top:28px;padding-bottom:32px;">
       <div class="qm-help">
         <div class="qm-help__head">
           <div class="qm-help__eyebrow">HELP</div>
           <h2 class="qm-help__title">How can we help?</h2>
-          <!-- One search for the guides AND the answers below (help-resources.js renderLearn). -->
           <label class="qm-help-search">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <input id="qmHelpSearch" type="search" placeholder="Search guides and questions" aria-label="Search guides and questions" autocomplete="off">
           </label>
         </div>
 
-        <!-- The guides, up front: they used to be one link in the Resources panel. -->
         <section class="qm-learn" id="qmLearn">
           <div class="qm-learn__head">
             <div class="qm-help__section-title">Learn QuickMind</div>
@@ -1945,16 +1747,13 @@
         </section>
 
         <div class="qm-help__grid">
-          <!-- ── Main column ── -->
           <div class="qm-help__main">
 
-            <!-- FAQ -->
             <div>
               <div class="qm-help__section-title">Frequently asked</div>
               <div id="qmFaqList"></div>
             </div>
 
-            <!-- Ticket form -->
             <div id="qmTicketForm">
               <div class="qm-help__section-title">Open a support ticket</div>
               <p class="qm-help__section-intro">Can't find an answer above? Send us the details and we'll dig in.</p>
@@ -1986,7 +1785,6 @@
               </div>
             </div>
 
-            <!-- Ticket success (hidden by default) -->
             <div class="qm-ticket-success" id="qmTicketSuccess" style="display:none;">
               <div class="qm-ticket-success__check">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -1998,10 +1796,8 @@
 
           </div>
 
-          <!-- ── Side column ── -->
           <div class="qm-help__side">
 
-            <!-- Feedback -->
             <div class="qm-side-panel">
               <div class="qm-side-panel__title">Share feedback</div>
               <div class="qm-feedback" id="qmFeedback">
@@ -2024,7 +1820,6 @@
               </div>
             </div>
 
-            <!-- Resources -->
             <div class="qm-side-panel">
               <div class="qm-side-panel__title">Resources</div>
               <div class="qm-quicklinks">
@@ -2057,7 +1852,6 @@
     </div>
   </div>
 
-  <!-- ══════ DICTATIONS VIEW ══════ -->
   <div class="view" id="dictationsView">
     <div class="dict-panel">
       <div class="dict-header">
@@ -2096,10 +1890,8 @@
     </div>
   </div>
 
-  <!-- ══════ MEETINGS VIEW ══════ -->
   <div class="view" id="meetingsView">
 
-    <!-- List panel -->
     <div id="meetingsListPanel" class="mtg-panel">
       <div class="mtg-list-header">
         <div>
@@ -2114,7 +1906,6 @@
       <div class="view-scroll mtg-list-scroll" id="mtgList"></div>
     </div>
 
-    <!-- Live panel — notes (left) + AI chat (right) build in real time while recording -->
     <div id="meetingLivePanel" class="mtg-panel" style="display:none;">
       <div class="live-meeting">
         <div class="lm-header">
@@ -2125,24 +1916,17 @@
             <span class="lm-live-dot"></span>
             <h1 class="lm-title" id="lmTitle">Live meeting</h1>
           </div>
-          <!-- Same record pill as the Meetings list (red dot + timer + stop), driven by _updateRecordBtns -->
           <button class="record-pill idle" id="mtgRecordBtn3" data-rec-state="idle">
             <span class="dot"></span><span class="label">Record Meeting</span>
           </button>
         </div>
 
-        <!-- Mic-only notice — shown when Screen & System Audio Recording is not
-             granted (or the capture failed), so a one-sided transcript is never
-             mistaken for a quiet meeting. Driven by meeting:degraded. -->
         <div class="lm-notice" id="lmNotice" hidden>
           <span class="lm-notice__dot"></span>
           <span class="lm-notice__text" id="lmNoticeText">Only your side is being recorded — turn on Screen &amp; System Audio Recording to hear the other participants.</span>
           <button class="lm-notice__btn" id="lmNoticeFix" type="button">Open System Settings</button>
         </div>
 
-        <!-- What QuickMind can see of the call while it records (lib/meetingEyes.js):
-             who is there and who is talking, or why it cannot see and what to do.
-             Driven by meeting:eyes. -->
         <div class="lm-eyes" id="lmEyes" data-tone="quiet" hidden>
           <svg class="lm-eyes__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
           <span class="lm-eyes__text" id="lmEyesText"></span>
@@ -2150,7 +1934,6 @@
         </div>
 
         <div class="lm-body">
-          <!-- Notes column: summary + key points scroll; transcript docks at the bottom -->
           <div class="lm-notes">
             <div class="lm-notes-scroll">
               <div class="lm-section">
@@ -2167,9 +1950,6 @@
               </div>
             </div>
 
-            <!-- Transcript dock — anchored at the bottom, scrolls internally. The top
-                 edge is a grip: drag it to give the transcript more (or less) room,
-                 double-click to put it back. -->
             <div class="lm-section lm-transcript-dock" id="lmTranscriptDock">
               <div class="lm-dock-grip" id="lmDockGrip" title="Drag to resize the transcript · double-click to reset"></div>
               <div class="lm-section-label-row"><span class="lm-section-label">Live transcript</span></div>
@@ -2178,7 +1958,6 @@
             </div>
           </div>
 
-          <!-- AI chat column -->
           <div class="lm-chat">
             <div class="lm-chat-head">
               <span class="lm-chat-badge">
@@ -2205,7 +1984,6 @@
       </div>
     </div>
 
-    <!-- Detail panel -->
     <div id="meetingDetailPanel" class="mtg-panel" style="display:none;">
       <div class="mtg-detail-topbar">
         <div class="mtg-title">Meeting</div>
@@ -2250,7 +2028,6 @@
 
   </div>
 
-  <!-- ══════ PLACEHOLDER VIEWS ══════ -->
   <div class="view" id="styleView">
     <div class="view-scroll" id="styleViewContent"></div>
   </div>
@@ -2261,7 +2038,6 @@
     <div class="view-scroll" style="padding-top:28px;padding-bottom:32px;">
       <div class="qm-ins">
 
-        <!-- Header -->
         <div class="qm-ins__head">
           <div>
             <div class="qm-ins__eyebrow">INSIGHTS</div>
@@ -2273,16 +2049,12 @@
           </button>
         </div>
 
-        <!-- Tab bar -->
         <div class="qm-ins__tabs">
           <button class="qm-ins-tab is-active" data-ins-tab="usage">Your Usage</button>
           <button class="qm-ins-tab" data-ins-tab="voice">Your Voice</button>
           <button class="qm-ins-tab" data-ins-tab="commands">Your Commands</button>
         </div>
 
-        <!-- The three tabs are drawn from the model: insights.js gathers the data,
-             insights-model.js works it out, insights-view.js draws it. Local data
-             draws at once; meetings and memory fill in when they arrive. -->
         <div class="qm-ins__panel is-active" id="qmInsUsage"></div>
         <div class="qm-ins__panel" id="qmInsVoice"></div>
         <div class="qm-ins__panel" id="qmInsCommands"></div>
@@ -2294,7 +2066,6 @@
 </main>
 </div>
 
-<!-- ══════ SNIPPETS MODAL ══════ -->
 <div id="snModal" class="sn-modal-overlay" style="display:none;">
   <div class="sn-modal">
     <div class="sn-modal-hdr">
@@ -2314,7 +2085,6 @@
   </div>
 </div>
 
-<!-- ══════ NEW TASK MODAL (src/overlay/tasks.js) ══════ -->
 <div id="qtModal" class="sn-modal-overlay" style="display:none;">
   <div class="sn-modal qt-modal" role="dialog" aria-labelledby="qtModalTitle">
     <div class="sn-modal-hdr">
@@ -2374,9 +2144,6 @@
       <label class="dv-modal-label" for="dvWordInput">Word or name</label>
       <input class="dv-modal-input" id="dvWordInput" placeholder="e.g. Kubernetes" autocomplete="off" spellcheck="false" />
     </div>
-    <!-- The spelling rule, on the same word: when QuickMind writes this, it
-         writes the word above instead. Optional, and always in view: it was
-         behind a switch with an info icon floating mid-row. -->
     <div class="dv-modal-field">
       <label class="dv-modal-label" for="dvSoundsLikeInput">It keeps coming out as <span class="dv-modal-optional">Optional</span></label>
       <input class="dv-modal-input" id="dvSoundsLikeInput" placeholder="e.g. cubernetes" autocomplete="off" spellcheck="false" />
@@ -2437,11 +2204,9 @@
   </div>
 </div>
 
-<!-- ══════ QUICKDOT PRESET DETAIL ══════ -->
 <div class="qd-preset-backdrop" id="qdPresetBackdrop" style="display:none">
   <div class="qd-preset">
     <div class="qd-preset-body">
-      <!-- Left column -->
       <div class="qd-preset-left">
         <h2 class="qd-preset-title" id="qdPresetTitle">Polish</h2>
         <div class="qd-preset-shortcut-row">
@@ -2452,11 +2217,9 @@
 
         <div class="qd-preset-example-label" id="qdPresetExampleLabel">EXAMPLE OF TRANSFORMED TEXT</div>
         <div class="qd-preset-example" id="qdPresetExample">
-          <!-- Rendered by JS -->
         </div>
       </div>
 
-      <!-- Right column -->
       <div class="qd-preset-right">
         <div class="qd-preset-rhead">
           <div class="qd-preset-autosave">
@@ -2491,7 +2254,6 @@
           <div class="qd-preset-rules-section" id="qdPresetRulesSection">
             <label class="qd-preset-field-label" id="qdPresetRulesLabel">Select rules for Polish</label>
             <div class="qd-preset-rules" id="qdPresetRules">
-              <!-- Rendered by JS -->
             </div>
           </div>
 
@@ -2505,11 +2267,9 @@
   </div>
 </div>
 
-<!-- Toasts -->
 <div class="error-toast" id="errToast"></div>
 <div class="success-toast" id="okToast"></div>
 
-<!-- Shortcut modal -->
 <div class="qd-modal-backdrop" id="scModal" style="display:none">
   <div class="qd-modal" style="width:420px;">
     <div class="qd-modal-hdr">
@@ -2533,7 +2293,6 @@
 
 <script type="module" src="dist-renderer/overlay/index.js"></script>
 
-<!-- Conversation Viewer Modal -->
 <div id="convViewerModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.55);backdrop-filter:blur(4px);align-items:center;justify-content:center;">
   <div id="convViewerPanel" style="background:var(--bg-elev);border:1px solid var(--bdr);border-radius:14px;width:min(680px,92vw);max-height:80vh;display:flex;flex-direction:column;box-shadow:var(--sh-lg);overflow:hidden;">
     <div style="display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--bdr);flex-shrink:0;">

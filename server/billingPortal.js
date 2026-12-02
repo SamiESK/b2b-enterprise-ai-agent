@@ -1,32 +1,13 @@
 'use strict';
 
-// ── The Customer Portal QuickMind opens ───────────────────────────────────────
-// What Stripe's billing page offers is defined HERE, not in the dashboard. The
-// dashboard's default offered no plan to switch to, and Stripe's switch page
-// refuses a price the configuration does not list, so "Downgrade" landed on a
-// page with nothing to do (2026-10-22). As code it is reviewed and tested:
-//
-//   - cancel at the END of the period: paid time is kept, then Free
-//   - switch between Bring Your Own, Pro and Max, invoiced at once with
-//     proration. An upgrade is paid before it applies (Stripe's page handles a
-//     declined card and 3D Secure); a downgrade leaves a credit on the next bill
-//   - NO schedule_at_period_end: a subscription with a scheduled change can be
-//     neither switched nor cancelled in the portal again
-//   - card, invoices and billing details, as before
-//
-// Ours is found by its metadata mark and brought up to date once per process
-// (the price ids are env, so a new price arrives with a restart), and created
-// the first time. Stripe cannot delete a configuration, only deactivate it, so
-// finding it again matters more than making it.
 
 const { stripe, PRICE_IDS } = require('./stripeClient');
 const logger = require('./logger');
 
-const MARK = 'plans';   // metadata.quickmind on our configuration
+const MARK = 'plans';
 
 const SITE = 'https://tryquickmind.com';
 
-/** [{ id, product }] → features.subscription_update.products, prices grouped by product. */
 function productsFor(prices) {
   const byProduct = new Map();
   for (const { id, product } of prices) {
@@ -36,7 +17,6 @@ function productsFor(prices) {
   return [...byProduct].map(([product, ids]) => ({ product, prices: ids }));
 }
 
-/** The whole configuration, from the products the plans' prices belong to. */
 function portalParams(products) {
   return {
     business_profile: {
@@ -53,7 +33,6 @@ function portalParams(products) {
         proration_behavior: 'none',
         cancellation_reason: { enabled: true, options: ['too_expensive', 'missing_features', 'switched_service', 'unused', 'other'] },
       },
-      // Off without a price to switch to: Stripe refuses it enabled and empty.
       subscription_update: products.length
         ? { enabled: true, default_allowed_updates: ['price'], products, proration_behavior: 'always_invoice' }
         : { enabled: false },
@@ -85,9 +64,8 @@ async function _ensure() {
   return made.id;
 }
 
-let _ready = null;   // Promise of our configuration's id, once per process
+let _ready = null;
 
-/** Our portal configuration's id: found and brought up to date, or created. */
 function portalConfigurationId() {
   if (!_ready) _ready = _ensure().catch((e) => { _ready = null; throw e; });
   return _ready;

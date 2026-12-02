@@ -4,16 +4,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildCutNotice, cutNoticeCopy } from '../../shared/cut-notice.js';
 
-// The strip's stall timer, 2026-11-09 ("do 1"). It gave up on an answer after
-// 45 s without text, a status line or a step, and the server's keep-alive
-// (':hb' every 15 s, routes/ai.js) never reached it: a long file's next part,
-// a model thinking, a slow lookup all read as silence, and the strip cancelled
-// a working answer, replacing its text with "The model provider timed out".
-// Now the keep-alive goes main → strip and counts, and a real timeout keeps
-// what was written, with a card under it. scripts/strip-stall-probe.js runs
-// the real page on a fake clock (6 of its 8 checks red on the old page);
-// server/__tests__/stream-keepalive.test.js runs the real stream reader. This
-// holds the card and the wiring between them.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
@@ -44,7 +34,7 @@ describe('the keep-alive, from the server to the strip', () => {
   it('every stream the strip shows passes it on while it is the live one', () => {
     const strip = read('ipc/strip.js');
     const calls = strip.match(/streamAICommand\([^)]*\)/g) || [];
-    expect(calls.length).toBe(3);   // the command, its reconnect, Continue
+    expect(calls.length).toBe(3);
     for (const call of calls) expect(call).toMatch(/\{ onAlive: _alive \}/);
     const alive = strip.match(/const _alive = \(\) => \{[^\n]*\};/g) || [];
     expect(alive.length).toBe(2);
@@ -53,7 +43,6 @@ describe('the keep-alive, from the server to the strip', () => {
       expect(a).toContain('_streamGen === _myGen');
       expect(a).toContain('!_activeStreamAborted');
     }
-    // A voice command's answer shows in the strip too (ipc/pill.js).
     const pill = read('ipc/pill.js');
     expect(pill).toMatch(/streamAICommand\(aiPayload, undefined, \{\s*onAlive: \(\) => \{ if \(!_cancelled\(\) && _isCurrentTurn\(\)\) sendToStrip\('strip-stream-alive', \{\}\); \},\s*\}\)/);
   });

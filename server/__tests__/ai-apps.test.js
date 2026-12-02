@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// QuickMind in other AI apps (ADR 0014): the server half.
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '..');
@@ -39,8 +38,6 @@ describe('inputs from another app are bounded', () => {
   it('search text is literal, never a pattern', () => {
     expect(F.likePattern('50% off_now')).toBe('%50\\% off\\_now%');
     expect(F.likePattern('   ')).toBe(null);
-    // A search is its words, not a phrase, and a plural finds its singular
-    // ("interviews" missed "Designer interview questions", ADR 0038's scorecard).
     expect(F.searchWords('interviews')).toEqual(['interview']);
     expect(F.searchWords('do I have any notes about interviews?')).toEqual(['interview']);
     expect(F.searchWords('offsite budget')).toEqual(['offsite', 'budget']);
@@ -48,7 +45,7 @@ describe('inputs from another app are bounded', () => {
     expect(F.searchWords('classes')).toEqual(['class']);
     expect(F.searchWords('address')).toEqual(['address']);
     expect(F.likePatterns('50% off_now')).toEqual(['%off%', '%now%']);
-    expect(F.likePatterns('the')).toEqual(['%the%']);   // nothing left: the whole query, as before
+    expect(F.likePatterns('the')).toEqual(['%the%']);
     expect(F.likePatterns('   ')).toEqual([]);
     expect(F.likePattern('x'.repeat(500)).length).toBe(202);
   });
@@ -126,7 +123,6 @@ describe('commands and notes', () => {
   });
 });
 
-// ── The gate, exercised for real with its dependencies stubbed ───────────────
 function loadGate({ plan, planThrows = false, rateOk = true }) {
   const stub = (rel, exp) => {
     const id = require_.resolve(path.resolve(SERVER, rel));
@@ -203,7 +199,6 @@ describe('wiring', () => {
     expect(own.length).toBeGreaterThan(0);
     for (const q of own) expect(q, q.slice(0, 60)).toMatch(/user_id = \$\d|WHERE \$\{where\}/);
     expect(SVC).not.toMatch(/\b(INSERT|UPDATE|DELETE)\b/);
-    // Messages are read only after the conversation's owner was checked.
     const cmd = SVC.slice(SVC.indexOf('async function getCommand'));
     expect(cmd.indexOf('user_id = $2')).toBeLessThan(cmd.indexOf('FROM messages'));
   });
@@ -249,10 +244,6 @@ describe('one tool layer, three places that must agree', () => {
   });
 });
 
-// Claude's directory requires tool descriptions that describe, never instruct:
-// "no instructions about model behavior, other tools, or external instruction
-// sources". Two slipped in before submission ("Use it before asking the user…",
-// "Set include_transcript only when…"); this keeps them out.
 describe('tool descriptions describe; they do not instruct', () => {
   const P = require_(path.resolve(SERVER, 'mcpProtocol.js'));
   const INSTRUCTING = /\b(use (it|this|these|them)|only when|you (should|must)|always|never|before asking|do not|don['’]t|make sure|prefer)\b/i;

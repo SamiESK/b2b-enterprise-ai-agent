@@ -1,15 +1,5 @@
 'use strict';
 
-/**
- * companyAudit.js — what a company's admins changed, for its admins (ADR 0037,
- * addendum 2026-11-06, phase 3: the activity console's "Admin changes").
- *
- * One row per change an admin makes through routes/enterprise.js: who, when,
- * an action id, and what changed in a sentence of our own ("Added the
- * Anthropic key …7f2c", "Locked screen context off for everyone"). Never a
- * key, a token or anything secret: only what the admins' pages already show.
- * Recording is best effort and never stops the change it describes.
- */
 
 const { pool } = require('./db');
 const logger = require('./logger');
@@ -22,7 +12,6 @@ const short = (s, n) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 
-/** Record one change. `sub` is the admin's auth subject (req.user.sub). Never throws. */
 async function record({ companyId, sub, action, summary, meta = {} } = {}, { db = pool } = {}) {
   try {
     if (!UUID_RE.test(String(companyId || '')) || !action || !summary) return false;
@@ -38,7 +27,6 @@ async function record({ companyId, sub, action, summary, meta = {} } = {}, { db 
   }
 }
 
-/** The changes, newest first, 50 at a time; `before` is the last one's cursor, `from` where the range starts. */
 async function list(companyId, { before, from, limit = PAGE, db = pool } = {}) {
   const id = String(companyId || '').toLowerCase();
   if (!UUID_RE.test(id)) throw Object.assign(new Error('No such organization.'), { status: 404, code: 'not_found' });

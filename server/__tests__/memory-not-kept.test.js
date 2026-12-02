@@ -3,10 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * ADR 0021 — what memory does not keep. memory.js and routes/ai.js need a live
- * DB at call time, so these are source-shape assertions, one per rule.
- */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => readFileSync(path.join(__dirname, '..', f), 'utf8');
 const MEMORY = read('memory.js');

@@ -8,20 +8,6 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-// A company's own keys, one per provider, and the model its admins chose per
-// task (ADR 0037, addendum 2026-11-06, phase 2). These run the real llmAuth,
-// gateway, adapters (Anthropic through its SDK), OpenRouter client, tool loop
-// and aiServices against a stand-in network that records every request, and
-// pin what the admins' page promises:
-//   - "one key per provider": a Claude model runs on the Anthropic key, a GPT
-//     model on the OpenAI key, anything else on OpenRouter, each with its OWN
-//     key, never QuickMind's;
-//   - "Requests on it stop at once": a refused key stops the calls that would
-//     run on it, and only those, and "never moves your requests to another
-//     account or model on its own";
-//   - "Choose per task": quick actions, long documents and meetings, web
-//     answers and everything else each run on the admins' choice, which no
-//     plan rule swaps for a cheaper model.
 
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const CO_OR = 'sk-or-v1-company-' + 'c'.repeat(30);
@@ -45,13 +31,12 @@ const prevEnv = {};
 let prevFetch;
 
 let calls = [];
-let forced = [];            // replies to send instead of the host's usual one, in order
-let active = {};            // what llmKeys.activeKeyForSubject answers, by subject
+let forced = [];
+let active = {};
 const companyWrites = [];
 const personWrites = [];
 let A, G, AI, TL, M, QUICKDOT;
 
-// ── The stand-in network ──────────────────────────────────────────────────────
 const sse = (events) => events.map((e) => (e === '[DONE]' ? 'data: [DONE]\n\n' : `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)).join('');
 const stream = (text) => new Response(text, { status: 200, headers: { 'content-type': 'text/event-stream' } });
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -114,7 +99,6 @@ afterAll(() => {
 
 beforeEach(() => { calls = []; forced = []; active = {}; companyWrites.length = 0; personWrites.length = 0; });
 
-// What llmKeys.activeKeyForSubject answers for a member of a company with keys.
 function companyRow({ have = ORDER, status = {}, role = 'member', models = {} } = {}) {
   const keys = ORDER.filter((p) => have.includes(p)).map((p) => ({ provider: p, status: status[p] || 'ok', apiKey: KEYS[p], workspaceId: null }));
   return {
@@ -145,7 +129,7 @@ describe('each call runs on the company key for its model, with that key', () =>
       await G.llmCompletion('sys', 'hi', M['claude-sonnet'], 50);
       await G.llmCompletion('sys', 'hi', M.gpt, 50);
       await G.llmCompletion('sys', 'hi', M.gemini, 50);
-      await G.llmCompletion('sys', 'hi', M['fast-reply'], 50);   // gpt-oss: not OpenAI's own API
+      await G.llmCompletion('sys', 'hi', M['fast-reply'], 50);
     });
     expect(calls.map((c) => c.host)).toEqual(['api.anthropic.com', 'api.openai.com', 'openrouter.ai', 'openrouter.ai']);
     expect(calls[0].headers.get('x-api-key')).toBe(CO_ANT);
@@ -182,7 +166,7 @@ describe('each call runs on the company key for its model, with that key', () =>
     const err = await on(() => G.llmCompletion('sys', 'hi', M['claude-sonnet'], 50)).catch((e) => e);
     expect(err).toMatchObject({ code: 'byok_invalid_key', byok: true, company: true });
     expect(err.message).toMatch(/^Your organization's AI key was refused\. Let your admin know/);
-    expect(calls).toHaveLength(0);                       // not sent anywhere, not to OpenRouter instead
+    expect(calls).toHaveLength(0);
     await on(() => G.llmCompletion('sys', 'hi', M.gemini, 50));
     expect(calls.map((c) => [c.host, c.headers.get('authorization')])).toEqual([['openrouter.ai', `Bearer ${CO_OR}`]]);
   });
@@ -213,7 +197,6 @@ describe('each call runs on the company key for its model, with that key', () =>
     for (const a of all) for (const k of Object.values(KEYS)) expect(JSON.stringify(a)).not.toContain(k);
     expect(Object.isFrozen(auth)).toBe(true);
     expect(Object.isFrozen(auth.models)).toBe(true);
-    // Each key's context is the company's, for the verdict and the sentence.
     expect(A.routeFor(auth, M.gpt).auth).toMatchObject({ owner: 'company', companyId: CO, provider: 'openai' });
   });
 
@@ -265,15 +248,13 @@ describe('the model each task runs on, as the admins chose (aiServices)', () => 
       ['api.anthropic.com', 'claude-opus-5-5'],
       ['api.openai.com', 'gpt-6.1-terra'],
     ]);
-    expect(calls[1].body.plugins).toEqual([{ id: 'web', max_results: 5 }]);   // the web answer still searches
+    expect(calls[1].body.plugins).toEqual([{ id: 'web', max_results: 5 }]);
   });
 
   it('a meeting\'s notes are the long task, and so is anything the caller names long', async () => {
     const p = await run(PER_TASK, { preferredModel: 'gemini-flash', task: 'long' });
     expect(p.__modelId).toBe(M['claude-opus']);
     expect(read('routes/meetings.js')).toMatch(/fastChatCompletionStream\([\s\S]{0,400}task: 'long' \}/);
-    // QuickDot asks for the quick task, whole or in pieces (transformPieces.js):
-    // both calls spread the one routing that names it.
     const ai = read('routes/ai.js');
     expect(ai).toMatch(/const _qRouting = \{[\s\S]{0,300}task: 'quick',/);
     expect(ai).toContain('fastChatCompletionStream(QUICKDOT.system, command, { ..._qRouting, command })');

@@ -1,20 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * ent-microsoft-sign-in-probe.js — "Continue with Microsoft" on a company's
- * real sign-in screen (ADR 0043, addendum 2026-11-08).
- *
- *   node scripts/ent-microsoft-sign-in-probe.js [outDir]
- *
- * The real onboarding.html, its CSS and scripts, served from desktop/, with
- * brand-preload.js running as main registers it for a test company ("Acme").
- * Only the main process is a stand-in, and it records what the page asks.
- * Checks: the button shows only when the server says it can, under the code's
- * way in; it hands the typed email to the sign-in; a success moves on; a
- * refusal is said under the field and the button comes back; nothing says
- * QuickMind. Screenshots go to outDir. Exits 1 if any check failed.
- */
 
 /* global window, document, getComputedStyle, goToStep */
 

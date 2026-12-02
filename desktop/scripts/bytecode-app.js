@@ -1,41 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * bytecode-app.js — the main process's code ships as V8 bytecode
- * (2026-11-25, after scramble-app.js: "yes do the main process version").
- *
- * Scrambled JavaScript can still be read. Bytecode is what V8 runs after it
- * has compiled a function: no source, no comments, no layout, only V8's own
- * instructions, which change with every Electron release and have no
- * maintained decompiler. Runs after `npm run scramble`, on build/scrambled:
- *
- *   · every file the main process reaches from main.js through require()
- *     is compiled to foo.jsc, and foo.js becomes a one-line stub that runs
- *     it (qm-bytecode.js), so require paths, __filename and module identity
- *     are what they were;
- *   · compiled INSIDE an Electron main process of the same Electron the app
- *     ships (node_modules/electron, the build machine's own architecture):
- *     since Electron 42 bytecode carries the main process's snapshot
- *     checksum, and run-as-node, a worker thread or a page cannot load it.
- *
- * Stays JavaScript, on purpose:
- *   · whatever runs anywhere but the main process: worker threads
- *     (fnKeyWorker, axWorker), the file reader's utility process, and every
- *     file those reach; scripts a page loads with <script src> (mini-strip,
- *     onboarding); the preloads and page scripts (main.js never requires them);
- *   · files that paste a function's SOURCE into a script (macDockProbe's
- *     nearEdge.toString()): bytecode has no source to give;
- *   · qm-bytecode.js itself, and anything only reached by a require() built
- *     at run time (it is never found, so it stays as it was: the safe side).
- *
- * Macs are built on arm64 only and Windows on x64, each on its own machine,
- * so the compiler's Electron is the app's. A mismatch is refused at load with
- * a message (qm-bytecode.js), never a crash; the Mac and Windows launch probes
- * are the measurement before a release.
- *
- *   QM_NO_BYTECODE=1  ships the scrambled JavaScript (a build to debug).
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -44,21 +9,17 @@ const { spawn, spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'build', 'scrambled');
 
-// Entry points that run outside the main process. Each, and everything it
-// requires, stays JavaScript.
 const OTHER_CONTEXT_ENTRIES = [
-  'lib/fnKeyWorker.js',               // worker thread (lib/fnKey.js)
-  'lib/speakerDrivers/axWorker.js',   // worker thread (axHost.js)
-  'lib/fileParseWorker.js',           // utility process (fileParseHost.js)
-  'scripts/qm-native-host.js',        // run as Node by the browser extension
+  'lib/fnKeyWorker.js',
+  'lib/speakerDrivers/axWorker.js',
+  'lib/fileParseWorker.js',
+  'scripts/qm-native-host.js',
 ];
-// Files whose functions are pasted into scripts as source.
 const KEEP_SOURCE = ['lib/macDockProbe.js'];
 const LOADER = 'qm-bytecode.js';
 
 const REQ_RE = /\brequire\(\s*(['"])(\.{1,2}\/[^'"]+)\1\s*\)/g;
 
-/** Relative requires a file makes, resolved to project-relative paths that exist in `dir`. */
 function requiresOf(rel, dir) {
   const src = fs.readFileSync(path.join(dir, rel), 'utf8');
   const out = [];
@@ -84,7 +45,6 @@ function closure(entries, dir) {
   return seen;
 }
 
-/** Files a page loads with <script src="lib/…">. */
 function pageScripts(root = ROOT) {
   const out = new Set();
   for (const f of fs.readdirSync(root)) {
@@ -97,7 +57,6 @@ function pageScripts(root = ROOT) {
   return out;
 }
 
-/** Does this file paste a function's source into a string? */
 function pastesSource(src) {
   if (/Function\.prototype\.toString/.test(src)) return true;
   for (const m of src.matchAll(/\$\{\s*([A-Za-z_$][\w$]*)\.toString\(\)\s*\}/g)) {
@@ -108,14 +67,11 @@ function pastesSource(src) {
   return false;
 }
 
-/** What to compile: main.js's require closure minus everything that must stay JS. */
 function plan(dir = OUT, root = ROOT) {
   const main = closure(['main.js'], dir);
   const keep = new Set([LOADER, ...KEEP_SOURCE, ...closure(OTHER_CONTEXT_ENTRIES, dir), ...closure([...pageScripts(root)], dir)]);
   const compile = [], kept = [];
   for (const f of [...main].sort()) {
-    // Judged on the written source: scrambling renames locals to a, b, c, and
-    // those collide across scopes.
     const own = path.join(root, f);
     const src = fs.readFileSync(fs.existsSync(own) ? own : path.join(dir, f), 'utf8');
     if (keep.has(f) || pastesSource(src)) kept.push(f);
@@ -130,8 +86,6 @@ function stubFor(rel) {
   return `'use strict';require(${JSON.stringify(loader)})(module,require);\n`;
 }
 
-// Runs inside an Electron main process: compiles every listed file, wrapped
-// as Node wraps a module, with the flags qm-bytecode.js sets at load.
 const COMPILER = `
 const { app } = require('electron');
 const fs = require('fs'); const vm = require('vm'); const v8 = require('v8'); const Module = require('module');
@@ -157,17 +111,8 @@ function electronBinary() {
   return require(path.join(ROOT, 'node_modules', 'electron'));
 }
 
-// Waits for the compiler by its "done" file, never by its pipes: on a Mac,
-// Electron's helper processes inherit the output pipes and keep them open after
-// the compile, so waiting for the pipes to close hung a build for 35 minutes
-// (App protection probe, 2026-11-25). The output goes to a log file, the whole
-// process group is killed when the compile is done or the time is up, and the
-// log is printed when it fails.
 async function compileAll(files, dir = OUT, { timeoutMs = 180000 } = {}) {
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'qm-bytecode-'));
-  // An app FOLDER, not a lone script: on a Mac, patch-electron-icon.js swaps
-  // Electron's default app for a dev shim that loads only <dir>/package.json
-  // (a lone script hung the Mac build: "[qm-dev-shim] Failed to load app").
   const appDir = path.join(tmp, 'app');
   fs.mkdirSync(appDir);
   const compiler = path.join(appDir, 'compile.js');

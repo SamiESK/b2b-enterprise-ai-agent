@@ -5,23 +5,6 @@ import Module from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── HOLDING RIGHT ⌘ FOR COMMAND KEEPS THE TAKE (lib/shortcuts.js) ───────────
-//
-// 2026-11-05, from the user: "when I have my hotkey for command mode as right
-// command ... When I hold to push to talk, it doesn't hold properly. It just
-// kills itself ... When I double tap, it works fine, but if I hold right
-// command, it opens the pill and then drops it back down."
-//
-// A command take reads the text selected in the app in front once the mic is
-// open (getSelectedText): on a Mac a System Events "keystroke c using command
-// down", on Windows Ctrl+C through SendInput. The key hook sees that copy like
-// any key, and to a solo key held down any other key means "this was a
-// shortcut" (Right ⌘ and C), so the young take was dropped. Dictation reads no
-// selection, and a double-tap's key is up by then: only the hold died.
-//
-// The real registration, key dispatch, gesture and solo-key watcher; a fake
-// electron, key hook and pill. The selection read sends its copy through the
-// key hook as uiohook reports it.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESK = path.resolve(HERE, '..', '..', '..');
@@ -50,19 +33,17 @@ const keyup = (code, flag) => { if (flag) flags[flag] = false; for (const fn of 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const channels = () => sent.map(([c]) => c);
 
-// What the selection read does to the key hook, and when.
-let copyKeys = 'mac';   // 'mac' | 'win' | 'none'
+let copyKeys = 'mac';
 let selectionReads = 0;
 async function getSelectedText() {
   selectionReads++;
-  await sleep(120);   // osascript / SendInput on its way
+  await sleep(120);
   if (copyKeys === 'mac') {
-    // System Events: "keystroke c using command down" (the left ⌘, then C)
     keydown(REAL.Meta, 'metaKey'); keydown(REAL.C); keyup(REAL.C); keyup(REAL.Meta, 'metaKey');
   } else if (copyKeys === 'win') {
     keydown(REAL.Ctrl, 'ctrlKey'); keydown(REAL.C); keyup(REAL.C); keyup(REAL.Ctrl, 'ctrlKey');
   }
-  await sleep(60);    // the app writes the clipboard
+  await sleep(60);
   return 'the selected words';
 }
 
@@ -73,7 +54,6 @@ beforeAll(() => {
       sent.push([ch, d]);
       if (ch === 'pill-start-recording') {
         state.pillListening = true;
-        // the pill's mic opens and it says so (pill-mic-live), as in the app
         setTimeout(() => micFirst.opened(true), 15);
       }
       if (ch === 'pill-tap-alone' || ch === 'ptt-stop' || ch === 'hands-free-stop') state.pillListening = false;
@@ -130,7 +110,6 @@ beforeEach(async () => {
   await sleep(450);
 });
 
-/** Right ⌘ held for `ms`, alone. */
 async function holdRightCommand(ms) {
   keydown(REAL.MetaRight, 'metaKey');
   await sleep(ms);
@@ -166,7 +145,7 @@ describe('a real shortcut made with Right ⌘ is still a shortcut', () => {
   it('Right ⌘ held, then Z (⌘Z): the young take is dropped', async () => {
     copyKeys = 'none';
     keydown(REAL.MetaRight, 'metaKey');
-    await sleep(230);              // past HOLD_MS: the take has started
+    await sleep(230);
     keydown(REAL.Z); keyup(REAL.Z);
     await sleep(100);
     keyup(REAL.MetaRight, 'metaKey');
@@ -176,7 +155,7 @@ describe('a real shortcut made with Right ⌘ is still a shortcut', () => {
 
   it('even while the selection read is in flight: only its own keys are not the user\'s', async () => {
     keydown(REAL.MetaRight, 'metaKey');
-    await sleep(230);              // the take started, its selection read is under way
+    await sleep(230);
     keydown(REAL.Z); keyup(REAL.Z);
     await sleep(300);
     keyup(REAL.MetaRight, 'metaKey');

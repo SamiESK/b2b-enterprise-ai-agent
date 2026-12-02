@@ -1,25 +1,9 @@
-/* assistant-overlay.js — the QuickMind Assistant's overlay page (ADR 0025).
- *
- * Draws the hand where the main process says it is acting
- * (lib/assistant/controller.js), and nothing else. The run's questions,
- * confirmations and outcome are in the conversation it came from (the strip,
- * or the main window's chat: src/shared/assistant-surface.js), and its
- * progress and Stop are in the pill.
- *
- *   main → page   window.qmAssistant.onEvent({ type, ... })
- *                   begin · status · point · press · yield · finish
- *   page → main   ready()
- *
- * The window is click-through, all of it, all the time: nothing here takes
- * the mouse or the keyboard.
- */
 (function () {
   'use strict';
   const api = window.qmAssistant;
   if (!api) return;
   const $ = (id) => document.getElementById(id);
 
-  // ── Buddy, in the label that rides with the hand ───────────────────────────
   const PEBBLE = 'M32 8 C50 8 56 14 56 32 C56 50 50 56 32 56 C14 56 8 50 8 32 C8 14 14 8 32 8 Z';
   const EYES = {
     work: '<g class="b-glance"><g class="b-blink"><rect x="20" y="22" width="9" height="17" rx="4.5" fill="#fff"/><rect x="35" y="22" width="9" height="17" rx="4.5" fill="#fff"/></g></g>',
@@ -34,7 +18,6 @@
   }
   function setFace(face) { $('labelBuddy').innerHTML = buddy(face, 18); }
 
-  // ── the hand and the ring ──────────────────────────────────────────────────
   const hand = $('hand');
   const ring = $('ring');
   function moveHand(x, y) {
@@ -53,13 +36,9 @@
     ring.style.height = (rect.h + 8) + 'px';
     ring.classList.add('on');
   }
-  /** Where the hand rests when there is nothing to point at: above the pill. */
   let restAt = { x: window.innerWidth / 2, y: window.innerHeight - 160 };
-  // begin's glide to the rest spot is one frame later; a point that comes
-  // first cancels it, or the hand would go to the target and then back.
   let restFrame = 0;
 
-  // ── events from main ───────────────────────────────────────────────────────
   api.onEvent((ev) => {
     if (!ev || !ev.type) return;
     switch (ev.type) {
@@ -83,7 +62,6 @@
       case 'point':
         if (restFrame) { cancelAnimationFrame(restFrame); restFrame = 0; }
         hand.classList.remove('away');
-        // A click's hand arrives quickly; a step's hand glides.
         hand.classList.toggle('fast', !!ev.fast);
         ring.classList.toggle('fast', !!ev.fast);
         if (ev.rect) {
@@ -105,8 +83,6 @@
         break;
       }
       case 'yield':
-        // The user's turn, in the conversation: the hand steps back so it never
-        // sits on top of the question; the ring stays on what it is about.
         hand.classList.add('away');
         break;
       case 'finish': {

@@ -1,19 +1,11 @@
-/* ═══════════════════════════════════════
-   SETTINGS PANEL
-   Fades + slides in over the main content
-═══════════════════════════════════════ */
 .settings-panel {
   position:absolute;
-  /* Start exactly at the header's bottom edge so the panel's own "Back / …"
-     sub-header and all content land BELOW the toolbar divider, not over it.
-     Driven by the shared header-height variable (see 03-header.css). */
   top:var(--strip-header-h, 87px); left:0; right:0; bottom:0;
   background:transparent;
   z-index:10;
   display:flex;
   flex-direction:column;
   border-radius:0 0 var(--r) var(--r);
-  /* Closed: off to the right */
   transform:translateX(100%);
   opacity:0;
   pointer-events:none;
@@ -36,19 +28,17 @@
   -webkit-overflow-scrolling:touch;
 }
 
-/* ── Hide strip-header border when any panel is open ── */
 .strip:has(.settings-panel.open) .strip-header {
   border-bottom-color: transparent;
 }
 
-/* ── Push navigation: slide main content left when any panel opens ── */
 .result-section,
 .app-context-bar,
 .command-section {
   transition:
     transform  0.30s cubic-bezier(0.16,1,0.3,1),
     opacity    0.20s ease,
-    visibility 0s    linear 0.20s; /* hide AFTER opacity finishes */
+    visibility 0s    linear 0.20s;
 }
 .strip:has(.settings-panel.open) .result-section,
 .strip:has(.settings-panel.open) .app-context-bar,
@@ -60,10 +50,9 @@
   transition:
     transform  0.30s cubic-bezier(0.16,1,0.3,1),
     opacity    0.20s ease,
-    visibility 0s    linear; /* hide IMMEDIATELY when panel opens */
+    visibility 0s    linear;
 }
 
-/* Thin action row at top of a panel (e.g. "Clear all") */
 .panel-actions-row {
   display:flex;
   align-items:center;
@@ -73,7 +62,6 @@
   flex-shrink:0;
 }
 
-/* Auto saved chip (design: saved-chip — green dot pill) */
 .settings-auto-saved {
   display: flex;
   width: fit-content;
@@ -104,7 +92,6 @@
 }
 
 
-/* Sub-nav bar for drill-down panels (viewer back + title) */
 .settings-header {
   display:flex;
   align-items:center;
@@ -129,7 +116,6 @@
   font-size:12px; font-weight:600; color:var(--t1);
   flex:1;
 }
-/* Full-width Auto Saved button */
 .settings-header-save {
   display:block; width:100%;
   padding:13px 12px;
@@ -145,11 +131,9 @@
   flex:1; overflow-y:auto; overflow-x:hidden; padding:4px 0 8px;
 }
 
-/* Hide section group titles — flat list */
 .setting-group { margin-bottom:0; }
 .setting-group-title { display:none !important; }
 
-/* Row — label + control */
 .setting-row {
   display:flex; align-items:center;
   justify-content:space-between;
@@ -167,7 +151,6 @@
   margin-top:2px; line-height:1.4;
 }
 
-/* Toggle switch — iOS style */
 .tog {
   position:relative; width:50px; height:28px;
   flex-shrink:0; cursor:pointer;
@@ -192,7 +175,6 @@
   transform:translateX(22px);
 }
 
-/* Slider — blue filled track (fill set dynamically via JS) */
 .setting-slider-wrap {
   display:flex; align-items:center; gap:10px;
   min-width:120px;
@@ -223,7 +205,6 @@
   -webkit-font-smoothing:antialiased;
 }
 
-/* Model selector dropdown */
 .setting-select {
   -webkit-appearance: none;
   appearance: none;
@@ -252,7 +233,6 @@
   color: #fff;
 }
 
-/* Shortcut chip */
 .shortcut-chip {
   display:inline-flex; align-items:center; gap:4px;
   padding:5px 10px;
@@ -271,7 +251,6 @@
   outline:none;
 }
 
-/* Appearance segmented control */
 .appearance-toggle {
   display:inline-flex; align-items:center;
   background:rgba(255,255,255,0.08);
@@ -297,10 +276,8 @@
 }
 
 
-/* Any header button in active/open state */
 .hdr-btn.active { color:var(--ac); background:var(--ac-bg); }
 
-/* Continue-conversation bar at bottom of history viewer */
 .panel-continue-bar {
   flex-shrink: 0;
   padding: 10px 14px 14px;
@@ -308,8 +285,6 @@
   background: transparent;
 }
 
-/* Stop the history viewer panel from scrolling itself.
-   The panel is display:flex + fixed height — the body scrolls, footer stays. */
 #historyViewerPanel.open {
   overflow: hidden !important;
 }
@@ -333,7 +308,6 @@
 }
 .panel-continue-btn:hover { opacity:0.88; }
 
-/* Theme cards */
 .theme-cards {
   display:flex; gap:8px;
 }
@@ -355,9 +329,6 @@
 .theme-card-name { font-size:11px; font-weight:500; color:var(--t2); }
 .theme-card.active .theme-card-name { color:var(--ac); }
 
-/* ═══════════════════════════════════════
-   CONVERSATION PICKER LIST
-═══════════════════════════════════════ */
 .picker-empty {
   font-size:11px; color:var(--t3); text-align:center;
   padding:28px 16px; line-height:1.6;
@@ -420,9 +391,8 @@
   background:var(--green); color:#fff;
   border-color:var(--green-bdr);
   cursor:pointer;
-  min-width:72px; /* prevent size jump between "Active" and "Deactivate" */
+  min-width:72px;
 }
-/* Label visibility — JS drives the swap via inline styles on hover */
 .btn-lbl-hover { display:none; }
 .btn-lbl       { display:inline; }
 
@@ -438,7 +408,6 @@
 .picker-del-btn:hover { background:var(--red-bg); color:var(--red); }
 .picker-del-btn svg { width:10px; height:10px; pointer-events:none; }
 
-/* ── Conversation viewer ── */
 .convo-viewer-body {
   display:flex; flex-direction:column; gap:14px;
   padding:12px 14px 16px;
@@ -448,7 +417,6 @@
   font-size:12px; padding:24px 0;
 }
 
-/* ── Skeleton loading for conversation viewer ── */
 @keyframes viewerShimmer {
   0%   { background-position: -300px 0; }
   100% { background-position:  300px 0; }
@@ -489,13 +457,11 @@
   background-size: 400px 100%;
   animation: viewerShimmer 1.4s infinite linear;
 }
-/* Stagger each bubble so they don't all pulse in lockstep */
 .viewer-skeleton .viewer-skel-bubble:nth-child(2) .viewer-skel-line { animation-delay: 0.15s; }
 .viewer-skeleton .viewer-skel-bubble:nth-child(3) .viewer-skel-line { animation-delay: 0.3s; }
 .viewer-msg { display:flex; flex-direction:column; }
 .viewer-msg-label { display:none; }
 
-/* User bubble */
 .viewer-msg-user { align-items: flex-end; }
 .viewer-msg-user .viewer-msg-text {
   background:#FFFFFF;
@@ -515,7 +481,6 @@
   -webkit-user-select:text;
 }
 
-/* AI response */
 .viewer-msg-ai .viewer-msg-text {
   background:none;
   border:none;
@@ -529,10 +494,8 @@
   user-select:text;
   -webkit-user-select:text;
 }
-/* Allow selecting inside viewer message children */
 .viewer-msg-text * { user-select:text; -webkit-user-select:text; }
 
-/* ── Dark theme viewer overrides ── */
 [data-theme="dark"] .convo-viewer-body {
   background: transparent;
   border: none;
@@ -543,7 +506,6 @@
   flex: 0 0 auto;
   overflow-y: visible;
 }
-/* User message — glass card, right-aligned */
 [data-theme="dark"] .viewer-msg-user { align-items: flex-end; }
 [data-theme="dark"] .viewer-msg-user .viewer-msg-text {
   background: rgba(255,255,255,0.10);
@@ -555,7 +517,6 @@
   color: rgba(255,255,255,0.88);
   font-weight: 400;
 }
-/* AI response — left-aligned, plain text */
 [data-theme="dark"] .viewer-msg-ai { align-items: flex-start; }
 [data-theme="dark"] .viewer-msg-ai .viewer-msg-text {
   color: rgba(255,255,255,0.90);
@@ -564,7 +525,6 @@
   max-width: 100%;
 }
 
-/* Viewer header delete button */
 .hist-viewer-del-btn {
   display: flex;
   align-items: center;

@@ -1,19 +1,4 @@
 // @vitest-environment node
-/**
- * The open apps, read without asking any of them (lib/macOpenApps.js).
- *
- * 2026-10-27: "why does this section here take so long to pull all the tabs
- * and opens application after a boot or update?" The context picker's list
- * came from one System Events script that asked every app for its focused
- * window; one app that does not answer (a Catalyst app on macOS 26 stalls
- * System Events on a single call) held the script to its 6 s cap, and the
- * answer was no apps at all — and no browser tabs, which wait for this list.
- *
- * Here the pure rules run on rows shaped like the real ones (NSWorkspace's
- * apps, the on-screen window list front to back), the script is checked to
- * carry exactly those rules, and getOpenAppsMac is run with the new list
- * answering, then failing, to prove System Events is only the fallback.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -41,20 +26,20 @@ describe('which apps, with which titles', () => {
   const APPS = [
     { name: 'Google Chrome', path: '/Applications/Google Chrome.app', pid: 11, policy: 0 },
     { name: '‎WhatsApp', path: '/Applications/WhatsApp.app', pid: 12, policy: 0 },
-    { name: 'Notes', path: '/System/Applications/Notes.app', pid: 13, policy: 0 },     // no window up
-    { name: 'Bartender', path: '/Applications/Bartender.app', pid: 14, policy: 1 },     // menu-bar app, nothing open
-    { name: 'Raycast', path: '/Applications/Raycast.app', pid: 15, policy: 1 },        // menu-bar app WITH a window
-    { name: 'cloudd', path: '', exe: '/System/Library/cloudd', pid: 16, policy: 2 },     // background only
+    { name: 'Notes', path: '/System/Applications/Notes.app', pid: 13, policy: 0 },
+    { name: 'Bartender', path: '/Applications/Bartender.app', pid: 14, policy: 1 },
+    { name: 'Raycast', path: '/Applications/Raycast.app', pid: 15, policy: 1 },
+    { name: 'cloudd', path: '', exe: '/System/Library/cloudd', pid: 16, policy: 2 },
     { name: 'gdb-helper', path: '', exe: '/usr/local/bin/gdb-helper', pid: 17, policy: 0 },
     { name: '', path: '/Applications/Nameless.app', pid: 18, policy: 0 },
   ];
   const ROWS = [
-    win(11, 300, 40, 'QuickMind is sharing your screen'),   // the share bar, in front — too small
+    win(11, 300, 40, 'QuickMind is sharing your screen'),
     win(11, 1400, 900, 'Inbox (3) — Gmail'),
     win(11, 1400, 900, 'Older Chrome window'),
     win(12, 1200, 791, 'WhatsApp'),
     win(15, 750, 470, 'Raycast'),
-    win(99, 800, 600, 'menu', 25),                          // not a normal window
+    win(99, 800, 600, 'menu', 25),
   ];
 
   it('the Dock\'s apps always; a menu-bar app only with a window up; background-only never', () => {
@@ -66,7 +51,7 @@ describe('which apps, with which titles', () => {
     const byName = Object.fromEntries(listOpen(APPS, ROWS, MIN_AREA).map((a) => [a.name, a]));
     expect(byName['Google Chrome'].title).toBe('Inbox (3) — Gmail');
     expect(byName.WhatsApp.title).toBe('WhatsApp');
-    expect(byName.Notes.title).toBe('');   // no window: the row is the app's name
+    expect(byName.Notes.title).toBe('');
   });
 
   it('names are compared and written alike: WhatsApp\'s invisible mark is gone', () => {
@@ -74,8 +59,6 @@ describe('which apps, with which titles', () => {
   });
 
   it('paths are written as System Events writes them, so picker ids match the focus tracker\'s chips', () => {
-    // focusTracker.macRegularId(exePath) is the id; its exePath comes from
-    // System Events' "POSIX path of file of" — a bundle's ends in "/".
     expect(pathOf({ path: '/Applications/Google Chrome.app' })).toBe('/Applications/Google Chrome.app/');
     expect(pathOf({ path: '', exe: '/usr/local/bin/gdb-helper' })).toBe('/usr/local/bin/gdb-helper');
     expect(pathOf({ name: 'Mystery' })).toBe('Mystery');
@@ -95,7 +78,6 @@ describe('the script', () => {
     expect(OA.SCRIPT).toContain('function rows(list)');
     expect(OA.SCRIPT).toContain('$.NSWorkspace.sharedWorkspace.runningApplications');
     expect(OA.SCRIPT).toContain('$.CGWindowListCopyWindowInfo(17, 0)');
-    // No Apple Event to any app, and none to System Events (code, not comments).
     const code = OA.SCRIPT.replace(/^\s*\/\/.*$/gm, '');
     expect(code).not.toMatch(/System Events|Application\(|AXUIElement/);
   });
@@ -136,7 +118,6 @@ describe('getOpenAppsMac: the new list first, System Events only when it cannot 
 
   beforeEach(() => {
     asked = 0;
-    // The System Events script, as it would answer (name, path, title per line).
     cp.exec = (cmd, opts, cb) => { asked++; setImmediate(() => cb(null, 'Notes\t/System/Applications/Notes.app/\tGroceries\nQuickMind\t/Applications/QuickMind.app/\t\n')); return {}; };
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
     vi.spyOn(console, 'log').mockImplementation(() => {});

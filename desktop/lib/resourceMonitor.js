@@ -1,36 +1,10 @@
 'use strict';
 
-/**
- * resourceMonitor — what the machine looked like while a meeting recorded and
- * while it processed after End: memory headroom, QuickMind's own processes,
- * and the helpers it spawned (the transcriber, each diarizer pass), every few
- * seconds.
- *
- * Why: a 38-minute meeting left a Mac "super slow" and freezing while it
- * processed, and its diagnostic bundle could not say why. The bundle held what
- * the pipeline decided, not what it cost. These samples go into it
- * (resources.json), with a summary in meta.json: the lowest memory headroom,
- * swap, and the peak memory of the app and of each helper, before End and
- * after it.
- *
- * Memory headroom: os.freemem() alone misleads on macOS, which keeps "free"
- * memory near zero by filling it with cache. So macOS also reports
- * kern.memorystatus_level (the share of memory available — what Activity
- * Monitor's pressure graph is drawn from) and swap in use; Linux reports
- * MemAvailable and swap. Helpers are read with `ps` on macOS and Linux; on
- * Windows only the app and the system are sampled (the diarizer reports its
- * own peak, see diarize-audio.js usage()).
- *
- * Pure apart from the samplers it is handed: tests give it fakes. Never
- * throws; a sampler that fails costs its field in that one sample.
- */
 
 const fs = require('fs');
 const os = require('os');
 const { execFile } = require('child_process');
 
-// Sparse while recording (the meeting is long), dense while processing (that
-// is when the machine froze).
 const INTERVALS = Object.freeze({ recording: 15000, processing: 3000 });
 const MAX_SAMPLES = 2000;
 const CMD_TIMEOUT_MS = 2000;
@@ -45,7 +19,6 @@ function run(cmd, args) {
   });
 }
 
-/** `sysctl -n kern.memorystatus_level vm.swapusage` → { memAvailablePct, swapUsedMB }. */
 function parseDarwinSysctl(text) {
   const out = {};
   const lines = String(text || '').split('\n');
@@ -55,7 +28,6 @@ function parseDarwinSysctl(text) {
   return out;
 }
 
-/** /proc/meminfo → { availMB, swapUsedMB }. */
 function parseMeminfo(text) {
   const kb = (key) => { const m = new RegExp(`^${key}:\\s+(\\d+) kB`, 'm').exec(String(text || '')); return m ? Number(m[1]) : null; };
   const out = {};
@@ -66,7 +38,6 @@ function parseMeminfo(text) {
   return out;
 }
 
-/** `ps -o pid=,rss=,%cpu= -p …` → [{ pid, rssMB, cpuPct }]. */
 function parsePs(text) {
   const out = [];
   for (const line of String(text || '').split('\n')) {
@@ -83,7 +54,7 @@ async function systemSample() {
     if (Array.isArray(l) && Number.isFinite(l[0])) out.load1 = Math.round(l[0] * 100) / 100;
   }
   if (process.platform === 'darwin') Object.assign(out, parseDarwinSysctl(await run('sysctl', ['-n', 'kern.memorystatus_level', 'vm.swapusage'])));
-  else if (process.platform === 'linux') { try { Object.assign(out, parseMeminfo(fs.readFileSync('/proc/meminfo', 'utf8'))); } catch { /* no procfs */ } }
+  else if (process.platform === 'linux') { try { Object.assign(out, parseMeminfo(fs.readFileSync('/proc/meminfo', 'utf8'))); } catch { } }
   return out;
 }
 
@@ -92,13 +63,6 @@ async function childrenSample(pids) {
   return parsePs(await run('ps', ['-o', 'pid=,rss=,%cpu=', '-p', pids.join(',')]));
 }
 
-/**
- * @param {object} [opts]
- * @param {() => Promise<object>|object} [opts.system]   memory headroom sample
- * @param {(pids:number[]) => Promise<Array>} [opts.children]  per-pid { pid, rssMB, cpuPct }
- * @param {() => object|null} [opts.app]                   the app's own processes { mb, cpuPct, processes }
- * @param {() => Array<{role:string,pid:number}>} [opts.getChildren]  the helpers running now
- */
 function createResourceMonitor({
   system = systemSample, children = childrenSample, app = null, getChildren = () => [],
   intervals = INTERVALS, maxSamples = MAX_SAMPLES, now = Date.now,
@@ -111,8 +75,8 @@ function createResourceMonitor({
     if (busy || samples.length >= maxSamples) return null;
     busy = true;
     const s = { t: now() - startedAt, phase };
-    try { Object.assign(s, (await system()) || {}); } catch { /* this field only */ }
-    try { const a = app ? await app() : null; if (a) s.app = a; } catch { /* this field only */ }
+    try { Object.assign(s, (await system()) || {}); } catch { }
+    try { const a = app ? await app() : null; if (a) s.app = a; } catch { }
     try {
       const kids = (getChildren() || []).filter((k) => k && Number.isFinite(k.pid));
       if (kids.length) {
@@ -120,7 +84,7 @@ function createResourceMonitor({
         const seen = kids.map((k) => { const x = byPid.get(k.pid); return x ? { role: k.role, pid: k.pid, rssMB: x.rssMB, cpuPct: x.cpuPct } : null; }).filter(Boolean);
         if (seen.length) s.children = seen;
       }
-    } catch { /* this field only */ }
+    } catch { }
     busy = false;
     samples.push(s);
     return s;
@@ -138,20 +102,17 @@ function createResourceMonitor({
   }
 
   return {
-    /** Sample now, then every `intervals[phase]`. */
     start(p = 'recording') {
       if (running) return;
       running = true; phase = p; startedAt = now();
       tick();
     },
-    /** 'recording' → 'processing': a sample at the switch, then the denser pace. */
     setPhase(p) {
       if (!running || !p || p === phase) return;
       phase = p;
       if (timer) { clearTimer(timer); timer = null; }
       tick();
     },
-    /** Stop sampling; { samples, summary }. Idempotent. */
     stop() {
       running = false;
       if (timer) { clearTimer(timer); timer = null; }
@@ -163,7 +124,6 @@ function createResourceMonitor({
   };
 }
 
-/** The numbers that say whether the machine was short of memory or CPU, per phase. */
 function summarize(samples) {
   const part = (list) => {
     if (!list.length) return null;

@@ -1,12 +1,5 @@
 'use strict';
 
-/**
- * ipc/mcp.js — user-added MCP servers (ADR 0011). Mirrors ipc/integrations.js;
- * kept separate because a server is a dynamic user-supplied row (uuid), not a
- * fixed provider key, and its connect flow (POST /api/mcp/servers, then the
- * app-bound OAuth loopback) is its own thing — see connectMcpServerAppBound
- * in ipc/auth.js.
- */
 
 const { ipcMain } = require('electron');
 
@@ -22,10 +15,6 @@ function register({ listMcpServers, removeMcpServer, refreshMcpServerTools, exec
     }
   });
 
-  // Add + connect a server: creates the row and starts the OAuth flow (opens
-  // the system browser); resolves once the browser is opened (or immediately
-  // if the server needed no interactive auth). Completion is delivered async
-  // via 'mcp-servers-updated' / 'mcp-connect-error' (see ipc/auth.js).
   ipcMain.handle('mcp:add-server', async (_, { name, serverUrl }) => {
     if (!name || typeof name !== 'string' || !name.trim()) return { error: 'Name is required' };
     if (!serverUrl || typeof serverUrl !== 'string') return { error: 'Server URL is required' };
@@ -59,8 +48,6 @@ function register({ listMcpServers, removeMcpServer, refreshMcpServerTools, exec
     }
   });
 
-  // Confirm-first execution — only ever called from the confirm card's Send
-  // action (see src/overlay/ipc-handlers.js / src/strip/ipc-handlers.js).
   ipcMain.handle('mcp:execute-tool-call', async (_, { serverId, toolName, args }) => {
     if (!serverId || !UUID_RE.test(serverId)) return { ok: false, error: 'Invalid server id' };
     if (!toolName || typeof toolName !== 'string') return { ok: false, error: 'Invalid tool name' };

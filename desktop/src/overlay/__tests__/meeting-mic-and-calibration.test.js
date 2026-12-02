@@ -4,25 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * FIELD REPORT (2026-09-28): a 13-minute call on the Mac's speakers saved with
- * only the other person in it, split into "Speaker 1" and "Speaker 2", and no
- * voice profile learned. The bundle said:
- *
- *   clocks at stop — wall 784.2s, mic reached 0.0s, far end reached 775.8s
- *   self-calibration failed (External buffers are not allowed)   ×4
- *
- * Two bugs. The mic sent silence for the whole call and nothing said so; and
- * the diarizer's embedding call threw under Electron on EVERY meeting, so the
- * speaker count fell back to a fixed threshold that over-splits one voice.
- */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(HERE, '..', '..', '..');
 const require_ = createRequire(import.meta.url);
 const read = (p) => readFileSync(path.join(DESKTOP, p), 'utf8');
 const { MicSilence, FAR_SPEECH_NEEDED_SEC } = require_(path.join(DESKTOP, 'lib/micSilence.js'));
 
-// Envelope values are 0.5·ln(mean square + 1e-8) per 20 ms frame.
 const at = (dbfs) => Math.log(10 ** (dbfs / 20));
 const frames = (sec, dbfs) => Array.from({ length: Math.round(sec / 0.02) }, () => at(dbfs));
 
@@ -31,10 +18,10 @@ describe('micSilence: a mic that sends nothing is caught while the call is on', 
     const m = new MicSilence();
     m.feed('mic', frames(60, -90));
     m.feed('far', frames(FAR_SPEECH_NEEDED_SEC - 1, -30));
-    expect(m.check()).toBe(null);            // not enough far-end speech yet
+    expect(m.check()).toBe(null);
     m.feed('far', frames(2, -30));
     expect(m.check()).toBe('no-mic-audio');
-    expect(m.check()).toBe(null);            // once only
+    expect(m.check()).toBe(null);
     expect(m.summary()).toMatchObject({ verdict: 'no-mic-audio', micPeakDb: -90 });
   });
 
@@ -47,7 +34,7 @@ describe('micSilence: a mic that sends nothing is caught while the call is on', 
 
   it('leaves a working mic alone: room noise, or the speakers bleeding in', () => {
     const quiet = new MicSilence();
-    quiet.feed('mic', frames(60, -62));      // a quiet room's noise floor
+    quiet.feed('mic', frames(60, -62));
     quiet.feed('far', frames(60, -30));
     expect(quiet.check()).toBe(null);
 
@@ -60,7 +47,7 @@ describe('micSilence: a mic that sends nothing is caught while the call is on', 
   it('does not judge a mic when the far end has been quiet', () => {
     const m = new MicSilence();
     m.feed('mic', frames(120, -90));
-    m.feed('far', frames(120, -70));         // line noise, not speech
+    m.feed('far', frames(120, -70));
     expect(m.check()).toBe(null);
   });
 });

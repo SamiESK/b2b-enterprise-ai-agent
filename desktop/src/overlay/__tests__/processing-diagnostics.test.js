@@ -15,16 +15,6 @@ const { describeProcessing } = req(path.join(D, 'lib/processingReceipt.js'));
 const { LocalMeetingStream } = req(path.join(D, 'lib/localMeetingStream.js'));
 const diag = req(path.join(D, 'lib/meetingDiagnostics.js'));
 
-/**
- * WHAT THE TIME AFTER END COST, ON RECORD.
- *
- * A 38-minute meeting left a Mac "super slow" and freezing while it processed,
- * and its diagnostic bundle could not say why: it held what the pipeline
- * decided, not what it cost. Now the bundle holds the processing timeline
- * (each step after End), every diarizer pass with its own CPU time and peak
- * memory, the machine's memory headroom and the helpers' memory from Record
- * to the saved notes, and the clock anchors a replay needs.
- */
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -62,7 +52,6 @@ describe('resourceMonitor', () => {
     expect(m.size).toBe(1);
     await f.advance(15000);
     expect(m.size).toBe(2);
-    // End: a diarizer pass appears, the pace quickens
     f.kids.push({ role: 'diarizer:final', pid: 22 });
     m.setPhase('processing');
     await vi.advanceTimersByTimeAsync(0);
@@ -75,7 +64,6 @@ describe('resourceMonitor', () => {
     expect(summary.totalMB).toBe(16384);
     expect(summary.recording).toMatchObject({ samples: 2, minFreeMB: 885, peakAppMB: 715, peakChildMB: { transcriber: 120 } });
     expect(summary.processing).toMatchObject({ samples: 4, minMemAvailablePct: 38, maxSwapUsedMB: 512, peakChildMB: { transcriber: 120, 'diarizer:final': 957 } });
-    // stopped means stopped
     await f.advance(60000);
     expect(m.size).toBe(6);
   });
@@ -144,7 +132,7 @@ describe('the diarizer sidecar reports what each pass cost', () => {
     const regions = out.trim().split('\n').map((l) => JSON.parse(l)).find((m) => m.type === 'regions');
     expect(regions.regions).toEqual([]);
     expect(regions.usage).toMatchObject({ wallMs: expect.any(Number), cpuMs: expect.any(Number), maxRssMB: expect.any(Number) });
-    expect(regions.usage.maxRssMB).toBeGreaterThan(5);   // a real Node process, in MB
+    expect(regions.usage.maxRssMB).toBeGreaterThan(5);
   });
 
   it('the self-calibrated path adds where its time went', () => {
@@ -196,7 +184,6 @@ process.stdin.on('end', () => {
       expect(st.diarizationRuns.final).toMatchObject({ kind: 'final', audioMin: 0.5, cpuMs: 3100, maxRssMB: 444, regions: 3, killed: null, exit: 0, stats: { boundariesMs: 7 } });
       expect(st.diarizationRuns.live).toMatchObject({ passes: 0, killedAtStop: false });
       expect(st.clock).toEqual({ engine: 'mac-native', startedAtMs: T0, helperEpochWallMs: T0 + 5, pcmStartOffset: 0.25, pcmRate: 16000 });
-      // and the pass's own line, with its cost
       expect(console.log.mock.calls.map((c) => c.join(' ')).join('\n')).toMatch(/\[localMeeting\] diarizer final pass: 0\.5 min of audio in [\d.]+s, cpu 3\.1s, peak 444 MB, 3 regions/);
     } finally { restore(); rmSync(dir, { recursive: true, force: true }); }
   }, 30000);
@@ -216,10 +203,8 @@ process.stdin.on('end', () => {
       live: { passes: 2, cpuMs: 88000, longestMs: 90000, maxRssMB: 450, timedOut: 0, killedAtStop: true },
       final: { kind: 'final', audioMin: 38, ms: 1428000, exit: 'SIGKILL', killed: 'timeout', regions: null, cpuMs: null, maxRssMB: null },
     });
-    // stop() marks the live child it kills, before it kills it
     const stop = read('lib/localMeetingStream.js');
     expect(stop).toContain("if (this._liveDiarChild) { this._liveDiarKilledAtStop = true; try { this._liveDiarChild.kill('SIGKILL'); } catch {} this._liveDiarChild = null; }");
-    // a chunk running when End comes is stopped the same way (docs/adr/0026)
     expect(stop).toContain("const killed = timedOut ? 'timeout' : (kind !== 'final' && this._liveDiarKilledAtStop ? 'stop' : null);");
   });
 
@@ -230,7 +215,6 @@ process.stdin.on('end', () => {
     expect(m.childPids()).toEqual([{ role: 'transcriber:Me', pid: 11 }, { role: 'transcriber', pid: 12 }, { role: 'diarizer:live', pid: 22 }]);
     m._engine = 'whisper'; m.startedAt = new Date(1000); m._farClocks = [{ wallMs: 2000, segSec: 0.5004 }, { wallMs: 3000, segSec: 1.5 }];
     expect(m.replayClock()).toEqual({ engine: 'whisper', startedAtMs: 1000, helperEpochWallMs: null, pcmStartOffset: null, pcmRate: 16000, farClocks: [[2000, 0.5], [3000, 1.5]] });
-    // the history is NOT in the stats (they go to the server with the transcript)
     expect(read('lib/localMeetingStream.js')).toContain('clock: this._clockInfo(),');
   });
 

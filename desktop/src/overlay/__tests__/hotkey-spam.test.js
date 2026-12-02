@@ -4,27 +4,6 @@ import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import path from 'path';
 
-// ── A MASHED HOTKEY ──────────────────────────────────────────────────────────
-//
-// "I can spam the dictation and command mode button non stop and it's pretty
-// buggy" — the screenshot: "Nothing heard" drawn over the listening pill, the
-// record dot and the check on top of each other. Reproduced on the real pill
-// page (headless Chromium, a mic that hears nothing, a stand-in for main) at
-// presses 120ms apart: 3 runs of 3 red before, 0 of 15 after. Two causes, both
-// confirmed by that loop:
-//
-//   1. stopRec's 300ms flush timer stopped whatever `rec` named when it FIRED.
-//      Mashed, the extra stops' timers fired after the next recording had
-//      started and killed it: listening → "Nothing heard" → listening.
-//   2. A toast the user stood down (by dictating) stayed the queue's invisible
-//      `current`; the next "Nothing heard" (same key) was 'update'd into it and
-//      painted over the listening pill, and its timer put the bar back mid-
-//      dictation. (pill-notify.test.js holds that half: queue and driver.)
-//
-// And main now limits the presses it passes on (lib/pressGate.js).
-//
-// floating-btn.js is a classic script that needs a whole page and a mic, so its
-// half is held by source shape here; the loop is the behavioural proof.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
@@ -97,12 +76,8 @@ describe('main passes on only the presses a person means (lib/shortcuts.js)', ()
     expect((S.match(/createPressGate\(\)/g) || []).length, 'one instance for both').toBe(1);
   });
 
-  // A press while another take records is a STOP (lib/voiceGesture.js asks
-  // othersTake before it starts anything), and that stop is gated.
   it('a press while another take records stops it, gated, and starts nothing', () => {
     const g = S.slice(S.indexOf('function_voiceGesture(which){'), S.indexOf('functionvoiceTakeEnded('));
-    // (A shortcut made with the other hotkey's held solo key drops that key's
-    // young take instead: voice-keys-shortcut.test.js.)
     expect(g).toContain('othersTake:()=>{');
     expect(g).toContain('returnisAnyPillRecording();');
     expect(g).toContain("if(reason==='other'&&!_voicePressAllowed('stop',which))return;");
@@ -115,8 +90,6 @@ describe('main passes on only the presses a person means (lib/shortcuts.js)', ()
     const start = cb.indexOf("if(!_voicePressAllowed('start','command'))returnfalse;");
     expect(busy).toBeGreaterThan(-1);
     expect(start).toBeGreaterThan(busy);
-    // …and all of it before anything a start does: the origin snapshot, the
-    // capture, the clipboard.
     expect(start).toBeLessThan(cb.indexOf('state.cmdOriginTarget={'));
     expect(start).toBeLessThan(cb.indexOf('triggerFloatingPill('));
   });
@@ -147,13 +120,11 @@ describe('main and the pill agree on what is recording', () => {
   const APPSTATE = read('lib/appState.js');
 
   it('a start the pill refused is not left marked as recording', () => {
-    // …and the hotkey gesture that started it lets go of it (by its id).
     expect(PRELOAD).toContain('notifyStartRefused:(takeId)=>ipcRenderer.send("floating-pill-start-refused",Number(takeId)||0),');
     expect(PILL).toContain('ipcMain.on("floating-pill-start-refused",(_e,takeId)=>{');
     expect(PILL).toContain("require('../lib/shortcuts').voiceTakeEnded(takeId);");
     const h = PILL.slice(PILL.indexOf('ipcMain.on("floating-pill-start-refused"'));
     expect(h.slice(0, 500)).toContain('setDictationRecording(false);');
-    // and a relayed start's listening UI in the open strip comes down with it
     expect(h.slice(0, 500)).toContain('if(state.stripRelayMode){state.stripRelayMode=false;_clearStripBusyCapsule();}');
   });
 
@@ -173,9 +144,7 @@ describe('the pill takes any order of presses (floating-btn.js)', () => {
     const stop = fn('functionstopRec(opts){', 'functionreturnToIdle');
     expect(stop).toContain('constr=rec;');
     expect(stop).toContain("if(r&&r.state!=='inactive'&&!r._stopAsked){r._stopAsked=Date.now();");
-    // the tail flush, plus the take's reach back to its key (lib/readyMic.js)
     expect(stop).toContain("setTimeout(()=>{if(r.state!=='inactive')r.stop();},_cutAfterMs(r));");
-    // THE BUG: the timer read the global, which by then was the next recorder.
     expect(stop).not.toContain("if(rec&&rec.state!=='inactive')rec.stop();},TAIL_FLUSH_MS");
   });
 
@@ -190,7 +159,6 @@ describe('the pill takes any order of presses (floating-btn.js)', () => {
     expect(ptt).toContain("if(r&&r.state!=='inactive'){if(r._stopAsked)return;");
     expect(ptt).toContain('r._stopAsked=Date.now();clearVAD();');
     expect(ptt).toContain("setTimeout(()=>{if(r.state!=='inactive')r.stop();},_cutAfterMs(r));");
-    // a stray release (a press main ignored) cannot cancel the NEXT recording
     expect(ptt).toContain('}elseif(cur===S.LISTENING){pttStopPending=true;}');
   });
 

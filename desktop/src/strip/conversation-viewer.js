@@ -1,4 +1,3 @@
-/* ══ CONVERSATION VIEWER ══ */
 const convoViewerPanel = document.getElementById('convoViewerPanel');
 const convoViewerBack  = document.getElementById('convoViewerBack');
 

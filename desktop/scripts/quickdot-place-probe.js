@@ -1,50 +1,16 @@
 'use strict';
 
-/**
- * quickdot-place-probe.js — where does QuickDot think a selection ENDS, in a
- * chat app, on Windows? Run on a Windows runner by
- * .github/workflows/quickdot-place-probe.yml.
- *
- * Reported 2026-10-29: the dot should sit just past the end of the selected
- * text, and in chat apps (Slack, Discord, WhatsApp, Teams) it sometimes lands
- * in the middle of the screen instead, after a double-click, a drag or Ctrl+A.
- *
- * This opens a chat-like page (a message list, and a message box at the bottom
- * that has the focus, as it does while you are chatting) in an Electron window
- * (Slack, Discord and Teams are Chromium too), makes the selection with the
- * REAL mouse and keyboard (from a worker thread, through the input stream),
- * and asks every probe ipc/magicDot.js asks on Windows, through the real
- * QuickMindUIA.exe:
- *
- *   selection-rect   UIA TextPattern selection (focused element, then documents)
- *   caret-rect       the window's caret (GetGUIThreadInfo)
- *   ia2-selrect      IAccessible2 selection of the focused element
- *   findtext-rect    the selected text searched for in the document
- *
- * and prints, per gesture, the true end of the selection (from the page's own
- * selection), each probe's answer, the one the app takes and how far off it
- * is. The app's choice is made by the app's own rule (lib/quickDotPlace.js):
- * selection-rect, then ia2, then caret-rect, each only if the gesture vouches
- * for it; else findtext, searched near the double-click or the drag's end.
- *
- *   node scripts/build-uia-helper.js && npx electron scripts/quickdot-place-probe.js
- *
- * Env: QD_PLACE_LEGACY=1 runs the page with Chromium's UIA provider off
- *      (--disable-features=UiaProvider), as an older Electron app has it.
- * Exit code 1 if the app's choice is off the true end in any gesture.
- */
 
 const { app, BrowserWindow, screen } = require('electron');
 
 if (process.env.QD_PLACE_LEGACY === '1') app.commandLine.appendSwitch('disable-features', 'UiaProvider');
 
 const WIN = { x: 160, y: 60, width: 720, height: 640 };
-const TOL_X = 24, TOL_Y = 16;   // DIP: "at the end of the text"
+const TOL_X = 24, TOL_Y = 16;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('[place]', ...a);
 
-// ── The chat page ───────────────────────────────────────────────────────────
 const MESSAGES = [
   ['Maya', 'Morning! Did the launch checklist get signed off?'],
   ['Sam', 'Hey, did you get a chance to look at the quarterly numbers before the call?'],
@@ -108,12 +74,8 @@ const pageHtml = (focusable) => `<!doctype html><html><head><meta charset="utf-8
     return { x: last.right, y: (last.top + last.bottom) / 2, text: s.toString(), lines: tops.size };
   };
 </script></body></html>`;
-// Slack, Discord and Teams let a message take the focus (arrow keys move between
-// them); where a message cannot, a click on it leaves the focus on the page itself,
-// and the probe starts from the document.
 const PAGE = pageHtml(true), PAGE_NOFOCUS = pageHtml(false);
 
-// ── Real input, from a worker thread ────────────────────────────────────────
 let injector = null, seq = 0;
 const waits = new Map();
 function startInjector() {
@@ -157,7 +119,6 @@ async function ctrlA() {
   await send({ op: 'keyup', vk: 0x41 }); await send({ op: 'keyup', vk: 0x11 });
 }
 
-// ── The probes, as the app runs them (lib/winFocus.js → QuickMindUIA.exe) ───
 const uia = require('../lib/uiaHelper');
 function parseRect(out) {
   if (!out) return null;
@@ -165,7 +126,6 @@ function parseRect(out) {
   if (p.length !== 4 || !p.every(Number.isFinite) || p[3] <= 0) return null;
   const [left, top, width, height] = p;
   const phys = { x: left + width, y: top + Math.round(height / 2) };
-  // Physical px → DIP, as _checkSelection does with screenToDipPoint.
   let d = phys;
   try { d = screen.screenToDipPoint(phys); } catch {}
   return { x: d.x, y: d.y, phys };
@@ -180,14 +140,11 @@ async function probes(text, g) {
   let find = null;
   if (text) {
     const tail = text.length > 200 ? text.slice(-200) : text;
-    // As lib/winFocus.js findTextRect: near the gesture, except for Ctrl+A.
     const args = [Buffer.from(tail, 'utf8').toString('base64')];
     if (g.source !== 'ctrla' && g.gesture) args.push(String(Math.round(g.gesture.x)), String(Math.round(g.gesture.y)));
     find = parseRect(await uia.run('findtext-rect', args, { timeout: 2500, maxBuffer: 256 }));
   }
-  // ipc/magicDot.js _checkSelection on Windows: selection-rect, then ia2, then
   // caret-rect, each only if the gesture vouches for it (in physical px, as the
-  // app checks); findtext only when none is left.
   let displays = null;
   try { displays = screen.getAllDisplays().map((d) => screen.dipToScreenRect(null, d.bounds)); } catch {}
   const ctx = { source: g.source, bounds: g.bounds, gesture: g.gesture, displays, window: null };
@@ -202,13 +159,11 @@ async function probes(text, g) {
   return { sel, caret, ia2, find, pickName, pick: at, rejected };
 }
 
-// ── Gestures ────────────────────────────────────────────────────────────────
 let win = null;
 const js = (code) => win.webContents.executeJavaScript(code);
 const toScreen = (p) => { const c = win.getContentBounds(); return { x: c.x + p.x, y: c.y + p.y }; };
 const mid = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
 
-// Each starts from a fresh page with the caret in the message box, as while chatting.
 async function fresh(page = PAGE) {
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page));
   win.show(); win.focus();
@@ -218,8 +173,6 @@ async function fresh(page = PAGE) {
   await sleep(250);
 }
 
-// What the app knows of a gesture, in physical px as uiohook reports it: the
-// click or release point, and a drag's box (ipc/magicDot.js mouseup handler).
 const clickOf = (p) => ({ source: 'mouse', gesture: phys(p), bounds: null });
 function dragOf(a, b) {
   const pa = phys(a), pb = phys(b);
@@ -289,10 +242,6 @@ const GESTURES = [
       await ctrlA();
       return { source: 'ctrla', gesture: null, bounds: null };
     },
-    // Chromium's getSelection() cannot say where this ends: it answers a
-    // collapsed range at the first text, with the whole page highlighted
-    // (checked in Chromium). The highlight's last text is the message box's;
-    // the accessibility selection ends at the last message. Either is the end.
     ends: async () => {
       const last = (await js(`__words(${MESSAGES.length - 1})`)).pop();
       const c = await js('__composerEnd()');
@@ -332,10 +281,6 @@ const GESTURES = [
   },
 ];
 
-// The app's FIRST selection: Chromium builds its accessibility tree only once
-// something asks, asynchronously. How long until IA2 sees a double-clicked word,
-// asking as the app does (each ask may itself wait ~0.5 s for the tree)? After
-// this the gestures below run against a warm tree, as every later selection does.
 async function coldStart() {
   await fresh();
   const w = (await js('__words(1)')).find((q) => q.w === 'quarterly');
@@ -356,8 +301,6 @@ const near = (o) => !!o && Math.abs(o.dx) <= TOL_X && Math.abs(o.dy) <= TOL_Y;
 
 async function run() {
   if (process.platform !== 'win32') {
-    // Off Windows only the page can be checked: select a word by script and
-    // say where the page puts its end.
     win = new BrowserWindow({ ...WIN, show: false, webPreferences: { contextIsolation: true } });
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(PAGE));
     const t = await js(`(() => { const t = document.querySelectorAll('.msg p')[1].firstChild, i = t.data.indexOf('quarterly');
@@ -377,9 +320,8 @@ async function run() {
   for (const g of GESTURES) {
     await fresh(g.page);
     const known = await g.run();
-    await sleep(300);   // the app waits SELECTION_DELAY_MS (200) after the gesture
+    await sleep(300);
     const t = await js('__truth()');
-    // The true end, or the ends the gesture allows when the page cannot say.
     const ends = t ? [toScreen(t)] : g.ends ? (await g.ends()).map((e) => ({ ...toScreen(e), label: e.label })) : [];
     const p = await probes(t && t.text, known);
     const offs = ends.map((e) => off(p.pick, e)).filter(Boolean);

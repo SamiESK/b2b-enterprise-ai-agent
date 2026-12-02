@@ -6,27 +6,14 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// Batch-3 audit fixes (perf/cost/hygiene). Like the batch-2 file, memory.js and
-// routes/ai.js require live DB/Redis/embedding clients at call time, so these
-// are static assertions on source/SQL SHAPE — each one pins down a regression:
-//   1. composite-score ORDER BY defeating the HNSW index (full per-user scans),
-//   2. embedding cache keys that survive an embedding-model change,
-//   3. Free-plan requests fetching/injecting memory the plan doesn't have,
-//   4. the recent-narratives fallback presenting months-old work as current,
-//   5. dedup running only AFTER embeddings were paid for,
-//   6. the race-losing slow-context fetch being thrown away,
-//   7. client vision history arrays passing into the prompt unvalidated.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const memorySrc = readFileSync(path.join(__dirname, '..', 'memory.js'), 'utf8');
 const aiSrc = readFileSync(path.join(__dirname, '..', 'routes', 'ai.js'), 'utf8');
 const servicesSrc = readFileSync(path.join(__dirname, '..', 'aiServices.js'), 'utf8');
 const authSrc = readFileSync(path.join(__dirname, '..', 'routes', 'authRoutes.js'), 'utf8');
-// Account deletion's order lives in accountDeletion.js since 2026-11-12, shared
-// by "Delete my account" and staff deleting a company with its people.
 const deletionSrc = readFileSync(path.join(__dirname, '..', 'accountDeletion.js'), 'utf8');
 
-// Extract the body of a top-level `async function name(...)` from a source file.
 function fnBody(src, name) {
   const start = src.indexOf(`async function ${name}(`);
   expect(start).toBeGreaterThan(-1);
@@ -38,14 +25,11 @@ describe('index-friendly vector retrieval (HNSW can only serve ORDER BY distance
   it('the inner query orders by raw distance so the HNSW index drives the scan', () => {
     const body = fnBody(memorySrc, 'retrieveRelevantMemories');
     expect(body).toMatch(/ORDER BY embedding <=> \$2::vector\s*\n\s*LIMIT \$7/);
-    // the composite score is applied in the OUTER query, over candidates only
     expect(body).toMatch(/\) nearest\s*\n\s*ORDER BY score ASC LIMIT \$8/);
   });
 
   it('no vector query orders by the composite score directly anymore', () => {
     const body = fnBody(memorySrc, 'retrieveRelevantMemories');
-    // the old shape: `... AS score FROM user_memory ... ORDER BY score ASC LIMIT $7`
-    // with no inner distance-ordered subquery
     expect(body).not.toMatch(/AS score FROM (user_memory|memory_chunks)\s*\n\s*WHERE[\s\S]{0,200}ORDER BY score/);
   });
 
@@ -58,9 +42,6 @@ describe('index-friendly vector retrieval (HNSW can only serve ORDER BY distance
 describe('embedding cache key + write policy', () => {
   it('the Redis key includes the embedding model id (a model change never serves old vectors)', () => {
     const body = fnBody(servicesSrc, 'getEmbedding');
-    // settings.model is MODELS.embedding on Voyage, the TEI model on a
-    // company's own server (embeddings.js); kind keeps a search and a stored
-    // text apart, which a self-hosted model encodes differently (ADR 0046).
     expect(body).toMatch(/`embed:\$\{settings\.model\}:\$\{kind\}:\$\{crypto/);
     expect(require('../embeddings').embeddingSettings({}).model).toBe(require('../config').MODELS.embedding);
   });
@@ -68,9 +49,7 @@ describe('embedding cache key + write policy', () => {
   it('long blended inputs (one-shot retrieval queries) skip the cache WRITE but still read', () => {
     expect(servicesSrc).toMatch(/const EMBED_CACHE_MAX_WRITE_CHARS = 2000;/);
     const body = fnBody(servicesSrc, 'getEmbedding');
-    // read is unconditional…
     expect(body).toMatch(/await redisClient\.get\(key\)/);
-    // …write is gated on input length
     expect(body).toMatch(/if \(input\.length <= EMBED_CACHE_MAX_WRITE_CHARS\) \{\s*\n\s*redisClient\.setex\(/);
   });
 });
@@ -101,7 +80,6 @@ describe('dedup runs BEFORE embeddings are paid for', () => {
     expect(exactCheck).toBeGreaterThan(-1);
     expect(embed).toBeGreaterThan(-1);
     expect(exactCheck).toBeLessThan(embed);
-    // only non-duplicate indices are embedded
     expect(body).toMatch(/\.filter\(i => !duplicateIds\.has\(i\)\)/);
   });
 
@@ -124,8 +102,7 @@ describe('race-losing slow context is salvaged for the next request', () => {
   it('a lost race stashes the eventual result; the stash is one-shot', () => {
     expect(aiSrc).toMatch(/const _slowCtxStash = new Map\(\)/);
     expect(aiSrc).toMatch(/_slowCtxStashPut\(_slowStashKey, r\)/);
-    // take deletes on read — an entry never serves twice
-    expect(aiSrc).toMatch(/_slowCtxStash\.delete\(key\); \/\/ one-shot/);
+    expect(aiSrc).toMatch(/function _slowCtxStashTake\(key\) \{\s*const e = _slowCtxStash\.get\(key\);\s*if \(!e\) return null;\s*_slowCtxStash\.delete\(key\);/);
   });
 
   it('a stash hit replaces the fresh fetch entirely (no duplicate spend)', () => {
@@ -133,20 +110,15 @@ describe('race-losing slow context is salvaged for the next request', () => {
   });
 
   it('lean mode and email-search intent never consume the stash', () => {
-    // lean skips memory/integrations by design; email search needs a FRESH
-    // command-keyed integration fetch, not a previous command's lines
     expect(aiSrc).toMatch(/\(_leanContext \|\| isEmailSearchIntent\) \? null : _slowCtxStashTake\(_slowStashKey\)/);
   });
 });
 
 describe('vision history arrays are validated, not passed through', () => {
-  // The sanitizer moved to conversationHistory.js (2026-11-09), where every
-  // message goes whole (history-whole.test.js runs it).
   const histSrc = readFileSync(path.join(__dirname, '..', 'conversationHistory.js'), 'utf8');
   it('array content is rebuilt item-by-item with only known part shapes', () => {
     expect(aiSrc).toContain("require('../conversationHistory')");
     expect(histSrc).toMatch(/sanitizeContentArray\(m\.content\)/);
-    // Only text passes as it is; an array is never passed through (the old pass-through).
     expect(histSrc).toMatch(/if \(typeof m\.content === 'string'\) return \{ role: m\.role, content: m\.content \};/);
     expect(histSrc.match(/content: m\.content \}/g)).toHaveLength(1);
     const fn = histSrc.slice(histSrc.indexOf('function sanitizeContentArray'));

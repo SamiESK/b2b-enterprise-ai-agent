@@ -1,20 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderMarkdown } from '../../shared/markdown.js';
 
-// ── A BULLET IS NOT A TABLE ─────────────────────────────────────────────────
-//
-// Asked "what do I have in my calendar?", the model answers with lines like
-//
-//   * **Title**: Project Brainstorm | **Time**: Sep 23, 2026, 10:00 AM
-//
-// The table detector accepted ANY line containing a pipe as a possible table
-// header, so those lines went into the table buffer, never reached the list
-// branch, and flushTable re-emitted them as paragraphs. The user saw a literal
-// "*" at the start of every row and no bullets at all.
-//
-// Block constructs now win over the loose header guess. A real table still
-// opens with a pipe, or with a bare header followed by a delimiter row, and
-// both are unaffected.
 
 describe('list items that contain a pipe still render as lists', () => {
   it('renders the exact calendar answer as a real list, with no stray asterisk', () => {
@@ -26,7 +12,6 @@ describe('list items that contain a pipe still render as lists', () => {
     expect(html).toContain('<ul>');
     expect(html).toContain('<li><strong>Title</strong>: Project Brainstorm | <strong>Time</strong>:');
     expect(html).toContain('</ul>');
-    // The bug's fingerprint: a paragraph beginning with a bare bullet marker.
     expect(html).not.toMatch(/<p>\s*\*/);
   });
 

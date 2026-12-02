@@ -2,15 +2,6 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
-// ── Settings → Microphone: the names show; a headset's warning is yellow ─────
-//
-// "make that warning text yellow and the drop down menu wider to show the
-// names. its not good." The dropdown was squeezed to its arrow (47–63 px in a
-// render of the real page): its control was flex:1 with a zero basis, so the
-// long hint beside it took the row, and 14-profile.css caps every .qm-select
-// at 240px. The headset warning was the same grey as any hint. The control now
-// has a width of its own (beside the text, or under it in a narrow row) and
-// the warning wears the yellow of the app's other warning text.
 
 const ROOT = resolve(__dirname, '../../..');
 const read = (...p) => readFileSync(resolve(ROOT, ...p), 'utf8');
@@ -29,7 +20,6 @@ const hint = () => document.getElementById('qmMicHint');
 const select = () => document.getElementById('qmMicSelect');
 
 beforeAll(async () => {
-  // The row exactly as overlay.html has it, present before the module wires it.
   const page = new DOMParser().parseFromString(read('overlay.html'), 'text/html');
   document.body.innerHTML = page.getElementById('qmMicSelect').closest('.qm-row').outerHTML;
   vi.stubGlobal('localStorage', {
@@ -48,7 +38,7 @@ describe('the headset warning', () => {
     expect(hint().textContent).toMatch(/^⚠ Bluetooth headphones/);
     expect(hint().classList.contains('qm-row__sub--warn')).toBe(true);
 
-    saved = 'auto';   // the computer's default is the AirPods
+    saved = 'auto';
     await mic.loadMicDevices();
     expect(hint().classList.contains('qm-row__sub--warn')).toBe(true);
   });
@@ -99,7 +89,6 @@ describe('the dropdown has room for the names', () => {
     expect(css).toContain('.qm-row--wrap { flex-wrap: wrap; row-gap: 12px; }');
     expect(css).toContain('.qm-row--wrap > .qm-row__main { flex: 1 1 280px; }');
     expect(css).toContain('.qm-row__control--wide { flex: 0 0 340px; max-width: 100%; }');
-    // Two classes: beats 14-profile.css's `.qm-select { max-width: 240px }` wherever it loads.
     expect(css).toContain('.qm-row__control--wide .qm-select { flex: 1; min-width: 0; max-width: none; }');
   });
 });

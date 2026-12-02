@@ -1,7 +1,5 @@
 name: CI
 
-# Every push and pull request: lint, the server tests, the client folders
-# (clients/ and the workflow dropdowns), and the desktop renderer tests.
 on:
   push:
   pull_request:
@@ -45,9 +43,6 @@ jobs:
           cache: npm
 
       - name: Install desktop dependencies
-        # No Electron binary: the renderer tests run under jsdom. Since Electron
-        # 42 the package never downloads at install anyway, and vite.config.js
-        # stops require('electron') from downloading it during the tests.
         run: npm install --no-audit --no-fund --ignore-scripts
         working-directory: desktop
 

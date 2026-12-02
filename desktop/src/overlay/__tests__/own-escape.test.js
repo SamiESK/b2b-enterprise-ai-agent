@@ -1,14 +1,4 @@
 // @vitest-environment node
-/**
- * QuickMind's own Esc (lib/ownKeys.js, wired in lib/shortcuts.js).
- *
- * 2026-10-12: the Assistant pressed Esc to close Google Docs' Find, and the
- * run stopped itself, "stopped by escape", with nothing changed. uiohook sees
- * every key, QuickMind's own included, a moment after the press, and the
- * Escape claim held for the run turned it into the user's stop. Now an own
- * press is announced first and the listener skips it; the key is let go of
- * until the press has gone by, so the app gets it.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -26,9 +16,9 @@ describe('own presses, told apart from the user\'s', () => {
   it('the next press after an announcement is QuickMind\'s, and only that one', async () => {
     const own = createOwnKeys();
     const seen = own.expect();
-    expect(own.take()).toBe(true);    // QuickMind's: used up
+    expect(own.take()).toBe(true);
     expect(await seen).toBe(true);
-    expect(own.take()).toBe(false);   // the next one is the user's
+    expect(own.take()).toBe(false);
   });
 
   it('with nothing announced, every press is the user\'s', () => {
@@ -75,7 +65,7 @@ describe('pressing it: the key let go of, then held again once the press has gon
     const heard = [];
     await pressOwnKey(async () => {
       during.push(r.isHeld());
-      setTimeout(() => heard.push(r.own.take() ? 'own' : 'user'), 0);   // the listener, a moment later
+      setTimeout(() => heard.push(r.own.take() ? 'own' : 'user'), 0);
       return 'pressed';
     }, r.opts);
     expect(during).toEqual([false]);

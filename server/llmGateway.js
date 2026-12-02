@@ -1,17 +1,5 @@
 'use strict';
 
-/**
- * llmGateway.js — the door every AI call goes through (ADR 0022).
- *
- * QuickMind's key and a user's own OpenRouter key go to OpenRouter
- * (openrouterClient.js). A user's own Anthropic or OpenAI key goes to that
- * provider directly (llmProviders/), with the model QuickMind routed to mapped
- * onto the provider's own (llmModels.js). Same signatures and the same stream
- * protocol as openrouterClient, so the callers never need to know which.
- *
- * Which one is decided per call from the request's context (llmAuth.js); a
- * refused context throws its code before anything is sent.
- */
 
 const OR = require('./openrouterClient');
 const { currentLlmAuth, routeFor } = require('./llmAuth');
@@ -24,7 +12,6 @@ const ADAPTERS = {
   openai: () => require('./llmProviders/openai'),
 };
 
-// The same normalisation openrouterClient applies, so both paths see one shape.
 function toContent(userMessage) {
   if (typeof userMessage === 'string') return userMessage;
   if (Array.isArray(userMessage)) return userMessage;
@@ -38,19 +25,11 @@ function _history(openaiMessages) {
   }));
 }
 
-/**
- * The model a call will actually run on, in OpenRouter form (what QuickMind
- * names and prices models by): the routed model itself, or its counterpart on
- * the user's own Anthropic or OpenAI key.
- */
 function effectiveModelId(id, auth = currentLlmAuth()) {
   const { direct: p } = routeFor(auth, id);
   return p ? directModel(p, id).id : id;
 }
 
-// opts.reportCut: the stream ends with { __cut: true } when the answer reached
-// its limit rather than its end (the command route asks; nothing else does).
-// opts.onFinish(reason): a completion says how it ended, "length" at its limit.
 async function* llmStream(systemPrompt, userMessage, model, opts = {}) {
   const { auth, direct: p } = routeFor(currentLlmAuth(), model);
   if (!p) { yield* OR.openrouterStream(systemPrompt, userMessage, model, { ...opts, auth }); return; }
@@ -60,9 +39,6 @@ async function* llmStream(systemPrompt, userMessage, model, opts = {}) {
   });
 }
 
-// A follow-up's conversation goes back whole, as far as the model that answers
-// reads (historyFit.js, 2026-11-09): on every key, sized to that model's
-// window; past it the oldest messages go first, with a note in their place.
 function _fitted(systemPrompt, openaiMessages, runsOn) {
   const fit = fitHistory(systemPrompt, openaiMessages, runsOn);
   if (fit.dropped || fit.cut) {
@@ -78,7 +54,7 @@ async function* llmStreamWithHistory(systemPrompt, openaiMessages, model, opts =
   yield* ADAPTERS[p]().stream({
     auth, system: systemPrompt, messages, model: directModel(p, model), web: !!opts.web,
     reportCut: !!opts.reportCut,
-    cacheAt: messages.length - 1,   // the conversation so far is next turn's prefix
+    cacheAt: messages.length - 1,
   });
 }
 
@@ -97,17 +73,10 @@ async function llmCompletionWithMessages(systemPrompt, openaiMessages, model, ma
   const messages = _history(openaiMessages);
   return ADAPTERS[p]().complete({
     auth, system: systemPrompt, messages, model: directModel(p, model), maxTokens, onUsage: opts.onUsage, onFinish: opts.onFinish,
-    // A caller with a fixed few-shot names its last stable message; otherwise
-    // the conversation so far is the reusable prefix.
     cacheAt: Number.isInteger(opts.cacheBreakpoint) ? opts.cacheBreakpoint : messages.length - 1,
   });
 }
 
-/**
- * One round of a tool loop on the user's own Anthropic or OpenAI key, in the
- * OpenAI chat format the loops are written in. The OpenRouter round stays in
- * integrations/toolLoop.js.
- */
 async function llmToolCompletion({ model, messages, timeoutMs, tools, extra = {} }) {
   const { auth, direct: p } = routeFor(currentLlmAuth(), model);
   if (!p) throw new Error('llmToolCompletion runs only on a direct provider key');

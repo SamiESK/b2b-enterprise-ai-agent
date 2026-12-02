@@ -3,20 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// ── Four rows left the Settings → Assistant tab ─────────────────────────────
-//
-//   Trigger shortcut            a read-only echo; the binding is edited in
-//                               Settings → General → Shortcuts, the one place.
-//   Detect meetings             always on now.
-//   Use Deepgram (Cloud)        meetings always transcribe on-device; cloud is
-//                               only the automatic fallback for a machine whose
-//                               bundled engine is missing.
-//   Share anonymous usage stats always on now.
-//
-// Removing a toggle is not enough: an older install may hold `false` (or
-// 'cloud') in its store from before, and a reader that still honours it
-// would leave that user with a feature silently off and no switch to turn it
-// back on. So each reader is pinned to IGNORE the stored value.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
@@ -87,7 +73,6 @@ describe('main ignores what the old toggles stored', () => {
     const pre = read('preload.js');
     expect(pre).not.toContain('meetingLocalSetupStatus');
     expect(pre).not.toContain('meetingPrepareLocal');
-    // the progress channel stays: the meetings view shows background setup progress itself
     expect(pre).toContain('onLocalSetupProgress');
   });
 });

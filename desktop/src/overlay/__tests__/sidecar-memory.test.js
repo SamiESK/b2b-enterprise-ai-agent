@@ -13,29 +13,14 @@ const SIDE = read('native/whisper-transcriber/diarize-audio.js');
 const { splitRegions } = req(path.join(D, 'native/whisper-transcriber/region-split.js'));
 const { LocalMeetingStream } = req(path.join(D, 'lib/localMeetingStream.js'));
 
-/**
- * THE SPEAKER PASS FREES WHAT IT MEASURES.
- *
- * A replay of a 38-minute meeting on an M1 with 16 GB peaked at 3.3 GB. Every
- * voice sample the pass took (a sherpa stream) kept its audio's features in
- * native memory until the pass ended. Node runs an addon's finalizers only
- * after a garbage collection AND on a later turn of the event loop, the loops
- * never yielded, and V8 cannot see those bytes. Measured on Linux: 2,000
- * two-second samples held +165 MB; a GC alone freed nothing, a yield alone
- * freed nothing, both together kept it flat. The boundary pass's models also
- * stayed loaded though nothing used them again. A 20-minute meeting of long
- * turns: 1,588 → 912 MB, the output byte-identical, no time cost.
- */
 
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('the pass releases its samples as it goes', () => {
   it('gc() comes from the runtime itself, with no flag the parent would have to pass', () => {
-    // Electron runs the sidecar as node (ELECTRON_RUN_AS_NODE), with no flags.
     const out = execFileSync(process.execPath, ['-e', "require('v8').setFlagsFromString('--expose-gc'); const gc = require('vm').runInNewContext('gc'); gc(); process.stdout.write(typeof gc)"], { encoding: 'utf8' });
     expect(out).toBe('function');
     expect(SIDE).toMatch(/try \{ require\('v8'\)\.setFlagsFromString\('--expose-gc'\); collect = require\('vm'\)\.runInNewContext\('gc'\); \} catch/);
-    // collect, THEN a turn of the event loop: the finalizers run there
     expect(SIDE).toMatch(/function settle\(\) \{ if \(collect\) collect\(\); return new Promise\(\(resolve\) => setImmediate\(resolve\)\); \}/);
   });
 
@@ -43,8 +28,7 @@ describe('the pass releases its samples as it goes', () => {
     expect(SIDE).toMatch(/^const RELEASE_SEC = 120;/m);
     expect(SIDE).toMatch(/async function diarizeSelfCalibrated\(/);
     expect(SIDE).toMatch(/const r = await diarizeSelfCalibrated\(/);
-    expect(SIDE).toMatch(/unreleased \+= r\.sec;/);   // embedSpan reports the audio it took
-    // the split windows are measured ahead, with releases; the embed loop is a for, with releases
+    expect(SIDE).toMatch(/unreleased \+= r\.sec;/);
     expect(SIDE).toMatch(/for \(const \[a, b\] of windows\) \{ await release\(\); ahead\.set\(`\$\{a\} \$\{b\}`, embed\(a, b\)\); \}/);
     expect(SIDE).toMatch(/for \(let i = 0; i < segs\.length; i\+\+\) \{\s*const s = segs\[i\];\s*await release\(\);/);
   });
@@ -58,10 +42,6 @@ describe('the pass releases its samples as it goes', () => {
 });
 
 describe('measuring the split windows ahead asks for exactly the windows the split will', () => {
-  // The dry run (every answer null) must list the windows the real run asks
-  // for, whatever the answers are: they are a fixed grid over each long region.
-  // If the split ever chose its windows from what it measured, this fails, and
-  // so would the premise of measuring them ahead.
   const regions = [{ start: 0, end: 7.3, speaker: 0 }, { start: 8, end: 9, speaker: 1 }, { start: 10, end: 31.6, speaker: 0 }];
   const opts = { W: 1.5, H: 0.25, lambda: 1 };
   const asked = (answer) => { const w = []; splitRegions(regions, (a, b) => { w.push([a, b]); return answer(a, b); }, opts); return w; };

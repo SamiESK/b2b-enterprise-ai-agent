@@ -1,27 +1,12 @@
 'use strict';
 
-/**
- * integrations/config.js — OAuth provider definitions.
- *
- * Every supported integration lives here. Each entry has everything needed
- * to build the auth URL, exchange a code for tokens, and refresh them.
- * Set the corresponding env vars to activate a provider (Secrets Manager in the
- * deployed environments, .env locally).
- */
 
 const { GOOGLE_RESTRICTED_READS, GOOGLE_RESTRICTED_SCOPES } = require('./googleScopes');
 
-// Both names carry the same public origin; the deployed task historically set
-// only PUBLIC_BASE_URL, and reading API_BASE_URL alone silently produced
-// localhost redirect URIs in production — which the provider then rejects with
-// a redirect_uri mismatch that points nowhere near the real cause. Fall through
-// rather than trust one name, and say so loudly if neither is set.
 const BASE = (process.env.API_BASE_URL || process.env.PUBLIC_BASE_URL || 'http://localhost:5050')
   .replace(/\/$/, '');
 
 if (process.env.NODE_ENV === 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)/.test(BASE)) {
-  // Not fatal: every non-OAuth route still works, and taking the API down over
-  // it would be a worse outcome than integrations failing to connect.
   console.error(
     '[integrations] API_BASE_URL/PUBLIC_BASE_URL unset in production — OAuth ' +
     `redirect URIs will be built from ${BASE} and every provider will reject them.`
@@ -29,23 +14,8 @@ if (process.env.NODE_ENV === 'production' && /^https?:\/\/(localhost|127\.0\.0\.
 }
 const CB   = `${BASE}/api/integrations/callback`;
 
-// App-bound OAuth redirects (the secure alternative to the SHARED server
-// callback). App clients (mobile deep link, desktop loopback) send the auth
-// code back to the initiating app instance, then finalize via an AUTHENTICATED
-// POST /api/integrations/complete — so a token can never be bound to an
-// attacker's account by way of a phished shared-URL callback.
-//
-// The loopback port MIRRORS the desktop sign-in flow (desktop/ipc/auth.js
-// LOOPBACK_PORT = 43110); reusing the exact port keeps one allowlist entry.
 const APP_LOOPBACK_PORT = 43110;
 
-// HTTPS App Link / Universal Link redirect (Option B). The SAME Express server
-// (API_BASE_URL host) hosts the association files (.well-known/…) so the OS
-// routes this exact https URL into the mobile app; a confidential Web OAuth
-// client accepts an https redirect where it rejects a custom scheme. The mobile
-// client derives the identical URL from its own API_BASE_URL, so the two
-// byte-match at token exchange. In dev (http://localhost:5000) it resolves to a
-// loopback-style http URL, which is harmless — App Links only matter on device.
 const APP_LINK_REDIRECT = `${BASE}/oauth/callback`;
 
 const APP_REDIRECT_URIS = [
@@ -55,26 +25,9 @@ const APP_REDIRECT_URIS = [
   `http://localhost:${APP_LOOPBACK_PORT}/oauth-callback`,
 ];
 
-// ── Microsoft 365 (ADR 0043) ─────────────────────────────────────────────────
-// Each company's OWN app, registered by its IT in its own Microsoft Entra
-// (companyMicrosoftApp.js, ADR 0043 addendum 2026-11-08): there is no shared
-// app, so nothing here names a client, a secret or a tenant. Work and school
-// accounts of that one organization only.
-// Delegated permissions only: the app acts as the person who connected, in
-// their own mailbox, calendar and files, never across the organization.
-// Mail.Send (send, reply), Calendars.ReadWrite (read, create, change,
-// delete), Files.ReadWrite (save a file to their OneDrive), Files.Read.All
-// (read and search what they can open in SharePoint), People.Read (an
-// address for a name). The company's IT adds the same set and grants it for
-// the organization (companyMicrosoftApp.itGuide).
 const MICROSOFT_GRAPH_PERMISSIONS = ['User.Read', 'Mail.Read', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite', 'Files.Read.All', 'People.Read'];
 const MICROSOFT_GRAPH_SCOPES = MICROSOFT_GRAPH_PERMISSIONS.map((p) => `https://graph.microsoft.com/${p}`);
 
-/**
- * The Graph permissions a grant is missing, from the scope string Microsoft
- * returned ("https://graph.microsoft.com/Mail.Read …" or "Mail.Read …"). A
- * tenant can grant fewer than were asked for; the app then shows Reconnect.
- */
 function microsoftMissingPermissions(granted) {
   const norm = (s) => String(s || '').replace(/^https:\/\/graph\.microsoft\.com\//i, '').toLowerCase();
   const have = new Set(String(granted || '').split(/\s+/).filter(Boolean).map(norm));
@@ -93,14 +46,9 @@ const PROVIDERS = {
     scopes:       [
       'https://www.googleapis.com/auth/calendar.readonly',
       'https://www.googleapis.com/auth/calendar.events',
-      // 'https://www.googleapis.com/auth/gmail.readonly',  RESTRICTED — off, see googleScopes.js
       'https://www.googleapis.com/auth/gmail.send',
-      // 'https://www.googleapis.com/auth/drive.readonly',  RESTRICTED — off, see googleScopes.js
-      // Create files in Drive — only files QuickMind itself saves there
-      // (Save to Drive on a generated file). Not a restricted scope.
       'https://www.googleapis.com/auth/drive.file',
       'openid', 'profile', 'email',
-      // Added back only when the switch is on (and CASA is done).
       ...(GOOGLE_RESTRICTED_READS ? GOOGLE_RESTRICTED_SCOPES : []),
     ],
     clientId:     () => process.env.GOOGLE_CLIENT_ID,
@@ -115,9 +63,6 @@ const PROVIDERS = {
     color:        '#00A4EF',
     icon:         'M',
     category:     'productivity',
-    // The endpoints, client and secret are the company's own app's
-    // (companyMicrosoftApp.providerFor): none here, so nothing can run on a
-    // shared one.
     companyApp:   true,
     authUrl:      null,
     tokenUrl:     null,
@@ -125,14 +70,9 @@ const PROVIDERS = {
     clientId:     () => null,
     clientSecret: () => null,
     callbackUrl:  `${CB}/microsoft`,
-    // Pick the account every time: a computer signed in to two tenants (or a
-    // personal and a work account) must not connect the wrong one silently.
     extras:       { prompt: 'select_account' },
     pkce:         true,
-    // Microsoft's v2 token endpoint wants the scopes again on a refresh, and
-    // rotates the refresh token on each one (dataFetchers.js keeps the new one).
     refreshScope: true,
-    // Who connected, from the token response's id_token (microsoftGraph.js).
     accountFromIdToken: true,
   },
 
@@ -149,7 +89,7 @@ const PROVIDERS = {
     clientSecret: () => process.env.SLACK_CLIENT_SECRET,
     callbackUrl:  `${CB}/slack`,
     extras:       {},
-    slackFlow:    true, // uses bot_token not access_token
+    slackFlow:    true,
   },
 
   github: {
@@ -165,7 +105,7 @@ const PROVIDERS = {
     clientSecret: () => process.env.GITHUB_CLIENT_SECRET,
     callbackUrl:  `${CB}/github`,
     extras:       {},
-    jsonAccept:   true, // needs Accept: application/json on token exchange
+    jsonAccept:   true,
   },
 
   jira: {
@@ -211,7 +151,7 @@ const PROVIDERS = {
     clientSecret: () => process.env.NOTION_CLIENT_SECRET,
     callbackUrl:  `${CB}/notion`,
     extras:       { owner: 'user' },
-    basicAuth:    true, // token exchange uses Basic auth
+    basicAuth:    true,
   },
 
   hubspot: {
@@ -281,7 +221,7 @@ const PROVIDERS = {
     icon:         'TR',
     category:     'projectmanagement',
     authUrl:      'https://trello.com/1/authorize',
-    tokenUrl:     null, // token arrives directly from auth URL
+    tokenUrl:     null,
     scopes:       ['read', 'write'],
     clientId:     () => process.env.TRELLO_API_KEY,
     clientSecret: () => process.env.TRELLO_CLIENT_SECRET,

@@ -12,25 +12,6 @@ const CAPTURE = readFileSync(path.join(ROOT, 'desktop/lib/screenCapture.js'), 'u
 const ENGINE = readFileSync(path.join(ROOT, 'server/actionEngine.js'), 'utf8');
 const CONTEXT = readFileSync(path.join(ROOT, 'desktop/lib/commandContext.js'), 'utf8');
 
-/**
- * ASKED TO FILL IN A FORM, IT DESCRIBED ITSELF.
- *
- * On a job-application form (Windows, Chrome) the user asked "based on my
- * resume, give me good responses for all of these". QuickMind asked what they
- * wanted instead of answering; "the ones I see in my screen" got a paragraph
- * about QuickMind's features; "i mean here" got another. Three faults:
- *
- * 1. THE GATE. On a follow-up only explicit screen nouns re-attach the screen,
- *    and the list had no form words: "i mean here", "fill these out" and
- *    "answer the questions on this page" all read as NOT about the screen.
- * 2. THE REPLAY. Every strip follow-up resent the previous turn's screen text
- *    as an explicit context, which outranks a fresh capture, so pointing at
- *    the screen again never looked at it again.
- * 3. THE PROMPT. The system prompt spent a long section on QuickMind's own
- *    features, with a canned "Can you see my screen? → yes, QuickMind reads
- *    text…" answer, and had no rule that a screen full of questions plus
- *    "answer these" means: answer every one now, from what you know of the user.
- */
 describe('follow-ups that point at a form on screen re-attach the screen', () => {
   const keeps = (c) => commandReferencesScreen(c, { isFollowUp: true });
 
@@ -45,7 +26,6 @@ describe('follow-ups that point at a form on screen re-attach the screen', () =>
       'fill out this form',
       'what should I put in these fields',
       'help me answer this application',
-      // second field report: said with the form on screen, as a follow-up
       'write me responses for these',
       'give me answers to these questions',
       'draft replies for all of these',
@@ -64,7 +44,6 @@ describe('a follow-up that points at the screen captures it again', () => {
     expect(wantsFreshScreen('tell me what you see in my screen', { isFollowUp: true })).toBe(true);
     expect(wantsFreshScreen('i mean here', { isFollowUp: true })).toBe(true);
     expect(wantsFreshScreen('make it shorter', { isFollowUp: true })).toBe(false);
-    // the first turn has no replayed text to distrust
     expect(wantsFreshScreen('what is this?', { isFollowUp: false })).toBe(false);
   });
 
@@ -96,18 +75,6 @@ describe('the prompt does the task on the screen instead of describing QuickMind
   });
 });
 
-/**
- * SECOND FIELD REPORT: IT NEVER READ THE PAGE AT ALL.
- *
- * The strip was already open (the dev run opens it at launch) and the user
- * clicked into it from Chrome. QuickMind was the foreground window, so the
- * Windows capture retargets to "the last app", which is recorded only when the
- * strip is opened by a hotkey or the pill: "retargeting to last app hwnd=none",
- * then "no text", on every turn. The focus tracker had Chrome (the PolicyMe tab)
- * at the top of recentApps the whole time; the Mac path already falls back to
- * it, Windows did not. With nothing on screen the model then answered a form it
- * made up (LinkedIn URL, Ruby on Rails).
- */
 describe('typing into an already-open strip still reads the app underneath (Windows)', () => {
   const own = new Set(['111']);
   const isOwn = (h) => own.has(String(h));
@@ -126,11 +93,7 @@ describe('typing into an already-open strip still reads the app underneath (Wind
   });
 
   it('is what the Windows capture uses', () => {
-    // recentApps now arrives with the tracker's CURRENT app first (a revisited
-    // browser tab is not moved to the head) — the rest of the list follows.
-    // …and the tracker's live current app outranks the hotkey-time lastFocusedApp
     expect(CAPTURE).toMatch(/pickRetargetHwnd\(\{ lastFocusedApp: _lastFocused, recentApps: _ordered, isOwn: _isOwnWindowHandle \}\)/);
-    // whichever was recorded more recently (screenRef.newerRetargetSource)
     expect(CAPTURE).toMatch(/const _lastFocused = _src === 'current' \? \{ platform: 'win32', hwnd: String\(_cur\.hwnd\) \} : state\.lastFocusedApp;/);
     expect(CAPTURE).toMatch(/const _ordered = _cur \? \[_cur, \.\.\.\(state\.recentApps \|\| \[\]\)\.filter\(a => a !== _cur\)\] : state\.recentApps;/);
   });
@@ -142,25 +105,15 @@ describe('with no form in this turn\'s screen context it does not make one up', 
   });
 });
 
-/**
- * THIRD FIELD REPORT: "I can't see your screen right now. This can happen with
- * fullscreen games or DRM-protected video", about an ordinary fullscreen
- * window. The pre-warmed capture gets 250 ms; past that the turn used the
- * last-known capture, which is cleared whenever the strip closes or a chat
- * starts — so usually nothing. A big fullscreen window is exactly where the
- * capture takes longer, and the honest-failure marker then blamed DRM.
- */
 describe('a question about the screen waits for the screen', () => {
   it('extends the wait when the command references the screen', () => {
     const at250 = CONTEXT.indexOf('const SCREEN_WAIT_MS = 250;');
     const extend = CONTEXT.indexOf('const SCREEN_REF_WAIT_MS = 3000;');
-    // The last-known fallback (now: only a capture of what is in front NOW —
-    // contextRules.pickCurrentScreen, never the "[Screen captured]" label).
     const fallback = CONTEXT.indexOf("sc = require('./contextRules').pickCurrentScreen({ last: state.lastScreenCapture, nowSig: _fgSig }) || \"\";");
     expect(fallback).toBeGreaterThan(-1);
     expect(at250).toBeGreaterThan(-1);
     expect(extend).toBeGreaterThan(at250);
-    expect(extend).toBeLessThan(fallback);            // before giving up on the real capture
+    expect(extend).toBeLessThan(fallback);
     expect(CONTEXT).toMatch(/if \(_asksAboutScreen\) \{/);
   });
 
@@ -196,11 +149,11 @@ describe('the server treats the desktop\'s notices as instructions, not screen c
   });
   it('every "what is on screen" use reads the notice-free text; the prompt keeps the notice', () => {
     expect(AI).toMatch(/const _screenOnly = require\('\.\.\/contextNotices'\)\.withoutNotices\(screenContext\);/);
-    expect(AI).toMatch(/let baseScreenContext = _deartifact\(screenContext\);/);           // model still sees it
-    expect(AI).toMatch(/const _pureScreenText = _deartifact\(_screenOnly\);/);              // web-search path
-    expect(AI).toMatch(/const retrievalQuery = \(_screenOnly && /);                        // memory retrieval
-    expect(AI).toMatch(/const _hasScreenText = \(_screenOnly && /);                        // lean mode
-    expect(AI).not.toMatch(/const _chunkText = /);                                        // no screen chunks (ADR 0021)
-    expect(AI).toMatch(/const textScreenContext = \(_screenOnly && /);                     // memory extraction
+    expect(AI).toMatch(/let baseScreenContext = _deartifact\(screenContext\);/);
+    expect(AI).toMatch(/const _pureScreenText = _deartifact\(_screenOnly\);/);
+    expect(AI).toMatch(/const retrievalQuery = \(_screenOnly && /);
+    expect(AI).toMatch(/const _hasScreenText = \(_screenOnly && /);
+    expect(AI).not.toMatch(/const _chunkText = /);
+    expect(AI).toMatch(/const textScreenContext = \(_screenOnly && /);
   });
 });

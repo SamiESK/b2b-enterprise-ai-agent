@@ -1,9 +1,7 @@
-/* ══ SNIPPETS VIEW ══ */
 import { $, showOk, showErr, collapseOut, toastName } from './utils.js';
 import { qmConfirm } from './dialog.js';
 import { setNavCount } from './nav-counts.js';
 
-// ── Persistent starred state ──
 const STAR_KEY   = 'qm_snip_starred';
 const BANNER_KEY = 'qm_snip_banner_dismissed';
 function _getStarred() {
@@ -13,13 +11,11 @@ function _saveStarred(set) { localStorage.setItem(STAR_KEY, JSON.stringify([...s
 function _isBannerDismissed() { return localStorage.getItem(BANNER_KEY) === '1'; }
 function _dismissBanner()     { localStorage.setItem(BANNER_KEY, '1'); }
 
-// ── State ──
 let _snippets  = [];
 let _tab       = 'all';
 let _query     = '';
 let _editingId = null;
 
-// ── Time-ago helper ──
 function _timeAgo(ts) {
   if (!ts) return '';
   const diff = Date.now() - new Date(ts).getTime();
@@ -39,15 +35,12 @@ function _esc(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// ── Build a snippet row ──
 function _buildRow(s, starred) {
   const isStarred  = starred.has(s.id);
   const starCol    = isStarred
     ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
     : '';
-  // Trigger shown in quotes, italic via CSS
   const trigger    = `"${_esc(s.trigger)}"`;
-  // Expansion truncated for display
   const expansion  = _esc(s.expansion.length > 80 ? s.expansion.slice(0, 80) + '…' : s.expansion);
 
   return `
@@ -83,14 +76,11 @@ function _buildRow(s, starred) {
     </div>`;
 }
 
-// ── Render list ──
-// Owns ALL display state: counts + list are always updated together.
 function _renderList() {
   const listEl = $('snList');
   if (!listEl) return;
   const starred = _getStarred();
 
-  // Always sync counts from current state — starred reads fresh localStorage
   _updateCounts();
 
   const q = _query.trim().toLowerCase();
@@ -109,7 +99,6 @@ function _renderList() {
 
   listEl.innerHTML = `<div class="sn-list-card">${visible.map(s => _buildRow(s, starred)).join('')}</div>`;
 
-  // Star/unstar
   listEl.querySelectorAll('.sn-item-act-star').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -121,7 +110,6 @@ function _renderList() {
     });
   });
 
-  // Edit
   listEl.querySelectorAll('.sn-item-act-edit').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -129,7 +117,6 @@ function _renderList() {
     });
   });
 
-  // Delete — asked first: one stray click on the bin used to drop the snippet.
   listEl.querySelectorAll('.sn-item-act-del').forEach(btn => {
     btn.addEventListener('click', async e => {
       e.stopPropagation();
@@ -141,9 +128,6 @@ function _renderList() {
         confirmText: 'Delete',
         danger: true,
       })) return;
-      // In place: the row closes up and the list follows the data. It used to
-      // reload, and the reload painted the skeleton over the list first: the
-      // jitter, and a long list lost its scroll.
       const gone = window.electronAPI.deleteSnippet(id);
       _snippets = _snippets.filter(sn => String(sn.id) !== String(id));
       const set = _getStarred(); set.delete(id); _saveStarred(set);
@@ -156,22 +140,18 @@ function _renderList() {
   });
 }
 
-// ── Update tab counts ──
 function _updateCounts() {
   const el = $('snCountAll');     if (el) el.textContent = String(_snippets.length);
   const es = $('snCountStarred'); if (es) es.textContent = String(_getStarred().size);
-  // …and the sidebar's, so a delete or an add moves it too.
   setNavCount('navCountSnippets', _snippets.length);
 }
 
-// ── Banner ──
 function _updateBanner() {
   const b = $('snBanner');
   if (!b) return;
   b.style.display = _isBannerDismissed() ? 'none' : '';
 }
 
-// ── Skeleton ──
 function _showSkeleton() {
   const listEl = $('snList');
   if (!listEl) return;
@@ -187,10 +167,6 @@ function _showSkeleton() {
   listEl.innerHTML = `<div class="sn-list-card">${rows}</div>`;
 }
 
-// ── Reload from API ──
-// The skeleton is for the FIRST load only: on a reload (an edit, coming back
-// to the page) it painted grey rows over the list and then the list again,
-// which jumped.
 let _loaded = false;
 async function _reload() {
   if (!_loaded) _showSkeleton();
@@ -201,21 +177,18 @@ async function _reload() {
   _renderList();
 }
 
-// ── Public entry ──
 export async function loadSnippetsView() {
   _updateBanner();
   await _reload();
 }
 window._qm_loadSnippetsView = loadSnippetsView;
 
-// ── Banner events ──
 $('snBannerClose')?.addEventListener('click', () => {
   _dismissBanner();
   const b = $('snBanner'); if (b) b.style.display = 'none';
 });
 $('snBannerAddBtn')?.addEventListener('click', () => _openModal());
 
-// ── Tabs ──
 $('snTabAll')?.addEventListener('click', () => {
   _tab = 'all';
   $('snTabAll')?.classList.add('active');
@@ -229,16 +202,13 @@ $('snTabStarred')?.addEventListener('click', () => {
   _renderList();
 });
 
-// ── Search ──
 $('snSearch')?.addEventListener('input', e => {
   _query = e.target.value;
   _renderList();
 });
 
-// ── Header add btn ──
 $('snAddBtn')?.addEventListener('click', () => _openModal());
 
-// ── Modal ──
 function _openModal(opts = {}) {
   const modal    = $('snModal');          if (!modal) return;
   const titleEl  = $('snModalTitle');
@@ -298,13 +268,11 @@ $('snModalSave')?.addEventListener('click', async () => {
   }
 });
 
-// Keyboard shortcuts in modal
 $('snTriggerInput')?.addEventListener('keydown', e => {
   if (e.key === 'Escape') _closeModal();
   if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); $('snExpansionInput')?.focus(); }
 });
 $('snExpansionInput')?.addEventListener('keydown', e => {
   if (e.key === 'Escape') _closeModal();
-  // Ctrl/Cmd+Enter to save from textarea
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('snModalSave')?.click();
 });

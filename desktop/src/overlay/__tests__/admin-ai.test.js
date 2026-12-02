@@ -4,14 +4,6 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// Admin › AI models & keys, in a company's own app (ADR 0037, addendum
-// 2026-11-06, phase 2): "AI models & keys: one key per provider, Automatic or
-// a model per task, a monthly budget that only warns." This runs the real
-// module on the real Admin page, with the main process stood in for, and
-// pins: a key goes to the server once, for its own provider, and leaves the
-// page; Anthropic and OpenAI need the training confirmation; a model no key
-// reaches cannot be picked; the budget's line and emails are what is saved;
-// one Save sends what changed; and nothing on the page says QuickMind.
 
 vi.mock('../dialog.js', () => ({ qmConfirm: vi.fn(async () => true) }));
 
@@ -24,7 +16,6 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 const ANT_KEY = 'sk-ant-api03-company-' + 'a'.repeat(36) + 'WXYZ';
 const OR_KEY = 'sk-or-v1-company-' + 'c'.repeat(36) + 'ABCD';
 
-// What the server answers (server/companyModels.js choicesFor), for the keys present.
 const CHOICE = {
   'claude-opus': { label: 'Claude Opus 5.5', cost: 3, family: 'anthropic' },
   'claude-sonnet': { label: 'Claude Sonnet 4.6', cost: 2, family: 'anthropic' },
@@ -105,7 +96,6 @@ describe('where the page lives, and what it calls', () => {
     expect(client).toContain("return request('PUT', _aiKeyPath(provider), body, { noQueue: true, timeoutMs: 20000 });");
     expect(client).toContain("request('PUT', '/api/enterprise/ai-models', models, { noQueue: true })");
     expect(client).toContain("request('PUT', '/api/enterprise/ai-budget', budget, { noQueue: true })");
-    // The old single-key calls went with the old section.
     expect(pre).not.toMatch(/entAiKey:|entSetAiKey|entCheckAiKey|entRemoveAiKey/);
     expect(client).not.toMatch(/function enterpriseAiKey\(|enterpriseSetAiKey/);
   });
@@ -161,7 +151,6 @@ describe('adding a key', () => {
     expect(r).toContain('Connected');
     expect(r).toContain('…WXYZ');
     expect(r).toContain('Jordan');
-    // Its models are now the ones Automatic can use.
     expect([...host().querySelectorAll('.qm-ai-chip')].map((c) => c.textContent)).toEqual(['Claude Opus 5.5', 'Claude Sonnet 4.6', 'Claude Haiku 5.5']);
     expect(host().querySelector('[data-mode="per_task"]').disabled).toBe(false);
   });
@@ -206,7 +195,6 @@ describe('a key in use', () => {
     expect(row('anthropic').textContent).toContain('Requests that run on it stop until it’s replaced.');
     expect(row('anthropic').querySelector('.qm-btn-primary').dataset.aiAct).toBe('replace');
     await click('[data-ai-act="replace"]', row('anthropic'));
-    // A key that named a workspace is replaced with its workspace field open.
     expect(host().querySelector('#qmAiKeyWorkspace').value).toBe('wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ');
   });
 
@@ -247,7 +235,7 @@ describe('models: Automatic, or a model per task', () => {
     expect(gem.textContent).toBe('Gemini 3.8 Flash (needs an OpenRouter key)');
     const quick = host().querySelector('tr[data-task="quick"]').textContent;
     expect(quick).toContain('Note transforms');
-    expect(host().textContent).not.toMatch(/magic\s?dot|meeting/i);   // neither is in a company's app (2026-11-08)
+    expect(host().textContent).not.toMatch(/magic\s?dot|meeting/i);
     expect(quick).toContain('Anthropic key');
     expect(host().querySelector('tr[data-task="long"] .qm-ai-cost').getAttribute('aria-label')).toBe('Higher cost');
     expect(saveBtn().disabled).toBe(false);
@@ -256,7 +244,7 @@ describe('models: Automatic, or a model per task', () => {
     answers.models = page({ keys: [keyRow('anthropic')], models: { mode: 'per_task', commands: 'claude-opus', quick: 'claude-haiku', long: 'claude-opus', web: 'claude-sonnet' } });
     await click('[data-ai-act="save"]');
     expect(calls.filter((c) => c[0] === 'models')).toEqual([['models', { mode: 'per_task', commands: 'claude-opus', quick: 'claude-haiku', long: 'claude-opus', web: 'claude-sonnet' }]]);
-    expect(calls.filter((c) => c[0] === 'budget')).toEqual([]);         // the budget did not change
+    expect(calls.filter((c) => c[0] === 'budget')).toEqual([]);
     expect(saveBtn().disabled).toBe(true);
     expect(host().querySelector('.qm-ai-save__msg').textContent).toContain('Saved.');
   });
@@ -271,7 +259,6 @@ describe('models: Automatic, or a model per task', () => {
     expect(host().querySelector('.qm-ai-save__msg').classList.contains('is-bad')).toBe(true);
     expect(host().querySelector('select[data-ai-task="long"]').value).toBe('claude-opus');
     await click('[data-ai-act="mode"][data-mode="auto"]');
-    // Back where it was saved: nothing to save.
     expect(saveBtn().disabled).toBe(true);
   });
 });
@@ -285,7 +272,6 @@ describe('the monthly budget', () => {
     expect(b.textContent).toContain('Resets Dec 1');
     expect(b.querySelector('.qm-ai-meter > span').style.width).toBe('41.2%');
     expect(host().querySelector('#qmAiWarn').value).toBe('80');
-    // Opening the page again reads it again.
     answers.get = page({ keys: [keyRow('anthropic')], budget: { limitUsd: 400, spentUsd: 412.3, warned: true, reached: true } });
     await M.loadAdminAi();
     expect(host().querySelector('.qm-ai-budget').classList.contains('is-over')).toBe(true);
@@ -298,7 +284,7 @@ describe('the monthly budget', () => {
     const limit = host().querySelector('#qmAiLimit');
     limit.value = '$250';
     limit.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(host().querySelector('#qmAiLimit')).toBe(limit);            // no re-render while typing
+    expect(host().querySelector('#qmAiLimit')).toBe(limit);
     expect(saveBtn().disabled).toBe(false);
     await change(host().querySelector('#qmAiWarn'), 50);
     expect(host().querySelector('#qmAiLimit').value).toBe('$250');
@@ -324,7 +310,7 @@ describe('the monthly budget', () => {
     expect(calls.find((c) => c[0] === 'budget')[1]).toEqual({ limitUsd: null, warnPct: 80 });
     expect(host().querySelector('.qm-ai-save__msg').textContent).toContain('Enter a monthly limit');
     expect(host().querySelector('#qmAiLimit').value).toBe('');
-    expect(saveBtn().disabled).toBe(false);                           // the budget is still to save
+    expect(saveBtn().disabled).toBe(false);
   });
 });
 

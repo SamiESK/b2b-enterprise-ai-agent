@@ -8,13 +8,6 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * Credit top-ups: one-off Stripe purchases of premium credits for paid plans.
- * Bought credits never expire, are spent only after the month's pool, raise
- * the monthly cost ceiling by what they cost us, and the balance is DERIVED
- * (purchases − past months' overflow beyond the pool), so there is no ledger
- * of deductions to drift.
- */
 describe('top-up packs (config)', () => {
   const { TOPUP_PACKS, getTopupPack, CREDITS } = require('../config');
 
@@ -76,7 +69,7 @@ describe('wiring', () => {
     expect(fn).toMatch(/const pack = getTopupPack\(session\.metadata && session\.metadata\.pack\);/);
     expect(fn).toMatch(/if \(session\.payment_status !== 'paid'\)/);
     expect(fn).toMatch(/VALUES \(\$1, \$2, \$3, \$4, \$5, \$6\)\s*\n\s*ON CONFLICT \(stripe_session_id\) DO NOTHING/);
-    expect(fn).toMatch(/\[userId, pack\.key, pack\.credits, pack\.usd, session\.id,/);   // amounts from config, never metadata
+    expect(fn).toMatch(/\[userId, pack\.key, pack\.credits, pack\.usd, session\.id,/);
     expect(fn).not.toMatch(/metadata\.credits|metadata\.usd/);
     expect(fn).toMatch(/bustUsage\(userId\)/);
   });
@@ -87,7 +80,6 @@ describe('wiring', () => {
     expect(fn).toMatch(/const c = await stripe\.customers\.retrieve\(existing\);\s*\n\s*if \(c && !c\.deleted\) return existing;/);
     expect(fn).toMatch(/if \(e\.code !== 'resource_missing'\) throw e;/);
     expect(fn).toMatch(/UPDATE users SET stripe_customer_id = \$1 WHERE id = \$2/);
-    // Account deletion's own copy of the rule lives in accountDeletion.js (2026-11-12).
     const a = noComments(src('accountDeletion.js'));
     expect(a).toMatch(/if \(e\.code === 'resource_missing'\) \{[\s\S]*?billingCancelled = true;\s*\n\s*\} else \{/);
   });
@@ -104,8 +96,6 @@ describe('wiring', () => {
     const usage = g.slice(g.indexOf('async function _premiumUsage('), g.indexOf('async function premiumAllowance('));
     expect(usage).toMatch(/FROM credit_topups WHERE user_id = \$1/);
     expect(usage).toMatch(/if \(row\.topup > 0\) row\.overflowBefore = await _pastPeriodOverflow\(userId, periodStart\);/);
-    // The overflow computation itself — see billing-period-reset.test.js for
-    // the full billing-period-vs-calendar-month split this pins.
     const overflow = g.slice(g.indexOf('async function _pastPeriodOverflow('), g.indexOf('async function _premiumUsage('));
     expect(overflow).toMatch(/SUM\(GREATEST\(m\.used - \$2, 0\)\)/);
     const allow = g.slice(g.indexOf('async function premiumAllowance('), g.indexOf('module.exports'));

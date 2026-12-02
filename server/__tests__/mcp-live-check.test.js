@@ -3,15 +3,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * scripts/mcp-live-check.js is how Compass (ADR 0040) gets checked from a
- * machine that can reach it: the cloud sessions that built the feature could
- * not. This runs the script itself against the Compass stand-in
- * (fixtures/fakeCompassMcp.js), with the browser step automatic, so the script
- * is known to work before anyone runs it on the real server: every step
- * passes, describe is called first, the renewal rotates the refresh token,
- * and no token is ever printed.
- */
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -29,7 +20,6 @@ beforeAll(async () => {
     require.cache[p] = { id: p, filename: p, loaded: true, exports };
   };
   stub('db', { pool: { query: async () => { throw new Error('no database in the live check'); } } });
-  // The stand-in is on 127.0.0.1, which the real guard refuses (SSRF).
   stub('safeFetch', { safeFetch: (u, i) => fetch(u, i), checkUrl: (u) => new URL(u) });
   for (const m of ['integrations/mcpClient', 'integrations/mcpAuth', 'scripts/mcp-live-check']) delete require.cache[require.resolve(path.join(SERVER, m))];
   S = require(path.join(SERVER, 'scripts/mcp-live-check'));
@@ -41,8 +31,6 @@ afterAll(async () => {
   await fake.close();
 });
 
-// A person signing in: the browser follows the sign-in address and lands on
-// the script's loopback with the code.
 const browser = async (url) => { const back = await fake.approve(url); await fetch(back.url.toString()); };
 
 describe('the live check, run against the Compass stand-in', () => {
@@ -59,8 +47,6 @@ describe('the live check, run against the Compass stand-in', () => {
     expect(out).toContain(`resource ${fake.mcpUrl}`);
     expect(out).toContain('the refresh token rotated');
     expect(out).toMatch(/describe {2}\[read-only: on from the start\]/);
-    // What Compass's sheet asks: its own User-Agent on every request, a
-    // loopback redirect, and nothing else registered.
     expect(fake.state.counts.uaRefused).toBe(0);
     expect(fake.state.lastRegistration.redirect_uris.every((u) => /^http:\/\/127\.0\.0\.1:\d+\/oauth-callback$/.test(u))).toBe(true);
     expect(fake.state.counts.refresh).toBe(1);
@@ -90,7 +76,6 @@ describe('the live check, run against the Compass stand-in', () => {
 
   it('an address with no server says so', async () => {
     const lines = [];
-    // Port 9 (discard): nothing listens there.
     const r = await S.run({ url: 'http://127.0.0.1:9/api/mcp', port: 0, openBrowser: () => {}, log: (l) => lines.push(l), signInWaitMs: 50 });
     expect(r.ok).toBe(false);
     expect(lines[0]).toMatch(/^FAIL {2}discovery and registration/);

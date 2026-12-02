@@ -1,15 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * scripts/onboarding-skip-probe.js — the real onboarding page in Chromium:
- * Skip tour shows on every tour screen and nowhere else, and lands where the
- * tour would end — "You're all set" for QuickMind and a company member,
- * "Invite your team" for a company admin. Prints one JSON report per run;
- * OUT=<dir> also saves a screenshot of a tour screen with the button.
- *
- *   cd desktop && node scripts/onboarding-skip-probe.js
- */
 
 /* global window, goToStep, step, flow, session */
 

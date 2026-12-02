@@ -1,16 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// The files QuickMind made, kept a day (generatedFiles.js, 2026-11-08), against
-// a REAL Postgres: found again by their spec whatever its key order, only by
-// their owner, the newest when made twice, gone after a day or when the
-// person clears their chats, and the spec rebuilt when nothing was kept.
-// CI has no database, so this runs when QM_TEST_DATABASE_URL names one:
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/generated-files-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -48,7 +38,7 @@ describe.skipIf(!URL_)('made files kept a day, against a real database', () => {
 
   afterAll(async () => {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    try { await pool.end(); } catch { /* closed */ }
+    try { await pool.end(); } catch { }
     if (endTurn) await endTurn();
   });
 

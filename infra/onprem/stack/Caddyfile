@@ -1,23 +1,10 @@
-# The edge for a fully on-prem server (ADR 0047 addendum). Unlike the host and
-# self-hosted Caddyfiles, it does NOT get a certificate from Let's Encrypt: a
-# customer's machine has no public IP and no DNS, so there is nothing to
-# validate against. It serves the self-signed certificate onprem-cert.sh made
-# (the company app trusts exactly it), on any address this machine answers to,
-# so it works whether the app connects by IP or by an internal hostname.
-#
-# Everything else matches the host Caddyfile (../../host/stack/Caddyfile): the
-# /auth/v1 prefix strip to GoTrue, the API behind it, SSE flushed, the admin
-# endpoint never published.
 {
 	servers {
 		protocols h1 h2
 	}
-	# No ACME, ever: there is no public endpoint to answer a challenge.
 	auto_https off
 }
 
-# :443 on every interface, any Host header. The explicit tls line pins Caddy to
-# our own certificate and turns its automatic HTTPS off for this site.
 :443 {
 	tls /data/onprem/cert.pem /data/onprem/key.pem
 
@@ -37,7 +24,6 @@
 	}
 }
 
-# Plain HTTP redirects to HTTPS, so a browser typed without https still lands.
 :80 {
 	redir https://{host}{uri} permanent
 }

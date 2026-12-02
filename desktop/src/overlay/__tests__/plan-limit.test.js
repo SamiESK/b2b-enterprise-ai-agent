@@ -24,7 +24,6 @@ const CONVS = read('ipc', 'conversations.js');
 const PLAN_GATE = read('..', 'server', 'planGate.js');
 const CSS = read('css', 'action-cards.css');
 
-// The server's own sentence, verbatim from server/planGate.js.
 const AI_MSG = 'You’ve used all 15 free AI commands for today. Upgrade to Pro for unlimited — or come back tomorrow (resets at midnight UTC).';
 
 describe('plan-limit copy (pure)', () => {
@@ -33,7 +32,6 @@ describe('plan-limit copy (pure)', () => {
       expect(isPlanLimitCode(c), c).toBe(true);
       expect(notice.isPlanLimitCode(c), c).toBe(true);
     }
-    // Create-limits (rules, dictionary…) are a different screen; ordinary errors are not limits.
     for (const c of ['plan_limit_rule', 'quota', '', null, undefined, 42]) {
       expect(isPlanLimitCode(c), String(c)).toBe(false);
       expect(notice.isPlanLimitCode(c), String(c)).toBe(false);
@@ -66,11 +64,8 @@ describe('plan-limit copy (pure)', () => {
 
   it('says WHEN in the user’s clock, with the right day word', () => {
     const now = new Date('2026-09-22T17:30:00Z');
-    // New York: midnight UTC is 8 PM the same evening.
     expect(resetLabel(now, { timeZone: 'America/New_York', locale: 'en-US' })).toBe('today at 8:00 PM');
-    // Tokyo: it is already 2:30 AM on the 23rd; the reset is 9 AM that day — "today".
     expect(resetLabel(now, { timeZone: 'Asia/Tokyo', locale: 'en-US' })).toBe('today at 9:00 AM');
-    // London (BST): 1 AM tomorrow.
     expect(resetLabel(now, { timeZone: 'Europe/London', locale: 'en-US' })).toBe('tomorrow at 1:00 AM');
   });
 
@@ -119,7 +114,9 @@ describe('the card', () => {
     for (const sel of ['.qmac-card.qmac-limit', '.qmac-tile.qmac-limit-tile', '.qmac-limit-meter', '.qmac-limit-foot', '.qmac-limit-reset']) {
       expect(CSS, sel).toContain(sel);
     }
-    const block = CSS.slice(CSS.indexOf('PLAN LIMIT'), CSS.indexOf('MINI STRIP'));
+    const start = CSS.indexOf('.qmac-card.qmac-limit');
+    const block = CSS.slice(start, CSS.indexOf('@media (max-width: 380px)', start));
+    expect(block.length).toBeGreaterThan(100);
     expect(block).not.toMatch(/animation/);
   });
 });
@@ -143,7 +140,6 @@ describe('the strip stops "trying" when refused', () => {
   });
 
   it('turns the Stop button back into Send', () => {
-    // isProc keeps `stop-mode` on in setState; the error path must clear it first.
     expect(STRIP_SM).toContain('if (isProc || s === S.THINKING)');
     expect(onErr.indexOf('setIsProc(false)')).toBeGreaterThan(-1);
     expect(onErr.indexOf('setIsProc(false)')).toBeLessThan(onErr.indexOf('window._qm_setState(S.ERROR)'));
@@ -207,7 +203,6 @@ describe('the pill notification', () => {
     expect(n.title).toBe('Free AI limit reached \u00b7 resets 8:00 PM');
     expect(n.em).toBe('limit reached');
     expect(n.upgrade).toBe(true);
-    // The toast's design rule: a sentence, not a title stacked over a subtitle.
     expect(n.sub).toBeUndefined();
   });
 
@@ -250,27 +245,18 @@ describe('where a notification appears', () => {
   });
 
   it('a notification arriving MID-MORPH waits for the strip to land instead of falling to the rail', () => {
-    // The shade declines a morphing strip; that decline is what put the limit
-    // notice over the thread, above the composer.
     expect(notifyFn).toContain('if (state.stripMorphing && pillNotify.tierFor(normalized.tier).grows) {');
     expect(notifyFn).toMatch(/const NOTIFY_SETTLE_MAX_MS = \d+;/);
     expect(notifyFn).toContain('_deliverNotify(normalized)');
-    // The action handler is registered before the wait, so a deferred item's
-    // Upgrade still has somewhere to go.
     expect(notifyFn.indexOf('_notifyHandlers.set(')).toBeLessThan(notifyFn.indexOf('state.stripMorphing'));
   });
 
   it('a voice command refused from the COLLAPSED pill stays on the pill', () => {
     const c = PILL.slice(PILL.indexOf('console.error("[startStreaming] ERROR:"'), PILL.indexOf('} finally {', PILL.indexOf('console.error("[startStreaming] ERROR:"')));
     expect(c).toContain("state.pillViewMode !== 'expanded' && !state.stripMorphing");
-    // Narration comes down (a toast queues behind a running turn) and the
-    // deferred expand is consumed, so nothing opens the strip on a refusal.
     expect(c).toMatch(/if \(_limitOnPill\) \{[\s\S]{0,200}_clearStripBusyCapsule\(\);\s*_endPillBusy\(\);/);
     expect(c).toMatch(/\} else \{[\s\S]*_revealStripForAnswer\('error'\);/);
-    // …and the card still goes to the thread, for whenever the strip is opened.
     expect(c).toContain('sendToStrip("strip-stream-error", {');
-    // The parked transcript is TAKEN, not left for the next expand to replay
-    // as a fresh "Generating…" turn (the reported bug).
     expect(c).toContain("if (typeof _p === 'string') { _refusedTranscript = _p; state._pendingStripUserMessage = null; }");
     expect(c).toContain('transcript: _refusedTranscript,');
     expect(c.indexOf('state._pendingStripUserMessage = null')).toBeLessThan(c.indexOf('sendToStrip("strip-stream-error"'));

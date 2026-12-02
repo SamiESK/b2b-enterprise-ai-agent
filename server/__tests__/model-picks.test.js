@@ -13,15 +13,6 @@ const C = require('../config');
 const { MODEL_PICKS, RETIRED_PICKS, modelPick, OPENROUTER, PRICING } = C;
 const M = OPENROUTER.models;
 
-// The AI models a person can choose (2026-11-03): "remove Llama 4 Maverick,
-// we don't use that anymore. Update Claude to use Opus 5.5 ... ChatGPT ...
-// whatever is the latest and most cost efficient. Same thing with Gemini."
-//
-// One list, five places: the server (config.js), the desktop's main process
-// (lib/modelPicks.js), the Settings cards (src/overlay/settings.js), the
-// strip's dropdown (mini-strip.html) and the strip's "Using …" labels
-// (src/strip/state.js). Before this, the strip offered eleven models and
-// Settings five, so a pick in one could not be shown in the other.
 
 describe('the choices', () => {
   it('are Auto, Claude Opus 5.5, GPT-6.1 Terra and Gemini 3.8 Flash', () => {

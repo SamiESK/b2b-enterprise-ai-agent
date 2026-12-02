@@ -1,28 +1,7 @@
 'use strict';
-/**
- * The MCP protocol core of QuickMind's server for other AI apps (ADR 0014).
- *
- * Claude Desktop, Cursor and friends launch `quickmind-mcp.js` and speak MCP to
- * it over stdio: newline-delimited JSON-RPC 2.0. This file is the part that
- * decides what to answer — no I/O, so it is tested directly.
- *
- * ── WHY IT IS HAND-WRITTEN AND NOT THE SDK ──────────────────────────────────
- * The process is launched by ANOTHER app from inside our installed bundle, via
- * `ELECTRON_RUN_AS_NODE`. Everything it loads must sit outside app.asar, so
- * the SDK and its dependency tree would all have to be unpacked beside it. The
- * surface we need is four methods — initialize, ping, tools/list, tools/call —
- * which is less code than the packaging that would replace it. (The OTHER
- * direction, QuickMind as an MCP client, uses the SDK on the server: ADR 0011.)
- *
- * ── READ-ONLY ───────────────────────────────────────────────────────────────
- * Every tool reads. Each carries `readOnlyHint`, and nothing behind them can
- * write (server/routes/aiApps.js has no write routes).
- */
 
 const SERVER_INFO = Object.freeze({ name: 'quickmind', title: 'QuickMind', version: '1.0.0' });
 
-/** Protocol versions we answer with as-is. Anything else gets LATEST, which is
- *  what the spec asks of a server that does not support the requested one. */
 const SUPPORTED_VERSIONS = Object.freeze(['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']);
 const LATEST_VERSION = '2025-06-18';
 
@@ -36,11 +15,6 @@ const RO = Object.freeze({ readOnlyHint: true, destructiveHint: false, idempoten
 
 const limitProp = (dflt, max) => ({ type: 'integer', minimum: 1, maximum: max, description: `How many to return (default ${dflt}, max ${max}).` });
 
-/**
- * The tools, and the user-facing CATEGORY each belongs to. The user switches
- * categories on and off in QuickMind; a tool in a switched-off category is not
- * listed, and is refused if called anyway (the bridge checks again).
- */
 const TOOLS = Object.freeze([
   {
     category: 'memory',
@@ -129,8 +103,6 @@ const CATEGORIES = Object.freeze(['memory', 'meetings', 'notes', 'commands']);
 
 function toolByName(name) { return TOOLS.find((t) => t.name === name) || null; }
 
-/** The tools/list payload. `enabled` null = unknown (QuickMind not running):
- *  list everything and let the call explain. */
 function listTools(enabled) {
   const on = Array.isArray(enabled) ? new Set(enabled) : null;
   return TOOLS
@@ -146,16 +118,6 @@ const _res = (id, result) => ({ jsonrpc: '2.0', id, result });
 const _err = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 const textResult = (text, isError = false) => ({ content: [{ type: 'text', text: String(text) }], ...(isError ? { isError: true } : {}) });
 
-/**
- * Answer one JSON-RPC message. Returns the response object, or null for a
- * notification (no id → no reply, per JSON-RPC).
- *
- * @param {object} msg
- * @param {object} deps
- * @param {() => (string[]|null)} deps.enabledCategories
- * @param {(name: string, args: object) => Promise<{text: string, isError?: boolean}>} deps.callTool
- * @param {Array<{src: string, mimeType: string, sizes: string[]}>} [deps.icons]
- */
 async function handleMessage(msg, { enabledCategories, callTool, icons }) {
   if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') {
     return _err(msg && msg.id !== undefined ? msg.id : null, -32600, 'Invalid request');
@@ -163,15 +125,13 @@ async function handleMessage(msg, { enabledCategories, callTool, icons }) {
   const { id, method, params } = msg;
   const isNotification = id === undefined || id === null;
   if (typeof method !== 'string') return isNotification ? null : _err(id, -32600, 'Invalid request');
-  if (isNotification) return null;   // notifications/initialized, notifications/cancelled, …
+  if (isNotification) return null;
 
   switch (method) {
     case 'initialize':
       return _res(id, {
         protocolVersion: negotiateVersion(params && params.protocolVersion),
         capabilities: { tools: { listChanged: false } },
-        // `icons` (MCP 2025-11-25) is how a server shows its own logo. Passed
-        // in because reading the PNGs is I/O and this file is not.
         serverInfo: Array.isArray(icons) && icons.length ? { ...SERVER_INFO, icons } : SERVER_INFO,
         instructions: INSTRUCTIONS,
       });

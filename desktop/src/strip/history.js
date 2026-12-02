@@ -1,4 +1,3 @@
-/* ══ STRIP HISTORY ══ */
 import { conversation, setConversation, originalScreenContext, setOriginalScreenContext, activeConversationId, setActiveConversationId, S } from './state.js';
 import { adjustHeight, _closeAllPanels, _syncMinimizeBtn, clearFadeTimer, _stripMode, STRIP_MODE } from './fade.js';
 import { cmdInput, convThread } from './elements.js';
@@ -22,7 +21,7 @@ let _historyViewingMessages = null;
 let _viewingMeetingData     = null;
 let _allHistoryEntries      = [];
 let _historyListLoaded      = false;
-let _viewerOpenedDirectly   = false; // true when opened via View Notes, not history list
+let _viewerOpenedDirectly   = false;
 
 function _escHtml(str) {
   return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -37,9 +36,6 @@ export function openHistoryPanel() {
   if (!_historyListLoaded) {
     loadHistoryList();
   } else {
-    // Render the cache instantly, then refresh silently — notes/chats/meetings
-    // created since the last load (e.g. via the strip notes editor) appear
-    // without a skeleton flash.
     renderHistoryList(document.getElementById('historyList'));
     loadHistoryList({ silent: true });
   }
@@ -74,7 +70,6 @@ export async function loadHistoryList({ silent = false } = {}) {
   if (!list || _loadingHistory) return;
   _loadingHistory = true;
 
-  // Show skeleton while loading (skip in silent refresh — cache is on screen)
   if (!silent) list.innerHTML = _historySkeleton();
 
   try {
@@ -126,15 +121,12 @@ export async function loadHistoryList({ silent = false } = {}) {
   adjustHeight();
 }
 
-// Section-appropriate icons for the empty-state cards below.
 const _EMPTY_ICONS = {
   chat:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
   note:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   meeting: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
 };
 
-/** Per-section empty state — compact variant of .qm-empty (icon + title only,
- *  no subtitle, so three stacked sections don't dominate the list). */
 function _emptyRow(iconKey, title) {
   return `<div class="hist-empty hist-empty--compact">
     <div class="hist-empty__icon">${_EMPTY_ICONS[iconKey] || ''}</div>
@@ -160,7 +152,6 @@ export function renderHistoryList(list, { showAllChats = false, showAllMeetings 
 
   let html = '';
 
-  // ── CHATS section ──────────────────────────────────────────
   html += `<div class="hist-section-hdr">
     <span class="hist-section-label">CHATS</span>
     ${chats.length > 5 ? `<button class="hist-see-all" data-section="chats">See All</button>` : ''}
@@ -184,7 +175,6 @@ export function renderHistoryList(list, { showAllChats = false, showAllMeetings 
     }).join('');
   }
 
-  // ── NOTES section ───────────────────────────────────────────
   html += `<div class="hist-section-hdr" style="margin-top:10px;">
     <span class="hist-section-label">NOTES</span>
     ${_notesCache.length > 5 ? `<button class="hist-see-all" data-section="notes">See All</button>` : ''}
@@ -210,10 +200,7 @@ export function renderHistoryList(list, { showAllChats = false, showAllMeetings 
     }).join('');
   }
 
-  // ── MEETINGS section ────────────────────────────────────────
-  // (none in a company's app, which has no meetings: src/shared/company-features.js)
   if (featureOff('meetings')) {
-    // nothing
   } else {
   html += `<div class="hist-section-hdr" style="margin-top:10px;">
     <span class="hist-section-label">MEETINGS</span>
@@ -228,7 +215,6 @@ export function renderHistoryList(list, { showAllChats = false, showAllMeetings 
       const dateStr = date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
       const timeStr = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: true });
       const durMin  = Math.round((m.duration_seconds || 0) / 60);
-      // Build a meaningful title from the summary, like the overlay does
       const _sumText = typeof m.summary === 'string' ? m.summary.trim() : '';
       let appCtx = m.app_context || 'Meeting';
       if (_sumText) {
@@ -253,17 +239,14 @@ export function renderHistoryList(list, { showAllChats = false, showAllMeetings 
 
   list.innerHTML = html;
 
-  // Chat click
   list.querySelectorAll('.hist-card[data-type="chat"]').forEach(card => {
     card.addEventListener('click', () => openHistoryViewer(card.dataset.id));
   });
 
-  // Meeting click
   list.querySelectorAll('.hist-card[data-type="meeting"]').forEach(card => {
     card.addEventListener('click', () => openMeetingViewer(card.dataset.id));
   });
 
-  // Note click — open in the strip's note viewer
   list.querySelectorAll('.hist-card[data-type="note"]').forEach(card => {
     card.addEventListener('click', () => {
       const note = _notesCache.find(n => String(n.id) === String(card.dataset.id));
@@ -271,7 +254,6 @@ export function renderHistoryList(list, { showAllChats = false, showAllMeetings 
     });
   });
 
-  // See All — open the overlay to the relevant view
   list.querySelectorAll('.hist-see-all').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -336,25 +318,17 @@ async function openHistoryViewer(id) {
       wrap.appendChild(labelEl);
 
       if (role === 'ai') {
-        // [FILE] is READ first (it becomes a card), then stripControlBlocks
-        // removes every block type in one pass. This used to be a hand-written
-        // list that had drifted: it knew about REMINDER, RULE_* and FILE, but
-        // not [NOTE_*] and not ACTION_JSON — which is why reopening an older
-        // conversation here printed raw calendar JSON at the user.
         const fMatch = content.match(/\[FILE\]([\s\S]*?)\[\/FILE\]/);
         content = stripControlBlocks(content);
         if (fMatch) {
           try {
             const fSpec = JSON.parse(fMatch[1]);
             const fname = fSpec.filename || `file.${fSpec.type || 'txt'}`;
-            // Shared action card — download regenerates from the spec on click.
             wrap.appendChild(buildFileCard({ spec: fSpec, filename: fname }));
           } catch {}
         }
       }
 
-      // Persisted image attachment — show the thumbnail (click to expand) and drop
-      // the "[File: name]" text prefix, matching the continued conversation view.
       if (role === 'user' && m.image) {
         const img = document.createElement('img');
         img.className = 'conv-msg-image';
@@ -366,7 +340,6 @@ async function openHistoryViewer(id) {
         content = content.replace(/^\[File:[^\]]+\]\s*/i, '');
       }
 
-      // Persisted photo grid (AI image showcase) — same as the live/continued view.
       if (role === 'ai' && Array.isArray(m.images) && m.images.length) {
         try { wrap.appendChild(buildImageGrid(m.images)); } catch {}
       }
@@ -470,7 +443,6 @@ export function closeHistoryViewer() {
   }
 }
 
-// Open meeting viewer directly (e.g. from "View Notes" header button)
 export function openMeetingInViewer(meeting) {
   if (!meeting) return;
   _closeAllPanels();
@@ -490,7 +462,6 @@ export function openMeetingInViewer(meeting) {
   setTimeout(() => adjustHeight(), 80);
 }
 
-// Expose for settings-panel.js Escape handler
 window._qm_closeHistoryViewer = closeHistoryViewer;
 
 document.getElementById('historyBackBtn').addEventListener('click', closeHistoryPanel);
@@ -498,7 +469,6 @@ document.getElementById('historyViewerBack').addEventListener('click', closeHist
 
 document.getElementById('historyViewerDelete').addEventListener('click', async () => {
   if (_viewingMeetingData) {
-    // No delete API for meetings — just go back
     closeHistoryViewer();
     return;
   }
@@ -512,7 +482,6 @@ document.getElementById('historyViewerDelete').addEventListener('click', async (
 });
 
 document.getElementById('historyViewerContinue').addEventListener('click', () => {
-  // Meeting: set context and let user ask
   if (_viewingMeetingData) {
     const m = _viewingMeetingData;
     const parts = [
@@ -525,9 +494,6 @@ document.getElementById('historyViewerContinue').addEventListener('click', () =>
     setOriginalScreenContext(parts.join('\n\n'));
     _closeAllPanels();
 
-    // Render meeting content directly into conv thread (same as history viewer).
-    // Tagged, so the + (new chat) knows there is something to clear: without
-    // an exchange or the notes view it stayed grey and did nothing here.
     convThread.innerHTML = '';
     const ctx = document.createElement('div');
     ctx.className = MEETING_CONTEXT_CLASS;
@@ -542,7 +508,6 @@ document.getElementById('historyViewerContinue').addEventListener('click', () =>
     return;
   }
 
-  // Chat: continue conversation
   if (!_historyViewingMessages?.length) return;
   setConversation(_historyViewingMessages);
   const entry = _historyCache.find(h => h.id === _historyViewingId);
@@ -580,7 +545,6 @@ historyBtn.addEventListener('click', () => {
   }
 });
 
-// Enable mouse wheel scrolling on panels
 document.querySelectorAll('.settings-panel').forEach(panel => {
   panel.addEventListener('wheel', (e) => {
     if (panel.scrollHeight > panel.clientHeight) {
@@ -598,6 +562,5 @@ document.querySelectorAll('.settings-body').forEach(body => {
   }, { passive: true });
 });
 
-// Expose for inline calls
 export function updateThreadIndicator() {}
 window._qm_updateThreadIndicator = updateThreadIndicator;

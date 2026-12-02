@@ -4,12 +4,6 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The + menu's window as the app builds it is lib/contextPickerWindow.js, so
-// the probe (scripts/context-picker-reopen-probe.js, run on real Windows and
-// Mac desktops by .github/workflows/context-picker-reopen-probe.yml) opens the
-// very same window. It found the + menu freezing in a company's app
-// (brand-preload-settles.test.js): keep the app, the probe and the workflow on
-// one window and on the case that froze.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require_ = createRequire(import.meta.url);
@@ -48,7 +42,6 @@ describe('the app and the probe open this window', () => {
     expect(probe).toContain("new BrowserWindow(require('../lib/contextPickerWindow').options(");
     expect(probe).toContain("session.defaultSession.registerPreloadScript({ type: 'frame', filePath: BRAND_FILE })");
     expect(read('main.js')).toContain('session.defaultSession.registerPreloadScript({ type: "frame", filePath: file });');
-    // The row that froze it: a short tab title gets its site added.
     expect(probe).toContain("['QuickMind Admin', 'https://tryquickmind.com/admin.html']");
   });
 

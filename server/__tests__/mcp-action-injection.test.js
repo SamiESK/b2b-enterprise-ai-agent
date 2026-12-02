@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest';
 
-// integrations/dataFetchers.js's formatIntegrationContext() — extended for MCP
-// tools (ADR 0011) the same way Google's write actions already work: each
-// connected server's cached tools become PROPOSABLE ACTION_JSON lines in the
-// system prompt. A pure function (no DB), so — unlike most of this
-// integrations/ code — it gets a real behavior test, not just source-shape.
 const { formatIntegrationContext } = await import('../integrations/dataFetchers.js');
 
 describe('formatIntegrationContext — MCP tools become proposable actions', () => {
@@ -41,8 +36,6 @@ describe('formatIntegrationContext — MCP tools become proposable actions', () 
   it('never claims a tool is CONNECTED APPS live data — it only lists it as a proposable ACTION', () => {
     const mcpServers = [{ id: 's1', name: 'X', tools: [{ name: 't', description: '', inputSchema: {} }] }];
     const out = formatIntegrationContext([], [], mcpServers);
-    // The CONNECTED APPS section header only appears when `lines` (live data)
-    // is non-empty — an MCP tool alone must not be presented as live data.
     expect(out).not.toContain('CONNECTED APPS — live data');
   });
 });

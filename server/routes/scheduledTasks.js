@@ -1,14 +1,5 @@
 'use strict';
 
-/**
- * routes/scheduledTasks.js — the Tasks page's API (ADR 0023).
- *
- * Tasks are made in chat (the [TASK] marker, routes/ai.js); these routes list
- * them, open one with its updates, pause, reschedule, stop, and run one now.
- * The apps poll /runs/pending for updates that landed while they were away (a
- * Mac that was asleep at 8:00 finds the update on its next launch), notify,
- * and mark each one delivered once shown.
- */
 
 const express      = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -28,8 +19,6 @@ function _uuid(v) {
   return UUID_RE.test(s) ? s : null;
 }
 
-// GET /api/tasks — every task, with how many the plan keeps.
-// ?include=stopped adds stopped ones (for showing a stopped task's chat).
 router.get('/', async (req, res) => {
   try {
     const userId = await resolveUserId(req);
@@ -41,11 +30,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/tasks — make a task from the desktop's New task form (chat makes
-// them with the [TASK] marker). { prompt, title?, cadence, time, weekday?,
-// timezone }. The plan's limit is enforced in createTask, fail closed. The
-// task gets a chat id of its own, so the questions asked in its chat stay
-// with it in History, and its first run starts at once.
 router.post('/', async (req, res) => {
   const b = req.body && typeof req.body === 'object' ? req.body : {};
   const prompt = typeof b.prompt === 'string' ? b.prompt.slice(0, 2000) : '';
@@ -77,7 +61,6 @@ router.get('/runs/pending', async (req, res) => {
   }
 });
 
-// POST /api/tasks/runs/:runId/delivered — one update was shown.
 router.post('/runs/:runId/delivered', async (req, res) => {
   const runId = _uuid(req.params.runId);
   if (!runId) return res.status(400).json({ error: 'Bad run id' });
@@ -90,7 +73,6 @@ router.post('/runs/:runId/delivered', async (req, res) => {
   }
 });
 
-// GET /api/tasks/:id — one task and its updates, newest first.
 router.get('/:id', async (req, res) => {
   const id = _uuid(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad task id' });
@@ -105,7 +87,6 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// POST /api/tasks/:id/seen — the task was opened: all its updates are shown.
 router.post('/:id/seen', async (req, res) => {
   const id = _uuid(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad task id' });
@@ -118,9 +99,6 @@ router.post('/:id/seen', async (req, res) => {
   }
 });
 
-// PATCH /api/tasks/:id — pause/resume, or move the schedule.
-//   { paused?: boolean, time?: "HH:MM", cadence?: "daily"|"weekdays"|"weekly",
-//     weekday?: 0-6 | "monday", title?: string, timezone?: IANA zone }
 router.patch('/:id', async (req, res) => {
   const id = _uuid(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad task id' });
@@ -143,9 +121,6 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// POST /api/tasks/:id/run — run it now and answer with the update. On the
-// same terms as a scheduled run: plan, quota and whose key, all fail closed;
-// a run that is refused comes back as a skipped run that says why.
 router.post('/:id/run', async (req, res) => {
   const id = _uuid(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad task id' });
@@ -155,9 +130,6 @@ router.post('/:id/run', async (req, res) => {
     if (!task) return res.status(404).json({ error: 'Task not found' });
     if (task.stopped) return res.status(409).json({ error: 'This task was stopped. Ask in chat to start a new one.', code: 'task_stopped' });
     if (task.paused) return res.status(409).json({ error: 'Resume this task to run it.', code: 'task_paused' });
-    // A few a day per task (ADR 0023): each run is a web search on someone's
-    // bill, and the schedule is the point. A count that cannot be read is a
-    // 500 here, so no run: fail closed.
     const { RUN_NOW_PER_DAY } = require('../scheduledTaskRules');
     if (await ST.manualRunsToday(userId, id) >= RUN_NOW_PER_DAY) {
       return res.status(429).json({
@@ -167,8 +139,6 @@ router.post('/:id/run', async (req, res) => {
     }
     const run = await require('../scheduledTaskRunner').runTaskNow(id, userId, { manual: true });
     if (!run) return res.status(409).json({ error: 'This task is already running.', code: 'task_running' });
-    // The person asked for it and is looking at it: nothing to notify, not
-    // even a stop or a pause (the app shows it there and then).
     await ST.markDelivered(userId, { runId: run.id });
     res.json({ run: { ...run, delivered: true }, task: await ST.getTask(userId, id) });
   } catch {
@@ -176,7 +146,6 @@ router.post('/:id/run', async (req, res) => {
   }
 });
 
-// DELETE /api/tasks/:id — stop it for good. Its updates stay with its chat.
 router.delete('/:id', async (req, res) => {
   const id = _uuid(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad task id' });

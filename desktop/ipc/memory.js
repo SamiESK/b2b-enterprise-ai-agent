@@ -2,15 +2,9 @@
 
 const { ipcMain } = require('electron');
 
-/**
- * Build a 3D graph structure from flat memory list (no embeddings needed).
- * Groups by conversation + type, creates links between memories in the same
- * conversation, and positions nodes in 3D space using type-based clustering.
- */
 function buildGraphFromMemories(memories) {
   if (!memories || !memories.length) return { nodes: [], links: [] };
 
-  // Type-based cluster centres (spread in 3D space)
   const typeCentre = {
     fact:       { x: 0,    y: 0,   z: 0 },
     narrative:  { x: 250,  y: 150, z: -100 },
@@ -18,7 +12,6 @@ function buildGraphFromMemories(memories) {
     dictionary: { x: 0,    y: -200, z: 150 },
   };
 
-  // Group by conversation for sub-clustering
   const convMap = new Map();
   for (const m of memories) {
     const cid = m.source_conversation_id || '__live__';
@@ -26,7 +19,6 @@ function buildGraphFromMemories(memories) {
     convMap.get(cid).push(m);
   }
 
-  // Assign conversation offsets (orbit around type centre)
   const convKeys = [...convMap.keys()];
   const convOffset = new Map();
   convKeys.forEach((cid, i) => {
@@ -35,7 +27,6 @@ function buildGraphFromMemories(memories) {
     convOffset.set(cid, { x: Math.cos(angle) * r, y: Math.sin(angle) * r, z: (Math.random() - 0.5) * 80 });
   });
 
-  // Build nodes with positions
   const nodes = memories.map(m => {
     const type = m.memory_type || 'fact';
     const centre = typeCentre[type] || typeCentre.fact;
@@ -54,7 +45,6 @@ function buildGraphFromMemories(memories) {
     };
   });
 
-  // Build links: connect memories within the same conversation
   const links = [];
   const linkSet = new Set();
   for (const [, items] of convMap) {
@@ -69,7 +59,6 @@ function buildGraphFromMemories(memories) {
     }
   }
 
-  // Also link memories of the same type that are adjacent in time
   const byType = { fact: [], narrative: [], preference: [] };
   for (const m of memories) {
     const t = m.memory_type || 'fact';
@@ -97,7 +86,6 @@ function register(deps) {
 
   ipcMain.handle("memory:delete", async (_, { id }) => {
     try {
-      // Dictionary nodes in the 3D map have "dict_" prefixed IDs — remove from local store, not the server
       if (typeof id === 'string' && id.startsWith('dict_')) {
         const rawId = id.slice(5);
         const dict = store.get('dictionary', []);
@@ -108,8 +96,6 @@ function register(deps) {
     } catch { return false; }
   });
 
-  // A memory corrected by hand (ADR 0028): { ok, memory } or { ok: false, error }
-  // with the server's own words, so the Memory page can say why it did not save.
   ipcMain.handle("memory:update", async (_, { id, content } = {}) => {
     try {
       const r = await updateMemoryEntry(id, content);
@@ -126,11 +112,10 @@ function register(deps) {
   ipcMain.handle("memory:graph", async () => {
     let graph;
 
-    // Try the dedicated graph endpoint first (with UMAP + embeddings)
     try {
       const g = await getMemoryGraph();
       if (g && g.nodes && g.nodes.length > 0) graph = g;
-    } catch (_) { /* server may not have the endpoint yet */ }
+    } catch (_) { }
 
     // Fallback: build graph locally from the regular memory list
     if (!graph) {
@@ -142,7 +127,6 @@ function register(deps) {
       }
     }
 
-    // Inject dictionary words as nodes
     try {
       const dictWords = store ? store.get('dictionary', []) : [];
       if (dictWords.length > 0) {
@@ -161,7 +145,6 @@ function register(deps) {
             z: dictCentre.z + (Math.random() - 0.5) * 20,
           });
         }
-        // Link dictionary words to each other
         for (let a = 0; a < dictWords.length; a++) {
           for (let b = a + 1; b < dictWords.length; b++) {
             graph.links.push({

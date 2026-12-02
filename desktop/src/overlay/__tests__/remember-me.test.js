@@ -1,10 +1,3 @@
-/**
- * "REMEMBER ME" DID NOTHING. The box on the sign-in screen drew, toggled, and
- * was bound to `() => {}`: every session was kept on the computer whatever it
- * said. Ticked (still the default) keeps it; unticked, the session lasts until
- * QuickMind is quit. These pin the rule (lib/authRemember.js) and every place
- * that has to honour it.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,7 +8,6 @@ const DESKTOP = resolve(__dirname, '../../..');
 const read = (p) => readFileSync(resolve(DESKTOP, p), 'utf8');
 const MOD = resolve(DESKTOP, 'lib/authRemember.js');
 
-// A fresh copy each time: the module remembers its store and "forgotten".
 const load = () => { delete require_.cache[MOD]; return require_(MOD); };
 
 const fakeStore = (init = {}) => {
@@ -41,7 +33,7 @@ describe('the rule', () => {
     expect(R.onQuit(s)).toBe(false);
     expect(R.atLaunch(s)).toBe(false);
     expect(signedIn(s)).toBe(true);
-    expect(s.has(R.KEY)).toBe(false);   // ticked leaves nothing behind
+    expect(s.has(R.KEY)).toBe(false);
   });
 
   it('unticked: quitting forgets it, and a refresh landing after must not write it back', () => {
@@ -51,7 +43,6 @@ describe('the rule', () => {
     expect(R.onQuit(s)).toBe(true);
     expect(signedOut(s)).toBe(true);
     expect(R.forgotten()).toBe(true);
-    // Still marked: a token written after this is this run's, and goes too.
     expect(s.get(R.KEY)).toBe(false);
     s.set('authToken', 'late'); s.set('authUser', { email: 'x@y.z' });
     expect(R.atLaunch(s)).toBe(true);
@@ -63,8 +54,8 @@ describe('the rule', () => {
     R.setRemember(false, s);
     expect(R.atLaunch(s)).toBe(true);
     expect(signedOut(s)).toBe(true);
-    expect(R.atLaunch(s)).toBe(false);   // nothing left the second time
-    expect(R.forgotten()).toBe(false);   // this run starts signed out, free to sign in
+    expect(R.atLaunch(s)).toBe(false);
+    expect(R.forgotten()).toBe(false);
   });
 
   it('a restart QuickMind makes itself keeps it, once', () => {
@@ -74,8 +65,7 @@ describe('the rule', () => {
     expect(R.onQuit(s, 2000)).toBe(false);
     expect(R.atLaunch(s, 3000)).toBe(false);
     expect(signedIn(s)).toBe(true);
-    expect(s.has(R.KEEP)).toBe(false);   // used up
-    // …and quitting after that forgets it as usual.
+    expect(s.has(R.KEEP)).toBe(false);
     expect(R.onQuit(s, 4000)).toBe(true);
     expect(signedOut(s)).toBe(true);
   });
@@ -84,11 +74,11 @@ describe('the rule', () => {
     const s = fakeStore(SIGNED_IN);
     R.setRemember(false, s);
     R.keepForRestart(s, 0);
-    expect(R.onQuit(s, R.KEEP_MS + 1)).toBe(true);   // the window passed
+    expect(R.onQuit(s, R.KEEP_MS + 1)).toBe(true);
     const t = fakeStore(SIGNED_IN);
     R.setRemember(false, t);
     R.keepForRestart(t, 0);
-    R.cancelRestart(t);                              // the update declined to install
+    R.cancelRestart(t);
     expect(R.onQuit(t, 1)).toBe(true);
   });
 
@@ -120,8 +110,6 @@ describe('main honours it', () => {
     expect(atLaunch).toBeGreaterThan(main.indexOf('app.whenReady().then('));
     expect(atLaunch).toBeLessThan(main.indexOf('secureGetToken(store, "authIdToken")'));
     expect(atLaunch).toBeLessThan(main.indexOf('const hasAuthUser = !!store.get("authUser");'));
-    // Never in a second instance: that exits before whenReady, and would
-    // otherwise wipe the running app's session from under it.
     expect(main.indexOf('app.exit(0)')).toBeLessThan(atLaunch);
     const quit = main.slice(main.indexOf('app.on("will-quit"'), main.indexOf('app.on("will-quit"') + 600);
     expect(quit).toContain('authRemember.onQuit(store)');
@@ -158,9 +146,7 @@ describe('every sign-in records its choice', () => {
   it('a session saved again keeps its own choice; only a new sign-in sets one', () => {
     const persist = auth.slice(auth.indexOf('function _persistSession('), auth.indexOf('// ── Two-step verification (ADR 0010)'));
     expect(persist).toContain("if (typeof remember === 'boolean') authRemember.setRemember(remember, store);");
-    // Turning two-step on re-saves the session without a choice.
     expect(auth).toContain('_persistSession(session, store.get("authUser")?.email);');
-    // A new account, a confirmed code and a reset password are kept.
     for (const h of ['ipcMain.handle("auth:signup"', 'ipcMain.handle("auth:reset-password"', 'ipcMain.handle("auth:verify-otp"']) {
       const block = auth.slice(auth.indexOf(h), auth.indexOf('secureSet(store, "authToken"', auth.indexOf(h)));
       expect(block, h).toContain('authRemember.setRemember(true, store);');
@@ -180,7 +166,6 @@ describe('every sign-in records its choice', () => {
     expect(signIn).toContain('socialRow(() => remember),');
     expect(signIn).toContain("roundCheck(remember, (v) => { remember = v; }, 'Remember me')");
     expect(ob).not.toContain("roundCheck(false, () => {}, 'Remember me')");
-    // Sign-up has no box, and a new account is kept.
     expect(ob).toContain('const r = await API.authSocial(provider, getRemember ? getRemember() : true);');
     const pre = read('preload.js');
     expect(pre).toContain('authLogin: (email, password, remember) => ipcRenderer.invoke("auth:login", { email, password, remember }),');

@@ -10,14 +10,6 @@ const DESKTOP = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 
-/**
- * DISCOVERY IS FED BY THE POLLER, JUDGED BY THE RECORDER, APPLIED BY THE
- * POLLER, AND THE SCREEN REPAIRS THE CLUSTERS BEFORE THE COUNT.
- *
- * The pure modules have their own tests. Pinned here: the hand-offs between
- * them, on both engines, and that a verdict reaches the driver, the log and
- * the marker file.
- */
 
 describe('the poller', () => {
   const src = read('lib/speakerPoller.js');
@@ -36,7 +28,7 @@ describe('the drivers', () => {
     }
     const idx = read('lib/speakerDrivers/index.js');
     expect(idx).toContain('if (Array.isArray(s.tiles)) {');
-    expect(idx).toContain('target: raw.target || null,');   // the poller reads target.markersKey to persist the class
+    expect(idx).toContain('target: raw.target || null,');
     expect(idx).toMatch(/setSpeakingClasses\(list\) \{[\s\S]*if \(ok\) proven = true;/);
   });
 
@@ -44,8 +36,7 @@ describe('the drivers', () => {
     const win = read('lib/speakerDrivers/nativeWin.js');
     expect(win).toContain('const DISCOVERY_MAX_MS = 8 * 60 * 1000;');
     expect(win).toContain("if (t - createdAt >= DISCOVERY_MAX_MS || t - lastDumpAt < DISCOVERY_DUMP_MS) return;");
-    expect(win).toContain("parse.sampleFromUiaNodes(ia2.nodes, cfg);");   // the IA2 tree alone — its parent indices are its own
-    // The dump never blocks poll(): it runs in the background and its tiles ride on the next sample.
+    expect(win).toContain("parse.sampleFromUiaNodes(ia2.nodes, cfg);");
     const poll = win.slice(win.indexOf('async poll() {'), win.indexOf('async dump() {'));
     expect(poll).toContain('kickDiscovery(hwnd);');
     expect(poll).not.toContain('await runLines');
@@ -67,7 +58,7 @@ describe('the drivers', () => {
     expect(d.setSpeakingClasses(['kssMZb'])).toBe(true);
     expect(classes).toEqual(['kssMZb']);
     const after = await d.poll();
-    expect(after.speaking).toEqual([]);   // proven: an empty match is silence now
+    expect(after.speaking).toEqual([]);
   });
 });
 
@@ -79,13 +70,10 @@ describe('the recorders', () => {
     for (const [src, tag] of [[lms, 'localMeeting'], [ms, 'meetingRecorder']]) {
       expect(src, tag).toContain('_discoveryTick()');
       expect(src, tag).toContain('setInterval(() => { try { this._discoveryTick(); }');
-      // The timer is armed only for a recording that actually started (after
-      // `this._recording = true`), so a failed start leaks nothing.
       expect(src.indexOf('setInterval(() => { try { this._discoveryTick(); }'), tag).toBeGreaterThan(src.indexOf('this._recording = true;'));
       expect(src, tag).toContain("this._observations.relabelSpeaking((s) => d.speakingAt(s.tMs, res.token))");
       expect(src, tag).toContain('d.found(res);');
     }
-    // at stop, before the far end is diarized / bounded
     expect(lms.indexOf('try { this._discoveryTick(); }')).toBeLessThan(lms.indexOf('const diar = await this._diarizeFromDump(segments);'));
     expect(ms.indexOf('try { this._discoveryTick(); }')).toBeLessThan(ms.indexOf('_boundCloudSpeakers(_dedupeSegments('));
   });
@@ -115,7 +103,7 @@ describe('the marker file', () => {
       expect(m.zoom.mac.speakingClasses).toEqual(['kssMZb']);
       expect(m.zoom.mac.discovered.corr).toBe(0.93);
       expect(m.teams.mac.processNames).toEqual(['MSTeams']);
-      expect(m.zoom.win.speakingClasses).toEqual([]);              // untouched
+      expect(m.zoom.win.speakingClasses).toEqual([]);
       expect(saveMarkerOverride({ userDataDir: null, key: 'zoom', platform: 'mac', patch: {} })).toBeNull();
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

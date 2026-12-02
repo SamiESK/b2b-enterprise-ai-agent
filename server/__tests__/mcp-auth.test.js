@@ -1,10 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 
-// integrations/mcpAuth.js — the CSRF-bound OAuth state store for the MCP
-// client flow (ADR 0011). Unlike most of integrations/, this module needs no
-// live DB — Redis is optional (no REDIS_URL in the test env means the
-// in-memory Map path, same as every other suite here) — so it gets a REAL
-// behavior test, not just a source-shape assertion.
 
 const { generateMcpState, attachCodeVerifier, consumeMcpState } = await import('../integrations/mcpAuth.js');
 
@@ -12,7 +7,7 @@ describe('mcpAuth — state generation and consumption', () => {
   it('binds userId + serverId + redirectUri into the entry, keyed by a random token', () => {
     const state = generateMcpState('user-1', 'server-1', 'http://127.0.0.1:43110/oauth-callback');
     expect(typeof state).toBe('string');
-    expect(state.length).toBeGreaterThanOrEqual(32); // crypto.randomBytes(24).toString('hex')
+    expect(state.length).toBeGreaterThanOrEqual(32);
   });
 
   it('round-trips through consumeMcpState with the same userId/serverId/redirectUri', async () => {
@@ -44,7 +39,7 @@ describe('mcpAuth — state generation and consumption', () => {
     vi.useFakeTimers();
     try {
       const state = generateMcpState('user-5', 'server-5', 'quickmind://oauth-callback');
-      vi.advanceTimersByTime(11 * 60 * 1000); // > STATE_TTL_S (10 min)
+      vi.advanceTimersByTime(11 * 60 * 1000);
       const entry = await consumeMcpState(state);
       expect(entry).toBeNull();
     } finally {

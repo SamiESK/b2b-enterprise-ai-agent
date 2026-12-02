@@ -1,8 +1,3 @@
-/**
- * Finish setup (src/overlay/setup-checklist.js): what setup left off on this
- * Mac, as one quiet row in the sidebar and the small list it opens — never a
- * pop-up of its own (docs/adr/0030). Driven against the real sidebar markup.
- */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -24,8 +19,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  try { localStorage.removeItem('qm_setup_hidden'); } catch { /* fresh jsdom */ }
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));   // close a list a test left open
+  try { localStorage.removeItem('qm_setup_hidden'); } catch { }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   perms = { platform: 'darwin', mic: 'granted', accessibility: false, screen: 'denied', automation: { systemEvents: 'not-determined' } };
   reopen = false;
   Object.assign(api, {
@@ -70,7 +65,7 @@ describe('the sidebar row and its list', () => {
     expect($('.setup-pop').textContent).toContain('2 things are still off');
     expect($('.setup-pop').textContent).toContain('Accessibility');
     expect([...document.querySelectorAll('.setup-pop .is-on .setup-pop__name')].map((n) => n.textContent)).toEqual(['Microphone']);
-    $('#setupChip').click();   // closes again
+    $('#setupChip').click();
     expect($('.setup-pop')).toBe(null);
   });
 
@@ -90,8 +85,8 @@ describe('the sidebar row and its list', () => {
     document.querySelector('[data-setup-act="access"]').click();
     await flush();
     await mod.refreshSetup();
-    expect(api.permissionsDone).not.toHaveBeenCalled();   // still off
-    perms.accessibility = true;   // dragged in, switched on
+    expect(api.permissionsDone).not.toHaveBeenCalled();
+    perms.accessibility = true;
     await mod.refreshSetup();
     expect(api.permissionsDone).toHaveBeenCalledWith('access');
     await mod.refreshSetup();
@@ -120,7 +115,7 @@ describe('the sidebar row and its list', () => {
     expect($('#setupChipWrap').hidden).toBe(true);
     expect(localStorage.getItem('qm_setup_hidden')).toBe('1');
     await mod.refreshSetup();
-    expect($('#setupChipWrap').hidden).toBe(true);   // stays away
+    expect($('#setupChipWrap').hidden).toBe(true);
   });
 
   it('goes by itself once nothing is left', async () => {

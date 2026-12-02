@@ -1,14 +1,3 @@
-/**
- * A strip paste into Messages failed with "check Accessibility permission".
- * The log said otherwise:
- *
- *   osascript -e tell application "Lovti Ayoosha 🥰" to activate …
- *   execution error: Can't get application "Lovti Ayoosha 🥰". (-1728)
- *
- * The paste activated its label, and on macOS the label is often a window
- * title — in Messages, the conversation. lib/macPasteTarget.js finds the app
- * that owns the window, and words a failure by its real cause.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -20,8 +9,6 @@ const D = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const { appToActivate, pasteFailureReason } = require_(path.join(D, 'lib/macPasteTarget.js'));
 
-// What the macOS app tracker records (lib/focusTracker.js): the app's name, and
-// the window's title as the label shown everywhere.
 const MESSAGES = { id: 'mac:/System/Applications/Messages.app', name: 'Messages', appName: 'Messages', displayName: 'Lovti Ayoosha 🥰' };
 const CHROME = { id: 'mac:browser:Google Chrome', name: 'Google Chrome', appName: 'Google Chrome', displayName: 'Inbox (3) - Gmail' };
 const SLACK = { id: 'mac:/Applications/Slack.app', name: 'Slack', appName: 'Slack', displayName: 'general (Channel) - Acme - Slack' };

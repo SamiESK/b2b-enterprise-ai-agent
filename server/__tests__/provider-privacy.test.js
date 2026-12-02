@@ -4,9 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-// Google Limited Use: Google user data must never be used to train
-// generalized AI models. The rule rides on every AI request (providerPrivacy.js);
-// these pin it so a routing tweak or a new call site cannot drop it quietly.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -47,7 +44,6 @@ describe('every OpenRouter request carries the privacy terms', () => {
     const bodies = src.match(/JSON\.stringify\(\{ model, messages[^\n]*/g) || [];
     expect(bodies.length).toBeGreaterThanOrEqual(3);
     for (const b of bodies) expect(b).toContain('..._providerFor(model)');
-    // Nothing else builds a provider object of its own.
     expect(src.match(/provider:/g)).toHaveLength(1);
   });
 

@@ -1,45 +1,5 @@
 'use strict';
 
-/**
- * context-picker-reopen-probe.js — does the + menu work, open after open, in
- * a company's app? Run on Windows and macOS runners by
- * .github/workflows/context-picker-reopen-probe.yml, and anywhere Electron
- * runs (Linux under xvfb-run).
- *
- * "When i open this menu, the whole app just freezes. i cant scroll, can do
- * anything" (a MODHS tester, Windows and a Mac, 2026-11-07). The cause was
- * brand-preload.js, which every window of a company's app runs: it wrote an
- * attribute back whenever the value said "quickmind" in any case, changed or
- * not, and its own observer heard each write. A row titled
- * "QuickMind Admin — tryquickmind.com" (the tester's Chrome tab, its site
- * added because the title is short) kept it writing forever: the page never
- * ran another line, took no click and drew no frame. The log showed it as
- * every open after the first saying "revealed (timeout)" and never loading the
- * app list again.
- *
- * This opens the REAL page (context-picker.html, its script and preload) in
- * the window the app makes (lib/contextPickerWindow.js), with brand-preload.js
- * registered for the session as main.js does in a company's app, the apps and
- * Chrome tabs from the tester's log, and a maximised ordinary window in front.
- * It runs main's timings: the list goes to the page while the window is
- * hidden, the window shows on the page's first height or after 250 ms, a close
- * fades it and hides it 130 ms later. After each open: does the page answer,
- * draw a frame, size itself and load the list, and does a click on a row
- * reach it (real input on Windows; sendInputEvent elsewhere, since posting
- * real events on a Mac needs Accessibility)?
- *
- *   npx electron scripts/context-picker-reopen-probe.js
- *
- * Env: CP_PROBE_APP=company      a company's app, brand-preload.js loaded (default)
- *                   quickmind    QuickMind's own app
- *      CP_PROBE_BRAND_FILE=<path> another brand script in its place (the one
- *                                 from before the fix, to watch this go red)
- *      CP_PROBE_FRONT=maximized   a maximised ordinary window in front (default)
- *                     none
- * Exit code 1 unless every open answered, drew, sized itself, loaded the list
- * and took the click. How it was revealed is printed, not judged: a page that
- * is hidden sleeps, so a reused window shows by the timeout in both apps.
- */
 
 const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('path');
@@ -53,7 +13,6 @@ const WIN_X = 420, WIN_Y = 180;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('[probe]', ...a);
 
-// ── Real input on Windows, from a worker thread (as quickdot-hover-probe.js) ──
 let injector = null, injectSeq = 0;
 const injectWaits = new Map();
 function startInjector() {
@@ -81,10 +40,6 @@ function inject(msg) {
   return new Promise((resolve) => { injectWaits.set(id, resolve); injector.postMessage({ id, ...msg }); });
 }
 
-// ── Main's side, as ipc/contextPicker.js and ipc/strip.js have it ───────────
-// The apps and Chrome tabs open on the tester's PC (their quickmind.log,
-// 2026-11-07). Two tabs say QuickMind, and one is short enough that the menu
-// adds its site: "QuickMind Admin — tryquickmind.com".
 const exe = (n) => `C:\\Program Files\\${n}\\${n}.exe`;
 const apps = ['Medal', 'Deadlock', 'Steam', 'Discord', 'Claude', 'Spotify Premium', 'Snipping Tool']
   .map((n, i) => ({ id: exe(n), name: n, appName: n, displayName: n, exePath: exe(n), hwnd: 1000 + i }));
@@ -112,8 +67,6 @@ const ANSWERS = {
     : { active: false, runningApps: { on: true, locked: false } },
 };
 let heights = 0, selects = 0, pendingReveal = null;
-// What the page asked for since the last ctx:init. The tester's log had no
-// list load after the first open: the page never ran again.
 let asked = {};
 function wireIpc() {
   for (const [ch, v] of Object.entries(ANSWERS)) ipcMain.handle(ch, () => { asked[ch] = (asked[ch] || 0) + 1; return v; });
@@ -123,8 +76,6 @@ function wireIpc() {
   ipcMain.on('ctx:dismiss', () => {});
 }
 
-// A company's app: main.js registers brand-preload.js for every frame of the
-// session, and lib/brand.js answers its brand:get.
 function wireBrand() {
   if (APP !== 'company') return null;
   const { session } = require('electron');
@@ -138,8 +89,6 @@ async function ask(win, js, ms = 1500) {
   return Promise.race([win.webContents.executeJavaScript(js).catch((e) => `error: ${e.message}`), sleep(ms).then(() => 'NO ANSWER')]);
 }
 
-// _seed + _reveal: the list goes to the page while the window is hidden; it
-// shows on the page's first height, or after 250 ms without one.
 async function open(win) {
   heights = 0;
   asked = {};
@@ -151,13 +100,11 @@ async function open(win) {
   win.showInactive();
   win.moveTop();
   if (process.platform === 'darwin') {
-    // As _reveal does on a Mac.
     win.setAlwaysOnTop(true, 'screen-saver', 2);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   }
   return how;
 }
-// _close: the fade-out, then a hide 130 ms later.
 async function close(win) {
   win.webContents.send('ctx:closing');
   await sleep(130);
@@ -178,7 +125,7 @@ async function clickRow(win) {
   const before = selects;
   if (injector) {
     let p = { x: Math.round(wb.x + x), y: Math.round(wb.y + y) };
-    try { p = screen.dipToScreenPoint(p); } catch { /* not Windows */ }
+    try { p = screen.dipToScreenPoint(p); } catch { }
     await inject({ kind: 'move', x: p.x, y: p.y });
     await sleep(120);
     await inject({ kind: 'down' });
@@ -198,7 +145,6 @@ app.whenReady().then(async () => {
   const brandFile = wireBrand();
   startInjector();
 
-  // A maximised ordinary window in front: a game, a browser.
   let front = null;
   if (FRONT === 'maximized') {
     front = new BrowserWindow({ show: false, backgroundColor: '#f4f4f4', webPreferences: { contextIsolation: true } });
@@ -209,8 +155,6 @@ app.whenReady().then(async () => {
     await sleep(800);
   }
 
-  // On a Mac the app hands the window the main window's material: the
-  // vibrancy, when Liquid Glass is off (lib/liquidGlass.js popupMaterialOptions).
   const MAC = process.platform === 'darwin';
   const win = new BrowserWindow(require('../lib/contextPickerWindow').options({ material: MAC ? { vibrancy: 'hud', visualEffectState: 'active' } : {} }));
   win.webContents.on('render-process-gone', (_e, d) => log(`the page's process ended: ${d && d.reason}`));
@@ -224,7 +168,6 @@ app.whenReady().then(async () => {
   for (let n = 1; n <= OPENS; n++) {
     if (n > 1) {
       await close(win);
-      // Back in the app in front, as between two clicks on +.
       if (front) { front.focus(); }
       await sleep(900);
     }
@@ -242,6 +185,6 @@ app.whenReady().then(async () => {
   }
 
   log(failed ? `${failed} of ${OPENS} opens did not work` : `all ${OPENS} opens answered, drew, sized themselves, loaded the list and took the click`);
-  try { injector && injector.terminate(); } catch { /* done */ }
+  try { injector && injector.terminate(); } catch { }
   app.exit(failed ? 1 : 0);
 });

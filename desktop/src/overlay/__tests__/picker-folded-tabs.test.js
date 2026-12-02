@@ -1,19 +1,3 @@
-/**
- * "When I open the context menu it's also including the saved tabs in Google
- * Chrome, like the bookmarked." (2026-10-27)
- *
- * They were tabs folded into collapsed tab groups. Chrome counts those as open
- * (the group sits in the tab bar, folded into its coloured label) and lists
- * them in its AppleScript with every other tab; saved groups also show in the
- * bookmarks bar, so to the user they were saved tabs, not open ones. Nothing
- * Chrome scripts says which tabs are in a group or whether it is collapsed.
- * Its session file does (lib/browserSession.js), keyed by the same tab ids
- * its AppleScript reports.
- *
- * The session files in fixtures/ were written by a real Chromium 141: titled
- * pages grouped and collapsed through its own extension API, which also gave
- * the tab ids expected below.
- */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
@@ -28,8 +12,6 @@ const fixture = (name) => path.join(HERE, 'fixtures', `chromium141-session-${nam
 const session = require(path.join(D, 'lib/browserSession.js'));
 const folded = (name) => session.foldedTabsFromSnss(readFileSync(fixture(name)));
 
-// osascript, faked before macCapture.js loads (it takes `exec` at load): Chrome
-// answers with chromeOut, Safari with two tabs.
 const S = '\u001f';
 const lines = (tabs) => tabs.map((t, i) => `1${S}${i + 1}${S}${t.url}${S}${t.title}${S}${t.tabId == null ? '' : t.tabId}`).join('\n');
 let chromeOut = '';
@@ -37,7 +19,7 @@ require('child_process').exec = (cmd, opts, cb) => {
   if (typeof opts === 'function') { cb = opts; opts = {}; }
   const file = (cmd.match(/"([^"]+)"$/) || [])[1];
   let script = '';
-  try { script = readFileSync(file, 'utf8'); } catch { /* no script file */ }
+  try { script = readFileSync(file, 'utf8'); } catch { }
   let out = '';
   if (script.includes('tell application "Google Chrome"')) out = chromeOut;
   else if (script.includes('tell application "Safari"')) out = lines([{ title: 'Apple', url: 'https://www.apple.com/' }, { title: 'News', url: 'https://news.example/' }]);
@@ -46,16 +28,15 @@ require('child_process').exec = (cmd, opts, cb) => {
 };
 const mac = require(path.join(D, 'lib/macCapture.js'));
 
-// Fixture "group-collapsed": one window, groups "Saved A" (collapsed) and "Open B".
 const PAGE = 'http://127.0.0.1:37849/p/';
 const TABS = [
   { tabId: 610615257, title: 'Inbox', url: `${PAGE}Inbox` },
-  { tabId: 610615258, title: 'Clips Engine - Google Sheets', url: `${PAGE}Clips%20Engine%20-%20Google%20Sheets` },   // Saved A
-  { tabId: 610615259, title: 'Weekly Tasks', url: `${PAGE}Weekly%20Tasks` },                                       // Saved A
-  { tabId: 610615260, title: 'Future Projects', url: `${PAGE}Future%20Projects` },                                 // Saved A
+  { tabId: 610615258, title: 'Clips Engine - Google Sheets', url: `${PAGE}Clips%20Engine%20-%20Google%20Sheets` },
+  { tabId: 610615259, title: 'Weekly Tasks', url: `${PAGE}Weekly%20Tasks` },
+  { tabId: 610615260, title: 'Future Projects', url: `${PAGE}Future%20Projects` },
   { tabId: 610615261, title: 'Notes', url: `${PAGE}Notes` },
-  { tabId: 610615262, title: 'Docs Plan', url: `${PAGE}Docs%20Plan` },                                             // Open B
-  { tabId: 610615263, title: 'Music', url: `${PAGE}Music` },                                                       // Open B
+  { tabId: 610615262, title: 'Docs Plan', url: `${PAGE}Docs%20Plan` },
+  { tabId: 610615263, title: 'Music', url: `${PAGE}Music` },
 ];
 const idsOf = (map) => [...map.keys()].sort();
 
@@ -71,12 +52,10 @@ describe('which tabs a session file shows folded into a collapsed group', () => 
   });
 
   it('a tab taken out of its group, or closed, is no longer folded', () => {
-    // "Music" ungrouped while "Open B" stays collapsed; "Notes" closed.
     expect(idsOf(folded('ungrouped-closed'))).toEqual([610615262]);
   });
 
   it('a file Chrome rewrote whole, with the collapsed group in a second window', () => {
-    // Ids past 2^29 (AppleScript's last integer): why the script splits them.
     expect(idsOf(folded('rewritten-second-window'))).toEqual([2002652220, 2002652221]);
   });
 
@@ -86,17 +65,14 @@ describe('which tabs a session file shows folded into a collapsed group', () => 
     expect(session.foldedTabsFromSnss(encrypted)).toBeNull();
     expect(session.foldedTabsFromSnss(Buffer.from('not a session file'))).toBeNull();
     expect(session.foldedTabsFromSnss(null)).toBeNull();
-    // Read while Chrome is appending: the half-written command ends the read.
     const midWrite = Buffer.concat([buf, Buffer.from([100, 0, 25, 1, 2, 3])]);
     expect(idsOf(session.foldedTabsFromSnss(midWrite))).toEqual([610615258, 610615259, 610615260]);
-    // This file's last record is the collapse itself: cut into, the group is still open.
     expect(idsOf(session.foldedTabsFromSnss(buf.subarray(0, buf.length - 7)))).toEqual([]);
   });
 
   it('version 3, what current Chrome writes, is read (it is not the encrypted form)', () => {
     const buf = readFileSync(fixture('rewritten-second-window'));
     expect(buf.readInt32LE(4)).toBe(3);
-    // The Windows favicon lookup reads the same file through the same reader.
     expect(session.navigationsFromSnss(buf).map((n) => n.title)).toEqual(expect.arrayContaining(['Budget 2026', 'Roadmap', 'Loose']));
   });
 });
@@ -126,7 +102,6 @@ describe('the tab list script and its output', () => {
     expect(script).toMatch(/set tIds to id of every tab of w/);
     expect(script).toMatch(/if \(count of tIds\) >= i then set k to my qmTabId\(item i of tIds\)/);
     expect(script).toMatch(/& sep & n & sep & k & linefeed/);
-    // The handler is prepended, outside the tell block, like qmN.
     expect(script).toMatch(/return `\$\{_AS_TAB_ID\}\nset sep to character id 31/);
     expect(MC).toMatch(/const _AS_TAB_ID = `on qmTabId\(v\)/);
     expect(MC).toMatch(/\(\(\(v div 100000\) as integer\) as text\) & \(text -5 thru -1 of \("00000" & \(\(\(v mod 100000\) as integer\) as text\)\)\)/);
@@ -151,7 +126,6 @@ describe('the picker’s tab list leaves the folded tabs out (getBrowserTabsMac,
   beforeAll(() => {
     const stub = (rel, exports) => { require.cache[require.resolve(path.join(D, rel))] = { id: rel, loaded: true, exports }; };
     stub('lib/automationPermission.js', { isBrowserScriptable: () => true, check: () => 'granted', TARGETS: {}, APP_NAME_KEYS: {} });
-    // A home whose Chrome profile holds the real session file; and one with no Chrome.
     home = mkdtempSync(path.join(os.tmpdir(), 'qm-folded-'));
     const sessions = path.join(home, 'Library', 'Application Support', 'Google', 'Chrome', 'Default', 'Sessions');
     mkdirSync(sessions, { recursive: true });

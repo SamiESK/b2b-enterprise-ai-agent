@@ -3,17 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * The lifecycle audit's probes, with the assertions inverted. Each loaded the
- * REAL editor module against the REAL window markup, drove the race, and
- * printed the loss:
- *
- *   createNote calls: 1  updateNote calls: [["A","Groceries",""]]
- *   title input now reads: "Body Of X Summary" while editor holds the NEW note
- *   chip shown after null result: true
- *
- * These now assert the opposite of each line, for both surfaces.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -35,7 +24,6 @@ vi.mock('../utils.js', () => ({
 function deferred() { let resolve; const p = new Promise((r) => { resolve = r; }); return { p, resolve }; }
 const ok = (note) => ({ ok: true, note });
 
-// One document hosts both surfaces' markup; the ids do not collide.
 const stripHtml = readFileSync(path.join(D, 'mini-strip.html'), 'utf8');
 const stripBody = stripHtml.slice(stripHtml.indexOf('<body'), stripHtml.lastIndexOf('</body>')).replace(/<script[\s\S]*?<\/script>/g, '');
 const overlayHtml = readFileSync(path.join(D, 'overlay.html'), 'utf8');
@@ -70,7 +58,6 @@ beforeAll(async () => {
 
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
-/* ── STRIP ─────────────────────────────────────────────────────────────── */
 const sTitle = () => document.getElementById('noteTitleInput');
 const sBody  = () => document.getElementById('noteBodyEditor');
 const sSaved = () => document.getElementById('noteSavedChip');
@@ -90,7 +77,7 @@ describe('strip editor', () => {
     expect(stripAPI.createNote).toHaveBeenCalledTimes(1);
 
     document.getElementById('noteEditorBack').click();
-    document.getElementById('notesBtn').click();        // blank new editor
+    document.getElementById('notesBtn').click();
     expect(sTitle().value).toBe('');
     d.resolve(ok({ id: 'A', title: 'Meeting with Bob', body: '', updated_at: 't1' }));
     await tick(800);
@@ -123,7 +110,6 @@ describe('strip editor', () => {
     await tick(700);
     expect(sSaved().classList.contains('show')).toBe(false);
     expect(sUnsaved().classList.contains('show')).toBe(true);
-    // …and a later success flips it.
     stripAPI.updateNote.mockResolvedValue(ok({ id: 'D', updated_at: 't1' }));
     await tick(5000);
     expect(sUnsaved().classList.contains('show')).toBe(false);
@@ -158,14 +144,13 @@ describe('strip editor', () => {
     sType(sBody(), 'g2');
     const p = listeners.strip.flush({ token: 'f9' });
     await tick(0);
-    await tick(1300);   // the cap, if the wire were slow — it is not here
+    await tick(1300);
     await p;
     expect(stripAPI.updateNote).toHaveBeenCalledWith('G', 'G', 'g2', 't0');
     expect(stripAPI.notesFlushed).toHaveBeenCalledWith('f9');
   });
 });
 
-/* ── OVERLAY ───────────────────────────────────────────────────────────── */
 const $ = (id) => document.getElementById(id);
 const oType = (el, text) => { if (el === $('ntTitleInput')) el.value = text; else el.innerHTML = `<p>${text}</p>`; el.dispatchEvent(new Event('input', { bubbles: true })); };
 
@@ -179,10 +164,10 @@ describe('overlay editor', () => {
 
     $('ntNewBtn').click();
     oType($('ntTitleInput'), 'Meeting with Bob');
-    $('ntCloseBtn').click();                       // flush → create pending
+    $('ntCloseBtn').click();
     await tick(0);
     expect(electronAPI.createNote).toHaveBeenCalledTimes(1);
-    $('ntNewBtn').click();                         // new, blank
+    $('ntNewBtn').click();
     expect($('ntTitleInput').value).toBe('');
     d.resolve(ok({ id: 'A', title: 'Meeting with Bob', body: '', updated_at: 't1' }));
     await tick(0);
@@ -219,11 +204,11 @@ describe('overlay editor', () => {
     $('ntCloseBtn').click();
     await tick(0);
     expect(electronAPI.processCommand).toHaveBeenCalledTimes(1);
-    $('ntNewBtn').click();                         // user starts a NEW note
+    $('ntNewBtn').click();
     oType($('ntBodyEditor'), 'shopping list');
     llm.resolve({ reply: 'Body Of X Summary' });
     await tick(0);
-    expect($('ntTitleInput').value).toBe('');      // the new note's title is untouched
+    expect($('ntTitleInput').value).toBe('');
     expect(electronAPI.updateNote).toHaveBeenCalledWith('X', 'Body Of X Summary', 'body of X', expect.anything());
   });
 

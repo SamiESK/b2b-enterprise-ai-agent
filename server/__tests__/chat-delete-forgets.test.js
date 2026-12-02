@@ -3,13 +3,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-/**
- * DELETING A CHAT FORGETS WHAT IT TAUGHT (ADR 0024). The deletes themselves
- * need a database and are pinned by shape in memory-eviction.test.js; this is
- * the fence, which needs none: an extraction that began before a chat was
- * deleted must not save anything for that chat after it, while every other
- * chat, meeting and import keeps saving.
- */
 describe('the per-chat fence', () => {
   const memory = require('../memory');
   const { _recordWipeFence, _wipedSince } = memory._test;
@@ -19,7 +12,6 @@ describe('the per-chat fence', () => {
     const began = Date.now() - 1000;
     _recordWipeFence(user, 'conv:chat-1');
     expect(await _wipedSince(user, began, 'chat-1')).toBe(true);
-    // Work that began after the delete is a new chat's business, and saves.
     expect(await _wipedSince(user, Date.now() + 1000, 'chat-1')).toBe(false);
   });
 
@@ -28,7 +20,7 @@ describe('the per-chat fence', () => {
     const began = Date.now() - 1000;
     _recordWipeFence(user, 'conv:chat-1');
     expect(await _wipedSince(user, began, 'chat-2')).toBe(false);
-    expect(await _wipedSince(user, began)).toBe(false);          // no chat: a meeting, an import
+    expect(await _wipedSince(user, began)).toBe(false);
   });
 
   it('deleting every chat fences every chat, and only chats', async () => {

@@ -1,13 +1,8 @@
-/* ══════════════════════════════════════════
-   HOME — DASHBOARD REDESIGN
-══════════════════════════════════════════ */
 
 .home-scroll{
-  /* vertical only — the column is centred by .view-scroll */
   padding-top:28px;padding-bottom:32px;display:flex;flex-direction:column;gap:20px;
 }
 
-/* ── Header: date + greeting + new chat ── */
 .home-header{
   display:flex;align-items:flex-start;justify-content:space-between;
 }
@@ -32,7 +27,6 @@
 .home-new-chat-btn:hover{background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.3);}
 .home-new-chat-btn svg{flex-shrink:0;}
 
-/* ── Active session banner ── */
 .home-active-banner{
   position:relative;
   background:rgba(55, 55, 80, 0.7);
@@ -41,7 +35,6 @@
   display:flex;align-items:center;gap:20px;
   overflow:hidden;
 }
-/* Ambient glow — blue-purple radial on the right */
 .home-active-glow{
   position:absolute;top:-40%;right:-5%;bottom:-40%;width:55%;
   background:radial-gradient(ellipse at 70% 50%,
@@ -84,10 +77,7 @@
 }
 .home-active-continue:hover{opacity:0.88;}
 
-/* ── Insight banner ── */
-/* Home insight banner now uses .qm-hero from 04b-banner.css */
 
-/* ── Stats row ── */
 .home-stats{
   display:grid;grid-template-columns:repeat(4,1fr);gap:12px;
 }
@@ -116,7 +106,6 @@
   font-family:var(--font);
 }
 
-/* ── Two-column: recent chats + dictations ── */
 .home-columns{
   display:grid;grid-template-columns:1fr 1fr;gap:20px;
 }
@@ -161,7 +150,6 @@
   font-size:12px;color:rgba(255,255,255,0.35);
 }
 
-/* ── List items inside columns ── */
 .home-col-item{
   display:flex;flex-direction:row;align-items:flex-start;justify-content:space-between;
   padding:11px 10px;margin:0 8px;border-radius:10px;
@@ -188,7 +176,6 @@
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;
 }
 
-/* Tags */
 .home-tag{
   display:inline-flex;align-items:center;gap:3px;
   font-size:10px;font-weight:600;letter-spacing:0.02em;
@@ -205,7 +192,6 @@
 .home-tag-rewrite{background:rgba(244,114,182,0.12);color:#f9a8d4;border:1px solid rgba(244,114,182,0.25);}
 .home-tag-general{background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.55);border:1px solid rgba(255,255,255,0.1);}
 
-/* Dictation meta line */
 .home-dict-meta{
   font-size:11px;font-weight:400;color:rgba(255,255,255,0.5);
   font-variant-numeric:tabular-nums;
@@ -214,7 +200,6 @@
 }
 .home-dict-meta-sep{opacity:0.5;}
 
-/* Dictation item right side: copy btn + time */
 .home-col-item-right{
   display:flex;align-items:center;gap:8px;
   flex-shrink:0;
@@ -233,27 +218,20 @@
   transition:background 0.12s,border-color 0.12s,color 0.12s;
   pointer-events:none;
 }
-/* icon swap */
 .home-dict-check-icon{display:none;}
 .home-dict-copied .home-dict-copy{
   background:rgba(52,211,153,0.18);border-color:rgba(52,211,153,0.35);color:#34d399;
 }
 .home-dict-copied .home-dict-copy-icon{display:none;}
 .home-dict-copied .home-dict-check-icon{display:block;}
-/* Row-level copied state */
 .home-col-item.home-dict-item-copied{
   background:rgba(52,211,153,0.05) !important;
   outline:1px solid rgba(52,211,153,0.18);
 }
 
-/* ── Legacy compat: keep feed elements hidden but functional ── */
 .home-feed-wrap{display:none;}
 .home-banner{display:none !important;}
 
-/* ── Daily brief card ─────────────────────────────────────────────────────────
-   "Your day with QuickMind" — yesterday's meetings, action items, and counts.
-   Sits above the insight banner; hidden entirely on quiet days. One line until
-   opened, so it never pushes Home down; × hides it until the next brief. */
 .home-brief {
   background: linear-gradient(135deg,
     rgba(250,204,21,0.10) 0%,

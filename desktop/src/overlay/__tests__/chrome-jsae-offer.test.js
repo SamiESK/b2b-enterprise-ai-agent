@@ -1,17 +1,4 @@
 // @vitest-environment node
-/**
- * The offer to switch on "Allow JavaScript from Apple Events", RUN (2026-10-26:
- * "EVERY time I open Chrome even though it's enabled, it will ALWAYS ask for
- * it").
- *
- * The focus tracker calls offerJsAeIfOff each time Chrome comes forward. It
- * asked whenever the probe was not a clean "on" — and the commonest such
- * answer is a Chrome that has just opened: the front tab is the New Tab page,
- * where Chrome will not run a page script even with the setting on, or the
- * window is not up and the probe times out. Here the real module runs with
- * `electron` and `child_process.exec` replaced, so osascript answers as Chrome
- * would, and the dialog is counted.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -36,7 +23,6 @@ const realExec = cp.exec;
 const realPlatform = process.platform;
 const setPlatform = (p) => Object.defineProperty(process, 'platform', { value: p, configurable: true });
 
-// What Chrome answers the probe ("execute active tab of front window javascript").
 const OFF = 'QMERR:Google Chrome got an error: Executing JavaScript through AppleScript is turned off. To turn it on, from the menu bar, go to View > Developer > Allow JavaScript from Apple Events.';
 const ANSWERS = {
   on: { out: 'OK:1' },
@@ -60,7 +46,7 @@ function load(answer) {
 beforeEach(() => {
   userData = mkdtempSync(path.join(os.tmpdir(), 'qm-jsae-'));
   dialog.showMessageBox.mockReset();
-  dialog.showMessageBox.mockResolvedValue({ response: 1 });   // "Not Now"
+  dialog.showMessageBox.mockResolvedValue({ response: 1 });
   logs = [];
   vi.spyOn(console, 'log').mockImplementation((...a) => logs.push(a.join(' ')));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -102,8 +88,6 @@ describe('the offer when Chrome comes forward', () => {
   });
 
   it('a missing Automation grant is never read as "JavaScript is off", on the command path either', async () => {
-    // "Not authorized to send Apple events" matches the off pattern's
-    // "Apple Events"; it is checked first everywhere now.
     const mc = load('noAutomation');
     expect(await mc.ensureChromeJSFromAE('Google Chrome')).toBe(false);
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
@@ -119,11 +103,9 @@ describe('the offer when Chrome comes forward', () => {
 
   it('a profile that really has it off is still asked after an inconclusive start', async () => {
     const mc = load('newTab');
-    await mc.offerJsAeIfOff('Google Chrome');   // Chrome just opened: the New Tab page
+    await mc.offerJsAeIfOff('Google Chrome');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
     cp.exec = (cmd, opts, cb) => { setImmediate(() => cb(null, OFF)); return {}; };
-    // The module captured exec at load; reload with the new answer, as a later
-    // switch into Chrome on a real page would see it.
     const mc2 = fresh('lib/macCapture.js');
     await mc2.offerJsAeIfOff('Google Chrome');
     expect(dialog.showMessageBox).toHaveBeenCalledTimes(1);

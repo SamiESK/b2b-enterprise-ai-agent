@@ -6,15 +6,6 @@ import path from 'path';
 import os from 'os';
 import { createRequire } from 'module';
 
-// ── THE APP'S CODE IS SCRAMBLED, AND A MAC APP WON'T RUN CHANGED ─────────────
-//
-// "How is the code for the desktop readable? Isn't it just a runtime version
-// with no source code?" (2026-11-25). `npx asar extract` gave back main.js,
-// lib/ and ipc/ as written, comments and all. scramble-app.js ships a
-// scrambled copy of every app-owned .js file; lock-app.js turns on the Mac
-// app's integrity check. Measured on a packaged Linux app: the scrambled and
-// plain builds start with the same log, line for line; every scrambled file
-// parses. The Mac lock is measured by .github/workflows/mac-lock-probe.yml.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const req = createRequire(import.meta.url);
@@ -90,7 +81,6 @@ describe('what scrambling keeps and what it takes out', () => {
     new Function('module', 'exports', out)(m, m.exports);
     expect(m.exports.helper(1)).toBe(2);
     expect(m.exports.CHANNEL).toBe('strip:paste');
-    // The injected function is still whole and runnable on its own.
     const injected = m.exports.SCRIPT.split('\n').slice(1).join('\n');
     expect(new Function(`${injected}; return nearEdge({ x: 5 }, [{ x: 0 }], 10);`)()).toBe(true);
   });
@@ -101,7 +91,6 @@ describe('what scrambling keeps and what it takes out', () => {
 });
 
 describe('the Mac app\'s integrity lock', () => {
-  // electron-builder's own Info.plist output (its Go helper, encode-plist), as measured.
   const PLIST = '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>QuickMind</string>'
     + '<key>ElectronAsarIntegrity</key><dict><key>Resources/app.asar</key><dict><key>algorithm</key><string>SHA256</string>'
     + '<key>hash</key><string>922bcfbce545f1c46da25ca6c2a0336b4c4fdf4921604104d077f1502ffaf0ba</string></dict></dict></dict></plist>';
@@ -150,14 +139,6 @@ describe('the Mac app\'s integrity lock', () => {
   });
 });
 
-// ── THE MAIN PROCESS SHIPS AS V8 BYTECODE ─────────────────────────────────────
-// "yes do the main process version" (2026-11-25). bytecode-app.js compiles
-// main.js's require closure to .jsc inside an Electron main process; each .js
-// becomes a stub that qm-bytecode.js runs. Measured on a packaged Linux app:
-// the same startup log as the scrambled build, 452 calls into 11 modules gave
-// the same answers (only V8's TypeError wording differs: it has no source to
-// name a variable), and a .jsc from another Electron is refused with a message.
-// Mac and Windows: .github/workflows/mac-lock-probe.yml.
 describe('the main process ships as bytecode', () => {
   it('every build compiles right after the scramble, and the package takes the .jsc files', () => {
     for (const k of ['build:mac', 'build:win', 'build:mac:company', 'build:win:company', 'build:all', 'dist']) {
@@ -171,7 +152,6 @@ describe('the main process ships as bytecode', () => {
     for (const f of ['main.js', 'lib/shortcuts.js', 'ipc/pill.js', 'ipc/strip.js']) expect(compile, f).toContain(f);
     const other = B.closure(B.OTHER_CONTEXT_ENTRIES, DESKTOP);
     for (const f of [...other, ...B.pageScripts(DESKTOP), B.LOADER, ...B.KEEP_SOURCE]) expect(compile, f).not.toContain(f);
-    // Preloads and page scripts are never reached from main.js by require().
     expect(compile.some((f) => /preload/.test(f) || f === 'floating-btn.js')).toBe(false);
     expect(kept).toContain('lib/macDockProbe.js');
     for (const w of ['lib/fnKeyWorker.js', 'lib/speakerDrivers/axWorker.js', 'lib/fileParseWorker.js']) {
@@ -208,13 +188,6 @@ describe('the main process ships as bytecode', () => {
   });
 });
 
-// ── THE WINDOWS APP'S TAMPER LOCK ────────────────────────────────────────────
-// "do the windows tamper lock" (2026-11-25). electron-builder 24 writes no
-// Windows hash; lockWinApp writes Electron's INTEGRITY/ELECTRONASAR resource
-// the way electron-builder 26 does (read from its source, app-builder-lib
-// 26.18 electronWin.js), before signing. Checked on a real PE (7za.exe): the
-// resource reads back, a rewrite replaces it, and the hash equals
-// electron-builder's own. The running proof is mac-lock-probe.yml's Windows job.
 describe('the Windows app\'s integrity lock', () => {
   function winApp() {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'qm-winlock-'));

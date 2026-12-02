@@ -1,34 +1,19 @@
-/* ══ PROFILE / ACCOUNT ══ */
 import { qmConfirm } from './dialog.js';
 import { $, esc, showOk, showErr } from './utils.js';
-// The two-step QR is drawn HERE from the otpauth:// URI, not taken from the
-// auth server: GoTrue's `qr_code` field has changed shape across versions
-// (raw SVG, XML-prefixed SVG, data URL) and the first build guessed wrong and
-// showed nothing. The URI is the one stable thing, and it is what the QR
-// encodes anyway.
 import QRCode from 'qrcode';
-// The plan cards' feature lines, computed from the plan table the API sends
-// so a card promises exactly what planGate enforces (shared/plan-copy.js).
 import { planFeatures, planFeaturesRelativeTo, planFeaturesOwnKey } from '../shared/plan-copy.js';
-// The own-key usage row, from the Settings → AI Model module (ADR 0022).
 import { ownKeyUsageRow } from './own-key.js';
-// When the card offers credit packs at all (under 80% it doesn't): shared/credits-state.js
 import { creditState, resetDayLabel } from '../shared/credits-state.js';
-// What the Billing page says in each state a subscription can be in.
 import { billingView } from './billing-view.js';
 
 const CHECK_SVG = '<span class="qm-plan-card__check"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
 function renderPlanFeatures(plans) {
-  if (!plans || !plans.free || !plans.pro) return; // an older API: the static lines in overlay.html stand
+  if (!plans || !plans.free || !plans.pro) return;
   const lines = { free: planFeatures(plans.free), pro: planFeatures(plans.pro), max: planFeaturesRelativeTo(plans.max, plans.pro) };
-  // Bring Your Own (ADR 0022): the wide card under the three. An API without
-  // the plan has no price for it, so the card is not offered at all.
   const byoCard = document.querySelector('.qm-plan-card[data-plan="byo"]');
   if (byoCard) byoCard.hidden = !plans.byo;
   if (plans.byo) lines.byo = planFeaturesOwnKey(plans.byo, plans.pro);
   for (const [key, list] of Object.entries(lines)) {
-    // The price too — it is the server's number (config.js PLANS, env-tunable),
-    // and a card that says $25 over a Stripe price of $20 is a refund request.
     const priceEl = document.querySelector(`.qm-plan-card[data-plan="${key}"] .qm-plan-card__price`);
     const price = plans[key] && Number(plans[key].price);
     if (priceEl && Number.isFinite(price)) priceEl.textContent = `$${Number.isInteger(price) ? price : price.toFixed(2)}`;
@@ -61,7 +46,6 @@ function setAvatar(el, avatarUrl, initials) {
   }
 }
 
-// Tab switching
 document.querySelectorAll('[data-acc-tab]').forEach(btn => {
   btn.addEventListener('click', () => {
     const tab = btn.dataset.accTab;
@@ -76,28 +60,21 @@ document.querySelectorAll('[data-acc-tab]').forEach(btn => {
   });
 });
 
-// ── Subscription panel (real data) ───────────────────────────────────────────
-// The renderer's single source of truth for the user's plan. Cached on
-// window.__qmPlan so the Free-tier gates (model lock, create limits) can read it
-// synchronously without another round trip; refreshed each time the tab opens.
 function _fmtNum(n) { return (Math.round(n * 10) / 10).toLocaleString(); }
 
-// softMax: for UNLIMITED meters (no hard cap), the bar grows against this soft
-// visual reference so it starts empty at 0 and fills gradually with real usage
-// (it never claims a limit — the label still says "unlimited").
 function _meterHTML(label, used, limit, unit, color, softMax) {
   const unlimited = limit == null;
   let pct;
   if (unlimited) {
     pct = (used > 0 && softMax) ? Math.min(92, (used / softMax) * 100) : 0;
   } else {
-    pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;   // empty at 0 usage
+    pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
   }
   const value = unlimited
     ? `${_fmtNum(used)} ${unit} &middot; unlimited`
     : `${_fmtNum(used)} / ${_fmtNum(limit)} ${unit}`;
   const over = !unlimited && used >= limit;
-  const fill = over ? '#f87171' : color;   // over-limit always reads red
+  const fill = over ? '#f87171' : color;
   return `<div class="qm-meter">
     <div class="qm-meter__head">
       <span class="qm-meter__label">${label}</span>
@@ -107,12 +84,10 @@ function _meterHTML(label, used, limit, unit, color, softMax) {
   </div>`;
 }
 
-// One row of the Bring Your Own usage box: a label and what was used.
 function _rowHTML(label, valueText) {
   return `<div class="qm-ok-use"><span class="qm-ok-use__name">${label}</span><span class="qm-ok-use__value">${valueText}</span></div>`;
 }
 
-// A label + value with NO bar — used for unlimited metrics (e.g. Max connected apps).
 function _simpleLineHTML(label, valueText) {
   return `<div class="qm-meter">
     <div class="qm-meter__head">
@@ -122,22 +97,9 @@ function _simpleLineHTML(label, valueText) {
   </div>`;
 }
 
-// The unified credit bar: one stacked track whose coloured segments (Commands,
-// Dictation, Memory, Meetings) show what's consuming the shared monthly pool,
-// plus a legend.
-//
-// ── PACKS ONLY WHEN THEY MATTER ─────────────────────────────────────────────
-// Three pack buttons used to sit under the bar for everyone, at 21% used as
-// much as at 99%, and read as an upsell. Now (shared/credits-state.js):
-//   ok    < 80%   the bar, the legend, what credits are for, the reset day
-//   near  80–99%  one amber line and an "Add credits" link that opens the packs
-//   out   100%    one red line, packs already open, Max offered beside them
 function _creditBarHTML(bd, colors, topups, { resetsAt, plan } = {}) {
   const pool = bd.pool || 0;
   const used = bd.used || 0;
-  // Bought credits extend the month's allowance: the bar is scaled to what the
-  // user may actually reach (pool + carried-in top-ups), so buying a pack
-  // visibly makes room instead of leaving the bar pinned at "full".
   const balance = Math.max(0, bd.topupBalance || 0);
   const available = Math.max(pool, bd.available || pool);
   const { state, frac } = creditState({ used, available });
@@ -156,7 +118,6 @@ function _creditBarHTML(bd, colors, topups, { resetsAt, plan } = {}) {
        ${cat.label}<span style="color:rgba(255,255,255,0.4);font-variant-numeric:tabular-nums;">${_fmtNum(cat.used || 0)}</span>
      </span>`).join('');
 
-  // Packs (one-off, paid plans, only when the server has a Stripe price for them).
   const packs = (topups && topups.available && Array.isArray(topups.packs)) ? topups.packs : [];
   const maxOffer = state === 'out' && plan === 'pro';
   const packTiles = packs.map((p, i) => `
@@ -173,7 +134,6 @@ function _creditBarHTML(bd, colors, topups, { resetsAt, plan } = {}) {
       ${maxOffer ? `<div><button class="qm-btn-ghost" data-plan-cta="max" style="padding:7px 12px;font-size:12.5px;">Switch to Max · twice the monthly credits</button></div>` : ''}
     </div>` : '';
 
-  // The one line under the legend.
   const until = resetDay ? ` until ${resetDay}` : '';
   let line;
   if (state === 'out') {
@@ -205,7 +165,6 @@ function _creditBarHTML(bd, colors, topups, { resetsAt, plan } = {}) {
   </div>`;
 }
 
-// The Billing page, from billingView's answer.
 let _billSeq = 0;
 function _renderBilling(v) {
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
@@ -236,17 +195,13 @@ export async function loadSubscription() {
     const res = await window.electronAPI.getSubscription();
     const sub = res && (res.subscription || res);
     if (!sub || !sub.plan) throw new Error('no subscription');
-    window.__qmPlan = sub;   // cache for gates elsewhere
+    window.__qmPlan = sub;
     document.dispatchEvent(new CustomEvent('qm-plan-loaded', { detail: sub }));
 
     const isFree = sub.plan === 'free';
-    // A cancelled paid plan runs to the end of its period, then Free.
     const endsDay = !isFree && sub.billing && sub.billing.cancelAt ? resetDayLabel(sub.billing.cancelAt) : null;
-    // A declined renewal: the plan stays while Stripe retries the card, until
-    // graceEndsAt, then Free until it is paid (server/billingState.js).
     const failed = !!(sub.billing && sub.billing.hasSubscription && sub.billing.paymentFailed);
     const graceDay = failed && !isFree && sub.billing.graceEndsAt ? resetDayLabel(sub.billing.graceEndsAt) : null;
-    // Banner
     const nameEl = $('qmSubPlanName'), metaEl = $('qmSubMeta');
     if (nameEl) nameEl.textContent = `QuickMind ${sub.planName || sub.plan}`;
     if (metaEl) metaEl.textContent = failed
@@ -255,10 +210,6 @@ export async function loadSubscription() {
         : endsDay ? `Ends ${endsDay} · then Free` : `$${sub.price}/month`;
     const headEl = $('qmSubPeriodHeading');
     if (headEl) headEl.textContent = isFree ? 'Today' : 'This billing period';
-    // Banner actions + note: a paying customer gets "Manage subscription" (Stripe
-    // Customer Portal), "Keep <plan>" once cancelled (the portal's Renew), or
-    // "Update card" (the portal's card form) after a declined renewal; copy
-    // reflects whether billing is live on the server.
     const actionsEl = $('qmSubActions');
     if (actionsEl) actionsEl.innerHTML = (sub.billing && sub.billing.hasSubscription)
       ? (failed
@@ -272,11 +223,6 @@ export async function loadSubscription() {
       ? 'Billing isn’t live yet — plan changes are managed manually during the beta.'
       : 'Secure checkout by Stripe. Manage or cancel anytime.';
 
-    // ── Billing tab (billing-view.js) ─────────────────────────────────────────
-    // Drawn at once from the subscription, then again with Stripe's own facts:
-    // the card, the price and next charge it really bills, the receipt email.
-    // Those are asked for only when there is a subscription, and an answer
-    // that arrives after a newer load is dropped.
     const seq = ++_billSeq;
     let accountEmail = null;
     try { const u = await window.electronAPI.getAuthUser(); accountEmail = (u && u.email) || null; } catch {}
@@ -284,15 +230,12 @@ export async function loadSubscription() {
     if (sub.billing && sub.billing.hasSubscription && window.electronAPI.getBillingDetails) {
       window.electronAPI.getBillingDetails()
         .then((details) => { if (seq === _billSeq) _renderBilling(billingView(sub, details, { accountEmail })); })
-        .catch(() => { /* the page keeps what it shows */ });
+        .catch(() => { });
     }
 
-    // One distinct hue per category (all readable on the dark card).
     const C = { command: '#3b82f6', dictation: '#10b981', memory: '#f59e0b', meetings: '#8b5cf6', apps: '#ec4899' };
     const m = sub.meters || {};
     let html = '';
-    // Bring Your Own (ADR 0022): no credit pool and no daily caps, so the box is
-    // what was used, as rows — the key's spend first, billed by its provider.
     const curPlan = (sub.plans && sub.plans[sub.plan]) || {};
     const ca = m.connectedApps;
     if (curPlan.ownKeyRequired) {
@@ -301,21 +244,13 @@ export async function loadSubscription() {
       html += _rowHTML('Meetings', `${_fmtNum(m.meetings?.used || 0)} recorded`);
       if (ca) html += _rowHTML('Connected apps', `${_fmtNum(ca.used || 0)} connected`);
     } else if (sub.creditBreakdown) {
-      // A Pro or Max key in use this period: its spend sits over the credits,
-      // which it does not touch.
       html += ownKeyUsageRow(sub.ownKey);
-      // Paid: ONE shared credit pool → a single stacked bar (Commands → Dictation
-      // → Memory → Meetings), colour-coded, with a legend below.
       html += _creditBarHTML(sub.creditBreakdown, C, sub.topups, { resetsAt: sub.billing && sub.billing.currentPeriodEnd, plan: sub.plan });
     } else {
-      // Free: per-category daily caps (no shared pool). softMax only affects
-      // unlimited meters (none here, all Free meters are capped).
       html += _meterHTML('AI commands', m.aiCommands?.used || 0, m.aiCommands?.limit, 'commands', C.command, 300);
       html += _meterHTML('Dictation', m.dictationMin?.used || 0, m.dictationMin?.limit, 'min', C.dictation, 300);
       html += _meterHTML('Meetings', m.meetings?.used || 0, m.meetings?.limit, 'meetings', C.meetings, 30);
     }
-    // Connected apps — a bar when the plan caps them (Free 1, Pro 20); on Max
-    // (unlimited) show just the count with no bar.
     if (ca && !curPlan.ownKeyRequired) {
       html += ca.limit != null
         ? _meterHTML('Connected apps', ca.used || 0, ca.limit, 'apps', C.apps)
@@ -326,8 +261,6 @@ export async function loadSubscription() {
       metersEl.classList.toggle('qm-usage--rows', !!curPlan.ownKeyRequired);
     }
 
-    // Highlight the current plan (its CURRENT badge marks it — no CTA button on it).
-    // Other cards read Upgrade/Downgrade relative to the current tier's rank.
     const RANK = _PLAN_RANK;
     const curRank = RANK[sub.plan] ?? 0;
     renderPlanFeatures(sub.plans);
@@ -339,20 +272,17 @@ export async function loadSubscription() {
       const cta = card.querySelector('[data-plan-cta]');
       const ctaWrap = cta ? cta.closest('.qm-plan-card__cta') : null;
       if (isCurrent) {
-        if (ctaWrap) ctaWrap.style.display = 'none';   // active plan → no button
+        if (ctaWrap) ctaWrap.style.display = 'none';
       } else if (cta) {
         if (ctaWrap) ctaWrap.style.display = '';
         cta.disabled = false;
         const isDown = (RANK[card.dataset.plan] ?? 0) < curRank;
         cta.textContent = isDown ? 'Downgrade' : 'Upgrade';
-        // Downgrade = subtle ghost (like the Free card); Upgrade = primary blue.
         cta.classList.toggle('qm-btn-ghost', isDown);
         cta.classList.toggle('qm-btn-primary', !isDown);
-        // A paid plan with no Stripe price can't be bought: say so, not a dead end.
         const forSale = card.dataset.plan === 'free' || !sub.billing || sub.billing.configured === false
           || !Array.isArray(sub.billing.purchasable) || sub.billing.purchasable.includes(card.dataset.plan);
         if (!forSale) { cta.textContent = 'Not available yet'; cta.disabled = true; }
-        // Cancelled: Free is where the plan goes, the day it ends.
         else if (card.dataset.plan === 'free' && endsDay) { cta.textContent = `From ${endsDay}`; cta.disabled = true; }
       }
     });
@@ -362,30 +292,21 @@ export async function loadSubscription() {
   }
 }
 
-// Plan-change CTAs → the server, which picks the way (_changePlan). The
-// Manage / Keep button opens the Customer Portal. (Delegated so it covers
-// cards re-rendered on each load.)
 const _PLAN_RANK = { free: 0, byo: 1, pro: 2, max: 3 };
 document.addEventListener('click', async (e) => {
-  // "Add a key" on Bring Your Own's usage box → Settings → AI Model.
   const openView = e.target.closest('[data-open-view]');
   if (openView && typeof window._qm_switchView === 'function') { window._qm_switchView(openView.dataset.openView); return; }
   const manage = e.target.closest('[data-billing-portal]');
   if (manage) { await planButton({ billingPortal: manage.dataset.billingPortal }); return; }
-  // "Add credits" on the 80% notice opens (or closes) the packs in place.
   const toggle = e.target.closest('[data-credits-toggle]');
   if (toggle) {
     const packsEl = toggle.closest('.qm-meter')?.querySelector('[data-credit-packs]');
     if (packsEl) { packsEl.hidden = !packsEl.hidden; toggle.textContent = packsEl.hidden ? 'Add credits' : 'Hide'; }
     return;
   }
-  // Credit pack → one-off Checkout in the browser. The webhook records the
-  // purchase; the next Subscription load shows the new balance.
   const packBtn = e.target.closest('[data-topup-pack]');
   if (packBtn) {
     if (packBtn.disabled) return;
-    // innerHTML, not textContent: a pack tile holds its own markup (credits,
-    // price, "Best value"), and restoring plain text would flatten it.
     const prev = packBtn.innerHTML; packBtn.disabled = true; packBtn.textContent = 'Opening…';
     try {
       const r = await window.electronAPI.startTopup(packBtn.dataset.topupPack);
@@ -400,21 +321,12 @@ document.addEventListener('click', async (e) => {
   await planButton({ planCta: cta.dataset.planCta }, cta);
 });
 
-/**
- * What a plan button does: Manage / Keep opens the Customer Portal, and a plan
- * goes to the server, which picks the way (_changePlan). The buttons on this
- * page call it from the handler above; the account menu's (account-menu.js)
- * call it through window._qm_planButton, since that menu is a window of its
- * own and its clicks never reach this document. `cta`, when there is one,
- * says "Opening…" while it waits.
- */
 const _PORTAL_OK = {
   renew: 'Opened Stripe in your browser — choose Renew to keep your plan.',
   card:  'Opened Stripe in your browser — update your card there.',
 };
 async function planButton({ planCta, billingPortal } = {}, cta = null) {
   if (billingPortal != null) {
-    // "card" opens Stripe on its card form: a declined renewal's one step.
     await _openPortal(_PORTAL_OK[billingPortal], billingPortal === 'card' ? 'card' : undefined);
     return;
   }
@@ -427,12 +339,6 @@ async function planButton({ planCta, billingPortal } = {}, cta = null) {
   await _changePlan(planCta, cta);
 }
 
-// Every plan card asks the server, which knows what is behind the plan (a
-// Stripe subscription, or a plan from the beta that nothing is billed for)
-// and picks the way (server/planChange.js): Stripe's cancel or switch page, a
-// new Checkout, or Free at once for a plan nothing is billed for, once the
-// user agrees here. Before this, a subscriber's Downgrade opened the portal's
-// home page and everyone else's opened a portal with nothing in it.
 const _OPENED = {
   cancel:   'Opened Stripe in your browser — confirm the cancellation there.',
   switch:   'Opened Stripe in your browser — confirm the change there.',
@@ -485,7 +391,6 @@ async function _openPortal(okText, flow) {
   } catch (err) { showErr(err.message || 'Billing error.'); }
 }
 
-// Load profile
 export async function loadProfile() {
   try {
     const user = await window.electronAPI.getAuthUser();
@@ -505,7 +410,6 @@ export async function loadProfile() {
     const emailInput = $('qmProfileEmailInput');
 
     setAvatar(avatarEl, user.avatar_url, initials);
-    // And the photo in the top bar
     setAvatar($('profileAvatarSmall'), user.avatar_url, initials);
     if (nameEl) nameEl.textContent = name || 'Unknown';
     if (emailEl) emailEl.textContent = email;
@@ -518,7 +422,6 @@ export async function loadProfile() {
   refreshMfaRow();
 }
 
-// Save profile
 $('qmSaveProfile')?.addEventListener('click', async () => {
   const first = ($('qmProfileFirstName')?.value || '').trim();
   const last = ($('qmProfileLastName')?.value || '').trim();
@@ -531,11 +434,9 @@ $('qmSaveProfile')?.addEventListener('click', async () => {
     await window.electronAPI.updateProfile({ name });
     $('qmProfileName').textContent = name;
     const initials = (first[0] || '') + (last[0] || first[1] || '');
-    // Preserve photo if set, otherwise show initials
     const currentUser = await window.electronAPI.getAuthUser();
     setAvatar($('qmProfileAvatar'), currentUser?.avatar_url, initials);
     setAvatar($('profileAvatarSmall'), currentUser?.avatar_url, initials);
-    // The top bar shows only the photo; its tooltip carries the new name.
     const topbarProfile = $('topbarProfile');
     if (topbarProfile) topbarProfile.title = [name, currentUser?.email].filter(Boolean).join('\n');
     showOk('Profile updated');
@@ -546,18 +447,15 @@ $('qmSaveProfile')?.addEventListener('click', async () => {
   }
 });
 
-// Change photo
 $('qmChangePhoto')?.addEventListener('click', async () => {
   try {
     const user = await window.electronAPI.pickAvatar();
-    if (!user) return; // cancelled
+    if (!user) return;
     const name = user.name || '';
     const parts = name.split(' ');
     const initials = (parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '');
     setAvatar($('qmProfileAvatar'), user.avatar_url, initials);
     setAvatar($('profileAvatarSmall'), user.avatar_url, initials);
-    // The photo is saved to the cloud so it syncs across devices. If the server
-    // didn't confirm, tell the user it won't appear on other computers yet.
     if (user._cloudSaved === false) {
       showErr("Photo saved on this device, but couldn't sync to the cloud — it won't show on other computers yet. Check your connection and try again.");
     } else {
@@ -568,7 +466,6 @@ $('qmChangePhoto')?.addEventListener('click', async () => {
   }
 });
 
-// Change password
 $('qmChangePassword')?.addEventListener('click', async () => {
   const pw = prompt('Enter new password (min 6 characters):');
   if (!pw) return;
@@ -581,14 +478,6 @@ $('qmChangePassword')?.addEventListener('click', async () => {
   }
 });
 
-/* ── Two-step verification (ADR 0010) ─────────────────────────────────────
- *
- * The "Enable 2FA" button had been on this page since it existed, bound to
- * nothing. GoTrue does the authenticator factor; the API refuses a session
- * that skipped it and keeps the recovery codes; this is the UI for turning
- * it on (QR → first code → recovery codes shown once), turning it off (a
- * current code), and minting new recovery codes.
- */
 let _mfaEnabled = false;
 
 async function refreshMfaRow() {
@@ -618,8 +507,6 @@ async function refreshMfaRow() {
   }
 }
 
-/** A dialog with arbitrary content, in the house style (dialog.js classes).
- *  Resolves with the value of the button that closed it; false on Escape/backdrop. */
 function mfaDialog({ title, content, buttons, onClose }) {
   return new Promise((resolve) => {
     const backdrop = document.createElement('div');
@@ -678,7 +565,6 @@ function codeInput({ digits = true } = {}) {
   return inp;
 }
 
-/** Recovery codes, shown ONCE. The dialog's job is to make sure they leave the screen. */
 async function showRecoveryCodes(codes, { fresh = true } = {}) {
   const content = document.createElement('div');
   const p = document.createElement('p');
@@ -700,7 +586,7 @@ async function showRecoveryCodes(codes, { fresh = true } = {}) {
       { label: 'Copy all', style: 'ghost', value: 'copy', onClick: async (el) => {
         try { await window.electronAPI.copyToClipboard(codes.join('\n')); } catch { try { await navigator.clipboard.writeText(codes.join('\n')); } catch {} }
         el.textContent = 'Copied'; setTimeout(() => { el.textContent = 'Copy all'; }, 1500);
-        return false; // keep the dialog open
+        return false;
       } },
       { label: 'I’ve saved them', style: 'blue', value: true },
     ],
@@ -720,8 +606,6 @@ async function enableMfa() {
   p.className = 'm-body';
   p.textContent = 'Scan this with Google Authenticator, 1Password or Apple Passwords, then enter the 6-digit code the app shows.';
 
-  // The QR, drawn from the otpauth:// URI (see the import). Falls back to
-  // whatever the auth server sent only if drawing fails.
   const qr = document.createElement('div');
   qr.className = 'qm-2fa-qr';
   try {
@@ -735,10 +619,6 @@ async function enableMfa() {
     else qr.hidden = true;
   }
 
-  // The key, for the phone that cannot scan the screen it is on: its own
-  // block — a label line, then the key with Copy beside it. (The first build
-  // put the label, the key and the button in one flex row; the label wrapped
-  // to a five-line column.)
   const key = document.createElement('div');
   key.className = 'qm-2fa-key';
   const keyLabel = document.createElement('div');
@@ -833,8 +713,6 @@ async function regenerateRecoveryCodes() {
 $('qmEnable2FA')?.addEventListener('click', () => (_mfaEnabled ? disableMfa() : enableMfa()));
 $('qm2FACodes')?.addEventListener('click', regenerateRecoveryCodes);
 
-// Sign out
-// Sign out, after asking: Profile's button and the account menu's row.
 export async function signOut() {
   if (!await qmConfirm({
     title: 'Sign out of QuickMind?',
@@ -848,7 +726,6 @@ export async function signOut() {
 }
 $('qmSignOut')?.addEventListener('click', signOut);
 
-// Delete account
 $('qmDeleteAccount')?.addEventListener('click', async () => {
   const confirmed = await qmConfirm({
     title: 'Delete your account?',
@@ -868,7 +745,6 @@ $('qmDeleteAccount')?.addEventListener('click', async () => {
   try {
     await window.electronAPI.deleteAccount();
     showOk('Account deletion requested.');
-    // Log out after deletion request
     setTimeout(() => { window.electronAPI.authLogout(); }, 1500);
   } catch (e) {
     showErr(e.message || 'Failed to delete account.');
@@ -876,5 +752,5 @@ $('qmDeleteAccount')?.addEventListener('click', async () => {
 });
 
 window._qm_loadProfile = loadProfile;
-window._qm_signOut = signOut;   // the account menu's Sign out (account-menu.js)
-window._qm_planButton = planButton;   // and its plan button
+window._qm_signOut = signOut;
+window._qm_planButton = planButton;

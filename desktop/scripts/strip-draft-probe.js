@@ -1,56 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * strip-draft-probe.js — a reply with a draft (ADR 0039) on the real strip
- * page: the message is its own card, the automatic paste sends the message
- * alone, and the card says what happened. No card has a Paste of its own.
- *
- *   npx vite build && node scripts/strip-draft-probe.js [outDir]
- *
- * 2026-11-04, from the user: "I want to copy that email. I don't want to copy
- * everything … including the AI's part about how about we update it", and
- * "it should have just pasted that email". The card is the one they put
- * together from the designs ("a combination of 2, 3 and 5"); its own "Paste
- * into Gmail" was taken out the same day, after it offered "Paste into
- * Claude": "remove that paste to claude button and logic. its gonna cause
- * issues". The real strip page (mini-strip.html, its CSS and the built bundle)
- * served from desktop/; Electron is a stand-in that records what the page
- * asks to copy and to paste, plays main's answer to a paste, and says Gmail
- * (then Claude) is the app behind the strip.
- *
- * Checks:
- *   1. While it streams, the email is already one card, with nothing to copy
- *      yet.
- *   2. Done: "To ReelHunter", the email and Copy; no Paste, and no app named
- *      though Gmail is behind; the conversation outside the card.
- *   3. The email is spaced as an email.
- *   4. No "[DRAFT]" marker is ever shown.
- *   5. The automatic paste at the end sends the email alone, marked as an
- *      answer.
- *   6. When main says it landed, the foot turns green: "Pasted into Gmail ·
- *      just now".
- *   7. The green foot's Copy copies the email alone; nothing else is there.
- *   8. Two versions: one card, a Formal / Friendly switch, no Paste, nothing
- *      pasted.
- *   9. Friendly, then Copy: the friendly one is copied, nothing pasted.
- *  10. With Claude behind the strip (the user's report), the card names no
- *      app and offers no Paste: Copy alone.
- *  11. A NEW email (its draft starts "Subject: …"; the user's own request,
- *      2026-11-04): the subject as a field, the message without it, Copy and
- *      "Send via Gmail" with its ▾, and no Paste.
- *  12. Send via Gmail opens Gmail's compose page with the subject and the
- *      message filled in and To left empty.
- *  13. The ▾ opens "Send via Gmail" and "Open in Mail" under it, inside the
- *      window, and the strip takes clicks there (it is click-through
- *      everywhere it does not count as the strip).
- *  14. Open in Mail starts a new message in the computer's mail app (mailto:),
- *      subject and message filled in, no address.
- *  15. The same email written without its [DRAFT] block (the model did that
- *      in the first live run) is still its card, while it streams and once
- *      done.
- * Prints one line per check; exits 1 if any failed. Screenshots go to outDir.
- */
 
 /* global window, document, getComputedStyle */
 
@@ -84,8 +34,6 @@ const GMAIL_TAB = { id: 'mac:browser:Google Chrome', name: 'Google Chrome', disp
 const SUBJECT = 'Request to Switch to Monthly Payroll – January 2027';
 const MAIL_BODY = 'Hi Irene,\n\nI would like to switch from a biweekly to a monthly payroll schedule starting in January 2027.\n\nCould you let me know if this is possible and whether you need anything from me to make the change?\n\nThank you,\nSami Eskirjeh';
 const NEW_MAIL = `Here is the email to Irene.\n\n[DRAFT]\nSubject: ${SUBJECT}\n\n${MAIL_BODY}\n[/DRAFT]\n\nIt asks Irene to confirm the change is possible, since some payroll setups allow only one pay schedule.`;
-// The same email as the model sometimes wrote it in the 2026-11-04 live run: the
-// whole reply, Subject line first, with no [DRAFT] block.
 const BARE_MAIL = `Subject: ${SUBJECT}\n\n${MAIL_BODY}`;
 
 function initScript() {
@@ -138,8 +86,6 @@ async function main() {
       cards: last ? last.querySelectorAll('.qm-draft').length : 0,
       to: q('.qm-draft-to'),
       head: q('.qm-draft-head'),
-      // No Paste on a card, anywhere (2026-11-04: "remove that paste to claude
-      // button and logic").
       pasteBtns: card ? card.querySelectorAll('.qm-draft-paste').length : 0,
       readyBtns: card ? [...card.querySelectorAll('.qm-draft-ready button')].map((b) => b.textContent.trim()) : [],
       cardText: card ? card.innerText : '',
@@ -166,11 +112,9 @@ async function main() {
   const calls = () => page.evaluate(() => ({ copy: window.__calls.copy.slice(), paste: window.__calls.paste.slice(), open: window.__calls.open.slice() }));
   const clearCalls = () => page.evaluate(() => { window.__calls.copy.length = 0; window.__calls.paste.length = 0; window.__calls.open.length = 0; });
 
-  // Gmail is the app behind the strip.
   await fire('onAppContext', { apps: [GMAIL_TAB], currentFocusedExe: GMAIL_TAB.id });
   await sleep(250);
 
-  // ── One email, streamed in pieces ──────────────────────────────────────────
   await fire('onUserMessage', { transcript: 'always sign off my emails with Regards and my full name, and fix this one' });
   await fire('onStreamIntent', { intent: 'reply', paste: true, transcript: 'x', conversationHistory: [] });
   let markerShown = false;
@@ -207,7 +151,6 @@ async function main() {
     c.paste.length === 1 && c.paste[0].text === EMAIL && c.paste[0].opts && c.paste[0].opts.fromAnswer === true,
     c.paste.length ? `"${String(c.paste[0].text).slice(0, 24)}…" ${JSON.stringify(c.paste[0].opts)}` : 'nothing pasted');
 
-  // Main: it landed.
   await fire('onPasteResult', { pasted: true });
   await sleep(200);
   const green = await thread();
@@ -216,7 +159,6 @@ async function main() {
     green.pasted && green.status === 'Pasted into Gmail' && green.when === '· just now',
     `pasted=${green.pasted} "${green.status}" "${green.when}"`);
 
-  // ── Copy from the green foot ───────────────────────────────────────────────
   await clearCalls();
   await lastCard().locator('.qm-draft-done .qm-draft-copy').click();
   await sleep(100);
@@ -227,7 +169,6 @@ async function main() {
     `${c.copy.length} copy, ${c.paste.length} paste, foot ${JSON.stringify(footBtns)}`);
   await sleep(1700);
 
-  // ── Two versions ───────────────────────────────────────────────────────────
   await clearCalls();
   await fire('onUserMessage', { transcript: 'reply to this, give me a formal one and a friendly one' });
   await fire('onStreamIntent', { intent: 'reply', paste: true, transcript: 'y', conversationHistory: [] });
@@ -257,7 +198,6 @@ async function main() {
       && JSON.stringify(picked.tabs) === JSON.stringify(['Formal', 'Friendly*']),
     `copied "${c.copy.length ? c.copy[0].slice(0, 18) : ''}…", ${c.paste.length} paste(s), tabs ${JSON.stringify(picked.tabs)}`);
 
-  // ── Claude behind the strip (the user's report: "Paste into Claude") ───────
   await sleep(1700);
   await clearCalls();
   const CLAUDE_APP = { id: 'mac:Claude', name: 'Claude', displayName: 'Claude' };
@@ -280,8 +220,6 @@ async function main() {
     cl.cards === 1 && cl.to === 'To Dana' && cl.pasteBtns === 0 && JSON.stringify(cl.readyBtns) === '["Copy"]' && !/Claude|Paste/.test(cl.cardText) && c.paste.length === 0,
     `${cl.pasteBtns} Paste button(s), ${JSON.stringify(cl.readyBtns)}, "Claude" on the card: ${/Claude/.test(cl.cardText)}`);
 
-  // ── A new email: its subject, Send via Gmail, Open in Mail ─────────────────
-  // A taller strip, so the whole card (subject to buttons) is on screen at once.
   await sleep(1700);
   await page.setViewportSize({ width: 420, height: 960 });
   await clearCalls();
@@ -292,7 +230,6 @@ async function main() {
   const conv3 = [...conv2, { role: 'user', content: 'z' }, { role: 'assistant', content: NEW_MAIL }];
   await fire('onStreamDone', { result: NEW_MAIL, intent: 'email', paste: false, conversationHistory: conv3 });
   await sleep(1300);
-  // At the end of the thread, as a reply is read: no jump-to-latest arrow over the card.
   await page.evaluate(() => { const t = document.getElementById('convThread'); t.scrollTop = t.scrollHeight; });
   await sleep(400);
   const mail = await page.evaluate(() => {
@@ -355,7 +292,6 @@ async function main() {
     c.open.length === 1 && mt.startsWith('mailto:?') && mq.get('subject') === SUBJECT && mq.get('body') === MAIL_BODY.replace(/\n/g, '\r\n') && menuGone,
     `${mt.slice(0, 80)}…`);
 
-  // ── The same email written without its block ───────────────────────────────
   await sleep(1900);
   await clearCalls();
   await fire('onUserMessage', { transcript: 'write the payroll email to Irene again' });

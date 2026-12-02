@@ -1,17 +1,4 @@
 // @vitest-environment node
-/**
- * A GOOGLE DOC IS READ AS ITS DOCUMENT, NOT AS THE PAGE AROUND IT.
- *
- * Docs paints the document into a <canvas>, so innerText (and Safari's
- * `text of tab`) return the menus, the toolbar and the outline. 2026-10-12:
- * "update this document and mark all of it complete" read 1129 characters of
- * a long plan, and the Assistant went to change a heading from the outline.
- *
- * The tab now asks Docs for the document's own plain-text export (same
- * origin, the user's session, read-only). When it cannot (JavaScript from
- * Apple Events is off), the capture says the document itself was not read,
- * and the server does not offer an in-place edit built from the outline.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,7 +10,6 @@ const require = createRequire(import.meta.url);
 const MC = readFileSync(path.join(D, 'lib/macCapture.js'), 'utf8');
 const mac = require(path.join(D, 'lib', 'macCapture.js'));
 
-/** Run the injected expression against a fake page: its address, and what Docs answers. */
 function inPage(href, answer = { status: 200, text: '\uFEFFReelHunter\r\n☐ Fix login' }) {
   const u = new URL(href);
   const asked = [];
@@ -60,8 +46,6 @@ describe('the export, asked for from inside the tab', () => {
 
 describe('what the caller keeps', () => {
   it('a document goes whole up to the screen-text budget (200,000), then is marked cut', () => {
-    // Whole text first (lib/contextBudget.js, ADR 0032): a reader's smaller
-    // share never cuts a document read whole.
     expect(mac.docsText('QMGDOC>>>' + 'x'.repeat(150000), 12000)).toEqual({ body: 'x'.repeat(150000), whole: true });
     const r = mac.docsText('QMGDOC>>>' + 'x'.repeat(250000), 12000);
     expect(r.whole).toBe(true);
@@ -84,8 +68,8 @@ describe('what the caller keeps', () => {
 
 describe('the readers', () => {
   const byTitle = MC.slice(MC.indexOf('async function _extractTabByTitleMac'), MC.indexOf('async function _extractBrowserTextMac'));
-  const ladder = MC.slice(MC.indexOf('async function _extractBrowserTextMac'), MC.indexOf('* Extract page text from one or more macOS browser tabs'));
-  const active = MC.slice(MC.indexOf('async function _extractPageTextMac'), MC.indexOf('* Extract readable text from a NON-browser macOS app'));
+  const ladder = MC.slice(MC.indexOf('async function _extractBrowserTextMac'), MC.indexOf('async function extractTextMac('));
+  const active = MC.slice(MC.indexOf('async function _extractPageTextMac'), MC.indexOf('function _axEntireScript('));
 
   it('a tab read by its title asks a Doc for its export first, before the rendered text', () => {
     expect(byTitle).toMatch(/if u starts with "https:\/\/docs\.google\.com\/document\/" then/);
@@ -107,12 +91,10 @@ describe('the readers', () => {
   });
 
   it('a Doc read without its export says the document itself was not read, and still gets a screenshot', () => {
-    // Every Google editor the same way (gsheet-export.test.js): a Doc keeps its own note.
     expect(ladder).toMatch(/const editor = canvasEditorKind\(url, title\);/);
     expect(ladder).toMatch(/if \(!whole && body && body\.trim\(\) && editor\) \{\n\s+const note = editor === 'doc' \? GDOC_NOT_READ_NOTE : editor === 'sheet' \? GSHEET_NOT_READ_NOTE : pageOnlyNote\(editor\);\n\s+body = `\$\{body\.trim\(\)\}\\n\\n\$\{note\}`;/);
     expect(ladder).toMatch(/const hasBody = trimmed\.length > 150 && !pageOnly;/);
     expect(mac.GDOC_NOT_READ_NOTE).toMatch(/not the document itself/);
-    // Descriptive, not imperative: it rides in quarantined capture text.
     expect(mac.GDOC_NOT_READ_NOTE).not.toMatch(/\byou (?:must|should)\b|\bdo not\b|\balways\b/i);
   });
 });

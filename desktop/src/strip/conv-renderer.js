@@ -1,4 +1,3 @@
-/* ══ CONV RENDERER ══ */
 import { conversation, streamText, CFG, modelDisplayLabel, getResolvedModel, getStatusLabel } from './state.js';
 import { buildCreditsOutCard } from '../shared/credits-out.js';
 import { isWriteStep, DEFAULT_TAIL } from '../shared/step-trail.js';
@@ -19,22 +18,13 @@ import { glyphHTML, setGlyph } from '../shared/status-line.js';
 import { taskBlocks } from '../shared/tasks.js';
 import { taskCard, taskFailedCard } from '../shared/task-card.js';
 
-// Shared renderer, re-exported under the historical name for the strip modules
-// (run-command.js, notes-panel.js) that import _renderMarkdown from here.
 export const _renderMarkdown = renderMarkdown;
-// An AI reply's own renderer: a new email the model wrote without its block is
-// a card too (shared/markdown.js renderReply). Notes keep _renderMarkdown.
 const _renderReply = renderReply;
 
-// Escape text destined for innerHTML. Used for any value that can originate from
-// the AI's output (reminder titles, file names in [REMINDER]/[FILE] blocks),
-// which can be steered by prompt-injection in screen/email/web content the model
-// reads. _renderMarkdown does its own escaping; this is for raw template literals.
 function _escHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/* ── Note action blocks ([NOTE_CREATE]/[NOTE_UPDATE]/[NOTE_DELETE]) ────── */
 const NOTE_BLOCK_RE = /\[NOTE_(CREATE|UPDATE|DELETE)\]([\s\S]*?)\[\/NOTE_\1\]/;
 const NOTE_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
 
@@ -42,19 +32,11 @@ function _stripNoteBlocks(text) {
   return text.replace(/\[NOTE_(CREATE|UPDATE|DELETE)\][\s\S]*?\[\/NOTE_\1\]/g, '').trim();
 }
 
-/* ── Rule action blocks ([RULE_SUGGEST]/[RULE_CREATE]/[RULE_UPDATE]/[RULE_DELETE]) ── */
-// Just the opener — models routinely FORGET the [/RULE_*] closer, so anything
-// that relies on the paired form silently misses those blocks and the raw JSON
-// leaks into the chat. Use this to DETECT a rule block; use _extractRuleBlocks to
-// parse + strip it whether or not a closer is present.
 const RULE_OPEN_RE = /\[RULE_(SUGGEST|CREATE|UPDATE|DELETE)\]/;
 const RULE_BLOCK_RE = RULE_OPEN_RE;
 const RULE_LABELS = { SUGGEST: 'Suggested rule', CREATE: 'Rule created', UPDATE: 'Rule updated', DELETE: 'Rule deleted' };
 const RULE_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
 
-// Parse + remove every [RULE_*] block, tolerating a MISSING [/RULE_*] closer and
-// trailing junk (walks balanced, string-aware braces from the block's '{'), then
-// scrubs any bare marker. Returns the cleaned text and the parsed rule specs.
 function _extractRuleBlocks(text) {
   const src = String(text || '');
   const rules = [];
@@ -91,35 +73,26 @@ function _stripRuleBlocks(text) {
   return _extractRuleBlocks(text).text;
 }
 
-/* ── Image showcase block ([IMAGES]{"query":"…"}) — grid renders via a separate
-   'images' event; the marker itself must never appear in the answer text. ── */
 function _stripImageBlocks(text) {
   return text.replace(/\[IMAGES\][\s\S]*?\[\/IMAGES\]/g, '').trim();
 }
 
-// Remove [FILE]{…} blocks whether or not a [/FILE] closer is present, and return
-// the first parsed spec. Models routinely forget [/FILE], emit the block twice,
-// or trail prose after it — a plain /\[FILE\][\s\S]*?\[\/FILE\]/ misses all of
-// those and the raw JSON leaks into the chat. This walks balanced, string-aware
-// braces from the first [FILE], strips every such block, and keeps trailing prose.
 export function extractFileBlocks(text) {
   if (!text || text.indexOf('[FILE]') === -1) return { text, spec: null };
   let spec = null, out = '', i = 0;
   while (i < text.length) {
     const idx = text.indexOf('[FILE]', i);
     if (idx === -1) { out += text.slice(i); break; }
-    out += text.slice(i, idx);                       // prose before this block
+    out += text.slice(i, idx);
     const j = text.indexOf('{', idx);
-    const closerIdx = text.indexOf('[/FILE]', idx);  // may be -1 (model forgot it)
+    const closerIdx = text.indexOf('[/FILE]', idx);
     const nextFile = text.indexOf('[FILE]', idx + 6);
 
-    // No JSON object at all → strip the marker region to the closer / next block / end.
     if (j === -1) {
       i = closerIdx !== -1 ? closerIdx + 7 : (nextFile !== -1 ? nextFile : text.length);
       continue;
     }
 
-    // Walk string-aware balanced braces from the first '{'.
     let depth = 0, inStr = false, esc = false, end = -1;
     for (let k = j; k < text.length; k++) {
       const ch = text[k];
@@ -129,39 +102,24 @@ export function extractFileBlocks(text) {
       else if (ch === '}') { depth--; if (depth === 0) { end = k; break; } }
     }
 
-    // CRITICAL: only trust the brace-walk if the slice actually PARSES. A model
-    // that puts an unescaped quote inside a body string (common in long presenter
-    // notes) desyncs the string tracking → a premature '}' → the JSON TAIL after it
-    // used to leak into the chat as raw text. When the walk is unreliable, fall
-    // back to the [/FILE] closer, else the next [FILE], else end-of-message — so a
-    // broken block is always fully removed, never partially. (The download card
-    // still renders: finalize prefers the server's file_ready bytes over this spec.)
     let parsed = null;
     if (end !== -1) { try { parsed = JSON.parse(text.slice(j, end + 1)); } catch {} }
     if (parsed) {
       if (!spec) spec = parsed;
       let after = end + 1;
-      // Swallow junk between the JSON and the closer — a stray '}' ("}}[/FILE]"),
-      // whitespace, newlines — plus the [/FILE] tag itself.
       const close = text.slice(after).match(/^[\s\}]*\[\/FILE\]/);
       if (close) after += close[0].length;
       i = after;
     } else {
-      // Unreliable walk → strip the whole region so nothing leaks; best-effort spec.
       const regionEnd = closerIdx !== -1 ? closerIdx : (nextFile !== -1 ? nextFile : text.length);
       if (!spec) { try { spec = JSON.parse(text.slice(j, regionEnd)); } catch {} }
       i = closerIdx !== -1 ? closerIdx + 7 : regionEnd;
     }
   }
-  // Belt-and-suspenders: no bare action marker should ever survive into prose.
   out = out.replace(/\[\/?FILE\]/g, '');
   return { text: out, spec };
 }
 
-// Build the ONE download card used everywhere (live finalize, file_ready upgrade,
-// and history re-render). `file` may carry ready bytes ({filename, base64, size})
-// from the server's file_ready event — preferred, so Download saves instantly —
-// or just a {spec} to regenerate on click when bytes aren't in hand (history).
 const _DL_ICON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
 const _CHECK_ICON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 const _FILE_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
@@ -176,12 +134,7 @@ function _fileCardMeta(file) {
 
 export function buildFileCard(file) {
   const { fname, ext, sizeStr } = _fileCardMeta(file);
-  // Action-card design (qmac-*): neutral tile + green "done" badge.
   const card = actionCard({ kind: 'file', badge: 'done', icon: _FILE_ICON, title: fname, sub: [ext, sizeStr] });
-  // The card holds a LIVE reference to its file. onFileReady can swap in the real
-  // bytes later (upgradeFileCard) — the download reads card._file at click time,
-  // so a cross-channel race (finalize before file_ready) can't strand a card on
-  // the regenerate path, which for an image PDF produces an image-less file.
   card._file = file;
   card.dataset.fileCard = '1';
   const btn = cardButton({ label: 'Download', icon: _DL_ICON });
@@ -193,8 +146,6 @@ export function buildFileCard(file) {
       const f = card._file || {};
       let filename = f.filename || (f.spec && f.spec.filename) || fname;
       let base64 = f.base64;
-      // Only regenerate when we have NO bytes (e.g. a history card). Regeneration
-      // can't reproduce embedded images (the spec has none), so bytes always win.
       if (!base64 && f.spec) {
         const result = await window.stripAPI.regenFile(f.spec);
         if (!result || !result.success) throw new Error('regen failed');
@@ -215,14 +166,11 @@ export function buildFileCard(file) {
       try { window._qm_showError?.('Couldn’t save file'); } catch {}
     }
   });
-  // Save to Drive — reads the same live file reference Download does.
   card._driveFile = file;
   addDriveButton(card, window.stripAPI, (msg) => { try { window._qm_showError?.(msg); } catch {} });
   return card;
 }
 
-// Swap the real server bytes into an already-rendered card (handles file_ready
-// arriving AFTER finalize already drew a spec-only placeholder).
 export function upgradeFileCard(card, file) {
   if (!card || !file) return;
   card._file = file;
@@ -231,11 +179,6 @@ export function upgradeFileCard(card, file) {
   setCardSub(card, [ext, sizeStr]);
 }
 
-// Action-block markers ([FILE]/[NOTE_…]/[REMINDER]) must NEVER appear in the
-// streamed text — not even momentarily. The word queue is append-only, so once a
-// partial marker like "[FIL" (before its closing "]") is rendered it can't be
-// retracted. This hides complete blocks, an opened-but-unclosed block, AND any
-// trailing partial marker prefix, so the raw markers never leak on screen.
 const _MARKER_KEYWORDS = [
   'FILE', '/FILE', 'REMINDER', '/REMINDER', 'IMAGES', '/IMAGES',
   'NOTE_CREATE', 'NOTE_UPDATE', 'NOTE_DELETE',
@@ -243,40 +186,20 @@ const _MARKER_KEYWORDS = [
   'RULE_SUGGEST', 'RULE_CREATE', 'RULE_UPDATE', 'RULE_DELETE',
   '/RULE_SUGGEST', '/RULE_CREATE', '/RULE_UPDATE', '/RULE_DELETE',
   'TASK', '/TASK', 'TASK_STOP', '/TASK_STOP', 'TASK_UPDATE', '/TASK_UPDATE',
-  // A draft's markers (ADR 0039) render as a card once whole; half-typed
-  // ("[DRA") they would flash as text for a tick.
   'DRAFT', '/DRAFT',
 ];
 
-// Matches a *complete* marker-opening token (not bare '[', so normal prose,
-// citations like "[1]", and code like "arr[0]" never match). Used to decide
-// whether a stream needs the (expensive) marker-stripping pass at all.
-// Also matches the markdown-escaped forms (\[REMINDER, NOTE\_CREATE, ACTION\_JSON),
-// which shared/control-blocks.js normalizeControlMarkers turns back into markers.
 const _MARKER_OPEN_RE = /\\?\[\\?\/?(?:FILE|REMINDER|IMAGES|NOTE\\?_(?:CREATE|UPDATE|DELETE)|RULE\\?_(?:SUGGEST|CREATE|UPDATE|DELETE)|TASK(?:\\?_(?:STOP|UPDATE))?|DRAFT)|ACTION\\?_JSON|\[D(?:R(?:A(?:F(?:T)?)?)?)?$/;
-// Per-stream: have we seen an action marker yet, and how far has new-text scanning
-// reached. While false, display text == raw text — no per-chunk regex at all.
 let _streamHasMarker = false;
 let _streamMarkerScanFrom = 0;
 function _hideStreamingMarkers(text) {
   if (!text) return text;
-  // 0. Defensive: strip a leaked first-line header (INTENT:… PASTE:… IMAGES:…).
-  //    The server normally removes it, but a header-only model response (no body)
-  //    can slip the raw line through — it must never render as answer text.
   let t = text.replace(/^\s*INTENT:\s*[a-z_]+\b[^\n]*(?:\n|$)/i, '');
-  // 1. Remove fully-formed blocks — shared/control-blocks.js owns the list, so
-  //    this surface and the history viewer cannot drift apart again.
   t = stripControlBlocks(t);
-  // 2. An opening/closing tag whose pair hasn't streamed yet → cut from it
-  //    (also drops any '[' inside the block's JSON payload).
   const openIdx = t.search(/\[(?:\/?FILE|\/?REMINDER|\/?IMAGES|\/?NOTE_(?:CREATE|UPDATE|DELETE)|\/?RULE_(?:SUGGEST|CREATE|UPDATE|DELETE)|\/?TASK(?:_STOP|_UPDATE)?)\]/);
   if (openIdx !== -1) t = t.slice(0, openIdx);
-  // Same for a half-streamed ACTION_JSON: the closing brace has not arrived, so
-  // the line above cannot match it yet. Cut from the marker and let the rest of
-  // the stream fill in behind it.
   const actIdx = t.search(/\bACTION_JSON\s*:?/);
   if (actIdx !== -1) t = t.slice(0, actIdx);
-  // 3. A trailing PARTIAL marker (no ']' yet): "[", "[FIL", "[NOTE_CRE", "[FILE{…".
   const lastOpen = t.lastIndexOf('[');
   if (lastOpen !== -1 && !t.slice(lastOpen).includes(']')) {
     const partial = t.slice(lastOpen + 1).replace(/\\/g, '');
@@ -284,16 +207,12 @@ function _hideStreamingMarkers(text) {
       t = t.slice(0, lastOpen);
     }
   }
-  // An escaped marker ("\\[REMINDER") leaves its backslash behind the cut.
   return t.replace(/\\+$/, '');
 }
 
 const NOTE_BADGE = { CREATE: 'done', UPDATE: 'edit', DELETE: null };
 function _buildNoteCard(action, data) {
-  // The note's title, what changed, and the added lines (src/shared/note-card.js),
-  // from the block itself, so a chat reopened from history shows the same card.
   const s = noteCardSummary(action, data);
-  // Violet note tile (CREATE=check, UPDATE=pencil); DELETE drains to "gone".
   const card = actionCard({
     kind: action === 'DELETE' ? 'gone' : 'note',
     badge: NOTE_BADGE[action],
@@ -302,16 +221,13 @@ function _buildNoteCard(action, data) {
     sub: [s.sub],
   });
   withPreview(card, addedPreviewHtml(s.added));
-  // Tag so the post-stream note-action event (which carries the real note id +
-  // body) can find this card — CREATE/UPDATE become clickable, DELETE gets Undo.
   card.dataset.noteAction = action;
   const id = data && data.id != null ? String(data.id) : '';
   if (id && action !== 'DELETE') {
-    // A reopened chat never gets that event: open the note by the block's id.
     card.classList.add('qmac-clickable');
     card.title = 'Open note';
     card.addEventListener('click', async () => {
-      if (card.dataset.noteId) return;   // wired by the live event: it opens the note
+      if (card.dataset.noteId) return;
       let list = [];
       try { const r = await window.stripAPI.getNotes(); list = Array.isArray(r) ? r : (r && r.notes) || []; } catch {}
       const note = list.find((n) => n && String(n.id) === id);
@@ -322,9 +238,6 @@ function _buildNoteCard(action, data) {
   return card;
 }
 
-// Replace a simple note-UPDATE card with an expanded card showing the +/- diff
-// and an Undo (revert to the prior body). Falls back to a plain clickable card
-// if the server didn't send prev_body (older build).
 function _wireNoteUpdateDiff(card, note) {
   if (!card || !note || note.id == null) return;
   if (note.prev_body == null) { _wireNoteCard(card, note); return; }
@@ -348,7 +261,6 @@ function _wireNoteUpdateDiff(card, note) {
     e.stopPropagation();
     undoBtn.disabled = true; undoBtn.textContent = 'Restoring…';
     try {
-      // No base version on purpose: undo overwrites whatever is there now.
       const r = await window.stripAPI.updateNote(note.id, note.title || 'Note', note.prev_body || '');
       if (!r || r.ok === false) throw new Error((r && r.error) || 'not saved');
       undoBtn.textContent = 'Restored';
@@ -357,8 +269,6 @@ function _wireNoteUpdateDiff(card, note) {
   card.replaceWith(ex);
 }
 
-// Wire an Undo action on a deleted-note card. The note is already hard-deleted,
-// so Undo re-creates it (new id) from the title+body the delete event carried.
 function _wireNoteUndo(card, note) {
   if (!card || !note || note.id == null) return;
   card.dataset.noteId = note.id;
@@ -379,20 +289,12 @@ function _wireNoteUndo(card, note) {
   });
 }
 
-// Post-stream, the server reports each note action with the real id + full
-// content via "strip-note-action". That event can arrive EITHER before or after
-// the card is appended to the DOM (the card is built when the word queue finishes
-// draining, which may lag the event). So we queue events and reconcile against
-// unbound cards from both sides — fixing the update card that previously never
-// got wired because its event landed before the card existed.
 const _pendingNoteActions = [];
 
 function _noteActionTag(action) {
   return action === 'note_updated' ? 'UPDATE' : action === 'note_deleted' ? 'DELETE' : 'CREATE';
 }
 
-// Wire a built card to open the note IN THE STRIP (not the overlay). The event
-// already carries the full, up-to-date note row, so the viewer needs no fetch.
 function _wireNoteCard(card, note) {
   if (!card || !note || note.id == null) return;
   card.dataset.noteId = note.id;
@@ -404,9 +306,6 @@ function _wireNoteCard(card, note) {
   });
 }
 
-// Match queued note-action events to unbound cards of the same action type.
-// Events that find no card yet stay queued until the card is built (then this is
-// called again from the card-append paths).
 function _reconcileNoteActions() {
   for (let i = 0; i < _pendingNoteActions.length; ) {
     const { action, note } = _pendingNoteActions[i];
@@ -444,9 +343,6 @@ function _appendNoteCards(fullText, container) {
 
 function _ruleUid() { return 'rule_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
-// Persist a suggested rule into settings.writingRules — the same data the
-// Styles & Rules tab itself reads/writes (saveSettings syncs to the server,
-// which busts the AI's rules cache). Returns the saved rule object.
 async function _saveSuggestedRule(name, instructions, appScope) {
   const settings = await window.stripAPI.getSettings().catch(() => ({}));
   const existing = Array.isArray(settings && settings.writingRules) ? settings.writingRules : [];
@@ -455,19 +351,12 @@ async function _saveSuggestedRule(name, instructions, appScope) {
   return rule;
 }
 
-// "Only on Slack" style badge text for a scoped rule, blank for a global one.
 function _ruleScopeLabel(appScope) {
   if (!appScope) return '';
   const label = String(appScope).charAt(0).toUpperCase() + String(appScope).slice(1);
   return ` · only on ${_escHtml(label)}`;
 }
 
-// RULE_CREATE/UPDATE/DELETE (unlike SUGGEST) are executed directly on the
-// server — they write user_settings.writingRules in Postgres but never touch
-// this desktop's LOCAL settings store, so the Styles & Rules tab (which reads
-// the local store) wouldn't see the change until the next cloud settings pull
-// (e.g. on window focus). Patch the local copy the moment the event arrives so
-// it's already correct by the time a click can navigate there.
 async function _syncRuleActionToLocalSettings(action, rule) {
   if (!rule || rule.id == null) return;
   try {
@@ -483,12 +372,6 @@ async function _syncRuleActionToLocalSettings(action, rule) {
   } catch {}
 }
 
-// Builds a chat card for a rule action. SUGGEST never persists anything on its
-// own — it renders Save/Dismiss buttons, and only the Save click writes the
-// rule (mirrors how the Styles & Rules tab itself saves a rule). CREATE/UPDATE/
-// DELETE reuse the reminder-card layout with a rule modifier, same as notes.
-// Plain "only on <App>" scope part for a card's meta line (no leading dot — the
-// action card renders the dot separator between meta parts itself).
 function _ruleScopeName(appScope) {
   if (!appScope) return '';
   return `only on ${String(appScope).charAt(0).toUpperCase()}${String(appScope).slice(1)}`;
@@ -500,7 +383,6 @@ function _buildRuleCard(action, data) {
   if (action === 'SUGGEST') {
     const instructions = (data && data.instructions) || '';
     const appScope = (data && data.appScope) || null;
-    // Expanded (.col) card: header row + rule preview + Dismiss/Save footer.
     const card = document.createElement('div');
     card.className = 'qmac-card qmac-col';
     card.innerHTML =
@@ -518,7 +400,6 @@ function _buildRuleCard(action, data) {
       saveBtn.disabled = true; dismissBtn.disabled = true; saveBtn.textContent = 'Saving…';
       try {
         await _saveSuggestedRule(name, instructions, appScope);
-        // Collapse to a simple saved card that opens Styles & Rules on click.
         const scope = _ruleScopeName(appScope);
         const saved = actionCard({ kind: 'rule', badge: 'done', icon: RULE_ICON_SVG, title: name, sub: scope ? ['Rule saved', scope] : ['Rule saved'] });
         _wireRuleCard(saved);
@@ -533,11 +414,6 @@ function _buildRuleCard(action, data) {
     return card;
   }
 
-  // CREATE/UPDATE/DELETE all navigate to the same place — Styles & Rules — so
-  // they don't need the rule's real/confirmed id to be clickable (unlike a note
-  // card, which needs a specific note to open). Wire it immediately: this makes
-  // historical cards (reopening/resuming a past conversation, long after any
-  // live rule-action event could ever arrive) clickable too, not just fresh ones.
   const scope = _ruleScopeName(data && data.appScope);
   const label = RULE_LABELS[action] || 'Rule';
   const card = actionCard({
@@ -551,26 +427,18 @@ function _buildRuleCard(action, data) {
   return card;
 }
 
-// Wire a built card to open Styles & Rules. The strip has no Rules view of its
-// own, so this asks the main process to show/focus the overlay and switch it.
 function _wireRuleCard(card) {
   if (!card) return;
   card.classList.add('qmac-clickable');
   card.title = 'Open in Styles & Rules';
   card.addEventListener('click', () => {
-    // Dedicated channel (not openOverlayView) — Styles & Rules has its own
-    // Styles/Rules sub-tab that must be forced to Rules, not just the view.
     try { window.stripAPI.openRulesTab(); } catch {}
   });
 }
 
 try {
   window.stripAPI.onRuleAction(({ action, rule }) => {
-    // rule_suggested never wrote anything server-side — the SUGGEST card is
-    // self-contained (built straight from the marker text) and needs no event.
     if (action === 'rule_suggested') return;
-    // Keep the local settings cache (read by the Styles & Rules tab) in sync —
-    // unrelated to card click-ability, which no longer depends on this event.
     _syncRuleActionToLocalSettings(action, rule);
   });
 } catch {}
@@ -581,16 +449,10 @@ function _appendRuleCards(fullText, container) {
   }
 }
 
-/* ── Reminder card ──────────────────────────────────────────────────────── */
 const REMINDER_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.3"/><path d="M7 4.2V7L8.7 8.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-// Amber reminder card with a status chip (Upcoming / Fired). Used by both the
-// live finalize path and history rendering so they never drift.
 function _buildReminderCard(data, { live = false } = {}) {
   const d = data || {};
-  // parseUtcInstant, not new Date: remind_at is UTC, and the LIVE card is built
-  // from the model's raw string, which often omits the Z. new Date() would read
-  // that as local and shift the card by the user's offset (1:30 PM → 5:30 PM).
   const rTime = d.remind_at ? parseUtcInstant(d.remind_at) : null;
   const isPast = rTime && rTime.getTime() <= Date.now();
   const timeStr = rTime ? rTime.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
@@ -599,19 +461,15 @@ function _buildReminderCard(data, { live = false } = {}) {
   chip.className = 'qmac-chip ' + (isPast ? 'qmac-n' : 'qmac-a');
   chip.textContent = isPast ? 'Fired' : 'Upcoming';
   card.querySelector('.qmac-cact').appendChild(chip);
-  // Live path only: mark the card so the reminder-action event (which carries the
-  // row id) can attach a working Dismiss. History cards have no id source.
   if (live) card.dataset.reminderPending = '1';
   return card;
 }
 
-// Attach a Dismiss action once the reminder id arrives (reminder-action event).
 function _wireReminderCard(card, reminder) {
   if (!card || !reminder || reminder.id == null) return;
   card.dataset.reminderId = reminder.id;
   const cact = card.querySelector('.qmac-cact');
   if (!cact || cact.querySelector('[data-dismiss]')) return;
-  // In a run card the reminder was just made for you, so the button undoes it.
   const inRun = !!card.closest('.qmrun');
   const btn = cardButton({ label: inRun ? 'Undo' : 'Dismiss', variant: 'gh' });
   btn.dataset.dismiss = '1';
@@ -628,8 +486,6 @@ function _wireReminderCard(card, reminder) {
   });
 }
 
-// Queue + reconcile reminder-action events against the (possibly not-yet-built)
-// reminder card — the note-card pattern, applied to reminders.
 const _pendingReminderActions = [];
 function _reconcileReminderActions() {
   for (let i = 0; i < _pendingReminderActions.length; ) {
@@ -647,11 +503,6 @@ try {
   });
 } catch {}
 
-/* ── Task cards (ADR 0023) ─────────────────────────────────────────────────
-   A reply that made a scheduled task shows its card. It is drawn from the
-   [TASK] block (live, and on reopen) and filled in when the server's
-   task_created brings the task; Open shows the task's chat in the main
-   window, where its updates are. */
 function _taskCardsFrom(text) {
   return taskBlocks(text).map((b) => {
     const card = taskCard(b, { state: 'pending' });
@@ -673,9 +524,6 @@ function _liveTaskCard(task, state) {
   return card;
 }
 
-// task_* events can land while the answer is still being written out; the
-// finalize pass rebuilds that bubble, so they wait for it (the reminder
-// pattern above).
 const _pendingTaskActions = [];
 function _reconcileTaskActions() {
   const bubbles = document.querySelectorAll('.conv-msg-ai');
@@ -707,13 +555,8 @@ try {
 
 export function detectArtifact(text) {
   if (!text || text.length < 50) return null;
-  // A reply with a draft (ADR 0039) shows the message as its own card, with
-  // its own Copy: a second card around the whole reply would copy the chat too.
-  // So does a new email the model wrote without its block (renderReply).
   if (hasDraft(text) || emailWithoutBlock(text)) return null;
   if (/^subject\s*:/im.test(text)) return { type: 'email', label: 'Email' };
-  // Only flag as "Code" if >60% of the content is inside code fences.
-  // Responses that mix prose with small code blocks should render normally.
   const codeMatches = text.match(/```[\s\S]*?```/g);
   if (codeMatches) {
     const codeLen = codeMatches.reduce((sum, m) => sum + m.length, 0);
@@ -726,7 +569,7 @@ export function detectArtifact(text) {
 function _makeTimestamp(date) {
   const el = document.createElement('span');
   el.className = 'conv-timestamp';
-  if (!date) return el; // no timestamp data — return empty element
+  if (!date) return el;
 
   const d = date;
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -741,9 +584,7 @@ function _makeTimestamp(date) {
     document.body.appendChild(tip);
     const r = el.getBoundingClientRect();
     const tipH = tip.offsetHeight;
-    // Default: show below
     let top = r.bottom + 6;
-    // If it would overflow the viewport, flip above
     if (top + tipH > window.innerHeight - 8) {
       top = r.top - tipH - 6;
     }
@@ -757,7 +598,6 @@ function _makeTimestamp(date) {
 }
 
 function _makeResponseActions(getTextFnRaw, getUserTextFn, date) {
-  // The whole reply as text: a draft's markers gone, its words kept (ADR 0039).
   const getTextFn = () => stripDraftMarkers(getTextFnRaw() || '');
   const row = document.createElement('div');
   row.className = 'conv-action-row';
@@ -794,7 +634,6 @@ function _makeResponseActions(getTextFnRaw, getUserTextFn, date) {
   });
   row.appendChild(copyBtn);
 
-  // Speaker — read this response aloud (text-to-speech).
   row.appendChild(makeSpeakBtn(getTextFn));
 
   return row;
@@ -814,8 +653,6 @@ function _insertActionsInline(aBubble, actions) {
   target.appendChild(actions);
 }
 
-// Artifact copy hands the user the code itself — the ``` fence marker lines
-// are markdown plumbing and must never land in their editor.
 function _artifactCopyText(text) {
   return String(text).replace(/^[ \t]*```[^\n]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -837,10 +674,6 @@ function _makeCopyBtn(getTextFn) {
   return btn;
 }
 
-// A long message you sent shows its first lines, with Show more. At full
-// length it filled the strip, and the reply it was waiting on started below
-// the fold with no sign anything was happening. Measured once it is on the
-// page (a forced layout, once per message).
 const USER_CLAMP_LINES = 6;
 function _userTextEl(text) {
   const span = document.createElement('span');
@@ -869,14 +702,10 @@ function _clampLongUser(span) {
 
 export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx, userImage, animate = false, userMsg = null, aiImages = null, aiSources = null) {
   const wrap = document.createElement('div');
-  // Animate the whole exchange in only for live responses; re-renders appear instantly.
   wrap.className = animate ? 'conv-exchange conv-exchange--enter' : 'conv-exchange';
   const uBubble = document.createElement('div');
   uBubble.className = 'conv-msg-user';
 
-  // Render chips above user text if available. Live turns come from
-  // _chipsByTurn (in-memory); conversations reopened from history fall back
-  // to the context label/icon PERSISTED on the message itself.
   let chips = turnIdx !== undefined ? (_chipsByTurn.get(turnIdx) || []) : [];
   if (chips.length === 0 && userMsg) {
     const _okIcon = (i) => (i && /^data:image\//.test(i)) ? i : null;
@@ -894,8 +723,6 @@ export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx
   if (chipRow) uBubble.appendChild(chipRow);
 
   let _userDisplay = userText;
-  // Persisted UPLOADED FILE (PDF/DOCX/…) — show a file chip on reopen so the user
-  // sees what they attached, instead of a raw "[File: name]" text prefix.
   if (userMsg && userMsg.attachedFile && userMsg.attachedFile.name) {
     const fchip = document.createElement('div');
     fchip.className = 'conv-uploaded-file';
@@ -906,8 +733,6 @@ export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx
     uBubble.appendChild(fchip);
     _userDisplay = (_userDisplay || '').replace(/^\[File:[^\]]+\]\s*/i, '');
   }
-  // Persisted image attachment (e.g. a chat reopened from history) — show the
-  // inline preview and drop the "[File: name]" text prefix since the image is shown.
   if (userImage && !chips.some(c => c.imageData)) {
     const img = document.createElement('img');
     img.className = 'conv-msg-image';
@@ -923,11 +748,8 @@ export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx
   const aBubble = document.createElement('div');
   aBubble.className = 'conv-msg-ai';
 
-  // Strip [REMINDER] and [FILE] blocks and render cards for history.
-  // ACTION_JSON goes too — conversations saved before the server started
-  // stripping it still carry the raw line, and it is not prose.
-  const _histRaw = normalizeControlMarkers(String(aiText || ''));   // blocks are read from this
-  let _cleanAiText = stripControlBlocks(_histRaw);                   // and this is what's shown
+  const _histRaw = normalizeControlMarkers(String(aiText || ''));
+  let _cleanAiText = stripControlBlocks(_histRaw);
   const _histReminderMatch = _histRaw.match(/\[REMINDER\]([\s\S]*?)\[\/REMINDER\]/);
   if (_histReminderMatch) {
     _cleanAiText = _cleanAiText.replace(/\[REMINDER\][\s\S]*?\[\/REMINDER\]/g, '').trim();
@@ -941,23 +763,21 @@ export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx
   if (_histFile.spec) {
     try { aBubble.appendChild(buildFileCard({ spec: _histFile.spec, filename: _histFile.spec.filename })); } catch {}
   }
-  // Even if the spec failed to parse, never leave a bare marker in history prose.
   _cleanAiText = _cleanAiText.replace(/\[\/?FILE\]/g, '').trim();
 
   _cleanAiText = _stripImageBlocks(_cleanAiText);
 
   if (NOTE_BLOCK_RE.test(_histRaw)) {
     _appendNoteCards(_histRaw, aBubble);
-    _reconcileNoteActions(); // wire any note-action event that arrived before this card
+    _reconcileNoteActions();
     _cleanAiText = _stripNoteBlocks(_cleanAiText);
   }
 
   if (RULE_BLOCK_RE.test(_histRaw)) {
-    _appendRuleCards(_histRaw, aBubble); // each card wires its own click handler
+    _appendRuleCards(_histRaw, aBubble);
     _cleanAiText = _stripRuleBlocks(_cleanAiText);
   }
 
-  // A scheduled task this reply made: its card, with Open (ADR 0023).
   const _histTaskCards = _histRaw.indexOf('[TASK]') !== -1 ? _taskCardsFrom(_histRaw) : [];
 
   const artifact = detectArtifact(_cleanAiText);
@@ -985,25 +805,15 @@ export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx
     const txt = document.createElement('div');
     txt.className = 'conv-md';
     txt.innerHTML = _renderReply(_cleanAiText);
-    // Only fade words in for a freshly-arrived (live) response. Re-renders —
-    // opening a chat from history, hiding/showing the strip, or rendering prior
-    // exchanges — pass animate=false so finished text appears instantly, fully
-    // revealed, instead of replaying the streaming animation every time.
-    // (word-by-word fade-in removed — text renders instantly)
     aBubble.appendChild(txt);
     aBubble.appendChild(_makeResponseActions(() => _cleanAiText, () => userText, aiTs ? new Date(aiTs) : undefined));
   }
 
-  // Persisted photo grid (chat reopened from history) — images above the text,
-  // same as the live render. Clicking opens the shared gallery lightbox.
   if (Array.isArray(aiImages) && aiImages.length) {
     aBubble.insertBefore(buildImageGrid(aiImages), aBubble.firstChild);
   }
 
-  // Persisted web-search sources. Inline chips at the end of the point each one
-  // backs — there is no source list, because the favicon IS the attribution.
-  // With no sources too: a bare-domain link is a chip either way.
-  try { renderCitations(aBubble, Array.isArray(aiSources) ? aiSources : []); } catch { /* never break a replay */ }
+  try { renderCitations(aBubble, Array.isArray(aiSources) ? aiSources : []); } catch { }
   for (const c of _histTaskCards) aBubble.appendChild(c);
 
   wrap.appendChild(uBubble);
@@ -1018,37 +828,24 @@ export function renderConvThread() {
   for (let i = 0; i < conversation.length; i++) {
     if (conversation[i].role === 'user' && conversation[i + 1]?.role === 'assistant') {
       _appendCompletedExchange(conversation[i].content, conversation[i + 1].content, null, conversation[i + 1].ts, i / 2, conversation[i].image, false, conversation[i], conversation[i + 1].images, conversation[i + 1].sources);
-      i++; // skip the assistant message we just rendered
+      i++;
     }
   }
-  // A QuickMind Assistant run's card goes back under its request (see reattachAssistantRun).
-  try { window._qm_reattachAssistantRun && window._qm_reattachAssistantRun(); } catch { /* no run */ }
+  try { window._qm_reattachAssistantRun && window._qm_reattachAssistantRun(); } catch { }
   _scrollToLast();
   adjustHeight();
-  // adjustHeight() resizes the window, which changes what "at the bottom" means.
-  // Re-check the jump-to-bottom button once that settles so it doesn't linger
-  // over a conversation that now fully fits.
   try { requestAnimationFrame(() => { try { _updateScrollBtn(); } catch {} }); } catch {}
 }
 
 export function beginStreamingBubble(userText, messageChips) {
   _hideThinking();
   setFirstChunkReceived(false);
-  // Drop any previous turn's file so THIS response's card comes only from THIS
-  // turn's file_ready (finalize reads window._qm_lastFileReady).
   window._qm_lastFileReady = null;
-  // Same for web-search sources — a stale stash must never attach to this turn.
   window._qm_lastSources = null;
-  // And the out-of-credits note: it belongs to the turn whose stream sent it.
   window._qm_premiumExhausted = null;
-  // A new turn starts with no run card (ADR 0018): one appears with the first
-  // step, or the first thing the answer makes.
   _run = null; _runMarks = {}; _fileMetaKey = '';
-  // Pause the title→tooltip observer for the duration of the stream — otherwise it
-  // fires on every appended word node (see strip-init.js). Resumed on finalize.
   try { window._qm_pauseTitleObserver && window._qm_pauseTitleObserver(); } catch {}
 
-  // Store chips keyed by current turn index
   const turnIdx = Math.floor(conversation.length / 2);
   if (messageChips && messageChips.length > 0) {
     _chipsByTurn.set(turnIdx, messageChips);
@@ -1067,16 +864,10 @@ export function beginStreamingBubble(userText, messageChips) {
   const thinkRow = document.createElement('div');
   thinkRow.className = 'conv-think-row';
   const _initLabel = getResolvedModel() ? `Using ${getResolvedModel()}\u2026` : (getStatusLabel() || 'Thinking\u2026');
-  // Phase glyph + shimmering label. The glyph starts on the "thinking" pulse and
-  // is refined live as the server narrates each phase (see _applyStatus in
-  // ipc-handlers.js); if a model is already resolved, swap straight to its mark.
   thinkRow.innerHTML = `${glyphHTML('thinking')}<span class="conv-think-label qms-sh">${_initLabel}</span>`;
   if (getResolvedModel()) setGlyph(thinkRow.querySelector('.qms-glyph'), { phase: 'model', model: getResolvedModel() });
   wrap.appendChild(thinkRow);
 
-  // No skeleton bars under it. The status line already says what is
-  // happening; four grey bars that never turn into anything just read as
-  // "loading" twice, and pushed the line itself toward the fold.
 
   const thinkTimer = setTimeout(() => {
     if (_streamingThinkRowEl === thinkRow) {
@@ -1096,44 +887,22 @@ export function beginStreamingBubble(userText, messageChips) {
   setStreamingThinkRowEl(thinkRow);
   _serverStreaming = true;
 
-  // AI Voice mode — start a fresh streaming-TTS run for this response.
   if (CFG.aiVoiceMode) ttsStreamReset();
 
-  // Pin this exchange to viewport top synchronously (no RAF/IPC can race).
   _pinToTop(wrap);
 }
 
-/**
- * THE REST OF AN ANSWER, IN THE SAME BUBBLE (2026-11-09).
- *
- * An answer that reached its length limit gets a Continue (shared/cut-notice.js),
- * and the rest streams into the answer it finishes, not a bubble of its own: a
- * list, table or code block that spans the cut then renders as one, and Copy
- * copies all of it. This reopens a finished bubble for streaming: what it
- * showed is put back as the stream's starting text (only the new words animate),
- * and finalize renders the whole once the rest is in. The caller sets
- * streamText to `priorText` first. Returns false when there is nothing to reopen.
- */
 export function resumeStreamingBubble(bubbleEl, priorText, { sources = null } = {}) {
   if (!bubbleEl || !bubbleEl.isConnected || _serverStreaming) return false;
   const prior = String(priorText || '');
   _hideThinking();
-  // This stream's own stash, as at a new turn; the first half's web sources go
-  // back in, or the final render would lose their chips.
   window._qm_lastFileReady = null;
   window._qm_lastSources = Array.isArray(sources) && sources.length ? sources : null;
   window._qm_premiumExhausted = null;
-  // The answer's run card (and what it announced) stays this turn's: the final
-  // render draws the whole answer's cards again, and run-card attach() puts
-  // each in its own row, so a first-half card is replaced, never doubled.
   try { window._qm_pauseTitleObserver && window._qm_pauseTitleObserver(); } catch {}
 
   bubbleEl._qmResumed = true;
   bubbleEl._qmPrior = prior;
-  // The cards the first half made (a note, a reminder) stay where they are:
-  // the final render draws cards only for what the rest adds (_qmCardsFrom),
-  // so none is drawn twice. The text, its badge, the action row and the cut
-  // card go; the text comes back as the stream's start.
   bubbleEl._qmCardsFrom = normalizeControlMarkers(prior).length;
   for (const el of [...bubbleEl.children]) {
     if (el.matches('.conv-md, .conv-intent-badge, .conv-action-row, .qm-cut-notice, .conv-artifact-hdr, .conv-artifact-body, .qmac-credits-out')) el.remove();
@@ -1171,33 +940,20 @@ let _streamTextNode = null;
 let _streamCursor = null;
 let _prevText = '';
 
-// Smooth, constant word-stream WITH live markdown. Server chunks arrive in
-// irregular bursts, so we buffer the text and release it at a steady pace —
-// and render markdown AS IT STREAMS using a stable/tail split that keeps the
-// cost bounded: completed blocks (everything up to the last blank line) are
-// rendered ONCE and never touched again; only the small in-progress tail
-// block re-parses per tick. Bold/italic/headings/lists appear live instead of
-// snapping in at completion (which also shrinks the end-of-stream height jump).
 let _wordTimer = null;
-const WORD_PACE_MS = 16; // steady tick (~one frame)
+const WORD_PACE_MS = 16;
 
 function _renderStreamingMd(node) {
   const text = node._revealed || '';
   let cut = text.lastIndexOf('\n\n');
   let stable = cut >= 0 ? text.slice(0, cut + 2) : '';
-  // Never split inside an unclosed ``` fence — hold the whole fence in the tail
-  // so partial code blocks don't render as broken markdown.
   if (stable && (stable.split('```').length % 2) === 0) {
     stable = stable.slice(0, stable.lastIndexOf('```'));
   }
-  // Same for a draft still being written (ADR 0039): the whole card stays in
-  // the tail, so it renders as one card that grows, not a card and loose text.
   const _openDraft = stable.lastIndexOf('[DRAFT]');
   if (_openDraft !== -1 && stable.indexOf('[/DRAFT]', _openDraft) === -1) {
     stable = stable.slice(0, _openDraft);
   }
-  // …and a new email written without its block: from its Subject line on, the
-  // whole reply is the email, one card that grows.
   if (stable && emailWithoutBlock(text)) stable = '';
   if (stable !== node._stableSrc) {
     node._stableEl.innerHTML = _renderReply(stable);
@@ -1212,8 +968,6 @@ function _streamWords() {
     const node = _streamTextNode;
     const q = node && node._wq;
     if (!node || !q || q.length === 0) { clearInterval(_wordTimer); _wordTimer = null; return; }
-    // ~1 token per tick (smooth, typewriter-like); mild catch-up if a burst backs up
-    // so the stream never lags far behind the server. Tokens alternate word/whitespace.
     let n = q.length > 30 ? 3 : 1;
     while (n-- > 0 && q.length) node._revealed += q.shift();
     _renderStreamingMd(node);
@@ -1221,25 +975,14 @@ function _streamWords() {
   }, WORD_PACE_MS);
 }
 
-// ── Run card (ADR 0018, shared/run-card.js) ──────────────────────────────────
-// One card per request that does real work: its head line is the only
-// "working" indicator (it takes over from the status line the moment the
-// first step arrives), lookups are rows that fold away when it's done, and
-// each thing the answer makes — reminder, note, file, email — is ONE row that
-// starts as a placeholder and becomes the real card in the same slot. It
-// replaces the step trail and the separate busy/result cards, which used to
-// pile into the strip one after another.
-let _run = null;        // this turn's run card
-let _lastRun = null;    // the most recent one (an email can arrive after finalize)
-let _runMarks = {};     // which action markers this stream has already announced
+let _run = null;
+let _lastRun = null;
+let _runMarks = {};
 let _fileMetaKey = '';
 const _WRITE_KIND = { w1: 'rem', w2: 'note', w3: 'file', w4: 'mail' };
 
 function _runResized() { try { adjustHeight(); } catch {} _updateRunDock(); }
 
-/** This turn's run card, created on first use. Before the answer starts it
- *  goes above it (in the status line's place); once the answer is streaming it
- *  goes BELOW, so nothing already being read gets pushed down. */
 function _ensureRun() {
   if (_run && _run.el.isConnected) return _run;
   const bubble = _streamingBubbleEl;
@@ -1254,8 +997,6 @@ function _ensureRun() {
   return _run;
 }
 
-/** A status line arrived (ipc-handlers.js): once the run card is up it is the
- *  card's head line. Model names ("Using Gemini Flash…") are never shown. */
 export function setStepTail(label) {
   if (!label || !_run || _run.finished) return;
   _run.head(label);
@@ -1270,11 +1011,9 @@ export function onStreamStep(step) {
     return;
   }
   run.read(step);
-  // Between steps the model is picking what to do next.
   if (step.state !== 'run') run.head(DEFAULT_TAIL);
 }
 
-// Announce what the answer is making, the moment its marker streams in.
 function _announceFromMarkers(text) {
   const r = () => _ensureRun();
   if (!_runMarks.rem && /\[REMINDER/.test(text)) { _runMarks.rem = 1; const run = r(); if (run && !run.has('w1')) run.action('w1', { state: 'run', kind: 'rem', title: 'Setting a reminder' }); }
@@ -1288,8 +1027,6 @@ function _announceFromMarkers(text) {
       if (run && !run.hasReal('w3')) run.action('w3', { state: 'run', kind: 'file', title: meta && meta.format ? `Making the ${meta.format}` : 'Making the file', sub: meta && meta.name ? meta.name : '' });
     }
   }
-  // The kind of action is only known once its type streams in; until then
-  // the row says it is preparing something, then names it.
   if (/ACTION\\?_JSON/.test(text) && _runMarks.act !== (/send_email/.test(text) ? 'mail' : 'any')) {
     _runMarks.act = /send_email/.test(text) ? 'mail' : 'any';
     const run = _ensureRun();
@@ -1297,9 +1034,6 @@ function _announceFromMarkers(text) {
   }
 }
 
-// ── The docked "waiting for you" bar ─────────────────────────────────────────
-// Something that waits on the user (the email's Send) must never get lost off
-// screen: while its row is scrolled out of view, a slim bar sits above the input.
 let _runDock = null;
 function _updateRunDock() {
   try {
@@ -1342,12 +1076,9 @@ function _scrollRowIntoView(node) {
   } catch {}
 }
 
-/** The action waiting for confirmation (email, calendar, Drive, a tool) as a
- *  row of this turn's run card — Review opens it in place, Send runs it. */
 export function attachConfirmRow(action, execute) {
   let run = _run && _run.el.isConnected ? _run : (_lastRun && _lastRun.el.isConnected ? _lastRun : null);
   if (!run) {
-    // Nothing on screen for this turn yet: a card of its own under the answer.
     const bubbles = convThread.querySelectorAll('.conv-msg-ai');
     const last = bubbles[bubbles.length - 1];
     if (!last || !last.parentNode) return false;
@@ -1366,14 +1097,11 @@ export function attachConfirmRow(action, execute) {
   return true;
 }
 
-/** QuickMind Assistant's run card (src/shared/assistant-surface.js): at the end
- *  of the exchange whose answer proposed the action. */
 export function mountAssistantRun(el) {
   const bubbles = convThread.querySelectorAll('.conv-msg-ai');
   const last = bubbles[bubbles.length - 1];
   const host = last && last.parentNode;
   if (!host || !el) return false;
-  // Which request it belongs to, so it can find its way back (reattachAssistantRun).
   const u = host.querySelector('.conv-user-text');
   el.dataset.forUser = _sameUser(u ? u.textContent : '');
   host.appendChild(el);
@@ -1384,13 +1112,6 @@ export function mountAssistantRun(el) {
 
 const _sameUser = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 400);
 
-/**
- * Put a run card back under the request it belongs to. 2026-10-12: the strip
- * folding itself away (auto-dismiss) resets it and empties the thread, and
- * opening it again rebuilds the thread from the saved conversation, which has
- * no run card: the run's summary was gone. Called after every rebuild; the
- * card goes back only under its own request.
- */
 export function reattachAssistantRun(el) {
   if (!el || el.isConnected || !el.dataset.forUser) return false;
   const wraps = [...convThread.querySelectorAll('.conv-exchange')].reverse();
@@ -1404,7 +1125,6 @@ export function reattachAssistantRun(el) {
   return true;
 }
 
-/** file_ready landed after finalize: upgrade the file row, or add it. */
 export function placeLateFile(file) {
   const run = _lastRun && _lastRun.el.isConnected ? _lastRun : null;
   const existing = (run && run.el.querySelector('[data-file-card]')) || null;
@@ -1423,14 +1143,11 @@ export function updateStreamingBubble(text) {
       const lbl = _streamingThinkRowEl.querySelector('.conv-think-label');
       if (lbl) lbl.textContent = getResolvedModel() ? `Using ${getResolvedModel()}\u2026` : (getStatusLabel() || modelDisplayLabel());
       if (getResolvedModel()) setGlyph(_streamingThinkRowEl.querySelector('.qms-glyph'), { phase: 'model', model: getResolvedModel() });
-      // Hide skeleton loading bars
       if (_streamingThinkRowEl._skelRow) _streamingThinkRowEl._skelRow.style.display = 'none';
     }
     _streamTextNode = document.createElement('div');
     _streamTextNode.className = 'conv-md streaming';
     _streamCursor = null;
-    // Stable/tail split for live markdown (see _renderStreamingMd): completed
-    // blocks land in _stableEl once; the in-progress block re-renders in _tailEl.
     _streamTextNode._stableEl = document.createElement('div');
     _streamTextNode._tailEl = document.createElement('div');
     _streamTextNode.appendChild(_streamTextNode._stableEl);
@@ -1441,19 +1158,10 @@ export function updateStreamingBubble(text) {
     _prevText = '';
     _streamHasMarker = false;
     _streamMarkerScanFrom = 0;
-    // First chunk — content exists and the window height has settled, so
-    // auto-follow can start without fighting the thinking-phase resize.
     _startFollowLoop();
   }
 
   if (_streamTextNode && text !== _prevText) {
-    // Action-block markers ([FILE]/[NOTE_*]/[REMINDER]) must be hidden from the
-    // chat, but the full strip pass is O(n) per chunk → O(n²) over a long stream,
-    // which is what made the strip stutter. So scan only NEW text (+overlap for a
-    // marker split across chunks) for a real marker opening; until one appears,
-    // display text == raw text and we skip the regex AND the indicator scans
-    // entirely. Once a marker is seen we fall back to the full pass (rare — file/
-    // note/reminder generations only).
     if (!_streamHasMarker) {
       const from = Math.max(0, _streamMarkerScanFrom - 16);
       if (_MARKER_OPEN_RE.test(text.slice(from))) _streamHasMarker = true;
@@ -1461,11 +1169,8 @@ export function updateStreamingBubble(text) {
     }
     const displayText = _streamHasMarker ? _hideStreamingMarkers(text) : text;
 
-    // AI Voice mode — speak sentences as they complete during streaming.
     if (CFG.aiVoiceMode) ttsStreamFeed(displayText);
 
-    // What the answer makes becomes a row of the run card the moment its
-    // marker streams in (announced, then filled in at finalize).
     if (_streamHasMarker) _announceFromMarkers(text);
 
     if (_streamHasMarker && /\[RULE_/.test(text) && !_streamingBubbleEl.querySelector('.qmac-proc-rule')) {
@@ -1474,7 +1179,6 @@ export function updateStreamingBubble(text) {
       _streamingBubbleEl.insertBefore(c, _streamTextNode);
     }
 
-    // Queue the new tokens and let _streamWords release them at a steady pace.
     const fed = _streamTextNode._fed || 0;
     if (displayText.length > fed) {
       const delta = displayText.slice(fed);
@@ -1483,9 +1187,8 @@ export function updateStreamingBubble(text) {
       _streamTextNode._fed = displayText.length;
       _streamWords();
     } else if (displayText.length < fed) {
-      // Text shrank (an action-block marker was stripped mid-stream) — re-sync.
       _streamTextNode._revealed = displayText;
-      _streamTextNode._stableSrc = null; // force a stable re-render
+      _streamTextNode._stableSrc = null;
       _streamTextNode._wq = [];
       _streamTextNode._fed = displayText.length;
       _renderStreamingMd(_streamTextNode);
@@ -1496,14 +1199,9 @@ export function updateStreamingBubble(text) {
 
 let _pendingFinalizeIntent = null;
 let _finalizeOnComplete = null;
-// `onComplete` fires only AFTER the word-fade queue has fully drained (the
-// response is done VISUALLY, not just on the wire) — used to flip the send/stop
-// button back to "send" at the right moment instead of mid-animation.
 export function finalizeStreamingBubble(intent, onComplete) {
   _pendingFinalizeIntent = intent;
   _finalizeOnComplete = onComplete || null;
-  // Server has delivered the full response — stop showing "generating" NOW, even
-  // though the word-fade below still has buffered words to reveal.
   _serverStreaming = false;
   try { _updateScrollBtn(); } catch {}
   if (_streamingThinkRowEl) {
@@ -1512,8 +1210,6 @@ export function finalizeStreamingBubble(intent, onComplete) {
     setStreamingThinkRowEl(null);
   }
 
-  // Stop the word pacer and finalize immediately — _finishFinalize re-renders the
-  // FULL markdown from streamText, so any words still queued in the pacer are included.
   const _doFinalize = () => {
     if (_wordTimer) { clearInterval(_wordTimer); _wordTimer = null; }
     _prevText = '';
@@ -1526,21 +1222,11 @@ export function finalizeStreamingBubble(intent, onComplete) {
 
 function _finishFinalize() {
   const intent = _pendingFinalizeIntent;
-  // Were we following the response to the bottom? If so, re-ground to the bottom
-  // after the markdown re-render (below) changes the content height.
   const _wasAtBottom = !_userScrolledUp;
   if (_streamingBubbleEl) {
     _streamingBubbleEl.classList.remove('streaming');
-    // Remove processing indicators
     _streamingBubbleEl.querySelectorAll('.qm-reminder-processing, .qmac-processing').forEach(el => el.remove());
-    // Strip [REMINDER] and [FILE] blocks, extract data for card rendering
-    // Read the blocks from the RAW text, show the stripped one. Reading them
-    // from the stripped text found nothing: stripControlBlocks had already
-    // removed every complete [REMINDER]/[FILE]/[NOTE_*], so the live reminder
-    // and note cards had silently stopped appearing.
     const _raw = normalizeControlMarkers(String(streamText || ''));
-    // A continued answer (resumeStreamingBubble): its first half's cards are
-    // already in place, so cards come only from the rest. Its text is whole.
     const _cardsFrom = Number.isFinite(_streamingBubbleEl._qmCardsFrom) ? _streamingBubbleEl._qmCardsFrom : 0;
     const _cardsSrc = _cardsFrom ? _raw.slice(_cardsFrom) : _raw;
     const _keptCards = _cardsFrom ? [..._streamingBubbleEl.children].filter((el) => el._qmKeep) : [];
@@ -1555,7 +1241,6 @@ function _finishFinalize() {
     let _fileSpec = null;
     if (_cardsSrc.indexOf('[FILE]') !== -1) _fileSpec = extractFileBlocks(_cardsSrc).spec;
     if (snapshotText.indexOf('[FILE]') !== -1) snapshotText = extractFileBlocks(snapshotText).text.trim();
-    // Safety net: never let a bare marker survive into the rendered answer.
     snapshotText = snapshotText.replace(/\[\/?FILE\]/g, '').trim();
     snapshotText = _stripImageBlocks(snapshotText);
     const _noteBlocksText = NOTE_BLOCK_RE.test(_cardsSrc) ? _cardsSrc : null;
@@ -1592,14 +1277,11 @@ function _finishFinalize() {
       mdDiv.innerHTML = _renderReply(snapshotText);
       const lastUserMsg = conversation.length >= 2 ? conversation[conversation.length - 2]?.content : '';
       _streamingBubbleEl.innerHTML = '';
-      // A continued answer's first-half cards, where they were (before the text).
       for (const el of _keptCards) _streamingBubbleEl.appendChild(el);
-      // Each thing the answer made goes into its run-card row (ADR 0018); a
-      // turn without one keeps the cards in the answer as before.
       const _place = (id, card) => { if (_run && _run.el.isConnected) _run.attach(id, card); else _streamingBubbleEl.appendChild(card); };
       if (_reminderData) {
         _place('w1', _buildReminderCard(_reminderData, { live: true }));
-        _reconcileReminderActions(); // wire any reminder-action event that already arrived
+        _reconcileReminderActions();
       }
       if (_noteBlocksText) {
         const _nf = document.createElement('div');
@@ -1607,16 +1289,11 @@ function _finishFinalize() {
         [..._nf.children].forEach((c, i) => _place(i ? `w2.${i}` : 'w2', c));
         _reconcileNoteActions();
       }
-      if (_ruleBlocksText) _appendRuleCards(_ruleBlocksText, _streamingBubbleEl); // each card wires its own click handler
-      // A scheduled task this reply made (ADR 0023): its card now, filled in
-      // by task_created (queued until this pass if it came first).
+      if (_ruleBlocksText) _appendRuleCards(_ruleBlocksText, _streamingBubbleEl);
       if (_cardsSrc.indexOf('[TASK]') !== -1) {
         for (const c of _taskCardsFrom(_cardsSrc)) _streamingBubbleEl.appendChild(c);
       }
-      _reconcileTaskActions(); // apply any task event that arrived while it was written out
-      // A generated file ALWAYS renders a download card. Prefer the server's
-      // file_ready payload (real bytes → instant save); fall back to the spec
-      // parsed from the text (regenerate on click) if bytes didn't arrive.
+      _reconcileTaskActions();
       const _ready = window._qm_lastFileReady;
       if (_ready && (_ready.filename || _ready.spec)) {
         _place('w3', buildFileCard(_ready));
@@ -1625,8 +1302,6 @@ function _finishFinalize() {
         _place('w3', buildFileCard({ spec: _fileSpec, filename: _fileSpec.filename }));
       }
       _streamingBubbleEl.appendChild(mdDiv);
-      // Out of premium credits on the model they picked: say why this answer
-      // came from Auto, under it (shared/credits-out.js).
       const _creditsOut = window._qm_premiumExhausted;
       if (_creditsOut) {
         window._qm_premiumExhausted = null;
@@ -1638,46 +1313,24 @@ function _finishFinalize() {
         } catch {}
       }
       _streamingBubbleEl.appendChild(_makeResponseActions(() => snapshotText, () => lastUserMsg, new Date()));
-      // Web-search sources. Each chip sits at the end of the point it backs —
-      // placed by the model's own [N] marker, or by the character span the
-      // provider gave us when it wrote no markers at all (see
-      // src/shared/citations.js). A source with neither renders nothing rather
-      // than being guessed at a position.
-      //
-      // Sources flush at stream end, usually just before finalize; onSources
-      // stashes them here because the innerHTML reset above would wipe a live
-      // append.
       const _src = window._qm_lastSources;
-      // With no sources too: a bare-domain link is a chip either way.
-      try { renderCitations(mdDiv, Array.isArray(_src) ? _src : []); } catch { /* never break finalize */ }
+      try { renderCitations(mdDiv, Array.isArray(_src) ? _src : []); } catch { }
       if (Array.isArray(_src) && _src.length) window._qm_lastSources = null;
     }
-    // AI Voice mode — speak any trailing sentence not yet voiced during streaming.
     if (CFG.aiVoiceMode && snapshotText && snapshotText.trim() && !artifact) {
       try { ttsStreamFlush(snapshotText); } catch {}
     }
     setStreamingBubbleEl(null);
   }
-  // The request is over: the run card folds its lookups and says what happened.
   if (_run && _run.el.isConnected) _run.finish();
-  // Read before _trimSpacer, which ends the pin.
   const _wasFollowing = _following;
   _following = false;
   _trimSpacer();
-  // Settle flush at the end of the answer ONLY IF the user chose to follow it.
-  // The final markdown re-render makes the content taller (headings, lists,
-  // margins) than the plain streamed text, so a follow used to end a sliver
-  // short of the new bottom. Anyone else stays where they are: at the start of
-  // the answer, or wherever they scrolled to read — never yanked to the end.
   if (_wasFollowing && !_userScrolledUp) {
     _scrollTo(_contentMaxScrollTop());
   }
   try { _updateScrollBtn(); } catch {}
-  // Fire the completion hook now that the word-fade has fully drained — this is
-  // the true "done" moment for the send/stop button.
   if (_finalizeOnComplete) { const cb = _finalizeOnComplete; _finalizeOnComplete = null; try { cb(); } catch {} }
-  // Stream is fully done — re-enable the title→tooltip observer (paused in
-  // beginStreamingBubble) and sweep for any titles added meanwhile.
   try { window._qm_resumeTitleObserver && window._qm_resumeTitleObserver(); } catch {}
 }
 
@@ -1687,14 +1340,9 @@ export function clearConvThread(animated = false) {
     convThread.innerHTML = '';
     setStreamingBubbleEl(null);
     setStreamingThinkRowEl(null);
-    // Thread is now empty — nothing extends below the fold, so the jump-to-bottom
-    // button must go. Without this it lingered from the prior conversation into
-    // the fresh chat (the empty thread is never re-measured otherwise).
     if (_scrollBtn) _scrollBtn.classList.remove('show', 'generating');
-    // Defensive: a reset/new-chat mid-stream must not leave the title observer
-    // paused (it would stop converting tooltips until the next stream finalizes).
     try { window._qm_resumeTitleObserver && window._qm_resumeTitleObserver(); } catch {}
-    if (animated) _chipsByTurn.clear(); // new chat — chips are no longer relevant
+    if (animated) _chipsByTurn.clear();
   };
   if (animated && convThread.innerHTML) {
     convThread.classList.add('conv-swipe-up');
@@ -1704,9 +1352,6 @@ export function clearConvThread(animated = false) {
   }
 }
 
-// ── Chip state ───────────────────────────────────────────────────────────────
-// Maps turn index → chips array, persists across DOM re-renders.
-// Cleared only on animated clear (new chat), not on history re-render.
 const _chipsByTurn = new Map();
 
 const MAX_VISIBLE_CHIPS = 4;
@@ -1714,8 +1359,6 @@ const MAX_VISIBLE_CHIPS = 4;
 function _makeChipRow(chips) {
   if (!chips || chips.length === 0) return null;
 
-  // Uploaded images render inline as real previews (click to expand), not as
-  // "filename" chips. Everything else stays a chip.
   const images = chips.filter(c => c.imageData);
   const rest   = chips.filter(c => !c.imageData);
   const visible = rest.slice(0, MAX_VISIBLE_CHIPS);
@@ -1724,7 +1367,6 @@ function _makeChipRow(chips) {
   const wrap = document.createElement('div');
   wrap.className = 'conv-msg-attachments';
 
-  // Images first, on their own row above the chips.
   if (images.length > 0) {
     const imgRow = document.createElement('div');
     imgRow.className = 'conv-msg-images';
@@ -1806,66 +1448,34 @@ function _makeChipRow(chips) {
   return wrap.childNodes.length > 0 ? wrap : null;
 }
 
-// ── Scroll state ─────────────────────────────────────────────────────────────
-// _pinnedTop: the scrollTop value that puts the current streaming exchange at
-//   the top of the viewport. Set by _pinToTop, cleared by _trimSpacer.
-// _userScrolledUp: true when the user scrolls up during streaming (any upward
-//   movement pauses auto-follow; scrolling back to the bottom resumes it).
-// _progScroll: true while WE are setting scrollTop — suppresses the scroll
-//   event listener so it doesn't misread our moves as user intent.
 let _pinnedTop      = -1;
 let _userScrolledUp = false;
-// _following: the view chases the end of a growing answer. OFF for every new
-//   exchange: the question is pinned to the top and the answer opens under
-//   it, so a long answer is read from its first line (2026-10-24: "the answer
-//   displays at the bottom instead of the beginning — I have to scroll up to
-//   read it from the start"). It turns on only when the user asks to follow:
-//   they scroll down to the end themselves, or tap the ↓ button mid-stream.
 let _following      = false;
 let _progScroll     = false;
 let _followTimer    = null;
 let _lastScrollTop  = 0;
 
-// Track user interaction — any wheel/touch/pointer on the thread pauses auto-follow.
-// Resume only when user scrolls to within 30px of the bottom.
 let _userInteracting = false;
 let _interactTimer = null;
 
-// ── Jump-to-bottom button + auto-hiding scrollbar ────────────────────────────
 const _scrollBtn = document.getElementById('convScrollBtn');
 let _scrollbarHideTimer = null;
 let _smoothTimer = null;
 
-// True only while the SERVER is still streaming the response. Cleared the moment
-// the full response arrives (finalizeStreamingBubble) — NOT after the cosmetic
-// word-by-word fade drains — so the "generating" dots match the send button,
-// which reverts to ↓/send as soon as there's nothing left to stop.
 let _serverStreaming = false;
 function _isGenerating() { return _serverStreaming; }
 
-// ── Streaming-state probes for the message queue ─────────────────────────────
-// `isStreaming()` is true from the moment a response begins until the server
-// finishes (the accurate "currently generating" signal — `isProc` is reset too
-// early to rely on). `isStreamSettling()` stays true a little longer, until the
-// word-by-word fade has fully drained, so the queue won't start the next
-// message while the previous one is still finalizing its DOM.
 export function isStreaming() { return _serverStreaming; }
 export function isStreamSettling() {
   return _serverStreaming || !!_streamTextNode || !!_wordTimer;
 }
-// Hard-reset streaming state — used on error/cancel where finalize never runs,
-// so a stuck `_serverStreaming` doesn't wedge the queue or trap new sends.
 export function abortStreaming() {
   _serverStreaming = false;
-  _pinnedTop = -1; // also kills the follow rAF loop on its next frame
+  _pinnedTop = -1;
   _following = false;
   if (_wordTimer) { clearInterval(_wordTimer); _wordTimer = null; }
   _streamTextNode = null;
   _streamCursor = null;
-  // The "Thinking…" row and its skeleton bars belong to THIS turn and are only
-  // ever retired by finalize. On an error finalize never runs, so they kept
-  // shimmering under the error — which read as "still trying" (the plan-limit
-  // report). The skeleton is a sibling of the row, not a child: remove both.
   if (_streamingThinkRowEl) {
     clearTimeout(_streamingThinkRowEl._timer);
     try { _streamingThinkRowEl._skelRow?.remove(); } catch {}
@@ -1874,29 +1484,15 @@ export function abortStreaming() {
   }
   if (_run && _run.el.isConnected && !_run.finished) _run.finish();
   try { _updateScrollBtn(); } catch {}
-  // Cancelled/errored mid-stream — make sure the observer is restored.
   try { window._qm_resumeTitleObserver && window._qm_resumeTitleObserver(); } catch {}
 }
 
-// Show the button when scrolled up (and there's actually something to scroll);
-// swap its icon to the animated dots while the AI is generating.
 function _updateScrollBtn() {
   if (!_scrollBtn) return;
-  // At rest (not generating), the ONLY reason to show the jump-to-bottom button
-  // is that the user has scrolled up with content below them. If we're already
-  // at the bottom there is nothing to jump to — never show it. This fixes the
-  // button lingering on first open / at the bottom of a settled conversation,
-  // where the stale `below` measurement (taken before the programmatic scroll
-  // settled) would otherwise keep it visible.
   if (!_isGenerating() && _atBottom()) {
     _scrollBtn.classList.remove('show', 'generating');
     return;
   }
-  // Show ONLY when real content extends below the visible area — measured from the
-  // last exchange's actual position, NOT scrollHeight. During streaming the strip
-  // appends an invisible bottom spacer (so the exchange can pin to the top); that
-  // spacer inflates scrollHeight, which would wrongly show the button over empty
-  // space. Measuring the last .conv-exchange ignores the spacer.
   let below = false;
   const exchanges = convThread.querySelectorAll('.conv-exchange');
   const last = exchanges[exchanges.length - 1];
@@ -1904,18 +1500,11 @@ function _updateScrollBtn() {
     const threadBottom = convThread.getBoundingClientRect().bottom;
     below = last.getBoundingClientRect().bottom > threadBottom + 8;
   }
-  // While generating, being detached from the follow is reason enough to show
-  // the "…" button — the exchange is pinned to the top with a spacer below it,
-  // so its bottom often ISN'T clipped yet even though new content is coming.
   const show = below || (_isGenerating() && _userScrolledUp);
   _scrollBtn.classList.toggle('show', show);
   _scrollBtn.classList.toggle('generating', _isGenerating());
 }
 
-// _updateScrollBtn reads layout (getBoundingClientRect ×2). During streaming the
-// drain ticks ~60×/sec, so calling it raw every tick reflows constantly and makes
-// the strip feel laggy. Throttle it to ~8×/sec — fast enough that the jump-to-
-// bottom button still appears promptly, cheap enough to not jank the reveal.
 let _scrollBtnTs = 0;
 function _updateScrollBtnThrottled() {
   const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -1924,16 +1513,12 @@ function _updateScrollBtnThrottled() {
   _updateScrollBtn();
 }
 
-// Reveal the scrollbar briefly while scrolling, then fade it back out.
 function _flashScrollbar() {
   convThread.classList.add('scrolling');
   clearTimeout(_scrollbarHideTimer);
   _scrollbarHideTimer = setTimeout(() => convThread.classList.remove('scrolling'), 1000);
 }
 
-// Smooth ease-out scroll to the very bottom. The target is recomputed every frame
-// so it lands cleanly even while the response is still growing (it catches up to
-// the moving bottom instead of stopping short). The view is left at the bottom.
 let _jumpRaf = null;
 function _smoothScrollToBottom(duration = 360) {
   if (_jumpRaf) cancelAnimationFrame(_jumpRaf);
@@ -1944,14 +1529,14 @@ function _smoothScrollToBottom(duration = 360) {
   const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
   const step = (now) => {
     const t = Math.min(1, (now - t0) / duration);
-    const target = _contentMaxScrollTop(); // recompute (content may grow)
+    const target = _contentMaxScrollTop();
     _scrollTo(start + (target - start) * easeOutCubic(t));
     _flashScrollbar();
     if (t < 1) {
       _jumpRaf = requestAnimationFrame(step);
     } else {
       _jumpRaf = null;
-      _scrollTo(_contentMaxScrollTop()); // settle exactly at the last message
+      _scrollTo(_contentMaxScrollTop());
       _updateScrollBtn();
     }
   };
@@ -1960,29 +1545,11 @@ function _smoothScrollToBottom(duration = 360) {
 
 function _jumpToBottom() {
   _userScrolledUp = false;
-  // Mid-stream ("…" state): the user asked to follow — the follow rAF loop
-  // glides down and KEEPS following, instead of a one-shot tween that stops dead.
   if (_isGenerating() && _pinnedTop >= 0) { _following = true; _startFollowLoop(); _updateScrollBtn(); return; }
-  // Idle (↓ state): smooth ease-out scroll to the bottom.
   _smoothScrollToBottom();
 }
 if (_scrollBtn) _scrollBtn.addEventListener('click', _jumpToBottom);
 
-/**
- * Re-evaluate the jump-to-bottom button.
- *
- * THE STRIP'S DOM OUTLIVES ITS VISIBILITY. Expanding does not rebuild the
- * conversation — the same document is re-shown — so whatever `show` state the
- * button was left in when the strip last closed is still on the element when
- * it reopens. It was last set mid-stream, when being detached from the follow
- * genuinely warranted the button, and nothing re-asked the question on the way
- * back in: "the arrow down shows even though I already am at the bottom last
- * message of the chat."
- *
- * Layout is only correct once the expand animation has settled and the thread
- * has its final clientHeight, so this re-checks across the morph rather than
- * once at the start of it.
- */
 export function refreshScrollAffordance() {
   _userScrolledUp = !_atBottom();
   _updateScrollBtn();
@@ -1991,40 +1558,16 @@ export function refreshScrollAffordance() {
   }, ms));
 }
 
-/**
- * Is the last message fully in view?
- *
- * MEASURED FROM CONTENT, not scrollHeight — and that distinction is the whole
- * bug. During streaming the thread carries a `.conv-bottom-spacer` that
- * manufactures scroll room below the content so a short exchange can pin to
- * the top of the viewport. scrollHeight includes it, so a scroll-geometry
- * "bottom" sits at the end of that empty space, not at the end of the words.
- *
- * The button's own visibility test already measured content (`below` in
- * _updateScrollBtn) while this measured scroll room, and the two disagreeing
- * is exactly what the user saw: the arrow showing at the last message, and a
- * click that "just pushes me down a bit more" — into the spacer.
- *
- * Both now ask the same question of the same geometry, so they cannot drift.
- */
 function _atBottom() {
   const exchanges = convThread.querySelectorAll('.conv-exchange');
   const last = exchanges[exchanges.length - 1];
   if (last) {
     return last.getBoundingClientRect().bottom <= convThread.getBoundingClientRect().bottom + 8;
   }
-  // No exchanges yet (empty thread): fall back to scroll geometry, where there
-  // is no spacer to distort it.
   const maxST = convThread.scrollHeight - convThread.clientHeight;
   return convThread.scrollTop >= maxST - 30;
 }
 
-/**
- * The lowest scrollTop that still shows only real content.
- *
- * Anything past this is spacer. Jumping "to the bottom" has to mean the bottom
- * of the conversation, never the bottom of the scroll range.
- */
 function _contentMaxScrollTop() {
   const exchanges = convThread.querySelectorAll('.conv-exchange');
   const last = exchanges[exchanges.length - 1];
@@ -2037,9 +1580,6 @@ function _contentMaxScrollTop() {
 }
 
 convThread.addEventListener('wheel', () => {
-  // Pause auto-follow while actively scrolling so the follow timer never fights
-  // the user's wheel/trackpad. When motion settles, resume only if they left the
-  // view at the bottom — otherwise stay paused so they can read.
   _userInteracting = true;
   _flashScrollbar();
   clearTimeout(_interactTimer);
@@ -2047,7 +1587,7 @@ convThread.addEventListener('wheel', () => {
     _userInteracting = false;
     _userScrolledUp = !_atBottom();
     _following = _wantsToFollow();
-    _updateScrollBtn(); // reflect the new detach state ("…" appears mid-stream)
+    _updateScrollBtn();
   }, 300);
 }, { passive: true });
 
@@ -2062,10 +1602,6 @@ convThread.addEventListener('touchend', () => {
   _updateScrollBtn();
 }, { passive: true });
 
-// Mid-stream, the user follows the answer down only by going there: scrolled
-// below the pinned question, all the way to the end of what has arrived.
-// Sitting at the pin with a short answer is not asking to follow — that is
-// where every answer starts.
 function _wantsToFollow() {
   return _pinnedTop >= 0 && convThread.scrollTop > _pinnedTop + 4 && _atBottom();
 }
@@ -2074,33 +1610,16 @@ convThread.addEventListener('scroll', () => {
   _updateRunDock();
   const st = convThread.scrollTop;
   _lastScrollTop = st;
-  if (_isProgScroll()) return; // ignore our own programmatic follow-scrolls
-  // A morphing window clamps scrollTop every frame, which fires this listener
-  // every frame — flashing the scrollbar in during every collapse and forcing
-  // a sync layout each time. None of it is a real user scroll.
+  if (_isProgScroll()) return;
   if (document.body.classList.contains('qm-morphing')) return;
   _flashScrollbar();
   if (_pinnedTop >= 0) {
-    // Follow strictly by position: scrolled down to the end → follow; away →
-    // pause. This stops the follow loop from yanking the view during a manual
-    // scroll (no jitter), and follows again once the user goes back down.
     _userScrolledUp = st < (convThread.scrollHeight - convThread.clientHeight) - 30;
     _following = !_userScrolledUp && st > _pinnedTop + 4;
   }
-  // Refresh AFTER the detach state changed so the button reflects this event.
-  // Throttled variant: the raw one is a querySelectorAll + 2 getBoundingClientRect
-  // forced sync layout, and the throttled wrapper exists precisely because
-  // "calling it raw every tick reflows constantly" — this listener was the one
-  // caller still bypassing it.
   _updateScrollBtnThrottled();
 }, { passive: true });
 
-// Programmatic scroll: syncs both scrollTop and elements.js targetScroll, and
-// prevents the scroll listener from treating it as a user action. The scroll
-// event from a scrollTop write fires ASYNCHRONOUSLY (next render pass), so a
-// boolean cleared in a microtask is gone before the event arrives — a short
-// timestamp window is what actually covers it. (The old microtask clear made
-// the follow glide's own events read as user scrolling → instant re-detach.)
 let _progTs = 0;
 function _scrollTo(value) {
   _progScroll = true;
@@ -2112,7 +1631,6 @@ function _isProgScroll() {
   return _progScroll || (performance.now() - _progTs < 80);
 }
 
-// Get-or-create the bottom spacer div; always moves it to the end of convThread.
 function _upsertSpacer() {
   let s = convThread.querySelector('.conv-bottom-spacer');
   if (!s) {
@@ -2125,37 +1643,25 @@ function _upsertSpacer() {
   return s;
 }
 
-// Pin a freshly-appended exchange to the top of the viewport.
-// Called synchronously from beginStreamingBubble right after appendChild —
-// no RAF or IPC tick can race between the append and this scroll.
 function _pinToTop(exchange) {
   _userScrolledUp = false;
   _following = false;
   _pinnedTop = -1;
 
   const spacer = _upsertSpacer();
-  // Temporarily set a large spacer so positions are measurable
   spacer.style.height = convThread.clientHeight + 'px';
-  void convThread.scrollHeight; // force reflow so positions are current
+  void convThread.scrollHeight;
 
   const threadRect = convThread.getBoundingClientRect();
   const exRect     = exchange.getBoundingClientRect();
-  // Content-relative top (invariant to current scrollTop value)
   const exTop  = convThread.scrollTop + (exRect.top - threadRect.top);
   _pinnedTop   = Math.max(0, exTop - 14);
-  // Whatever the message's height, the reply's first line must be on screen:
-  // if pinning the message's top would leave the status line under it below
-  // the fold, pin just low enough to show it (a long message used to push it
-  // out of view, so sending looked like nothing happened). Scroll no further
-  // than that, so as much of the message as fits stays in view.
   const _u = exchange.querySelector('.conv-msg-user');
   if (_u) {
     const uBottom = convThread.scrollTop + (_u.getBoundingClientRect().bottom - threadRect.top);
     _pinnedTop = Math.max(_pinnedTop, Math.round(uBottom + 72 - convThread.clientHeight));
   }
 
-  // Shrink spacer to only what's needed to make _pinnedTop reachable.
-  // contentEnd = bottom of real content (excluding spacer).
   const pbPx = parseFloat(getComputedStyle(convThread).paddingBottom) || 14;
   const exBottom = convThread.scrollTop + (exRect.bottom - threadRect.top);
   const contentEnd = exBottom + pbPx;
@@ -2165,16 +1671,8 @@ function _pinToTop(exchange) {
   void convThread.scrollHeight;
 
   _scrollTo(_pinnedTop);
-  // NOTE: the follow loop is deliberately NOT started here. During the
-  // thinking phase the strip window is still animating its height, and a
-  // per-frame bottom-chase against a moving viewport made the whole strip
-  // jitter until text arrived. The loop starts on the FIRST CHUNK instead
-  // (updateStreamingBubble) — before that there's nothing to follow.
 }
 
-// Follow AI content growth during streaming: scroll down if the response grows
-// past the viewport bottom, but never scroll above _pinnedTop (which would
-// reveal previous exchanges — that defeats the Gemini-style pin).
 function _followStreaming() {
   _followTimer = null;
   if (_userScrolledUp || _userInteracting || _pinnedTop < 0) return;
@@ -2185,45 +1683,23 @@ function _followStreaming() {
   const last      = exchanges[exchanges.length - 1];
   if (!last) return;
 
-  // getBoundingClientRect forces a synchronous layout — positions are accurate.
   const threadRect = convThread.getBoundingClientRect();
   const exRect     = last.getBoundingClientRect();
   const exBottom   = convThread.scrollTop + (exRect.bottom - threadRect.top);
   const pbPx       = parseFloat(getComputedStyle(convThread).paddingBottom) || 14;
-  const contentEnd = exBottom + pbPx; // true last pixel of real content
+  const contentEnd = exBottom + pbPx;
 
-  // Chase the bottom of the growing response, but floor at the pinned position.
   const target = Math.max(_pinnedTop, exBottom + 14 - clientH);
 
-  // Size spacer so maxScrollTop = target exactly — this keeps the thread
-  // scrollable down to the latest token (no empty void below it). The actual
-  // view movement happens in the follow rAF loop below, which chases
-  // maxScrollTop every frame while the user hasn't nudged away.
   spacer.style.height = Math.max(0, target + clientH - contentEnd) + 'px';
   void convThread.scrollHeight;
   _updateScrollBtn();
 }
 
-// ── Auto-follow while streaming ──────────────────────────────────────────────
-// Eased per-frame chase of the bottom: the view keeps up with the growing
-// response as long as the user hasn't nudged the thread (wheel/touch/scroll-up
-// sets _userScrolledUp above, which pauses this instantly — the "…" button
-// takes over). Scrolling back to the bottom, or tapping the jump button,
-// re-attaches. Only ever scrolls DOWN; maxScrollTop is floored at _pinnedTop
-// by the spacer sizing in _followStreaming, so it never reveals prior turns.
 let _followRaf = null;
 let _followTarget = -1;
 let _followMeasureTs = 0;
-// The follow target is measured from CONTENT (the last exchange's bottom,
-// floored at the pinned position) — NOT from scrollHeight. scrollHeight
-// includes the reachability spacer, which resizes on a slower 400ms cadence:
-// chasing it let the view dip into stale spacer space between spacer ticks and
-// get clamped back on the next one — the up/down jitter on the first words of
-// a response. Measured every ~120ms (getBoundingClientRect is a forced layout;
-// per-frame would jank the reveal).
 function _measureFollowTarget() {
-  // Not following: the view stays where the question was pinned, and the
-  // answer grows below it (the ↓ button says there is more).
   if (!_following) return _pinnedTop;
   const exchanges = convThread.querySelectorAll('.conv-exchange');
   const last = exchanges[exchanges.length - 1];
@@ -2235,16 +1711,10 @@ function _measureFollowTarget() {
 }
 function _startFollowLoop() {
   if (_followRaf) return;
-  _followMeasureTs = 0; // force a fresh measure on the first frame
+  _followMeasureTs = 0;
   const step = () => {
     _followRaf = null;
-    if (_pinnedTop < 0) return; // streaming over — loop dies on its own
-    // Don't chase a target while the WINDOW is morphing. The common open path
-    // is expand-on-first-chunk, so this loop is usually running through the
-    // whole animation — and clientHeight (plus the content height) changes
-    // every frame for reasons that have nothing to do with streaming. Measuring
-    // and scrolling against that is forced layout per frame plus visible
-    // scroll jitter on top of the morph. Resume, with a fresh measure, on end.
+    if (_pinnedTop < 0) return;
     if (document.body.classList.contains('qm-morphing')) {
       _followMeasureTs = 0;
       _followRaf = requestAnimationFrame(step);
@@ -2269,8 +1739,6 @@ function _stopFollowLoop() {
   if (_followRaf) { cancelAnimationFrame(_followRaf); _followRaf = null; }
 }
 
-// After streaming ends: trim the spacer so there's no empty void below the last
-// message. The current scroll position (showing the finished response) is preserved.
 function _trimSpacer() {
   _pinnedTop = -1;
   _stopFollowLoop();
@@ -2280,11 +1748,10 @@ function _trimSpacer() {
   const last = exchanges[exchanges.length - 1];
   if (!last) { spacer.style.height = '0px'; return; }
 
-  // Save scroll position: setting spacer='0px' may briefly clamp scrollTop.
   const savedTop = convThread.scrollTop;
 
   spacer.style.height = '0px';
-  void convThread.scrollHeight; // force reflow — may clamp scrollTop momentarily
+  void convThread.scrollHeight;
 
   const clientH    = convThread.clientHeight;
   const threadRect = convThread.getBoundingClientRect();
@@ -2292,38 +1759,17 @@ function _trimSpacer() {
   const exTop      = convThread.scrollTop + (exRect.top    - threadRect.top);
   const exBottom   = convThread.scrollTop + (exRect.bottom - threadRect.top);
 
-  // Use the actual last pixel of content rather than scrollHeight.
-  // scrollHeight is clamped to clientHeight when content < viewport, which would
-  // make the spacer formula produce a value too small to enable scrolling.
   const pbPx       = parseFloat(getComputedStyle(convThread).paddingBottom) || 14;
-  const contentEnd = exBottom + pbPx; // true content height with spacer removed
+  const contentEnd = exBottom + pbPx;
 
-  // maxScrollTop should allow scrolling until last exchange top OR last exchange
-  // bottom reaches the viewport edge, whichever needs more scroll range.
   const desired = Math.max(exTop - 14, exBottom + 14 - clientH, 0);
   spacer.style.height = Math.max(0, desired + clientH - contentEnd) + 'px';
-  void convThread.scrollHeight; // apply new height before restoring scrollTop
+  void convThread.scrollHeight;
 
-  // Restore the scroll position if the browser clamped it during measurement.
   if (convThread.scrollTop < savedTop) _scrollTo(savedTop);
-  _updateScrollBtn(); // stream ended → icon back to ↓, recompute visibility
+  _updateScrollBtn();
 }
 
-/**
- * The end of the conversation: the last thing said, yours or the AI's, with
- * its last line on screen.
- *
- * Reopening the strip lands here (2026-11-04: "when I open the mini strip
- * again … it snaps me all the way up to the beginning of the conversation. I
- * should be all the way down to the last thing that was said"). A close keeps
- * the thread now (lib/stripChat.js), and an empty one is rebuilt from storage
- * when 'strip-animate-in' arrives; either way nothing scrolled it, and a
- * rebuilt thread starts at its top, the first question of the conversation.
- *
- * Applied again while the window settles (its height still moves after the
- * reveal), unless the person has scrolled in the meantime: their scroll wins.
- * Never while an answer is streaming — its pin and follow own the view.
- */
 let _userScrollAt = 0;
 let _endTimers = [];
 export function showConversationEnd() {
@@ -2342,8 +1788,6 @@ export function showConversationEnd() {
   apply();
   for (const ms of [120, 360, 720]) _endTimers.push(setTimeout(apply, ms));
 }
-// A person scrolling, by wheel, touch, keyboard or the scroll bar (a mousedown
-// in the thread), cancels any pending return to the end.
 for (const ev of ['wheel', 'touchstart', 'mousedown', 'keydown']) {
   convThread.addEventListener(ev, () => { _userScrollAt = performance.now(); }, { passive: true, capture: true });
 }
@@ -2358,8 +1802,6 @@ export function _scrollToLast() {
   const exRect     = last.getBoundingClientRect();
   const exTop      = convThread.scrollTop + (exRect.top - threadRect.top);
   _scrollTo(Math.max(0, exTop - 14));
-  // The programmatic scroll above is ignored by the scroll listener, so refresh
-  // the jump-to-bottom button here (now scrollTop reflects the settled position).
   try { _updateScrollBtn(); } catch {}
 }
 
@@ -2377,12 +1819,10 @@ export function _scrollThread(force) {
 
 export function resetScrollLock() { _userScrolledUp = false; }
 
-// Re-pin to the last exchange after prior exchanges are inserted above it.
 export function repinCurrentExchange() {
   const exchanges = convThread.querySelectorAll('.conv-exchange');
   const last = exchanges[exchanges.length - 1];
   if (last) _pinToTop(last);
 }
 
-// Expose for lazy window calls from other modules
 window._qm_renderConvThread = renderConvThread;

@@ -1,20 +1,5 @@
 'use strict';
 
-/**
- * processingReceipt — one line saying where the time after End went, and how
- * much memory the machine had while it went:
- *
- *   processing took 368.2s: speaker poller 0.2s, transcriber drain 3.1s,
- *   diarization 352.0s (final pass: 38.0 min of audio, cpu 396.0s, peak 957 MB;
- *   7 live passes, longest 120.0s, peak 900 MB), naming 0.1s, audit 0.1s,
- *   notes 12.4s · after End: memory available 31% at lowest, swap 2.1 GB,
- *   QuickMind 850 MB, diarizer 957 MB
- *
- * It is the first thing to read when a meeting "took forever" or the machine
- * froze while it processed (docs/runbooks/meeting-diagnostics.md). Pure; every
- * part is optional — a cloud meeting has no diarizer, Windows samples no
- * helpers, an old runtime reports no peak memory.
- */
 
 const sec = (ms) => `${(ms / 1000).toFixed(1)}s`;
 const size = (mbv) => (mbv >= 1024 ? `${(mbv / 1024).toFixed(1)} GB` : `${Math.round(mbv)} MB`);
@@ -64,13 +49,6 @@ function memoryDetail(resources) {
   return bits.length ? ` · ${when}: ${bits.join(', ')}` : '';
 }
 
-/**
- * @param {{ processing?: {totalMs, pollerMs, recorderMs, summaryMs, steps?}, runs?: object, resources?: object }} p
- *   processing  ipc/meeting.js's clock: the whole wait, and the recorder's own
- *               stats.timeline as `steps`
- *   runs        the recorder's stats.diarizationRuns
- *   resources   resourceMonitor's summary
- */
 function describeProcessing({ processing, runs, resources } = {}) {
   if (!processing || !fin(processing.totalMs)) return null;
   const parts = [];

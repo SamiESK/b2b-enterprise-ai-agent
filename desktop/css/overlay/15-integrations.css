@@ -1,4 +1,3 @@
-/* ── Integrations ─────────────────────────────────────────────────────────── */
 .int-grid { display: flex; flex-direction: column; gap: 24px; }
 
 .int-category {}
@@ -22,7 +21,6 @@
   border-color: rgba(34,197,94,0.35);
   background: rgba(34,197,94,0.04);
 }
-/* Not-yet-available integrations: greyed out and inert. */
 .int-card--soon {
   opacity: 0.5;
   filter: grayscale(1);

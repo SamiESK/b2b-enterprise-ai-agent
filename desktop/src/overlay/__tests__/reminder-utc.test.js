@@ -7,18 +7,6 @@ import { parseUtcInstant } from '../../shared/message-time.js';
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 
-// ── "1:30 PM" CAME BACK AS "5:30 PM" ────────────────────────────────────────
-//
-// Reminders are stored in UTC. The model converts from the user's local time
-// and writes remind_at — but often without the trailing Z. An ISO string with
-// no zone is parsed by JavaScript as LOCAL, so a reminder correctly converted
-// to 17:30 UTC rendered on the confirmation card as 5:30 PM for a user in
-// Eastern time: the right instant, shown four hours wrong, in the one place
-// the user actually reads it.
-//
-// The DB round trip never exposed this — Postgres returns a Date that
-// serializes with the Z. Only the cards, built from the model's raw string,
-// saw the naive form.
 
 describe('parseUtcInstant', () => {
   const iso = (v) => { const d = parseUtcInstant(v); return d && d.toISOString(); };
@@ -29,8 +17,6 @@ describe('parseUtcInstant', () => {
 
   it('leaves a string that already declares its zone alone', () => {
     expect(iso('2026-09-23T17:30:00Z')).toBe('2026-09-23T17:30:00.000Z');
-    // An explicit offset must NOT be re-interpreted as UTC — Google Calendar
-    // events legitimately carry one.
     expect(iso('2026-09-23T13:30:00-04:00')).toBe('2026-09-23T17:30:00.000Z');
     expect(iso('2026-09-23T19:30:00+02:00')).toBe('2026-09-23T17:30:00.000Z');
   });

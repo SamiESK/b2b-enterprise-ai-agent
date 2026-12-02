@@ -1,19 +1,11 @@
 'use strict';
 
-/**
- * otp.js — Custom 6-digit OTP via Resend.
- *
- * Codes are stored in-memory with a 10-minute expiry and max 5 verification attempts.
- */
 
 const { Resend } = require('resend');
 const { client: redis } = require('./redis');
 
-// In-memory fallback: email → { code, expiresAt, attempts }
 const _store = new Map();
-const CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-// Who signup codes come FROM — the API's one sender address, with the story
-// of why it is not onboarding@resend.dev (mailer.js).
+const CODE_TTL_MS = 10 * 60 * 1000;
 const { MAIL_FROM } = require('./mailer');
 
 const CODE_TTL_S  = 10 * 60;
@@ -25,9 +17,8 @@ function _getResend() {
   return new Resend(apiKey);
 }
 
-/** Generate and store a 6-digit OTP, then email it via Resend. */
 async function sendOtp(email) {
-  const code = String(Math.floor(100000 + Math.random() * 900000)); // "100000"–"999999"
+  const code = String(Math.floor(100000 + Math.random() * 900000));
   const key = email.toLowerCase();
   const data = { code, expiresAt: Date.now() + CODE_TTL_MS, attempts: 0 };
   if (redis) {
@@ -56,18 +47,16 @@ async function sendOtp(email) {
   return true;
 }
 
-/** Verify a code for the given email. Throws on failure. */
 async function verifyOtpCode(email, code) {
   const key = email.toLowerCase();
 
-  // Load entry from Redis or in-memory fallback
   let entry = null;
   let fromRedis = false;
   if (redis) {
     try {
       const raw = await redis.get(`otp:${key}`);
       if (raw) { entry = JSON.parse(raw); fromRedis = true; }
-    } catch { /* fall through */ }
+    } catch { }
   }
   if (!entry) entry = _store.get(key);
 
@@ -84,7 +73,6 @@ async function verifyOtpCode(email, code) {
   }
 
   if (entry.code !== String(code).trim()) {
-    // Persist updated attempt count
     if (fromRedis) {
       const ttl = Math.max(1, Math.ceil((entry.expiresAt - Date.now()) / 1000));
       redis.set(`otp:${key}`, JSON.stringify(entry), 'EX', ttl).catch(() => {});

@@ -9,17 +9,6 @@ const require = createRequire(import.meta.url);
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * THE × ON WINDOWS: OFF THE TASKBAR, STILL RUNNING IN THE TRAY.
- *
- * 2026-11-09, the owner: "if a user hits the "x" button, it should remove the
- * app from the list of apps on the bottom windows opened app. but continue to
- * run on the running apps visible on the app tray … cause right now hitting
- * the "x" button will just minimize it on windows."
- *
- * The real `close-window` and `minimize-window` handlers (ipc/settings.js) and
- * the real windowManager; Electron, the window and the tray are stand-ins.
- */
 
 const handlers = {};
 let calls, data, store, state, wm, B;
@@ -83,7 +72,6 @@ beforeEach(() => {
   B._reset();
   state.mainWindow = fakeWindow();
   state.tray = { isDestroyed: () => false, displayBalloon: (o) => balloons.push(o) };
-  // The Windows 11 glass: painted solid before the window animates away.
   state._shieldMainWindowSolid = async () => { calls.push('solid'); };
   state._mainShieldedForHide = false;
 });
@@ -91,11 +79,11 @@ beforeEach(() => {
 describe('the × on Windows', () => {
   it('takes the window off the taskbar (hidden, not minimized) and leaves the app in the tray', async () => {
     await handlers['close-window']();
-    expect(calls).toEqual(['solid', 'hide']); // the glass solid first, then away
+    expect(calls).toEqual(['solid', 'hide']);
     expect(calls).not.toContain('minimize');
     expect(state.mainWindow.isVisible()).toBe(false);
     expect(state.tray.isDestroyed()).toBe(false);
-    expect(state._mainShieldedForHide).toBe(true); // 'show' lifts the solid
+    expect(state._mainShieldedForHide).toBe(true);
   });
 
   it('the first time, the tray says the app is still running; never again', async () => {

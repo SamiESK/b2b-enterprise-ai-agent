@@ -6,21 +6,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildConfirmRow } from '../../shared/run-card.js';
 
-// Microsoft 365 in a company's own app (ADR 0043), the desktop's side. Since
-// 2026-11-08 it runs on the ORGANIZATION'S OWN Microsoft app, registered by
-// its IT ("build B, their IT will register it"):
-//   - a refused sign-in says what to do (their IT grants the permissions, adds
-//     the redirect; a work account), not Microsoft's code and trace ids;
-//   - Admin › Data sources holds the app: not set up (the steps for IT, what
-//     to copy), the three values checked by the server before they are saved,
-//     ready (who, when, how many connected, the secret's last four), needs
-//     attention, replace the secret, check again, change the app, remove;
-//   - connecting opens Microsoft's sign-in page and nothing else, and comes
-//     back to the one address IT registered (localhost);
-//   - a reply's card names the person and lets only the message be edited;
-//     OneDrive's says OneDrive;
-//   - Settings › Connect offers it only in a company's app, and says so while
-//     the organization has not set it up.
 
 const confirmSpy = vi.fn(async () => true);
 const okSpy = vi.fn();
@@ -100,7 +85,7 @@ describe('connecting opens Microsoft’s sign-in page, on the organization’s o
       REAL.replace('/oauth2/v2.0/authorize', '/v2.0/adminconsent'),
       'javascript:alert(1)', '', null, undefined, 42,
     ]) expect(MC.isSignInUrl(bad), String(bad)).toBe(false);
-    expect(MC.isConsentUrl).toBeUndefined();   // no admin-consent page any more: IT grants it in Entra
+    expect(MC.isConsentUrl).toBeUndefined();
   });
 
   it('the app connects Microsoft 365 and signs in with Microsoft at the address IT registered, and opens only that page', () => {
@@ -111,8 +96,7 @@ describe('connecting opens Microsoft’s sign-in page, on the organization’s o
     expect(fn).toContain("if (ms && !server) return { error: 'Another app is using the port this needs (43110). Quit it and try again.' };");
     expect(fn).toContain('? `http://localhost:${LOOPBACK_PORT}/oauth-callback`');
     expect(fn).toContain("|| (ms && !require('../lib/microsoftConnect').isSignInUrl(authUrl))) {");
-    expect(src).toMatch(/\/\/ The address the company's IT registered on its own Microsoft app\.\s*redirectUri: `http:\/\/localhost:\$\{LOOPBACK_PORT\}\/oauth-callback`,/);
-    // localhost may be either loopback address: the app answers on both.
+    expect(src).toMatch(/state,\s*redirectUri: `http:\/\/localhost:\$\{LOOPBACK_PORT\}\/oauth-callback`,/);
     expect(src).toContain("v6.listen(LOOPBACK_PORT, '::1');");
     expect(src).toContain('try { if (state._authLoopback._qmV6) state._authLoopback._qmV6.close(); } catch {}');
   });
@@ -135,13 +119,12 @@ describe('the organization’s own Microsoft app: the IPC', () => {
     expect(await invoke('enterprise:microsoft-save', { clientId: ` ${CID} `, tenantId: `${TID}\n`, secret: ' s3cr3t-value ', extra: 'x' })).toEqual({ ok: true, admin: true, ready: true });
     expect(calls).toEqual([['enterpriseMicrosoftSave', { clientId: CID, tenantId: TID, secret: 's3cr3t-value' }]]);
     calls = [];
-    expect((await invoke('enterprise:microsoft-save')).ok).toBe(true);   // "Check again": nothing typed
+    expect((await invoke('enterprise:microsoft-save')).ok).toBe(true);
     expect(calls).toEqual([['enterpriseMicrosoftSave', { clientId: '', tenantId: '', secret: '' }]]);
     calls = [];
     await invoke('enterprise:microsoft-remove');
     await invoke('enterprise:microsoft');
     expect(calls).toEqual([['enterpriseMicrosoftRemove'], ['enterpriseMicrosoft']]);
-    // The secret is never logged on its way.
     const src = read('ipc/enterprise.js');
     const block = src.slice(src.indexOf("ipcMain.handle('enterprise:microsoft'"), src.indexOf("ipcMain.handle('enterprise:microsoft-remove'"));
     expect(block).not.toMatch(/console\./);
@@ -211,7 +194,7 @@ describe('Admin › Data sources: Microsoft 365’s card', () => {
     expect(card().textContent).toContain('Redirect URI (platform Web)http://localhost:43110/oauth-callback');
     expect(card().textContent).toContain(PERMS.join(', '));
     expect(buttons()).toEqual(['Copy steps for IT', 'Set up']);
-    expect(box().textContent).toContain('None yet.');   // the organization's own sources, below it
+    expect(box().textContent).toContain('None yet.');
     await press('Copy steps for IT');
     expect(copied).toEqual([GUIDE]);
     expect(okSpy).toHaveBeenCalledWith('Copied', 'Send them to your IT.');
@@ -254,14 +237,12 @@ describe('Admin › Data sources: Microsoft 365’s card', () => {
     expect(card().textContent).toContain('Ready');
     expect(card().querySelector('.qm-ms__needs')).toBe(null);
     expect(buttons()).toEqual(['Replace secret', 'Check again', 'Change app', 'Copy steps for IT', 'Remove']);
-    // Replace secret: the secret alone, and the IDs stay as saved.
     await press('Replace secret');
     expect(document.getElementById('qmMsClientId')).toBe(null);
     type('qmMsSecret', 'a-new-secret');
     await press('Check and replace');
     expect(calls.filter((c) => c[0] === 'save')).toEqual([['save', { secret: 'a-new-secret' }]]);
     expect(note().textContent).toBe('The new secret works. Nobody has to connect again.');
-    // Check again: nothing typed, the saved values checked once more.
     await press('Check again');
     expect(calls.filter((c) => c[0] === 'save').pop()).toEqual(['save', {}]);
     expect(note().textContent).toBe('Microsoft accepted the app. Microsoft 365 is ready.');
@@ -337,7 +318,7 @@ describe('the confirm row for a reply and for OneDrive', () => {
     const execute = vi.fn().mockResolvedValue({ ok: true });
     const row = buildConfirmRow(REPLY, { execute });
     document.body.appendChild(row);
-    row.querySelector('.qmac-cact button').click();   // Review
+    row.querySelector('.qmac-cact button').click();
     row.querySelector('[data-do="edit"]').click();
     expect([...row.querySelectorAll('[data-f]')].map((i) => i.dataset.f)).toEqual(['body']);
     expect(row.querySelector('.qmac-cdet').textContent).toContain('Dana Lee <dana@acme.com>');
@@ -392,7 +373,6 @@ describe('the other cards and Settings › Connect', () => {
     expect(s).toContain('ready: _intReady(meta),');
     expect(s).toContain("${state === 'connected' && app.account ? ` · ${_mcpEscHtml(app.account)}` : ''}");
     expect(s).toContain("title=\"${_mcpEscHtml(app.reconnectWhy || 'Reconnect to allow everything it needs')}\"");
-    // Until the organization's own app is set up there is nothing to connect: said, no button.
     expect(s).toContain("const unset = (a) => a.id === 'microsoft' && a.companyOnly && _msReady === false;");
     expect(s).toContain("available.forEach(a => { html += appRowHTML(a, unset(a) ? 'unset' : 'available'); });");
     expect(s).toContain("'Set it up first in Admin › Data sources › Microsoft 365, with your IT.' : 'Your admin hasn’t set it up for your organization yet.'");

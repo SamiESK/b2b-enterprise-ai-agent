@@ -5,12 +5,6 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// ── The single-host stack (ADR 0019) ─────────────────────────────────────────
-//
-// The stack every company server runs (infra/host/stack, with infra/selfhost
-// and infra/onprem laid over it). QuickMind's own AWS files (its Terraform and
-// host scripts) were not brought into this repository, so the checks that
-// compared against them are gone; everything about the stack itself stays.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -19,7 +13,6 @@ const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
 const compose = read('infra/host/stack/compose.yaml');
 const caddy = read('infra/host/stack/Caddyfile');
 
-// The `name: { ... }` block of one compose service, as text.
 function service(name) {
   const start = compose.indexOf(`\n  ${name}:\n`);
   expect(start, `service ${name} missing from compose.yaml`).toBeGreaterThan(-1);
@@ -28,7 +21,6 @@ function service(name) {
   return next === -1 ? rest : rest.slice(0, next + 1);
 }
 
-// `KEY: "value"` lines from a compose service's environment block.
 function composeEnv(name) {
   const env = {};
   for (const m of service(name).matchAll(/^ {6}([A-Z][A-Z0-9_]*):\s*"?(.*?)"?\s*$/gm)) env[m[1]] = m[2];
@@ -111,7 +103,6 @@ describe('the stack ships no logs to a paid service', () => {
   });
 });
 
-// ── Review findings, pinned so they stay fixed ──────────────────────────────
 describe('the host scripts keep the guards the review asked for', () => {
   const bin = (f) => read(`infra/host/stack/bin/${f}`);
 
@@ -165,13 +156,11 @@ describe('second-review fixes', () => {
 describe('rehearsal-1 fix: docker exec must not eat a loop’s input', () => {
   it('every psql_ call inside a while-read loop reads from /dev/null', () => {
     const r = read('infra/host/stack/bin/restore-db.sh');
-    // Each `while … read` loop body, up to its `done`.
     const loops = [...r.matchAll(/while IFS=[^\n]*read[\s\S]*?\ndone/g)].map((m) => m[0]);
     expect(loops.length).toBeGreaterThanOrEqual(2);
     for (const body of loops) {
       const calls = body.split('\n').filter((l) => /psql_ /.test(l));
       expect(calls.length, body.slice(0, 60)).toBeGreaterThan(0);
-      // The psql_ command (possibly continued on the next line) ends in </dev/null.
       const joined = body.replace(/\\\n\s*/g, ' ');
       for (const line of joined.split('\n').filter((l) => /psql_ /.test(l))) {
         expect(line, line.trim()).toMatch(/<\/dev\/null/);
@@ -181,9 +170,6 @@ describe('rehearsal-1 fix: docker exec must not eat a loop’s input', () => {
 });
 
 describe('cutover fix: the app connection bypasses row-level security', () => {
-  // Every request failed with "new row violates row-level security policy for
-  // table users" until quickmind_app had BYPASSRLS. migrations.js documents the
-  // app as the trusted connection the policies do not bind.
   it('restore grants it and every deploy re-asserts it', () => {
     expect(read('infra/host/stack/bin/restore-db.sh')).toMatch(/ALTER ROLE quickmind_app WITH [^;]*BYPASSRLS/);
     expect(read('infra/host/stack/bin/deploy.sh')).toMatch(/ALTER ROLE quickmind_app WITH BYPASSRLS/);
@@ -196,12 +182,6 @@ describe('cutover fix: the app connection bypasses row-level security', () => {
 });
 
 describe('a deploy runs the stack it ships, deploy.sh included', () => {
-  // The host runs the deploy.sh it already has, and that copy syncs the new
-  // stack over itself while bash goes on reading the file it opened. So the
-  // deploy that shipped the apple-secret.sh call (2026-10-22) synced it and
-  // never made it: Sign in with Apple stayed off until the next deploy. Run for
-  // real: the stand-in sync writes each file beside its target and renames it
-  // over, as the AWS CLI does, and the new copy must be the one that goes on.
   it('starts over in the synced copy once, still holding the lock', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'qm-deploy-'));
     try {
@@ -225,7 +205,6 @@ describe('a deploy runs the stack it ships, deploy.sh included', () => {
         .replace('. /opt/quickmind/stack/bin/common.sh', `. ${JSON.stringify(common)}`);
       expect(shipped).toContain(`. ${JSON.stringify(common)}`);
       writeFileSync(path.join(stack, 'bin', 'deploy.sh'), shipped);
-      // What S3 holds: the same deploy.sh, marked, and the stack's other scripts.
       writeFileSync(path.join(s3, 'deploy.sh'), shipped.replace('"$STACK/bin/install.sh"',
         'echo "NEW COPY, lock fd $([ -e /dev/fd/9 ] && echo open || echo closed)"\n"$STACK/bin/install.sh"'));
       for (const f of ['install.sh', 'render-env.sh', 'apple-secret.sh']) writeFileSync(path.join(s3, f), `#!/bin/bash\necho RAN ${f}\n`);
@@ -250,7 +229,6 @@ fi
       for (const f of ['install.sh', 'render-env.sh', 'apple-secret.sh']) {
         expect(lines.filter((l) => l === `RAN ${f}`)).toHaveLength(1);
       }
-      // It stopped where a host with no restored data stops.
       expect(lines.at(-1)).toMatch(/^LOG no data restored yet/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -259,8 +237,6 @@ fi
 });
 
 describe('API-only environment refresh preserves other services', () => {
-  // Exercise the shipped shell dispatch and file writes with local stand-ins
-  // for AWS and jq. Provider behavior and jq escaping are outside this fixture.
   function render(args) {
     const dir = mkdtempSync(path.join(tmpdir(), 'qm-render-'));
     try {

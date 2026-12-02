@@ -1,9 +1,3 @@
-/**
- * A restart the app asks for is a clean exit. relaunchApp() used app.exit(0),
- * which skips the 'quit' event that stamps the session clean, so each restart
- * (the Windows tray's glass toggle) counted as a crash toward the backdrop's
- * crash breaker, which turns the glass off after two in a row.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -28,7 +22,7 @@ describe('relaunch is a clean exit', () => {
 
   it('the only other hard exit is the second instance, before any stamp is armed', () => {
     const main = read('main.js');
-    const exits = main.match(/^\s*app\.exit\(/gm) || [];   // calls, not log text
+    const exits = main.match(/^\s*app\.exit\(/gm) || [];
     expect(exits).toHaveLength(1);
     expect(main.indexOf('app.exit(0)')).toBeLessThan(main.indexOf('checkAndArmSessionStamp()'));
   });

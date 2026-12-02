@@ -4,8 +4,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { OPENROUTER } = require('../config');
 
-// ADR 0022, phase 2 — on a user's own Anthropic or OpenAI key, every model
-// QuickMind routes to runs as that provider's model for the same tier.
 
 const M = OPENROUTER.models;
 const fresh = () => { delete require.cache[require.resolve('../llmModels')]; return require('../llmModels'); };
@@ -22,7 +20,6 @@ describe('tiers', () => {
   it('every routable model has a tier', () => {
     for (const key of ['gemini-flash-lite', 'gemini-flash', 'fast-reply', 'claude-haiku', 'gpt-mini', 'gemini']) expect(tierOf(M[key]), key).toBe('fast');
     for (const key of ['claude-sonnet', 'gemini-pro', 'gpt-4o', 'gpt']) expect(tierOf(M[key]), key).toBe('smart');
-    // Every model the config can route to has one, so none is placed by guess.
     const { TIER_OF_KEY } = fresh();
     for (const key of Object.keys(M)) expect(TIER_OF_KEY[key], key).toMatch(/^(fast|smart|top)$/);
     expect(tierOf(M['claude-opus'])).toBe('top');
@@ -52,8 +49,6 @@ describe('directModel', () => {
 
   it('the three choices in Settings, on a person\'s own key', () => {
     const { directModel } = fresh();
-    // Opus 5.5 under the name Anthropic's API takes (Opus 4.1's was refused
-    // there from its retirement on 2026-08-05).
     expect(directModel('anthropic', M['claude-opus'])).toEqual({ id: 'anthropic/claude-opus-5.5', native: 'claude-opus-5-5' });
     expect(directModel('openai', M['gpt'])).toEqual({ id: 'openai/gpt-6.1-terra', native: 'gpt-6.1-terra' });
     expect(directModel('openai', M['gemini']).id).toBe(M['gpt-mini']);

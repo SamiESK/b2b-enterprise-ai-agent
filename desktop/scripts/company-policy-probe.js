@@ -1,29 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * company-policy-probe.js — what a company's admins decide, as a person in the
- * company sees it (lib/companyPolicy.js, ADR 0037 addendum 2026-11-06), on
- * the real pages:
- *
- *   - the screen-context chip in the main window's composer and in the strip
- *     is not there while screen context is off (2026-11-07); on, it opens a
- *     menu with Turn off; locked, it says who set it and offers nothing to
- *     press; with the real mouse, the strip keeps taking it over that menu (it
- *     went click-through there, and the menu read as frozen);
- *   - the pill's middle button is only "open the strip" while screen context
- *     is off, and its command button is the company's logo with no blue
- *     behind it;
- *   - the + menu with open apps and tabs turned off shows one row in their
- *     place (Turn on, or "turned off by your admin"), and asks for no list;
- *   - QuickMind's own app keeps the chip's one-click toggle and opens no menu.
- *
- *   npm run build:renderer && node scripts/company-policy-probe.js [outDir]
- *
- * Each page is the real HTML, CSS and scripts, served from desktop/. Only the
- * Electron side is a stand-in that records what the page asks main for.
- * Prints one line per check; exits 1 if any failed.
- */
 
 /* global window, document */
 
@@ -61,9 +38,6 @@ const OFF = { on: false, locked: false };
 const OFF_LOCKED = { on: false, locked: true };
 const ON = { on: true, locked: false };
 
-// The Electron side: every call is recorded in window.__calls, every on*()
-// keeps its callback in window.__on, and answers can be changed mid-run
-// through window.__answers.
 function initScript({ brand, answers }) {
   return `(() => {
   const brand = ${JSON.stringify(brand)};
@@ -100,9 +74,6 @@ async function main() {
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch();
 
-  // ── The main window's composer chip ──────────────────────────────────────
-  // A company's app shows no Screen Context chip while screen context is off
-  // (2026-11-07); turned on, the chip is back and opens the menu.
   {
     const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
     const errors = [];
@@ -120,7 +91,6 @@ async function main() {
     check('main window: screen context off, no Screen Context chip', (await label()) === null, String(await label()));
     await shot(page, '1-main-composer-off.png');
 
-    // The person turns it on in Settings (the admins left it unlocked).
     await page.evaluate(() => { window.__on.onCompanyPolicyChanged({ active: true, screenContext: { on: true, locked: false }, magicDot: { on: false, locked: false }, runningApps: { on: true, locked: false } }); window.__on.onScreenContextChanged(true); });
     await page.waitForTimeout(150);
     check('main window: turned on, the chip is back and reads as it always has', (await label()) === 'Screen Context', String(await label()));
@@ -139,7 +109,6 @@ async function main() {
     await page.waitForTimeout(150);
     check('main window: off again, the chip is gone again', (await label()) === null, String(await label()));
 
-    // An admin locks it on.
     await page.evaluate(() => { window.__on.onCompanyPolicyChanged({ active: true, screenContext: { on: true, locked: true }, magicDot: { on: false, locked: false }, runningApps: { on: true, locked: false } }); window.__on.onScreenContextChanged(true); });
     await page.waitForTimeout(150);
     check('main window: locked on, the chip says who set it', (await label()) === 'Screen Context · Set by your admin', String(await label()));
@@ -154,7 +123,6 @@ async function main() {
     await page.close();
   }
 
-  // ── QuickMind's own app: the chip still flips in one click, and stays ──────
   {
     const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
     await page.addInitScript(initScript({ brand: QM, answers: {
@@ -182,7 +150,6 @@ async function main() {
     await page.close();
   }
 
-  // ── The strip's chip, with the real mouse ─────────────────────────────────
   {
     const page = await browser.newPage({ viewport: { width: 430, height: 470 } });
     const errors = [];
@@ -198,9 +165,6 @@ async function main() {
     await page.evaluate(() => { window.__on.onCompanyPolicyChanged({ active: true, screenContext: { on: true, locked: false }, magicDot: { on: false, locked: false }, runningApps: { on: true, locked: false } }); window.__on.onScreenContextChanged(true); });
     await page.waitForTimeout(200);
     check('strip: turned on, the chip is back', JSON.stringify(await chips()) === '["Screen Context"]', JSON.stringify(await chips()));
-    // The real mouse: the strip is click-through wherever the page says the
-    // mouse is not over it (strip-init.js). Over the menu it went
-    // click-through, so the menu took no click and no scroll (2026-11-07).
     const at = (sel) => page.evaluate((q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
     const chip = await at('#appContextScroll .app-chip');
     await page.mouse.move(chip.x, chip.y);
@@ -226,7 +190,6 @@ async function main() {
     await page.close();
   }
 
-  // ── The pill: its middle button and its command button ────────────────────
   const ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
   const QM_POLICY = { active: false, screenContext: { on: true, locked: false }, magicDot: { on: true, locked: false }, runningApps: { on: true, locked: false } };
   for (const run of [
@@ -256,17 +219,13 @@ async function main() {
       check(`pill, ${run.name}: the command button keeps its blue`, cmd.bg === 'rgb(29, 78, 216)', JSON.stringify(cmd));
     }
     if (run.name === 'company app, screen context off') {
-      // Opened for a screenshot, as main opens it under the cursor: the resting
-      // sliver hides the three buttons.
       await page.evaluate(() => window.__on.onPillHover && window.__on.onPillHover(true));
       await page.waitForTimeout(600);
       await page.screenshot({ path: path.join(OUT, '6-pill-company-off.png'), clip: await page.evaluate(() => { const r = document.getElementById('pill').getBoundingClientRect(); return { x: Math.max(0, r.x - 10), y: Math.max(0, r.y - 10), width: r.width + 20, height: r.height + 20 }; }) });
-      // The person turns screen context on: the app in front comes back.
       await page.evaluate(() => { window.__on.onCompanyPolicyChanged({ active: true, screenContext: { on: true, locked: false }, magicDot: { on: false, locked: false }, runningApps: { on: true, locked: false } }); window.__on.onScreenContextChanged(true); });
       await page.waitForTimeout(150);
       const back = await middle();
       check('pill: turned on in Settings, the middle button wears the app in front again', back.app && !back.glyph, JSON.stringify(back));
-      // A meeting's Stop keeps its own look in a company's app too.
       await page.evaluate(() => document.getElementById('pill').classList.add('mtg-controls'));
       const stop = await page.evaluate(() => window.getComputedStyle(document.getElementById('btnCommand')).backgroundColor);
       check('pill: during a meeting the command button is still the red Stop', stop !== 'rgba(0, 0, 0, 0)', stop);
@@ -275,7 +234,6 @@ async function main() {
     await page.close();
   }
 
-  // ── The + menu with open apps and tabs off ────────────────────────────────
   for (const lockedRun of [true, false]) {
     const page = await browser.newPage({ viewport: { width: 340, height: 420 } });
     await page.addInitScript(initScript({ brand: ACME, answers: {

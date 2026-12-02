@@ -7,15 +7,6 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 
-// ── A company's app updates itself, from its own feed and nothing else ───────
-//
-// 2026-11-02: "yeah build the update feed for company app". Each company build
-// is published to companies/<id>/ on QuickMind's update host
-// (apps.yml), and the company's installed apps update from there
-// (ADR 0037 addendum). The one thing that must never happen: a company's app
-// following QuickMind's own feed (the root), which would replace it with
-// QuickMind, or another company's folder. Builds from before this have no feed
-// and stay as they are.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const req = createRequire(import.meta.url);
@@ -45,9 +36,9 @@ describe('lib/companyFeed.js: the company\'s folder on the update host', () => {
   it('only the company\'s own folder is its feed: never QuickMind\'s root, never another company\'s', () => {
     expect(F.isOwnFeed(OWN, ID)).toBe(true);
     expect(F.isOwnFeed(OWN.replace(/\/$/, ''), ID.toUpperCase())).toBe(true);
-    expect(F.isOwnFeed(HOST, ID)).toBe(false);                                   // QuickMind's own feed
-    expect(F.isOwnFeed(`${HOST}companies/${OTHER}/`, ID)).toBe(false);          // another company
-    expect(F.isOwnFeed(`${HOST}companies/${ID}/../${OTHER}/`, ID)).toBe(false);  // a way out of the folder
+    expect(F.isOwnFeed(HOST, ID)).toBe(false);
+    expect(F.isOwnFeed(`${HOST}companies/${OTHER}/`, ID)).toBe(false);
+    expect(F.isOwnFeed(`${HOST}companies/${ID}/../${OTHER}/`, ID)).toBe(false);
     expect(F.isOwnFeed(`${HOST}companies/${ID}/sub/`, ID)).toBe(false);
     expect(F.isOwnFeed(OWN.replace('https:', 'http:'), ID)).toBe(false);
     expect(F.isOwnFeed(`${OWN}?x=1`, ID)).toBe(false);
@@ -76,7 +67,7 @@ describe('updatesFor: which apps update, and from where', () => {
       resourcesPath: resources(`provider: generic\nurl: ${OWN}\nchannel: latest\nupdaterCacheDirName: gofsco-updater\npublisherName:\n  - Sami Eskirjeh\n`),
     });
     expect(r).toEqual({ enabled: true, why: null, company: { id: ID, feedUrl: OWN } });
-    expect(F.bakedFeedUrl(resources(`url: '${OWN}'\n`))).toBe(OWN);   // quoted, as YAML may write it
+    expect(F.bakedFeedUrl(resources(`url: '${OWN}'\n`))).toBe(OWN);
   });
 
   it('a company build whose feed is QuickMind\'s, or another company\'s, or none, does not update', () => {
@@ -85,7 +76,6 @@ describe('updatesFor: which apps update, and from where', () => {
       expect(r.enabled, String(yml)).toBe(false);
       expect(r.company).toBe(null);
     }
-    // the GOFSCO builds out there today: no feed at all
     expect(F.updatesFor({ enterprise: true, bundled: true, company }, { resourcesPath: resources(null) }).why).toMatch(/no update feed/);
   });
 
@@ -95,7 +85,6 @@ describe('updatesFor: which apps update, and from where', () => {
   });
 });
 
-// ── The real ipc/updater.js in a company's app ───────────────────────────────
 function loadUpdater(opts) {
   const userData = mkdtempSync(path.join(os.tmpdir(), 'qm-upd-'));
   const handlers = {};

@@ -11,10 +11,6 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const C = require('../config');
 const M = C.OPENROUTER.models;
 
-// Dictation cleanup's own model (2026-11-03): "I just need a model that does
-// dictation cleanups, in a fast and token efficient standpoint." Claude Haiku
-// 5.5 is Anthropic's fastest and costs a tenth of Haiku 4.5; it thinks before
-// answering unless told not to, which for cleanup is only delay.
 
 describe('the cleanup model', () => {
   it('is Claude Haiku 5.5, a setting of its own; the other Haiku work stays on Haiku 4.5', () => {
@@ -34,7 +30,6 @@ describe('the cleanup model', () => {
   it('falls back to Haiku 4.5 when Anthropic is overloaded, not to a model that rewords', () => {
     const L = require('../llmClient');
     expect(L._modelsFor('dictation')).toEqual({ primary: M.dictation, fallback: M['claude-haiku'] });
-    // The rest of the quality tier is untouched.
     expect(L._modelsFor('quality')).toEqual({ primary: M['claude-haiku'], fallback: M['gemini-flash'] });
   });
 });
@@ -58,7 +53,6 @@ describe('thinking off, for Haiku 5 only', () => {
 });
 
 describe('cleanDictation runs on it', () => {
-  // The real cleanDictation, its model and database stood in for.
   async function cleanWith(reply, raw) {
     const paths = ['../llmClient', '../db', '../aiServices'].map((p) => require.resolve(p));
     const saved = paths.map((p) => require.cache[p]);
@@ -81,7 +75,6 @@ describe('cleanDictation runs on it', () => {
   }
 
   it('asks for the dictation tier with the larger cap, and records the model that ran it', async () => {
-    // A spoken self-correction always reaches the model.
     const { out, asked, rows } = await cleanWith('C: Let\'s meet at four.', 'lets meet at three, no wait, four');
     expect(out).toMatch(/four/);
     expect(asked).toHaveLength(1);

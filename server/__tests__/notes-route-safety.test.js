@@ -8,13 +8,6 @@ import * as V from '../middleware/validate.js';
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-/**
- * Measured before the fix, with this repo's express + validate.js: an async
- * route that threw a ValidationError at its top (a 50 001-char note body)
- * either EXITED THE PROCESS (Node 22, no rejection listener) or hung the
- * request until the client's 10 s timeout (with Sentry's listener). Either
- * way the desktop showed "Auto Saved".
- */
 describe('a rejected async route answers 400, not a crash or a hang', () => {
   function serve(app) {
     return new Promise((resolve) => {
@@ -37,7 +30,6 @@ describe('a rejected async route answers 400, not a crash or a hang', () => {
     const app = express();
     app.use(express.json());
     app.post('/x', async (req) => { V.str(req.body.body, 'body', { max: 5 }); });
-    // The global handler from server/index.js, in shape.
     app.use((err, req, res, _next) => { res.status(err.status || 500).json({ error: err.message }); });
     const srv = await serve(app);
     try {
@@ -56,8 +48,6 @@ describe('a rejected async route answers 400, not a crash or a hang', () => {
 
   it('notes.js validates inside the try in every handler that validates', () => {
     const src = read('routes/notes.js');
-    // For each V.* call, the nearest preceding `try {` must be closer than the
-    // nearest preceding `router.` — i.e. the call sits inside the handler's try.
     for (const m of src.matchAll(/V\.(str|id|optStr)\(/g)) {
       const before = src.slice(0, m.index);
       expect(before.lastIndexOf('try {'), `V.${m[1]} at ${m.index} is outside the try`).toBeGreaterThan(before.lastIndexOf('router.'));
@@ -70,8 +60,6 @@ describe('PUT /api/notes/:id refuses a stale save (409) rather than overwriting'
 
   it('the UPDATE is conditional on base_updated_at when the client sends one', () => {
     expect(src).toMatch(/\$5::timestamptz IS NULL/);
-    // Millisecond precision on both sides — the column is µs, the client's
-    // copy came through JSON as ms; an exact compare would 409 every save.
     expect(src).toMatch(/date_trunc\('milliseconds', updated_at\) = date_trunc\('milliseconds', \$5::timestamptz\)/);
     expect(src).toMatch(/base_updated_at/);
   });
@@ -85,13 +73,11 @@ describe('PUT /api/notes/:id refuses a stale save (409) rather than overwriting'
     const api = read('apiClient.js');
     expect(api).toMatch(/payload\.base_updated_at = baseUpdatedAt/);
     expect(api).toMatch(/err\.body = JSON\.parse\(raw\)/);
-    // Note saves must NOT go through the blind offline queue.
     expect(api).toMatch(/'\/api\/notes', \{ title, body \}, \{ noQueue: true \}/);
     expect(api).toMatch(/payload, \{ noQueue: true \}/);
   });
 
   it('the limits are named once and used in every validator', () => {
-    // Source-shape: requiring routes/notes.js pulls in the DB and auth config.
     expect(src).toMatch(/const TITLE_MAX = 500;/);
     expect(src).toMatch(/const BODY_MAX {2}= 50000;/);
     expect(src).not.toMatch(/max: 500 \}/);

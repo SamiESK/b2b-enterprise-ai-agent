@@ -1,26 +1,6 @@
-/**
- * conversationParser.js
- * Parses exported conversations from ChatGPT, Claude, Gemini, and custom
- * formats into a unified schema for QuickMind.
- *
- * Output schema per conversation:
- * {
- *   id:           string   — unique ID (stable across re-imports)
- *   title:        string   — conversation title or first message preview
- *   source:       string   — "chatgpt" | "claude" | "gemini" | "custom"
- *   date:         string   — ISO date string of most recent message
- *   messageCount: number
- *   messages: [{
- *     role:      "user" | "assistant"
- *     content:   string
- *     timestamp: string | null
- *   }]
- * }
- */
 
 const crypto = require("crypto");
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
 
 function makeId(source, raw) {
   return crypto
@@ -38,18 +18,13 @@ function preview(text, len = 60) {
 
 function tsToISO(ts) {
   if (!ts) return null;
-  // Unix timestamp (seconds or ms)
   const n = Number(ts);
   if (!isNaN(n)) {
     return new Date(n > 1e10 ? n : n * 1000).toISOString();
   }
-  // Already a string date
   return new Date(ts).toISOString();
 }
 
-// ─── ChatGPT parser ──────────────────────────────────────────────────────────
-// Export: Settings → Data Controls → Export Data → conversations.json
-// Structure: Array of conversation objects, each with a `mapping` dict of nodes.
 
 function parseChatGPT(data) {
   const raw = Array.isArray(data) ? data : [data];
@@ -60,13 +35,9 @@ function parseChatGPT(data) {
       const messages = [];
       let lastTs = null;
 
-      // mapping is a dict of {id: {message, children, parent}}
-      // We need to walk the tree in order using the linear_conversation field
-      // or reconstruct order from parent/child links.
       const mapping = convo.mapping || {};
       const nodes = Object.values(mapping);
 
-      // Find root → walk children in order
       const ordered = [];
       const childMap = {};
       let rootId = null;
@@ -78,7 +49,6 @@ function parseChatGPT(data) {
         (childMap[node.parent] = childMap[node.parent] || []).push(node.id);
       }
 
-      // DFS to get ordered node IDs
       function walk(id) {
         if (!id || !mapping[id]) return;
         ordered.push(id);
@@ -93,7 +63,6 @@ function parseChatGPT(data) {
         const role = msg.author?.role;
         if (role !== "user" && role !== "assistant") continue;
 
-        // Content can be a string or array of content parts
         let content = "";
         if (typeof msg.content === "string") {
           content = msg.content;
@@ -131,9 +100,6 @@ function parseChatGPT(data) {
   return results;
 }
 
-// ─── Claude parser ───────────────────────────────────────────────────────────
-// Export: claude.ai → Settings → Export Data → conversations.json
-// Structure: Array of {uuid, name, created_at, chat_messages: [{role, text, created_at}]}
 
 function parseClaude(data) {
   const raw = Array.isArray(data) ? data : [data];
@@ -146,12 +112,10 @@ function parseClaude(data) {
 
       const chatMessages = convo.chat_messages || convo.messages || [];
       for (const msg of chatMessages) {
-        // Claude uses "human" / "assistant" roles
         let role = msg.role || msg.sender;
         if (role === "human") role = "user";
         if (role !== "user" && role !== "assistant") continue;
 
-        // Content may be in text, content, or parts array
         let content = "";
         if (typeof msg.text === "string") {
           content = msg.text;
@@ -190,12 +154,8 @@ function parseClaude(data) {
   return results;
 }
 
-// ─── Gemini parser ───────────────────────────────────────────────────────────
-// Export: Google Takeout → Gemini Apps Activity
-// Structure: JSON with conversations array, each with messages [{author, segments}]
 
 function parseGemini(data) {
-  // Gemini Takeout can be nested differently depending on export version
   let convos = [];
   if (Array.isArray(data)) {
     convos = data;
@@ -204,7 +164,6 @@ function parseGemini(data) {
   } else if (data.conversation) {
     convos = [data.conversation];
   } else {
-    // Try treating the whole object as one conversation
     convos = [data];
   }
 
@@ -227,7 +186,6 @@ function parseGemini(data) {
         else if (role === "model" || role === "assistant" || role === "CHATBOT") role = "assistant";
         else continue;
 
-        // Content may be in text, content, or segments array
         let content = "";
         if (typeof msg.text === "string") {
           content = msg.text;
@@ -265,14 +223,8 @@ function parseGemini(data) {
   return results;
 }
 
-// ─── Custom / generic parser ─────────────────────────────────────────────────
-// Accepts a flexible format — any JSON that has messages with role+content.
-// Also accepts plain text in the format:
-//   User: ...
-//   Assistant: ...
 
 function parseCustom(data) {
-  // If it's a string, try to parse as JSON first, then as plain text
   if (typeof data === "string") {
     try {
       data = JSON.parse(data);
@@ -281,7 +233,6 @@ function parseCustom(data) {
     }
   }
 
-  // If it's an array of messages directly
   if (Array.isArray(data) && data[0]?.role && data[0]?.content) {
     const messages = data
       .filter(m => (m.role === "user" || m.role === "assistant") && m.content)
@@ -302,17 +253,14 @@ function parseCustom(data) {
     }];
   }
 
-  // If it has a conversations key, try each sub-parser
   if (Array.isArray(data?.conversations)) {
     return parseCustom(data.conversations);
   }
 
-  // Try all parsers in order
   for (const parser of [parseChatGPT, parseClaude, parseGemini]) {
     try {
       const result = parser(data);
       if (result.length > 0) {
-        // Re-tag as custom
         return result.map(c => ({ ...c, source: "custom" }));
       }
     } catch {}
@@ -322,9 +270,6 @@ function parseCustom(data) {
 }
 
 function parseCustomPlainText(text) {
-  // Parse plain text format:
-  // User: message
-  // Assistant: response
   const lines = text.split("\n");
   const messages = [];
   let currentRole = null;
@@ -349,7 +294,6 @@ function parseCustomPlainText(text) {
     }
   }
 
-  // Push last message
   if (currentRole && currentContent.length > 0) {
     messages.push({
       role: currentRole,
@@ -370,36 +314,28 @@ function parseCustomPlainText(text) {
   }];
 }
 
-// ─── Auto-detect and parse ───────────────────────────────────────────────────
 
 function detectAndParse(rawData) {
   let data = rawData;
 
-  // Parse string input
   if (typeof data === "string") {
     try {
       data = JSON.parse(data);
     } catch {
-      // Plain text — use custom parser
       return parseCustomPlainText(data);
     }
   }
 
-  // Auto-detect format from structure
   if (Array.isArray(data)) {
     const first = data[0];
     if (!first) return [];
 
-    // ChatGPT: has mapping field
     if (first.mapping) return parseChatGPT(data);
 
-    // Claude: has chat_messages field
     if (first.chat_messages || first.uuid) return parseClaude(data);
 
-    // Array of messages directly
     if (first.role && first.content) return parseCustom(data);
 
-    // Try each
     for (const parser of [parseChatGPT, parseClaude, parseGemini]) {
       try {
         const r = parser(data);
@@ -409,17 +345,13 @@ function detectAndParse(rawData) {
   }
 
   if (typeof data === "object" && data !== null) {
-    // Claude single conversation
     if (data.chat_messages || data.uuid) return parseClaude([data]);
 
-    // Gemini Takeout wrapper
     if (data.conversations || data.conversation) return parseGemini(data);
 
-    // ChatGPT single
     if (data.mapping) return parseChatGPT([data]);
   }
 
-  // Fallback
   return parseCustom(data);
 }
 

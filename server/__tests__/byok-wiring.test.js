@@ -3,16 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// ADR 0022 — where the user's own AI key is (and is not) used, pinned at the
-// source. The routes need a live DB and auth to run, so like the other route
-// tests these assert the wiring itself; the behaviour behind it is exercised in
-// byok-auth-context, byok-openrouter, byok-key-rules and byok-key-check.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(SERVER, f), 'utf8');
 
-// The handler for one route, from its registration to the next one.
 function handler(src, method, route) {
   const at = src.indexOf(`router.${method}('${route}'`);
   expect(at, `${method.toUpperCase()} ${route}`).toBeGreaterThanOrEqual(0);
@@ -44,10 +39,6 @@ describe('the AI work the user chose runs on their key', () => {
   for (const [file, routes] of Object.entries(ON_USER_KEY)) {
     for (const route of routes) {
       it(`${file} POST ${route} resolves whose key pays before its handler runs`, () => {
-        // A company's activity console records a person's request first (ADR
-        // 0037 addendum 2026-11-06, phase 3), so a refusal of the key is
-        // recorded too. Live notes, Keep and memory import are not a person's
-        // request of the AI (one meeting makes dozens of live-notes calls).
         if ((ACTIVITY_TRACKED[file] || []).includes(route)) {
           expect(read(file)).toMatch(new RegExp(`router\\.post\\('${route.replace(/[/:]/g, (c) => `\\${c}`)}', activity\\.track\\('[a-z_]+'\\), withLlmAuth, async \\(req, res`));
         } else {
@@ -63,7 +54,6 @@ describe('the AI work the user chose runs on their key', () => {
     const h = handler(src, 'post', '/summarize');
     expect(h).toContain('byokCode: _summaryByokCode');
     expect(h).toContain('summary_error_code: _summaryByokCode');
-    // The notes and the polish are each wrapped so their failure cannot skip the INSERT.
     expect(src).toMatch(/catch \(sumErr\) \{[\s\S]{0,200}if \(sumErr && sumErr\.byok\) byokCode = sumErr\.code;/);
     expect(h.indexOf('polishTranscript(segments')).toBeLessThan(h.indexOf("} catch (e) { logger.warn('meeting', `polish skipped"));
   });
@@ -101,8 +91,6 @@ describe('one place decides which key a request sends', () => {
     const client = read('openrouterClient.js');
     expect(client).not.toContain('getApiKey');
     expect(client.match(/const apiKey = openRouterKey\(auth\);/g)).toHaveLength(3);
-    // The tool loop sends a direct key's round to its own provider BEFORE it
-    // would ask for an OpenRouter key.
     const loop = read('integrations/toolLoop.js');
     const fn = loop.slice(loop.indexOf('async function _toolCompletion('));
     expect(fn).toMatch(/const \{ auth, direct \} = routeFor\(currentLlmAuth\(\), model\);\s*if \(direct\) \{\s*return require\('\.\.\/llmGateway'\)\.llmToolCompletion\(/);
@@ -112,7 +100,6 @@ describe('one place decides which key a request sends', () => {
   it('answers and background work go through the gateway, which picks OpenRouter or the user\'s own provider', () => {
     expect(read('aiServices.js')).toContain("const { llmStream, llmStreamWithHistory, effectiveModelId } = require('./llmGateway');");
     expect(read('llmClient.js')).toContain("const { llmCompletion, llmCompletionWithMessages, effectiveModelId } = require('./llmGateway');");
-    // Nothing else reaches OpenRouter's client for answers (index.js only warms its connection).
     const users = serverFiles()
       .filter((p) => /require\(['"]\.{1,2}\/openrouterClient['"]\)/.test(fs.readFileSync(p, 'utf8')))
       .map((p) => path.relative(SERVER, p)).sort();
@@ -130,7 +117,6 @@ describe('one place decides which key a request sends', () => {
     for (const f of ['llmProviders/anthropic.js', 'llmProviders/openai.js', 'llmProviders/anthropicFormat.js', 'llmProviders/openaiFormat.js', 'llmGateway.js']) {
       expect(read(f), f).not.toMatch(/process\.env/);
     }
-    // Only these two construct the Anthropic SDK.
     const sdkUsers = serverFiles().filter((p) => /new Anthropic\(/.test(fs.readFileSync(p, 'utf8'))).map((p) => path.relative(SERVER, p)).sort();
     expect(sdkUsers).toEqual(['llmKeyCheck.js', 'llmProviders/anthropic.js']);
   });

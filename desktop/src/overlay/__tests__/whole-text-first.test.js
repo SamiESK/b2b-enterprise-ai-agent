@@ -4,14 +4,6 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import path from 'path';
 
-// WHOLE TEXT FIRST (2026-10-28, ADR 0032 addendum). "If I select a tab, it
-// should read the entire text; a screenshot only when there is no text." The
-// limits were: a Mac tab cut at 6,000–24,000 characters, the front window at
-// 12,000, a Google Doc at 16,000 and a Sheet at 24,000; Windows at 15,000 in all,
-// and past that only the part of the page on screen; a page read from its
-// address at 30,000; then the command cut it all again to 16,000 (10,000 or
-// 6,000 for a long command). Now one budget, lib/contextBudget.js, for every
-// reader and every sender, and what is cut anyway says so.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -65,7 +57,6 @@ describe('every reader reads to the budget, and says when it cuts', () => {
     expect(MAC).toMatch(/async function captureFrontmostContextMac\(charLimit = SCREEN_TEXT_MAX, known = \{\}\)/);
     expect(MAC).toMatch(/const GDOC_MAX_CHARS = SCREEN_TEXT_MAX;/);
     expect(MAC).toMatch(/const GSHEET_MAX_CHARS = SCREEN_TEXT_MAX;/);
-    // The bare hotkey path asks for the whole budget too.
     expect(read('lib/screenCapture.js')).toMatch(/mc\.captureFrontmostContextMac\(require\('\.\/contextBudget'\)\.SCREEN_TEXT_MAX, front/);
   });
 
@@ -95,7 +86,6 @@ describe('every reader reads to the budget, and says when it cuts', () => {
   });
 });
 
-// The real Windows reader, with only the native helper and the window list faked.
 describe('Windows asks the helper for the whole page', () => {
   const realPlatform = process.platform;
   const setPlatform = (p) => Object.defineProperty(process, 'platform', { value: p, configurable: true });

@@ -4,10 +4,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const F = require('../llmProviders/anthropicFormat');
 
-// ADR 0022, phase 2 — QuickMind speaks the OpenAI chat format everywhere; a
-// user's own Anthropic key needs the Messages API's. These pin the translation
-// both ways, including the rules the API enforces (first turn is the user's,
-// no empty blocks, tool results answered in one user turn).
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const CACHE = { type: 'ephemeral' };

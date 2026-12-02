@@ -1,37 +1,11 @@
 'use strict';
 
-/**
- * speakerFusion — let the screen correct the audio's grouping of voices,
- * before the count is bounded and the words attached.
- *
- * Two witnesses: the audio clusterer (ADR 0009) groups regions by voiceprint;
- * the screen watcher (ADR 0012) says whose tile was lit while each region
- * played. Until now the screen was consulted only afterwards, to put a name on
- * whatever the audio had decided — so a cluster holding two people (near
- * voices, a bad connection) could at best be left anonymous, and one person
- * split across two clusters got two labels. Here the screen repairs the
- * grouping itself:
- *
- *   SPLIT   a cluster whose regions were lit under two different names, each
- *           with a real share, is two people. The minority name's regions
- *           become their own voice.
- *   MERGE   two clusters lit under the same name almost all the time are one
- *           person. They become one voice.
- *
- * Unnamed regions (nobody lit, indicator unreadable, ambiguous) are left where
- * the audio put them. Nothing here uses a similarity value: the evidence is
- * seconds of overlap between a region and a lit tile. Pure; regions in,
- * regions out, plus a receipt.
- *
- *   regions    [{ start, end, speaker }] — the clusterer's, on ONE clock
- *   intervals  [{ startSec, endSec, name, self }] — observed speaking, on the SAME clock
- */
 
-const PAD_SEC = 0.3;        // UI indicator lag
-const MIN_OVERLAP = 0.6;    // a region is "under" a name when this share of it was lit for that name
-const MIN_SEC = 8;          // a name needs this much lit time inside a cluster to count
-const MIN_SHARE = 0.25;     // …and this share of the cluster's named time, to split it off
-const DOMINANT = 0.8;       // a cluster is "one name" when that name has this share of its named time
+const PAD_SEC = 0.3;
+const MIN_OVERLAP = 0.6;
+const MIN_SEC = 8;
+const MIN_SHARE = 0.25;
+const DOMINANT = 0.8;
 
 function nameOfRegion(r, far, { padSec, minOverlap }) {
   const dur = r.end - r.start;
@@ -55,13 +29,11 @@ function repairByScreen(regions, intervals, opts = {}) {
   const none = { regions: list.slice(), splits: [], merges: [], receipt: null };
   if (!far.length || list.length < 2) return none;
 
-  // Who was lit under each region.
   const named = list.map((r) => (r && Number.isFinite(r.start) && Number.isFinite(r.end) && r.speaker != null)
     ? nameOfRegion(r, far, { padSec, minOverlap }) : null);
   if (!named.some(Boolean)) return none;
 
-  // Per cluster: seconds lit per name.
-  const tally = new Map();   // id → Map(name → sec)
+  const tally = new Map();
   list.forEach((r, i) => {
     if (!named[i]) return;
     const m = tally.get(r.speaker) || new Map();
@@ -70,7 +42,6 @@ function repairByScreen(regions, intervals, opts = {}) {
   });
   const totalOf = (m) => [...m.values()].reduce((a, b) => a + b, 0);
 
-  // 1. SPLIT clusters lit under two names.
   const label = list.map((r) => (r ? r.speaker : null));
   const splits = [];
   let next = 0;
@@ -88,7 +59,6 @@ function repairByScreen(regions, intervals, opts = {}) {
     }
   }
 
-  // 2. MERGE clusters that are one name.
   const tally2 = new Map();
   list.forEach((r, i) => {
     if (!named[i]) return;
@@ -96,7 +66,7 @@ function repairByScreen(regions, intervals, opts = {}) {
     m.set(named[i], (m.get(named[i]) || 0) + (r.end - r.start));
     tally2.set(label[i], m);
   });
-  const domOf = new Map();   // id → name
+  const domOf = new Map();
   for (const [id, m] of tally2) {
     const total = totalOf(m);
     for (const [name, s] of m) if (s >= minSec && s / total >= dominant) domOf.set(id, name);
@@ -113,7 +83,6 @@ function repairByScreen(regions, intervals, opts = {}) {
   }
   if (!splits.length && !merges.length) return none;
 
-  // 3. Relabel, compact by first appearance in time.
   const resolve = (id) => (target.has(id) ? target.get(id) : id);
   const order = list.map((r, i) => i).filter((i) => list[i] && Number.isFinite(list[i].start)).sort((a, b) => list[a].start - list[b].start);
   const rank = new Map();

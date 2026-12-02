@@ -11,15 +11,6 @@ const require_ = createRequire(import.meta.url);
 const { mergeCloudHistory, fingerprint, prefer } = require_(path.join(D, 'lib', 'historyMerge.js'));
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * One chat showed up twice in Chats — "Prayer for Success" and
- * "--- دعاء وتضرع", the same messages under two ids with two titles. The
- * server saved the exchange under an id it minted; the desktop uploaded the
- * same exchange under its own; each generated a title. These pin the three
- * pieces of the fix: the id is settled before the first request, the desktop
- * upload defers to the server's save, and the history merge collapses any
- * twins that already exist.
- */
 
 const conv = (id, first, ts, extra = {}) => ({
   id, title: extra.title || first, timestamp: ts, lastInteractedAt: ts,
@@ -43,7 +34,7 @@ describe('history merge collapses twins of one conversation', () => {
     const b = conv('b', 'hello there', '2026-09-09T09:38:50Z', { title: 'Two' });
     expect(fingerprint(a)).toBe(fingerprint(b));
     const c = conv('c', 'hello there', '2026-09-09T09:39:10Z', { title: 'One' });
-    expect(fingerprint(a)).not.toBe(fingerprint(c)); // a minute apart is a new chat
+    expect(fingerprint(a)).not.toBe(fingerprint(c));
   });
 
   it('a longer thread beats a shorter one when neither is server-minted', () => {
@@ -70,8 +61,6 @@ describe('history merge collapses twins of one conversation', () => {
 
 describe('the overlay settles its thread id before the first request', () => {
   const src = read('desktop/ipc/conversations.js');
-  // The send handler alone: the Continue handler after it (an answer at its
-  // length limit) runs on the thread whose id the send already settled.
   const send = src.slice(src.indexOf("ipcMain.on('overlay-chat:send'"), src.indexOf("ipcMain.on('overlay-chat:continue'"));
 
   it('mints the id, sends it, and caches under it — never the strip\'s session', () => {
@@ -90,7 +79,6 @@ describe('the desktop upload yields to the server\'s save', () => {
     expect(src).toMatch(/_pendingCloud\.set\(id, setTimeout\(\(\) => _cloudSaveNow\(id\), CLOUD_SAVE_DELAY_MS\)\)/);
     expect(src).toMatch(/function _cloudSaveNow\(id\) \{[\s\S]*?if \(_serverSaved\.has\(id\)\) return;/);
     expect(src).toMatch(/state\.noteServerConversationSaved = function noteServerConversationSaved\(serverId, title/);
-    // saveToChatHistory no longer uploads inline.
     const fn = src.slice(src.indexOf('function saveToChatHistory'), src.indexOf('ipcMain.handle("get-chat-history"'));
     expect(fn).not.toMatch(/saveConversation\(/);
     expect(fn).not.toMatch(/_generateSummary\(/);

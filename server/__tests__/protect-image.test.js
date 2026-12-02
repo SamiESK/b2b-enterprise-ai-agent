@@ -5,11 +5,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 
-// ── A SELF-HOSTED SERVER'S CODE SHIPS AS BYTECODE (ADR 0047) ──────────────────
-// "scramble the bytecode" (2026-11-25). Measured on a copy of server/: 208
-// files compiled; the compiled server boots, answers /health, the license
-// check-in and auth refusals; 1,419 server tests that exercise behaviour pass
-// against it (the 524 that fail read source text, which is gone by design).
 
 const require_ = createRequire(import.meta.url);
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -41,7 +36,6 @@ describe('protecting a small server', () => {
     expect(existsSync(path.join(dir, 'scripts/protect-image.js'))).toBe(false);
     expect(readFileSync(path.join(dir, 'lib/add.js'), 'utf8')).not.toMatch(/secret|longName/);
     expect(readFileSync(path.join(dir, 'lib/add.jsc')).toString('latin1')).not.toMatch(/secret comment|longName/);
-    // A script run directly still knows it is main, and its requires resolve.
     expect(execFileSync(process.execPath, [path.join(dir, 'tool.js')]).toString()).toBe('sum 5\n');
   });
 });

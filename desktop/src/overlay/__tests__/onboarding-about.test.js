@@ -1,7 +1,3 @@
-/**
- * Onboarding: About you, three optional questions after the account exists
- * and before the permission requests (server/aboutYou.js holds the choices).
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -20,7 +16,6 @@ describe('onboarding: About you', () => {
 
   it('Google/Apple sign-up and a resumed tour start there too, unless already answered', () => {
     expect(OB).toMatch(/return !aboutDone && about\.choices \? ABOUT_STEPS\[0\] : 'permissions';/);
-    // routeAfterAuth and the boot resume both go through it
     expect(OB.match(/goToStep\(firstTourStep\(aboutDone\)\)/g)).toHaveLength(2);
   });
 
@@ -30,7 +25,6 @@ describe('onboarding: About you', () => {
       expect(body, fn).toMatch(/ghostLink\('Skip'/);
     }
     expect(OB).toMatch(/const finish = async \(\) => \{ if \(busy\) return; busy = true; await saveAbout\(\); next\(\); \};/);
-    // a slow network cannot hold the tour
     expect(OB).toMatch(/Promise\.race\(\[send, new Promise\(r => setTimeout\(r, 1500\)\)\]\)/);
   });
 
@@ -55,10 +49,6 @@ describe('onboarding: About you', () => {
 });
 
 describe('onboarding: an unfinished tour is always resumed', () => {
-  // Email sign-ups stepped from the code screen straight into the tour without
-  // asking the server where the account stood, and that ask is what leaves the
-  // "tour not finished" marker. One who quit mid-tour relaunched into the app,
-  // was never marked onboarded, and used QuickMind without ever finishing.
   it('the email code screen hands over to routeAfterAuth, like every other sign-in', () => {
     const code = OB.slice(OB.indexOf('function CodeVerify()'), OB.indexOf('function MfaVerify()'));
     expect(code).toMatch(/if \(r && r\.success\) \{ session\.user = r\.user \|\| null; await routeAfterAuth\(\); return; \}/);
@@ -76,7 +66,6 @@ describe('onboarding: an unfinished tour is always resumed', () => {
     const auth = read('ipc/auth.js');
     const status = auth.slice(auth.indexOf('ipcMain.handle("onboarding:get-status"'), auth.indexOf('ipcMain.handle("onboarding:about-choices"'));
     expect(status).toMatch(/if \(!onboarded\) store\.set\("onboardingInProgress", true\);/);
-    // …and startup sends a marked account back into the tour, not the app.
     expect(read('main.js')).toMatch(/if \(hasAuthUser && \(store\.get\("onboardingInProgress"\) \|\| store\.get\("permissionsStepPending"\)\)\)/);
   });
 });

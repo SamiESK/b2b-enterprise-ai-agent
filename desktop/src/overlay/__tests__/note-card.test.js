@@ -9,11 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * "Note — Note updated" told the user nothing, and a chat reopened from
- * history never got the full card. The card now says which note, what changed
- * and the added lines, from the block itself.
- */
 const ID = 'd290f1ee-6c54-4b01-90e6-d701748f0851';
 
 describe('what the card says', () => {
@@ -89,7 +84,7 @@ describe('both windows draw the same card', () => {
       expect(js).toContain('const s = noteCardSummary(action, data);');
       expect(js).toContain('withPreview(card, addedPreviewHtml(s.added));');
       expect(js).toContain(`fillNoteTitle(card, id, () => ${getNotes})`);
-      expect(js).toContain("noteCardSummary('UPDATE', note).sub");      // the live diff card too
+      expect(js).toContain("noteCardSummary('UPDATE', note).sub");
       expect(js).not.toContain("`<span class=\"qmac-csub\">Note updated</span>");
     });
   }

@@ -4,16 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// "Remove the character cap to stop receiving the api errors and ai stream
-// errors … for both enterprise and the client consumer app" (2026-11-08).
-// /api/ai/command and /api/ai/quickdot refused anything over 20,000
-// characters (a long paste in the strip, the main window or the phone; a long
-// selection in QuickDot), and read-aloud refused an answer over 20,000. The
-// caps are gone on the server both apps share. What a long request meets
-// instead is handled: a transform's answer would be cut at the reply's token
-// limit, so a long one is done in pieces (transformPieces.js); a request over
-// a model's window goes once more on the long-context model on QuickMind's key,
-// and gets a sentence on a person's or a company's own key (promptTooLong.js).
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '..');
@@ -37,7 +27,6 @@ describe('no character cap', () => {
 
   it('read-aloud of a long answer reads its start instead of failing', () => {
     expect(routeOf('tts')).not.toMatch(/text\.length > \d|error: 'text too long'/);
-    // The bound that was always there: the first 6,000 characters are spoken.
     expect(read('aiServices.js')).toContain('const bounded = clean.slice(0, 6000);');
   });
 
@@ -46,7 +35,6 @@ describe('no character cap', () => {
   });
 });
 
-// ── A long transform, in pieces ───────────────────────────────────────────────
 
 const P = require('../transformPieces');
 const { buildTransformCommand } = require('../../desktop/lib/transformCommand');
@@ -59,7 +47,7 @@ describe('a transform is read back into its parts', () => {
       const cmd = buildTransformCommand({ instruction: 'Fix the grammar', text, rich });
       const parts = P.parseTransform(cmd);
       expect(parts.instruction).toBe('Fix the grammar');
-      expect(parts.text).toBe(text);   // its own "Text:" line stays in the text
+      expect(parts.text).toBe(text);
       expect(parts.rules.startsWith('[Output rules: return ONLY the resulting text')).toBe(true);
       expect(P.pieceCommand(parts, parts.text, 0, 1)).toBe(cmd);
     }
@@ -118,7 +106,7 @@ describe('the pieces are run as one transform', () => {
     let peak = 0;
     const r = await P.runInPieces(parts, async (cmd) => {
       live++; peak = Math.max(peak, live);
-      await new Promise((ok) => setTimeout(ok, 30 - partOf(cmd)));   // later parts answer first
+      await new Promise((ok) => setTimeout(ok, 30 - partOf(cmd)));
       live--;
       return { text: `\n\n${textOf(cmd).toUpperCase()}\n\n`, usage: { prompt_tokens: 1 }, modelId: 'anthropic/claude-haiku-5.5', modelUsed: 'Claude Haiku' };
     });
@@ -182,7 +170,6 @@ describe('the QuickDot route runs a long transform in pieces, as one request', (
   });
 });
 
-// ── Longer than the model reads ──────────────────────────────────────────────
 
 const PT = require('../promptTooLong');
 const BODIES = {
@@ -217,7 +204,6 @@ describe('a request longer than the model reads is known by its wording', () => 
   });
 });
 
-// The real openrouterClient against a stand-in network (byok-openrouter.test.js's harness).
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const USER_KEY = 'sk-or-v1-user-' + 'u'.repeat(30);
 const dbPath = require.resolve('../db');
@@ -309,9 +295,6 @@ describe('on QuickMind\'s key it goes once more on the long-context model; on a 
   });
 });
 
-// ── The QuickDot route itself, run ───────────────────────────────────────────
-// The real handler (routes/ai.js), its model, metering, plan and user stubbed:
-// what the app receives, and what is counted, for a short and a long transform.
 describe('the QuickDot route, run: a long transform in pieces, one answer, counted once', () => {
   const stubbed = ['../aiServices', '../usageMeter', '../planGate', '../conversationSync', '../redis', '../analytics'];
   const before = {};
@@ -363,14 +346,13 @@ describe('the QuickDot route, run: a long transform in pieces, one answer, count
       end() {},
     };
     await handler({ body: { command }, user: { sub: 'sub-1' }, on() {} }, res);
-    await new Promise((ok) => setTimeout(ok, 20));   // metering runs once the user id resolves
+    await new Promise((ok) => setTimeout(ok, 20));
     return events;
   }
 
   it('a short transform: one call to the model, as always', async () => {
     const events = await quickdot(buildTransformCommand({ instruction: 'Polish', text: 'hello there' }));
     expect(modelCalls).toHaveLength(1);
-    // As it always went: the model's answer, which the app trims (readTransformResult).
     expect(events.filter((e) => e.type === 'chunk').map((e) => e.content)).toEqual(['\nHELLO THERE\n']);
     expect(metered.map((m) => m.countRequest)).toEqual([true]);
   });
@@ -387,7 +369,6 @@ describe('the QuickDot route, run: a long transform in pieces, one answer, count
     }
     expect(events.map((e) => e.type)).toEqual(['model_used', 'chunk', 'done']);
     expect(events[1].content).toBe(text.toUpperCase());
-    // One transaction, every piece metered in it, the request counted once.
     expect(txns).toHaveLength(1);
     expect(metered).toHaveLength(modelCalls.length);
     expect(metered.map((m) => m.countRequest)).toEqual(modelCalls.map((_, i) => i === 0));

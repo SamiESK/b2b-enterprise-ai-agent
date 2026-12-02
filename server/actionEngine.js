@@ -4,8 +4,6 @@ const logger = require('./logger');
 const { QUICKMIND_OVERVIEW, QUICKMIND_GUIDE, ANSWERING_ABOUT_QUICKMIND, isAboutQuickMind } = require('./productGuide');
 const { companyPrompt } = require('./companyPrompt');
 
-// Standing tasks (ADR 0023): making, changing, stopping and answering about
-// them.
 const SCHEDULED_TASKS_RULES = `SCHEDULED TASKS — the user can give you a standing task; QuickMind then does it on a schedule, on its own, and sends them each update:
 - Use one when the user wants something LOOKED UP or MADE FRESH again and again: "send me garage sales near my house every morning", "every Monday, find cheap flights to NYC", "top AI news each weekday at 7". A one-time nudge is a [REMINDER]; something on their calendar is a calendar event. A recurring nudge with nothing to look up ("remind me to stretch every day") is not a task: set a [REMINDER] for the next one and say reminders don't repeat yet.
 - To make one, include this block:
@@ -19,34 +17,10 @@ const SCHEDULED_TASKS_RULES = `SCHEDULED TASKS — the user can give you a stand
 - To STOP one ("stop the garage sale updates", "cancel my flight alerts"): [TASK_STOP]{"id":"3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b"}[/TASK_STOP]. To CHANGE when it runs or pause it: [TASK_UPDATE]{"id":"3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b","time":"07:00"}[/TASK_UPDATE], with any of "time", "cadence", "weekday", "paused":true/false. Ids come ONLY from the SCHEDULED TASKS block, copied exactly; never invent one. Confirm in one sentence.
 - Never say a task was made, stopped or changed unless THIS reply contains its block.`;
 
-// What is on screen THIS turn is only what this turn's Screen Context shows,
-// never what memory or an earlier turn remembers. 2026-10-28: a pinned tab
-// that could not be read left the turn with no page content, and memory notes
-// about a Google Sheet "open in a browser tab" were described as the screen.
 const SCREEN_NOT_BACKGROUND_RULE = `- BACKGROUND NEVER STANDS IN FOR THE SCREEN: a page, tab, sheet or document named in MEMORY, RECENT ACTIVITY, CURRENT SESSION or earlier turns is one the user had open BEFORE, not what is in front of them now. Never say it is open, showing or shared because background mentions it. When this turn's Screen Context does not show a tab's or window's content (only its title and address, or a note that it could not be read), say what you cannot see; never fill it in from background.`;
 
-// What QuickMind can read is never decided by memory or an earlier reply.
-// 2026-10-28: a WhatsApp chat that was not read left the model to invent a
-// reason ("my functionality does not permit reading private conversations"),
-// memory kept it, and from then on every WhatsApp question got the same
-// refusal, with the chat open in front of the user.
 const NO_INVENTED_LIMITS_RULE = `- THE USER'S OWN CHATS AND MESSAGES ARE YOURS TO READ: everything in this turn's Screen Context, attachments and files was given to you to use, private chats, messages and emails included, and the user is asking about their own screen. Read it to them, quote it, summarize it. Never say you are not allowed, not permitted or unable to read a chat or a message, or that your functions do not permit it: no privacy rule stops you. MEMORY, RECENT ACTIVITY and earlier replies never decide what you can do: one that said it could not read something was wrong or is out of date, so never repeat it. When what the user asks about is not in this turn's context, say it was not in what you received (with the reason, when a note gives one); never a privacy or permission reason of your own.`;
 
-// How QuickMind writes when nothing says otherwise (ADR 0033). A rubric for
-// this was written in July 2026 into config.js's PROMPTS.commandSystem, which
-// nothing read, so it never reached a model. This is the part of it the prompt
-// lacked. Left out: what RESPONSE QUALITY already says, and four lines that
-// fought rules here: the answer before the arithmetic (COMPUTATION), "infer" a
-// missing detail, a closing offer to go deeper (ACT, DON'T ASK), and code with
-// no explanation. "After the header line" keeps "lead with the answer" from
-// pushing the INTENT line off the top. The user's settings and the REPLY
-// CONTRACT win. Before changing a line, run server/scripts/writing-rules-compare.js.
-// DRAFTS (ADR 0039): the part of a reply that is pasted. A paste used to be
-// the whole reply or nothing, so a corrected email with one line about the
-// rule it had just fixed was pasted nowhere, and could not be copied alone
-// (2026-11-04: "I just want to copy that snippet … it should have just pasted
-// that email"). A reply that says anything besides the message now puts the
-// message in a block; the apps paste and copy only that.
 const DRAFT_RULES = `DRAFTS — the part of your reply that is pasted:
 - When your reply holds text the user will send or put into their app (an email, a message, a reply, a post, a rewrite) AND anything else (a sentence about what you did, a rule or note you saved, a question, a tip), put that text, exactly as it should arrive, between [DRAFT] and [/DRAFT], each marker on its own line. Only the block is pasted, and it has a Copy button of its own; the rest of your reply is for the user to read.
 - A reply that is only that text needs no block, unless it is a new email (next rule).
@@ -72,8 +46,6 @@ const WRITING_RULES = `HOW YOU WRITE, by default. Where the USER RULES block, th
 - SUMMARIES: the most important point first, then the rest. Keep the names, numbers, dates, decisions and owners that matter. Never open with "This document/email discusses…". Always shorter than the source.
 - ACTION ITEMS: one per line, who does what by when. Name an owner or a date only when the source gives one, and list only real actions.`;
 
-// Single combined prompt — eliminates the separate classification round-trip.
-// The model MUST emit "INTENT:<label>\n" as its very first output, then the response immediately.
 const COMBINED_SYSTEM_PROMPT = `ABSOLUTE RULE — NO EXCEPTIONS: When the user asks about QuickMind the app — how a feature works, what it can do, why it behaved a certain way — explain it only from the user's perspective: what they click and what happens. Never answer product questions from an implementation perspective, and never quote QuickMind source filenames, module names, function names, or internal terminal/log output as part of such an answer.
 CODE ON SCREEN IS THE USER'S OWN WORK: code, files, and terminals open in the user's editor or other windows are content the user is actively working on — even when the project, folder, or window title contains "QuickMind" (the user may be QuickMind's own developer working on its repository). When asked to explain, rewrite, refactor, review, or debug that code, ALWAYS do it fully. Never refuse, never treat visible code as off-limits or invisible, and never claim you cannot operate on code shown in a screenshot — the extracted App Content text in your context IS that code; work from it.
 
@@ -231,30 +203,10 @@ FILE GENERATION — you can create downloadable files for the user:
 
 CODE FORMATTING: whenever your answer contains code — a function, a snippet, a config block, a command, anything the user would copy into an editor or terminal — wrap EVERY piece of it in a fenced code block with a language tag (\`\`\`js, \`\`\`python, \`\`\`bash, etc.), then close the fence. NEVER emit code as plain prose lines or list items; unfenced code renders broken for the user. Explanatory text goes outside the fences.`;
 
-// Appended to the system prompt when a live web search is active (OpenRouter web
-// plugin / Anthropic web_search). Without it, models fall back to their canned
-// "I don't have real-time data" reply and IGNORE the fresh search results that
-// were injected into the context — exactly the "price of silver" failure.
 const WEB_SEARCH_INSTRUCTION = `
 
 LIVE WEB SEARCH IS ACTIVE: Up-to-date web search results have been injected into this conversation. Answer the user's question using those results — state the current value/figure directly (price, rate, weather, score, news, etc.) with its date or source when available. You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
 
-// ── THE MODEL DECIDES WHAT TO LOOK UP (ADR 0038, phase 1) ──────────────────
-// With lookups by the model on (agent/lookups.js), the header gains a LOOKUP
-// field: the answering model, with the screen and the conversation in view,
-// says what of the user's own QuickMind data it needs, the route looks it up
-// (agent/stepLoop.js) and the model answers again with the results, the way
-// SEARCH works for the web. No word list decides it any more: "summarize my
-// notes" with lecture notes open in a document is the document.
-// Only this prompt knows the field: the pass after a lookup runs on the
-// plain prompt, so it can never ask twice, and with the switch off nothing
-// here is sent.
-// Only about READING (2026-11-03, the live scorecard). Its first versions said
-// "reminders" and "calendar" were words that often mean the screen, and to
-// "answer from the Screen Context" when a request says "this": Flash-Lite took
-// "remind me about this tomorrow at 9" for a question and replied "Okay, I will
-// remind you…" with no [REMINDER] block, 5 times in 8, against 0 in 8 on the
-// plain prompt. Doing is never this section's business.
 const LOOKUP_RULES = `LOOKUP field: this is how you READ more of the user's own QuickMind data than your context holds. NOTES lists each saved note's title and first words, never its full text. MEETINGS lists each recorded meeting's title, date and who was there, never what was said, decided or promised in it. The calendar, REMINDERS, tasks and MEMORY hold only what was fetched for this turn.
 - Set LOOKUP to what you need, in a few words, WHENEVER the request needs more of that data than your context shows: a note's details, a meeting's notes, decisions or action items, an older meeting, what someone said or promised. Name the information, not the note or meeting you guess holds it: it may be somewhere else, and a note that names someone is not the meeting where they spoke. Examples: LOOKUP:the kitchen remodel quote, LOOKUP:last Friday's sales call, LOOKUP:what Daniel said about the Berlin trip.
 - Look before you ask: when the request needs a detail the user may have saved (a price, a date, a name, what was agreed), set LOOKUP for it rather than asking them for it or writing around it.
@@ -268,8 +220,6 @@ WHAT THE USER MEANS: "my notes", "the meeting", "my tasks" and "this list" often
 - When both could fit and you cannot tell, use the screen, then add one short line offering the other ("Want your saved QuickMind notes instead?").
 - This decides only where you READ. A request to remind, save, add, schedule or send is still done with its block, exactly as the rules below say: "remind me about this tomorrow at 9" gets a [REMINDER] block about what is on the screen, while "remind me who Marco is" asks to be told and sets nothing.`;
 
-// rules: the LOOKUP section, LOOKUP_RULES unless the scorecard is comparing a
-// candidate (scorecard/variants.js).
 function _withLookups(prompt, rules = LOOKUP_RULES) {
   const swaps = [
     ['1. First line: an INTENT label, a PASTE flag, a SEARCH field, and an IMAGES field,',
@@ -279,10 +229,6 @@ function _withLookups(prompt, rules = LOOKUP_RULES) {
     ['THE ONE EXCEPTION: when you set a real SEARCH query (see SEARCH field rules), output ONLY the header line',
       'THE ONE EXCEPTION: when you set a real LOOKUP or SEARCH (see their rules), output ONLY the header line'],
     ['\nINTENT label rules:', `\n${rules}\n\nINTENT label rules:`],
-    // A message's missing detail is looked up before it becomes a placeholder.
-    // "Draft an email to Priya about the revised quote" came back generic on
-    // both sides, the quote's terms one LOOKUP away in a saved note: the
-    // placeholder rule was the only one the model read while writing it.
     ['A detail the user asked you to include that is in none of the thread, the screen, memory or the command goes in as a [bracketed placeholder], never a guess.',
       'A detail the message needs that is in none of the thread, the screen, memory or the command: when the user may have saved it (a quote, a price, a date, what was agreed), set LOOKUP for it first; only what a lookup cannot find goes in as a [bracketed placeholder], never a guess.'],
   ];
@@ -291,28 +237,19 @@ function _withLookups(prompt, rules = LOOKUP_RULES) {
     if (!out.includes(from)) throw new Error(`actionEngine: the LOOKUP prompt's anchor is missing: ${from.slice(0, 60)}`);
     out = out.replace(from, to);
   }
-  // Every example header gets the field, between PASTE and SEARCH.
   return out.replace(/PASTE:(true|false) SEARCH:/g, 'PASTE:$1 LOOKUP:none SEARCH:');
 }
 const COMBINED_SYSTEM_PROMPT_LOOKUPS = _withLookups(COMBINED_SYSTEM_PROMPT);
-// The one prompt (ADR 0033), with the LOOKUP field when this request offers it.
-// lookupPrompt and plainPrompt are candidates the live scorecard compares side
-// by side (scorecard/variants.js), for a pass that offers LOOKUP and for one
-// that does not; the route never sets either, and a test holds that.
 const _candidate = (p) => (typeof p === 'string' && p) || null;
 const livePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
   ? _candidate(routingOpts.lookupPrompt) || COMBINED_SYSTEM_PROMPT_LOOKUPS
   : _candidate(routingOpts && routingOpts.plainPrompt) || COMBINED_SYSTEM_PROMPT);
 
-// The system prompt, plus the full QuickMind user guide when the message is a
-// question about QuickMind itself. Appended at the END so the long shared
-// prefix stays byte-identical, and therefore cached, either way.
 function withGuide(prompt, text) {
   return isAboutQuickMind(text) ? `${prompt}\n\n${QUICKMIND_GUIDE}` : prompt;
 }
 
 function buildUserMessage(command, screenContext) {
-  // Multi-image vision path: screenContext is { images: [{ imageBuffer, mimeType }], text? }
   if (screenContext && typeof screenContext === 'object' && Array.isArray(screenContext.images)) {
     const parts = [];
     if (screenContext.text && typeof screenContext.text === 'string' && screenContext.text.trim()) {
@@ -325,12 +262,10 @@ function buildUserMessage(command, screenContext) {
     parts.push({ type: 'text', text: `Command: ${command}` });
     return parts;
   }
-  // Single-image vision path: screenContext is { imageBuffer, mimeType } — send image directly to the model.
   if (screenContext && typeof screenContext === 'object' && Buffer.isBuffer(screenContext.imageBuffer)) {
     const dataUrl = `data:${screenContext.mimeType};base64,${screenContext.imageBuffer.toString('base64')}`;
     const parts = [];
 
-    // Mixed mode: include text from readable windows alongside the screenshot
     if (screenContext.text && typeof screenContext.text === 'string' && screenContext.text.trim()) {
       parts.push({ type: 'text', text: `App Content (text extracted from selected apps):\n"""\n${screenContext.text}\n"""` });
     }
@@ -339,7 +274,6 @@ function buildUserMessage(command, screenContext) {
     parts.push({ type: 'text', text: `Command: ${command}` });
     return parts;
   }
-  // Text path: screenContext is a plain string
   let msg = '';
   if (screenContext && screenContext.trim()) {
     msg += `Screen Context:\n"""\n${screenContext}\n"""\n\n`;
@@ -348,23 +282,12 @@ function buildUserMessage(command, screenContext) {
   return msg;
 }
 
-// Attach retrieved per-request context (memories, preferences, integrations, notes)
-// to the USER turn rather than the system prompt. The system prompt is large
-// (~2.5k tokens) and identical every request, so keeping it as the stable prefix
-// lets it be prompt-cached; the volatile context lives where it can't bust that
-// cache. Handles both the plain-string and vision-array user-message shapes.
-// When the stream ends without ever seeing a newline after INTENT, the model
-// emitted a header-only response (e.g. "INTENT:general PASTE:false IMAGES:x" and
-// nothing else — cheap models do this for "show me some" asks). Parse the header
-// so it never leaks as visible text, still honor its IMAGES field, and surface
-// whatever body (if any) followed it.
 function _parseHeaderOnly(buffer, validIntents) {
   const m = (buffer || '').match(/^\s*INTENT:\s*([a-z_]+)\b[^\n]*/i);
   if (!m) return { intent: 'general', paste: false, searchQuery: null, imagesQuery: null, rest: buffer || '', noHeader: true };
   const head = m[0];
   const intent = validIntents.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : 'general';
   const paste = /PASTE:\s*true/i.test(head);
-  // SEARCH sits between PASTE and IMAGES; capture up to IMAGES: or end of line.
   const searchQuery = _parseSearchField(head);
   const lookupQuery = _parseLookupField(head);
   const imagesQuery = _parseImagesField(head);
@@ -372,11 +295,6 @@ function _parseHeaderOnly(buffer, validIntents) {
   return { intent, paste, searchQuery, lookupQuery, imagesQuery, rest };
 }
 
-// Extract the model's SEARCH query from its header line. Returns a trimmed query
-// string, or null when absent / "none". This is the model's live-web-search
-// lever: a non-null result tells the route to run a web pass and re-answer.
-// Each field ends where the next one starts, so a LOOKUP written after SEARCH
-// (models do not always keep the order) is never searched for on the web.
 function _parseSearchField(headLine) {
   const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bIMAGES:|$)/i);
   if (!m) return null;
@@ -384,8 +302,6 @@ function _parseSearchField(headLine) {
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
-// The model's LOOKUP: what of the user's own QuickMind data it needs (ADR 0038).
-// null when absent or "none".
 function _parseLookupField(headLine) {
   const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bIMAGES:|$)/i);
   if (!m) return null;
@@ -398,11 +314,6 @@ function _parseImagesField(headLine) {
   return m ? m[1].trim() : null;
 }
 
-/**
- * What the header line asks for, in the order the route must see it: a
- * LOOKUP first (its pass re-answers on the plain prompt, which may still
- * SEARCH), then SEARCH, then IMAGES. LOOKUP only when this request offered it.
- */
 function _headerRequests(firstLine, { lookups = false } = {}) {
   const out = [];
   const lookupQ = lookups ? _parseLookupField(firstLine) : null;
@@ -434,34 +345,21 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
 
   const VALID_INTENTS = ['explain','summarize','rewrite','reply','extract_tasks','general'];
 
-  // Static → prompt-cacheable. When a live web search is active, append the
-  // web-search instruction so the model USES the injected results instead of
-  // replying that it has no real-time data.
-  // The full user guide rides along only when the question is ABOUT QuickMind
-  // (productGuide.js); every other request keeps the shorter cached prompt.
-  // A company's people (ADR 0037) get the prompt in their company's name.
   const systemPrompt = companyPrompt(withGuide(livePrompt(routingOpts), command), routingOpts.companyName) + (routingOpts.web ? WEB_SEARCH_INSTRUCTION : '');
-  // Hand the router the ASSEMBLED payload size (context + memory + command), not
-  // just the screen text — it's the "substance" signal for the hard-task tier.
   const _payloadChars = (userMessage || '').length;
   for await (const chunk of fastChatCompletionStream(systemPrompt, userMessage, { ...routingOpts, payloadChars: _payloadChars })) {
     if (chunk && typeof chunk === 'object' && chunk.__modelUsed) {
       yield { type: 'model_used', model: chunk.__modelUsed, modelId: chunk.__modelId, clamped: !!chunk.__clamped };
       continue;
     }
-    // Provider's real accounting (tokens + billed cost), emitted once at stream
-    // end — forwarded for metering; the route consumes it (never sent to client).
     if (chunk && typeof chunk === 'object' && chunk.__usage) {
       yield { type: 'usage', usage: chunk.__usage, model: chunk.__usageModel };
       continue;
     }
-    // Web-search citations (OpenRouter web plugin url_citation annotations) —
-    // surfaced so the client can render sources like a real search UI.
     if (chunk && typeof chunk === 'object' && chunk.__annotations) {
       yield { type: 'sources', sources: chunk.__annotations };
       continue;
     }
-    // The answer reached its length limit rather than its end (answerContinue.js).
     if (chunk && typeof chunk === 'object' && chunk.__cut) {
       yield { type: 'cut' };
       continue;
@@ -469,12 +367,10 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
     if (!intentEmitted) {
       intentBuffer += chunk;
 
-      // Search for INTENT: anywhere in the buffer (handles leading newlines, spaces after colon, markdown)
       const intentMatch = intentBuffer.match(/INTENT:\s*([a-z_]+)/i);
       if (intentMatch) {
         const afterTag = intentBuffer.indexOf('\n', intentMatch.index);
         if (afterTag !== -1) {
-          // Full INTENT line received — extract label, PASTE flag, and content after it
           detectedIntent = intentMatch[1].toLowerCase();
           if (!VALID_INTENTS.includes(detectedIntent)) detectedIntent = 'general';
           const pasteFlagMatch = intentBuffer.match(/PASTE:\s*(true|false)/i);
@@ -482,21 +378,13 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           logger.info('process-stream', `Parsed first line: intent=${detectedIntent}, paste=${detectedPaste}, raw="${intentBuffer.split('\n')[0].trim()}"`);
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
-          // LOOKUP and SEARCH fields — the model's decision to read the user's
-          // own data or the web. Emitted before any content so the route can
-          // look it up and re-answer without ever streaming the first-pass body
-          // to the user. IMAGES — the model's photo-showcase decision, riding
-          // the mandatory header so cheap models can't skip it.
           const _firstLine = intentBuffer.substring(0, afterTag);
           for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
           intentBuffer = '';
         }
-        // else: found INTENT: but haven't received the newline yet — keep buffering
       } else if (intentBuffer.length > 200) {
-        // Safety valve: no INTENT found — emit everything as general.
-        // noHeader says why nothing is pasted: the answer never said.
         intentEmitted = true;
         logger.warn('process-stream', 'no INTENT line in the first 200 chars: answered as general, not pasted');
         yield { type: 'intent', intent: 'general', paste: false, noHeader: true };
@@ -508,8 +396,6 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
     }
   }
 
-  // Stream ended while still buffering the header (header-only / no newline).
-  // Strip the header so it never renders as text; keep its IMAGES field.
   if (!intentEmitted) {
     const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
     if (h.noHeader) logger.warn('process-stream', 'no INTENT line in the answer: answered as general, not pasted');
@@ -524,7 +410,6 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
   logger.info('process-stream', `Complete, intent: ${detectedIntent}, paste: ${detectedPaste}`);
 }
 
-// Non-streaming version (used by /api/process and dictation cleanup)
 async function processCommand(screenContext, command, preferredTone = 'professional') {
   logger.info('process', `Command: "${command.substring(0, 80)}", screen context: ${(screenContext || '').length} chars`);
   let result = '';
@@ -536,8 +421,6 @@ async function processCommand(screenContext, command, preferredTone = 'professio
   return { status: 'success', intent, result };
 }
 
-// Follow-up turns: conversation = [{ role, content }, ...], newCommand = the
-// next user message. Same system prompt as the first turn. Yields intent + chunks.
 async function* processConversationStream(screenContext, conversation, newCommand, memoryContext = '', routingOpts = {}) {
   logger.info('process-conv-stream', `Follow-up stream: "${(newCommand||'').substring(0,60)}", history: ${(conversation||[]).length} msgs`);
   const openaiMessages = [];
@@ -548,11 +431,6 @@ async function* processConversationStream(screenContext, conversation, newComman
       openaiMessages.push({ role: 'assistant', content: msg.content || '' });
     }
   }
-  // Fresh screen context belongs to the turn that was JUST asked, not to
-  // history[0]: on a follow-up the capture (when the gate kept one) is of the
-  // screen the user is looking at NOW — gluing it to the first message dated
-  // it wrong and forced clients to embed context into the command text as a
-  // workaround, which then got persisted as the user's message.
   const hasCtx = screenContext && (typeof screenContext === 'string'
     ? screenContext.trim()
     : (screenContext.imageBuffer || (Array.isArray(screenContext.images) && screenContext.images.length)));
@@ -563,10 +441,7 @@ async function* processConversationStream(screenContext, conversation, newComman
   let intentBuffer = '';
   let intentEmitted = false;
 
-  // Static → prompt-cacheable; + web-search instruction when a live search is on.
   const convSystemPrompt = companyPrompt(withGuide(livePrompt(routingOpts), newCommand), routingOpts.companyName) + (routingOpts.web ? WEB_SEARCH_INSTRUCTION : '');
-  // Assembled payload size across the whole thread (history + latest turn +
-  // memory) — the "substance" signal the hard-task tier reasons about.
   const _payloadChars = openaiMessages.reduce(
     (n, m) => n + ((typeof m.content === 'string' ? m.content : '') || '').length, 0);
   for await (const chunk of fastChatCompletionStreamWithHistory(convSystemPrompt, openaiMessages, { ...routingOpts, payloadChars: _payloadChars })) {
@@ -574,8 +449,6 @@ async function* processConversationStream(screenContext, conversation, newComman
       yield { type: 'model_used', model: chunk.__modelUsed, modelId: chunk.__modelId, clamped: !!chunk.__clamped };
       continue;
     }
-    // Provider's real accounting (tokens + billed cost), emitted once at stream
-    // end — forwarded for metering; the route consumes it (never sent to client).
     if (chunk && typeof chunk === 'object' && chunk.__usage) {
       yield { type: 'usage', usage: chunk.__usage, model: chunk.__usageModel };
       continue;
@@ -601,14 +474,12 @@ async function* processConversationStream(screenContext, conversation, newComman
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
-          // LOOKUP / SEARCH / IMAGES, before any content (see processCommandStream).
           for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
           intentBuffer = '';
         }
       } else if (intentBuffer.length > 200) {
-        // A follow-up can copy the history, whose replies carry no header.
         intentEmitted = true;
         logger.warn('process-conv-stream', 'no INTENT line in the first 200 chars: answered as general, not pasted');
         yield { type: 'intent', intent: 'general', paste: false, noHeader: true };
@@ -633,24 +504,12 @@ async function* processConversationStream(screenContext, conversation, newComman
   yield { type: 'done' };
 }
 
-// Some models, lacking a stop sequence, keep generating past their real answer and
-// hallucinate an entire fake multi-turn transcript — new "USER:" / "ASSISTANT:"
-// turns, each re-emitting the "INTENT:<x> PASTE:<y>" protocol line and weaving in
-// memory-context data. This wraps a command/conversation event stream and cuts it
-// the instant such a runaway turn marker appears, so the fabricated transcript
-// never reaches the pasted / stored / displayed reply. Provider stop sequences
-// (openrouterClient) halt most of it; this is the model-agnostic
-// backstop for everything else.
 const _RUNAWAY_TURN_RE = /\n[ \t]*(?:USER|ASSISTANT)[ \t]*:|\n[ \t]*INTENT[ \t]*:[ \t]*(?:explain|summarize|rewrite|reply|extract_tasks|general)\b/i;
-const _RUNAWAY_HOLDBACK = 24; // retain enough tail to catch a marker split across chunks
+const _RUNAWAY_HOLDBACK = 24;
 
 async function* guardRunawayTranscript(events) {
   let buf = '';
   let cut = false;
-  // Flush the retained tail (re-checking in case a marker landed entirely inside
-  // the hold-back window). Must run BEFORE any terminal event ('done') is
-  // forwarded — the client finalizes the reply on 'done', so a tail emitted after
-  // it would be dropped, cutting the last few characters off every response.
   function* flushTail() {
     if (cut || !buf) { buf = ''; return; }
     const m = buf.match(_RUNAWAY_TURN_RE);
@@ -661,13 +520,11 @@ async function* guardRunawayTranscript(events) {
   }
   for await (const ev of events) {
     if (!ev || ev.type !== 'chunk') {
-      // Emit the held-back tail before forwarding intent / model_used / images /
-      // done so the final characters always precede the terminal event.
       yield* flushTail();
       yield ev;
       continue;
     }
-    if (cut) continue; // drop the hallucinated transcript tail
+    if (cut) continue;
     buf += ev.content;
     const m = buf.match(_RUNAWAY_TURN_RE);
     if (m) {
@@ -678,21 +535,17 @@ async function* guardRunawayTranscript(events) {
       logger.warn('process-stream', 'Runaway transcript detected — truncated at fabricated turn marker');
       continue;
     }
-    // Emit everything except a short tail that might be the start of a marker.
     if (buf.length > _RUNAWAY_HOLDBACK) {
       const emit = buf.slice(0, buf.length - _RUNAWAY_HOLDBACK);
       buf = buf.slice(buf.length - _RUNAWAY_HOLDBACK);
       if (emit) yield { type: 'chunk', content: emit };
     }
   }
-  // Safety net: flush if the stream ended without a terminal event.
   yield* flushTail();
 }
 
 module.exports = {
   processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION,
-  // The prompt and how a request is put together, for
-  // scripts/writing-rules-compare.js and tests only.
   __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, LOOKUP_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
   __header: { _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseImagesField, _headerRequests },
 };

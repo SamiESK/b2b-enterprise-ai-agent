@@ -1,17 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createRequire } from 'node:module';
 
-// 2026-10-22: "Downgrade" from Pro or Max, to Free or to Bring Your Own, opened
-// a Stripe billing page with nothing on it: no plan, no cancel, no switch.
-// Every account the measurement phase put on Pro has no subscription behind
-// it, and for those who do, the portal was opened on its home page with a
-// configuration that listed no plans. Now the server picks the way.
 
 const require = createRequire(import.meta.url);
 const { planChangeWay, pickLive, endsAt, cancelFlow, switchFlow } = require('../planChange');
 const { portalParams, productsFor } = require('../billingPortal');
 
-const PERIOD_END = 1795392000;   // 2026-11-22T00:00:00Z
+const PERIOD_END = 1795392000;
 const sub = (over = {}) => ({
   id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at_period_end: false, cancel_at: null,
   items: { data: [{ id: 'si_1', price: { id: 'price_pro' }, current_period_end: PERIOD_END }] },
@@ -117,7 +112,6 @@ describe('the portal configuration, as code', () => {
   });
 });
 
-// ── The route and the webhook, against a fake Stripe and database ────────────
 describe('with Stripe and the database faked', () => {
   const paths = {
     db: require.resolve('../db'),
@@ -263,7 +257,7 @@ describe('with Stripe and the database faked', () => {
       const r = await change({ plan: 'byo' });
       expect(r.body.way).toBe('switch');
       expect(opened('portal')[0].flow_data).toEqual(switchFlow('sub_1', 'si_9', 'price_byo', 'https://api.example'));
-      expect(opened('checkout')).toHaveLength(0);   // never a second subscription
+      expect(opened('checkout')).toHaveLength(0);
     });
 
     it('already cancelled: says when it ends, opens nothing', async () => {
@@ -309,7 +303,7 @@ describe('with Stripe and the database faked', () => {
       state.configs = [{ id: 'bpc_default', metadata: {} }, { id: 'bpc_ours', metadata: { quickmind: 'plans' } }];
       expect(await portal.portalConfigurationId()).toBe('bpc_ours');
       expect(await portal.portalConfigurationId()).toBe('bpc_ours');
-      expect(calls.filter((c) => c[0] === 'configurations.list')).toHaveLength(1);   // once per process
+      expect(calls.filter((c) => c[0] === 'configurations.list')).toHaveLength(1);
       const [, id, params] = calls.find((c) => c[0] === 'configurations.update');
       expect(id).toBe('bpc_ours');
       expect(params.features.subscription_update.products).toEqual([

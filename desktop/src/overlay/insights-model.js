@@ -1,34 +1,22 @@
-/* ══ INSIGHTS: the model ══
- * Everything the Insights page shows, worked out from what QuickMind keeps: the
- * local stats (stats.js, synced to the account), the conversations, the
- * meetings and the memory list. Pure: no DOM and no IPC (insights.js fetches,
- * insights-view.js draws), so it is tested on its own.
- *
- * The page grows with use. A card whose data is not there yet never shows
- * zeros or "Not enough data yet": it says what unlocks it and how close you are
- * (`lock: { need, have }`). Day one shows the firsts; the year's clock starts
- * with one line and gains one for every day you use QuickMind.
- */
 import { STOP_WORDS } from './stats.js';
 
 const DAY_MS = 86400000;
-export const TYPING_WPM = 40;     // a typical sustained typing speed
-export const SPEECH_WPM = 130;    // everyday speech, a commonly cited rate
+export const TYPING_WPM = 40;
+export const SPEECH_WPM = 130;
 
 export const UNLOCK = {
-  timeBack: 100,   // words said aloud
-  rhythm: 30,      // commands
-  profile: 20,     // commands
-  words: 200,      // words through QuickMind
-  repeats: 5,      // times a short command was given
-  timeline: 2,     // months with enough use to have a profile
+  timeBack: 100,
+  rhythm: 30,
+  profile: 20,
+  words: 200,
+  repeats: 5,
+  timeline: 2,
 };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];   // stats.hours is Monday-first
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
-// Kinds of command (stats intent keys): label, short noun, colour.
 export const KINDS = {
   rewrite:       { label: 'Rewrite & polish', noun: 'rewriting',     color: '#60A5FA' },
   reply:         { label: 'Reply / draft',    noun: 'replies',       color: '#F59E0B' },
@@ -41,9 +29,6 @@ export const KINDS = {
 };
 const kindOf = (intent) => KINDS[intent] || { label: intent, noun: intent, color: '#9CA3AF' };
 
-// Profiles: one per kind that says something about how you work, and the
-// Power User for when no one kind leads. Icons are 24×24 stroke paths; they
-// stand in for an illustration and label the research rows.
 export const PROFILES = {
   rewrite:       { key: 'refiner',     name: 'The Refiner',          soft: 'rgba(96,165,250,0.16)',  fg: '#93C5FD', icon: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
                    desc: 'Rough ideas in, polished prose out. You know exactly what needs to change, and you hand the rewriting to QuickMind.' },
@@ -61,7 +46,7 @@ export const PROFILES = {
                    desc: 'You reach for QuickMind for everything: writing, questions, replies and more, with no one kind of command in the lead.' },
 };
 const PROFILE_KINDS = ['rewrite', 'reply', 'dictation', 'explain', 'summarize', 'extract_tasks'];
-const LEAD_SHARE = 0.25;   // a kind needs a quarter of all commands to name the profile
+const LEAD_SHARE = 0.25;
 
 const TOPIC_RULES = [
   { label: 'Coding & technical',  color: '#F59E0B', keys: ['code','coding','function','bug','fix','debug','error','variable','import','class','script','python','javascript','react','html','css','api','sql','database','git','deploy'] },
@@ -72,13 +57,10 @@ const TOPIC_RULES = [
 ];
 const WORK_KEYS = ['email','meeting','report','standup','project','deadline','client','invoice','slack','jira','notion','figma','code','deploy','review','feedback','task','sprint','agenda','proposal','presentation','colleague','manager','team'];
 
-// ── small helpers ──────────────────────────────────────────────────────────────
 
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 export const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 
-/** The key a local day's activity is recorded under (stats.js uses the ISO date
- *  of the moment; local noon gives the same date in every common timezone). */
 export function dayKey(d) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).toISOString().slice(0, 10);
 }
@@ -91,7 +73,6 @@ export function hourLabel(h) {
   return h < 12 ? `${h} a.m.` : `${h - 12} p.m.`;
 }
 
-/** "Day one" … "Day ten", then "Day 11". `days` counts from 0 on the first day. */
 export function dayLabel(days) {
   const n = Math.max(0, Math.floor(days)) + 1;
   return n <= NUMBER_WORDS.length ? `Day ${NUMBER_WORDS[n - 1]}` : `Day ${n}`;
@@ -104,8 +85,6 @@ export function hoursText(h) {
 
 export const shortDate = (d) => `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
 
-/** Calendar weeks, Monday first, the last one this week so far, oldest first:
- *  { start, label: 'Oct 6', n }. Real weeks, so a peak can be named. */
 export function weeklyBuckets(perDay, now, weeks = 12) {
   const todayKey = dayKey(now);
   const monday = addDays(now, -((now.getDay() + 6) % 7));
@@ -124,10 +103,6 @@ export function weeklyBuckets(perDay, now, weeks = 12) {
 }
 export const weeklySeries = (perDay, now, weeks = 12) => weeklyBuckets(perDay, now, weeks).map((b) => b.n);
 
-/** Where each month begins along the weeks: { x: % along, label: 'Sep' } at the
- *  first week that starts in it, as a calendar marks it. `at(i, count)` places
- *  week i (a point on a line, or the left edge of a bar). The first week is
- *  named only when its month gets room before the next. */
 export function monthTicks(buckets, at) {
   const ticks = [];
   buckets.forEach((b, i) => {
@@ -137,9 +112,6 @@ export function monthTicks(buckets, at) {
   return ticks.map(({ x, label }) => ({ x, label }));
 }
 
-/** The last 4 complete weeks against the 4 before (this week is not over, so it
- *  would always look like a drop), or null when there is nothing before. A big
- *  rise reads as a multiple: "2.9×", not "↗ 186%". */
 export function change(series) {
   const done = series.slice(0, -1);
   const last = sum(done.slice(-4));
@@ -150,15 +122,12 @@ export function change(series) {
   return { pct, text };
 }
 
-/** A sparkline in a 120×34 box: the line and the area under it. */
 export function sparkline(series) {
   const lo = Math.min(...series), hi = Math.max(...series);
   const pts = series.map((v, i) => `${(i * 120 / Math.max(series.length - 1, 1)).toFixed(1)},${(hi === lo ? 20 : 31 - ((v - lo) / (hi - lo)) * 26).toFixed(1)}`).join(' ');
   return { line: pts, area: `0,34 ${pts} 120,34` };
 }
 
-/** Current and longest runs of consecutive active days. A day with no use yet
- *  today does not break the current run. */
 export function streaks(dailyCounts, now) {
   const active = (k) => (dailyCounts[k] || 0) > 0;
   let current = 0;
@@ -175,9 +144,6 @@ export function streaks(dailyCounts, now) {
   return { current, longest: Math.max(longest, current) };
 }
 
-/** 52 weeks to this one, Monday first. Each day: level 0–4 against your busy
- *  days (the busiest, or the 90th percentile once there are 10, so one outlier
- *  does not wash out the rest), or 'before' (you had not started) / 'future'. */
 export function yearCalendar(dailyCounts, startKey, now) {
   const counts = Object.values(dailyCounts).filter((v) => v > 0).sort((a, b) => a - b);
   const ref = counts.length >= 10 ? counts[Math.floor(0.9 * (counts.length - 1))] : (counts[counts.length - 1] || 1);
@@ -205,8 +171,6 @@ export function yearCalendar(dailyCounts, startKey, now) {
   return weeks;
 }
 
-// How each kind is said in a sentence: a day "mostly rewriting", a week's
-// "40 rewrites", "replies are growing", "most days, you were drafting replies".
 const SAY = {
   rewrite:       { mostly: 'rewriting',       one: 'rewrite',       many: 'rewrites',       name: 'Rewriting',       plural: false, doing: 'rewriting' },
   reply:         { mostly: 'replies',         one: 'reply',         many: 'replies',        name: 'Replies',         plural: true,  doing: 'drafting replies' },
@@ -225,15 +189,6 @@ const leadKind = (kinds = {}) => {
 const shortDay = (d) => `${WEEKDAYS[(d.getDay() + 6) % 7].slice(0, 3)}, ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
 const countOf = (n, s) => `${fmt(n)} ${n === 1 ? s.one : s.many}`;
 
-/** Your time with QuickMind as a clock: from the day you started (a year at
- *  most) at the top, clockwise round to today, with a small gap at the top
- *  between the two, so however long you have used it the days fill the ring
- *  and each has room. In a 460×460 box: a line out from the ring for each day
- *  you used QuickMind (as long as the day was busy, against your busiest but
- *  never against fewer than 10 commands, so a new account's first lines start
- *  short; the colour of what you did most), a dot for a day you did not, a
- *  tick at each month's first day, your busiest day's line tipped in white,
- *  and "Started" and "Today" outside the ring at either side of the gap. Pure. */
 export function yearClock(dailyCounts, dailyKinds = {}, startKey, now) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
   const start = keyDate(startKey);
@@ -247,7 +202,6 @@ export function yearClock(dailyCounts, dailyKinds = {}, startKey, now) {
   const at = (r, i) => { const a = deg(i) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
   const r1 = (v) => +v.toFixed(1);
   const pct = (v) => +(v / 460 * 100).toFixed(2);
-  // the ring's length per day: wide lines when there are few days, fine ones for a year
   const perDay = n === 1 ? 24 : (360 - GAP) / (n - 1) * Math.PI / 180 * R0;
   const width = +Math.max(1.6, Math.min(6, perDay * 0.55)).toFixed(2);
 
@@ -271,18 +225,15 @@ export function yearClock(dailyCounts, dailyKinds = {}, startKey, now) {
     };
   });
   const dots = days.filter((d) => !d.n && d.i !== n - 1).map((d) => { const [x, y] = at(R0 + 4, d.i); return { x: r1(x), y: r1(y) }; });
-  // a tick at each month's first day; its name only where it clears the gap's labels
   const months = days.filter((d) => d.i > 0 && d.date.getDate() === 1).map((d) => {
     const [ax, ay] = at(R0 - 7, d.i), [bx, by] = at(R0 + 2, d.i), [lx, ly] = at(OUT, d.i);
     const clear = deg(d.i) > -90 + GAP / 2 + 22 && deg(d.i) < 270 - GAP / 2 - 22;
     return { x1: r1(ax), y1: r1(ay), x2: r1(bx), y2: r1(by), x: r1(lx), y: r1(ly), label: clear ? MONTHS[d.date.getMonth()].slice(0, 3) : '' };
   });
   const [tx, ty] = at(R0 - 12, n - 1);
-  // the ring itself: from the first day round to today; a whole circle on day one
   const track = n > 1
     ? (() => { const [x0, y0] = at(R0, 0), [x1, y1] = at(R0, n - 1); return `M${r1(x0)},${r1(y0)} A${R0},${R0} 0 1 1 ${r1(x1)},${r1(y1)}`; })()
     : `M${C},${C - R0} A${R0},${R0} 0 1 1 ${C - 0.1},${C - R0}`;
-  // "Started …" to the right of the gap, "Today" to its left, both outside the ring
   const top = pct(C - OUT * Math.cos(GAP / 2 * Math.PI / 180) + 6);
   const side = pct(C + OUT * Math.sin((GAP / 2 + 4) * Math.PI / 180));
   const out = {
@@ -292,10 +243,8 @@ export function yearClock(dailyCounts, dailyKinds = {}, startKey, now) {
     todayTag: { left: pct(460) - side, top },
     startTag: n > 1 ? { left: side, top, label: sinceStart ? `Started ${shortDate(start)}` : `${shortDate(from)}, ${from.getFullYear()}` } : null,
   };
-  // a busiest day only means something once there are two to choose from
   if (busiest && used.length > 1) { const [bx, by] = at(R0 + reach(busiest), busiest.i); out.busy = { x: r1(bx), y: r1(by) }; } else out.busy = null;
 
-  // what to say about it
   const leads = {};
   for (const d of used) if (d.lead) leads[d.lead] = (leads[d.lead] || 0) + 1;
   const most = leadKind(leads);
@@ -308,11 +257,6 @@ export function yearClock(dailyCounts, dailyKinds = {}, startKey, now) {
   return out;
 }
 
-/** Your commands week by week, stacked by kind from the bottom (the most used
- *  kind lowest), so the top edge is how many you gave that week: up to the
- *  last 26 weeks, from the first week QuickMind knew what kind each command
- *  was. In a 1000×240 box, with a scale, a label for each band beside the last
- *  week, and a plain sentence on what changed. Null below two weeks. Pure. */
 export function mixOverTime(dailyKinds = {}, now, maxWeeks = 26) {
   const known = Object.keys(dailyKinds).filter((k) => Object.values(dailyKinds[k] || {}).some((n) => n > 0)).sort();
   if (!known.length) return null;
@@ -338,7 +282,6 @@ export function mixOverTime(dailyKinds = {}, now, maxWeeks = 26) {
   for (const w of weeks) for (const [k, c] of Object.entries(w.byKind)) overall[k] = (overall[k] || 0) + c;
   const kinds = Object.keys(overall).sort((a, b) => overall[b] - overall[a]);
 
-  // a round top for the scale, four steps or so
   const max = Math.max(1, ...weeks.map((w) => w.total));
   const mag = 10 ** Math.floor(Math.log10(max / 4));
   const step = [1, 2, 5, 10].map((s) => s * mag).find((s) => s * 4 >= max) || 10 * mag;
@@ -370,7 +313,6 @@ export function mixOverTime(dailyKinds = {}, now, maxWeeks = 26) {
     return { key: k, color: kindOf(k).color, d: `M${p(highs[j][0])}${curve(highs[j])} L${p(back[0])}${curve(back)} Z` };
   });
 
-  // shares: lately (the last four weeks) and, with eight weeks or more, at the start
   const shareOf = (ws) => { const s = {}; let t = 0; for (const w of ws) for (const [k, c] of Object.entries(w.byKind)) { s[k] = (s[k] || 0) + c; t += c; } return (k) => (t ? (s[k] || 0) / t * 100 : 0); };
   const late = shareOf(weeks.slice(-4));
   const lead = kinds.slice().sort((a, b) => late(b) - late(a))[0];
@@ -394,7 +336,6 @@ export function mixOverTime(dailyKinds = {}, now, maxWeeks = 26) {
     subline = `${L.name} ${L.plural ? 'are' : 'is'} ${Math.round(late(lead))}% of what you have asked for lately${n >= 8 ? ', and the mix has held steady' : ''}.`;
   }
 
-  // a label for each band beside the last week that has any, kept apart
   const lastI = weeks.map((w) => w.total > 0).lastIndexOf(true);
   let acc = 0;
   const tags = kinds.map((k) => { const v = weeks[lastI].byKind[k] || 0; const mid = Y(acc + v / 2); acc += v; return { k, mid }; })
@@ -418,7 +359,6 @@ function topEntries(map = {}, n = 5) {
   return Object.entries(map).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, n);
 }
 
-// The profile a set of command counts points to, and each kind's share.
 function profileFrom(counts, total) {
   const spectrum = PROFILE_KINDS.map((intent) => ({ intent, n: counts[intent] || 0 }))
     .map((s) => ({ ...s, share: total ? s.n / total : 0 }))
@@ -428,16 +368,7 @@ function profileFrom(counts, total) {
   return { intent, spectrum, lead };
 }
 
-// ── the model ──────────────────────────────────────────────────────────────────
 
-/**
- * @param {object}  stats          getStats() (upgraded: upgradeStats)
- * @param {Array}   conversations  getChatHistory(): { timestamp, lastInteractedAt, messageCount }
- * @param {Array|null} meetings    meetingGetList().meetings, or null when unknown
- * @param {Array|null} memories    getMemories(), or null when unknown
- * @param {Array}   dictWords      the dictionary's words
- * @param {Date}    now
- */
 export function buildInsightsModel({ stats = {}, conversations = [], meetings = null, memories = null, dictWords = [], now = new Date() } = {}) {
   const dailyCounts = stats.dailyCounts || {};
   const intentCounts = stats.intentCounts || {};
@@ -453,7 +384,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
   const activeDays = Object.values(dailyCounts).filter((v) => v > 0).length;
   const { current: streak, longest } = streaks(dailyCounts, now);
 
-  // ── firsts: day one's checklist; each one turns a part of the page on
   const dictated = spoken > 0 || (intentCounts.dictation || 0) > 0;
   const asked = conversations.length > 0 || allTime - (intentCounts.dictation || 0) > 0;
   const firsts = [
@@ -466,7 +396,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
   const firstsDone = firsts.filter((f) => f.done).length;
   const showFirsts = firstsDone < firsts.length && allTime < 50;
 
-  // ── time back: typing what you said, against saying it
   const ownWpm = stats.avgWpm > 0 ? stats.avgWpm : null;
   let timeBack = null;
   if (spoken >= UNLOCK.timeBack) {
@@ -481,7 +410,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
     };
   }
 
-  // ── totals with 12 weeks behind them
   const convPerDay = {};
   for (const c of conversations) {
     const t = c.timestamp || c.lastInteractedAt;
@@ -496,8 +424,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
     actionItems += Array.isArray(m.action_items) ? m.action_items.length : 0;
     decisions += Array.isArray(m.key_decisions) ? m.key_decisions.length : 0;
   }
-  // Each total with its 12 weeks: the line, each week's date and amount (for
-  // the hover), and the busiest week named under it.
   const kpi = (key, label, value, perDay, color, amount, extra = {}) => {
     const buckets = weeklyBuckets(perDay, now);
     const series = buckets.map((b) => b.n);
@@ -507,7 +433,7 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
     const weeks = buckets.map((b, i) => ({
       label: b.label, n: b.n, text: amount(b.n), now: i === buckets.length - 1,
       x: +(i * 100 / (buckets.length - 1)).toFixed(2),
-      y: hi === lo ? 41 : +((3 + (b.n - lo) / (hi - lo) * 26) / 34 * 100).toFixed(1),   // % from the bottom, as the line draws it
+      y: hi === lo ? 41 : +((3 + (b.n - lo) / (hi - lo) * 26) / 34 * 100).toFixed(1),
     }));
     const peakWeek = trend ? weeks.reduce((a, b) => (b.n > a.n ? b : a)) : null;
     if (peakWeek) peakWeek.peak = true;
@@ -527,7 +453,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
     kpi('meetings', 'Meetings captured', meetings ? fmt(meetings.length) : '—', meetHoursPerDay, '#F59E0B', (h) => (h ? hoursText(h) : 'none'), { note: meetings && meetings.length ? hoursText(meetHours) : null, lockText: 'Hours recorded, and what came of them.' }),
   ];
 
-  // ── conversations, by week (the weekly-bars card)
   const convBuckets = weeklyBuckets(convPerDay, now);
   const convWeeks = convBuckets.map((b) => b.n);
   const monthPrefix = todayKey.slice(0, 7);
@@ -547,7 +472,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
     longest: conversations.reduce((m, c) => Math.max(m, c.messageCount || 0), 0),
   };
 
-  // ── when in the week
   const hours = Array.isArray(stats.hours) && stats.hours.length === 168 ? stats.hours : new Array(168).fill(0);
   const hoursTotal = sum(hours);
   let rhythm = null;
@@ -569,11 +493,9 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
   }
   const busiestDay = hoursTotal >= UNLOCK.rhythm ? WEEKDAYS[[0, 1, 2, 3, 4, 5, 6].sort((a, b) => sum(hours.slice(b * 24, b * 24 + 24)) - sum(hours.slice(a * 24, a * 24 + 24)))[0]] : null;
 
-  // ── where words go
   const appWords = topEntries(stats.appWords, 5);
   const apps = appWords.map(([name, words]) => ({ name, words, pct: Math.round(words / appWords[0][1] * 100) }));
 
-  // ── profile and its research
   let profile = null;
   if (allTime >= UNLOCK.profile) {
     const { intent, spectrum, lead } = profileFrom(intentCounts, allTime);
@@ -582,7 +504,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
       .filter(([, v]) => v.intent === intent && v.n >= 2)
       .sort((a, b) => b[1].n - a[1].n).slice(0, 3)
       .map(([key, v]) => ({ text: v.text || key, n: v.n }));
-    // Month by month, from the per-day kinds.
     const byMonth = {};
     for (const [k, kinds] of Object.entries(stats.dailyKinds || {})) {
       const m = k.slice(0, 7);
@@ -615,7 +536,6 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
     };
   }
 
-  // ── words
   const topWords = topEntries(Object.fromEntries(Object.entries(stats.wordCounts || {}).filter(([w]) => !STOP_WORDS.has(w))), 8)
     .map(([word, n], i, all) => ({ rank: i + 1, word, n, pct: Math.round(n / all[0][1] * 100) }));
   const longestWord = (stats.vocab || []).filter((w) => /^[a-z]+$/.test(w) && w.length <= 18)
@@ -624,14 +544,12 @@ export function buildInsightsModel({ stats = {}, conversations = [], meetings = 
   const signature = phrases[0] && phrases[0][1].n >= 3 ? { text: phrases[0][1].text || phrases[0][0], n: phrases[0][1].n } : null;
   const lastSaid = history.find((h) => h.intent === 'dictation' && h.command);
 
-  // ── milestones for what you have said: early ones come quickly
   const marks = [100, 500, 1000, 2500, 5000];
   let next = marks.find((m) => m > spoken);
   if (!next) next = (Math.floor(spoken / 5000) + 1) * 5000;
   const passed = marks.filter((m) => m <= spoken).concat(
     Array.from({ length: Math.max(0, Math.floor(spoken / 5000) - 1) }, (_, i) => (i + 2) * 5000));
 
-  // ── commands
   const mixTotal = sum(Object.values(intentCounts)) || 1;
   let before = 0;
   const mix = topEntries(intentCounts, 8).map(([intent, n]) => {

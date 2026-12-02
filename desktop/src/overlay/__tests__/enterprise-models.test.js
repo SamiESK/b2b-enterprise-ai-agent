@@ -4,16 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// A COMPANY'S APP IS THE COMPANY'S AI (ADR 0037). A GOFSCO admin, 2026-11-02:
-// Settings › AI Model listed Claude Opus, GPT-5, Gemini and Llama with speed,
-// quality and cost, and offered "Bring Your Own · $10/mo" with a "See plans"
-// button, which opened an empty Account › Subscription page. "As a corporate
-// account, nothing related to other models should show."
-//
-// So, in a company's app: no AI Model page and no model picker in the strip
-// (the server runs a company's people on Auto, enforced: config.js
-// ENTERPRISE_PLAN.modelSelection), no model named while it works and no
-// provider's logo, and a button that asks for a plans page lands on Profile.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -33,8 +23,8 @@ describe('no model page and no model picker in a company\'s app', () => {
   it('…and those are the real elements: the tab and page in the main window, the picker in the strip', () => {
     document.body.innerHTML = read('overlay.html').replace(/<script[\s\S]*?<\/script>/g, '');
     expect(document.querySelector('[data-settings-tab="aimodel"]')).not.toBe(null);
-    expect(document.querySelector('#qmPanelAimodel #qmModelList')).not.toBe(null);   // the vendor list
-    expect(document.querySelector('#qmPanelAimodel #qmOwnKey')).not.toBe(null);      // the key plan offer
+    expect(document.querySelector('#qmPanelAimodel #qmModelList')).not.toBe(null);
+    expect(document.querySelector('#qmPanelAimodel #qmOwnKey')).not.toBe(null);
     document.body.innerHTML = read('mini-strip.html').replace(/<script[\s\S]*?<\/script>/g, '');
     const pick = document.getElementById('setPreferredModel');
     expect(pick.closest('.setting-row')).not.toBe(null);
@@ -76,7 +66,7 @@ describe('no model named and no provider\'s logo while it works', () => {
   it('the strip\'s working label is "Generating…", whatever pick an earlier version stored', async () => {
     const S = await import('../../strip/state.js');
     S.setCFG({ ...S.CFG, preferredModel: 'claude-opus' });
-    expect(S.modelDisplayLabel()).toBe('Using Claude Opus 5.5…');   // QuickMind's app
+    expect(S.modelDisplayLabel()).toBe('Using Claude Opus 5.5…');
     window.qmBrand = company;
     expect(S.modelDisplayLabel()).toBe('Generating…');
   });
@@ -85,11 +75,11 @@ describe('no model named and no provider\'s logo while it works', () => {
     const { setGlyph } = await import('../../shared/status-line.js');
     const el = document.createElement('span');
     setGlyph(el, { phase: 'model', model: 'Claude Sonnet 4.5' });
-    expect(el.innerHTML).toContain('claude-ai-icon.svg');            // QuickMind's app
+    expect(el.innerHTML).toContain('claude-ai-icon.svg');
     window.qmBrand = company;
     setGlyph(el, { phase: 'model', model: 'Gemini 2.5 Flash' });
     expect(el.innerHTML).not.toMatch(/claude-ai-icon|chatgpt-icon|google-gemini-icon|meta-color/);
-    expect(el.innerHTML).toContain('assets/icons/1-icon.png');       // swapped for the company's logo by the preload
+    expect(el.innerHTML).toContain('assets/icons/1-icon.png');
   });
 
   it('the pill\'s mark asks the brand first (floating-btn.js is a classic script)', () => {

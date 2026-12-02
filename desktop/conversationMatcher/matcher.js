@@ -1,16 +1,4 @@
-/**
- * matcher.js
- * Given a user's transcript and a list of imported conversations, asks the AI
- * which conversation (if any) the question is most likely about.
- *
- * Returns the matched conversation object or null.
- */
 
-/**
- * Build a description of a conversation for the classifier prompt.
- * Uses the pre-generated summaryData when available (much richer and more accurate).
- * Falls back to a raw message preview for conversations not yet warmed up.
- */
 function buildDescription(conv, index) {
   const date = conv.date ? ` (${conv.date.slice(0, 10)})` : '';
   const header = `[${index}] "${conv.title}"${date}`;
@@ -35,21 +23,11 @@ function buildDescription(conv, index) {
   return `${header}\n${preview}`;
 }
 
-/**
- * @param {string} transcript — user's spoken/typed question
- * @param {Array}  conversations — imported conversations from the store
- * @param {Function} chatFn — chatCompletionWithMessages(systemPrompt, messages)
- * @returns {Object|null} matched conversation or null
- */
 async function match(transcript, conversations, chatFn) {
   if (!conversations.length || !transcript.trim()) return null;
 
   const summaries = conversations.map(buildDescription).join('\n\n');
 
-  // Conservative prompt: only match when the user is EXPLICITLY referencing a past
-  // conversation. Task-oriented requests that act on current screen content
-  // ("write a reply", "explain this", "fix this", "what does this mean", etc.)
-  // must return "none" even if a conversation topic happens to be loosely related.
   const systemPrompt =
     'You are a conversation classifier with a strict matching policy.\n\n' +
     'MATCH (return the index) ONLY when the user is clearly asking to:\n' +

@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 
-// Reimplementation of SC_CODE_MAP and fmtParts for unit testing
 const SC_CODE_MAP = (() => {
   const m = {
     Space: 'Space', Enter: 'Enter', Escape: 'Escape', Tab: 'Tab',
@@ -22,15 +21,9 @@ function fmtParts(parts) {
   return parts.join('+');
 }
 
-// 'Command' is Mac-only in Electron's accelerator syntax; on Windows/Linux it
-// registers with NO modifier at all rather than failing loudly (Electron
-// treats it there as a harmless no-op token). 'Meta' is Electron's real
-// cross-platform token for this key (Cmd on macOS, the Windows key
-// elsewhere) — see shortcut-recorder.js's own Meta capture for the fix this
-// mirrors.
 function buildShortcutString(ctrlKey, altKey, shiftKey, metaKey, code, key, isMac) {
   const MOD_CODES = new Set(['ControlLeft','ControlRight','ShiftLeft','ShiftRight','AltLeft','AltRight','MetaLeft','MetaRight']);
-  if (MOD_CODES.has(code)) return null; // modifier-only, not a complete shortcut
+  if (MOD_CODES.has(code)) return null;
   const parts = [];
   if (ctrlKey)  parts.push('Ctrl');
   if (altKey)   parts.push('Alt');

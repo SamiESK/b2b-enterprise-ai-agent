@@ -4,18 +4,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// "Make long generated files build in pieces, so they're never cut short"
-// (2026-11-08). The AI writes a file inside one answer of at most 8,192
-// tokens; a long report or spreadsheet stopped there, the JSON repair closed
-// what was open, and the file came out short without a word. Now a block
-// that ends before its JSON does is finished round by round (fileInPieces.js).
 const require = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const F = require('../fileInPieces');
 const { repairModelJson } = require('../jsonRepair');
 const { generateFile } = require('../fileGenerator');
 
-/** A fake model: answers in order, recording what each round was asked. */
 function model(answers) {
   const asked = [];
   const ask = async (system, user) => { asked.push({ system, user }); return answers[asked.length - 1] ?? '{}'; };
@@ -84,7 +78,6 @@ describe('spreadsheets, CSV and Markdown go on the same way', () => {
     expect(short.spec.content).toBe('# Plan\n\nFirst part.\n\nSecond part.\n\nThird.');
     const long = await run(`{"type":"md","filename":"b.md","content":"${'x '.repeat(1000)}and so it go`, ['{"content":"es on.","done":true}']);
     expect(long.spec.content.endsWith('and so it goes on.')).toBe(true);
-    // A round that ended on a finished sentence: the next part is a new paragraph.
     const clean = await run('{"type":"md","filename":"c.md","content":"# A\n\nOne.\n\nTw', ['{"content":"Two.","done":false}', '{"content":"Three.","done":true}']);
     expect(clean.spec.content).toBe('# A\n\nOne.\n\nTwo.\n\nThree.');
   });
@@ -124,7 +117,7 @@ describe('the file built from it is whole', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(f.buffer);
     const ws = wb.getWorksheet('Stock');
-    expect(ws.rowCount).toBe(301);   // the header and 300 rows
+    expect(ws.rowCount).toBe(301);
     expect(ws.getRow(301).getCell(2).value).toBe('item 299');
   });
 });

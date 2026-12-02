@@ -9,20 +9,9 @@ const require_ = createRequire(import.meta.url);
 const { createDiscovery, voicedFromSegments, describe: describeD, MIN_TICKS } = require_(path.join(DESKTOP, 'lib', 'speakerDiscovery.js'));
 const { createObservationLog } = require_(path.join(DESKTOP, 'lib', 'speakerObservations.js'));
 
-/**
- * THE SPEAKING INDICATOR IS FOUND BY HOW IT BEHAVES, NOT BY ITS NAME.
- *
- * A synthetic two-minute call: the user (Sami) plus John and Martin. Every
- * tile carries layout classes; Martin's carries a "muted" badge throughout;
- * one class ("spk") sits on whoever is talking, on the user's own tile too;
- * one class flips at random. The discovery must pick "spk", reject the rest,
- * tell who was speaking at any earlier tick, and stay quiet without evidence.
- */
 
-// Deterministic "random" so the flake is reproducible.
 function lcg(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 
-// Who talks when: turns of 8 ticks, John / Martin / Sami / silence.
 function talker(i) { return ['John', null, 'Martin', null, 'Sami', 'John', 'Martin', null, 'Sami', 'Martin'][Math.floor(i / 8) % 10]; }
 
 function buildMeeting({ ticks = 120, spkOn = true, lag = 0 } = {}) {
@@ -30,7 +19,7 @@ function buildMeeting({ ticks = 120, spkOn = true, lag = 0 } = {}) {
   const rnd = lcg(7);
   const T0 = 1_700_000_000_000;
   for (let i = 0; i < ticks; i++) {
-    const who = talker(i - lag);   // the UI may lag the audio
+    const who = talker(i - lag);
     const tile = (name, self, extra) => ({ name, self, classes: ['tile', 'grid', `n${name.length}`, ...extra] });
     d.add({ tMs: i * 1000, wallMs: T0 + i * 1000, tiles: [
       tile('Sami', true, [...(spkOn && who === 'Sami' ? ['spk'] : []), ...(rnd() < 0.5 ? ['rnd'] : [])]),
@@ -38,7 +27,6 @@ function buildMeeting({ ticks = 120, spkOn = true, lag = 0 } = {}) {
       tile('Martin', false, ['muted', ...(spkOn && who === 'Martin' ? ['spk'] : []), ...(rnd() < 0.5 ? ['rnd'] : [])]),
     ] });
   }
-  // The audio's view of the same call, per wall instant.
   const voiced = (wallMs) => { const i = Math.round((wallMs - T0) / 1000); const w = talker(i); return { far: w === 'John' || w === 'Martin', mic: w === 'Sami' }; };
   return { d, voiced, T0 };
 }
@@ -93,11 +81,11 @@ describe('after the verdict', () => {
     const { d, voiced } = buildMeeting();
     const res = d.evaluate({ voiced });
     d.found(res);
-    expect(d.speakingAt(0, 'spk')).toEqual(['John']);            // tick 0: John
-    expect(d.speakingAt(16_400, 'spk')).toEqual(['Martin']);     // tick 16: Martin
-    expect(d.speakingAt(8_000, 'spk')).toEqual([]);              // tick 8: silence
-    expect(d.speakingAt(32_000, 'spk')).toEqual(['Sami']);       // tick 32: the user
-    expect(d.speakingAt(999_999, 'spk')).toBeNull();             // no record near
+    expect(d.speakingAt(0, 'spk')).toEqual(['John']);
+    expect(d.speakingAt(16_400, 'spk')).toEqual(['Martin']);
+    expect(d.speakingAt(8_000, 'spk')).toEqual([]);
+    expect(d.speakingAt(32_000, 'spk')).toEqual(['Sami']);
+    expect(d.speakingAt(999_999, 'spk')).toBeNull();
     expect(d.speakingAt(0, 'nope')).toBeNull();
   });
 
@@ -113,11 +101,9 @@ describe('after the verdict', () => {
     expect(s[0].speaking).toEqual(['John']);
     expect(s[16].speaking).toEqual(['Martin']);
     expect(s[8].speaking).toEqual([]);
-    // The intervals now carry the names — this is what the vote reads.
     const ivs = log.intervals();
     expect(ivs.some((iv) => iv.name === 'John')).toBe(true);
     expect(ivs.filter((iv) => iv.name === 'Sami').every((iv) => iv.self)).toBe(true);
-    // A second pass with nothing new changes nothing.
     expect(log.relabelSpeaking((s2) => d.speakingAt(s2.tMs, res.token))).toBe(0);
   });
 
@@ -151,7 +137,7 @@ describe('voicedFromSegments', () => {
     const v = voicedFromSegments(() => segs, (w) => w / 1000);
     expect(v(11_000)).toEqual({ far: false, mic: true });
     expect(v(22_000)).toEqual({ far: true, mic: false });
-    expect(v(25_300)).toEqual({ far: true, mic: false });    // inside the 0.4 s pad
+    expect(v(25_300)).toEqual({ far: true, mic: false });
     expect(v(16_000)).toEqual({ far: false, mic: false });
     expect(voicedFromSegments(segs, () => null)(5)).toBeNull();
   });

@@ -1,22 +1,4 @@
 #!/usr/bin/env bash
-# Make a fully on-prem server's settings.env (ADR 0047 addendum): the keys it
-# needs, written to a file you then copy to the server at
-# /etc/quickmind/settings.env (chmod 600). Run on a laptop with the AWS CLI
-# signed in to QuickMind's account (as for infra/host/scripts).
-#
-#   infra/onprem/scripts/onprem-settings.sh <license-key> [private-hosts]
-#
-#   <license-key>    the on-prem license's key from the License Manager
-#                    (On-prem servers → New on-prem license). Shown once there.
-#   [private-hosts]  the customer's own data sources this server may reach,
-#                    comma-separated (names and/or IPv4 CIDRs), e.g.
-#                    "compass.gofsco.local,10.20.0.0/16". Can be left blank and
-#                    added later; the SSRF guard refuses everything else.
-#
-# Like infra/selfhost/scripts/settings-from-production.sh, but for a machine
-# with no GitHub: it also writes the LICENSE key and the private-hosts list,
-# and prints only names. Copy the file to the server, keep ADMIN_API_TOKEN in
-# your password manager, then delete the local file.
 set -euo pipefail
 
 KEY="${1:-}"
@@ -32,7 +14,7 @@ umask 077
 : > "$OUT"; chmod 600 "$OUT"
 echo "# on-prem settings.env, made $(date -u +%Y-%m-%d) (infra/onprem/scripts/onprem-settings.sh)" >> "$OUT"
 
-copy() { # group key [required]
+copy() {
   local v; v="$(param "${SRC}/$1/$2")"
   if [ -z "$v" ] || [ "$v" = None ]; then
     [ "${3:-}" = required ] && { echo "!! ${SRC}/$1/$2 is missing; the server cannot start without it" >&2; exit 1; }

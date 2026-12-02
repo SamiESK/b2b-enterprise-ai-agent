@@ -10,22 +10,12 @@ const HTML = read('mini-strip.html');
 const SM = read('src/strip/state-machine.js');
 const CSS = read('css/strip/05-result.css');
 
-/**
- * THE STRIP OPENED BLANK, AND THE FIX WAS ALREADY IN THE DOM.
- *
- * #resultPlaceholder existed — a lightning bolt and "Pick a command or type
- * below" — but state-machine.js only displayed it in S.TRANSCRIBED, a state a
- * new chat never passes through. So the element was rendered, styled, and never
- * once seen. The empty panel was not a missing feature; it was a condition that
- * could not be true.
- */
 describe('the empty-state greeting', () => {
   it('varies with the time of day and never says the wrong one', () => {
     const at = (hour) => pickGreeting('', { hour, seed: 0 });
     expect(at(9)).toMatch(/morning/i);
     expect(at(14)).toMatch(/afternoon/i);
     expect(at(20)).toMatch(/evening/i);
-    // 2am is "still going", not "good morning".
     expect(at(2)).not.toMatch(/morning/i);
   });
 
@@ -40,8 +30,6 @@ describe('the empty-state greeting', () => {
   });
 
   it('says nothing rather than something wrong when the name is not a name', () => {
-    // A blank field, an email typed into it, or a wall of text all read worse
-    // than no name at all — and the line is complete without one.
     for (const bad of ['', '   ', 'a@b.com', 'x'.repeat(40), '12345']) {
       expect(_firstName(bad), JSON.stringify(bad)).toBeNull();
       expect(pickGreeting(bad, { hour: 9, seed: 0 })).not.toMatch(/,/);
@@ -58,7 +46,6 @@ describe('the empty state is reachable', () => {
     const line = SM.slice(SM.indexOf('const empty = convThread.children.length === 0'));
     const cond = line.slice(0, line.indexOf(';'));
     expect(cond).toMatch(/S\.IDLE/);
-    // …and not under a streaming answer, where a greeting reads as a bug.
     expect(cond).not.toMatch(/S\.THINKING/);
     expect(cond).not.toMatch(/S\.DONE/);
   });

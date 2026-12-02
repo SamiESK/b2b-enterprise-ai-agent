@@ -6,18 +6,6 @@ import path from 'node:path';
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * ONE CLICK ON THE BIN DROPPED IT. A dictionary word or a snippet went the
- * moment its delete button was clicked, with no way back. Both now ask first,
- * in the house confirm dialog (dialog.js qmConfirm, the red "Delete"), and
- * name what is going.
- *
- * AND THE LIST JUMPED. A delete reloaded the list, and the reload painted the
- * loading skeleton over it first (eight grey rows, then the list again); a long
- * list lost its scroll on top. Now the row closes up in place, the list follows
- * the data, and the skeleton belongs to the first load only. Meetings had the
- * same reload and gets the same fix.
- */
 describe.each([
   ['src/overlay/dictionary.js', '.dv-word-act-del', 'deleteDictionaryWord(id)', 'Delete this word?', '.dv-word-item'],
   ['src/overlay/snippets.js', '.sn-item-act-del', 'deleteSnippet(id)', 'Delete this snippet?', '.sn-item'],
@@ -40,7 +28,6 @@ describe.each([
   it('closes the row up in place: no reload (no skeleton) between the delete and the list', () => {
     expect(handler).toContain(`await collapseOut(btn.closest('${row}'));`);
     expect(handler).toContain('_renderList();');
-    // A reload only if the delete failed, to put the row back.
     expect(handler.replace(/catch \{[^}]*\}/, '')).not.toContain('_reload()');
   });
 
@@ -106,7 +93,6 @@ describe('chats, notes and memories ask first too', () => {
     expect(src).toContain("title: 'Forget this memory?'");
     expect(src).toContain("confirmText: 'Forget'");
     expect((src.match(/!await _confirmForget\(/g) || []).length).toBe(4);
-    // Each ask comes before its forget.
     for (const call of ['await _forgetMemory(memory);', 'await _forgetMemory(mem);', 'await window.electronAPI.deleteMemory(id);']) {
       const at = src.indexOf(call);
       expect(src.slice(Math.max(0, at - 200), at)).toContain('_confirmForget(');

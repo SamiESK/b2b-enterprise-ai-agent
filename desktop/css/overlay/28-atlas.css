@@ -1,10 +1,5 @@
-/* ============================================================================
-   QuickMind — Memory Atlas styles
-   ============================================================================ */
 
-/* ── Mood tokens ─────────────────────────────────────────────────────────── */
 .mood-ink {
-  /* Transparent — the .app acrylic surface + orbs show through (matches the app). */
   --atlas-bg: transparent;
   --atlas-panel: rgba(18,19,24,0.72);
   --atlas-border: rgba(255,255,255,0.10);
@@ -62,18 +57,13 @@
   --t-rules: #B0407A;
 }
 
-/* ── Root ─────────────────────────────────────────────────────────────────── */
 .atlas-root {
   position: absolute; inset: 0; display: flex; flex-direction: column;
-  /* TRANSPARENT — show the same acrylic surface (WCA glass + ambient orbs) the
-     .app shell paints, so the Memory view matches every other screen instead of
-     being a flat black panel. The dock floats over this as its own glass element. */
   background: var(--atlas-bg);
   color: var(--atlas-text); overflow: hidden;
   font-family: 'DM Sans', sans-serif; transition: background 0.4s;
 }
 
-/* ── Top bar ─────────────────────────────────────────────────────────────── */
 .atlas-topbar {
   position: relative; z-index: 30; display: flex; align-items: center; gap: 18px;
   height: 56px; padding: 0 26px; flex-shrink: 0;
@@ -96,16 +86,11 @@
 .atlas-mood.is-active { background: var(--atlas-chip); border-color: var(--atlas-accent); color: var(--atlas-text); }
 .atlas-mood__swatch { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--atlas-border); }
 
-/* ── Stage ────────────────────────────────────────────────────────────────── */
 .atlas-stage {
   flex: 1; position: relative; min-height: 0;
   overflow: hidden;
 }
 
-/* ── Loading: a grey nebula that pulses in waves until the memories arrive ──
-   The map's own shape (one big cloud, three small) in faint dots; each pulses
-   a little after the one nearer the middle, so waves run outward, and the
-   whole turns slowly. Fades out as the map draws (memory.js _hideLoading). */
 .atlas-loading {
   position: absolute; top: 0; right: 0; bottom: 0; left: 300px; z-index: 2;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
@@ -127,22 +112,15 @@
   .atlas-loading__cloud, .atlas-loading__cloud circle, .atlas-loading__label { animation: none; }
   .atlas-loading__cloud circle { opacity: .22; }
 }
-/* the topics, shimmering where they will be */
 .atlas-legend__skel { display: flex; flex-direction: column; gap: 9px; padding: 10px; }
 .atlas-legend__skel .atlas-skel-line { height: 10px; }
 .atlas-legend__skel .atlas-skel-line--track { height: 2px; margin-left: 17px; width: calc(100% - 17px); }
 .atlas-hero__sub .atlas-skel-line { display: block; width: 190px; height: 12px; margin-top: 4px; }
 
-/* ── 3D canvas ────────────────────────────────────────────────────────────── */
 .atlas-canvas-wrap { position: absolute; inset: 0; border-radius: inherit; }
 .atlas-canvas-wrap canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .atlas-canvas-wrap canvas:active { cursor: grabbing; }
 
-/* ── The left column: the title, and the topics right under it ─────────────
-   The topics used to sit at the bottom of the window, a gap away from a 44 px
-   title (2026-10-22: "no gap"). Now one column: a smaller title, then the
-   topics, then a line on what they do; the room on the right goes to the
-   reading panel. atlas-canvas.js measures where this column ends. */
 .atlas-side {
   position: absolute; left: 34px; top: 26px; bottom: 26px; z-index: 12; width: 250px;
   display: flex; flex-direction: column; gap: 20px; pointer-events: none;
@@ -152,7 +130,6 @@
 .atlas-hero__title { margin: 9px 0 0; font-size: 30px; font-weight: 600; line-height: 1.08; letter-spacing: -0.9px; color: var(--atlas-text); }
 .atlas-hero__sub { margin: 9px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--atlas-text2); }
 
-/* ── Legend: the topics, and New this week above them ─────────────────────── */
 .atlas-legend { min-height: 0; overflow-y: auto; margin: 0 -10px; pointer-events: auto; scrollbar-width: none; }
 .atlas-legend__list { display: flex; flex-direction: column; gap: 1px; }
 .atlas-legend__row {
@@ -163,7 +140,6 @@
 .atlas-legend__row:hover { background: var(--atlas-surface-hover); }
 .atlas-legend__row.is-open { background: var(--atlas-toggle-active); }
 .atlas-legend__row:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; }
-/* a hovered row lights its topic on the map; the other rows step back with theirs */
 .atlas-legend__list:hover .atlas-legend__row:not(:hover) { opacity: 0.5; }
 .atlas-legend__row-top { display: flex; align-items: center; gap: 9px; }
 .atlas-legend__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
@@ -176,9 +152,6 @@
 .atlas-legend__sep { height: 1px; margin: 6px 10px; background: var(--atlas-border); }
 .atlas-legend__hint { margin: 10px 10px 0; font-size: 12px; line-height: 1.5; color: var(--atlas-text2); }
 
-/* ── Stacked layout (stage narrower than 760px — atlas-canvas.js flags the
-   root): the title on top, the topics as a row of chips beneath it, the
-   constellation centred in the full width below. Two columns cannot fit. ── */
 .atlas--stacked .atlas-side { left: 24px; right: 24px; top: 16px; bottom: auto; width: auto; gap: 10px; }
 .atlas--stacked .atlas-hero { max-width: none; }
 .atlas--stacked .atlas-hero__title { font-size: 24px; letter-spacing: -0.7px; margin-top: 4px; }
@@ -198,12 +171,6 @@
 .atlas--stacked .atlas-legend__sep,
 .atlas--stacked .atlas-legend__hint { display: none; }
 
-/* ── View bar (top): Map / List tabs + search ─────────────────────────────────
-   Editorial, not a floating box: two underlined text tabs and a search field on
-   one hairline across the top of the page, above the stage, so nothing sits
-   over the map. The active tab's underline is the "You" topic's gold. It
-   replaced a bottom-centre dock (a solid box with blue "3D Map" / "List"
-   buttons) that read as a separate control parked on the map. */
 .atlas-bar {
   flex: none; position: relative; z-index: 25;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
@@ -226,21 +193,13 @@
 .atlas-bar .atlas-search { height: auto; width: 240px; padding-bottom: 10px; cursor: text; }
 .atlas-bar .atlas-search:focus-within svg { opacity: 0.8; }
 
-/* Windows: the in-page dock is replaced by a native acrylic window. Keep it laid
-   out (so its box gives the native window its position) but invisible. */
-/* Detail panel: same deal — kept laid out (is-open) but invisible as the anchor. */
 .atlas-detail.native-detailed { visibility: hidden; pointer-events: none; animation: none; }
 
-/* ── Hint ─────────────────────────────────────────────────────────────────── */
 .atlas-hint { position: absolute; right: 30px; bottom: 30px; z-index: 12; font-size: 11px; color: var(--atlas-text3); letter-spacing: 0.3px; pointer-events: none; }
-/* The panels paint nothing (they are panes of the window), so the hint would
-   read through them: it moves to the left of whichever is open. */
 .atlas-stage:has(.atlas-read:not([hidden]), .atlas-detail.is-open) .atlas-hint { right: 392px; }
 
-/* ── Tooltip ──────────────────────────────────────────────────────────────── */
 .atlas-tip {
   position: absolute; max-width: 250px; padding: 11px 14px; border-radius: 12px; pointer-events: none; z-index: 22; display: none;
-  /* Solid, same as the detail panel and the dock: the filter frosts nothing here. */
   background: #181a20; border: 1px solid var(--atlas-border); box-shadow: var(--atlas-shadow-tip);
 }
 .atlas-tip__eyebrow { font-size: 9.5px; font-weight: 600; letter-spacing: 0.7px; text-transform: uppercase; margin-bottom: 5px; }
@@ -248,11 +207,6 @@
 .atlas-tip__meta { margin-top: 6px; font-size: 11.5px; color: var(--atlas-text2); }
 .atlas-tip__meta:empty { display: none; }
 
-/* ── Reading panel: a topic, a search, or what is new, beside the map ───────
-   The same pane of the window as the detail panel below (main.js cuts the
-   map away under both), at the same place; the detail opens over it and
-   closing the detail shows it again. Rows ring their dot on the map (hover),
-   open the memory (click), and carry Edit and Forget. */
 .atlas-read {
   position: absolute; right: 22px; top: 22px; bottom: 30px; width: 340px; z-index: 19;
   display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
@@ -304,22 +258,9 @@
 .atlas-read__foot { padding: 11px 18px; border-top: 1px solid var(--atlas-border); font-size: 12px; color: var(--atlas-text2); }
 .atlas-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* ── Detail panel ─────────────────────────────────────────────────────────── */
 .atlas-detail {
   position: absolute; right: 22px; top: 22px; bottom: 30px; width: 340px; z-index: 20;
   display: none; flex-direction: column; border-radius: 16px; overflow: hidden;
-  /* A PANE OF THE WINDOW. It was a 0.78 veil the memory list read straight
-     through (a CSS backdrop-filter frosts nothing over this transparent page:
-     the only glass is native, behind the whole window), then a solid #181a20
-     box. Now the list and the map are cut away beneath it
-     (src/shared/glass-holes.js) and it paints nothing at all: what shows is
-     the window's own glass and tint, the very ground .app paints, which the
-     Glass tint slider moves. The same pane as the dialogs (04-glass.css).
-     Windows never shows this element (it floats a native acrylic window over
-     the spot — ipc/memoryDetail.js — and hides this one via .native-detailed).
-
-     IT NO LONGER SLIDES IN: the cut is made where the panel is laid out, so a
-     moving panel would show the list through it. Its content fades in. */
   background: transparent;
   border: 1px solid var(--glass-panel-edge); box-shadow: var(--atlas-shadow-panel);
 }
@@ -337,8 +278,6 @@
 .atlas-detail__body { flex: 1; overflow-y: auto; padding: 0 22px; }
 
 .atlas-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--atlas-border); }
-/* No divider line before Connected — the last info row drops its border and the
-   heading carries the spacing instead (was a doubled line here). */
 .atlas-row:has(+ .atlas-detail__connhead) { border-bottom: none; }
 .atlas-row__label { font-size: 11px; color: var(--atlas-text3); letter-spacing: 0.2px; }
 .atlas-row__value { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--atlas-text); text-align: right; }
@@ -363,7 +302,6 @@
 .atlas-forget { border: none; background: none; padding: 7px 4px; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 500; letter-spacing: 0.2px; color: var(--atlas-danger); }
 .atlas-forget:hover { text-decoration: underline; }
 
-/* ── Index view ──────────────────────────────────────────────────────────── */
 .atlas-index { position: absolute; inset: 0; overflow-y: auto; background: var(--atlas-bg); display: none; }
 .atlas-index.is-active { display: block; }
 .atlas-index__inner { max-width: 1080px; margin: 0 auto; padding: 44px 40px 120px; }
@@ -383,7 +321,6 @@
 
 .atlas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); background: var(--atlas-bg); border-top: 1px solid var(--atlas-border); border-left: 1px solid var(--atlas-border); }
 
-/* ── Memory card ─────────────────────────────────────────────────────────── */
 .atlas-card {
   position: relative; display: flex; flex-direction: column; padding: 20px 22px 18px; cursor: pointer;
   background: var(--atlas-bg); border-right: 1px solid var(--atlas-border); border-bottom: 1px solid var(--atlas-border);
@@ -393,7 +330,6 @@
 .atlas-card__accent { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width 0.18s; background: var(--tint); }
 .atlas-card.is-selected .atlas-card__accent { width: 2.5px; }
 
-/* ── Loading skeleton (shown while the index builds) ──────────────────────── */
 .atlas-skel-head { padding: 0 0 14px; }
 .atlas-skel-card {
   display: flex; flex-direction: column; gap: 12px; min-height: 118px;
@@ -436,7 +372,6 @@
 .atlas-card__source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
 .atlas-card__links { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--tint); }
 
-/* ── Scrollbars + animation ──────────────────────────────────────────────── */
 .atlas-root .scrollArea, .atlas-detail__text { scrollbar-width: thin; scrollbar-color: rgba(128,128,128,0.3) transparent; }
 .atlas-root .scrollArea::-webkit-scrollbar, .atlas-detail__text::-webkit-scrollbar { width: 8px; }
 .atlas-root .scrollArea::-webkit-scrollbar-thumb, .atlas-detail__text::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.28); border-radius: 4px; }

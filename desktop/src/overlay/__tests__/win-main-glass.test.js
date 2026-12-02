@@ -1,12 +1,3 @@
-/**
- * THE WINDOWS MAIN WINDOW WAS BLACK UNDER ELECTRON 43: black while focused,
- * grey when clicked away, at every Glass tint position, while the strip was
- * fine. It was created with backgroundMaterial: 'acrylic' and then overrode
- * it (DWMSBT_NONE + WCA acrylic), a workaround for Electron 33's backdrop bugs
- * that Electron has since fixed; under Electron 43 the override left only the
- * DWM frame showing. Electron's own acrylic is the default now
- * (lib/winMainGlass.js).
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -24,24 +15,21 @@ describe('the mode', () => {
     expect(winMainGlassMode({})).toBe('composition');
     expect(winMainGlassMode({ QM_WIN_MAIN_GLASS: 'WCA' })).toBe('wca');
     expect(winMainGlassMode({ QM_WIN_MAIN_GLASS: ' System ' })).toBe('system');
-    expect(winMainGlassMode({ QM_WIN_MAIN_GLASS: 'mica' })).toBe('composition');   // not a mode
+    expect(winMainGlassMode({ QM_WIN_MAIN_GLASS: 'mica' })).toBe('composition');
     expect(winMainGlassMode(undefined)).toBe('composition');
   });
 });
 
 describe('the Windows 11 main window', () => {
   const WM = read('lib/windowManager.js');
-  const block = WM.slice(WM.indexOf('  if (isWin11) {\n    const DWMWA_SYSTEMBACKDROP_TYPE'), WM.indexOf('  // Windows 10 legacy path'));
+  const block = WM.slice(WM.indexOf('  if (isWin11) {\n    const DWMWA_SYSTEMBACKDROP_TYPE'), WM.indexOf('  if (isWin && !isWin11) {'));
 
   it('is created with Electron acrylic, and only the wca mode overrides it', () => {
     expect(WM).toContain("...(isWin11 ? { backgroundMaterial: 'acrylic' } : {}),");
-    // Decided before the window exists, so the page is tagged before its first paint.
     expect(WM).toContain("const _winGlassMode = isWin11 ? require('./winMainGlass').winMainGlassMode() : null;");
     expect(WM.indexOf('const _winGlassMode = ')).toBeLessThan(WM.indexOf('state.mainWindow = new BrowserWindow({'));
     expect(block).toContain('let _mainGlass = _winGlassMode;');
-    // The override (DWMSBT_NONE + WCA) runs for 'wca' alone, on every path
-    // that calls it: pre-show, reveal, focus, show, state changes.
-    expect(block).toMatch(/const _applyGlass = \(label = ''\) => \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(_mainGlass !== 'wca'\) return;/);
+    expect(block).toMatch(/const _applyGlass = \(label = ''\) => \{\s*if \(_mainGlass !== 'wca'\) return;/);
     expect(block.indexOf("if (_mainGlass !== 'wca') return;")).toBeLessThan(block.indexOf('_winRgn.dwmSetAttr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, [DWMSBT_NONE], 4)'));
   });
 
@@ -66,7 +54,7 @@ describe('the Windows 11 main window', () => {
   });
 
   it('Windows 10 keeps its own transparent WCA window, untouched', () => {
-    const win10 = WM.slice(WM.indexOf('  // Windows 10 legacy path'), WM.indexOf('  // Windows 10 legacy path') + 600);
+    const win10 = WM.slice(WM.indexOf('  if (isWin && !isWin11) {'), WM.indexOf('  if (isWin && !isWin11) {') + 600);
     expect(win10).toMatch(/if \(isWin && !isWin11\) \{/);
     expect(win10).toContain('GradientColor: wcaTint()');
   });

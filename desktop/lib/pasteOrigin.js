@@ -1,32 +1,8 @@
 'use strict';
 
-/**
- * pasteOrigin.js — the browser TAB a command came from, and putting it back in
- * front before the answer is pasted there.
- *
- * 2026-10-29: in Gmail, the user asked for a reply by voice, moved to a Claude
- * tab while it was being written, and the reply was pasted into Claude. A
- * command's answer goes back to where it was asked (state.cmdOriginTarget,
- * taken at the hotkey), so the user can fire one and walk away; but that origin
- * named the APP on macOS and the WINDOW on Windows, never the tab. Bringing the
- * browser back showed whichever tab was current, and the paste went into it.
- *
- * Now the origin carries its tab too:
- *   macOS    read by AppleScript at the hotkey: its window, the tab's id (the
- *            Chrome family; Safari has none, so its address, title and position
- *            stand in). The paste selects that tab again, brings its window to
- *            the front and pastes, in one script.
- *   Windows  its title (a browser window's title is its active tab's). The
- *            paste switches the window back to that tab when it shows another.
- * A tab that is gone, or cannot be put back, gets NO paste: the answer stays on
- * the clipboard and a notice says why. A paste never lands in a tab the user
- * moved to.
- */
 
 const { execFile } = require('child_process');
 
-// Why the answer was not pasted, for notifyPasteFailed (which adds that it is
-// on the clipboard).
 const MOVED_REASON = 'You’d moved to another tab, so QuickMind didn’t paste it there.';
 const GONE_REASON = 'That tab was closed or went to another page, so QuickMind didn’t paste it anywhere else.';
 
@@ -34,28 +10,18 @@ function _chromeFamily() {
   try { return require('./macCapture').CHROME_FAMILY; } catch { return new Set(); }
 }
 
-/** A macOS browser: its window shows one of several tabs. */
 function isTabBrowser(app) {
   return app === 'Safari' || _chromeFamily().has(app);
 }
 
-// The browsers whose AppleScript reads a tab's id or position and selects a tab
-// by it (Chrome's dictionary, and Safari's). Arc and Opera script tabs their
-// own ways: there the paste only refuses a tab the user moved to (macPastePlan).
 const RESTORABLE = new Set(['Safari', 'Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium', 'Vivaldi']);
 
-/**
- * Two tab titles name the same tab: case, spacing, invisible characters and
- * unread counts aside, since a mail tab's title counts new mail while the user
- * writes ("Inbox (3)" is still "Inbox (4)").
- */
 function sameTab(a, b) {
   const n = (s) => String(s || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
     .replace(/\(\d+\+?\)/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   return !!n(a) && n(a) === n(b);
 }
 
-/** scheme://host/ of an address, or '' (a page on the same site is still the tab's). */
 function siteOf(url) {
   const m = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]+)/i.exec(String(url || ''));
   return m ? `${m[1]}/` : '';
@@ -63,8 +29,6 @@ function siteOf(url) {
 
 const _esc = (s) => String(s == null ? '' : s).replace(/[\r\n]+/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
-// A tab's or window's id as plain digits (Chrome's pass AppleScript's 2^29
-// integers: macCapture's qmTabId), else as text (Arc's are strings), else "".
 const AS_IDS = `on qmTabId(v)
 	try
 		return (((v div 100000) as integer) as text) & (text -5 thru -1 of ("00000" & (((v mod 100000) as integer) as text)))
@@ -83,12 +47,6 @@ on qmAnyId(v)
 end qmAnyId
 `;
 
-/**
- * AppleScript: the front window's id and the tab it shows (id, position,
- * address, title). Values are coerced after the `tell` ends: Safari's own
- * terms (its `text`) can capture `text` inside it, and `as` binds looser
- * than `&`.
- */
 function macTabSnapshotScript(app) {
   const safari = app === 'Safari';
   return `${AS_IDS}set sep to character id 31
@@ -112,7 +70,6 @@ on error errMsg number errNum
 end try`;
 }
 
-/** The snapshot script's output → { windowId, tabId, index, url, title } | { error }. */
 function parseMacTabSnapshot(out) {
   const parts = String(out || '').replace(/\r?\n$/, '').split('\u001f');
   if (parts[0] === 'QMERR') {
@@ -124,20 +81,10 @@ function parseMacTabSnapshot(out) {
   return { windowId: parts[0], tabId: parts[1] || '', index: Number.isFinite(index) ? index : 0, url: parts[3], title: parts.slice(4).join('\u001f') };
 }
 
-/**
- * AppleScript: select the origin tab again, bring its window to the front and
- * paste (Cmd+V). Answers PASTED, GONE (no such tab any more), MOVED (the tab is
- * on another site now), or QMERR…. Nothing is pasted unless it answers PASTED.
- *   Chrome family  the tab by its id, in whichever window it is now.
- *   Safari         in the origin window: the same address (and title, when two
- *                  match), else the same position if it is still on that site.
- */
 function macRestoreAndPasteScript(app, tab) {
   const safari = app === 'Safari';
   const site = siteOf(tab.url);
   const at = tab.index > 0 ? Math.floor(tab.index) : 0;
-  // Its old position, when no tab has its address now (a mail draft's address
-  // changes as it saves): only if that tab is still on the same site.
   const byPosition = at ? `
 			if hitT = 0 and ${at} <= (count of tUrls) then
 				set u to item ${at} of tUrls
@@ -197,7 +144,6 @@ on error errMsg number errNum
 end try`;
 }
 
-/** The restore script's answer → 'pasted' | 'gone' | 'moved' | 'error'. */
 function restoreResult(out) {
   const s = String(out || '').trim();
   if (s === 'PASTED') return 'pasted';
@@ -206,7 +152,6 @@ function restoreResult(out) {
   return 'error';
 }
 
-/** macOS: read the tab the browser in front is showing (resolves; never throws). */
 function readMacTab(app, { timeoutMs = 1500 } = {}) {
   return new Promise((resolve) => {
     try {
@@ -217,17 +162,10 @@ function readMacTab(app, { timeoutMs = 1500 } = {}) {
   });
 }
 
-/**
- * Adds the tab to a command's origin, when the app in front is a browser.
- * Called wherever an origin is taken (lib/shortcuts.js at the Command hotkey,
- * ipc/pill.js at every recording start). macOS reads the tab in the
- * background; the paste waits for that read a moment at most (macPastePlan).
- */
 function recordOriginTab(origin, { state, platform = process.platform } = {}) {
   if (!origin || !state) return;
   const apps = Array.isArray(state.recentApps) ? state.recentApps : [];
   if (platform === 'win32') {
-    // A browser window is one the focus tracker made a tab chip for.
     if (!origin.hwnd || !apps.some((a) => a && String(a.hwnd) === String(origin.hwnd) && a.tabTitle != null)) return;
     let live = null;
     try { live = require('./winCapture').getActiveTabTitle(origin.hwnd); } catch {}
@@ -249,14 +187,6 @@ function recordOriginTab(origin, { state, platform = process.platform } = {}) {
   });
 }
 
-/**
- * How a macOS paste goes, for an origin and the app the paste brings back:
- *   { kind: 'tab', script, label }  select the origin tab, then paste (one script)
- *   { kind: 'hold', reason, label } paste nothing: the tab it came from is not
- *                                   the one showing, and it cannot be put back
- *   { kind: 'app' }                 not a browser tab: bring the app back and paste
- * Waits for the origin's tab read up to `waitMs` (it started at the hotkey).
- */
 async function macPastePlan(origin, { pasteApp = '', recentApps = [], waitMs = 400 } = {}) {
   if (!origin || !origin.browser || (pasteApp && pasteApp !== origin.browser)) return { kind: 'app' };
   let tab = origin.tab || null;
@@ -265,8 +195,6 @@ async function macPastePlan(origin, { pasteApp = '', recentApps = [], waitMs = 4
   }
   const label = (tab && tab.title) || origin.tabTitle || origin.browser;
   if (tab) return { kind: 'tab', script: macRestoreAndPasteScript(origin.browser, tab), label };
-  // No tab of its own (AppleScript refused or too slow): the focus tracker's
-  // view of that browser's tab decides whether the paste would land elsewhere.
   const chip = (recentApps || []).find((a) => a && a.appName === origin.browser && a.tabTitle != null);
   if (origin.tabTitle && chip && !sameTab(origin.tabTitle, chip.tabTitle)) return { kind: 'hold', reason: MOVED_REASON, label };
   return { kind: 'app' };

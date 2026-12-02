@@ -1,11 +1,5 @@
 'use strict';
 
-// The file reader's own process: an Electron utility process that
-// fileParseHost.js starts. One message in, one out:
-//   { id, filePath, resolved }  →  { id, ok: true, result } | { id, ok: false, error }
-//   { type: 'warm' }            →  (nothing: loads pdf.js ahead of the first PDF)
-// Whatever a file costs to read, it costs here and not on the main process's
-// thread, which every window and the global input hook wait on.
 
 const { parseFileAt, warm } = require('./fileParse');
 

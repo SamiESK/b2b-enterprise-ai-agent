@@ -1,49 +1,13 @@
 'use strict';
 
-/**
- * transformPieces — a long transform, done in pieces (2026-11-08).
- *
- * "Remove the character cap to stop receiving the api errors and ai stream
- * errors … for both enterprise and the client consumer app." QuickDot and
- * Notes send a transform to /api/ai/quickdot (the app's lib/transformCommand.js
- * builds it: the instruction, "Text:", the text, then the output rules), and
- * the endpoint refused anything over 20,000 characters. Without that refusal a
- * long text met the other limit: an answer was at most TOKENS.sonnetStream
- * (8,192) tokens, about 30,000 characters (its model's own room since
- * 2026-11-09, answerRoom.js; the pieces stay as they are, each well inside
- * it), and a rewrite is as long as its
- * text. Polished in one request, a long selection would come back cut short,
- * and the cut answer is pasted OVER the person's text.
- *
- * So a text longer than one piece is changed piece by piece: split at
- * paragraph breaks (never inside a ``` block), each piece sent with the same
- * instruction and rules and one line saying it is part of a longer text, up
- * to three at once, and joined back in order with the breaks that were there.
- * Every piece's answer fits the reply with room to spare. A piece the model
- * declines (CANNOT_FULFILL) stays as it was; every piece declined is the
- * decline. All of it is ONE request: one QuickDot use counted, one cost line.
- */
 
-/** The most text one piece carries: its answer, even three times as long
- *  (a translation, an expansion), stays inside the 8,192-token reply, and its
- *  request stays under the 20,000 characters a server from before this
- *  change refused. */
 const PIECE_CHARS = 12000;
-/** Pieces asked at once. */
 const CONCURRENCY = 3;
 
 const TEXT_AT = '\n\nText:\n';
 const RULES_AT = '\n\n[Output rules:';
 const DECLINE_RE = /^\s*CANNOT_FULFILL:/i;
 
-/**
- * The parts of a transform command the app built, or null for any other
- * command (which is sent as it is). The rules are the LAST "[Output rules:"
- * block and the text starts after the FIRST "Text:" line, so a document that
- * has a "Text:" line of its own keeps it (an instruction is a short prompt;
- * the text is anything). Rebuilt as one piece, the parts are the command.
- * @returns {{ instruction: string, text: string, rules: string } | null}
- */
 function parseTransform(command) {
   const s = String(command == null ? '' : command);
   const r = s.lastIndexOf(RULES_AT);
@@ -54,7 +18,6 @@ function parseTransform(command) {
   return { instruction: head.slice(0, t), text: head.slice(t + TEXT_AT.length), rules: s.slice(r + 2) };
 }
 
-/** The command for piece `i` of `n` (0-based): the transform's own, with one line about the rest. */
 function pieceCommand(parts, text, i, n) {
   const note = n > 1
     ? `\n\n(This is part ${i + 1} of ${n} of a longer text. Apply the instruction to this part only: the other parts are done separately and joined with it in order, so do not mention them, and add nothing before or after the result.)`
@@ -62,18 +25,12 @@ function pieceCommand(parts, text, i, n) {
   return `${parts.instruction}${note}${TEXT_AT}${text}\n\n${parts.rules}`;
 }
 
-// ── Splitting ────────────────────────────────────────────────────────────────
 
 const FENCE_RE = /^\s{0,3}(```|~~~)/;
 const BLANK_RE = /^[ \t]*$/;
 
-/**
- * The text as blocks: [{ body, sep }], where sep is the run of blank lines
- * that followed the block. A blank line inside a ``` block is part of it.
- * Joined back (body + sep for each), the blocks ARE the text.
- */
 function _blocks(text) {
-  const lines = text.split(/(?<=\n)/);   // every line keeps its own \n
+  const lines = text.split(/(?<=\n)/);
   const out = [];
   let body = '';
   let sep = '';
@@ -82,7 +39,7 @@ function _blocks(text) {
     const bare = line.replace(/\r?\n$/, '');
     if (!fence && BLANK_RE.test(bare)) { sep += line; continue; }
     if (sep && body) { out.push({ body, sep }); body = ''; }
-    else if (sep) { body = sep; }   // blank lines before the first block stay with it
+    else if (sep) { body = sep; }
     sep = '';
     if (FENCE_RE.test(bare)) fence = !fence;
     body += line;
@@ -91,7 +48,6 @@ function _blocks(text) {
   return out;
 }
 
-/** One block longer than `max`, as smaller runs: by lines, then sentences, then cut. */
 function _smaller(body, max) {
   if (body.length <= max) return [{ text: body, sep: '' }];
   const byLine = body.split(/(?<=\n)/);
@@ -103,10 +59,6 @@ function _smaller(body, max) {
   return out;
 }
 
-/**
- * Units packed greedily into runs of at most `max` characters. `glued` units
- * (lines, sentences) carry their own whitespace; a run ends where it ended.
- */
 function _pack(units, max, glued) {
   const out = [];
   let cur = '';
@@ -121,21 +73,14 @@ function _pack(units, max, glued) {
   }
   if (cur) out.push({ text: cur, sep: '' });
   if (!glued) return out;
-  // A run that ends in whitespace hands it to the separator, so the answer's
-  // own trimming cannot lose a line break or a space between two runs.
   return out.map((p) => { const m = p.text.match(/\s+$/); return m ? { text: p.text.slice(0, -m[0].length), sep: m[0] } : p; });
 }
 
-/**
- * `text` split into pieces of at most `max` characters, at paragraph breaks
- * where it can be: [{ text, sep }], sep the break that followed the piece.
- * Joined back (text + sep), the pieces are `text` exactly.
- */
 function splitText(text, max = PIECE_CHARS) {
   const s = String(text == null ? '' : text);
   if (s.length <= max) return [{ text: s, sep: '' }];
   const pieces = [];
-  let cur = null;   // { text, sep }
+  let cur = null;
   for (const b of _blocks(s)) {
     if (b.body.length > max) {
       if (cur) { pieces.push(cur); cur = null; }
@@ -148,22 +93,13 @@ function splitText(text, max = PIECE_CHARS) {
     cur = cur ? { text: cur.text + cur.sep + b.body, sep: b.sep } : { text: b.body, sep: b.sep };
   }
   if (cur) pieces.push(cur);
-  // A piece that ends in whitespace hands it to its separator, as _pack does.
   return pieces.map((p) => { const m = p.text.match(/\s+$/); return m ? { text: p.text.slice(0, -m[0].length), sep: m[0] + p.sep } : p; });
 }
 
-// ── Running ──────────────────────────────────────────────────────────────────
 
 const isDecline = (t) => DECLINE_RE.test(String(t || ''));
-/** A piece's answer, without the blank lines the model put around it (its indentation stays). */
 const _tidy = (t) => String(t || '').replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '');
 
-/**
- * Change `parts.text` piece by piece. `runOne(command)` answers one piece:
- * { text, usage?, modelId?, modelUsed? }, and throws to fail the whole.
- * `shouldStop()` true starts no more pieces (the person left).
- * @returns {Promise<{ text: string, declined: boolean, pieces: Array<{ command: string, text: string, usage: any }>, modelId: string|null, modelUsed: string|null }>}
- */
 async function runInPieces(parts, runOne, { max = PIECE_CHARS, concurrency = CONCURRENCY, shouldStop = () => false } = {}) {
   const pieces = splitText(parts.text, max);
   const real = pieces.map((p) => !!p.text.trim());

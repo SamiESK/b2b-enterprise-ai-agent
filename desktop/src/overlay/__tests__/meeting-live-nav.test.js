@@ -9,11 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * "When a meeting is taking place, I need an indication on the main app."
- * Picked from the mockups: the sidebar's Meetings item alone, with a red
- * border, a pulsing dot and the running time, while the meeting records.
- */
 describe('the running time', () => {
   it('reads like a clock', () => {
     expect(liveElapsed(0)).toBe('0:00');
@@ -69,7 +64,7 @@ describe('the Meetings item', () => {
     vi.advanceTimersByTime(2000);
     expect(btn.querySelector('.nav-live-time').textContent).toBe('12:36');
 
-    api.emit({ recording: false, processing: true });   // stopped: processing is not recording
+    api.emit({ recording: false, processing: true });
     expect(btn.classList.contains('nav-btn--live')).toBe(false);
     expect(btn.querySelector('.nav-live').hidden).toBe(true);
   });
@@ -90,7 +85,7 @@ describe('the Meetings item', () => {
     vi.advanceTimersByTime(60000);
     expect(btn.querySelector('.nav-processing-text').textContent).toBe('Finishing');
 
-    api.finish({ recovered: true });                    // an older meeting retried from disk
+    api.finish({ recovered: true });
     expect(btn.classList.contains('nav-btn--processing')).toBe(true);
     api.finish({ success: true, summary: { id: 'm1' } });
     expect(btn.classList.contains('nav-btn--processing')).toBe(false);
@@ -102,9 +97,9 @@ describe('the Meetings item', () => {
     const doc = page(); const api = fakeApi();
     initMeetingLiveNav(doc, api);
     const btn = doc.querySelector('.nav-btn');
-    api.emit({ recording: false });                     // aborted: nothing to write up
+    api.emit({ recording: false });
     expect(btn.classList.contains('nav-btn--processing')).toBe(false);
-    api.emit({ recording: false, processing: true });   // no estimate: the ring alone
+    api.emit({ recording: false, processing: true });
     expect(btn.querySelector('.nav-processing-text').textContent).toBe('');
     api.emit({ recording: true, startedAt: Date.now() });
     expect(btn.classList.contains('nav-btn--processing')).toBe(false);
@@ -157,14 +152,11 @@ describe('wiring', () => {
 
   it('main stamps every processing broadcast with an estimate, answers with it, and learns from finished notes', () => {
     const m = read('ipc/meeting.js');
-    // One hook in the shared broadcast covers all three stop paths.
     expect(m).toMatch(/function _broadcastMeeting\(channel, payload\) \{\n {2}try \{ _trackProcessing\(channel, payload\);/);
     expect(m).toMatch(/payload\.estimateMs = _processingEstimateMs;/);
     expect(m).toMatch(/estimateMs: _processingSince \? _processingEstimateMs : null,/);
     expect(m).toMatch(/if \(_processingSince && payload\.summary && _store\)/);
     expect(m).toMatch(/if \(!payload \|\| payload\.recovered\) return;/);
-    // The estimate is taken while _recorder still knows when the meeting began:
-    // every processing broadcast comes before _stopRecorder() clears it.
     for (const at of [...m.matchAll(/_broadcastMeeting\('meeting:recording-changed', \{ recording: false, processing: true \}\);/g)].map((x) => x.index)) {
       const next = m.indexOf('_recorder = null', at);
       expect(m.indexOf('_stopRecorder()', at)).toBeLessThan(next);

@@ -1,19 +1,5 @@
 'use strict';
 
-/**
- * deepgram.js — Mints short-lived Deepgram keys for the desktop client.
- *
- * The desktop streams audio directly to Deepgram over a WebSocket, so it needs a
- * Deepgram credential client-side. Rather than shipping the permanent key inside
- * the app (where anyone could extract it), the client requests an ephemeral key
- * scoped to `usage:write` with a short TTL. Deepgram auto-deletes expired keys.
- *
- * Setup:
- *   DEEPGRAM_PROJECT_ID     — the Deepgram project to mint keys under
- *   DEEPGRAM_MANAGEMENT_KEY — a key with keys:write scope (falls back to
- *                             DEEPGRAM_API_KEY if it has admin/owner scope)
- *   DEEPGRAM_TOKEN_TTL      — ephemeral key lifetime in seconds (default 300)
- */
 
 const express      = require('express');
 const https        = require('https');
@@ -46,7 +32,6 @@ function postJson(hostname, path, headers, body) {
   });
 }
 
-// GET /api/deepgram/token — returns { key, expiresAt } for a fresh ephemeral key.
 router.get('/token', async (req, res) => {
   const projectId = process.env.DEEPGRAM_PROJECT_ID;
   const mgmtKey   = process.env.DEEPGRAM_MANAGEMENT_KEY || process.env.DEEPGRAM_API_KEY;
@@ -56,11 +41,6 @@ router.get('/token', async (req, res) => {
     return res.status(503).json({ error: 'Deepgram token minting is not configured' });
   }
 
-  // Abuse gate. This key lets the client stream audio we pay for, so it must not
-  // mint unconditionally — a user over the daily cost quota gets no fresh key.
-  // (One shared cached token serves both dictation and meetings client-side, so
-  // per-purpose plan caps stay at their own choke points — /transcribe and
-  // /meetings/summarize; this is the backstop on the raw streaming credential.)
   try {
     const { upsertUser } = require('../conversationSync');
     const { checkQuota } = require('../usageMeter');
@@ -71,18 +51,11 @@ router.get('/token', async (req, res) => {
       logger.warn('deepgram', `token mint blocked by daily quota for ${userId}`);
       return res.status(429).json({ error: q.reason || 'Daily usage limit reached.' });
     }
-    // Plan gate — Free users get a daily dictation cap. The shared ephemeral key
-    // funds dictation streaming client-side, so gate the raw credential here too.
     const p = await checkPlanLimit(userId, 'dictation');
     if (!p.ok) {
       logger.warn('deepgram', `token mint blocked by plan gate for ${userId}: ${p.code}`);
       return res.status(429).json({ error: p.reason, code: p.code });
     }
-    // Mint rate-limit — this credential lets the client stream billable audio the
-    // server never sees, so a rapid re-mint loop is the cheapest way to run up
-    // cost. A generous rolling cap blocks that without touching legit long
-    // meetings (which re-mint only as the cached key expires). Backstop only —
-    // it fails OPEN, since quota/plan above are the fail-CLOSED cost gates.
     const { hit } = require('../rateLimit');
     const rl = await hit('dgmint', userId, { max: TRANSCRIBE.mintMaxPerWindow, windowSeconds: TRANSCRIBE.mintWindowSeconds });
     if (!rl.ok) {
@@ -90,8 +63,6 @@ router.get('/token', async (req, res) => {
       return res.status(429).json({ error: 'Too many streaming sessions started — please wait a moment and try again.', code: 'mint_rate_limited' });
     }
   } catch (e) {
-    // Fail CLOSED: this endpoint mints a billable streaming credential, so a gate
-    // read failure must DENY, not hand out a key against an unverified quota.
     logger.warn('deepgram', `token mint gate failed — denying (fail closed): ${e.message}`);
     return res.status(503).json({ error: 'Usage check unavailable — please try again shortly.' });
   }

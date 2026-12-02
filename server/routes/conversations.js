@@ -1,11 +1,5 @@
 'use strict';
 
-/**
- * conversations.js — Express router for conversation CRUD.
- *
- * All routes require the authenticate middleware to be applied at mount time
- * (or individually). The authenticated user is identified via req.user.sub.
- */
 
 const express          = require('express');
 const authenticate     = require('../middleware/authenticate');
@@ -26,7 +20,6 @@ const logger = require('../logger');
 
 const router = express.Router();
 
-// All conversation routes require authentication
 router.use(authenticate);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -39,7 +32,6 @@ async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);
 }
 
-// ── GET / — fetch all conversations ──────────────────────────────────────────
 
 router.get('/', async (req, res, next) => {
   try {
@@ -50,13 +42,8 @@ router.get('/', async (req, res, next) => {
     const conversations = await fetchConversations(userId, { limit, offset });
     res.json(conversations);
 
-    // After responding, retroactively generate titles for conversations that still have
-    // the old truncated first-message title (ends with "..."). Cap at 3 per request
-    // to avoid hammering the AI API when history is first loaded.
     const stale = conversations.filter(c => c.title && c.title.endsWith('...')).slice(0, 3);
     if (stale.length > 0) {
-      // On the user's own AI key when they use one (ADR 0022). When that key
-      // cannot be used the titles wait; they never move to QuickMind's key.
       llmAuthFor(req.user.sub)
         .then((auth) => auth && runWithLlmAuth(auth, () => _generateStaleTitles(stale)))
         .catch(() => {});
@@ -96,7 +83,6 @@ async function _generateStaleTitles(conversations) {
   }
 }
 
-// ── POST /bulk — bulk upsert conversations ────────────────────────────────────
 
 router.post('/bulk', async (req, res, next) => {
   try {
@@ -126,7 +112,6 @@ router.post('/bulk', async (req, res, next) => {
   }
 });
 
-// ── POST / — upsert a single conversation ────────────────────────────────────
 
 router.post('/', async (req, res, next) => {
   try {
@@ -143,13 +128,11 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-// ── DELETE / — clear all conversations for this user ─────────────────────────
 
 router.delete('/', async (req, res, next) => {
   try {
     const userId = await resolveUserId(req);
     await clearConversations(userId);
-    // The files made in those chats go with them (generatedFiles.js).
     await require('../generatedFiles').forget(userId).catch(() => {});
     res.json({ success: true });
   } catch (err) {
@@ -158,14 +141,12 @@ router.delete('/', async (req, res, next) => {
   }
 });
 
-// ── GET /active — get current active conversation id + messages ───────────────
 
 router.get('/active', async (req, res, next) => {
   try {
     const userId = await resolveUserId(req);
     const convId = await getActiveConversationId(userId);
     if (!convId) return res.json({ conversationId: null, messages: [] });
-    // Verify ownership: only return messages if the conversation belongs to this user
     const owns = await pool.query(
       'SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2',
       [convId, userId]
@@ -179,13 +160,11 @@ router.get('/active', async (req, res, next) => {
   }
 });
 
-// ── POST /active — create a new conversation and set it as active ─────────────
 
 router.post('/active', async (req, res, next) => {
   try {
     const userId = await resolveUserId(req);
     const convId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    // Insert a bare conversation row (no messages yet)
     await pool.query(
       `INSERT INTO conversations (id, user_id, title, source, message_count)
        VALUES ($1, $2, 'New conversation', 'quickmind', 0)
@@ -200,14 +179,12 @@ router.post('/active', async (req, res, next) => {
   }
 });
 
-// ── PUT /active — set an existing conversation as active ─────────────────────
 
 router.put('/active', async (req, res, next) => {
   try {
     const userId = await resolveUserId(req);
     const V = require('../middleware/validate');
     const conversationId = V.str(req.body?.conversationId, 'conversationId', { min: 1, max: 128 });
-    // Verify the conversation belongs to this user before setting it as active
     const owns = await pool.query(
       'SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2',
       [conversationId, userId]
@@ -221,7 +198,6 @@ router.put('/active', async (req, res, next) => {
   }
 });
 
-// ── DELETE /active — clear the active conversation ───────────────────────────
 
 router.delete('/active', async (req, res, next) => {
   try {
@@ -234,7 +210,6 @@ router.delete('/active', async (req, res, next) => {
   }
 });
 
-// ── DELETE /:id — delete a single conversation ────────────────────────────────
 
 router.delete('/:id', async (req, res, next) => {
   try {
@@ -243,7 +218,6 @@ router.delete('/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'Missing conversation id' });
     }
     const userId = await resolveUserId(req);
-    // Only delete if this conversation belongs to the authenticated user
     await deleteConversation(convId, userId);
     res.json({ success: true });
   } catch (err) {

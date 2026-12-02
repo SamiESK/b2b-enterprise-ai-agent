@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest';
 
-// Regression: Gmail body extraction only handled text/plain, so HTML-only emails
-// (marketing/newsletters/most transactional mail) decoded to an EMPTY body — the
-// user saw just the headers ("didn't get all the text I had to scroll for").
 const { extractBodyText } = await import('../integrations/dataFetchers.js');
 
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64url');
@@ -21,8 +18,8 @@ describe('extractBodyText — Gmail message body decoding', () => {
     expect(t).toContain('ACTION REQUIRED');
     expect(t).toContain('Back up your data by August 23, 2026.');
     expect(t).toContain('independent company');
-    expect(t).not.toMatch(/<[^>]+>/);       // no HTML tags survive
-    expect(t).not.toContain('color:red');   // <style> block dropped
+    expect(t).not.toMatch(/<[^>]+>/);
+    expect(t).not.toContain('color:red');
   });
 
   it('prefers text/plain, else text/html, in multipart/alternative', () => {

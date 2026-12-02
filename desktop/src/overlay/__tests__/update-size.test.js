@@ -7,23 +7,6 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * "It feels like when I am downloading the new update, it's like I'm
- * downloading the entire app again, not just the updates" (2026-11-06).
- *
- * electron-builder writes the app's own files first in app.asar and every
- * dependency after them, and the update compresses app.asar as one stream.
- * Any change to our code moved every byte behind it, so the whole compressed
- * archive came down with every update: 36 MB on Windows and 46 MB on a Mac
- * for 1.0.16 → 1.0.17, whose code changed by well under 1 MB. ADR 0042: the
- * dependencies live outside app.asar (asarUnpack node_modules/**), and on a
- * Mac every file in the app gets one date (lib/bundleTimes.js), since the
- * Mac update is a zip that records each file's date.
- *
- * The middle test runs the real tools on a small app, as a build and the
- * updater do: @electron/asar, 7za with electron-builder's arguments,
- * app-builder's blockmap and electron-updater's own download plan.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -46,8 +29,6 @@ describe('where the dependencies live', () => {
   });
 
   it('the Mac build signs the native code that moved out, not the ~650 data files beside it', () => {
-    // Signing each data file one by one asks Apple's timestamp server each
-    // time; the app's own signature seals them anyway.
     const ignore = [].concat(PKG.build.mac.signIgnore).map((r) => new RegExp(r));
     const skipped = (p) => ignore.some((r) => r.test(p));
     const nm = '/b/mac-arm64/Acme.app/Contents/Resources/app.asar.unpacked/node_modules/';
@@ -72,9 +53,6 @@ describe('what an update downloads (the real tools, a small app)', () => {
   const AB = path.join(D, 'node_modules/app-builder-bin/linux/x64/app-builder');
   const tools = linux && fs.existsSync(SEVEN_SRC) && fs.existsSync(AB);
   let tmp;
-  // A runnable copy: npm unpacks 7zip-bin's binaries without their executable
-  // bit (electron-builder sets it on its own copy when it zips), so on a fresh
-  // install, as in CI, node_modules' 7za cannot be run as it is.
   let SEVEN;
   beforeAll(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qm-update-size-'));
@@ -82,9 +60,6 @@ describe('what an update downloads (the real tools, a small app)', () => {
   });
   afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
-  // Text that compresses about as well as minified code (keywords and
-  // identifiers), the same every run. Too regular and every file compresses
-  // to less than one blockmap chunk, which no real file does.
   function text(seed, bytes) {
     const words = ['const', 'return', 'function', 'value', 'window', 'render', 'state', 'update', 'export', 'import', 'module', 'length'];
     let s = seed >>> 0, out = '';
@@ -95,7 +70,6 @@ describe('what an update downloads (the real tools, a small app)', () => {
     return out.slice(0, bytes);
   }
 
-  /** One build of the app: our code (version-dependent), then a dependency that never changes. */
   async function build(label, version, { unpack, oneDate }) {
     const asar = req(path.join(D, 'node_modules/@electron/asar'));
     const work = path.join(tmp, label);
@@ -107,20 +81,17 @@ describe('what an update downloads (the real tools, a small app)', () => {
     for (let i = 0; i < 40; i++) put(`node_modules/bigdep/file${i}.js`, text(5000 + i, 60000));
     const res = path.join(work, 'appdir', 'resources');
     fs.mkdirSync(res, { recursive: true });
-    // electron-builder's asarUnpack globs, as @electron/asar's unpackDir.
     const dirs = unpack.map((g) => g.replace(/\/\*\*$/, ''));
     await asar.createPackageFromFiles(stage, path.join(res, 'app.asar'), files, undefined,
       { unpackDir: '{' + dirs.flatMap((d) => [d, d + '/**']).join(',') + '}' });
     const appdir = path.join(work, 'appdir');
     if (oneDate) await fixTimes(appdir);
-    // NSIS's app package (differential-aware 7z) and the Mac update zip, electron-builder's arguments.
     execFileSync(SEVEN, ['a', '-bd', '-mx=9', '-md=1m', '-mtc=off', '-ms=off', '-mhc=off', '-mtm=off', '-mta=off', path.join(work, 'win.7z'), '.'], { cwd: appdir, stdio: 'ignore' });
     execFileSync(SEVEN, ['a', '-bd', '-mx=7', '-mtc=off', '-mm=Deflate', '-mcu', path.join(work, 'mac.zip'), '.'], { cwd: appdir, stdio: 'ignore' });
     for (const a of ['win.7z', 'mac.zip']) execFileSync(AB, ['blockmap', '-i', path.join(work, a), '-o', path.join(work, a + '.blockmap')], { stdio: 'ignore' });
     return work;
   }
 
-  /** What electron-updater downloads to go from one build's archive to the other's. */
   function toDownload(oldDir, newDir, archive) {
     const { computeOperations } = req(path.join(D, 'node_modules/electron-updater/out/differentialDownloader/downloadPlanBuilder.js'));
     const bm = (dir) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, archive + '.blockmap'))).toString());
@@ -135,14 +106,12 @@ describe('what an update downloads (the real tools, a small app)', () => {
     const now = [await build('n1', 1, { unpack: PKG.build.asarUnpack, oneDate: true }), await build('n2', 2, { unpack: PKG.build.asarUnpack, oneDate: true })];
     const win = { before: toDownload(...before, 'win.7z'), now: toDownload(...now, 'win.7z') };
     const mac = { before: toDownload(...before, 'mac.zip'), now: toDownload(...now, 'mac.zip') };
-    // Inside app.asar the unchanged dependency rode along with our code.
     expect(win.now).toBeLessThan(win.before / 3);
     expect(mac.now).toBeLessThan(mac.before / 3);
   }, 120000);
 
   it.skipIf(!tools)('on a Mac, files written fresh by each build come down again unless they share one date', async () => {
     const fresh = [await build('f1', 1, { unpack: PKG.build.asarUnpack }), await build('f2', 2, { unpack: PKG.build.asarUnpack })];
-    // A build writes each file anew; its date is when it was written.
     const later = new Date(Date.now() + 3600e3);
     for (const p of fs.readdirSync(path.join(fresh[1], 'appdir'), { recursive: true })) fs.utimesSync(path.join(fresh[1], 'appdir', p), later, later);
     fs.rmSync(path.join(fresh[1], 'mac.zip'));
@@ -167,7 +136,7 @@ describe('one date for every file in the app (lib/bundleTimes.js)', () => {
       fs.symlinkSync(outside, path.join(app, 'link-out'));
       const before = fs.statSync(outside).mtimeMs;
       const n = await fixTimes(path.join(tmp, 'Acme.app'));
-      expect(n).toBe(9);   // Acme.app, Contents, Info.plist, Frameworks, Versions, A, lib, Current, link-out
+      expect(n).toBe(9);
       for (const p of ['', 'Contents', 'Contents/Info.plist', 'Contents/Frameworks/Versions/A/lib']) {
         expect(fs.statSync(path.join(tmp, 'Acme.app', p)).mtimeMs).toBe(FIXED.getTime());
       }
@@ -194,7 +163,6 @@ describe('the afterSign hook gives the app its date last', () => {
     const log = console.log; console.log = () => {};
     try {
       await req(hookPath)({ electronPlatformName: platform, appOutDir: tmp, packager: { appInfo: { productFilename: 'Acme' } } });
-      // The zip electron-builder makes next, in this process, inherits the time zone.
       return { calls, dated: fs.statSync(path.join(appPath, 'Contents', 'Info.plist')).mtimeMs === FIXED.getTime(), appPath, tz: process.env.TZ };
     } finally {
       console.log = log;
@@ -210,7 +178,6 @@ describe('the afterSign hook gives the app its date last', () => {
     const r = await runHook({ platform: 'darwin', env: { APPLE_ID: 'a', APPLE_APP_PASSWORD: 'b', APPLE_TEAM_ID: 'c' } });
     expect(r.calls).toEqual([['notarize', r.appPath, false]]);
     expect(r.dated).toBe(true);
-    // A zip records local times: the Mac makes it again in UTC (lib/updateSeed.js).
     expect(r.tz).toBe('UTC');
   });
 
@@ -226,16 +193,6 @@ describe('the afterSign hook gives the app its date last', () => {
 });
 
 describe('a Mac build on CI packs a package that two installs both hold (Auto-update #1094)', () => {
-  // The release jobs install the repo root's dependencies and desktop's, and
-  // electron-builder's dependency tree takes some packages from each (46 from
-  // the root, among them balanced-match, glob, minimatch), so the same file
-  // reaches app/node_modules twice. Inside app.asar the later copy (desktop's)
-  // won quietly. Since ADR 0042 the dependencies are copied out beside it, and
-  // on CI electron-builder copies by hard link, which refuses a file that is
-  // already there: every Mac build failed, "EEXIST: file already exists, link
-  // node_modules/balanced-match/LICENSE.md". Windows copies, so it built.
-  // build:mac copies too (USE_HARD_LINKS=false): the 6,577 dependency files
-  // then come out the same as in the old layout, path and content.
   const CHILD = `
 const fs = require('fs'), path = require('path'), os = require('os');
 const D = process.argv[2];
@@ -257,7 +214,6 @@ new AsarPackager(path.join(work, 'repo', 'desktop'), out, { smartUnpack: false }
 `;
   const linux = process.platform !== 'win32';
 
-  /** electron-builder's packer in a process of its own, as CI starts it. */
   function packOnCi(env) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qm-packdup-test-'));
     try {
@@ -269,7 +225,6 @@ new AsarPackager(path.join(work, 'repo', 'desktop'), out, { smartUnpack: false }
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   }
 
-  /** The variables build:mac sets on its electron-builder command. */
   function buildMacEnv() {
     const last = PKG.scripts['build:mac'].split('&&').pop();
     const env = {};

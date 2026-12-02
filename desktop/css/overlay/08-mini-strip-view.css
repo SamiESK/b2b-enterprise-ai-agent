@@ -1,4 +1,3 @@
-/* ══ MINI STRIP VIEW ══ */
 .ms-view-scroll{padding-top:24px;padding-bottom:24px;}
 .ms-setting-group{
   background:var(--bg-surf);border:1px solid var(--bdr);
@@ -17,15 +16,12 @@
 }
 .ms-save-btn:hover{opacity:0.85;}
 
-/* Mini Strip — toggles: black when on (no purple) */
 #miniStripView .toggle.on{background:#1a1a1a;border-color:#1a1a1a;}
 
-/* Mini Strip — slider rows */
 .ms-slider-row{display:flex;align-items:center;gap:10px;flex-shrink:0;}
 .ms-range{width:120px;min-width:0;accent-color:#e0e0e0;cursor:pointer;}
 .ms-range-val{font-size:14px;font-family:var(--font);font-weight:600;color:var(--t1);min-width:34px;text-align:right;flex-shrink:0;-webkit-font-smoothing:antialiased;}
 
-/* Mini Strip — size picker */
 .ms-size-picker{display:flex;border:1px solid var(--bdr);border-radius:var(--r-sm);overflow:hidden;}
 .ms-size-btn{
   flex:1;padding:9px 14px;font-size:13px;font-weight:500;
@@ -36,7 +32,6 @@
 .ms-size-btn.active{background:var(--bg-hovr);color:var(--t1);font-weight:600;}
 .ms-size-btn:hover:not(.active){background:var(--bg-hovr);}
 
-/* Mini Strip — position picker */
 .ms-pos-picker{display:flex;gap:8px;}
 .ms-pos-btn{
   flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;

@@ -1,9 +1,3 @@
-/* ══ DIALOGS — styled replacements for native alert() / confirm() ══
-   (design: alert + confirm modals; see css/overlay/29-dialogs.css)
-
-   qmAlert({ title, body, checklist, tone })            → Promise<void>
-   qmConfirm({ title, body, confirmText, danger, icon, badge, tone, checklist }) → Promise<boolean>
-*/
 import { esc } from './utils.js';
 
 const DLG_ICONS = {
@@ -12,7 +6,6 @@ const DLG_ICONS = {
   trash:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
   logout:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
   plug:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></svg>',
-  // Buddy, QuickMind Assistant's helper (ADR 0025).
   buddy:    '<svg viewBox="0 0 64 64" style="width:26px;height:26px"><path d="M32 8 C50 8 56 14 56 32 C56 50 50 56 32 56 C14 56 8 50 8 32 C8 14 14 8 32 8 Z" fill="#3B82F6" stroke="rgba(255,255,255,0.55)" stroke-width="2"/><rect x="20" y="22" width="9" height="17" rx="4.5" fill="#fff"/><rect x="35" y="22" width="9" height="17" rx="4.5" fill="#fff"/></svg>',
 };
 
@@ -40,8 +33,6 @@ function _buildDialog({ title, body, checklist, badge, tone, icon, buttons }) {
         <div class="m-actions">${btnsHtml}</div>
       </div>`;
 
-    // Blur the app content behind the dialog — same technique as the QuickDot
-    // create modal (backdrop-filter can't blur through the transparent window).
     const _blurTargets = () => document.querySelectorAll('.main, .sidebar');
     _blurTargets().forEach(el => el.classList.add('qm-dlg-blurred'));
 
@@ -51,7 +42,6 @@ function _buildDialog({ title, body, checklist, badge, tone, icon, buttons }) {
       done = true;
       document.removeEventListener('keydown', onKey, true);
       backdrop.remove();
-      // Keep the blur if another dialog is still open (two-step confirms)
       if (!document.querySelector('.qm-dlg-backdrop')) {
         _blurTargets().forEach(el => el.classList.remove('qm-dlg-blurred'));
       }
@@ -68,12 +58,10 @@ function _buildDialog({ title, body, checklist, badge, tone, icon, buttons }) {
     });
 
     document.body.appendChild(backdrop);
-    // Focus the primary (last) button so Enter confirms an alert / commits a confirm
     backdrop.querySelector('.m-actions .mbtn:last-child')?.focus();
   });
 }
 
-/** Informational failure — single acknowledge button. */
 export function qmAlert({ title, body, checklist, tone = 'amber', icon, cta = 'Got it' }) {
   return _buildDialog({
     title, body, checklist,
@@ -82,14 +70,6 @@ export function qmAlert({ title, body, checklist, tone = 'amber', icon, cta = 'G
   });
 }
 
-/** Live progress dialog — stays open while work runs, updated via the returned
- *  handle. Used for the on-device speech-model download at meeting start.
- *    const dlg = qmProgress({ title, body });
- *    dlg.update('Downloading… (42/147 MB)', 28);   // pct null → indeterminate
- *    dlg.ready({ cta, onCta });                     // success state + action
- *    dlg.fail(errorText);                           // error state
- *    dlg.close();
- *  The Hide button closes the dialog without cancelling the work. */
 export function qmProgress({ title, body }) {
   const backdrop = document.createElement('div');
   backdrop.className = 'qm-dlg-backdrop';
@@ -166,7 +146,6 @@ export function qmProgress({ title, body }) {
   };
 }
 
-/** Yes/no decision — Cancel is the safe default; danger uses the red commit. */
 export function qmConfirm({ title, body, confirmText = 'Confirm', cancelText = 'Cancel', danger = false, icon, badge, tone, checklist }) {
   return _buildDialog({
     title, body, badge, checklist,

@@ -1,22 +1,5 @@
 'use strict';
 
-/**
- * agent/stepLabels.js — what the step trail says for each tool call.
- *
- * The trail (ADR 0017) shows the work, never the thinking: every line is
- * written from a tool call the server actually made, and every result chip
- * from that call's own result. Nothing here reads model prose, so a line can
- * never claim a step that did not happen.
- *
- *   stepLabel(name, args, ctx)          the line while it runs
- *   stepDone(name, args, data, ctx)     { label, result } once it returns
- *   stepFailed(name, args, ctx)         { label, result } when it throws
- *   writeStep(kind, data, ctx)          { state, label, result } for what the
- *                                       answer then made or proposed
- *
- * Pure (no I/O, no clock of its own), so it is tested directly
- * (server/__tests__/step-loop.test.js).
- */
 
 const MAX_LABEL = 80;
 const clip = (s, n = MAX_LABEL) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
@@ -27,19 +10,12 @@ const DAY = 86400000;
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** 'YYYY-MM-DD' at the start of an ISO string → a UTC midnight Date, or null.
- *  The wall-clock date as written, so a "-04:00" offset never shifts the day. */
 function _day(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
   return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
 }
 const _short = (d) => `${WEEKDAY[d.getUTCDay()]} ${MONTH[d.getUTCMonth()]} ${d.getUTCDate()}`;
 
-/**
- * A calendar window in the user's words: "today", "tomorrow", "Thu Oct 2",
- * "Mon Sep 29 – Sun Oct 5". `today` is the user's local date ('YYYY-MM-DD').
- * An end at exactly midnight belongs to the day before (a "whole day" window).
- */
 function windowLabel(timeMin, timeMax, today) {
   const a = _day(timeMin);
   let b = _day(timeMax);
@@ -64,14 +40,12 @@ function stepLabel(name, args = {}, ctx = {}) {
     case 'searchNotes':        return clip(a.query ? `Searching your notes for ${quote(a.query)}` : 'Looking through your notes');
     case 'readNote':           return 'Reading a note';
     case 'searchMemory':       return clip(a.query ? `Checking what you know about ${quote(a.query)}` : 'Checking what you know');
-    // Microsoft 365 (integrations/microsoftTools.js, ADR 0043).
     case 'searchOutlookMail':  return clip(a.query ? `Searching your Outlook for ${quote(a.query)}` : (a.unreadOnly ? 'Checking your unread Outlook mail' : 'Checking your Outlook inbox'));
     case 'readOutlookEmail':   return 'Reading an email';
     case 'listOutlookEvents':  return clip(`Checking your Outlook calendar for ${windowLabel(a.timeMin, a.timeMax, ctx.today)}`);
     case 'findPeople':         return clip(a.query ? `Looking up ${quote(a.query)}` : 'Looking someone up');
     case 'searchMicrosoftFiles': return clip(a.query ? `Searching OneDrive and SharePoint for ${quote(a.query)}` : 'Searching your files');
     case 'readMicrosoftFile':  return 'Reading a file';
-    // An organization's own system (companyMcp.js): named by the admin who added it.
     default:                   return ctx.extra && ctx.extra[name] ? clip(`Looking in ${ctx.extra[name]}`) : 'Looking something up';
   }
 }
@@ -107,10 +81,6 @@ function stepFailed(name, args = {}, ctx = {}) {
   return { label: stepLabel(name, args, ctx), result: verb };
 }
 
-/**
- * "today 5:00 PM", "tomorrow 9:30 AM", "Thu Oct 2 5:00 PM" for an instant, in
- * the user's timezone. `today` is the user's local date ('YYYY-MM-DD').
- */
 function whenLabel(iso, tz, today) {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return '';
@@ -127,12 +97,6 @@ function whenLabel(iso, tz, today) {
   return wall ? `${_short(wall)} ${time}` : time;
 }
 
-/**
- * The steps for what the answer DID after the lookups: the reminder it set,
- * the file it made, the note it saved, and the email or event it proposed,
- * which waits on its confirm card ('wait'). Written from the created rows
- * and actions, never from the answer's prose.
- */
 function writeStep(kind, d = {}, ctx = {}) {
   const x = d || {};
   switch (kind) {
@@ -148,17 +112,12 @@ function writeStep(kind, d = {}, ctx = {}) {
       const att = x.attachment ? ` with the ${ext ? ext.toUpperCase() : 'file'}` : '';
       return { state: 'wait', label: clip(`Email to ${x.to || 'your recipient'}${att}`), result: 'waiting for you' };
     }
-    // A reply in an email's own thread (Microsoft 365, ADR 0043).
     case 'reply': return { state: 'wait', label: clip(`Reply to ${x.to || 'the sender'}`), result: 'waiting for you' };
     case 'event': return { state: 'wait', label: clip(`Calendar event ${quote(x.title || 'Event')}`), result: 'waiting for you' };
     default:      return { state: 'done', label: 'Done', result: '' };
   }
 }
 
-/**
- * A write step announced before it runs ('queued'), and while it runs ('run'):
- * the moment the answer ends the trail lists everything it is about to do.
- */
 function pendingStep(kind, d = {}, state = 'queued') {
   const x = d || {};
   const ext = String(x.type || (String(x.filename || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '').toUpperCase();
@@ -173,7 +132,6 @@ function pendingStep(kind, d = {}, state = 'queued') {
   }
 }
 
-/** A write step that could not be finished. */
 function writeFailed(kind, d = {}) {
   const verb = { reminder: 'couldn’t set', note: 'couldn’t save', file: 'couldn’t make', email: 'couldn’t draft', reply: 'couldn’t draft', event: 'couldn’t prepare' }[kind] || 'not done';
   return { ...pendingStep(kind, d, 'fail'), result: verb };

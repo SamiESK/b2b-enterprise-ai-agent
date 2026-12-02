@@ -146,8 +146,6 @@
 <pre id="log">ready.</pre>
 
 <script>
-  // Newest first, capped — a spike session generates a lot of results and the
-  // useful one is always the last thing clicked.
   const MAX = 30;
   const lines = [];
   const log = document.getElementById('log');
@@ -170,7 +168,6 @@
   const radval = document.getElementById('radval');
   rad.addEventListener('input', () => {
     radval.textContent = rad.value;
-    // Quiet channel — continuous input. Failures still surface (main logs them).
     window.spike.radius(Number(rad.value));
   });
   function setR(v) {
@@ -186,8 +183,6 @@
       el.textContent = `ADDON NOT LOADED — ${e.loadError}`;
       return;
     }
-    // js-arch vs addon-arch: a mismatch is the "incompatible architecture" error
-    // that reads as a corrupt build. Printing both makes a screenshot conclusive.
     el.textContent = `electron ${e.electron} · chrome ${e.chrome} · macOS ${e.os}`
       + ` · js-arch ${e.jsArch} · addon-arch ${e.addonArch} · window ${e.W}x${e.H}`;
     if (e.jsArch !== e.addonArch && e.addonArch !== '?') el.className = 'env bad';

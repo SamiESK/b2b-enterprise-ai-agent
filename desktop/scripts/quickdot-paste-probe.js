@@ -1,31 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * quickdot-paste-probe.js — does a QuickDot rewrite paste back with every
- * ' ’ ; & " intact? (2026-11-05: "when it polishes text and pastes it, it does
- * not paste it properly. meaning character like ";" or "'" get pasted weirdly
- * its all broken".)
- *
- *   node scripts/quickdot-paste-probe.js [filter]
- *
- * Runs the app's REAL code for every step it owns, from the selection to the
- * paste: ipc/magicDot.js _selectionForModel and _writeResultToClipboard (taken
- * from the source as they are), lib/transformCommand.js, lib/richText.js, and
- * between the model and the app the server's server/quickdotOutput.js, as
- * production does. The model is a stand-in with a named behaviour: one that
- * keeps every character, and the ways models are known to write the same
- * answer (curly quotes, HTML entities, &rsquo;, \'). The paste is a real
- * Ctrl+V in Chromium, into a rich editor (Gmail-like) and a plain field, from
- * the clipboard flavours the app writes. The selections are the shapes the
- * app reads: an Accessibility read, Gmail in Chrome, Google Docs, Word (named
- * entities, its list markers), Notes/TextEdit (RTF as Cocoa HTML), a Mac copy
- * with no HTML (readHTML hands back the text), and a Windows UIAutomation read
- * after an earlier copy left its HTML behind.
- *
- * Before the fix 29 of 40 were red (QD_PROBE_NO_SERVER_UNDO=1 on the old
- * tree); after it, 0. One line per case; exits 1 if any is red.
- */
 
 /* global ClipboardItem, document */
 
@@ -37,7 +12,6 @@ const { chromium } = require('playwright');
 const D = process.env.QM_DESKTOP || path.resolve(__dirname, '..');
 const tc = require(path.join(D, 'lib/transformCommand'));
 
-// ── The two magicDot.js functions, as they are in the source now ─────────────
 const SRC = fs.readFileSync(path.join(D, 'ipc/magicDot.js'), 'utf8');
 function fnSource(name) {
   const at = SRC.indexOf(`function ${name}(`);
@@ -65,8 +39,6 @@ vm.runInContext(`${fnSource('_selectionForModel')}\n${fnSource('_writeResultToCl
   'this.selectionForModel = _selectionForModel; this.writeResult = _writeResultToClipboard;' +
   (SRC.includes('function _modelTextFor(') ? 'this.modelTextFor = _modelTextFor;' : ''), sandbox);
 
-// ── Selections, as the app reads them ────────────────────────────────────────
-// text: what readText()/AX gives; html: what readHTML() gives ('' = none read).
 const SEL = {
   'plain (AX read)': {
     text: `Hey Sam, I wanted to check in; it's been a while & I'd love to catch up. "Soon," I said.`, html: '',
@@ -102,10 +74,6 @@ const SEL = {
   },
 };
 
-// ── Model stand-ins ──────────────────────────────────────────────────────────
-// Each gets what QuickDot sends (the text between "Text:" and the output rules)
-// and answers with the same words. `faithful` is a model that keeps every
-// character; the others write the same answer the ways models are known to.
 const sentText = (cmd) => cmd.slice(cmd.indexOf('Text:\n') + 6, cmd.lastIndexOf('\n\n[Output rules'));
 const MODELS = {
   faithful: (t) => t,
@@ -115,7 +83,6 @@ const MODELS = {
   "backslash quotes (\\')": (t) => t.replace(/'/g, "\\'").replace(/"/g, '\\"'),
 };
 
-// What the person should see: the model's words with every escape undone.
 const visible = (t) => t.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&rsquo;/g, '’').replace(/&amp;/g, '&').replace(/\\(['"])/g, '$1');
 const sig = (s) => {
   const c = (re) => (String(s).match(re) || []).length;
@@ -136,17 +103,14 @@ const ARTEFACT = /&#\d+;|&#x[0-9a-f]+;|&(amp|quot|apos|rsquo|lsquo|ldquo|rdquo|n
       const name = `${selName} × ${modelName}`;
       if (filter && !filter.test(name)) continue;
       total++;
-      // 1. the selection → what the model is sent (real code)
       sandbox._activeSelectionText = sel.text; sandbox._activeSelectionHtml = sel.html; sandbox._activeSelectionHtmlText = sel.htmlText !== undefined ? sel.htmlText : sel.text;
       const forModel = sandbox.selectionForModel();
       sandbox._lastResultRich = forModel.rich;
       const command = tc.buildTransformCommand({ instruction: 'Lightly polish this text.', text: forModel.text, rich: forModel.rich });
       const sent = sentText(command);
-      // 2. the model answers (stand-in) → read the answer (real code)
       const answer = process.env.QD_PROBE_NO_SERVER_UNDO ? model(sent) : require(path.join(D, '..', 'server/quickdotOutput')).undoAddedEscapes(model(sent), command).text;
       const read = tc.readTransformResult(answer);
       const result = sandbox.modelTextFor ? sandbox.modelTextFor(read.text, forModel.text) : read.text;
-      // 3. the clipboard flavours (real code) → a real paste
       writes.length = 0;
       sandbox.writeResult(result);
       const w = writes[writes.length - 1];
@@ -159,7 +123,6 @@ const ARTEFACT = /&#\d+;|&#x[0-9a-f]+;|&(amp|quot|apos|rsquo|lsquo|ldquo|rdquo|n
       await page.focus('#rich'); await page.keyboard.press('Control+V');
       await page.focus('#plain'); await page.keyboard.press('Control+V');
       const pasted = await page.evaluate(() => ({ rich: document.getElementById('rich').innerText, plain: document.getElementById('plain').value }));
-      // 4. judge: the characters the person meant, no escape artefacts, nothing the source lacked
       const want = sig(visible(model(sentText(tc.buildTransformCommand({ instruction: '', text: forModel.text, rich: forModel.rich })))));
       const problems = [];
       for (const where of ['rich', 'plain']) {
@@ -168,7 +131,6 @@ const ARTEFACT = /&#\d+;|&#x[0-9a-f]+;|&(amp|quot|apos|rsquo|lsquo|ldquo|rdquo|n
         const art = ARTEFACT.exec(pasted[where]);
         if (art) problems.push(`${where}: shows "${art[0]}"`);
       }
-      // the model must also have been SENT the selection's characters
       const sentSig = sig(sent), selSig = sig(sel.text);
       if (sentSig.apos !== selSig.apos || sentSig.semi !== selSig.semi || sentSig.lt !== selSig.lt) problems.push(`sent: apos ${sentSig.apos}≠${selSig.apos}, semi ${sentSig.semi}≠${selSig.semi}, < ${sentSig.lt}≠${selSig.lt}`);
       const firstWord = (sel.text.match(/[A-Za-z]{3,}/) || [''])[0];

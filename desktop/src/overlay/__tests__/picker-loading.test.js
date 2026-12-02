@@ -1,17 +1,3 @@
-/**
- * The context picker says what it is still loading (context-picker.js).
- *
- * 2026-10-27: "if it is taking a while, we need some sort of loading
- * animation, to say how long until it is ready." The list fills in stages —
- * the open apps, then each browser's tabs — and a display row is always
- * there, so the skeleton (only for an EMPTY list) never showed: a slow first
- * load looked like a list of one. Now a row at the end of the list names the
- * stage still out, with a ring that fills and a count; and an app whose icon
- * comes after its row (the list no longer waits for icons) gets it in place.
- *
- * The real picker script runs here against a stand-in for its preload API
- * whose answers are released one stage at a time.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -79,10 +65,10 @@ describe('a slow load says what it is waiting for, and how far along it is', () 
   it('stage by stage: the apps, then each browser, then gone', async () => {
     boot();
     await vi.advanceTimersByTimeAsync(100);
-    expect(row()).toBe(null);                         // not yet: a fast load never flashes it
+    expect(row()).toBe(null);
     await vi.advanceTimersByTimeAsync(300);
     expect(label()).toBe('Finding open apps…');
-    expect(count()).toBe('');                         // one stage known so far: no count
+    expect(count()).toBe('');
     expect(row().getAttribute('role')).toBe('status');
 
     ctl.open.release(APPS);
@@ -90,7 +76,7 @@ describe('a slow load says what it is waiting for, and how far along it is', () 
     expect(label()).toBe('Reading Chrome and Safari tabs…');
     expect(count()).toBe('2 of 3');
     expect(arcLen()).toBeCloseTo(C / 3, 1);
-    expect(rowFor('Slack')).toBeTruthy();             // the apps are listed while the tabs load
+    expect(rowFor('Slack')).toBeTruthy();
 
     ctl.tabs['Google Chrome'].release([{ title: 'Inbox (3) — Gmail mail', url: 'https://mail.google.com/' }]);
     await vi.advanceTimersByTimeAsync(20);
@@ -122,7 +108,7 @@ describe('an app icon that comes after its row', () => {
     expect(slack.querySelector('.ctx-item__icon--letter')).toBeTruthy();
 
     ctl.icon({ iconPath: '/Applications/Slack.app', iconDataUrl: ICON });
-    expect(rowFor('Slack')).toBe(slack);              // same element: scroll and hover survive
+    expect(rowFor('Slack')).toBe(slack);
     expect(slack.querySelector('.ctx-item__icon img')?.getAttribute('src')).toBe(ICON);
 
     ctl.icon({ iconPath: '/Applications/Slack.app', iconDataUrl: null });

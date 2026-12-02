@@ -3,13 +3,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// ADR 0022 — whose key pays for an AI request rides an AsyncLocalStorage
-// context. These run the real modules (llmAuth, llmQueue, llmClient) with the
-// database and the key store stood in for, and pin the three properties the
-// feature rests on: a request sees only its own key; a request whose key is
-// switched on but unusable STOPS (never falls back to QuickMind's key); and
-// background work runs in the context of the request that asked for it, even
-// when another request's job is what starts it.
 
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const KEY_A = 'sk-or-v1-user-a-' + 'a'.repeat(30);
@@ -20,8 +13,8 @@ const keysPath = require.resolve('../llmKeys');
 const saved = {};
 const RELOAD = ['../llmAuth', '../llmQueue', '../llmClient', '../openrouterClient', '../usageMeter'];
 
-let active = {};          // subject → row returned by activeKeyForSubject
-let lookupError = null;   // make the key lookup itself fail
+let active = {};
+let lookupError = null;
 const statusWrites = [];
 let A, Q, prevKey;
 
@@ -52,7 +45,6 @@ beforeEach(() => { active = {}; lookupError = null; statusWrites.length = 0; });
 
 const userA = () => ({ userId: 'ua', plan: 'pro', provider: 'openrouter', status: 'ok', apiKey: KEY_A });
 
-// Drive the middleware like Express would; resolve with what next() saw, or the response.
 function through(sub, inside = async () => {}) {
   return new Promise((resolve) => {
     const res = { status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); } };
@@ -165,7 +157,7 @@ describe('withLlmAuthOrRefusal: a request whose point is not AI work (saving a m
   it('goes on when the key cannot be used; every AI call in it fails with the key\'s code, never on QuickMind\'s key', async () => {
     active.subA = { ...userA(), status: 'invalid' };
     const r = await throughLenient('subA', () => A.openRouterKey());
-    expect(r.code).toBeUndefined();   // no 409: the handler ran
+    expect(r.code).toBeUndefined();
     expect(r.thrown).toMatchObject({ code: 'byok_invalid_key', byok: true, provider: 'openrouter' });
     expect(r.thrown.message).not.toContain(PLATFORM_KEY);
   });
@@ -175,7 +167,6 @@ describe('withLlmAuthOrRefusal: a request whose point is not AI work (saving a m
     const r = await throughLenient('subA', () => [A.paidByUser(), A.userKeyFailure(A.currentLlmAuth(), 401, '')]);
     expect(r.v[0]).toBe(true);
     expect(statusWrites).toEqual([]);
-    // No door is open in it: not OpenRouter, not the direct provider.
     for (const call of [() => A.openRouterKey(r.auth), () => A.directProvider(r.auth), () => A.providerKey(r.auth, 'anthropic')]) {
       expect(call).toThrow(expect.objectContaining({ code: 'byok_invalid_key', provider: 'anthropic' }));
     }
@@ -274,7 +265,7 @@ describe('the key\'s stored status follows what the provider says', () => {
     const auth = A.userAuth({ ...userA(), status: 'no_credit' });
     A.noteUserKeyOk(auth);
     A.noteUserKeyOk(auth);
-    A.noteUserKeyOk(A.userAuth(userA()));   // already ok: no write
+    A.noteUserKeyOk(A.userAuth(userA()));
     expect(statusWrites).toEqual([['ua', 'openrouter', 'ok']]);
   });
 });
@@ -284,17 +275,14 @@ describe('background work runs in the context of the request that asked for it',
     const { concurrency } = Q.stats();
     const releases = [];
     const blockers = [];
-    // Fill every slot with jobs from user A's request.
     await A.runWithLlmAuth(A.userAuth(userA()), async () => {
       for (let i = 0; i < concurrency; i++) {
         blockers.push(Q.runQueued(() => new Promise((r) => releases.push(r))));
       }
     });
-    // User B's request queues a job; it waits for a slot.
     let seenKey = null;
     const userB = A.userAuth({ userId: 'ub', provider: 'openrouter', status: 'ok', apiKey: KEY_B });
     const queued = A.runWithLlmAuth(userB, () => Q.runQueued(async () => { seenKey = A.openRouterKey(); }));
-    // One of A's jobs finishes: ITS completion is what starts B's job.
     await new Promise((r) => setTimeout(r, 0));
     releases.shift()();
     await queued;

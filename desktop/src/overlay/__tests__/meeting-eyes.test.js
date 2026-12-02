@@ -5,18 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * "A meeting has happened, QuickMind must now take priority … all eyes are on
- * that tab." A tester's Meet call came out with a perfect summary and no
- * names, and nothing said why. Two things are pinned here:
- *
- *  1. The call is watched for the WHOLE recording. With no meeting app known at
- *     Record, the poller never started: a call recognised a few seconds later
- *     was never watched. Now the search keeps going until it is found.
- *  2. What QuickMind can see is on the meeting page while it records — who is
- *     there and who is talking, or why it cannot see and what to do — so "no
- *     names" is explained while the user can still fix it.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -168,10 +156,10 @@ describe('the poller tells the page, only when the line would change, and does n
     expect(seen).toEqual(['Watching Google Meet in Chrome · 2 people · Dana Ruiz is talking']);
     s = null; st = { state: 'looking', why: 'tab-hidden', where: 'Google Chrome' };
     expect(EYES_MISSES).toBe(3);
-    await vi.advanceTimersByTimeAsync(1000);   // miss 1 (the poll at 4 s)
-    await vi.advanceTimersByTimeAsync(1000);   // miss 2
-    expect(seen.length).toBe(1);   // not yet: one slow walk is not the call going away
-    await vi.advanceTimersByTimeAsync(1000);   // miss 3
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(seen.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(seen.length).toBe(2);
     expect(seen[1]).toMatch(/behind another tab in Chrome/);
     await vi.advanceTimersByTimeAsync(5000);
@@ -191,7 +179,6 @@ describe('wiring: main sends the line, the page shows it', () => {
     expect(fn).toMatch(/detect: \(\) => detectActiveMeeting\(state\) \|\| detectMeetingApp\(state\),/);
     expect(fn).toMatch(/stillLooking: \(\) => !!\(_recorder && _recorder\.isRecording && !_speakerPoller\),/);
     expect(fn).toMatch(/if \(!_startSpeakerPollerFor\(app, ctx\)\) _sendEyes\(\{ state: 'unsupported', app \}\);/);
-    // The search ends with the recording, on every stop path.
     const stop = ipc.slice(ipc.indexOf('async function _stopSpeakerPoller()'), ipc.indexOf('// Close the meeting\'s diagnostic bundle'));
     expect(stop).toMatch(/_stopEyesLook\(\);/);
   });
@@ -211,7 +198,6 @@ describe('wiring: main sends the line, the page shows it', () => {
     expect(m).toMatch(/if \(fix\) fix\.hidden = eyes\.action !== 'accessibility';/);
     expect(m).toMatch(/window\.electronAPI\.requestAccessibilityPermission\?\.\(\)/);
     expect(m).toMatch(/window\.electronAPI\.meetingLiveState\?\.\(\)\.then\(\(st\) => \{ if \(st && st\.eyes\) _renderEyes\(st\.eyes\); \}\)/);
-    // A new meeting starts with no line from the last one.
     const reset = m.slice(m.indexOf('function _resetLiveUI()'), m.indexOf('function _appendLiveSegment('));
     expect(reset).toMatch(/_renderEyes\(null\);/);
     const css = read('css/overlay/18-meetings.css');

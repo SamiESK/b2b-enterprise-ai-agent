@@ -1,13 +1,8 @@
-/* ══ MICROPHONE ══ */
 import { $, esc, escA, showErr, showOk } from './utils.js';
 import { realInputs, decide, cleanMicLabel, isHeadsetMic, ownMic, AUTO_MIC } from '../shared/mic-watch.js';
 
 let _micTestStream = null, _micTestCtx = null, _micTestAnalyser = null, _micTestRAF = null;
 
-// ── The choices (lib/readyMic.js targetMic is the rule they name) ─────────────
-// "Built-in mic (recommended)" is the default: a Bluetooth headset's mic
-// switches it to call quality, starts late and gets more words wrong.
-// "Auto-detect" follows the computer's own setting, a headset too.
 let _micCtx = { own: null, def: null, picks: [] };
 
 const MIC_HINTS = {
@@ -17,7 +12,6 @@ const MIC_HINTS = {
   headset: '⚠ Bluetooth headphones switch to call quality while their mic is on: dictation starts late, your music drops, and more words come out wrong. The built-in mic is recommended.',
 };
 
-/** The device a choice means right now ('' = built-in, AUTO_MIC = the computer's default). */
 function _micFor(value, ctx = _micCtx) {
   if (value && value !== AUTO_MIC) return ctx.picks.find((d) => d.deviceId === value) || ctx.own || ctx.def;
   return value === AUTO_MIC || !ctx.own ? ctx.def : ctx.own;
@@ -35,24 +29,14 @@ function _micHint(value) {
 }
 
 export async function loadMicDevices() {
-  // NEVER open the mic here. This runs on every settings load — including the
-  // cloud settings-sync that fires at STARTUP — so opening the mic just to read
-  // device LABELS lit the macOS mic indicator for the whole session (Chromium
-  // keeps the input device warm after any getUserMedia). enumerateDevices()
-  // returns whatever labels are already available; if permission hasn't unlocked
-  // labels yet the dropdown shows generic names until the first real recording —
-  // an acceptable trade for never capturing audio just to populate a picker.
   const devices = await navigator.mediaDevices.enumerateDevices();
   const mics = devices.filter(d => d.kind === 'audioinput');
   const saved = localStorage.getItem('qm_mic_device') || '';
   const own = ownMic(mics);
   const def = mics.find((d) => d.deviceId === 'default') || null;
-  // Every other mic, by name; the built-in has its own line above them.
   const picks = mics.filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications'
     && !(own && d.deviceId === own.deviceId));
   _micCtx = { own, def, picks };
-  // What is in use: a pick while it is plugged in, else the built-in (with
-  // none, '' and Auto-detect are the same: the computer's default).
   const sel = picks.some((d) => d.deviceId === saved) ? saved : (saved === AUTO_MIC && own ? AUTO_MIC : '');
   const warn = (label) => (isHeadsetMic(label) ? ' ⚠' : '');
   const auto = `Auto-detect${def ? ` (${cleanMicLabel(def.label)})` : ''}${def ? warn(def.label) : ''}`;
@@ -61,28 +45,19 @@ export async function loadMicDevices() {
     + picks.map((d) => opt(d.deviceId, (cleanMicLabel(d.label) || 'Microphone ' + d.deviceId.slice(0, 6)) + warn(d.label))).join('');
   _micHint(sel);
 
-  // Populate new select
   const newSel = $('qmMicSelect');
   if (newSel) newSel.innerHTML = optionsHTML;
-  // Populate compat select
   const oldSel = $('micSelect');
   if (oldSel) oldSel.innerHTML = optionsHTML;
 }
 
-// New refresh button
 try {
   $('qmMicRefresh').addEventListener('click', () => loadMicDevices());
 } catch {}
-// Chosen from the menu bar menu (lib/trayController.js): show it here too.
 window.addEventListener('qm-mic-changed', () => { loadMicDevices().catch(() => {}); });
 
-// ── A microphone connected: offer it (src/shared/mic-watch.js) ────────────────
-// Watched here, in the one window that is always there, so the offer is made
-// once. Every input id ever seen counts as seen, labelled or not: labels only
-// appear once the app has mic permission, and that must not make every mic
-// look new at once. The first look is the baseline, so a launch says nothing.
 const _MIC_DECLINES = 'qm_mic_declines';
-let _micSeen = null;   // Set of audioinput ids
+let _micSeen = null;
 let _micLookTimer = null;
 function _micDeclines() {
   try { return JSON.parse(localStorage.getItem(_MIC_DECLINES) || '{}') || {}; } catch { return {}; }
@@ -104,14 +79,12 @@ async function _micLook() {
 }
 try {
   navigator.mediaDevices.addEventListener('devicechange', () => {
-    // A Bluetooth headset arrives in a few events; look once it has settled.
     clearTimeout(_micLookTimer);
     _micLookTimer = setTimeout(() => { _micLook().catch(() => {}); }, 1500);
   });
   _micLook().catch(() => {});
 } catch {}
 
-// The answer, from the notice (ipc/micWatch.js).
 try {
   window.electronAPI?.onMicSwitch?.(({ id } = {}) => {
     if (!id) return;
@@ -125,12 +98,10 @@ try {
     try { localStorage.setItem(_MIC_DECLINES, JSON.stringify(d)); } catch {}
   });
 } catch {}
-// Compat refresh
 try {
   $('micRefreshBtn').addEventListener('click', () => loadMicDevices());
 } catch {}
 
-// New mic select change
 try {
   $('qmMicSelect').addEventListener('change', e => {
     localStorage.setItem('qm_mic_device', e.target.value);
@@ -139,7 +110,6 @@ try {
     stopMicTest();
   });
 } catch {}
-// Compat mic select change
 try {
   $('micSelect').addEventListener('change', e => {
     localStorage.setItem('qm_mic_device', e.target.value);
@@ -149,14 +119,12 @@ try {
   });
 } catch {}
 
-// New mic test button
 try {
   $('qmMicTestBtn').addEventListener('click', () => {
     if (_micTestStream) { stopMicTest(); return; }
     startMicTest();
   });
 } catch {}
-// Compat mic test button
 try {
   $('micTestBtn').addEventListener('click', () => {
     if (_micTestStream) { stopMicTest(); return; }
@@ -166,7 +134,6 @@ try {
 
 async function startMicTest() {
   try {
-    // The device the choice means (the built-in for the default), not the raw value.
     const dev = _micFor(($('qmMicSelect') || $('micSelect')).value);
     const deviceId = dev && dev.deviceId !== 'default' ? dev.deviceId : '';
     const constraints = { audio: deviceId ? { deviceId: { exact: deviceId } } : true };
@@ -179,10 +146,8 @@ async function startMicTest() {
     src.connect(_micTestAnalyser);
     const data = new Uint8Array(_micTestAnalyser.fftSize);
 
-    // Update button state (new UI)
     const btn = $('qmMicTestBtn');
     if (btn) { btn.textContent = 'Stop'; btn.classList.add('is-active'); }
-    // Compat
     const oldBtn = $('micTestBtn');
     if (oldBtn) { oldBtn.textContent = 'Stop'; oldBtn.style.borderColor = 'var(--red,#e05252)'; oldBtn.style.color = 'var(--red,#e05252)'; }
 
@@ -194,7 +159,6 @@ async function startMicTest() {
       const rms = Math.min(Math.sqrt(sum / data.length) * 8, 1);
       const pct = Math.round(rms * 100);
 
-      // New UI
       const bar = $('qmMicLevelBar');
       const lbl = $('qmMicLevelPct');
       if (bar) {
@@ -208,7 +172,6 @@ async function startMicTest() {
         else if (rms < 0.7) lbl.textContent = pct + '%';
         else lbl.textContent = 'Loud';
       }
-      // Compat
       const oldBar = $('micLevelBar');
       const oldLbl = $('micLevelLabel');
       if (oldBar) {
@@ -236,7 +199,6 @@ function stopMicTest() {
   if (_micTestStream) { _micTestStream.getTracks().forEach(t => t.stop()); _micTestStream = null; }
   if (_micTestCtx) { try { _micTestCtx.close(); } catch {} _micTestCtx = null; _micTestAnalyser = null; }
 
-  // New UI reset
   const bar = $('qmMicLevelBar');
   const lbl = $('qmMicLevelPct');
   const btn = $('qmMicTestBtn');
@@ -244,7 +206,6 @@ function stopMicTest() {
   if (lbl) lbl.textContent = '\u2014';
   if (btn) { btn.textContent = 'Test mic'; btn.classList.remove('is-active'); }
 
-  // Compat reset
   try { $('micLevelBar').style.width = '0%'; } catch {}
   try { $('micLevelLabel').textContent = '\u2014'; } catch {}
   try { const ob = $('micTestBtn'); ob.textContent = 'Test Mic'; ob.style.borderColor = 'var(--accent,#7c6af7)'; ob.style.color = 'var(--accent,#7c6af7)'; } catch {}

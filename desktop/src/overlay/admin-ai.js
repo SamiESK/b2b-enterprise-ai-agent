@@ -1,38 +1,8 @@
-/* ══ ADMIN › AI MODELS & KEYS ══ (a company's own app, its admins only — ADR 0037 addendum 2026-11-06, phase 2)
- *
- * Which AI the organization's people run on, and whose account pays for it:
- *
- *   Provider keys   one each for Anthropic, OpenAI and OpenRouter, added,
- *                   checked, replaced and removed here. Every request picks
- *                   one by the model it runs (server/companyModels.js).
- *   Models          Automatic, or a model per task: commands and chat, note
- *                   transforms, long documents, web answers. Only
- *                   a model the keys reach as itself can be chosen.
- *   Monthly budget  a line that only warns: admins are emailed at their
- *                   line and at the limit; nobody's AI stops.
- *
- * One answer from the server draws the whole page (GET /api/enterprise/ai),
- * and every change answers with the whole page again. A key is saved on its
- * own, once its provider has accepted it; the models and the budget wait for
- * Save changes.
- *
- * The one place in a company's app that names models and providers: an admin
- * is choosing them. Members never reach it (the server refuses them, and the
- * sidebar shows the Admin group to admins only). A pasted key passes through
- * the save call once and is never kept here; answers carry its last four
- * characters. Nothing here says QuickMind: the app is the company's.
- *
- * `adminAiView(state)` is pure (state → HTML) and tested directly; the rest
- * wires it to the main process (preload `entAi*`). This page replaced the
- * single-key section (org-ai-key.js) when a company could hold a key per
- * provider.
- */
 
 import { escHtml } from '../shared/action-cards.js';
 import { qmConfirm } from './dialog.js';
 import { providerIcon, PROVIDER_META, CHECK_SVG, ERR_SVG } from './own-key.js';
 
-// The rows, in the design's order; OpenRouter last, as the key that covers the rest.
 export const KEY_ROWS = [
   { provider: 'anthropic', sub: 'Claude models' },
   { provider: 'openai', sub: 'GPT models' },
@@ -40,11 +10,6 @@ export const KEY_ROWS = [
 ];
 const NEEDS_ACK = new Set(['anthropic', 'openai']);
 
-// The tasks an admin sets a model for (server/companyModels.js TASKS).
-// Quick is a note's transforms (Notes' Polish and the person's own, which run
-// as MagicDot ran one; a company's app has no MagicDot since 2026-11-08). Long
-// is a long document or page sent with a request. Dictation's clean-up is not
-// here: it stays on the AI included with the license (ADR 0022).
 export const TASKS = [
   { id: 'commands', title: 'Commands and chat', sub: 'Answers, drafts, actions' },
   { id: 'quick', title: 'Note transforms', sub: 'Polish, More concise and your own' },
@@ -63,13 +28,11 @@ const CARET = '<svg class="qm-select__caret" width="10" height="6" viewBox="0 0 
 const label = (p) => (PROVIDER_META[p] && PROVIDER_META[p].label) || p;
 const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** "A", "A and B", "A, B and C". */
 export function listJoin(items) {
   const a = items.filter(Boolean);
   return a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
 }
 
-/** "just now", "5 minutes ago", "3 hours ago", else "Nov 3". */
 export function ago(iso, now = Date.now()) {
   const t = iso ? new Date(iso).getTime() : NaN;
   if (!Number.isFinite(t)) return '';
@@ -82,14 +45,12 @@ export function ago(iso, now = Date.now()) {
   return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-/** 'YYYY-MM-DD' (the day the budget resets) → "Dec 1", read as a calendar day. */
 export function calendarDay(ymd) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
   if (!m) return '';
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-/** "$1,500" / "1500.00" / " 1500 " → "1500"; "" stays ""; anything else as typed. */
 export function normLimit(v) {
   const s = String(v == null ? '' : v).replace(/[$,\s]/g, '');
   if (s === '') return '';
@@ -97,7 +58,6 @@ export function normLimit(v) {
   return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : s;
 }
 
-/** What the page's controls show, from the server's answer. */
 export function draftFrom(data) {
   const m = (data && data.models) || {};
   const b = (data && data.budget) || {};
@@ -119,11 +79,6 @@ export function budgetDirty(draft, data) {
   return normLimit(draft.limit) !== normLimit(saved.limit) || draft.warnPct !== saved.warnPct;
 }
 
-/**
- * A first choice per task, from the models the keys reach: a middle one for
- * commands and web answers, the cheapest for note transforms, the strongest for
- * long documents. The admin changes any of them before saving.
- */
 export function defaultsFor(choices = []) {
   const ok = choices.filter((c) => c.reachable);
   if (!ok.length) return { commands: null, quick: null, long: null, web: null };
@@ -133,22 +88,7 @@ export function defaultsFor(choices = []) {
   return { commands: middle.id, quick: cheapest.id, long: strongest.id, web: middle.id };
 }
 
-/* ── The view ─────────────────────────────────────────────────────────────── */
 
-/**
- * The page's HTML. `s`:
- *   data       GET /api/enterprise/ai: { keys, spend, models: { mode, commands, quick,
- *              long, web, tasks, choices, autoUses }, budget: { limitUsd, warnPct,
- *              spentUsd, resetsOn, reached, warned } }
- *   loaded, loadError
- *   form       the key form that is open: { provider, busy, error, ackChecked,
- *              needsWorkspace, workspaceId, replacing } | null
- *   rowBusy    the provider a check or removal is running for
- *   rowError   { provider, error } from the last key action that failed
- *   draft      draftFrom() plus the admin's unsaved changes
- *   saving, saveMsg { text, bad }
- *   now        for "2 minutes ago" (tests pin it)
- */
 export function adminAiView(s = {}) {
   if (s.loadError && !s.loaded) {
     return '<div class="qm-ai-load is-bad">' +
@@ -171,7 +111,6 @@ function _keysSection(s) {
     '</section>';
 }
 
-// What a provider's key would let the organization use, for a row with none.
 function _unlocks(provider, choices) {
   if (provider === 'openrouter') {
     const others = choices.filter((c) => c.family !== 'anthropic' && c.family !== 'openai' && !c.reachable).map((c) => c.label);
@@ -188,8 +127,6 @@ function _keyRow(row, key, s) {
   const formOpen = s.form && s.form.provider === p;
   const err = s.rowError && s.rowError.provider === p ? `<div class="qm-ok__error" role="alert">${ERR_SVG}${escHtml(s.rowError.error)}</div>` : '';
   const name = `<div class="qm-ai-key__name"><b>${escHtml(label(p))}</b><span>${escHtml(row.sub)}</span></div>`;
-  // Every row is the same two lines: who and how it stands, then what it
-  // means and what can be done (34-organization.css: .qm-ai-key__main).
   if (!key) {
     return `<div class="qm-ai-key qm-ai-key--off${formOpen ? ' is-open' : ''}" data-provider="${p}">` +
       `<div class="qm-ai-key__main">${providerIcon(p)}${name}` +
@@ -236,9 +173,6 @@ function _keyForm(f) {
   const meta = PROVIDER_META[p] || { label: p, placeholder: '', where: '' };
   const needsAck = NEEDS_ACK.has(p);
   const canSave = !f.busy && (!needsAck || f.ackChecked);
-  // An Anthropic key made outside any workspace must name one on every
-  // request. Most are made inside one, so the field appears only once the
-  // server says this key needs it, or when replacing a key that had one.
   const ws = p === 'anthropic' && !!f.needsWorkspace;
   const error = f.error ? `<div class="qm-ok__error" role="alert">${ERR_SVG}${escHtml(f.error)}</div>` : '';
   return `<div class="qm-ai-form${f.busy ? ' is-busy' : ''}">` +
@@ -352,12 +286,9 @@ function _saveBar(s, draft) {
     `<span class="qm-ai-save__msg${msg.bad ? ' is-bad' : ''}" role="status">${escHtml(msg.text)}</span></div>`;
 }
 
-/* ── Controller ───────────────────────────────────────────────────────────── */
 
 const HOST_ID = 'qmOrgAi';
 const api = () => window.electronAPI || {};
-// What the admin typed in the key form stays in its field across a re-render
-// (a refused save, the workspace field appearing). Nothing here holds on to it.
 const TYPED_FIELDS = ['qmAiKeyInput', 'qmAiKeyWorkspace'];
 
 let _data = null;
@@ -372,8 +303,6 @@ let _saveMsg = null;
 
 const _view = (r) => ({ keys: r.keys || [], spend: r.spend || null, models: r.models || {}, budget: r.budget || {} });
 
-// A new answer from the server: the controls follow it unless the admin has
-// changes not yet saved, which stay as they are.
 function _take(r) {
   const dirty = _draft && _data && (modelsDirty(_draft, _data) || budgetDirty(_draft, _data));
   _data = _view(r);
@@ -415,10 +344,8 @@ async function _saveKey(provider, host) {
   try {
     r = await api().entAiSetKey?.(provider, { apiKey, workspaceId: workspaceId || undefined, acknowledgeTraining: _form.ackChecked });
   } catch { r = null; }
-  apiKey = '';                                     // never kept past the call
+  apiKey = '';
   if (r && !r.ok && r.code === 'key_needs_workspace') {
-    // Open the workspace field (the key stays in its field). Its own hint says
-    // why; the server's sentence shows only if they save without one.
     _form = { ..._form, busy: false, error: _form.needsWorkspace ? r.error : null, needsWorkspace: true };
     return _render();
   }
@@ -456,7 +383,6 @@ async function _save() {
     try { r = await a.entAiSetBudget?.({ limitUsd: raw === '' ? null : raw, warnPct: d.warnPct }); } catch { r = null; }
     if (!r || !r.ok) {
       _saving = false;
-      // The models (if they changed) are saved; the budget stays as typed.
       _draft = { ...draftFrom(_data), limit: d.limit, warnPct: d.warnPct };
       _saveMsg = { text: (r && r.error) || 'Couldn’t save the budget. Try again.', bad: true };
       return _render();
@@ -485,7 +411,7 @@ async function _act(act, el, host) {
   }
   if (act === 'cancel') { _form = null; return _render(); }
   if (act === 'save-key') return _saveKey(provider, host);
-  if (act === 'billing') { try { await a.aiKeysOpen?.(provider, 'billing'); } catch { /* the page simply doesn't open */ } return; }
+  if (act === 'billing') { try { await a.aiKeysOpen?.(provider, 'billing'); } catch { } return; }
   if (act === 'check') {
     _rowBusy = provider; _rowError = null; _render();
     let r = null;
@@ -521,7 +447,6 @@ async function _act(act, el, host) {
   if (act === 'save') return _save();
 }
 
-/** Fill Admin › AI models & keys and keep it live (organization.js calls this when the page opens). */
 export function loadAdminAi() {
   const host = document.getElementById(HOST_ID);
   if (!host) return Promise.resolve();
@@ -545,8 +470,6 @@ export function loadAdminAi() {
       if (t.dataset && t.dataset.aiTask) { _draft = { ..._draft, [t.dataset.aiTask]: t.value }; _saveMsg = null; _render(); return; }
       if (t.id === 'qmAiWarn') { _draft = { ..._draft, warnPct: Number(t.value) }; _saveMsg = null; _render(); }
     });
-    // The limit is typed: the draft follows each keystroke without a re-render
-    // (which would move the caret); only Save's state changes.
     host.addEventListener('input', (e) => {
       if (!e.target || e.target.id !== 'qmAiLimit' || !_draft) return;
       _draft = { ..._draft, limit: e.target.value };
@@ -558,7 +481,6 @@ export function loadAdminAi() {
   return _refresh();
 }
 
-/** For tests: forget everything this module holds. */
 export function _resetAdminAiForTests() {
   _data = null; _loaded = false; _loadError = null; _form = null; _rowBusy = null; _rowError = null;
   _draft = null; _saving = false; _saveMsg = null;

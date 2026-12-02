@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest';
 
-// Reimplementation of chunkText() for unit testing — avoids loading the full
-// memory.js which requires DB/OpenAI connections.
 
 function chunkText(text, maxSize = 800, chunkMinParagraph = 20) {
   if (!text || !text.trim()) return [];
@@ -60,27 +58,24 @@ describe('chunkText', () => {
     const para2 = 'This is the second paragraph also with enough content to pass the minimum length filter.';
     const text = `${para1}\n\n${para2}`;
     const chunks = chunkText(text, 800);
-    // With maxSize 800 and short paragraphs, they should combine into one chunk
     expect(chunks.length).toBeGreaterThanOrEqual(1);
     expect(chunks.join(' ')).toContain('first paragraph');
     expect(chunks.join(' ')).toContain('second paragraph');
   });
 
   it('splits large paragraphs on sentence boundaries', () => {
-    // Create a paragraph longer than maxSize
     const sentence = 'This is a somewhat long sentence with many words in it to fill space. ';
-    const largeParagraph = sentence.repeat(20); // ~1400 chars
+    const largeParagraph = sentence.repeat(20);
     const chunks = chunkText(largeParagraph, 800);
     expect(chunks.length).toBeGreaterThan(1);
     chunks.forEach(chunk => {
-      expect(chunk.length).toBeLessThanOrEqual(800 + 100); // small tolerance for sentence boundary
+      expect(chunk.length).toBeLessThanOrEqual(800 + 100);
     });
   });
 
   it('filters out very short paragraphs', () => {
     const text = 'Short.\n\nThis paragraph has enough content to actually be a real paragraph that passes the filter.';
     const chunks = chunkText(text, 800, 20);
-    // 'Short.' is only 6 chars — less than minParagraph=20, so filtered
     expect(chunks.join(' ')).not.toContain('Short.');
     expect(chunks.join(' ')).toContain('This paragraph');
   });

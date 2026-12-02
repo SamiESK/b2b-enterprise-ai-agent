@@ -1,30 +1,5 @@
 'use strict';
 
-/**
- * scorecard/todayRouting.js — where TODAY's word lists send a request.
- *
- * Before the answering model sees a request, a chain of word lists decides
- * what it gets (ADR 0038 lists them all):
- *
- *   desktop  is the screen sent at all?            lib/screenRef.js
- *   server   screen-only shortcut ("lean")?        routes/ai.js _TRANSFORM_RE
- *            look up saved data first?             routes/ai.js STEP_INTENT_RE
- *            recent meetings prefetched?           routes/ai.js (meeting words)
- *            sent to a web search instead?         routes/ai.js PLACE/…/CURRENT_RE,
- *                                                  ownDataIntent, clockIntent, noteIntent
- *            a file or a note forced afterwards?   routes/ai.js (file words),
- *                                                  noteIntent, screenEditIntent, questionIntent
- *            which model answers?                  aiServices _routeAuto
- *
- * decide() runs a scorecard case through that chain and says what the model
- * would be handed. It uses the real modules where they export their rules,
- * and for the lists written inline in routes/ai.js, the copies below:
- * scorecard.test.js holds each one equal to the route, so this cannot
- * describe a route that no longer exists. When ADR 0038 removes a list from
- * the route, its copy stays here as the record of "before".
- *
- * Pure apart from requiring modules: no network, no database.
- */
 
 const path = require('path');
 const screenRef = require(path.join(__dirname, '..', '..', 'desktop', 'lib', 'screenRef.js'));
@@ -37,7 +12,6 @@ const { planTaskLimit, looksLikeStandingTask } = require('../scheduledTaskRules'
 const { PLANS, NOTES: NOTES_CFG } = require('../config');
 const fixtures = require('./fixtures');
 
-// ── routes/ai.js, copied as written (held equal by scorecard.test.js) ───────
 const AI_JS = {
   RECALL_RE: /\b(remind|remember|recall|again|what was|how much|total|summary|told me|said|previously|last time|earlier|before)\b/i,
   CAL_WRITE_RE: /\b(create|add|schedule|set\s*up|book|make|put|move|reschedule|update|change|cancel|delete|remove|invite|rsvp)\b[^.?!]{0,50}\b(events?|meetings?|appointments?|invites?|calls?)\b/i,
@@ -57,7 +31,6 @@ const AI_JS = {
   FILE_NOUN_RE: /\b(pdf|docx?|word doc|spreadsheet|xlsx?|excel|sheet|workbook|\bcsv\b|document|report|resume|letter|file)\b/i,
   FILE_VERB_RE: /\b(creat|generat|\bmake\b|export|\bwrit|draft|produc|save|download|send|give me|turn (this|it|that|the \w+) into|convert|updat|revis|edit|rewrit|regenerat|\bput\b|insert|embed|place|attach|\badd\b|include)/i,
 };
-// _screenMatchesCommand's stop words (the web gate's "does the screen answer it?").
 const SCREEN_MATCH_STOP = ['what', 'whats', 'where', 'when', 'which', 'that', 'this', 'with', 'from', 'your', 'have', 'about', 'show', 'tell', 'find', 'give', 'please', 'current', 'latest', 'price', 'prices', 'today', 'todays', 'much', 'many', 'does', 'will', 'the', 'and', 'for', 'are', 'was', 'how'];
 const _STOP = new Set(SCREEN_MATCH_STOP);
 
@@ -69,18 +42,12 @@ function screenMatchesCommand(command, text) {
   return qWords.some((w) => screen.includes(w));
 }
 
-// Lazy: aiServices pulls in the model clients, and only the routing is needed.
 let _routing = null;
 function routeAuto(...args) {
   if (!_routing) _routing = require('../aiServices').__routing;
   return _routing._routeAuto(...args);
 }
 
-// ── What the saved data looks like to the model with no lookup ─────────────
-// The notes index (routes/ai.js notesCtx): title + the first NOTES.previewChars
-// characters of each note. The meeting prefetch: the last 3 meetings (8 days
-// for an activity recap), their summary, decisions, action items and topics —
-// not who was there. The calendar prefetch: every event of the next 7 days.
 const lc = (s) => String(s || '').toLowerCase();
 function _noteIndexText(fx) {
   const n = (NOTES_CFG && NOTES_CFG.previewChars) || 100;
@@ -100,12 +67,6 @@ const _fullMemory = (fx) => fx.MEMORY.map((m) => m.text).join('\n');
 const _fullTasks = (fx) => fx.TASKS.map((t) => `${t.title} ${t.schedule}`).join('\n');
 const _fullReminders = (fx) => fx.REMINDERS.map((r) => `${r.title} ${r.remind_at}`).join('\n');
 
-/**
- * Which sources hold a case's facts word for word. A requirement that any of
- * several sources will do ("notes or meetings") is met only by one that holds
- * them: memory being reachable does not help a draft whose numbers are in a
- * note.
- */
 function factHomes(c, fx = fixtures) {
   const mention = (c.expect && c.expect.mention) || [];
   const scr = c.screen ? fx.SCREENS[c.screen] : null;
@@ -121,18 +82,11 @@ function factHomes(c, fx = fixtures) {
   return holds;
 }
 
-// A fact a source holds is reachable without a lookup only when the shortened
-// view (index, prefetch) still holds it. Facts the source does not hold word
-// for word ("Tuesday" for an event on 2026-11-03) do not decide anything.
 function _shortViewHolds(mention, full, short) {
   const facts = (mention || []).filter((m) => lc(full).includes(lc(m)));
   return facts.every((m) => lc(short).includes(lc(m)));
 }
 
-/**
- * Today's decisions for one case.
- * @returns {object} what the model would be handed, and why
- */
 function decide(c, fx = fixtures) {
   const R = AI_JS;
   const say = String(c.say || '');
@@ -141,8 +95,6 @@ function decide(c, fx = fixtures) {
   const scr = c.screen ? fx.SCREENS[c.screen] : null;
   if (c.screen && !scr) throw new Error(`case ${c.id}: unknown screen "${c.screen}"`);
 
-  // Desktop: commandContext / ipc/pill.js send the capture only when the
-  // request points at it (screenRef) or names something it shows.
   let screenSent = false;
   let screenWhy = scr ? 'no screen word in the request' : 'nothing on screen';
   if (scr) {
@@ -153,15 +105,11 @@ function decide(c, fx = fixtures) {
   const screenText = screenSent ? scr.text : '';
   const hasScreenText = screenText.trim().length > 40;
 
-  // Server: which of their rules are in force (memory.js splitRulesByAppScope,
-  // the route's own split), from the app's name the desktop sends with every
-  // request, screen sent or not.
   const appName = appNameFor(c, fx);
   const { splitRulesByAppScope, tabSiteName } = require('../memory');
   const { active: _rulesOn } = splitRulesByAppScope(fx.RULES || [], appName, tabSiteName(styleContextFor(c, fx)));
   const rulesInForce = _rulesOn.map((r) => r.id);
 
-  // Server: the screen-only shortcut, the lookup round, the meeting prefetch.
   const lean = R.TRANSFORM_RE.test(say) && hasScreenText && !R.MEETING_RE.test(say) && !R.RECALL_RE.test(say);
   const calendarQuery = R.CAL_READ_RE.test(say) && !R.CAL_WRITE_RE.test(say);
   const explicitSearch = R.EXPLICIT_SEARCH_RE.test(say);
@@ -169,8 +117,6 @@ function decide(c, fx = fixtures) {
   const meetingPrefetch = R.MEETING_RE.test(say);
   const activityRecall = R.RECALL_VERB_RE.test(say) && R.RECALL_TIME_RE.test(say);
 
-  // Server: the web pre-gate (its path strips memory, notes, tasks, reminders
-  // and lookups, and keeps the screen only when it shares a word with the ask).
   const standingAsk = planTaskLimit(PLANS.pro) > 0 && looksLikeStandingTask(say);
   const ownData = asksAboutOwnData(say);
   const noteWrite = noteIntent.writesNote(say, history);
@@ -183,22 +129,19 @@ function decide(c, fx = fixtures) {
     : R.PLACE_RE.test(say) || R.PHOTO_RE.test(say) || local || (looksCurrent && !screenAnswers));
   const web = wantsWeb || explicitSearch;
 
-  // Server, after the answer: what is forced when the reply did not make it.
   const question = isQuestion(say);
   const screenEdit = editsWhatsOnScreen(say);
   const aboutNotes = noteIntent.suppressForcedFile(say, '');
   const forcedFile = !screenEdit && !aboutNotes && !question && R.FILE_NOUN_RE.test(say) && R.FILE_VERB_RE.test(say);
   const forcedNote = noteIntent.needsForcedNote(say, '', { isQuestion: question, history });
 
-  // Which model Auto picks (paid plan).
   const model = routeAuto(say, history.length, screenText, false, { payloadChars: screenText.length, allowPremium: true });
 
-  // What each source looks like to the model.
   const cut = lean || web;
   const mention = (c.expect && c.expect.mention) || [];
   const reach = {
     none: true,
-    web: true, // the pre-gate, or the model's own SEARCH header
+    web: true,
     conversation: isFollowUp,
     screen: screenSent && (!web || screenAnswers),
     notes: !cut && (stepLoop || _shortViewHolds(mention, _fullNotes(fx), _noteIndexText(fx))),
@@ -208,7 +151,7 @@ function decide(c, fx = fixtures) {
     calendar: c.google !== false && !cut && (stepLoop || _shortViewHolds(mention, _calendarText(fx), _calendarText(fx))),
     tasks: !cut,
     reminders: !cut,
-    rules: true, // every path carries them (routes/ai.js fullContext, lean, _webContext)
+    rules: true,
   };
 
   return {
@@ -219,11 +162,6 @@ function decide(c, fx = fixtures) {
   };
 }
 
-// The app's name the desktop sends with a command (routes/ai.js appName): on a
-// Mac the focused process (lib/focusTracker.js getFocusedAppName), "Google
-// Chrome" for Gmail in Chrome, never the tab. The tab comes as styleContext
-// (focusedStyleContext: the app, " — ", the tab's title), which rules read the
-// site from (memory.js tabSiteName).
 function appNameFor(c, fx = fixtures) {
   const scr = c.screen ? fx.SCREENS[c.screen] : null;
   return scr ? scr.app : '';

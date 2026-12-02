@@ -1,8 +1,4 @@
-/* ═══════════════════════════════════════
-   STYLE PAGE
-═══════════════════════════════════════ */
 
-/* ── Page shell ── */
 .style-page {
   display: flex;
   flex-direction: column;
@@ -11,7 +7,6 @@
   color: #fff;
 }
 
-/* ── Header ── */
 .style-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
 .style-head__eyebrow {
   font-size: 11.5px; font-weight: 500;
@@ -25,7 +20,6 @@
   color: rgba(255,255,255,0.95);
 }
 
-/* ── Two-column body ── */
 .style-body {
   display: grid;
   grid-template-columns: 232px 1fr;
@@ -46,11 +40,9 @@
   display: flex; flex-direction: column; gap: 18px; min-width: 0;
 }
 
-/* divider between destinations and Auto Cleanup */
 .style-rail__divider { height: 1px; background: rgba(255,255,255,0.06); margin: 4px 12px; }
 .style-rail__group   { display: flex; flex-direction: column; gap: 2px; }
 
-/* ── Rail item ── */
 .rail-item {
   position: relative;
   text-align: left; cursor: pointer; border: none;
@@ -63,7 +55,6 @@
 .rail-item:hover        { background: rgba(255,255,255,0.035); }
 .rail-item.is-active    { background: rgba(255,255,255,0.07); }
 
-/* active left accent bar */
 .rail-item.is-active::before {
   content: ""; position: absolute; left: 0; top: 50%;
   transform: translateY(-50%);
@@ -81,7 +72,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Banner ── */
 .style-banner {
   position: relative; overflow: hidden;
   border: 1px solid rgba(255,255,255,0.10);
@@ -93,7 +83,6 @@
 .style-banner.grad-other    { background: linear-gradient(135deg, rgba(110,231,183,0.16) 0%, rgba(167,139,250,0.12) 100%); }
 .style-banner.grad-cleanup  { background: linear-gradient(135deg, rgba(167,139,250,0.16) 0%, rgba(110,231,183,0.12) 100%); }
 
-/* glow orbs */
 .style-banner__orb {
   position: absolute; width: 180px; height: 180px;
   border-radius: 50%; pointer-events: none;
@@ -122,7 +111,6 @@
   text-wrap: pretty;
 }
 
-/* ── Preview surface ── */
 .preview-surface {
   background: rgba(0,0,0,0.22);
   border: 1px solid rgba(255,255,255,0.06);
@@ -131,7 +119,6 @@
 }
 .preview-surface > .inner { width: 100%; }
 
-/* bubble (personal) */
 .pv-bubble { display: flex; justify-content: flex-end; }
 .pv-bubble__msg {
   max-width: 85%;
@@ -143,7 +130,6 @@
   font-size: 14px; line-height: 1.55; text-wrap: pretty;
 }
 
-/* work (Slack-style) */
 .pv-work { display: flex; gap: 11px; }
 .pv-work__avatar {
   width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
@@ -157,7 +143,6 @@
 .pv-work__time  { font-size: 11px; color: rgba(255,255,255,0.4); font-variant-numeric: tabular-nums; }
 .pv-work__text  { font-size: 13.5px; color: rgba(255,255,255,0.88); line-height: 1.55; text-wrap: pretty; }
 
-/* email */
 .pv-email { display: flex; flex-direction: column; gap: 10px; }
 .pv-email__head {
   padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
@@ -170,15 +155,12 @@
   line-height: 1.6; text-wrap: pretty; white-space: pre-line;
 }
 
-/* note / cleanup (plain paragraph) */
 .pv-note {
   margin: 0; font-size: 13.5px; color: rgba(255,255,255,0.9);
   line-height: 1.6; text-wrap: pretty; white-space: pre-line;
 }
-/* "None" cleanup level — raw, unprocessed transcription (keeps every "um") */
 .pv-note--raw { color: rgba(255,255,255,0.5); font-style: italic; }
 
-/* ── Preset chooser ── */
 .preset-group { display: flex; flex-direction: column; gap: 10px; }
 .preset-group__label {
   font-size: 10.5px; font-weight: 600;
@@ -187,7 +169,6 @@
 }
 .preset-list { display: flex; flex-direction: column; gap: 8px; }
 
-/* radio-style row */
 .preset-row {
   text-align: left; cursor: pointer; border: none;
   font-family: inherit;
@@ -203,7 +184,6 @@
   box-shadow: inset 0 0 0 1.5px rgba(165,180,252,0.55);
 }
 
-/* radio glyph */
 .preset-row__radio {
   width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
   border: 1.5px solid rgba(255,255,255,0.3);

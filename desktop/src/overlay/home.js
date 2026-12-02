@@ -1,26 +1,19 @@
-/* ══ HOME — DASHBOARD ══ */
 import morphdom from 'morphdom';
 import { State } from './state.js';
 import { $, esc, escA, cleanPreview } from './utils.js';
 import { getStats, saveStats } from './stats.js';
 import { setNavCount } from './nav-counts.js';
 
-// First dashboard render shows skeletons; later refreshes (after each command/
-// dictation) patch the lists in place via morphdom — no skeleton flash, no
-// 600ms delay, no scroll reset. Click handling is delegated (bound once) so
-// morphdom reusing nodes never duplicates or drops listeners.
 let _homeFirstRender = true;
 let _homeChatsById = new Map();
 let _homeDelegationBound = false;
 
-// Replace a list's children with `html`, diffing so unchanged rows aren't touched.
 function _patchList(listEl, html) {
   const wrapper = document.createElement(listEl.tagName);
   wrapper.innerHTML = html;
   morphdom(listEl, wrapper, { childrenOnly: true });
 }
 
-// Tag mapping from intent/title keywords
 const TAG_MAP = [
   { re: /\brewrite\b/i,    cls: 'home-tag-rewrite',      label: 'Rewrite' },
   { re: /\btranslat/i,     cls: 'home-tag-translation',  label: 'Translation' },
@@ -71,19 +64,13 @@ export function updateHome() {
   renderDashboard();
 }
 
-// ── Daily brief card ──────────────────────────────────────────────────────────
-// Fetched once per local day (module cache) — the server caches per-day too,
-// so re-renders of Home never re-hit the LLM. Hidden entirely on quiet days.
-// One line unless opened (the headline, and how many follow-ups), so it never
-// pushes Home down; open, it lists the meetings and follow-ups. × hides it
-// until the next day's brief.
-let _briefCache = null;      // { dateKey, brief }
+let _briefCache = null;
 let _briefInFlight = false;
-const BRIEF_OPEN = 'qm_brief_open';       // '1' when the card was left open
-const BRIEF_HIDDEN = 'qm_brief_hidden';   // the date of the brief the user hid
+const BRIEF_OPEN = 'qm_brief_open';
+const BRIEF_HIDDEN = 'qm_brief_hidden';
 
 const _pref = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const _setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* not remembered */ } };
+const _setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 
 const _BRIEF_CHEVRON = '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const _BRIEF_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -184,8 +171,8 @@ async function _renderDailyBrief() {
 
 document.addEventListener('qm:stats-updated', () => updateHome());
 
-const TYPING_WPM  = 40;   // average typing speed baseline
-const SPEAKING_WPM = 150; // average speaking speed
+const TYPING_WPM  = 40;
+const SPEAKING_WPM = 150;
 
 function calcWeekInsight(dictEntries) {
   const now = Date.now();
@@ -232,27 +219,20 @@ function _homeListSkeleton() {
 }
 
 export async function renderDashboard() {
-  // Daily brief card — independent fetch, never blocks the rest of the render.
   _renderDailyBrief().catch(() => {});
 
-  // ── Greeting ──
   const dateEl = $('homeDate');
   const nameEl = $('homeGreetingName');
   if (dateEl) dateEl.textContent = getDateLabel();
 
-  // The signed-in name, set by populateProfile (ipc-handlers.js)
   const firstName = (State.userName || '').split(' ')[0];
   if (nameEl) nameEl.textContent = firstName || '';
 
-  // Update greeting text based on time of day
   const greetingEl = $('homeGreetingName')?.parentElement;
   if (greetingEl) {
     greetingEl.innerHTML = `${getGreeting()}, <span class="home-greeting-name" id="homeGreetingName">${esc(firstName || '')}</span>`;
   }
 
-  // ── Show skeletons ONLY on the very first render ──
-  // Subsequent refreshes (after a command/dictation) patch the lists in place,
-  // so the dashboard updates live instead of flashing skeletons every time.
   const _firstRender = _homeFirstRender;
   if (_firstRender) {
     const skelHtml = _homeListSkeleton();
@@ -261,7 +241,6 @@ export async function renderDashboard() {
     if (_skelChats) _skelChats.innerHTML = skelHtml;
     if (_skelDict)  _skelDict.innerHTML  = skelHtml;
 
-    // Stat card skeletons
     ['statChatsToday', 'statWordsDictated', 'statMicTime', 'statMeetings'].forEach(id => {
       const el = $(id);
       if (el) el.innerHTML = '<div class="mtg-skel" style="height:20px;width:48px;border-radius:5px;"></div>';
@@ -272,7 +251,6 @@ export async function renderDashboard() {
     });
   }
 
-  // ── Load data (only the first render holds for the skeleton min-display time) ──
   const _skelMinDelay = _firstRender ? new Promise(r => setTimeout(r, 600)) : Promise.resolve();
   let aiHistory = [];
   try { aiHistory = await window.electronAPI.getChatHistory() || []; } catch (e) {}
@@ -280,11 +258,9 @@ export async function renderDashboard() {
   const stats = getStats();
   const dictEntries = (stats.history || []).filter(h => h.intent === 'dictation');
 
-  // Wait for minimum skeleton time before replacing with real content (first render only)
   await _skelMinDelay;
   _homeFirstRender = false;
 
-  // ── Insight banner ──
   const insightBanner = $('homeInsightBanner');
   const insightCta = $('homeInsightCta');
   if (insightBanner) {
@@ -307,7 +283,6 @@ export async function renderDashboard() {
     _bindInsightCta(insightCta);
   }
 
-  // ── Stats ──
   const today = new Date().toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const chatsToday = stats.dailyCounts?.[today] || 0;
@@ -322,36 +297,30 @@ export async function renderDashboard() {
   $('statWordsDictated').textContent = formatNum(wordsTotal);
   const wordsSub = $('statWordsSub');
   if (wordsSub) {
-    const minsSaved = Math.round(wordsTotal / 225); // ~225 words/min saved by dictation
+    const minsSaved = Math.round(wordsTotal / 225);
     wordsSub.textContent = minsSaved > 0 ? `\u2248 ${minsSaved} min saved` : '';
   }
 
-  // Mic time estimate: dictation entries * avg 15s each
   const micMins = Math.round(dictEntries.length * 0.25);
   $('statMicTime').textContent = micMins >= 60 ? `${Math.floor(micMins / 60)}h ${micMins % 60}m` : `${micMins}m`;
   const micSub = $('statMicSub');
   if (micSub) micSub.textContent = '';
 
-  // Meetings: count from stats or use 0
   $('statMeetings').textContent = String(stats.meetingsCount || 0);
   const meetSub = $('statMeetingsSub');
   if (meetSub) meetSub.textContent = '';
 
-  // ── Sidebar counts (nav-counts.js: Meetings and Rules fill themselves) ──
   setNavCount('navCountChats', aiHistory.length);
 
-  // Fetch dictionary and snippets counts (non-blocking)
   try { window.electronAPI.getDictionary().then(d => setNavCount('navCountDictionary', d?.length || 0)).catch(() => {}); } catch {}
   try { window.electronAPI.getSnippets().then(s => setNavCount('navCountSnippets', s?.length || 0)).catch(() => {}); } catch {}
 
-  // ── Recent chats (last 6) ──
   const chatsList = $('recentChatsList');
   const chatsCount = $('recentChatsCount');
   if (chatsList) {
     const recent = aiHistory.slice(0, 6);
     if (chatsCount) chatsCount.textContent = String(aiHistory.length);
 
-    // Keep an id→session lookup for the delegated click handler.
     _homeChatsById = new Map(aiHistory.map(h => [String(h.id || ''), h]));
 
     if (!recent.length) {
@@ -374,7 +343,6 @@ export async function renderDashboard() {
     }
   }
 
-  // ── Recent dictations (last 6) ──
   const dictList = $('recentDictationsList');
   const dictCount = $('recentDictationsCount');
   if (dictList) {
@@ -389,7 +357,6 @@ export async function renderDashboard() {
         const title = text.length > 60 ? text.slice(0, 60) + '\u2026' : text;
         const time = timeStr(d.timestamp);
         const words = text.split(/\s+/).filter(Boolean).length;
-        // Estimate duration: ~150 words/min spoken
         const secs = Math.max(1, Math.round(words / 2.5));
         const durStr = secs >= 60 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : `0:${String(secs).padStart(2, '0')}`;
 
@@ -422,9 +389,6 @@ export async function renderDashboard() {
   _bindHomeListDelegation();
 }
 
-// "Learn more" on the Home insight banner — a static button (not part of a
-// morphdom-diffed list), so a plain listener bound once is enough; guarded so
-// re-rendering the dashboard doesn't attach a second one.
 let _insightCtaBound = false;
 function _bindInsightCta(btn) {
   if (_insightCtaBound || !btn) return;
@@ -434,9 +398,6 @@ function _bindInsightCta(btn) {
   });
 }
 
-// Delegated click handling for the recent-chats and recent-dictations lists.
-// Bound once on the container, so morphdom re-using rows never duplicates or
-// loses listeners. Chats open the conversation; dictation rows copy their text.
 function _bindHomeListDelegation() {
   if (_homeDelegationBound) return;
   const chatsList = $('recentChatsList');
@@ -469,12 +430,10 @@ function _bindHomeListDelegation() {
   if (chatsList || dictList) _homeDelegationBound = true;
 }
 
-// ── Kept for compat: old renderHomeFeed still exported ──
 export function renderHomeFeed(filterText) {
   renderDashboard();
 }
 
-// ── Kept for compat: utility exports ──
 export function sessionDurationStr(startIso, endIso) {
   if (!startIso) return null;
   const mins = Math.round((new Date(endIso || Date.now()) - new Date(startIso)) / 60000);

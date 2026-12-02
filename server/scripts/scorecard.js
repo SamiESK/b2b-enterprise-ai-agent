@@ -1,67 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * scorecard.js — does QuickMind send each everyday request where it belongs?
- * (ADR 0038)
- *
- *   node server/scripts/scorecard.js [options]
- *
- *   --only a,b    only these cases (--list names them)
- *   --area NAME   only one area (notes, meetings, tasks, reminders, calendar,
- *                 memory, screen, web, files, email, rules, dictionary,
- *                 google, paste, model)
- *   --all         print every case, not only the ones that go wrong
- *   --json        the results as JSON
- *   --list        name the cases and stop
- *
- * The live run, with real models (needs OPENROUTER_API_KEY, from the command
- * line or the repo's .env):
- *
- *   OPENROUTER_API_KEY=… node server/scripts/scorecard.js --live [options]
- *
- *   --flow F         today | model | both (default both): today's word lists,
- *                    or the answering model deciding what to look up (ADR 0038)
- *   --screen S       model flow only: gate (today's desktop, the default) or
- *                    always (everything in front is sent, as the desktop will)
- *   --model K        every case on one model (a key of OPENROUTER.models);
- *                    default Auto, the routing most people get
- *   --runs N         answers per request and side (default 2: one answer is
- *                    luck; a request counts as right only when every run is)
- *   --variants a,b   a flow once per candidate (scorecard/variants.js:
- *                    current, no-meaning, short, today-results, flash-lite,
- *                    haiku-floor, luna-floor, today-flash, on-gpt-4o,
- *                    rule-and-now, reply-here, before-drafts,
- *                    today-before-drafts),
- *                    side by side with
- *                    today, each request in a grid, each miss quoted. One run
- *                    compares several fixes instead of one. The candidates
- *                    replace the model flow as it runs: name `current` too,
- *                    or there is nothing to compare them with.
- *   --concurrency N  requests at once (default 3; a rate-limited request
- *                    waits and runs again, twice at most)
- *   --out FILE       where the report with every answer goes
- *   --dry-run        what would run, and on which model; nothing is sent
- *   --print          print each answer under its line, with what it looked
- *                    up and made (best with --only)
- *   --verbose        keep the server's own log lines
- *
- * Cost: 105 cases x 2 sides x 2 runs, ~8k input tokens each on Auto: about a
- * dollar. A few cases search the web (OpenRouter's web plugin).
- *
- * Today's routing: no AI calls and no key. Each case (scorecard/cases.js) runs
- * through the word lists that decide, before any model sees the request,
- * whether the screen is sent, whether saved data is looked up, whether it
- * goes to a web search and what is forced afterwards
- * (scorecard/todayRouting.js), and is judged against what the request means
- * (scorecard/score.js). This scores where requests are SENT; whether the
- * answers come out right is what the live run with a key measures.
- *
- * Exit code 0 always: this reports, it does not gate.
- */
 
-// The key for --live comes from the command line or, like the other scripts
-// here, from the repo's .env (a key given on the command line wins).
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 
 const { CASES } = require('../scorecard/cases');
@@ -147,7 +87,6 @@ function report(results, { all = false } = {}) {
   return out.join('\n');
 }
 
-// ── The live run ────────────────────────────────────────────────────────────
 async function _pool(tasks, n) {
   const out = new Array(tasks.length);
   let next = 0;
@@ -157,8 +96,6 @@ async function _pool(tasks, n) {
   return out;
 }
 
-// A case on one side, over its runs: right every time, wrong every time,
-// both (flaky: one run is luck, not a verdict), or never ran.
 function aggregate(runs) {
   const ran = runs.filter((x) => x.verdict.status !== 'error');
   const passes = ran.filter((x) => x.verdict.status === 'ok').length;
@@ -167,8 +104,6 @@ function aggregate(runs) {
   return { runs, status, passes, ran: ran.length, misses };
 }
 
-// One column of the live run: today's flow, or the model flow as on this
-// branch, or as a candidate (scorecard/variants.js).
 function liveSides(flows, variantIds) {
   const sides = [];
   if (flows.includes('today')) sides.push({ id: 'today', flow: 'today', variant: null });
@@ -184,14 +119,12 @@ function liveSides(flows, variantIds) {
   return sides;
 }
 
-// Older callers name sides by flow ('today', 'model').
 const _asSides = (sides) => sides.map((s) => (typeof s === 'string' ? { id: s, flow: s, variant: null } : s));
 
 const sideLabel = (s, meta) => (s.variant ? `${s.id}: ${s.variant.label}`
   : s.flow === 'today' ? "today's word lists"
     : `the model decides${meta.screen === 'always' ? ', screen always sent' : ''}`);
 
-// The start of an answer that went wrong, on one line: what it did instead.
 function _excerpt(agg) {
   const x = (agg.runs || []).find((y) => y.verdict && y.verdict.status !== 'ok' && y.verdict.status !== 'error');
   if (!x || !x.run) return '';
@@ -213,8 +146,6 @@ function liveReport(rows, sidesIn, meta) {
   }
   out.push('');
   out.push('right: every run right. flaky: right in some runs only (luck, not a verdict). wrong: every run wrong.');
-  // Answers with no INTENT line, on every request, not only where a paste is
-  // judged: without it nothing can be pasted, looked up or searched for.
   const noHeader = sides.map((s) => {
     let n = 0, all = 0;
     for (const r of rows) {
@@ -296,8 +227,6 @@ function liveMarkdown(rows, sidesIn, meta) {
   return md.join('\n');
 }
 
-// A model the provider is rate-limiting answers again after a wait: a 429 is
-// the provider's load, not the case's answer.
 const TRANSIENT = /\b(429|503|529)\b|overloaded|stalled|timed out/i;
 const _sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -307,8 +236,6 @@ async function mainLive(o, cases) {
   const path = require('path');
   const logger = require('../logger');
   if (!o.verbose) {
-    // The step loop meters each lookup into a database a laptop does not have
-    // (a "recordUsage failed" line per call), and the clients log every retry.
     logger.info = () => {};
     logger.warn = () => {};
     logger.error = () => {};
@@ -324,9 +251,6 @@ async function mainLive(o, cases) {
   const runs = Math.max(1, o.runs || 2);
   if (o.variants && !flows.includes('model')) throw new Error('--variants compares versions of the model flow: use --flow both or model');
   const sides = liveSides(flows, o.variants);
-  // The candidates replace the model flow as it runs: without `current` there
-  // is no "after" to compare them with (2026-11-04: a drafts run with only the
-  // two "before" sides).
   if (o.variants && o.variants.length && !o.variants.includes('current')) {
     console.log('Note: `current` (the model flow as it runs now) is not in this run. Add it to --variants to compare the candidates with it.\n');
   }

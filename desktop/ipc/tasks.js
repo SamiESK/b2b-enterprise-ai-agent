@@ -1,17 +1,4 @@
 'use strict';
-/**
- * ipc/tasks.js — scheduled tasks on the desktop (ADR 0023).
- *
- * The bridge to /api/tasks for the overlay's Tasks page and task view, and the
- * one thing the desktop does on its own: a poll for updates that landed. The
- * server runs every task whether or not this app is open, so an update that
- * landed while the Mac was asleep is waiting here on the next launch. Each one
- * gets a system notification and a notice on the pill, both with Open, and is
- * then marked delivered so no other launch announces it again.
- *
- * Errors come back as { ok:false, code, error } with the server's own sentence,
- * so the renderer can show it as is (same shape as ipc/aiKeys.js).
- */
 
 const { ipcMain, Notification } = require('electron');
 const state = require('../lib/appState');
@@ -30,19 +17,13 @@ async function _call(fn) {
   try { return { ok: true, data: await fn() }; } catch (err) { return _fail(err); }
 }
 
-// Task ids are UUIDs; nothing else is passed through to a URL.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const _id = (v) => (typeof v === 'string' && UUID_RE.test(v) ? v : null);
 
-// Polling: every minute while it finds things or tasks are being made, backing
-// off to five minutes after ten quiet polls. Most users have nothing pending
-// most of the time; a task's own run is never late because of this, only the
-// notification is.
 const POLL_FAST_MS = 60 * 1000;
 const POLL_SLOW_MS = 5 * 60 * 1000;
 const QUIET_POLLS_BEFORE_SLOW = 10;
 
-/** Show the overlay on the task (or the Tasks page when `taskId` is null). */
 function openInOverlay(taskId) {
   try {
     const wm = require('../lib/windowManager');
@@ -53,10 +34,6 @@ function openInOverlay(taskId) {
   }
 }
 
-/**
- * What a run in the pending feed is: an update, or a task that stopped or
- * paused itself (the server's safety nets: 'declined', 'failing').
- */
 function _kind(r) {
   return r.reason === 'declined' ? 'stopped' : r.reason === 'failing' ? 'paused' : 'update';
 }
@@ -66,10 +43,6 @@ function _line(r) {
   return r.summary || 'New update';
 }
 
-/**
- * What to say for a batch of new updates: one line per update when there are
- * a few, one line for all of them when there are more. Pure, for the tests.
- */
 function announcement(runs) {
   const list = Array.isArray(runs) ? runs.filter((r) => r && r.task_id) : [];
   if (!list.length) return null;
@@ -87,16 +60,10 @@ function announcement(runs) {
   };
 }
 
-// Set by register(): back to the fast poll (a task was just made or run).
 let _poke = () => {};
 function poke() { _poke(); }
 let _api = null;
 
-/**
- * Open a task from a card that may not know its id (a chat reopened in the
- * strip carries only its [TASK] block): by id, else the task made in that
- * chat, else one with that title, else the Tasks page.
- */
 async function openRef(ref) {
   const r = ref && typeof ref === 'object' ? ref : {};
   if (_id(r.id)) return openInOverlay(r.id);
@@ -119,7 +86,6 @@ function register({ api }) {
   _api = api;
   ipcMain.handle('tasks:list', (_, opts) => _call(() => api.getTasks({ includeStopped: !!(opts && opts.includeStopped) })));
   ipcMain.handle('tasks:get', (_, id) => (_id(id) ? _call(() => api.getTask(id)) : { ok: false, error: 'Bad task id' }));
-  // The Tasks page's New task form. The time is on THIS machine's clock.
   ipcMain.handle('tasks:create', (_, p = {}) => {
     const body = {
       prompt: String(p.prompt || '').slice(0, 2000),
@@ -137,7 +103,6 @@ function register({ api }) {
     const clean = {};
     if (typeof patch.paused === 'boolean') clean.paused = patch.paused;
     for (const k of ['time', 'cadence', 'weekday', 'title']) if (patch[k] != null) clean[k] = patch[k];
-    // A new time is a time on THIS machine's clock, where the user is now.
     if (clean.time != null || clean.cadence != null || clean.weekday != null) {
       try { clean.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch {}
     }
@@ -150,11 +115,8 @@ function register({ api }) {
     return _call(() => api.runTaskNow(id));
   });
   ipcMain.handle('tasks:seen', (_, id) => (_id(id) ? _call(() => api.markTaskSeen(id)) : { ok: false }));
-  // A task was just made in chat: its first update is a minute away, so poll
-  // at the fast rate again.
   ipcMain.on('tasks:poke', () => resetPollBackoff());
 
-  // ── Updates that landed ────────────────────────────────────────────────────
   let _timer = null;
   let _interval = POLL_FAST_MS;
   let _quiet = 0;
@@ -162,7 +124,6 @@ function register({ api }) {
 
   async function checkPending() {
     if (_busy) return false;
-    // Signed out: nothing to ask, and a 401 every minute is noise.
     try { if (!api.getAuthToken || !api.getAuthToken()) return false; } catch { return false; }
     _busy = true;
     try {
@@ -174,9 +135,6 @@ function register({ api }) {
       const a = announcement(runs);
       if (!a) return false;
       _notify(a);
-      // Delivered once announced: another launch (or this one, next minute)
-      // must not announce the same update again. Opening the task marks the
-      // rest of its updates seen.
       for (const r of runs) {
         try { await api.markTaskRunDelivered(r.id); } catch (e) { console.warn('[tasks] mark delivered failed:', e.message); }
       }
@@ -188,8 +146,6 @@ function register({ api }) {
   }
 
   function _notify(a) {
-    // The system notification reaches the user with the app hidden or asleep
-    // behind other windows; the pill notice is for when they are at the Mac.
     try {
       if (Notification.isSupported()) {
         const icon = require('../lib/notificationIcon').notificationIcon();
@@ -238,8 +194,6 @@ function register({ api }) {
 
   _poke = resetPollBackoff;
   _schedule(POLL_FAST_MS);
-  // The first look waits for sign-in and the overlay to load; an update from
-  // the night before then lands a few seconds after launch.
   setTimeout(_tick, 8000);
 }
 

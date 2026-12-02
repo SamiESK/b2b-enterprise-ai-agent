@@ -4,14 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// "I asked it to write me a note, and it made me an MCP server submission
-// document." Two turns, verbatim from that conversation:
-//   1. a dictated ask ending "Put that into the notes section for me" — the
-//      model drafted the outline and wrote no note;
-//   2. "Now put it into notes" — the model claimed "I've added the scoping
-//      document outline to your notes", wrote no note, and the file-promise
-//      detector read "added … document" as a promised FILE and built a DOCX
-//      from the screen (the Claude submission form).
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '..');
@@ -47,7 +39,6 @@ describe('a note request ends in a note', () => {
   });
 
   it('"can you create … in my notes" is a request, not a question', () => {
-    // The route's question test matches anything starting "can"; it used to veto this.
     expect(N.needsForcedNote('can you create me a rough outline in my notes to scope this out',
       'Please let me know if you want me to create this outline in your notes.', { isQuestion: true })).toBe(true);
   });
@@ -93,11 +84,9 @@ describe('wiring in routes/ai.js', () => {
 
   it('the forced note runs before the note parser, which then saves it', () => {
     const forced = AI.indexOf('NI.needsForcedNote(command, fullResponse, { isQuestion: _isQuestion, history: conversationHistory })');
-    const parser = AI.indexOf('Parse [NOTE_CREATE]/[NOTE_UPDATE]/[NOTE_DELETE] blocks and execute them.');
+    const parser = AI.indexOf('const noteBlockRe = ');
     expect(forced).toBeGreaterThan(0);
     expect(parser).toBeGreaterThan(forced);
-    // The block goes into the reply the parser reads (and, before done, to
-    // the client: note-before-done.test.js).
     expect(AI).toMatch(/const _blk = sanitizeOutput\(`\\n\$\{block\[0\]\}`\);[\s\S]{0,200}fullResponse \+= _blk;/);
   });
 });

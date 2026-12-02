@@ -1,22 +1,5 @@
 'use strict';
 
-/**
- * /api/mfa — the parts of two-step verification GoTrue does not do (ADR 0010).
- *
- * GoTrue handles enrol / challenge / verify / unenrol directly with the
- * clients (/auth/v1/factors…). This router adds:
- *
- *   GET    /status          — enrolled?, this session's level, recovery codes left
- *   POST   /recovery-codes  — mint a fresh set (aal2 only); returns plaintext ONCE
- *   DELETE /recovery-codes  — drop them (when the user turns 2FA off)
- *   POST   /recover         — lost the phone: one unused code turns 2FA off by
- *                             unenrolling every factor through GoTrue's admin
- *                             API, so the next refresh yields a usable session
- *
- * Every route runs under authenticate with the aal1 gate LIFTED (that is the
- * point of /recover — the caller cannot be aal2, they lost the second step);
- * the one route that must not run at aal1 checks the level itself.
- */
 
 const express = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -54,8 +37,6 @@ router.get('/status', async (req, res) => {
   }
 });
 
-// A fresh set replaces the old one entirely — codes are not topped up, so
-// "I have 3 left" and "I have 8 new ones" are never both true.
 router.post('/recovery-codes', async (req, res) => {
   try {
     if (req.user.mfa.aal !== 'aal2') return res.status(403).json({ error: 'A verified two-step session is required', code: 'aal2_required' });
@@ -88,16 +69,6 @@ router.delete('/recovery-codes', async (req, res) => {
   }
 });
 
-/**
- * Lost the phone. The caller holds an aal1 session (password was right) and
- * one of their recovery codes. If the code is unused: burn it, unenrol every
- * factor via the admin API, drop the remaining codes, and forget this token's
- * cached verdict so the very next request is judged afresh. The client then
- * refreshes; the new session has no factor to satisfy and passes.
- *
- * Five tries per quarter hour per user, and the limiter failing is a refusal —
- * this is a credential endpoint, not a backstop.
- */
 router.post('/recover', async (req, res) => {
   const V = require('../middleware/validate');
   try {
@@ -123,8 +94,6 @@ router.post('/recover', async (req, res) => {
     ) : { rows: [] };
     if (!hit.rows.length) return res.status(400).json({ error: 'That recovery code is not valid', code: 'invalid_recovery_code' });
 
-    // Every factor goes: a recovery code means "I cannot use my authenticator",
-    // and leaving one enrolled would lock them out again on the next sign-in.
     const headers = { apikey: svcKey, Authorization: `Bearer ${svcKey}` };
     const ur = await fetch(`${base}/auth/v1/admin/users/${encodeURIComponent(req.user.sub)}`, { headers });
     if (!ur.ok) {

@@ -1,15 +1,3 @@
-/* ══ QUICKMIND ASSISTANT IN A CONVERSATION WINDOW ══ (ADR 0025)
-
-   The strip and the main window's chat each make one of these. Main sends a
-   run's events to the window its command came from (ipc/assistant.js); this
-   turns them into the run card under the answer (assistant-run.js), says the
-   question out loud and hears the answer (assistant-voice.js), answers Enter
-   on a confirmation, and tells the window how the run is going (the strip's
-   pill follows it). Only that window can answer: main checks who sent it.
-
-   Events: begin · status {label, face} · ask {id, question, choices,
-   allowText, speak, listen} · confirm {id, title, preview, confirmLabel,
-   editable, warning, diff} · cancel-prompts · finish {status, message}. */
 
 import { createAssistantRun, buddySvg } from './assistant-run.js';
 import { createAssistantVoice } from './assistant-voice.js';
@@ -19,7 +7,6 @@ function _call(fn, ...args) {
   try { return fn(...args); } catch { return undefined; }
 }
 
-/** What a spoken answer is likely to say: the choices' names and labels. */
 function _hints(ev) {
   const out = [];
   for (const c of (ev && Array.isArray(ev.choices) ? ev.choices : [])) {
@@ -28,19 +15,9 @@ function _hints(ev) {
   return out;
 }
 
-/**
- * @param {object} o
- * @param {object} o.api  { answer(id,payload), confirm(id,payload), activity(), stop(),
- *                          speak(text), transcribe(audio,mime,hints) }: the window's bridge
- * @param {(el:HTMLElement)=>boolean} o.mount  put the run card in the conversation
- * @param {(el:HTMLElement)=>boolean} [o.reattach]  put a card the window took down back under its request
- * @param {Function} [o.onResize]
- * @param {(s:object)=>void} [o.onState]  { live, waiting, turn, label, face, done, status, message }
- * @param {object} [o.voice]  a stand-in for assistant-voice.js (tests)
- */
 export function createAssistantSurface({ api = {}, mount, reattach, onResize, onState, voice: voiceIn } = {}) {
-  let run = null;       // the card of the run in progress (or the last one)
-  let shown = false;    // that run got a card, so its outcome is on it
+  let run = null;
+  let shown = false;
   let label = '';
   let face = 'work';
   const voice = voiceIn || createAssistantVoice({
@@ -60,8 +37,6 @@ export function createAssistantSurface({ api = {}, mount, reattach, onResize, on
 
   function ensure() {
     if (run && !run.finished) {
-      // The window rebuilt its conversation (the strip folding away resets
-      // it): the card goes back under its request before it changes.
       if (!run.el.isConnected) _call(reattach, run.el);
       return run;
     }
@@ -71,11 +46,10 @@ export function createAssistantSurface({ api = {}, mount, reattach, onResize, on
   }
 
   function quiet() {
-    try { voice.stopListening(); } catch { /* not listening */ }
-    try { voice.stopSpeaking(); } catch { /* not speaking */ }
+    try { voice.stopListening(); } catch { }
+    try { voice.stopSpeaking(); } catch { }
   }
 
-  /** One spoken answer to question `pid` of card `r`. */
   async function listen(r, pid, ev) {
     if (run !== r || !r.waiting) return;
     r.voiceState(pid, 'listening');
@@ -169,7 +143,6 @@ export function createAssistantSurface({ api = {}, mount, reattach, onResize, on
     }
   }
 
-  /** Enter answers a waiting confirmation, unless the user is typing in a field. */
   function keydown(e) {
     if (!run || !run.confirming || !e || e.key !== 'Enter' || e.shiftKey || e.isComposing) return false;
     const t = e.target;
@@ -182,13 +155,9 @@ export function createAssistantSurface({ api = {}, mount, reattach, onResize, on
   return {
     event, keydown,
     get live() { return !!(run && !run.finished); },
-    /** The card of the run in progress, or of the last one. */
     get card() { return run ? run.el : null; },
     get waiting() { return !!(run && run.waiting); },
-    /** The last run had a card here, so its outcome is already on screen. */
     get shown() { return shown; },
-    /** The same, asked once per outcome: a run that never got a card (refused
-     *  before it began) still gets its one-line note. */
     takeShown() { const s = shown; shown = false; return s; },
   };
 }

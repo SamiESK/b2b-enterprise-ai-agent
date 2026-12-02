@@ -16,16 +16,6 @@ const RJS  = read('src/overlay/settings.js');
 const PRE  = read('preload.js');
 const STRIP = read('src/strip/strip-init.js');
 
-/**
- * A TUNING KNOB FOR THE GLASS.
- *
- * The tint was already overridable — `QM_GLASS_TINT=r,g,b,a` plus a relaunch —
- * and backdrop.js is honest about why: it is "a judgement about pixels on a
- * machine I cannot see". This is that judgement with the relaunch removed.
- *
- * The behaviour is exercised for real below (the packing is pure); the wiring
- * is asserted from source, since it spans main, preload, markup and renderer.
- */
 
 describe('the tint actually moves', () => {
   it('repacks the WCA GradientColor when the alpha changes', () => {
@@ -33,7 +23,6 @@ describe('the tint actually moves', () => {
     backdrop.setGlassAlpha(0.6);
     const after = backdrop.wcaGradientColor();
     expect(after).not.toBe(before);
-    // AARRGGBB with red in the LOW byte — only the alpha byte may move.
     expect(after & 0x00ffffff).toBe(before & 0x00ffffff);
     expect((after >>> 24) & 0xff).toBe(Math.round(0.6 * 255));
     backdrop.setGlassAlpha(backdrop.GLASS_TINT_DEFAULT_A);
@@ -57,10 +46,6 @@ describe('the tint actually moves', () => {
 
 describe('one tint, still two engines', () => {
   it('reads the tint per use instead of caching it at boot', () => {
-    // A module-level const was correct only while the tint never changed. With
-    // a live slider a captured copy leaves WCA painting the old alpha while the
-    // composition path paints the new one — the exact two-colours-one-surface
-    // bug the shared tint was introduced to end.
     expect(WM).not.toMatch(/const WCA_GLASS_TINT = /);
     expect(WM).toMatch(/const wcaTint = \(\) => backdrop\.wcaGradientColor\(\);/);
     expect((WM.match(/GradientColor: wcaTint\(\)/g) || []).length).toBe(3);
@@ -74,9 +59,6 @@ describe('one tint, still two engines', () => {
   });
 
   it('routes macOS to the CSS leg BEFORE touching the WCA tint', () => {
-    // The darwin branch has to come first. setGlassAlpha would otherwise write
-    // a macOS-shaped number (0.86) into the Windows tint object — harmless on
-    // a Mac, and exactly the kind of shared-global drift this file exists for.
     const fn = WM.slice(WM.indexOf('function applyGlassTint(alpha)'), WM.indexOf('module.exports = {'));
     const darwin = fn.indexOf("if (process.platform === 'darwin')");
     const setAlpha = fn.indexOf('backdrop.setGlassAlpha(alpha)');
@@ -86,22 +68,8 @@ describe('one tint, still two engines', () => {
   });
 });
 
-/**
- * ── THE macOS LEG ───────────────────────────────────────────────────────────
- * This row shipped disabled on macOS, on the reasoning that the material there
- * is a NAME with no alpha. True of the material, wrong about the app: the blur
- * comes from the vibrancy, but the SHADE over it is a CSS colour, and at 0.86
- * the window reads as solid — the very complaint the slider answers.
- *
- * So the alpha is real on both platforms; only the mechanism differs.
- */
 describe('macOS drives the same slider through CSS', () => {
   it('gives both windows the SAME alpha — the scaling ratio is gone', () => {
-    // The 0.52/0.86 ratio argued that one transmission reads differently on a
-    // 300px capsule than across a full window. The field said otherwise: at
-    // 100 the app went solid while the strip stayed glass, and the report was
-    // "they both need to match". Identity now — one slider, one number, 100 is
-    // solid on both surfaces, and every stop below it is the same shade twice.
     expect(backdrop.macStripAlpha(0.5)).toBe(0.5);
     expect(backdrop.macStripAlpha(1)).toBe(1);
     expect(backdrop.macStripAlpha(0)).toBe(0);
@@ -117,8 +85,6 @@ describe('macOS drives the same slider through CSS', () => {
   it('matches the CSS defaults it mirrors — the two files may not drift', () => {
     const ov = read('css/overlay/01-tokens.css');
     const st = read('css/strip/01-tokens.css');
-    // The overlay's alpha is var(--bg-alpha), declared beside it (one number
-    // the fullscreen rule derives from) — resolve it before comparing.
     const ovRaw = /\[data-platform=darwin\][\s\S]*?--bg-base:\s*rgba\((\d+),(\d+),(\d+),([\d.]+|var\(--bg-alpha\))\)/.exec(ov);
     expect(ovRaw, 'overlay darwin --bg-base').toBeTruthy();
     const ovA = ovRaw.slice();
@@ -139,18 +105,9 @@ describe('macOS drives the same slider through CSS', () => {
   it('pushes a ready-made rgba() to BOTH renderers, one-way — native tint first', () => {
     const fn = WM.slice(WM.indexOf('function _applyMacGlassTint(alpha)'), WM.indexOf('module.exports = {'));
     expect(fn).toMatch(/state\.mainWindow, \{ css: glassShade\.css\(a, \{ liquid: !!state\.mainWindowLiquidGlass \}\), alpha: _mainShade\.darkA \}/);
-    // The strip's shade now goes INSIDE the glass when the binary can
-    // (backdrop.applyNativeTint — a colour layer under the same mask as the
-    // blur, so the two cannot desynchronise). When native takes it, the CSS
-    // var is pushed DEFINED-as-transparent, which routes every
-    // var(--qm-glass-shade, X) fallback to nothing; an older binary keeps the
-    // CSS shade it always had.
     expect(fn).toMatch(/backdrop\.applyNativeTint\(state\.miniStripWindow\)/);
     expect(fn).toMatch(/if \(stripNative\) stripVars\['--qm-glass-shade'\] = 'transparent';/);
     expect(fn).toMatch(/push\(state\.miniStripWindow, \{ vars: stripVars \}\)/);
-    // …and it remembers the alpha where every other reader looks. The Windows
-    // leg always called setGlassAlpha; the mac leg never did, so _glassTint.a
-    // held the default no matter where the slider stood.
     expect(fn).toMatch(/backdrop\.setGlassAlpha\(a\);/);
     expect(fn, 'send, not invoke — this runs every frame of a drag')
       .toMatch(/webContents\.send\('glass:tint-css'/);
@@ -164,22 +121,13 @@ describe('macOS drives the same slider through CSS', () => {
   });
 
   it('seeds the strip on open, since main only pushes on change', () => {
-    // The strip is created long after the slider last moved. Without this it
-    // opens at the stylesheet default and jumps the first time the user drags.
     expect(STRIP).toMatch(/getSettings\(\)/);
   });
 
-  // ── THE BUG THIS SECTION EXISTS FOR ────────────────────────────────────────
-  // The first cut drove `--bg` alone. The app moved; the strip did not. The
-  // panel's ground is not `--bg` on either live path: `body.qm-glass` swaps it
-  // between --bg-solid (0.88, out-specifying `.strip`) and nothing at all.
   describe('all three of the strip grounds move together', () => {
     it('derives every ground from ONE alpha — the shade at the slider value itself', () => {
       const v = backdrop.macStripVars(backdrop.MAC_OVERLAY_ALPHA_DEFAULT);
       expect(Object.keys(v).sort()).toEqual(['--bg', '--bg-solid', '--qm-glass-shade', '--qm-read-plate']);
-      // The glass grounds carry the slider's own number now (identity — see
-      // above); only the no-glass solid keeps its heavier ratio, because with
-      // no material behind it the panel must stay readable at low values.
       expect(v['--bg']).toBe(backdrop.macTintCss(backdrop.MAC_OVERLAY_ALPHA_DEFAULT));
       expect(v['--bg-solid']).toBe(backdrop.macTintCss(backdrop.MAC_STRIP_SOLID_ALPHA_DEFAULT));
     });
@@ -200,17 +148,6 @@ describe('macOS drives the same slider through CSS', () => {
     });
 
     it('lets a shade land on the glass path, on the SHARED surface node', () => {
-      // The one-surface rule is why the panel paints nothing on glass. A shade
-      // on `.strip.layer` would re-break it (panel tinted, pill not); on
-      // `.pill.surface` the pill and the panel are still one object, because
-      // that is the node BOTH states wear. :not(.qm-morphing) guards the
-      // WINMORPH engine, where the surface fills the animating box and nothing
-      // clips it. The SECOND selector is the mercury exception: there the
-      // surface carries a clip-path that mirrors the native mask frame for
-      // frame, so the shade rides the morph instead of vanishing for its
-      // duration — which showed as "a default tint mid-expand". Deliberately
-      // NOT :not(.qm-expanded), or the panel is the one surface the slider
-      // cannot reach.
       const CSS = read('css/surface-morph.css');
       expect(CSS).toMatch(/body\.qm-glass:not\(\.qm-morphing\) \.pill\.surface,\s*\n\s*body\.qm-glass\.qm-mercury\.qm-morphing \.pill\.surface \{\s*\n\s*background: var\(--qm-glass-shade, transparent\) !important;\s*\n\s*\}/);
       expect(CSS, 'and it must not be gated off the panel')
@@ -220,16 +157,10 @@ describe('macOS drives the same slider through CSS', () => {
     });
 
     it('defaults to transparent, so every non-macOS path is unchanged', () => {
-      // Windows repaints at the compositor and never sends these vars. With the
-      // custom property unset the rule must resolve to exactly what it said
-      // before the slider existed.
       expect(read('css/surface-morph.css')).toMatch(/var\(--qm-glass-shade, transparent\)/);
     });
 
     it('keeps the renderer\'s restated maths equal to backdrop.js', () => {
-      // strip-init.js is the renderer bundle and cannot import main-process
-      // CommonJS, so it restates the maths. Identity for the shade (`const
-      // strip = a`), and the ratio survives only on the no-glass solid.
       expect(STRIP).toMatch(/const strip = a;/);
       expect(STRIP, 'the shade ratio must not quietly return').not.toMatch(/0\.52 \/ 0\.86/);
       expect(STRIP).toMatch(/0\.88 \/ 0\.86/);
@@ -246,8 +177,6 @@ describe('the slider', () => {
   });
 
   it('is one-way and coalesced — a drag needs no answer', () => {
-    // An invoke would cap the tick rate at IPC latency and the glass would step
-    // rather than slide; the strip-scale slider already made that mistake once.
     expect(PRE).toMatch(/setGlassTintLive: \(alpha\) => ipcRenderer\.send\("glass:set-tint-live"/);
     expect(RJS).toMatch(/_coalescedSlider\(\(alpha\) => window\.electronAPI\.setGlassTintLive\(alpha\)\)/);
   });
@@ -259,9 +188,6 @@ describe('the slider', () => {
   });
 
   it('seeds its handle from the stored value', () => {
-    // Otherwise it starts at the markup placeholder and the first drag jumps.
-    // get-settings answers with THIS platform's key, so the renderer never has
-    // to know there are two.
     expect(SET).toMatch(/glassTint: glassTintFor\(store\)/);
     const fn = RJS.slice(RJS.indexOf("const slider = $('qmGlassTint')"), RJS.indexOf("const slider = $('qmStripScale')"));
     expect(fn).toMatch(/getSettings\(\)/);
@@ -280,43 +206,26 @@ describe('it persists and travels', () => {
   it('rides the settings sync, with its default from ONE place', () => {
     expect(SET).toMatch(/glassTint:\s+require\('\.\.\/lib\/backdrop'\)\.GLASS_TINT_USER_DEFAULT_A/);
     expect(SET).toMatch(/glassTintMac:\s+require\('\.\.\/lib\/backdrop'\)\.MAC_OVERLAY_ALPHA_USER_DEFAULT/);
-    // …and a value arriving from another machine repaints without a restart.
     const fx = SET.slice(SET.indexOf('function applyUserSettingsSideEffects'), SET.indexOf('function register(deps)'));
     expect(fx).toMatch(/const _tint = s\[GLASS_TINT_KEY\]/);
-    // Through glassTintFor, so an old default synced in reads as today's (glass-tint-default.test.js).
     expect(fx).toMatch(/windowManager\.applyGlassTint\(glassTintFor\(store\)\)/);
   });
 
   it('keeps the two platforms in SEPARATE keys', () => {
-    // 0.349 (WCA) and 0.86 (CSS shade) are not the same quantity. One portable
-    // key would sync a Mac's taste onto Windows as a near-opaque window, and
-    // Windows' onto a Mac as no shade at all — a value that is not merely
-    // different but wrong. Both keys sync, so each machine keeps its own.
     expect(SET).toMatch(/const GLASS_TINT_KEY = process\.platform === 'darwin' \? 'glassTintMac' : 'glassTint';/);
     expect(backdrop.MAC_OVERLAY_ALPHA_DEFAULT).not.toBe(backdrop.GLASS_TINT_DEFAULT_A);
     expect(backdrop.MAC_OVERLAY_ALPHA_USER_DEFAULT).not.toBe(backdrop.GLASS_TINT_DEFAULT_A);
   });
 
   it('the START POSITION is its own number on both platforms, not the material constant: 0 on macOS, 70 on Windows', () => {
-    // MAC_OVERLAY_ALPHA_DEFAULT has two jobs that are not "where the handle
-    // starts": it mirrors the shipped --bg-base alpha (pinned above), and it is
-    // the denominator of the strip's density ratio (pinned above too). Retuning
-    // the default through it would silently rewrite that ratio — the strip's
-    // pre-glass ground would go half again darker at every slider position.
-    // "Make the default tint be 0 … universal" (2026-10-09; it was 50 on macOS
-    // and the acrylic's own 0.349 on Windows), then 60 on Windows (2026-10-18),
-    // then 70, Windows' floor (2026-11-08).
     expect(backdrop.MAC_OVERLAY_ALPHA_USER_DEFAULT).toBe(0);
     expect(backdrop.GLASS_TINT_USER_DEFAULT_A).toBe(0.7);
     expect(backdrop.GLASS_TINT_DEFAULT_A, 'the Windows material keeps its own value').toBeCloseTo(0.349, 3);
-    // The slider's placeholder, before the saved value arrives: macOS's 0. The
-    // overlay seeds the real value from main as it loads, before Settings opens.
     expect(readFileSync(path.join(D, 'overlay.html'), 'utf8'))
       .toContain('id="qmGlassTint" min="0" max="100" step="1" value="0">\n                    <span class="qm-range-value" id="qmGlassTintVal">0</span>');
     expect(backdrop.MAC_OVERLAY_ALPHA_USER_DEFAULT,
       'the preference must be free to move without dragging the material with it')
       .not.toBe(backdrop.MAC_OVERLAY_ALPHA_DEFAULT);
-    // The ratio still reads off the material pair, untouched by the preference.
     expect(backdrop.MAC_STRIP_SOLID_ALPHA_DEFAULT / backdrop.MAC_OVERLAY_ALPHA_DEFAULT)
       .toBeCloseTo(0.88 / 0.86, 10);
   });

@@ -1,33 +1,20 @@
-/* ===========================================================================
-   QuickMind Onboarding — vanilla port of the React prototype.
-   Flow state machine + every screen, wired to the real auth / permission /
-   shortcut IPC. The frosted card is the window itself (native acrylic).
-   =========================================================================== */
 'use strict';
 
 const API = window.electronAPI || {};
 const IS_MAC = (API.platform || navigator.platform).toLowerCase().includes('mac') || API.platform === 'darwin';
 
-/* a few inline colors (the rest live in onboarding.css) */
 const OB = {
   ink: 'rgba(255,255,255,0.96)', ink2: 'rgba(255,255,255,0.62)', ink3: 'rgba(255,255,255,0.42)',
   ink4: 'rgba(255,255,255,0.26)', accent: '#2563EB', green: '#22C55E', danger: '#EF4444',
 };
 const LOGO = 'assets/icons/quickmind-wordmark.svg';
-// Brain-only brand mark (same asset the app's sidebar/strip use) — tour screens
-// show THIS, not the full wordmark or the hand-drawn brain glyph.
 const BRAIN = 'assets/icons/1-icon.png';
 const brainMark = (h = 26) => el('img', { src: BRAIN, alt: '', draggable: 'false', style: { height: h + 'px', width: 'auto', display: 'block' } });
 
-/* The legal pages live on the marketing site — the app links out rather than
- * bundling a copy that would drift from what the site says. */
 const LEGAL_URLS = {
   terms:   'https://www.tryquickmind.com/terms-of-service.html',
   privacy: 'https://www.tryquickmind.com/privacy-policy.html',
 };
-/* A link inside the consent checkbox's label. The whole checkbox is a button,
- * so the click must not bubble (it would toggle the box) — and it opens in the
- * system browser, never inside the app window. */
 function legalLink(label, url) {
   return el('span', { class: 'ob-check__link', role: 'link', tabindex: '0',
     onClick: (e) => { e.preventDefault(); e.stopPropagation(); try { API.openExternalUrl?.(url); } catch {} },
@@ -37,15 +24,11 @@ function legalLink(label, url) {
 
 /* input limits + validation (client-side guard; the server validates too) */
 const LIMITS = { name: 80, email: 254, password: 256 };
-// Email OTP length — must match Supabase's configured OTP length (Auth → Email).
-// Supabase is set to 8-digit codes, so the input renders 8 cells.
 const OTP_LEN = 8;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isValidEmail = (e) => typeof e === 'string' && e.length <= LIMITS.email && EMAIL_RE.test(e);
-/* collapse whitespace + trim + clamp free-text (name) */
 const cleanText = (s, max) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
-/* ───────────────────────── tiny DOM helpers ───────────────────────── */
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   if (attrs) for (const k in attrs) {
@@ -70,7 +53,6 @@ function svg(markup) {
   return t.content.firstElementChild;
 }
 
-/* ───────────────────────── icons (ported from icons.jsx) ───────────────────────── */
 const stroke = (c, w = 1.7) => `stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"`;
 const I = {
   back: (s = 24, c = OB.ink) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10.2" stroke="${c}" stroke-opacity="0.35" stroke-width="1.3"/><path d="M13.5 8.5 10 12l3.5 3.5" ${stroke(c, 1.6)}/></svg>`),
@@ -80,14 +62,9 @@ const I = {
   plus: (s = 16, c = OB.ink, w = 1.9) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none"><path d="M8 2v12M2 8h12" ${stroke(c, w)}/></svg>`),
   send: (s = 17, c = '#fff') => svg(`<svg width="${s}" height="${s}" viewBox="0 0 18 18" fill="none"><path d="M9 15V4M4 9l5-5 5 5" ${stroke(c, 2)}/></svg>`),
   chevR: (s = 14, c = OB.ink3) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none"><path d="M5 3l4 4-4 4" ${stroke(c, 1.6)}/></svg>`),
-  // The picker's Meeting Notes row wears a CAMERA, not a page — the tour
-  // illustrates that menu, so it has to show the same thing the real one
-  // does (see context-picker.js). `notes` stays for genuine note surfaces.
   meeting: (s = 16, c = OB.ink) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="4" width="7.5" height="8" rx="1.3" ${stroke(c, 1.4)}/><path d="M10 6.4L13.5 4.5v7L10 9.6" ${stroke(c, 1.4)}/></svg>`),
   notes: (s = 16, c = OB.ink) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.8" width="11" height="12.4" rx="2" ${stroke(c, 1.4)}/><path d="M5 5.6h6M5 8.2h6M5 10.8h3.6" ${stroke(c, 1.4)}/></svg>`),
-  // Pencil "New note" icon — matches the app's mini-strip notes button.
   pencil: (s = 16, c = '#fff') => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>`),
-  // QuickMind brand mark (woven swirl) — used white on the AI side of the pill.
   swirl: (s = 22, c = '#fff') => svg(`<svg width="${s}" height="${s}" viewBox="0 0 40 40" fill="none"><path d="M20 33C13 33 8 28 8 21C8 15 12 9 18 9" stroke="${c}" stroke-width="2.1" stroke-linecap="round"/><path d="M20 33C26 33 30 28 30 22C30 17 26 13 21 13" stroke="${c}" stroke-width="2.1" stroke-linecap="round"/><path d="M14 21C14 16 17 12 22 12C28 12 32 16 32 22" stroke="${c}" stroke-width="2.1" stroke-linecap="round"/><path d="M20 7C24 7 27 9 29 12" stroke="${c}" stroke-width="2.1" stroke-linecap="round"/><path d="M26 22C26 25 24 27 21 27C18 27 16 25 16 22" stroke="${c}" stroke-width="2.1" stroke-linecap="round"/></svg>`),
   file: (s = 16, c = OB.ink) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none"><path d="M3.5 2h5L12 5.5V14h-8.5V2Z" ${stroke(c, 1.4)}/><path d="M8.5 2v3.5H12" ${stroke(c, 1.4)}/></svg>`),
   recordDot: (s = 16, c = OB.ink) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.4" ${stroke(c, 1.4)}/><circle cx="8" cy="8" r="2.6" fill="${c}"/></svg>`),
@@ -101,15 +78,11 @@ const I = {
   arrowRight: (s = 28, c = OB.ink) => svg(`<svg width="${s}" height="${s * 0.6}" viewBox="0 0 40 24" fill="none"><path d="M3 12h32M28 5l7 7-7 7" ${stroke(c, 2)}/></svg>`),
   x: (s = 12, c = '#fff', w = 1.7) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 12 12" fill="none"><path d="M3 3l6 6M9 3l-6 6" ${stroke(c, w)}/></svg>`),
   minus: (s = 15, c = OB.ink2) => svg(`<svg width="${s}" height="3" viewBox="0 0 15 3" fill="none"><path d="M1.5 1.5h12" ${stroke(c, 1.8)}/></svg>`),
-  // The strip's CURRENT header/answer glyphs (settings is a gear now, not
-  // sliders; history is a clock with a back-arrow; answers carry refresh /
-  // copy / read-aloud under a timestamp).
   gear: (s = 17, c = OB.ink2) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" ${stroke(c, 1.7)}/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" ${stroke(c, 1.5)}/></svg>`),
   history: (s = 17, c = OB.ink2) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" ${stroke(c, 1.7)}/><path d="M3 3v5h5M12 7v5l3.5 2" ${stroke(c, 1.7)}/></svg>`),
   refresh: (s = 14, c = OB.ink3) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5" ${stroke(c, 1.8)}/></svg>`),
   copy: (s = 14, c = OB.ink3) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="12" height="12" rx="2.5" ${stroke(c, 1.8)}/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" ${stroke(c, 1.8)}/></svg>`),
   speaker: (s = 14, c = OB.ink3) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M11 5 6 9H2v6h4l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14" ${stroke(c, 1.8)}/></svg>`),
-  // Safari's compass — the frontmost app pinned in the pill on the summon slide.
   safari: (s = 22) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 40 40" fill="none"><defs><linearGradient id="obSafariBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19A9F5"/><stop offset="1" stop-color="#0A5BD8"/></linearGradient></defs><circle cx="20" cy="20" r="18.5" fill="url(#obSafariBg)"/><circle cx="20" cy="20" r="15.5" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1.2"/>${[0,45,90,135,180,225,270,315].map(a => `<line x1="20" y1="5.5" x2="20" y2="8" stroke="#fff" stroke-width="1.2" transform="rotate(${a} 20 20)"/>`).join('')}<path d="M27.5 12.5 22.6 22.6 17.4 17.4Z" fill="#FF3B30"/><path d="M12.5 27.5 17.4 17.4 22.6 22.6Z" fill="#F2F2F7"/></svg>`),
   asterisk: (s = 12, c = '#fff') => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" ${stroke(c, 2.6)}/></svg>`),
   sliders: (s = 17, c = OB.ink2) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 18 16" fill="none"><path d="M1 3.5h9M14 3.5h3M1 12.5h4M9 12.5h8" ${stroke(c, 1.6)}/><circle cx="12" cy="3.5" r="2" ${stroke(c, 1.6)}/><circle cx="7" cy="12.5" r="2" ${stroke(c, 1.6)}/></svg>`),
@@ -140,7 +113,6 @@ function waveform(color = '#fff', bars = 13, h = 18) {
   return wrap;
 }
 
-/* ───────────────────────── shared components ───────────────────────── */
 function primaryBtn(label, onClick, { full, size, tone, style } = {}) {
   const cls = ['ob-btn'];
   if (size === 'lg') cls.push('ob-btn--lg');
@@ -173,7 +145,6 @@ function roundCheck(checked, onToggle, labelNode) {
   return btn;
 }
 
-/* Hotkey chip — keys is an array of display tokens (e.g. ['⌥','Z']) */
 function hotkeyChip(keys, { big, editable, glow, capturing, onClick } = {}) {
   const cls = ['ob-chip'];
   if (big) cls.push('ob-chip--big');
@@ -189,41 +160,15 @@ function hotkeyChip(keys, { big, editable, glow, capturing, onClick } = {}) {
   return el('div', { class: cls.join(' '), onClick, style: onClick ? { cursor: 'pointer' } : undefined }, kids);
 }
 
-/* ── The real QuickMind pill, rebuilt to match the live app ──────────────────
-   Idle: 135×44, bg #0a0a0b, [mic circle #1e1e20 | app icon | AI circle #1d4ed8].
-   Listening: black #09090b (dictation) / blue #1d4ed8 (command), [cancel × |
-   white waveform | green-check stop]. Everything scales from height (base 44). */
 const PILL_BASE_H = 44;
 
-/* ══ REAL MICROPHONE, REAL TRANSCRIPT ══
-   Both tour demos used to be theatre: the "say this out loud" screen showed a
-   static pill and moved on when ANY key was pressed, and the dictation screen
-   typed a hardcoded quote on a timer. That is worse than no demo — it tells
-   the user their microphone works when nothing on their machine has been
-   exercised, so the first REAL dictation is where they find out it does not.
-
-   Both now run the actual path: getUserMedia → MediaRecorder →
-   electronAPI.transcribeAudio. That bridge already exists (preload.js) and is
-   the same one the overlay's voice input uses, so this needed no new IPC and
-   no main-process change. The pill's bars are driven by live amplitude.
-
-   Note there are no partial results: the app's Deepgram socket runs with
-   interim_results off and is owned by the main process, so text arrives once,
-   at stop. The screens therefore type the FINAL transcript out word by word
-   rather than streaming it — honest, because the words really are the user's.
-
-   Every exit path releases the device. A recording indicator still burning
-   after onboarding is its own bug report. */
 function createListener() {
   let stream = null, rec = null, chunks = [], mime = '';
   let actx = null, analyser = null, raf = 0, levelCb = null;
-  let peak = 0;   // the loudest the meter read this take: QMPhrase.heardSomething
-  let state = 'idle';   // idle | listening | transcribing
-  // A key held for less time than the mic takes to open (or tapped once) ends
-  // its take while start() still waits on getUserMedia: stop() waits for that
-  // start, and cancel() makes it throw its stream away, so no mic is left on.
-  let pending = null;   // the start in flight
-  let gen = 0;          // bumped by cancel()
+  let peak = 0;
+  let state = 'idle';
+  let pending = null;
+  let gen = 0;
 
   function release() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -241,7 +186,6 @@ function createListener() {
       analyser.getByteTimeDomainData(buf);
       let sum = 0;
       for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
-      // ×6 because speech RMS sits near 0.1-0.2 and the bars want the full range.
       const level = Math.min(1, Math.sqrt(sum / buf.length) * 6);
       if (level > peak) peak = level;
       if (levelCb) { try { levelCb(level); } catch {} }
@@ -252,14 +196,11 @@ function createListener() {
 
   return {
     get state() { return state; },
-    /** The loudest the meter read in the last take (0..1): a voice reads 0.6+. */
     get peak() { return peak; },
     onLevel(cb) { levelCb = typeof cb === 'function' ? cb : null; },
 
-    /** @returns {Promise<boolean>} false = no mic / denied (the caller shows
-     *  why), or cancelled before the mic opened. */
     async start() {
-      if (pending) await pending;   // one being thrown away finishes first
+      if (pending) await pending;
       if (state !== 'idle') return false;
       const my = ++gen;
       pending = (async () => {
@@ -271,8 +212,6 @@ function createListener() {
           } });
         } catch (err) {
           release();
-          // A DENIED mic gets main's explainer; a MISSING one is not a
-          // permission problem and must stay quiet (same split as the overlay).
           const missing = err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError' || err.name === 'OverconstrainedError');
           if (!missing) { try { API.micPermissionDenied && API.micPermissionDenied(); } catch {} }
           return false;
@@ -296,7 +235,7 @@ function createListener() {
           analyser.smoothingTimeConstant = 0.75;
           actx.createMediaStreamSource(stream).connect(analyser);
           meter();
-        } catch { /* no meter is survivable; the recording is not */ }
+        } catch { }
         state = 'listening';
         try { window.QMSound && window.QMSound.play('dictation', 'start'); } catch {}
         return true;
@@ -304,9 +243,8 @@ function createListener() {
       try { return await pending; } finally { pending = null; }
     },
 
-    /** Stop, transcribe, resolve with the text ('' when nothing was heard). */
     async stop() {
-      if (pending && !(await pending)) return '';   // let go before the mic opened
+      if (pending && !(await pending)) return '';
       if (state !== 'listening' || !rec) return '';
       state = 'transcribing';
       try { window.QMSound && window.QMSound.play('dictation', 'stop'); } catch {}
@@ -323,9 +261,8 @@ function createListener() {
       } finally { state = 'idle'; }
     },
 
-    /** Drop everything without transcribing — used by screen teardown. */
     cancel() {
-      gen++;   // a start still opening the mic throws its stream away
+      gen++;
       if (rec && state === 'listening') { try { rec.onstop = null; rec.stop(); } catch {} }
       release();
       chunks = []; rec = null; state = 'idle';
@@ -353,9 +290,6 @@ function _pillWave(s, onBars) {
     return b;
   });
   if (onBars) {
-    // Centre bars swing widest, so a loud syllable still reads as the pill's
-    // shape rather than a flat block. The transition smooths 60fps jitter into
-    // something that looks like a voice instead of noise.
     const mid = (bars.length - 1) / 2;
     const weight = bars.map((_, i) => 0.55 + 0.45 * Math.cos((i - mid) / mid * 1.15));
     bars.forEach(b => { b.style.transition = 'transform 90ms linear'; b.style.transform = 'scaleY(0.2)'; });
@@ -374,7 +308,6 @@ function _pillCircle(kind, s, onClick, glow) {
     ? 'inset 0 1px 0 rgba(255,255,255,0.15), 0 2px 10px rgba(29,78,216,0.45)'
     : 'inset 0 1px 0 rgba(255,255,255,0.06), 0 2px 8px rgba(0,0,0,0.40)';
   const ring = glow ? (isAi ? ', 0 0 0 4px rgba(37,99,235,0.32)' : ', 0 0 0 4px rgba(255,255,255,0.20)') : '';
-  // AI side = the white QuickMind app icon; mic side = the mic glyph.
   const aiIc = Math.round(30 * s);
   const icon = isAi
     ? el('img', { src: 'assets/icons/1-icon.png', alt: 'QuickMind', draggable: 'false', style: { width: aiIc + 'px', height: aiIc + 'px', objectFit: 'contain' } })
@@ -386,10 +319,6 @@ function _pillCircle(kind, s, onClick, glow) {
   } }, icon);
 }
 
-/* Idle pill. mode: 'idle' | 'dictation' | 'command'|'ai'. attention floats it +
-   glows the relevant circle. onMic/onAi make that circle clickable. */
-/* `app` is the frontmost app pinned in the middle: a function (size → node),
-   default the Slack mark the tour has always shown. */
 function activationPill({ mode = 'idle', onMic, onAi, attention, height = 44, app: appMark }) {
   const s = height / PILL_BASE_H;
   const W = Math.round(135 * s), app = Math.round(28 * s), appImg = Math.round(22 * s);
@@ -407,7 +336,6 @@ function activationPill({ mode = 'idle', onMic, onAi, attention, height = 44, ap
     _pillCircle('ai', s, onAi, attention && (mode === 'command' || mode === 'ai')));
 }
 
-/* Listening pill. mode: 'dictation' (black) | 'command'|'ai' (blue). */
 function recordStrip({ mode = 'dictation', onStop, onCancel, height = 52, onBars }) {
   const s = height / PILL_BASE_H;
   const command = mode === 'command' || mode === 'ai';
@@ -426,11 +354,9 @@ function recordStrip({ mode = 'dictation', onStop, onCancel, height = 52, onBars
     display: 'flex', alignItems: 'center', gap: Math.round(6 * s) + 'px', padding: `0 ${Math.round(10 * s)}px`,
     overflow: 'hidden', boxShadow: `0 10px 28px rgba(0,0,0,0.4), 0 0 0 2px ${bg}`,
     animation: 'obPop 0.28s cubic-bezier(0.22,1,0.36,1)',
-  } }, ctlBtn(true), _pillWave(s, onBars), ctlBtn(false));   // ✓ on the left, × on the right — as the strip has them
+  } }, ctlBtn(true), _pillWave(s, onBars), ctlBtn(false));
 }
 
-/* Progress dots. With onSelect the dots are buttons — the auth slides let you
-   jump; the tour's dots stay passive. */
 function progressDots(total, active, onSelect) {
   const wrap = el('div', { class: 'ob-dots' + (onSelect ? ' ob-dots--nav' : '') });
   for (let i = 0; i < total; i++) {
@@ -443,9 +369,6 @@ function progressDots(total, active, onSelect) {
 }
 
 /* ───────────────────────── shortcuts ───────────────────────── */
-/* Format an Electron accelerator into display tokens for the platform. */
-/* One right-side modifier on its own (lib/soloKey.js, loaded before this
-   script): its key, or null. */
 function soloKeyOf(accel) {
   const S = window.QMSoloKey;
   return S ? S.soloKeyByName(accel) : null;
@@ -468,7 +391,6 @@ function formatAccel(accel) {
     }
   });
 }
-/* Does a keydown event match the accelerator? */
 function matchAccel(e, accel) {
   if (!accel) return false;
   const parts = accel.split('+').map(p => p.trim());
@@ -486,9 +408,6 @@ function matchAccel(e, accel) {
   const ek = e.key === ' ' ? 'Space' : e.key;
   return ek.toLowerCase() === key.toLowerCase();
 }
-/* Is this key one of the hotkey's own? Letting any of them go is letting the
-   hotkey go (main reads a key combination's release the same way); the
-   combination's last key may never reach this window, its modifiers do. */
 function isKeyOf(e, accel) {
   const solo = soloKeyOf(accel);
   if (solo) return e.code === solo.side;
@@ -499,7 +418,6 @@ function isKeyOf(e, accel) {
     if (p === 'Control' || p === 'Ctrl') return e.key === 'Control';
     if (p === 'Alt' || p === 'Option') return e.key === 'Alt';
     if (p === 'Shift') return e.key === 'Shift';
-    // the physical key, so ⌥Z's "Ω" is still Z
     return !!p && (e.code === `Key${p.toUpperCase()}` || e.code === `Digit${p}` || e.code === p || ek === p.toLowerCase());
   });
 }
@@ -511,15 +429,12 @@ function otherModsHeld(e) {
   const own = MOD_FLAG[String(e.code || '').replace(/(Left|Right)$/, '')];
   return ['altKey', 'metaKey', 'ctrlKey', 'shiftKey'].some((f) => f !== own && e[f]);
 }
-/* Build an Electron accelerator from a keydown event (for hotkey editing). */
 function accelFromEvent(e) {
   const mods = [];
   if (e.metaKey) mods.push(IS_MAC ? 'Command' : 'Super');
   if (e.ctrlKey) mods.push('Control');
   if (e.altKey) mods.push('Alt');
   if (e.shiftKey) mods.push('Shift');
-  // Use e.code (physical key) so the result is layout- AND shift-independent —
-  // e.g. Shift+1 must produce "Shift+1", not "Shift+!".
   const c = e.code || '';
   const punct = { Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
     Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backquote: '`' };
@@ -533,22 +448,16 @@ function accelFromEvent(e) {
   else if (arrows[e.key]) key = arrows[e.key];
   else if (['Enter', 'Tab', 'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) key = e.key;
   else if (e.key && e.key.length === 1 && !['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) key = e.key.toUpperCase();
-  if (!key) return null;       // modifier-only / unmappable
-  if (!mods.length) return null; // require at least one modifier
+  if (!key) return null;
+  if (!mods.length) return null;
   return [...mods, key].join('+');
 }
 
 /* live shortcut settings (loaded from main): command + dictation come from
    get-settings; the strip-toggle lives in strip settings (stripHotkey). */
-// Seeds only — loadShortcuts() overwrites both from get-settings before the
-// tour draws. Keep them equal to lib/shortcuts.js's DEFAULT_* so a failed load
-// still shows the keys that are actually registered (a Windows layout with
-// AltGr has its own, which only main knows).
 const shortcuts = IS_MAC
   ? { command: 'RightCommand', dictation: 'Fn', strip: '' }
   : { command: 'RightCtrl', dictation: 'RightAlt', strip: '' };
-// A keyboard without the default's key (lib/shortcuts.js hotkeyAlternatives):
-// what "No … key?" switches to, the first one the other hotkey is not using.
 let hotkeyAlts = IS_MAC
   ? { command: ['RightControl', 'Alt+Z'], dictation: ['RightOption', 'Alt+Space'] }
   : { command: ['Ctrl+Win', 'Ctrl+1'], dictation: ['Ctrl+Win', 'Ctrl+1'] };
@@ -566,29 +475,17 @@ async function loadShortcuts() {
   } catch {}
 }
 
-/* ───────────────────────── a voice key, changed in place ─────────────────────────
-   "give them the ability to change the hotkey while they are testing the
-   command mode and dictation" (2026-11-02). The practice screens and Hotkeys
-   record a key the way Settings does: one key held on its own and let go (a
-   right-side modifier, lib/soloKey.js, or Fn on a Mac, which no page sees, so
-   main says when it goes down and up while a key is recorded), or a
-   combination with a modifier. Main checks it first (shortcuts:validate: the
-   other hotkey's, the system's, a left modifier alone), and saving it
-   re-registers the presses this window practises with. */
 const SLOT = { command: 'main', dictation: 'dict' };
 const SETTING = { command: 'shortcut', dictation: 'dictationShortcut' };
 const otherOf = (which) => (which === 'command' ? 'dictation' : 'command');
 const keysOf = (which) => formatAccel(shortcuts[which]);
-let _keyRecorder = null;   // the recording in progress: { stop, fn }
+let _keyRecorder = null;
 if (API.onShortcutFnCapture) API.onShortcutFnCapture(({ down } = {}) => { if (_keyRecorder) _keyRecorder.fn(!!down); });
 
-/** Record one hotkey for `target` ('main' | 'dict' | 'strip'): onPick(accel)
- *  once main accepts it, onHint(text) for one it refuses, onEnd() when the
- *  recording stops either way (Esc). Returns stop(). */
 function recordHotkey(target, { onPick, onHint, onEnd } = {}) {
   if (_keyRecorder) _keyRecorder.stop();
   const held = new Set();
-  let soloDown = null;   // a modifier pressed with nothing else held
+  let soloDown = null;
   let fnAlone = false;
   let checking = false;
   const rec = {};
@@ -597,7 +494,7 @@ function recordHotkey(target, { onPick, onHint, onEnd } = {}) {
     _keyRecorder = null;
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('keyup', onKeyUp, true);
-    try { if (API.endShortcutCapture) API.endShortcutCapture(); } catch { /* main resumes the hotkeys on its own */ }
+    try { if (API.endShortcutCapture) API.endShortcutCapture(); } catch { }
     if (onEnd) onEnd();
   };
   const offer = async (accel) => {
@@ -614,7 +511,7 @@ function recordHotkey(target, { onPick, onHint, onEnd } = {}) {
   const onKey = (e) => {
     e.preventDefault(); e.stopPropagation();
     if (e.key === 'Escape') { stop(); return; }
-    fnAlone = false;   // Fn with another key is the keyboard's (Fn+Delete)
+    fnAlone = false;
     if (e.repeat) return;
     held.add(e.code);
     soloDown = MOD_SIDES.has(e.code) && held.size === 1 ? e.code : null;
@@ -643,20 +540,15 @@ function recordHotkey(target, { onPick, onHint, onEnd } = {}) {
     offer('Fn');
   };
   _keyRecorder = rec;
-  try { if (API.beginShortcutCapture) API.beginShortcutCapture(); } catch { /* the page still records */ }
+  try { if (API.beginShortcutCapture) API.beginShortcutCapture(); } catch { }
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKeyUp, true);
   _cleanups.push(stop);
   return stop;
 }
 
-/* "allow the ability to either add single hotkeys, or double combos like alt+1
-   or cmd+1" (2026-11-05). The recorder always took both; nothing on screen said
-   so until a key was refused. Every prompt names a combination now, with this
-   example in the platform's own key names (⌥ 1 on a Mac, Alt 1 elsewhere). */
 const comboExample = () => formatAccel('Alt+1').join(' ');
 
-/** A key some keyboards do not have (one key on its own, or Fn): its name, else ''. */
 function lonelyKeyName(accel) {
   if (/^\s*(fn|globe)\s*$/i.test(String(accel || ''))) return 'Fn';
   const k = soloKeyOf(accel);
@@ -665,13 +557,11 @@ function lonelyKeyName(accel) {
 
 async function saveHotkey(which, accel) {
   shortcuts[which] = accel;
-  try { if (API.saveSettings) await API.saveSettings({ [SETTING[which]]: accel }); } catch { /* setup's end saves the keys too (complete) */ }
+  try { if (API.saveSettings) await API.saveSettings({ [SETTING[which]]: accel }); } catch { }
 }
 
-/** The alternatives "No … key?" may take: not this key, not the other hotkey's. */
 const freeAlternatives = (which) => (hotkeyAlts[which] || []).filter((a) => a !== shortcuts[which] && a !== shortcuts[otherOf(which)]);
 
-/** "No Fn key?": the first free alternative main accepts, saved. Null if none. */
 async function useAlternative(which) {
   for (const alt of freeAlternatives(which)) {
     let res = null;
@@ -683,12 +573,8 @@ async function useAlternative(which) {
   return null;
 }
 
-/* What the last change said, kept across the screen redrawing itself. */
-let _keyNote = null;   // { which, text, tone, at }
+let _keyNote = null;
 
-/* The key a practice screen uses: Change key, and for a key some keyboards do
-   not have, "No … key?". Off during a take (busy). onChanged: the screen draws
-   itself again with the new key. */
 function keyControls(which, { label, busy = false, chip = true, onChanged } = {}) {
   const wrap = el('div', { class: 'ob-keyctl' + (busy ? ' is-busy' : ''), 'data-keyctl': which });
   const note = el('p', { class: 'ob-keyctl__note', 'aria-live': 'polite' });
@@ -739,12 +625,6 @@ function keyControls(which, { label, busy = false, chip = true, onChanged } = {}
   return wrap;
 }
 
-/* ── Hold to talk · double-tap for hands-free ──
-   The two ways every voice key works (lib/voiceGesture.js), side by side, each
-   with the key's timeline: held, it talks until it is let go; tapped twice, it
-   talks until one more press ("we need to emphasize more about the hold key to
-   speak and let go or double tap and hit the hotkey again to finish",
-   2026-11-02). A take in progress lights the way it is going (litGesture). */
 function gestureGuide(which, { lit = null } = {}) {
   const key = keysOf(which).join(' ');
   const tone = which === 'command' ? 'ai' : 'dict';
@@ -768,7 +648,6 @@ function gestureGuide(which, { lit = null } = {}) {
     card('hold', 'Hold to talk', hold, ['Hold ', el('b', {}, key), ' and talk. ', el('b', {}, 'Let go'), ' to finish.']),
     card('hands-free', 'Double-tap for hands-free', dbl, ['Tap ', el('b', {}, key), ' twice and talk. ', el('b', {}, 'Press it once more'), ' to finish.']));
 }
-/* Light one way in place (a take going hands-free mid-way), or none. */
 function litGesture(guide, kind) {
   if (!guide) return;
   for (const c of guide.querySelectorAll('.ob-gesture')) {
@@ -778,55 +657,23 @@ function litGesture(guide, kind) {
   }
 }
 
-/* ───────────────────────── flow state machine ───────────────────────── */
-// Email verification (the 6-digit OTP step). Requires a working sending domain
-// AND GoTrue's confirm-email setting to be on — both true since the GoTrue
-// migration (noreply@tryquickmind.com is verified; GOTRUE_MAILER_AUTOCONFIRM
-// = "false" in infra/terraform/gotrue.tf). Left OFF here for a stretch after
-// that migration, which meant every email/password signup silently got a code
-// emailed to it but the app never showed the entry screen — routeAfterAuth's
-// needsVerification branch fell through to "This email already has an
-// account. Please sign in instead.", a dead end for a brand-new account.
-// Google/Apple sign-in never went through this path, so it was invisible
-// there; mobile's AuthContext.signUp always handled it correctly.
 const EMAIL_VERIFICATION = true;
 
 const SIGNUP_TOUR = ['permissions', 'spin-intro', 'meet-pill', 'cmd-press', 'cmd-ai',
                      'dict-intro', 'dict-demo', 'hotkeys', 'final'];
-// About you: three optional questions (what they do, what they want it for,
-// how they heard of us), asked once per account after it exists and before
-// anything is asked of the computer. Stored for analysis (server/aboutYou.js).
 const ABOUT_STEPS = ['about-role', 'about-uses', 'about-heard'];
 const FLOWS = {
-  // New users: (optionally verify email) → About you → permissions → full tour.
   signup: EMAIL_VERIFICATION ? ['signup', 'code', ...ABOUT_STEPS, ...SIGNUP_TOUR] : ['signup', ...ABOUT_STEPS, ...SIGNUP_TOUR],
-  // Existing users just log in — NO 2FA, NO tour. If the machine still needs OS
-  // permissions we show that one step; otherwise they drop straight into the app.
   signin: ['signin', 'permissions'],
-  // Two-step verification: the password (or Google) was right, the account has
-  // an authenticator enrolled, and the session is parked in main until the
-  // code — or a recovery code — is accepted. Then routeAfterAuth() as usual.
   mfa: ['mfa', 'permissions'],
-  // Forgot password: enter email → email a code → enter code + new password. On
-  // success the user is signed in, so routeAfterAuth() takes over from there.
   reset: ['forgot', 'reset'],
-  // A company's own app (ADR 0037): no sign-up, no password, no About you. The
-  // license key only when the app was not built for one company; then the
-  // work email, the code it is sent, the computer's setup and the tour, and
-  // for an admin, inviting the team.
   enterprise: ['ent-key', 'ent-email', 'ent-code', 'permissions', 'spin-intro', 'meet-pill', 'cmd-press', 'cmd-ai',
                'dict-intro', 'dict-demo', 'hotkeys', 'ent-team', 'final'],
-  // A company's person who has been through setup before, on another computer.
   entReturn: ['ent-email', 'permissions'],
 };
-// The company's brand, from brand-preload.js. QuickMind's own app: enterprise false.
 const BRAND = { ...((window.qmBrand && window.qmBrand.get && window.qmBrand.get()) || { enterprise: false, name: 'QuickMind' }) };
-// What this app leaves out: a company's app has no meetings and no MagicDot
-// (lib/companyFeatures.js, the brand's `off`). Their slides, sentences and
-// tour steps are left out there. QuickMind's own app: nothing.
 const OFF = new Set(BRAND.enterprise && Array.isArray(BRAND.off) ? BRAND.off : []);
 const NO_MEETINGS = OFF.has('meetings');
-// Fixed at load: activating a key must not shift the steps under the person.
 const ENT_NEEDS_KEY = !!BRAND.needsActivation;
 const KEY_MATCH = {
   'cmd-press': (e) => matchAccel(e, shortcuts.command),
@@ -850,18 +697,10 @@ root.appendChild(stage);
 
 function flow() {
   if (mode !== 'enterprise') return FLOWS[mode];
-  // Steps that do not apply drop out: the key when the app came with its
-  // company, "Invite your team" for anyone but an admin.
   return FLOWS.enterprise.filter((s) => (s !== 'ent-key' || ENT_NEEDS_KEY) && (s !== 'ent-team' || session.role === 'admin'));
 }
 function step() { return flow()[index]; }
-// THE TOUR: the walkthrough of the pill, a command and dictation. Nothing in it
-// is needed afterwards — "Open" saves the hotkeys either way (complete()) — so
-// every one of its screens offers Skip tour. Permissions, a company admin's
-// "Invite your team" and "You're all set" are setup, not tour.
 const TOUR_STEPS = new Set(['spin-intro', 'meet-pill', 'cmd-press', 'cmd-ai', 'dict-intro', 'dict-demo', 'hotkeys']);
-/** Straight to what comes after the tour: "Invite your team" for a company's
- *  admin, else "You're all set", whose Open finishes as the tour would. */
 function skipTour() {
   const after = flow().slice(index + 1).find((s) => !TOUR_STEPS.has(s));
   if (after) goToStep(after);
@@ -871,7 +710,6 @@ function next() { setIndex(index + 1); }
 function goToStep(name) { const i = flow().indexOf(name); if (i >= 0) setIndex(i); }
 function switchMode(m) { mode = m; index = 0; render(); }
 function restart() {
-  // A company's person replays the tour, not the sign-in (they are signed in).
   if (BRAND.enterprise) { mode = 'enterprise'; goToStep('spin-intro'); return; }
   mode = 'signup'; index = 0; session.name = ''; session.email = ''; session.user = null; session.role = null; render();
 }
@@ -881,72 +719,42 @@ function back() {
 }
 function advance() { next(); }
 
-/* A permission call answers or it doesn't: a failure reads as "not yet". */
 const quietly = async (fn) => { try { return await fn(); } catch { return null; } };
 
-/* finish onboarding → hand off to the main app */
 async function complete() {
-  // Screen & audio switched on during setup reaches QuickMind only through a
-  // new process (lib/screenGrant.js), so main reopens the app once instead of
-  // opening its windows now. False whenever it cannot tell.
   const reopen = IS_MAC && !!(await quietly(() => API.screenReopenNeeded?.()));
   try {
     await API.completeOnboarding({
       name: session.name, email: session.email,
-      // Persist the hotkeys chosen on the Hotkeys screen as the final word, so a
-      // late cloud/settings sync during the tour can't overwrite them.
       shortcut: shortcuts.command, dictationShortcut: shortcuts.dictation, stripHotkey: shortcuts.strip,
       reopen,
     });
   } catch {}
 }
-/* are all the OS permissions this platform needs already granted? */
 async function permissionsAllGranted() {
   try {
     const p = await API.checkPermissions();
     if (p.mic !== 'granted') return false;
     if (IS_MAC && (p.screen !== 'granted' || !p.accessibility)) return false;
-    // Meeting-audio consents are deliberately NOT gated here: existing users
-    // get them just-in-time at their first Record (ipc/meeting.js) instead of
-    // being pulled back into the permissions screen.
     return true;
   } catch { return false; }
 }
 
-/* Route after a successful auth (signup / signin / social — any provider).
-   A user who already finished onboarding on this machine goes STRAIGHT to the
-   app — no tour, no permission re-prompt. (Logout preserves onboardingComplete,
-   so signing back in never replays onboarding.) Only a genuinely new install
-   that hasn't onboarded yet sees the permission step / tour. */
 async function routeAfterAuth() {
-  // Per-ACCOUNT gate (server-authoritative). A new account has never completed
-  // onboarding → it MUST run the tour once. An account that finished it before
-  // skips straight to the app, on ANY machine — regardless of whether this
-  // computer has been used before. (The IPC falls back to the local per-machine
-  // flag only if the server is unreachable.)
   let onboarded = false, aboutDone = false;
   try { const r = await API.getOnboardingStatus(); onboarded = !!(r && r.onboarded); aboutDone = !!(r && r.aboutDone); } catch {}
 
   if (onboarded) {
-    // Already onboarded → no tour. But OS permissions are inherently per-machine,
-    // so on a fresh computer still show the single permission step if needed.
-    // A pending marker means the user was MID-permissions when the app restarted
-    // (macOS "Quit & Reopen" after an Accessibility/Screen grant) — bring them
-    // back to finish the remaining cards even though the core set now passes.
     let pending = false;
     try { pending = !!(await API.getPermissionsPending?.()); } catch {}
     if (!pending && await permissionsAllGranted()) { await complete(); return; }
-    mode = BRAND.enterprise ? 'entReturn' : 'signin';   // [sign in, permissions]
+    mode = BRAND.enterprise ? 'entReturn' : 'signin';
     goToStep('permissions');
     return;
   }
 
-  // A company's person (ADR 0037): the company's own setup, never About you.
   if (BRAND.enterprise) { mode = 'enterprise'; goToStep('permissions'); return; }
-  // New account → force the FULL tour, no matter which button was clicked or
-  // whether this machine was onboarded before. It opens on About you unless
-  // those were already answered (or skipped) on an earlier run.
-  mode = 'signup';                   // signup flow contains the whole tour
+  mode = 'signup';
   goToStep(firstTourStep(aboutDone));
 }
 
@@ -954,18 +762,9 @@ async function routeAfterAuth() {
    so the viewport is ~1320×920 and the canvas fills it crisply — no CSS transform
    (which blurs text). The stage flex-centers any rounding remainder. */
 
-/* ───────────────────────── the voice keys, practised ─────────────────────────
-   Hold to talk, double-tap for hands-free, and one tap does nothing: the same
-   classifier main runs for the real keys (lib/voiceGesture.js). The real
-   hotkeys are off during setup and the key hook does not run yet, so this
-   window follows the keys itself: main forwards a key combination's press,
-   this window sees a solo key go down, and it sees every release (one of the
-   hotkey's own keys coming up, or the window losing focus). The screen that
-   practises a key claims it; an intro screen's press opens that screen and is
-   its first press, so holding the key there is already talking. */
 const STEP_KEY = { 'cmd-press': 'command', 'cmd-ai': 'command', 'dict-intro': 'dictation', 'dict-demo': 'dictation' };
 const INTRO_STEP = { command: 'cmd-press', dictation: 'dict-intro' };
-let _openedByKey = null;   // the key whose press is opening its practice screen
+let _openedByKey = null;
 
 const practice = (() => {
   const claims = { command: null, dictation: null };
@@ -984,14 +783,12 @@ const practice = (() => {
         onStop: () => call(which, 'finish'),
         onTapAlone: () => call(which, 'tapAlone'),
         onAbandon: () => call(which, 'cancel'),
-        // a recording the key did not start (a click): its press ends it
         othersTake: () => call(which, 'busy') === true,
       });
     }
     return machines[which] || null;
   };
   return {
-    /** A practice screen takes the key; what it returns lets it go. */
     claim(which, handlers) {
       claims[which] = handlers;
       const m = machine(which);
@@ -1004,7 +801,6 @@ const practice = (() => {
     },
     press(which, t) { const m = claims[which] && machine(which); if (m) m.press(t); },
     release(which, t) { const m = machines[which]; if (m) m.release(t); },
-    /** The screen ended the take itself (✓, ×, no microphone). */
     ended(which) { const m = machines[which]; if (m) m.ended(); },
     abandon(which) { const m = machines[which]; if (m) m.abandon(); },
     down: (which) => !!(machines[which] && machines[which].down),
@@ -1020,25 +816,16 @@ function voicePress(which, t = Date.now()) {
   practice.press(which, t);
 }
 
-/* A key combination's press, forwarded from main via globalShortcut (reliable
-   even when Windows eats Ctrl+Space for IME). which = 'command' | 'dictation'. */
 if (API.onOnboardingHotkey) API.onOnboardingHotkey((which) => voicePress(which));
-/* …and the release of a key no page sees come up: Fn (🌐), which main watches
-   (lib/fnKey.js) and forwards both ways. */
 if (API.onOnboardingHotkeyRelease) API.onOnboardingHotkeyRelease((which) => { if (!_keyRecorder) practice.release(which); });
 
-/* Fallback: this window's own keydown, when the combination reaches it. */
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const m = KEY_MATCH[step()];
   if (m && m(e)) { e.preventDefault(); voicePress(STEP_KEY[step()]); }
 });
 
-/* A solo key (one right-side modifier on its own, lib/soloKey.js) is no
-   accelerator, so main forwards nothing for it: this window sees it go down.
-   Another key while it is held makes it a shortcut, and a take it began is
-   dropped, as main drops one. */
-let _soloDown = null;   // { which, code }
+let _soloDown = null;
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (_soloDown) {
@@ -1050,8 +837,6 @@ window.addEventListener('keydown', (e) => {
   if (k && e.code === k.side && !otherModsHeld(e)) { _soloDown = { which, code: e.code }; voicePress(which); }
 });
 
-/* Every release: one of the hotkey's own keys coming up, or the window losing
-   focus (the key may then come up where this window cannot see it). */
 window.addEventListener('keyup', (e) => {
   if (_soloDown && e.code === _soloDown.code) _soloDown = null;
   for (const which of ['command', 'dictation']) {
@@ -1064,7 +849,6 @@ window.addEventListener('blur', () => {
   practice.release('dictation');
 });
 
-/* ───────────────────────── window chrome ───────────────────────── */
 function chrome() {
   const frag = document.createDocumentFragment();
   frag.appendChild(el('div', { class: 'ob-drag' }));
@@ -1072,10 +856,6 @@ function chrome() {
     el('button', { class: 'ob-ctrl ob-ctrl--min', type: 'button', title: 'Minimize', onClick: () => API.onboardingMinimize && API.onboardingMinimize() }, I.minWin()),
     el('button', { class: 'ob-ctrl ob-ctrl--close', type: 'button', title: 'Close', onClick: () => API.onboardingClose && API.onboardingClose() }, I.closeWin()));
   frag.appendChild(controls);
-  // No Back on the first About you question: behind it is the sign-up form or
-  // the email code, both finished, and the account already exists.
-  // Nor in a company's app behind the code or the key: both are done once
-  // the person is signed in (ADR 0037).
   const prev = flow()[index - 1];
   const hideBack = step() === 'about-role' || (BRAND.enterprise && (prev === 'ent-code' || prev === 'ent-key'));
   if (index > 0 && !hideBack) {
@@ -1087,7 +867,6 @@ function chrome() {
   return frag;
 }
 
-/* ───────────────────────── render ───────────────────────── */
 function render() {
   _cleanups.forEach(fn => { try { fn(); } catch {} });
   _cleanups = [];
@@ -1125,16 +904,7 @@ function render() {
   windowEl.appendChild(chrome());
 }
 
-/* ═════════════════════════ AUTH SCREENS ═════════════════════════ */
-/* The brand panel is the only pitch a new user sees before committing, so it
- * shows what QuickMind DOES, one feature per slide: a headline, one line of
- * copy, and a small mockup drawn from the same DOM pieces the tour uses (not
- * screenshots — those go stale with every UI change and blur on Retina). Each
- * mockup animates once as it enters, then holds. Order mirrors the plan card:
- * dictation (understood in two seconds), the screen question (the
- * differentiator), meetings (justifies the price), integrations (depth). */
 
-// Staggered word reveal — the dictation "typing" effect, and reused for lines.
 function _scWords(text, { delay = 0, step = 0.11, cls = 'sc-word' } = {}) {
   return text.split(' ').map((w, i) => el('span', { class: cls, style: { animationDelay: `${delay + i * step}s` } }, w + ' '));
 }
@@ -1142,15 +912,8 @@ function _scLine(text, delay, cls = 'sc-line') {
   return el('div', { class: cls, style: { animationDelay: `${delay}s` } }, text);
 }
 
-// Every mockup below is the REAL QuickMind surface as the tour draws it: the
-// listening pill (recordStrip), the idle pill (activationPill) and the
-// command panel (commandPanel) — same builders, same CSS — so what a new user
-// sees on this screen is what they get after signing in.
-// Sized to fill the 42% brand column of the 1320×920 canvas (≈554px wide):
-// the panel at its real proportions, no downscaling.
 const _SC_PANEL = { width: 470, height: 540 };
 const _msgUser = (text, delay) => el('div', { class: 'msg-user sc-in', style: { animationDelay: `${delay}s` } }, el('div', { class: 'msg-user__bubble' }, text));
-// An answer carries the strip's meta row: timestamp · regenerate · copy · read aloud.
 const _msgAi = (delay, ...kids) => el('div', { class: 'msg-ai sc-in', style: { animationDelay: `${delay}s` } }, ...kids,
   el('div', { class: 'msg-ai__meta' }, el('span', {}, '11:10 AM'), I.refresh(13), I.copy(13), I.speaker(13)));
 
@@ -1159,8 +922,6 @@ const AUTH_SLIDES = [
     head: 'Speak.\nIt types.',
     sub: 'Dictate into any app — cleaned up, punctuated, in your style.',
     art() {
-      // Words landing in a real target — a mail compose window — with the
-      // black listening pill (the mini strip's own) floating over it.
       const body = el('div', { class: 'sc-target__body' },
         ..._scWords('Hi Maya, can we push the review to Thursday at 3? I’ll send the deck before then so everyone has time to read it. Thanks!', { delay: 0.6, step: 0.09 }),
         el('span', { class: 'dict-caret' }));
@@ -1175,12 +936,8 @@ const AUTH_SLIDES = [
   {
     head: 'Ask about\nyour screen.',
     sub: 'Summon it over any window. QuickMind sees what you see.',
-    hold: 10000,   // the scene takes ~4.5 s to play; give it a beat after
+    hold: 10000,
     art() {
-      // A scene, played once per showing: a contract is open with the clause
-      // highlighted → the pill flips to command mode and the question is
-      // spoken → the strip pops up over the document with the answer. The
-      // timers live on the root so the shell can cancel them on slide change.
       const line = (w) => el('div', { class: 'sc-doc__line', style: { width: `${w}%` } });
       const doc = el('div', { class: 'sc-doc' },
         el('div', { class: 'sc-doc__bar' }, el('i'), el('i'), el('i'), el('span', {}, 'Master Services Agreement — Northwind.pdf')),
@@ -1193,7 +950,6 @@ const AUTH_SLIDES = [
       const say = el('div', { class: 'sc-summon__say' });
       const root = el('div', { class: 'sc sc--summon' }, doc, say, pillWrap);
       const t1 = setTimeout(() => {
-        // listening (blue) + the question, word by word
         pillWrap.replaceChildren(recordStrip({ mode: 'ai', height: 48 }));
         say.replaceChildren(..._scWords('“What does this clause mean?”', { delay: 0.15, step: 0.14 }));
       }, 900);
@@ -1208,7 +964,6 @@ const AUTH_SLIDES = [
         ] });
         root.appendChild(el('div', { class: 'sc-summon__panel' }, panel));
       }, 3100);
-      // the pill and the spoken line fade (CSS) — then leave the tree for good
       const t3 = setTimeout(() => { pillWrap.remove(); say.remove(); }, 3500);
       root._timers = [t1, t2, t3];
       return root;
@@ -1245,8 +1000,6 @@ const AUTH_SLIDES = [
         _msgAi(2.8, el('p', {}, 'Done — “Review prep” is on your calendar, Thursday 2–3 pm.')),
       ] });
       const app = (src, label, delay) => el('div', { class: 'sc-app', style: { animationDelay: `${delay}s` } }, el('img', { src, alt: '', draggable: 'false' }), label);
-      // Only what can connect TODAY (server/integrations/config.js): Google,
-      // the two-way one. Add a chip when a provider ships.
       const apps = el('div', { class: 'sc-apps' },
         app('assets/integrations/Google_Favicon_2025.svg', 'Google', 0.1));
       return el('div', { class: 'sc sc--panel' }, apps, el('div', { class: 'sc-panel' }, panel));
@@ -1257,8 +1010,6 @@ const AUTH_SLIDES = [
     sub: 'Time back, every day you used it, how it’s growing — your year in words.',
     bleed: true,
     art() {
-      // The Insights page as it is: the time talking gave back, your time
-      // with QuickMind as a clock, and two totals with their weeks.
       const tb = (label, val, pct, color, delay) => el('div', { class: 'sc-ins__tb', style: { animationDelay: `${delay}s` } },
         el('div', { class: 'sc-ins__tb-top' }, el('span', {}, label), el('b', {}, val)),
         el('div', { class: 'sc-ins__tb-track' }, el('div', { style: { width: `${pct}%`, background: color } })));
@@ -1271,8 +1022,6 @@ const AUTH_SLIDES = [
           tb('Typing it', '7.3 h', 100, 'rgba(255,255,255,0.4)', 0.7),
           tb('Saying it', '2.0 h', 27, 'rgba(110,231,183,0.55)', 0.8),
           tb('Back to you', '5.3 h', 73, '#34D399', 0.9)));
-      // the clock: since you started, from the top round to today; a line a
-      // day used, the busiest tipped in white. Seeded, so it is the same each time.
       let seed = 11;
       const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
       const KIND = ['#60A5FA', '#60A5FA', '#60A5FA', '#F59E0B', '#F59E0B', '#A78BFA', '#F472B6', '#34D399'];
@@ -1297,7 +1046,6 @@ const AUTH_SLIDES = [
           <text x="100" y="119" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.7)">days used</text>
         </svg>`),
         el('div', { class: 'sc-ins__cap' }, 'A line for each day you used it: longer is busier'));
-      // two totals, each with its twelve weeks and the months under them
       const kpi = (label, value, delta, color, pts, delay) => el('div', { class: 'sc-ins__kpi', style: { animationDelay: `${delay}s` } },
         el('div', { class: 'sc-ins__kpi-top' }, el('span', {}, label), el('b', {}, delta)),
         el('div', { class: 'sc-ins__kpi-num' }, value),
@@ -1317,11 +1065,8 @@ const AUTH_SLIDES = [
   {
     head: 'It remembers.',
     sub: 'Every fact, preference and rule — mapped, searchable, yours to edit or forget.',
-    bleed: true,   // fills the whole column, translucent over the window's acrylic
+    bleed: true,
     art() {
-      // The Memory atlas: the ink-mood star-field, the same topic palette the
-      // real canvas uses, the field hero and the legend. Deterministic layout
-      // (seeded) so the constellation is the same every time it appears.
       const T = { rules: '#E08AB0', product: '#79B7AE', eng: '#8AA0E2', voice: '#B79CDA', story: '#D8A98C', you: '#E0C28E' };
       const keys = Object.keys(T);
       let seed = 7;
@@ -1360,15 +1105,12 @@ function authShell(formInner) {
   const scene = el('div', { class: 'auth__scene' });
   const tagline = el('div', { class: 'auth__tagline' });
   const sub = el('div', { class: 'auth__tagline-sub' });
-  // A slide about a feature this app leaves out is not shown (OFF).
   const SLIDES = AUTH_SLIDES.filter((sl) => !sl.feature || !OFF.has(sl.feature));
   const N = SLIDES.length;
   let ci = 0;
   let dots;
   const show = (i) => {
     const s = SLIDES[i];
-    // a scene with a timed sequence (root._timers) must not keep firing into
-    // a detached tree after the slide has moved on
     for (const t of (scene.firstElementChild && scene.firstElementChild._timers) || []) clearTimeout(t);
     scene.replaceChildren(s.art());
     scene.classList.toggle('auth__scene--bleed', !!s.bleed);
@@ -1377,8 +1119,6 @@ function authShell(formInner) {
     const next = progressDots(N, i, goTo);
     if (dots) dots.replaceWith(next); dots = next;
   };
-  // Fade out, swap, fade in. Manual moves (dot click, swipe, horizontal scroll)
-  // restart the auto-rotate so the deck doesn't immediately advance again.
   let timer = null;
   let busy = false;
   function goTo(i, { manual = true } = {}) {
@@ -1389,8 +1129,6 @@ function authShell(formInner) {
     setTimeout(() => { show(ci); scene.style.opacity = tagline.style.opacity = sub.style.opacity = '1'; busy = false; }, 220);
     if (manual) arm();
   }
-  // Per-slide hold: a played scene (the summon) needs longer on screen than a
-  // static mockup. Re-armed after every move, manual or automatic.
   function arm() {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { goTo(ci + 1, { manual: false }); arm(); }, SLIDES[ci].hold || 6500);
@@ -1401,9 +1139,6 @@ function authShell(formInner) {
   const taglineWrap = el('div', { class: 'auth__tagline-wrap' }, tagline, sub, dots);
   const brand = el('div', { class: 'auth__brand' }, scene, taglineWrap);
 
-  // Swipe / drag: a horizontal pointer drag of 40px+ moves one slide. A
-  // trackpad's horizontal scroll does the same (one move per gesture — the
-  // stream of small deltas is coalesced with a short cooldown).
   let px = null, py = null;
   brand.addEventListener('pointerdown', (e) => { if (e.button === 0) { px = e.clientX; py = e.clientY; } });
   brand.addEventListener('pointerup', (e) => {
@@ -1429,14 +1164,7 @@ function logo(h = 50) {
     el('img', { class: 'auth__logo', src: LOGO, alt: 'QuickMind', draggable: 'false', style: { height: h + 'px' } }));
 }
 
-// getRemember: the sign-in screen's "Remember me", read when the button is
-// pressed. The sign-up screen has none, and a new account is kept.
 function socialRow(getRemember) {
-  // The main process answers { success:false, error } for every way the flow
-  // can die after the browser opens — the token exchange refused, the account
-  // unreadable, the five-minute wait expired. This used to reset the button
-  // and show NOTHING, so "Sign in with Google" that finished in the browser
-  // and never signed the app in looked like the button had not worked at all.
   const err = el('p', { class: 'ob-err' });
   const mk = (provider, icon, label) => {
     const lbl = el('span', {}, label);
@@ -1480,14 +1208,8 @@ function SignUp() {
     try {
       const r = await API.authSignup(name, email, password);
       session.name = name; session.email = (r && r.email) || email;
-      // With verification ON, an unconfirmed signup goes to the OTP screen.
       if (EMAIL_VERIFICATION && r && r.success && r.needsVerification) { goToStep('code'); return; }
-      // Account created with a live session → straight into onboarding.
       if (r && r.success && !r.needsVerification) { session.user = r.user || null; await routeAfterAuth(); return; }
-      // Unreachable while EMAIL_VERIFICATION is true (the branch above always
-      // catches r.needsVerification first). Left as a defensive fallback for
-      // if verification is ever flipped off again without also reverting the
-      // FLOWS.signup step list.
       if (r && r.needsVerification) {
         err.textContent = 'This email already has an account. Please sign in instead.';
       } else {
@@ -1515,9 +1237,6 @@ function SignIn() {
   const passI = field('Password', 'password', 'siPass', LIMITS.password);
   const err = el('p', { class: 'ob-err' });
   const btn = primaryBtn('Sign in', submit, { full: true, size: 'lg' });
-  // "Remember me". Ticked, this computer stays signed in, as it always has.
-  // Unticked, the session ends when QuickMind quits (lib/authRemember.js) —
-  // for a shared computer. Applies to Google and Apple from here too.
   let remember = true;
   async function submit() {
     err.textContent = '';
@@ -1530,8 +1249,6 @@ function SignIn() {
       const r = await API.authLogin(email, password, remember);
       if (r && r.success) {
         session.user = r.user || null; session.email = email; session.name = r.user?.name || '';
-        // Returning users (already onboarded on this machine) go straight to
-        // the app; otherwise just the permission step.
         await routeAfterAuth();
         return;
       }
@@ -1593,12 +1310,6 @@ function CodeVerify() {
     btn.textContent = 'Verifying…'; btn.disabled = true; err.textContent = '';
     try {
       const r = await API.authVerifyOtp(session.email, code);
-      // routeAfterAuth, NOT next(): it is the call that asks the server where
-      // this account stands, and asking is what leaves the "tour not finished"
-      // marker (ipc/auth.js onboarding:get-status). Email sign-ups used to step
-      // straight on without it, so one who quit mid-tour relaunched into the
-      // app as if onboarded: the tour was never finished, the account was
-      // never marked, and it showed "not onboarded" while in daily use.
       if (r && r.success) { session.user = r.user || null; await routeAfterAuth(); return; }
       err.textContent = (r && r.error) || 'Invalid code. Please try again.';
     } catch { err.textContent = 'Invalid code. Please try again.'; }
@@ -1622,11 +1333,6 @@ function CodeVerify() {
   ]);
 }
 
-/* ───────────────────────── A company's app (ADR 0037) ─────────────────────────
-   No sign-up and no password: QuickMind set the company up, its admin invited
-   people, and each signs in with the address the invitation went to and a code
-   sent there. The page says the company's name; brand-preload.js swaps the
-   logo and any "QuickMind" left in shared copy. */
 const ENT_CODE_LEN = 6;
 
 function EntKey() {
@@ -1674,9 +1380,6 @@ function EntEmail() {
   }
   emailI.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
   setTimeout(() => { try { emailI.focus(); } catch {} }, 60);
-  // "Continue with Microsoft" (ADR 0043), under the code's way in, once the
-  // server says this company's app can. `display: contents`: its divider and
-  // button take the form's own spacing, and nothing while it is empty.
   const msSlot = el('div', { class: 'auth__ms', style: { display: 'contents' } });
   (async () => {
     let on = false;
@@ -1694,10 +1397,6 @@ function EntEmail() {
   ]);
 }
 
-// The person signs in at Microsoft; the main process brings the answer back
-// (lib/entMicrosoftSignIn.js) and the server lets them in when the work
-// account is an address that may sign in here. The typed email, if any, is
-// offered to Microsoft as the account to use.
 function microsoftButton(getEmail, err) {
   const label = 'Continue with Microsoft';
   const lbl = el('span', {}, label);
@@ -1764,7 +1463,6 @@ function EntCode() {
   ]);
 }
 
-/* An admin's last step: invite the team now, or later from Settings → Organization. */
 function EntTeam() {
   const box = el('textarea', { class: 'ob-field ent-team__emails', rows: '4', placeholder: 'name@company.com, another@company.com', spellcheck: 'false' });
   const err = el('p', { class: 'ob-err' });
@@ -1804,15 +1502,7 @@ function EntTeam() {
   }), { active: 4, sub: 1 });
 }
 
-/* ───────────────────────── Two-step verification ───────────────────────── */
-// The password was right; the account has an authenticator app enrolled; the
-// session is parked in main (ipc/auth.js _mfaPending) until GoTrue accepts a
-// code from that app — or the API accepts one of the recovery codes shown at
-// enrolment, which turns two-step off for the account. Either way
-// routeAfterAuth() takes over exactly as after a plain sign-in.
 const TOTP_LEN = 6;
-// Printed on the second-step screen for the lost-everything case. Receives at
-// the domain's Google Workspace (the MX points there); see docs/runbooks/mfa-reset.md.
 const SUPPORT_EMAIL = 'support@tryquickmind.com';
 function MfaVerify() {
   let code = '', useRecovery = false;
@@ -1859,9 +1549,6 @@ function MfaVerify() {
     setTimeout(() => (useRecovery ? recI : otp._cells?.[0])?.focus(), 50);
   });
 
-  // The one exit that is not self-service — by design: if a password alone
-  // could turn two-step off, two-step would be worth nothing. Lost the phone
-  // AND the codes → a person vouches for them (docs/runbooks/mfa-reset.md).
   const support = el('div', { class: 'auth__sub2', style: { marginTop: '14px' } },
     'Lost your phone and your recovery codes? Email ',
     ghostLink(SUPPORT_EMAIL, () => { try { API.openExternalUrl?.(`mailto:${SUPPORT_EMAIL}?subject=Two-step%20verification%20reset`); } catch {} }),
@@ -1880,9 +1567,6 @@ function MfaVerify() {
   ]);
 }
 
-/* ───────────────────────── Forgot password ───────────────────────── */
-// Step 1: email entry. Always advances (Supabase / our IPC never reveal whether
-// the account exists), so the same "we sent a code" screen shows either way.
 function ForgotPassword() {
   const emailI = field('Email', 'email', 'fpEmail', LIMITS.email);
   if (session.email) emailI.value = session.email;
@@ -1895,7 +1579,7 @@ function ForgotPassword() {
     btn.textContent = 'Sending…'; btn.disabled = true;
     try { await API.authForgotPassword(email); } catch {}
     session.email = email;
-    next(); // → 'reset'
+    next();
   }
   emailI.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
   return authShell([
@@ -1909,7 +1593,6 @@ function ForgotPassword() {
   ]);
 }
 
-// Step 2: code + new password → set it and sign in.
 function ResetPassword() {
   let code = '';
   const err = el('p', { class: 'ob-err' });
@@ -1953,22 +1636,6 @@ function ResetPassword() {
   ]);
 }
 
-/* ───────────────────────── Permissions ─────────────────────────
-   One permission per screen, in the order setup needs them, each moving on by
-   itself once granted (docs/adr/0030-asking-for-permissions.md). It used to be
-   six cards on one screen, seven macOS asks before the user had tried
-   anything. macOS:
-     mic    — a pop-up.
-     access — Use QuickMind in any app: macOS's System Events pop-up (the
-              Apple Events consent behind reading the front app and pasting),
-              then Accessibility in System Settings with the drag helper.
-     screen — Screen & System Audio Recording in System Settings with the
-              helper. macOS applies it only to a NEW process, so a fresh probe
-              (lib/screenGrant.js) sees it, and QuickMind reopens once, when
-              setup ends.
-   Windows: the microphone only, and only while its privacy switch is off.
-   Speech Recognition, Full Disk Access and each browser are asked when a
-   feature first needs them, never here. */
 const PERM_COPY = {
   mic: {
     title: 'Let QuickMind hear you',
@@ -2003,16 +1670,14 @@ const PERM_ICON = {
 function PermissionsScreen() {
   const steps = IS_MAC ? ['mic', 'access', 'screen'] : ['mic'];
   const on = { mic: false, access: false, screen: false };
-  let screenOnReopen = false;  // on for the next process, not for this one
+  let screenOnReopen = false;
   let cur = 0;
-  let waiting = false;         // System Settings is open for this step
-  let movingOn = false;        // granted: a beat to see it, then the next step
-  let probeAt = 0;             // the fresh screen probe is a process: not every tick
+  let waiting = false;
+  let movingOn = false;
+  let probeAt = 0;
   let gone = false;
   const view = el('div', { class: 'perm-step' });
 
-  // A restart mid-setup (macOS's "Quit & Reopen") comes BACK here for the
-  // steps still owed instead of dropping into the app. Cleared when done.
   quietly(() => API.setPermissionsPending?.(true));
   _cleanups.push(() => { gone = true; });
 
@@ -2027,7 +1692,6 @@ function PermissionsScreen() {
     cur = Math.max(0, i); waiting = false; movingOn = false;
     draw();
   }
-  // Back within the steps first; on the first step, the tour's own Back.
   navRef = { canBack: () => cur > 0, back: () => go(cur - 1) };
 
   function grant(key, { quiet = false } = {}) {
@@ -2035,8 +1699,6 @@ function PermissionsScreen() {
     on[key] = true;
     if (quiet || steps[cur] !== key || movingOn) return;
     movingOn = true;
-    // Just turned on: main closes System Settings if QuickMind opened it and
-    // brings this window back, so the next step is right in front of the user.
     quietly(() => API.permissionsDone?.(key));
     draw();
     setTimeout(() => go(firstOwed(cur + 1)), 900);
@@ -2066,17 +1728,12 @@ function PermissionsScreen() {
       }
       const r = await quietly(() => API.requestMicPermission());
       if (r === 'granted' || r === true) { grant('mic'); return; }
-      // macOS shows its pop-up once: after "Don't Allow" the switch is in
-      // System Settings, and the poll moves on when it is flipped.
       waiting = true; draw();
       await quietly(() => API.openPrivacyPane?.('Privacy_Microphone'));
       return;
     }
     waiting = true; draw();
     if (key === 'access') {
-      // The Apple Events pop-up first, while macOS has never been asked (it
-      // never asks twice), then Accessibility in System Settings with the
-      // drag helper. Reading the front app and pasting need both.
       const p = await quietly(() => API.checkPermissions());
       const se = p && p.automation && p.automation.systemEvents;
       if (se === 'not-determined' || se === 'not-running') await quietly(() => API.requestAutomationPermission?.('systemEvents'));
@@ -2095,22 +1752,18 @@ function PermissionsScreen() {
     if (isOn) {
       const said = key === 'screen' && screenOnReopen ? c.onReopen : c.on;
       actions.push(el('span', { class: 'perm-step__on', role: 'status' }, I.check(15, '#86EFAC', 2.4), said));
-      // Back to a step already done: nothing moves on by itself.
       if (!movingOn) actions.push(primaryBtn('Continue', () => go(firstOwed(cur + 1)), { size: 'sm' }));
     } else if (waiting) {
       actions.push(el('span', { class: 'perm-step__waiting', role: 'status' },
         el('span', { class: 'perm-step__dots', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
         IS_MAC ? 'Waiting for you in System Settings…' : 'Waiting for you in Settings…'));
       links.push(ghostLink(IS_MAC ? 'Open System Settings again' : 'Open Settings again', ask, { underline: false }));
-      // The probe can fail to tell; the user never gets stuck behind it.
       if (key === 'screen') links.push(ghostLink('I’ve turned it on', () => { on.screen = true; screenOnReopen = true; quietly(() => API.permissionsDone?.('screen')); go(firstOwed(cur + 1)); }, { underline: false }));
     } else {
       actions.push(primaryBtn(c.cta, ask, { size: 'lg' }));
     }
     if (!isOn) links.push(ghostLink('Skip for now', () => go(firstOwed(cur + 1)), { underline: false, ink2: true }));
     const many = steps.length > 1;
-    // replaceChildren prints a null as the text "null" (el() skips it), so
-    // the optional parts are filtered out first.
     view.replaceChildren(...[
       many ? el('div', { class: 'perm-step__progress' },
         el('span', { class: 'perm-step__count' }, `Step ${cur + 1} of ${steps.length}`),
@@ -2130,8 +1783,6 @@ function PermissionsScreen() {
   }
 
   draw();
-  // The first read jumps past whatever is already on, without the "granted"
-  // beat: a returning user, or a reopen in the middle, lands on what is owed.
   check({ quiet: true }).then(() => { if (!gone && on[steps[cur]]) go(firstOwed(cur)); });
   const poll = setInterval(() => check(), 800);
   _cleanups.push(() => clearInterval(poll));
@@ -2140,23 +1791,13 @@ function PermissionsScreen() {
 }
 
 /* ═════════════════════════ ABOUT YOU ═════════════════════════ */
-/* Three optional questions, one per screen: what they do (one tap moves on),
-   what they want QuickMind for (pick any), how they heard of it (one tap
-   finishes). The choices come from server/aboutYou.js over IPC, the same list
-   the server validates against, so a screen can never offer an answer the
-   server would drop. Every screen has Skip; skipping all three is recorded as
-   a skip, so the account is never asked again. */
 const about = { choices: null, role: null, roleOther: '', useCases: new Set(), heardFrom: null, heardOther: '' };
 async function loadAboutChoices() {
   try { about.choices = await (API.getAboutChoices ? API.getAboutChoices() : null); } catch { about.choices = null; }
 }
-/* Where a new account's tour starts: the questions, unless they were already
-   answered or skipped, or the choices could not be read (then straight on). */
 function firstTourStep(aboutDone) {
   return !aboutDone && about.choices ? ABOUT_STEPS[0] : 'permissions';
 }
-/* Send what we have (or nothing, which the server records as a skip). Awaited
-   only briefly: a slow network must not hold the tour hostage. */
 function saveAbout() {
   const payload = {
     role: about.role, roleOther: about.role === 'other' ? about.roleOther : '',
@@ -2167,8 +1808,6 @@ function saveAbout() {
   return Promise.race([send, new Promise(r => setTimeout(r, 1500))]);
 }
 
-// Icons by answer id. An id the app has no icon for (added on the server later)
-// still draws, with the neutral dot.
 const _aboutSvg = (d) => svg(`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`);
 const ABOUT_ICONS = {
   founder: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
@@ -2189,7 +1828,6 @@ const ABOUT_ICONS = {
   notes: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
 };
 const _aboutIcon = (id) => _aboutSvg(ABOUT_ICONS[id] || '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>');
-// Plain-language subtitles for the use-case tiles, by id.
 const USE_SUBS = {
   messages: 'Talk instead of typing, in any app', meetings: 'Notes and action items from any call',
   ask: 'Replies, summaries and files', rewrite: 'Rewrite selected text in place',
@@ -2205,8 +1843,6 @@ function aboutShell(i, title, sub, body, actions) {
     el('div', { class: 'about__actions' }, actions),
     el('p', { class: 'about__note' }, 'Optional. Your answers help us understand who uses QuickMind.')));
 }
-/* A single-choice question whose pick moves on by itself, except "Other",
-   which opens a short text field and a Continue button instead. */
 function singleChoice(list, current, otherText, onPick, onOther) {
   const chips = el('div', { class: 'about-chips' });
   const otherI = field('Tell us in a few words', 'text', 'aboutOther', 80);
@@ -2229,7 +1865,6 @@ function singleChoice(list, current, otherText, onPick, onOther) {
 }
 
 function _aboutUnavailable() {
-  // The choices could not be read: go straight on rather than show an empty question.
   setTimeout(() => goToStep('permissions'), 0);
   return el('div');
 }
@@ -2281,7 +1916,6 @@ function AboutHeard() {
     [ghostLink('Skip', () => { about.heardFrom = null; about.heardOther = ''; finish(); }, { ink2: true })]);
 }
 
-/* ═════════════════════════ QUICK-SPIN SCREENS ═════════════════════════ */
 const CHAPTERS = ['Pill', 'AI', 'Dictation', 'Hotkey'];
 function spinTabs(active, sub) {
   const wrap = el('div', { class: 'spin-tabs' });
@@ -2346,8 +1980,6 @@ function CmdPress() {
   const cmdKeys = keysOf('command');
   const body = el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px' } },
     el('h2', { style: { fontFamily: 'var(--ob-display)', fontWeight: '700', fontSize: '28px', color: OB.ink } }, 'Hold your AI hotkey'),
-    // Clickable too — pressing the real hotkey can be eaten by the OS (Windows
-    // IME owns Ctrl+Space), so let clicking the chip advance as well.
     hotkeyChip(cmdKeys, { big: true, glow: true, onClick: () => advance() }),
     keyControls('command', { chip: false, onChanged: () => render() }),
     gestureGuide('command'),
@@ -2357,27 +1989,16 @@ function CmdPress() {
   return spinShell(body, { active: 0, sub: 0.55 });
 }
 
-/* AI walkthrough — one persistent panel across say → w0..w4 */
-/* The command panel replica — the tour's stand-in for the real strip window
- * (same header, chat body and input bar). Shared by the tour's AI walkthrough
- * and the sign-in feature slides, so both show the SAME QuickMind.
- *   chat          array of message nodes for the body
- *   contextSheet  an already-built sheet node to overlay (or null)
- *   highlightHeader 'record' | 'notes' | 'both' — lights the header circle */
 function commandPanel({ width, height, chat = [], highlightPlus, onPlus, contextSheet = null, dim, highlightHeader }) {
   const hi = (k) => highlightHeader === k || highlightHeader === 'both';
   const circle = (active, child, title) => el('div', { class: 'cmd-head__circle' + (active ? ' is-active' : ''), title }, child);
-  // Header as the strip draws it today: minimise · settings (gear) · history on
-  // the left, no brand mark in the middle, record · notes · new chat on the right.
   const header = el('div', { class: 'cmd-head' },
     el('div', { class: 'cmd-head__left' }, I.minus(14, OB.ink3), I.gear(17, OB.ink2), I.history(17, OB.ink2)),
     el('div', { class: 'cmd-head__right' },
-      // A company's app has no meetings: its strip has no record button.
       NO_MEETINGS ? null : circle(hi('record'), el('span', { class: 'cmd-head__rec-dot' }), 'Record meeting'),
       circle(hi('notes'), I.pencil(15, '#fff'), 'Notes'),
       circle(false, I.plus(14, '#fff'), 'New chat')));
 
-  // Context row above the input: the "+" and the auto "Screen Context" chip.
   const plus = el('button', { class: 'cmd-plus' + (highlightPlus ? ' is-highlight' : ''), type: 'button', title: 'Add context', onClick: onPlus || undefined }, I.plus(15, '#fff'));
   const ctxRow = el('div', { class: 'cmd-ctx-row' }, plus,
     el('span', { class: 'cmd-ctx-chip' }, el('i', { class: 'cmd-ctx-chip__icon' }, I.asterisk(10)), el('span', {}, 'Screen Context')));
@@ -2397,25 +2018,16 @@ function commandPanel({ width, height, chat = [], highlightPlus, onPlus, context
 }
 
 function CmdAI() {
-  // w3 is the meetings step: not in a company's app, which has none (OFF).
   const ORDER = NO_MEETINGS ? ['w0', 'w1', 'w2', 'w4'] : ['w0', 'w1', 'w2', 'w3', 'w4'];
   const subFor = { say: 0.9, w0: 0.3, w1: 0.5, w2: 0.68, w3: 0.85, w4: 1 };
   let phase = 'say';
   let summoned = false;
   const host = el('div', { style: { width: '100%', height: '100%' } });
 
-  // ── the 'say' phase is a REAL recording ────────────────────────────────────
-  // say: idle → listening → thinking → good | retry | micfail
-  // A MIC TEST, not a reading test (2026-11-05: "remove the need to speak the
-  // words … Just make it a test that I can pick up audio, so it could be,
-  // like, say anything"): anything said passes (QMPhrase.heardSomething). The
-  // line below is only offered as an idea, and is the example the panel that
-  // follows shows (panelChat). It was "What is on my screen?", answered with
-  // somebody's Figma file while the screen showed this setup window.
   const SAY_LINE = 'Write a thank-you note to my team';
   let say = 'idle';
   let heard = '';
-  let heardKind = '';   // 'words' | 'sound': what passed the last take
+  let heardKind = '';
   let setLevel = null;
   const listener = createListener();
   _cleanups.push(() => listener.cancel());
@@ -2424,7 +2036,7 @@ function CmdAI() {
     if (say === 'listening' || say === 'thinking') return;
     heard = ''; say = 'listening'; draw();
     const ok = await listener.start();
-    if (say !== 'listening') return;   // finished or dropped while the mic opened
+    if (say !== 'listening') return;
     if (!ok) { say = 'micfail'; practice.ended('command'); draw(); return; }
     listener.onLevel((l) => { if (setLevel) setLevel(l); });
   }
@@ -2434,8 +2046,6 @@ function CmdAI() {
     practice.ended('command');
     say = 'thinking'; draw();
     heard = await listener.stop();
-    // Anything said passes: words, or a voice on the meter when the transcript
-    // came back empty. Only silence asks for another go.
     heardKind = window.QMPhrase
       ? window.QMPhrase.heardSomething({ text: heard, peak: listener.peak })
       : (heard ? 'words' : 'nothing');
@@ -2449,13 +2059,9 @@ function CmdAI() {
     }
   }
 
-  // The command hotkey drives the recording as the real one does (practice,
-  // above): held, it listens until it is let go; double-tapped, it goes on
-  // hands-free until the next press; tapped once, nothing. Past the 'say'
-  // phase a press brings the walkthrough back to its first card.
-  let voice = 'hands-free';   // the take in progress: 'held' (the key is down) or 'hands-free'
-  let sayHint = null;         // the line under the pill
-  let sayGuide = null;        // hold / double-tap, lit by the take in progress
+  let voice = 'hands-free';
+  let sayHint = null;
+  let sayGuide = null;
   const cmdKey = () => keysOf('command').join(' ');
   const listeningHint = () => (voice === 'held' ? `Let go of ${cmdKey()} to finish` : `Hands-free · press ${cmdKey()} once more to finish`);
   const dropSay = () => { listener.cancel(); practice.ended('command'); say = 'idle'; heard = ''; draw(); };
@@ -2467,7 +2073,6 @@ function CmdAI() {
       beginSay();
       return true;
     },
-    // in place: the waveform is not rebuilt mid-take
     lock: () => { voice = 'hands-free'; if (sayHint && say === 'listening') sayHint.textContent = listeningHint(); litGesture(sayGuide, 'hands-free'); },
     finish: () => endSay(),
     tapAlone: dropSay,
@@ -2481,9 +2086,6 @@ function CmdAI() {
   const setPhase = (p) => { listener.cancel(); practice.ended('command'); phase = p; draw(); };
 
   function panelChat() {
-    // The line they just said, and what QuickMind writes for it: a note ready
-    // to send, signed with their own name (the reply contract's rule: the
-    // signature is the user).
     const first = String(session.name || '').trim().split(/\s+/)[0] || '';
     return [
       el('div', { class: 'msg-user' }, el('div', { class: 'msg-user__bubble' }, SAY_LINE)),
@@ -2577,8 +2179,6 @@ function CmdAI() {
       const taking = say === 'listening' || say === 'thinking';
       sayGuide = gestureGuide('command', { lit: say === 'listening' ? (voice === 'held' ? 'hold' : 'hands-free') : null });
 
-      // What we actually heard, echoed back. This is the proof: the words on
-      // screen came out of the user's mouth a second ago.
       const echo = el('div', { style: {
         minHeight: '34px', maxWidth: '620px', textAlign: 'center',
         fontFamily: 'var(--ob-sans)', fontSize: '17px', lineHeight: '1.5',
@@ -2605,10 +2205,8 @@ function CmdAI() {
           } }, I.check(28, '#16a34a', 2.6)), hint);
       } else {
         ctl = el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '13px' } },
-          // a click is never held: ✓, × or a press of the key ends it
           activationPill({ mode: 'ai', attention: true, onAi: () => { voice = 'hands-free'; beginSay(); }, height: 62 }),
           hint,
-          // Never trap anyone on a screen that needs hardware to pass.
           (say === 'retry' || say === 'micfail')
             ? ghostLink('Skip this step', () => setPhase('w0'), { ink2: true })
             : null);
@@ -2616,14 +2214,12 @@ function CmdAI() {
 
       body = el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' } },
         el('p', { style: { fontFamily: 'var(--ob-display)', fontWeight: '700', fontSize: '22px', color: OB.ink, whiteSpace: 'nowrap' } }, heading),
-        // A mic check: what they say is up to them; the line is only an idea.
         el('p', { style: { fontFamily: 'var(--ob-sans)', fontSize: '17px', color: OB.ink3, textAlign: 'center', maxWidth: '620px' } },
           'This checks QuickMind can hear you. Need an idea? ',
           el('span', { style: { color: OB.ink2, fontWeight: '500' } }, `“${SAY_LINE}”`)),
         echo,
         sayGuide,
         el('div', { style: { marginTop: '6px', minHeight: '112px' } }, ctl),
-        // The key, changeable while practising; never mid-take.
         keyControls('command', { label: 'Your AI key', busy: taking, onChanged: () => draw() }));
     } else {
       const playSummon = !summoned;
@@ -2676,28 +2272,17 @@ const DICT_QUOTE = 'Most people overcomplicate things. The answer is usually sim
 
 function DictDemo() {
   const keys = () => keysOf('dictation').join(' ');
-  // ready → recording → thinking → typing → done | heard | empty | micfail
-  // A mic test: anything said passes (QMPhrase.heardSomething). Words are
-  // typed out; a voice the transcript missed is 'heard' (the mic works);
-  // only silence is 'empty'. DICT_QUOTE is an idea to read, never required.
-  // Opened by the dictation key, its press starts the take (practice, above):
-  // held, it listens until the key is let go; double-tapped, hands-free until
-  // the next press; tapped once, back to ready. Opened by a click, it listens
-  // at once, hands-free (a click is never held).
   const byKey = _openedByKey === 'dictation';
   let phase = byKey ? 'ready' : 'recording';
-  let voice = 'hands-free';   // the take in progress: 'held' (the key is down) or 'hands-free'
-  let hintEl = null;          // the line under the recording pill
-  let guideEl = null;         // hold / double-tap, lit by the take in progress
+  let voice = 'hands-free';
+  let hintEl = null;
+  let guideEl = null;
   const listeningHint = () => (voice === 'held' ? `Let go of ${keys()} to finish` : `Hands-free · press ${keys()} once more to finish`);
-  let spoken = '';      // what the user ACTUALLY said
-  let typed = '';       // how much of it has been revealed
+  let spoken = '';
+  let typed = '';
   let typeTimer = null;
   let setLevel = null;
   const host = el('div', { style: { width: '100%', height: '100%' } });
-  // The bubble text node is updated IN PLACE as words arrive — the rest of the
-  // screen (incl. the recording pill + its waveform) is built once per phase, so
-  // the waveform never restarts/jitters while text is being typed.
   let bubbleP = null;
 
   const listener = createListener();
@@ -2711,7 +2296,6 @@ function DictDemo() {
       startNow();
       return true;
     },
-    // in place: the waveform is not rebuilt mid-take
     lock: () => { voice = 'hands-free'; if (hintEl && phase === 'recording') hintEl.textContent = listeningHint(); litGesture(guideEl, 'hands-free'); },
     finish: () => endNow(),
     tapAlone: backToReady,
@@ -2722,7 +2306,7 @@ function DictDemo() {
   async function startNow() {
     spoken = ''; typed = ''; phase = 'recording'; draw();
     const ok = await listener.start();
-    if (phase !== 'recording') return;   // finished or dropped while the mic opened
+    if (phase !== 'recording') return;
     if (!ok) { phase = 'micfail'; practice.ended('dictation'); draw(); return; }
     listener.onLevel((l) => { if (setLevel) setLevel(l); });
   }
@@ -2736,10 +2320,7 @@ function DictDemo() {
       ? window.QMPhrase.heardSomething({ text: spoken, peak: listener.peak })
       : (spoken ? 'words' : 'nothing');
     if (got === 'nothing') { phase = 'empty'; draw(); try { window.QMSound && window.QMSound.notify('failure'); } catch {} return; }
-    if (got === 'sound') { spoken = ''; phase = 'heard'; draw(); try { window.QMSound && window.QMSound.notify('actionable'); } catch { /* silent is fine */ } return; }
-    // The real words, revealed the way dictation feels — a word at a time.
-    // (The app's Deepgram socket has interim results off, so the transcript
-    // genuinely arrives all at once; the reveal is presentation, not a fake.)
+    if (got === 'sound') { spoken = ''; phase = 'heard'; draw(); try { window.QMSound && window.QMSound.notify('actionable'); } catch { } return; }
     phase = 'typing'; typed = ''; draw();
     const words = spoken.split(/\s+/).filter(Boolean);
     let i = 0;
@@ -2768,7 +2349,6 @@ function DictDemo() {
       top.append(
         el('p', { style: { fontFamily: 'var(--ob-display)', fontWeight: '700', fontSize: '20px', color: OB.ink, whiteSpace: 'nowrap' } },
           phase === 'empty' ? 'Didn’t hear anything' : phase === 'micfail' ? 'No microphone reached QuickMind' : 'Say anything'),
-        // An idea for anyone who freezes up; any words pass.
         el('p', { style: { fontFamily: 'var(--ob-sans)', fontSize: '16px', color: OB.ink3, textAlign: 'center', lineHeight: '1.55', maxWidth: '680px' } },
           el('span', { style: { color: OB.ink2, fontWeight: '600' } }, 'Need an idea? '), DICT_QUOTE));
     } else if (phase === 'heard') {
@@ -2782,7 +2362,6 @@ function DictDemo() {
     }
     bubbleP = el('p', {}, phase === 'done' ? spoken : typed);
     if (phase === 'recording' || phase === 'typing') bubbleP.appendChild(el('span', { class: 'dict-caret' }));
-    // No words to show when only the mic's level proved it works.
     const bubble = phase === 'heard' ? null : el('div', { class: 'dict-bubble' }, bubbleP);
 
     const ctrl = el('div', { style: { height: '84px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start' } });
@@ -2804,7 +2383,6 @@ function DictDemo() {
         ghostLink('Skip this step', () => next(), { ink2: true })));
     } else if (phase === 'empty' || phase === 'micfail') {
       ctrl.appendChild(el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' } },
-        // a click is never held: ✓, × or a press of the key ends it
         primaryBtn('Try again', () => { voice = 'hands-free'; startNow(); }),
         ghostLink('Skip this step', () => next(), { ink2: true })));
     } else if (phase === 'done') {
@@ -2818,23 +2396,16 @@ function DictDemo() {
     guideEl = gestureGuide('dictation', { lit: phase === 'recording' ? (voice === 'held' ? 'hold' : 'hands-free') : null });
     const body = el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '20px', padding: '0 80px' } },
       top, bubble, ctrl, guideEl,
-      // The key, changeable while practising; never mid-take.
       keyControls('dictation', { label: 'Your Dictation key', busy: taking, onChanged: () => draw() }));
     host.appendChild(spinShell(body, { active: 2, sub: phase === 'done' || phase === 'heard' ? 1 : 0.65 }));
   }
   draw();
-  // Opened by a click: listening at once. Opened by the key, its own press
-  // (practice, above) starts the take the moment this screen is up, so a key
-  // held on the intro screen is already talking here.
   if (!byKey) startNow();
   return host;
 }
 
 /* ───────────────────────── Hotkeys (reads/writes real settings) ───────────────────────── */
 function Hotkeys() {
-  // The three real shortcuts, matching Settings → General → Shortcuts. Each saves
-  // to its own setting: global + dictation via save-settings, strip via
-  // save-strip-settings (stripHotkey).
   const cols = [
     { label: 'Command Mode', sub: 'Hold to ask · double-tap for hands-free', settingKey: 'shortcut', live: 'command', target: 'main', strip: false },
     { label: 'Dictation', sub: 'Hold to talk · double-tap for hands-free', settingKey: 'dictationShortcut', live: 'dictation', target: 'dict', strip: false },
@@ -2856,8 +2427,6 @@ function Hotkeys() {
     }
     function startCapture() {
       capturing = true; hint.textContent = `A combination like ${comboExample()}, or one key on its own. Esc cancels.`; renderChip();
-      // The same recorder as the practice screens (recordHotkey): one key on
-      // its own (a right-side one, or Fn), or a combination, checked by main.
       recordHotkey(col.target, {
         onPick: (accel) => {
           shortcuts[col.live] = accel;
@@ -2894,8 +2463,6 @@ function Hotkeys() {
 function FinalScreen() {
   const cmdKeys = formatAccel(shortcuts.command);
   const deviceWord = IS_MAC ? 'Mac' : 'computer';
-  // What setup turned on (Mac), and the one reopen if Screen & audio is still
-  // waiting for it (lib/screenGrant.js). Filled in once the checks answer.
   const chips = el('div', { class: 'perm-final__chips', hidden: true });
   const reopenNote = el('p', { class: 'perm-final__note', hidden: true },
     'QuickMind reopens once to switch on screen & audio. It takes a few seconds.');
@@ -2924,17 +2491,9 @@ function FinalScreen() {
   }), { active: 4, sub: 1 });
 }
 
-/* ───────────────────────── boot ───────────────────────── */
 document.documentElement.classList.add(IS_MAC ? 'is-mac' : 'is-win');
 
-// If the onboarding window opens while a session is already signed in, it means
-// they authenticated but never FINISHED the tour (e.g. quit mid-tour). Resume
-// straight into the tour instead of showing the login screen again — so a new
-// account genuinely HAS to complete onboarding.
 async function bootOnboarding() {
-  // A session parked for its second step (main opened this window for it, or
-  // the API refused a running session with mfa_required) comes before every
-  // other branch: the stored user exists, but it cannot be used yet.
   try {
     const p = await (API.authMfaPending ? API.authMfaPending() : null);
     if (p && p.pending) { session.email = p.email || ''; switchMode('mfa'); return; }
@@ -2953,22 +2512,17 @@ async function bootOnboarding() {
           mode = 'enterprise'; goToStep('permissions');
           return;
         }
-        mode = 'signup';           // signup flow holds the full tour
-        goToStep(firstTourStep(aboutDone));   // jump in (this renders)
+        mode = 'signup';
+        goToStep(firstTourStep(aboutDone));
         return;
       }
-      // Signed in AND already onboarded → normally straight to the app. BUT if
-      // the permissions page was mid-flow when the app restarted (macOS
-      // "Quit & Reopen" after an Accessibility/Screen grant), come BACK to it
-      // so the user finishes the remaining cards — this boot path is exactly
-      // where that relaunch lands, and it used to complete() right past them.
       let pending = false;
       try { pending = !!(await API.getPermissionsPending?.()); } catch {}
       if (pending || !(await permissionsAllGranted())) {
         session.email = authed.email;
         session.name  = authed.name || '';
         session.user  = authed;
-        mode = BRAND.enterprise ? 'entReturn' : 'signin';   // permissions only, then the app
+        mode = BRAND.enterprise ? 'entReturn' : 'signin';
         goToStep('permissions');
         return;
       }
@@ -2976,7 +2530,7 @@ async function bootOnboarding() {
       return;
     }
   } catch {}
-  render();   // normal: show the login / signup screen
+  render();
 }
 
 Promise.all([loadShortcuts(), loadAboutChoices()]).finally(bootOnboarding);

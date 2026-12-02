@@ -13,14 +13,6 @@ const req = createRequire(import.meta.url);
 const SCRIPT = path.join(D, 'scripts', 'reidentify-speakers.js');
 const { planChanges, latestBundle, meetingFor, batches } = req(SCRIPT);
 
-/**
- * RE-RUN THE SPEAKER PASS ON A SAVED MEETING, AND PUT THE NAMES IN ITS TRANSCRIPT.
- *
- * `scripts/reidentify-speakers.js` replays a meeting's bundle (its far-end audio, kept 7 days)
- * through the app's stop pipeline, then names the saved transcript's "Others" / "Speaker N"
- * lines through the meeting view's own fix route. A name already there stays: a hand fix
- * always, any other name unless --replace-named.
- */
 
 describe('which lines get which name', () => {
   const replayed = [
@@ -29,13 +21,13 @@ describe('which lines get which name', () => {
     { speaker: 'Lee Park', start: 60, end: 90 },
   ];
   const saved = [
-    { speaker: 'others', start: 2, end: 8 },          // 0: named now
-    { speaker: 'Me', start: 9, end: 12 },             // 1: the mic side: never
-    { speaker: 'Speaker 3', start: 14, end: 20 },     // 2: named now
-    { speaker: 'others', start: 32, end: 40 },        // 3: the pass has no name either
-    { speaker: 'Lee Park', start: 62, end: 70 },      // 4: already right
-    { speaker: 'Sam Ito', start: 72, end: 78 },       // 5: another name, from the app
-    { speaker: 'Ann Wu', start: 80, end: 86, fixedBy: 'user' },   // 6: another name, fixed by hand
+    { speaker: 'others', start: 2, end: 8 },
+    { speaker: 'Me', start: 9, end: 12 },
+    { speaker: 'Speaker 3', start: 14, end: 20 },
+    { speaker: 'others', start: 32, end: 40 },
+    { speaker: 'Lee Park', start: 62, end: 70 },
+    { speaker: 'Sam Ito', start: 72, end: 78 },
+    { speaker: 'Ann Wu', start: 80, end: 86, fixedBy: 'user' },
   ];
 
   it('names the unnamed lines, leaves names and the mic side alone', () => {
@@ -65,7 +57,7 @@ describe('which meeting', () => {
       const mk = (name, files) => { mkdirSync(path.join(root, name)); for (const f of files) writeFileSync(path.join(root, name, f), 'x'); };
       mk('2026-10-18T16-16-51-648Z', ['far-end.pcm', 'segments.json', 'meta.json']);
       mk('2026-10-19T09-00-00-000Z', ['far-end.pcm', 'segments.json']);
-      mk('2026-10-20T10-00-00-000Z', ['segments.json', 'meta.json']);   // its audio is gone
+      mk('2026-10-20T10-00-00-000Z', ['segments.json', 'meta.json']);
       writeFileSync(path.join(root, '2026-10-21T10-00-00-000Z.zip'), 'zip');
       expect(path.basename(latestBundle(root))).toBe('2026-10-19T09-00-00-000Z');
       expect(latestBundle(path.join(root, 'nope'))).toBe(null);
@@ -82,7 +74,6 @@ describe('which meeting', () => {
 });
 
 describe('the run, against a fake server', () => {
-  // The sidecar, faked: one voice everywhere, so the one remote participant names it (the 1:1 rule).
   const FAKE = `
 const fs = require('fs'); let b = '';
 process.stdin.on('data', (d) => { b += d; });
@@ -94,7 +85,6 @@ process.stdin.on('end', () => {
   if (q.mode === 'chunk') msg.chunk = { ownFrom: from, ownTo: to, pending: null, coveredSec: to, committed: 1, final: !!q.final };
   process.stdout.write(JSON.stringify(msg) + '\\n');
 });`;
-  // The saved transcript: the bundle's copy (as recorded) and the server's (since fixed by hand once).
   const RECORDED = [
     { speaker: 'others', text: 'a', start: 2, end: 8 },
     { speaker: 'Me', text: 'b', start: 9, end: 12 },

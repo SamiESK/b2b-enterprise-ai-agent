@@ -1,13 +1,3 @@
-/**
- * The run card (ADR 0018, src/shared/run-card.js): one card per request that
- * does real work, replacing the step trail and the reminder / file / email
- * cards that used to pile into the strip one after another.
- *
- * The screen recording that started this showed four loaders in a row, the
- * model's name as a step, cards popping in mid-answer, every action said three
- * times and the email card covering the conversation. Each rule below pins
- * one of those.
- */
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -120,10 +110,10 @@ describe('the email waits in its own row', () => {
     const onSettle = vi.fn();
     const row = buildConfirmRow(ACTION, { execute, onSettle });
     document.body.appendChild(row);
-    row.querySelector('.qmac-cact .qmac-btn').click();            // Review
+    row.querySelector('.qmac-cact .qmac-btn').click();
     row.querySelector('[data-do="edit"]').click();
     row.querySelector('[data-f="subject"]').value = 'Yesterday';
-    row.querySelector('.qmac-btn.qmac-pri').click();              // Send
+    row.querySelector('.qmac-btn.qmac-pri').click();
     await new Promise((r) => setTimeout(r, 0));
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ type: 'send_email', to: 'ayoub@gmail.com', subject: 'Yesterday' }));
     expect(onSettle).toHaveBeenCalledWith('done');
@@ -194,8 +184,6 @@ describe('wiring, in both windows', () => {
 
   it('blocks are read from the raw text: stripping first hid every live reminder and note card', () => {
     expect(strip).toMatch(/const _raw = normalizeControlMarkers\(String\(streamText \|\| ''\)\);\n[\s\S]{0,900}?\n\s*let snapshotText = stripControlBlocks\(_raw\);/);
-    // Cards come from the raw text, all of it or, for a continued answer, the
-    // part after the first half (whose cards are already drawn: answer-cut.test.js).
     expect(strip).toMatch(/const _cardsSrc = _cardsFrom \? _raw\.slice\(_cardsFrom\) : _raw;/);
     expect(strip).toMatch(/const _reminderMatch = _cardsSrc\.match\(/);
     expect(strip).toMatch(/const _noteBlocksText = NOTE_BLOCK_RE\.test\(_cardsSrc\) \? _cardsSrc : null;/);

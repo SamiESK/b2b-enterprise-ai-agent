@@ -1,42 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * server/scripts/microsoft-live-check.js — Microsoft 365 against a real
- * account, end to end, through the server's own code (ADR 0043).
- *
- * The session that built the connector could not reach Microsoft, so this is
- * the measurement. Each company's app runs on the company's OWN Microsoft app
- * (server/companyMicrosoftApp.js, ADR 0043 addendum 2026-11-08), so this runs
- * on one: a customer's, with their IT, or one registered in a Microsoft 365
- * trial by the same steps (companyMicrosoftApp.itGuide). Run it on a machine
- * with open egress, with the app's three values in the environment, never on
- * the command line (the secret is read without echoing it):
- *
- *   export MICROSOFT_CLIENT_ID=<Application (client) ID>
- *   export MICROSOFT_TENANT_ID=<Directory (tenant) ID>
- *   read -rs -p 'Client secret value: ' MICROSOFT_CLIENT_SECRET; echo; export MICROSOFT_CLIENT_SECRET
- *   node server/scripts/microsoft-live-check.js --check-app      the three values, as the admin's Save checks them
- *   node server/scripts/microsoft-live-check.js                  sign in, then every read and a refresh
- *   node server/scripts/microsoft-live-check.js --writes         …and every write, on yourself, undone where it can be
- *   node server/scripts/microsoft-live-check.js --sign-in --show "Continue with Microsoft": which addresses Microsoft
- *                                                               vouches for (one must be the invitation's)
- *
- * Options:
- *   --tz <IANA zone>         the clock to read and write in (default: this machine's)
- *   --mail-query <words>     what to search Outlook for (default: the newest in the inbox)
- *   --file-query <words>     what to search OneDrive and SharePoint for (default: "report")
- *   --person <name>          whom to look up (default: the first word of your own name)
- *   --company <name>         the OneDrive folder a company's app saves into (default: Live check)
- *   --login-hint <address>   the account Microsoft's page offers first (--sign-in)
- *   --show                   print subjects, names and file names (off: the output is often shared)
- *   --dry-run                print the sign-in address and stop (no network)
- *
- * It signs in through the loopback the app uses (http://localhost:43110), so
- * the app must be closed while it runs. It never prints a token or the
- * secret, and nothing it writes names the vendor.
- * Exit code 0 when every step passed, 1 when any failed, 2 for a setup problem.
- */
 
 const http = require('http');
 const crypto = require('crypto');
@@ -59,7 +23,6 @@ if (flag('--help') || flag('-h')) {
   process.exit(0);
 }
 
-// The company's own app, as the server runs it (companyMicrosoftApp.providerFor).
 const APP = {
   clientId: String(process.env.MICROSOFT_CLIENT_ID || '').trim().toLowerCase(),
   tenantId: String(process.env.MICROSOFT_TENANT_ID || '').trim().toLowerCase(),
@@ -89,15 +52,10 @@ async function step(name, fn) {
   }
 }
 
-/**
- * The one redirect, once: its query, or why it never came. On 127.0.0.1 and
- * ::1 both, as the app listens (ipc/auth.js): a browser may try either
- * address for localhost.
- */
 function waitForRedirect(state) {
   return new Promise((resolve, reject) => {
     const servers = [];
-    const closeAll = () => { for (const s of servers) { try { s.close(); } catch { /* closed */ } } };
+    const closeAll = () => { for (const s of servers) { try { s.close(); } catch { } } };
     const handler = (req, res) => {
       const u = new URL(req.url, `http://localhost:${PORT}`);
       if (u.pathname !== '/oauth-callback') { res.writeHead(404).end(); return; }
@@ -114,7 +72,7 @@ function waitForRedirect(state) {
       : e); });
     v4.listen(PORT, '127.0.0.1', () => {
       const v6 = http.createServer(handler);
-      v6.on('error', () => { /* no IPv6 loopback: 127.0.0.1 answers */ });
+      v6.on('error', () => { });
       v6.listen(PORT, '::1');
       servers.push(v6);
     });
@@ -128,7 +86,6 @@ function openBrowser(url) {
   else execFile('xdg-open', [url], () => {});
 }
 
-/** Microsoft's token endpoint, as the server calls it (routes/integrations.js, dataFetchers.js). */
 async function tokenRequest(fields) {
   const body = new URLSearchParams({ ...fields, client_id: cfg.clientId(), client_secret: cfg.clientSecret() });
   const res = await fetch(cfg.tokenUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: AbortSignal.timeout(15000) });
@@ -165,7 +122,6 @@ async function signIn() {
   return tokenRequest({ grant_type: 'authorization_code', code: q.code, redirect_uri: REDIRECT, code_verifier: verifier });
 }
 
-/** The three values, as an admin's Save checks them (companyMicrosoftApp.checkWithMicrosoft). */
 async function checkApp() {
   await step('the app, its directory and its secret, checked with Microsoft (client credentials)', async () => {
     const r = await MA.checkWithMicrosoft(APP);
@@ -177,13 +133,6 @@ async function checkApp() {
   });
 }
 
-/**
- * "Continue with Microsoft" in a company's app, through the server's own code
- * (microsoftSignIn.js): the page, the code for an id_token, its signature and
- * claims, and the addresses Microsoft vouches for. The server lets a person in
- * when one of those is an address that may sign in (an invitation, a member,
- * the company's domain); this shows them before anyone tries.
- */
 async function signInCheck() {
   const S = require('../microsoftSignIn');
   const secrets = S.newSecrets();
@@ -287,7 +236,6 @@ async function writes(token, account) {
       const rows = (await T.runTool('listOutlookEvents', { timeMin: G.zonedIso(new Date(start.getTime() - 60000), TZ), timeMax: G.zonedIso(new Date(start.getTime() + 3600000), TZ) }, { token, timeZone: TZ })).data.events || [];
       const ev = rows.find((e) => e.id === eventId);
       if (!ev) throw new Error(`not in the calendar between ${G.whenLabel(start, TZ)} and an hour later`);
-      // The two clocks (ADR 0043): asked for in the user's zone, sent as a UTC instant.
       if (new Date(ev.start).getTime() !== start.getTime()) throw new Error(`it starts at ${ev.start}, not ${G.zonedIso(start, TZ)}`);
       return `at ${ev.start}, as asked (${TZ})`;
     });

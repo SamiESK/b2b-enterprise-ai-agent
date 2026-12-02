@@ -4,17 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * Which of a person's rules are in force (memory.js splitRulesByAppScope),
- * from the app in front and, since 2026-11-03, the site its tab is on.
- *
- * On a Mac the desktop names the focused PROCESS ("Google Chrome"), never the
- * tab, so "end every email with Cheers" never applied while writing in Gmail
- * in a browser (found by the scorecard's Rules cases). The tab's title comes
- * along as styleContext; its last segment is the site ("… - Gmail"). The site
- * is matched as a whole word only: any page can put any word in its title,
- * and a tab called "Timeline" must not switch on a chat app's rule.
- */
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const { tabSiteName, splitRulesByAppScope } = require_(path.join(SERVER, 'memory.js'));
