@@ -8,27 +8,6 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * CREDITS AND THE MONTHLY COST CEILING RESET ON THE SUBSCRIBER'S OWN BILLING
- * DATE, NOT THE 1ST OF THE CALENDAR MONTH.
- *
- * They used to reset on `date_trunc('month', CURRENT_DATE)` for every
- * account alike — so anyone who subscribed after the 1st got a SECOND full
- * credit pool days later, on the next calendar-month boundary, before Stripe
- * had renewed or charged them at all. Stripe's billing period is neither
- * fixed-length nor calendar-aligned, so lining the reset up with it needs an
- * actual record of each period's boundaries: a `billing_periods` row per
- * renewal, written by the webhook, read by planGate.currentPeriodStart and
- * shared by both the premium-credit pool (planGate.premiumAllowance) and the
- * monthly cost ceiling (usageMeter.checkQuota) so the two resets still land
- * together, just on a different day per subscriber.
- *
- * An account with no billing_periods row (never subscribed, a
- * PLAN_OVERRIDES test account, or an existing subscriber who hasn't hit a
- * renewal since this shipped) keeps the calendar-month behavior this
- * replaces — temporary for a real subscriber, permanent for one with no
- * Stripe subscription at all.
- */
 describe('billing period: schema', () => {
   const m = noComments(src('migrations.js'));
 
@@ -56,9 +35,6 @@ describe('billing period: recorded by the webhook, every renewal', () => {
     expect(fn).toMatch(/if \(uid && active && periodStart && periodEnd\) \{/);
     expect(fn).toMatch(/INSERT INTO billing_periods \(user_id, plan, period_start, period_end\)/);
     expect(fn).toMatch(/ON CONFLICT \(user_id, period_start\) DO UPDATE SET plan = EXCLUDED\.plan, period_end = EXCLUDED\.period_end/);
-    // A renewal is what changes period_start, so the same period re-arriving
-    // (e.g. a plan swap mid-period) is a harmless no-op via ON CONFLICT —
-    // not a second row, not a second reset.
     expect(fn.match(/period_start/g).length).toBeGreaterThanOrEqual(3);
   });
 
@@ -104,7 +80,6 @@ describe('billing period: read by planGate.currentPeriodStart, shared with the c
     expect(fn).toMatch(/const periodStart = await currentPeriodStart\(userId\);/);
     expect(fn).toMatch(/date >= \$2::date`,\s*\n\s*\[userId, periodStart\]/);
     expect(fn).not.toMatch(/date_trunc\('month', CURRENT_DATE\)/);
-    // The refusal message no longer promises a specific calendar date it can't keep.
     expect(fn).toMatch(/resets on your renewal date/);
     expect(fn).not.toMatch(/resets on the 1st/);
   });

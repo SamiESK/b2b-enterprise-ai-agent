@@ -1,26 +1,5 @@
 'use strict';
 
-/**
- * onpremLicense.js — a self-hosted server obeys QuickMind's license
- * (ADR 0047). Off unless QM_ONPREM_LICENSE_KEY is set, which is how a
- * customer's own server is installed; QuickMind's servers never set it.
- *
- * On: every hour the server checks in with QuickMind (QM_LICENSE_SERVER,
- * default https://api.tryquickmind.com) and keeps the signed token it gets
- * back, in memory and in its database (so a restart without the network
- * still has it). `current()` is the verdict every license check reads
- * (enterpriseLicense.licenseState, the seat checks, authenticate):
- *
- *   · no token that QuickMind's key signed for THIS server's key → refused
- *   · the license paused at QuickMind                             → refused
- *   · no newer token for 7 days (the grace)                       → refused
- *   · the clock set back behind a time the server already saw     → refused
- *   · otherwise allowed, with the token's seat count as the limit
- *
- * Refused means every request except /health and the license status: the
- * kill switch. It fails closed: no public key in licenseToken.js, no token,
- * or a token that does not verify, and nothing is served.
- */
 
 const os = require('os');
 const T = require('./licenseToken');
@@ -29,9 +8,9 @@ const logger = require('./logger');
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000;
 
-let _token = null;        // the latest verified token text
-let _payload = null;      // its payload
-let _lastSeen = 0;        // the latest clock time this server has recorded
+let _token = null;
+let _payload = null;
+let _lastSeen = 0;
 let _lastError = null;
 let _timer = null;
 let _deps = { publicKeys: null, fetch: null, db: null, now: () => Date.now() };
@@ -40,13 +19,11 @@ function mode() { return !!(process.env.QM_ONPREM_LICENSE_KEY || '').trim(); }
 function keyHash() { return T.hashKey(process.env.QM_ONPREM_LICENSE_KEY || ''); }
 function _db() { return _deps.db || require('./db').pool; }
 
-/** null on QuickMind's own servers; else { ok, reason, seats? }. */
 function current() {
   if (!mode()) return null;
   return T.judge(_payload, { keyHash: keyHash(), now: _deps.now(), lastSeen: _lastSeen });
 }
 
-/** The seat limit to enforce: the lower of the company's own and the license's. */
 function seatsFor(companySeats) {
   const v = current();
   if (!v) return companySeats;
@@ -58,7 +35,7 @@ function seatsFor(companySeats) {
 function _accept(token) {
   const p = T.verify(token, _deps.publicKeys || T.PUBLIC_KEYS);
   if (!p || p.keyHash !== keyHash()) return false;
-  if (_payload && p.issuedAt < _payload.issuedAt) return false;   // never go back to an older token
+  if (_payload && p.issuedAt < _payload.issuedAt) return false;
   _token = token; _payload = p;
   return true;
 }
@@ -90,7 +67,6 @@ async function _members() {
   } catch { return null; }
 }
 
-/** One check-in. Returns true when a new token was taken. */
 async function checkIn() {
   const now = _deps.now();
   _lastSeen = Math.max(_lastSeen, now);
@@ -125,7 +101,6 @@ async function checkIn() {
   }
 }
 
-/** Start checking in (on boot). A no-op on QuickMind's own servers. */
 async function start() {
   if (!mode()) return;
   if (!(_deps.publicKeys || T.PUBLIC_KEYS).length) logger.error('license', 'no license public key is built in: this server will refuse every request');
@@ -140,7 +115,6 @@ async function start() {
 
 function stop() { if (_timer) clearTimeout(_timer); _timer = null; }
 
-/** What /health and the admin page may show. Never the token or key. */
 function status() {
   if (!mode()) return null;
   const v = current();
@@ -153,7 +127,6 @@ function status() {
   };
 }
 
-/** Tests only. */
 function _setDeps(d) { _deps = { ..._deps, ...d }; }
 function _reset() { _token = null; _payload = null; _lastSeen = 0; _lastError = null; stop(); }
 

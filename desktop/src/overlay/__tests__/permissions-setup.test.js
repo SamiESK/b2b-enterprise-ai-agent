@@ -1,14 +1,3 @@
-/**
- * Setup's permissions, one per screen (docs/adr/0030-asking-for-permissions.md).
- *
- * 2026-10-23: the screen was six cards at once (Microphone, Screen Context,
- * Meeting Audio, Accessibility, App Control, Full Disk Access), seven macOS
- * asks and three trips to System Settings before the user had tried
- * anything. Now: Microphone, then "Use QuickMind in any app" (macOS's System
- * Events pop-up, then Accessibility), then Screen & audio, each moving on by
- * itself; the rest is asked when a feature needs it. These boot the real
- * onboarding.js against a stand-in for main and click through it.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -67,9 +56,7 @@ describe('Mac: three steps, one at a time', () => {
     expect(text()).toContain('Step 1 of 3');
     expect(text()).toContain('Let QuickMind hear you');
     expect(api.setPermissionsPending).toHaveBeenCalledWith(true);
-    // none of the old cards
     for (const gone of ['Meeting Audio', 'App Control', 'Full Disk Access', 'Screen Context', 'Just a few quick permissions']) expect(text()).not.toContain(gone);
-    // an empty slot is left out, not printed (replaceChildren writes "null")
     expect(text()).not.toMatch(/null/);
 
     button('Allow microphone').click();
@@ -85,7 +72,7 @@ describe('Mac: three steps, one at a time', () => {
     perms.mic = 'granted';
     boot();
     await tick(50);
-    expect(text()).toContain('Step 2 of 3');   // mic was already on: no beat on it
+    expect(text()).toContain('Step 2 of 3');
     button('Turn on').click();
     await tick(10);
     expect(api.requestAutomationPermission).toHaveBeenCalledWith('systemEvents');
@@ -94,10 +81,9 @@ describe('Mac: three steps, one at a time', () => {
     expect(text()).toContain('Waiting for you in System Settings…');
     expect(button('Open System Settings again')).toBeTruthy();
 
-    perms.accessibility = true;   // dropped into the list
+    perms.accessibility = true;
     await tick(810);
     expect(text()).toContain('QuickMind works in every app');
-    // the moment it turns on: main closes Settings (if QuickMind opened it) and brings setup back
     expect(api.permissionsDone).toHaveBeenCalledWith('access');
     await tick(950);
     expect(text()).toContain('Step 3 of 3');
@@ -125,14 +111,14 @@ describe('Mac: three steps, one at a time', () => {
     expect(api.requestScreenRecordingPermission).toHaveBeenCalledTimes(1);
     expect(button('I’ve turned it on')).toBeTruthy();
 
-    fresh = true;   // this process can't see it; a new one can
-    await tick(850);   // the next poll asks the fresh check
+    fresh = true;
+    await tick(850);
     expect(api.screenGrantFresh).toHaveBeenCalled();
     expect(text()).toContain('On. It switches on when QuickMind reopens');
     expect(api.permissionsDone).toHaveBeenCalledWith('screen');
     await tick(950);
     expect(api.setPermissionsPending).toHaveBeenLastCalledWith(false);
-    expect(text()).not.toContain('See your screen, hear your meetings');   // on into the tour
+    expect(text()).not.toContain('See your screen, hear your meetings');
   });
 
   it('Skip moves on without asking anything', async () => {
@@ -154,7 +140,7 @@ describe('Mac: three steps, one at a time', () => {
     expect(text()).toContain('Step 1 of 3');
     expect(text()).toContain('Microphone is on');
     await tick(2000);
-    expect(text()).toContain('Step 1 of 3');   // nothing moves on by itself here
+    expect(text()).toContain('Step 1 of 3');
     button('Continue').click();
     await tick(10);
     expect(text()).toContain('Step 2 of 3');
@@ -166,7 +152,7 @@ describe('Mac: three steps, one at a time', () => {
     await tick(100);
     expect(text()).not.toContain('Step 1 of 3');
     expect(api.setPermissionsPending).toHaveBeenLastCalledWith(false);
-    expect(api.permissionsDone).not.toHaveBeenCalled();   // nothing was asked: nothing to close
+    expect(api.permissionsDone).not.toHaveBeenCalled();
   });
 
   it('a returning account on a new Mac finishes the steps, then reopens once for Screen & audio', async () => {
@@ -218,25 +204,18 @@ describe('the wiring behind it', () => {
     expect(done).toMatch(/require\('\.\.\/lib\/relaunch'\)\.relaunchApp\(\)/);
     expect(done.indexOf("relaunchApp()")).toBeLessThan(done.indexOf('windowManager.createOverlayWindow(store)'));
     expect(done).toMatch(/if \(!reopen\) setTimeout\(\(\) => \{\s*try \{ require\("\.\.\/lib\/focusTracker"\)\.startAppTracking\(\)/);
-    // no burst of browser prompts the moment setup ends: they come on first use
     expect(done).not.toMatch(/enableBrowserDomAccessMac/);
     expect(done).toMatch(/store\.set\("browserDomAccessSetup", true\)/);
   });
 
   it('a launch that opens the sign-in, setup or code screen asks macOS for nothing', () => {
-    // 2026-10-23: signed out, with permissions reset, the app put macOS's
-    // "control System Events" prompt over the sign-up form 0.6 s in. The
-    // running-apps scan, the focus tracker and the input hook started on
-    // onboardingComplete alone, a per-machine flag that outlives a sign-out.
     const main = read('main.js');
     expect(main).not.toMatch(/if \(process\.platform === 'darwin' && store\.get\('onboardingComplete'\)\) startMacContextWatchers\(\);/);
-    // only the branch that opens the main window sets it, and starts the scan
     const appBranch = main.slice(main.indexOf('} else if (hasAuthUser) {'), main.indexOf('} else if (!isLoginLaunch) {'));
     expect(appBranch).toMatch(/windowManager\.createOverlayWindow\(store\);\s*_openedTheApp = true;\s*if \(process\.platform === 'darwin'\) startMacContextWatchers\(\);/);
     expect(main.match(/_openedTheApp = true;/g)).toHaveLength(1);
     expect(main).toMatch(/if \(_openedTheApp\) setTimeout\(_startInputHook, 5000\);/);
     expect(main).toMatch(/if \(_openedTheApp\) \{\s*const \{ startAppTracking \} = require\('\.\/lib\/focusTracker'\);/);
-    // leaving the sign-in window, complete-onboarding starts all three
     const auth = read('ipc/auth.js');
     const done = auth.slice(auth.indexOf('ipcMain.handle("complete-onboarding"'), auth.indexOf('ipcMain.handle("check-permissions"'));
     for (const start of ['startAppTracking()', 'startMacContextWatchers?.()', 'startInputHook?.()']) expect(done).toContain(start);

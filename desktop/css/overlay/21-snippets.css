@@ -1,6 +1,3 @@
-/* ══════════════════════════════════════════
-   SNIPPETS VIEW  (sn-*)
-══════════════════════════════════════════ */
 
 .sn-panel {
   display:flex; flex-direction:column;
@@ -8,7 +5,6 @@
   font-family:'DM Sans',sans-serif;
 }
 
-/* ── Header ── */
 .sn-header {
   display:flex; align-items:flex-end; justify-content:space-between;
   gap:24px; padding:24px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 18px; flex-shrink:0;
@@ -32,7 +28,6 @@
 }
 .sn-add-btn:hover { opacity:0.88; }
 
-/* ── Tabs + Search row ── */
 .sn-tabs-row {
   display:flex; align-items:flex-end; justify-content:space-between;
   gap:16px; padding:0 max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 14px;
@@ -41,7 +36,6 @@
 }
 .sn-tabs { display:flex; align-items:center; gap:4px; }
 
-/* Underline tab */
 .sn-tab {
   position:relative; padding:8px 14px;
   background:transparent; border:none; cursor:pointer; font-family:var(--font);
@@ -55,13 +49,11 @@
   font-weight:500; font-variant-numeric:tabular-nums;
 }
 .sn-tab.active .sn-tab-count { color:rgba(255,255,255,0.55); }
-/* Active underline */
 .sn-tab.active::after {
   content:""; position:absolute; left:8px; right:8px; bottom:-15px;
   height:2px; background:rgba(255,255,255,0.92); border-radius:1px;
 }
 
-/* Search */
 .sn-search-inner {
   display:flex; align-items:center; gap:8px; min-width:240px;
   padding:6px 12px; border-radius:10px;
@@ -84,12 +76,9 @@
 }
 .sn-search::placeholder { color:rgba(255,255,255,0.45); }
 
-/* ── Scroll area ── */
 .sn-scroll { flex:1; overflow-y:auto; overflow-x:hidden; padding-top:20px; padding-bottom:40px; }
 
-/* ── Banner (pink-forward gradient) ── */
 .sn-banner {
-  /* Full width of the column, like the header and the list (see .dv-banner). */
   position:relative; overflow:hidden; margin:0 0 18px;
   background:linear-gradient(135deg,
     rgba(244,114,182,0.13) 0%, rgba(167,139,250,0.10) 50%, rgba(110,231,183,0.10) 100%);
@@ -124,7 +113,6 @@
 }
 .sn-banner__text strong { font-weight:500; color:rgba(255,255,255,0.92); }
 
-/* Chip row: trigger → arrow → expansion pairs */
 .sn-banner-chips { display:flex; flex-wrap:wrap; gap:8px; position:relative; }
 .sn-banner-pair {
   display:inline-flex; align-items:center; gap:6px;
@@ -146,7 +134,6 @@
   font-size:11.5px; font-weight:500;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
-/* "Add new snippet" chip */
 .sn-banner-chip--add {
   display:inline-flex; align-items:center; gap:6px;
   height:30px; padding:0 12px; border-radius:999px;
@@ -154,7 +141,6 @@
   color:#0a0a0d; font-size:12.5px; font-weight:600; cursor:pointer;
 }
 
-/* ── Snippet list card ── */
 .sn-list-card {
   margin:0 32px;
   background:rgba(255,255,255,0.02);
@@ -163,7 +149,6 @@
 }
 .sn-list-sep { height:1px; background:rgba(255,255,255,0.04); margin:0 16px; }
 
-/* ── Snippet row ── */
 .sn-item {
   display:flex; align-items:center; gap:12px;
   padding:12px 16px; cursor:pointer; position:relative;
@@ -171,12 +156,10 @@
 }
 .sn-item:hover { background:rgba(255,255,255,0.04); }
 
-/* Star column */
 .sn-item-star-col {
   color:#FCD34D; display:inline-flex; flex-shrink:0;
 }
 
-/* Content: trigger → expansion */
 .sn-item-content {
   flex:1; min-width:0;
   display:flex; align-items:center; gap:10px;
@@ -197,7 +180,6 @@
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 
-/* Time: fades on hover */
 .sn-item-time {
   position:absolute; right:16px;
   font-size:11px; color:rgba(255,255,255,0.35);
@@ -206,7 +188,6 @@
 }
 .sn-item:hover .sn-item-time { opacity:0; }
 
-/* Hover actions */
 .sn-item-actions {
   position:absolute; right:16px; top:50%; transform:translateY(-50%);
   display:flex; align-items:center; gap:4px;
@@ -226,7 +207,6 @@
 .sn-item-act-star:hover { color:#FCD34D !important; background:rgba(252,211,77,0.1) !important; }
 .sn-item-act-del:hover { background:rgba(248,113,113,0.18) !important; color:#FCA5A5 !important; }
 
-/* ── Skeleton loading ── */
 .sn-skel {
   background:linear-gradient(90deg,
     rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.09) 50%, rgba(255,255,255,0.04) 75%);
@@ -245,7 +225,6 @@
 .sn-skel-exp { height:13px; border-radius:5px; flex:1; }
 .sn-skel-time { width:60px; height:12px; border-radius:4px; flex-shrink:0; margin-left:auto; }
 
-/* ── Empty state ── */
 .sn-empty {
   padding:60px 24px; text-align:center;
   color:rgba(255,255,255,0.45); font-size:13px;
@@ -254,12 +233,7 @@
   border-radius:14px; margin:0 32px;
 }
 
-/* ═══════════════════════════════════════
-   ADD / EDIT SNIPPET MODAL
-═══════════════════════════════════════ */
 
-/* The scrim and the panel's material, and how both come in: 04-glass.css
-   (glass panels). */
 .sn-modal-overlay {
   position:fixed; inset:0; z-index:9999;
   display:flex; align-items:center; justify-content:center;
@@ -286,7 +260,6 @@
 }
 .sn-modal-close:hover { background:rgba(255,255,255,0.08); }
 
-/* Field labels */
 .sn-modal-label {
   display:block;
   font-size:11px; font-weight:500; letter-spacing:0.4px; text-transform:uppercase;
@@ -294,7 +267,6 @@
 }
 .sn-modal-field { display:flex; flex-direction:column; gap:6px; }
 
-/* Trigger input — periwinkle border */
 .sn-modal-input {
   width:100%; box-sizing:border-box;
   padding:12px 14px; border-radius:10px;
@@ -305,7 +277,6 @@
 }
 .sn-modal-input::placeholder { color:rgba(255,255,255,0.35); }
 
-/* Expansion textarea — neutral border, periwinkle on focus */
 .sn-modal-textarea {
   width:100%; box-sizing:border-box;
   padding:12px 14px; border-radius:10px; resize:vertical; min-height:120px;
@@ -317,7 +288,6 @@
 .sn-modal-textarea::placeholder { color:rgba(255,255,255,0.35); }
 .sn-modal-textarea:focus { border-color:rgba(165,180,252,0.45); }
 
-/* Actions */
 .sn-modal-btns {
   display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:2px;
 }
@@ -335,9 +305,6 @@
 }
 .sn-btn-save:disabled { background:rgba(255,255,255,0.2); color:rgba(255,255,255,0.5); cursor:not-allowed; }
 
-/* ═══════════════════════════════════════
-   DELETE CONFIRMATION MODAL
-═══════════════════════════════════════ */
 
 .sn-delete-text {
   margin:0; font-size:13px; line-height:1.55;

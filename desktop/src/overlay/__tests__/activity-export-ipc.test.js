@@ -5,15 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * Admin › Activity's Export CSV in the main process (ipc/enterprise.js,
- * ADR 0037 addendum 2026-11-06, phase 3). The real handlers, with Electron
- * and the API stood in for: the server's file is asked for first (a refusal
- * is said on the page, with no dialog), then saved where the admin chooses,
- * byte for byte (its byte-order mark included, so a spreadsheet reads it as
- * UTF-8), under the name the server gave it, cleaned. Only the filters the
- * page offers go to the server, and only from a company's app.
- */
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const req = createRequire(import.meta.url);
@@ -61,7 +52,7 @@ describe('Export CSV', () => {
     expect(path.basename(opts.defaultPath)).toBe('activity-requests-7d-2026-11-24.csv');
     expect(opts.filters).toEqual([{ name: 'CSV (spreadsheet)', extensions: ['csv'] }]);
     const saved = readFileSync(path.join(dir, 'activity-requests-7d-2026-11-24.csv'));
-    expect(saved.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));   // the byte-order mark
+    expect(saved.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
     expect(saved.toString('utf8')).toBe(CSV);
   });
 

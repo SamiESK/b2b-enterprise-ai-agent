@@ -8,13 +8,6 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const dns = require('dns');
 const { isBlockedAddress, checkUrl, safeFetch, _makeSafeFetch, BlockedUrlError, MAX_REDIRECTS } = require('../safeFetch');
 
-/**
- * SSRF (2026-10-05 review): a user-added MCP server made the API fetch URLs
- * the user, or that server's metadata, chose — including this machine's own
- * services and the EC2 metadata endpoint that hands out AWS credentials.
- * safeFetch allows https to public addresses only, checked at connect time,
- * and re-checks every redirect.
- */
 describe('isBlockedAddress', () => {
   it.each([
     '127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.1.1', '0.0.0.0',
@@ -95,9 +88,6 @@ describe('wiring: every MCP request goes through safeFetch', () => {
   const routes = readFileSync(path.join(ROOT, 'routes/mcp.js'), 'utf8');
 
   it('the SDK\'s auth() and the transport each run in ONE place, on mcpFetch, which is safeFetch', () => {
-    // One authorize() and one openSession() serve a person's servers and an
-    // organization's (companyMcp.js, ADR 0040) alike. mcpFetch only adds a
-    // User-Agent (Cloudflare refuses fetch's default) and calls safeFetch.
     expect(client).toMatch(/function mcpFetch\(input, init = \{\}\) \{[\s\S]{0,400}?return safeFetch\(input, \{ \.\.\.init, headers \}\);/);
     expect(client).toMatch(/return mcpAuthorize\(provider, \{ \.\.\.opts, fetchFn: mcpFetch \}\);/);
     expect(client).toMatch(/new StreamableHTTPClientTransport\(new URL\(serverUrl\), \{ authProvider: provider, fetch: mcpFetch \}\)/);
@@ -105,7 +95,6 @@ describe('wiring: every MCP request goes through safeFetch', () => {
     expect((client.match(/new StreamableHTTPClientTransport\(/g) || []).length).toBe(1);
     expect(client).toMatch(/await authorize\(provider, \{ serverUrl \}\)/);
     expect(client).toMatch(/await authorize\(provider, \{ serverUrl, authorizationCode: code \}\)/);
-    // The organization's flow never builds its own: it borrows these.
     const company = readFileSync(path.join(ROOT, 'companyMcp.js'), 'utf8');
     expect(company).not.toMatch(/mcpAuthorize|new StreamableHTTPClientTransport|require\('@modelcontextprotocol/);
     expect(company).toMatch(/require\('\.\/integrations\/mcpClient'\)/);
@@ -118,12 +107,6 @@ describe('wiring: every MCP request goes through safeFetch', () => {
 });
 
 describe('what it hands back is the Response everyone checks for', () => {
-  // A tester's Compass, 2026-11-05: its developer's logs showed QuickMind-MCP/1.0
-  // fetch both discovery documents (200) and never send the registration; the
-  // admin read "[object Response]". undici's own fetch (needed for the SSRF
-  // dispatcher) returns undici's Response, which is not `instanceof` the global
-  // one, and the MCP SDK reads an error reply only when it is: it took the
-  // object itself for the body, and the status and the page were lost.
   const undici = require('undici');
   const blocked = () => new undici.Response('<!DOCTYPE html><html><head><title>Attention Required! | Cloudflare</title></head><body>Sorry, you have been blocked</body></html>',
     { status: 403, headers: { 'content-type': 'text/html' } });

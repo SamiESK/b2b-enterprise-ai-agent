@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Minimal reimplementation of stats functions for unit testing
-// (avoids DOM side-effects from importing the actual module)
 
 const INTENT_LABELS = {
   general: 'General', reply: 'Reply', rewrite: 'Rewrite',
@@ -35,7 +33,6 @@ function recCmd(storage, { cmd, intent, response, dispatch }) {
   if (dispatch) dispatch(new CustomEvent('qm:stats-updated'));
 }
 
-// Mock localStorage
 function makeMockStorage() {
   const store = {};
   return {

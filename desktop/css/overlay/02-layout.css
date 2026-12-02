@@ -1,20 +1,8 @@
-/* ══ BASE ══ */
 html,body{width:100%;height:100%;overflow:hidden;font-family:var(--font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;color:var(--t1);background:transparent;}
 body{display:flex;position:relative;}
-/* Window glass — the .app container acts as the acrylic tinted surface */
 .app{
   display:flex;width:100%;height:100%;position:relative;z-index:1;
   background:var(--bg-base);
-  /* ── THE GLASS CARRIES LIGHT, NOT HUE ────────────────────────────────────
-     This was `saturate(180%)`, which BOOSTS the sampled backdrop's colour by
-     nearly double before `--bg-base`'s 22% of transparency lets it through. On
-     a blue wallpaper that is not a tint, it is a wash: every surface in the
-     product went teal, and no amount of detecting "is it maximized" was ever
-     going to fix a filter that amplifies whatever is behind the window.
-
-     Pulled below 100% instead, so the backdrop contributes LUMINANCE — the
-     light and dark of what is behind, which is what makes glass read as glass —
-     with its hue mostly drained. The blur is untouched. */
   backdrop-filter:blur(80px) saturate(45%);
   -webkit-backdrop-filter:blur(80px) saturate(45%);
   border:1px solid var(--bdr);
@@ -22,53 +10,25 @@ body{display:flex;position:relative;}
   overflow:hidden;
 }
 
-/* Fullscreen (green button): the OS squares the native window, but this
-   container's own rounding + border would show a rounded inset with the black
-   Space peeking through the corners. Go edge-to-edge and square. The tint stays
-   glass (see 01-tokens.css's .qm-fullscreen override). Toggled by windowManager
-   on enter/leave-full-screen. */
 html.qm-fullscreen .app{
   border-radius:0;
   border:none;
 }
-/* Liquid Glass (macOS 26 trial): the glass view is cut to
-   lib/liquidGlass.js's LIQUID_GLASS_RADIUS, the larger macOS 26 window
-   corner, and the app's own edge has to sit exactly on it. Fullscreen squares
-   both (the glass is re-added with radius 0 there). */
 html.qm-liquid-glass:not(.qm-fullscreen) .app{
   border-radius:16px;
 }
 
-/* ══ AMBIENT ORBS ══ */
 .orb{position:fixed;border-radius:50%;pointer-events:none;z-index:0;opacity:0.7;}
 .orb-1{width:560px;height:560px;top:-200px;right:-140px;background:radial-gradient(circle,rgba(123,110,246,0.10) 0%,transparent 66%);animation:oa 15s ease-in-out infinite alternate;}
 .orb-2{width:440px;height:440px;bottom:-170px;left:-90px;background:radial-gradient(circle,rgba(52,211,153,0.06) 0%,transparent 66%);animation:oa 20s ease-in-out infinite alternate-reverse;}
 .orb-3{width:300px;height:300px;top:40%;left:40%;background:radial-gradient(circle,rgba(244,114,182,0.04) 0%,transparent 66%);animation:oa 25s ease-in-out infinite alternate;}
 @keyframes oa{from{transform:translate(0,0) scale(1);}to{transform:translate(40px,30px) scale(1.12);}}
-/* None over Liquid Glass: the glass is the atmosphere there, and through its
-   clearer material the purple/green/pink orbs read as a blue-purple cast on the
-   whole window ("I want like a grey color"). The shade is neutral grey too. */
 html.qm-liquid-glass .orb{display:none;}
 @keyframes spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
 @keyframes detailSlideUp{from{opacity:0;transform:translateX(-50%) translateY(16px);}to{opacity:1;transform:translateX(-50%) translateY(0);}}
 
-/* ══ LAYOUT ══ */
 
-/* ══ MAIN ══ */
 .main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative;z-index:1;background:transparent;}
-/* THE PLATE (Liquid Glass only; lib/glassShade.js readPlate). Over a busy
-   window behind, the 33% default let bright shapes show straight through the
-   text, so the window carries one more layer: 62% in all at the default
-   slider. It lies on the WHOLE window, sidebar included. It was on the content
-   pane alone, and the sidebar and the content then read as two different
-   tints ("they need to be unified and the same"). 62% is at slider 60, about
-   54% at 50, and nothing at the default, 0 (bare glass). Layered over --bg-base as a
-   flat gradient, so the window still has ONE ground. Derived from the same
-   --bg-alpha the slider writes, so it scales to nothing at 0 and holds above
-   the default. The two numbers are READ_PLATE_MAX and READ_PLATE_SLOPE;
-   liquid-glass.test.js holds them equal. Defined on <html>, not .app, because
-   the panels that open inside the window wear this same ground (04-glass.css,
-   glass panels) and they sit outside .app. */
 html.qm-liquid-glass{
   --qm-plate:rgba(18,18,18,min(0.433,calc(var(--bg-alpha,0) * 1.3121)));
 }
@@ -76,7 +36,6 @@ html.qm-liquid-glass .app{
   background:linear-gradient(var(--qm-plate),var(--qm-plate)),var(--bg-base);
 }
 
-/* ── Top bar ── */
 .topbar{
   display:flex;align-items:center;justify-content:flex-end;
   padding:0 20px;height:44px;flex-shrink:0;
@@ -86,10 +45,6 @@ html.qm-liquid-glass .app{
 .topbar-drag{
   flex:1;height:100%;-webkit-app-region:drag;
 }
-/* Resize gutter — see the note in overlay.html. Chromium subtracts these
-   no-drag rectangles from every drag region they overlap, so the OS resize
-   zone owns the outer 8px on all four edges. Fullscreen has no edges to grab
-   and the strips would only eat clicks along the borders of the screen. */
 .win-gutter{position:fixed;z-index:2147483000;-webkit-app-region:no-drag;background:transparent;touch-action:none;}
 .win-gutter--t{top:0;left:8px;right:8px;height:8px;cursor:ns-resize;}
 .win-gutter--b{bottom:0;left:8px;right:8px;height:8px;cursor:ns-resize;}
@@ -100,18 +55,10 @@ html.qm-liquid-glass .app{
 .win-gutter--tr{top:0;right:0;width:12px;height:12px;cursor:nesw-resize;}
 .win-gutter--bl{bottom:0;left:0;width:12px;height:12px;cursor:nesw-resize;}
 html.qm-fullscreen .win-gutter{display:none;}
-/* Windows: no extra right padding — custom HTML controls replace native overlay */
 .topbar-actions{
   display:flex;align-items:center;gap:4px;
   -webkit-app-region:no-drag;flex-shrink:0;flex-wrap:nowrap;
 }
-/* macOS: the bell and the photo sit lower than the bar's middle. Centred in
-   the 44px bar the photo was 8px from the window's top edge and 24px from its
-   right, crowding the rounded corner ("bring this down a bit more, it's too
-   close to the top right corner", 2026-10-28); now 16px. The row runs a few
-   px past the bar, so it stays above the page under it. Both popups open from
-   the buttons' own rects (account-menu.js, notifications.js), so they follow.
-   Not Windows: its window buttons are in this row and belong at the very top. */
 html.platform-mac .topbar-actions{align-self:flex-start;margin-top:13px;position:relative;z-index:2;}
 .topbar-icon-btn{
   width:32px;height:32px;display:flex;align-items:center;justify-content:center;
@@ -120,12 +67,7 @@ html.platform-mac .topbar-actions{align-self:flex-start;margin-top:13px;position
 }
 .topbar-icon-btn:hover{background:var(--bg-hovr);color:#fff;}
 
-/* The account's photo beside the bell: 14-profile.css .profile-btn. */
 
-/* ── An update, beside the photo (#topbarUpdateWrap) ──
-   Only while a newer version exists: the Settings footer's button
-   (07-settings.css, update-button.js) as a pill left of the bell. Settings'
-   accent tokens live on .qm-settings, and the top bar is outside it. */
 .topbar-update{
   display:flex;align-items:center;margin-right:6px;
   --qm-accent:#2563EB;--qm-accent-hover:#1d4ed8;
@@ -133,7 +75,6 @@ html.platform-mac .topbar-actions{align-self:flex-start;margin-top:13px;position
 .topbar-update[hidden]{display:none;}
 .topbar-update .qm-update-btn{height:30px;box-sizing:border-box;padding:0 12px;border-radius:999px;white-space:nowrap;}
 
-/* Legacy compat */
 .topbar-title{font-size:13px;font-weight:500;color:var(--t2);letter-spacing:0.01em;}
 .icon-btn{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:none;background:transparent;color:var(--t3);border-radius:var(--r-xs);cursor:pointer;transition:all 0.14s;}
 .icon-btn:hover{background:var(--bg-hovr);color:var(--t2);}
@@ -148,32 +89,20 @@ html.platform-mac .topbar-actions{align-self:flex-start;margin-top:13px;position
 .s-dot.offline{background:var(--red);box-shadow:0 0 6px var(--red);}
 @keyframes dpulse{0%,100%{opacity:1;}50%{opacity:0.3;}}
 
-/* ══ VIEWS ══ */
 .view{display:none;flex:1;overflow:hidden;flex-direction:column;}
 .view.active{display:flex;animation:venter 0.28s var(--ease) both;}
 @keyframes venter{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
-/* ── THE CENTRING PRIMITIVE ──
-   Horizontal PADDING absorbs the excess rather than a max-width wrapper, for
-   two reasons: it needs no extra element in twelve views, and the scrollbar
-   stays on the window edge where people expect it instead of floating at the
-   column's right margin.
-   Per-view rules below set VERTICAL padding only; any that sets a horizontal
-   one is opting that section out, which should be a deliberate act with a
-   comment (the memory map is the one that legitimately does). */
 .view-scroll{
   flex:1;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth;
   padding:18px max(var(--content-gutter), calc((100% - var(--content-col)) / 2));
 }
 
-/* ── Shared empty state ── */
 .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 16px;text-align:center;color:var(--t3);gap:6px;}
 .empty-state svg{width:26px;height:26px;opacity:0.28;margin-bottom:4px;}
 .empty-state p{font-size:12px;line-height:1.5;}
 
-/* ── Shared section label ── */
 .sec-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.10em;color:var(--t3);}
 
-/* ── Windows custom window controls ── */
 .win-controls{display:flex;align-items:center;margin-left:6px;flex-shrink:0;}
 .win-ctrl{
   width:34px;height:28px;display:flex;align-items:center;justify-content:center;
@@ -183,7 +112,6 @@ html.platform-mac .topbar-actions{align-self:flex-start;margin-top:13px;position
 .win-ctrl:hover{background:rgba(255,255,255,0.08);color:#fff;}
 .win-ctrl-close:hover{background:rgba(232,64,64,0.85);color:#fff;}
 
-/* ── Empty states ── */
 .qm-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 12px; padding: 60px 24px; text-align: center;
@@ -198,8 +126,3 @@ html.platform-mac .topbar-actions{align-self:flex-start;margin-top:13px;position
 }
 .qm-empty__cta:hover { background: #1d4ed8; }
 
-/* NO `body.qm-maximized` RULE ANY MORE. A conditional surface meant the app had
-   two appearances and a threshold between them, and every build of the
-   detection put the threshold somewhere wrong — including a flat surface that
-   survived the restore and left the window solid black. One surface at every
-   size is worth more than a clever one. See --bg-base in 01-tokens.css. */

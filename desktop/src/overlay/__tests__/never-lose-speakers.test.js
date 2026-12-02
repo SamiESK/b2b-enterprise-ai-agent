@@ -13,26 +13,11 @@ const { LocalMeetingStream } = req(path.join(D, 'lib/localMeetingStream.js'));
 const { nameFromObservations, othersFromSoleRemote } = req(path.join(D, 'lib/speakerNaming.js'));
 const { createObservationLog } = req(path.join(D, 'lib/speakerObservations.js'));
 
-/**
- * NEVER LOSE THE SPEAKERS (Phase 2 of the long-meeting work, ADR 0009).
- *
- * A 38-minute, five-person meeting: the speaker pass after End ran into its
- * 23-minute limit and was killed, and every line from the far end was saved as
- * "Others", although a live pass 25 minutes in had already told those voices
- * apart. Three rules now:
- *
- *   1. A final pass that comes back empty falls back to the last live pass,
- *      for the lines inside the audio that pass read. Never past it.
- *   2. In a 1:1 call, "others" lines get the one other person's name.
- *   3. A step after End that throws is skipped, and the meeting goes on with
- *      what the step before it had, instead of the whole meeting being lost.
- */
 
 afterEach(() => { vi.restoreAllMocks(); });
 
 const T0 = 1_760_000_000_000;
 
-// The sidecar, faked: QM_FAKE_MODE picks what the final pass does.
 const FAKE = `
 const fs = require('fs'); let b = '';
 process.stdin.on('data', (d) => { b += d; });
@@ -63,7 +48,6 @@ function sandbox(mode) {
   return { dir, pcm, done };
 }
 
-// A recorder at the moment End is pressed, set up the way replay() sets one up.
 function atEnd({ segments, pcmPath, liveAnswer = null, observations = null }) {
   const m = new LocalMeetingStream();
   m.startedAt = new Date(T0);
@@ -94,10 +78,9 @@ const MEETING = [
   { speaker: 'Me', text: 'mine', start: 20, end: 22 },
   { speaker: 'others', text: 'bravo', start: 35, end: 40 },
   { speaker: 'others', text: 'charlie', start: 50, end: 56 },
-  { speaker: 'others', text: 'delta', start: 59.5, end: 62 },  // runs past the live pass's minute
-  { speaker: 'others', text: 'echo', start: 70, end: 78 },     // after it
+  { speaker: 'others', text: 'delta', start: 59.5, end: 62 },
+  { speaker: 'others', text: 'echo', start: 70, end: 78 },
 ];
-// What the last live pass found: two voices in the first minute of audio.
 const LIVE = () => ({
   raw: [{ start: 0, end: 30, speaker: 0 }, { start: 30, end: 60, speaker: 1 }],
   coveredSec: 60,
@@ -115,7 +98,6 @@ describe('a final pass that comes back empty falls back to the last live pass', 
         expect(who(res)).toEqual({ alpha: 'Speaker 1', mine: 'Me', bravo: 'Speaker 2', charlie: 'Speaker 2', delta: 'others', echo: 'others' });
         expect(res.stats.diarization).toMatchObject({ speakers: 2, regions: 2, source: 'live', coveredSec: 60, uncovered: 2 });
         expect(said('log')).toMatch(/diarization → 2 far-end speaker\(s\) from 2 regions, 3→3 far-end segments in \d+ms — the final pass returned nothing, so from the last live pass, which read the first 1\.0 min; 2 far-end line\(s\) after that stay "others"/);
-        // The final pass is still on record, as the failure it was.
         expect(res.stats.diarizationRuns.final).toMatchObject({ kind: 'final' });
         expect(res.stats.diarizationRuns.final.regions || 0).toBe(0);
       } finally { box.done(); }
@@ -141,7 +123,7 @@ describe('a final pass that comes back empty falls back to the last live pass', 
       const res = await m.stop();
       expect(who(res).alpha).toBe('Speaker 1');
       expect(res.stats.diarization.source).toBe('live');
-      expect(res.stats.diarizationRuns.final).toBe(null);   // no final pass was attempted
+      expect(res.stats.diarizationRuns.final).toBe(null);
     } finally { box.done(); }
   }, 30000);
 
@@ -162,7 +144,6 @@ describe('a final pass that comes back empty falls back to the last live pass', 
     try {
       const live = { raw: [{ start: 0, end: 80, speaker: 0 }], coveredSec: 80, centroids: [[0, 0, 1, 0]] };
       const res = await atEnd({ segments: MEETING, pcmPath: box.pcm(80), liveAnswer: live }).stop();
-      // the final pass's 10-second turns, not the live pass's one voice
       expect(who(res)).toEqual({ alpha: 'Speaker 1', mine: 'Me', bravo: 'Speaker 2', charlie: 'Speaker 2', delta: 'Speaker 1', echo: 'Speaker 2' });
       expect(res.stats.diarization.source).toBeUndefined();
       expect(said('log')).not.toMatch(/from the last live pass/);
@@ -215,7 +196,7 @@ describe('a 1:1 call names its "others" lines from the participant list', () => 
     const r = nameFromObservations(segs, log([you, dana]), { intervals: [] });
     expect(r.segments.map((s) => s.speaker)).toEqual(['Me', 'Dana Ruiz', 'Dana Ruiz']);
     expect(r.othersName).toBe('Dana Ruiz');
-    expect(r.names).toEqual({});   // label → name only; "others" is not a label
+    expect(r.names).toEqual({});
     expect(r.receipt).toMatch(/: "others" \(2 lines\)→"Dana Ruiz" \(the only other participant listed\)$/);
   });
 
@@ -240,7 +221,7 @@ describe('a 1:1 call names its "others" lines from the participant list', () => 
     const segs = [{ speaker: 'others', start: 70, end: 75, text: 'c' }];
     expect(othersFromSoleRemote(segs, {}, log([you, dana, { name: 'Lee Park' }]))).toBe(null);
     expect(othersFromSoleRemote(segs, {}, log([you]))).toBe(null);
-    expect(othersFromSoleRemote([{ speaker: 'Speaker 1', start: 0, end: 5, text: 'a' }], {}, log([you, dana]))).toBe(null);   // nothing to name
+    expect(othersFromSoleRemote([{ speaker: 'Speaker 1', start: 0, end: 5, text: 'a' }], {}, log([you, dana]))).toBe(null);
   });
 
   it('end to end: a killed final pass in a 1:1 call is all one name, the live minute and after it', async () => {
@@ -249,7 +230,7 @@ describe('a 1:1 call names its "others" lines from the participant list', () => 
     try {
       const obs = createObservationLog();
       obs.add({ tMs: 0, participants: [{ name: 'You', self: true }, { name: 'Dana Ruiz' }], speaking: [] });
-      const one = { raw: [{ start: 0, end: 60, speaker: 0 }], coveredSec: 60, centroids: [[0, 0, 1, 0]] };   // a 1:1 call's one voice
+      const one = { raw: [{ start: 0, end: 60, speaker: 0 }], coveredSec: 60, centroids: [[0, 0, 1, 0]] };
       const res = await atEnd({ segments: MEETING, pcmPath: box.pcm(80), liveAnswer: one, observations: obs }).stop();
       expect(who(res)).toEqual({ alpha: 'Dana Ruiz', mine: 'Me', bravo: 'Dana Ruiz', charlie: 'Dana Ruiz', delta: 'Dana Ruiz', echo: 'Dana Ruiz' });
     } finally { box.done(); }
@@ -271,7 +252,6 @@ describe('a step after End that throws is skipped, and the meeting is kept', () 
     expect(res.segments.map((s) => s.text)).toEqual(['alpha', 'mine', 'bravo', 'charlie', 'delta', 'echo']);
     expect(res.stats.stepFailures).toEqual([{ step: 'screen naming', error: 'vote broke', count: 1 }]);
     expect(said('warn')).toContain('[localMeeting] screen naming failed — kept what the step before it had: vote broke');
-    // the steps after it still ran: the audit gave every line its confidence
     expect(res.segments.every((s) => Number.isFinite(s.confidence))).toBe(true);
   });
 

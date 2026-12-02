@@ -1,17 +1,3 @@
-/**
- * The server's keep-alive reaches a surface that watches for silence
- * (2026-11-09). routes/ai.js writes an SSE comment, ':hb', every 15 s while it
- * works on a command. The desktop's stream reader (apiClient.js
- * streamAICommand) read only `data:` lines, so the strip's stall timer (45 s,
- * src/strip/ipc-handlers.js) heard nothing while the server wrote a long
- * file's next part, waited on a model thinking, or read a large request, and
- * cancelled answers that were still coming ("The model provider timed out").
- * Now each comment calls the caller's `onAlive`, and nothing is yielded for it:
- * no reader of the stream sees a new event, and a stream that never sent a
- * word still fails as one that never started.
- *
- * The real client talks to a stand-in API on localhost.
- */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -27,7 +13,6 @@ const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const sse = (o) => `data: ${JSON.stringify(o)}\n\n`;
 const HB = ':hb\n\n';
 
-// What the stand-in answers /api/ai/command with, per test.
 let script = [];
 let server;
 let port;
@@ -99,8 +84,6 @@ describe('the keep-alive', () => {
         if (ev.type !== 'stream_req') evs.push(ev.type);
       }
     } catch (e) { threw = e; }
-    // Not 'interrupted' (that is for an answer cut off partway, which main
-    // then tries to resume): nothing was said, so it is a failure.
     expect(evs).not.toContain('interrupted');
     expect(threw || evs.includes('error') || evs.length === 0).toBeTruthy();
     expect(heard).toBe(2);

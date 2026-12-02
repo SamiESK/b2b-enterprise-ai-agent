@@ -4,16 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * FIELD REPORT (2026-09-28): a Google Meet call in Safari was never offered
- * for recording and, recorded by hand, got no names (`app: null`). Safari with
- * a profile titles its window with the PROFILE's name ("Ahmad Al-Essawy US"),
- * so the title detector never saw "Meet - abc-defg-hij". Safari was holding the
- * mic the whole time (com.apple.WebKit.GPU). Now: browser holds the mic + a
- * live call in what it shows = a meeting, named for the prompt and the
- * recording. What it shows is read through Accessibility (2026-10-29), not
- * asked of the browser in AppleScript.
- */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(HERE, '..', '..', '..');
 const require_ = createRequire(import.meta.url);
@@ -78,7 +68,7 @@ describe('current(): answers from a cache, refreshes in the background', () => {
     const exec = (cmd, args, opts, cb) => { calls.push([cmd, ...args]); cb(null, '4242\n'); };
     const scanned = [];
     const scan = async (pid) => { scanned.push(pid); return { windows: [{ title: 'Ahmad Al-Essawy US', urls: ['https://www.linkedin.com/', 'https://meet.google.com/abc-defg-hij'], tabs: [] }] }; };
-    expect(T.current(['com.apple.WebKit.GPU'], { force: true, exec, scan, now: () => 1e12 })).toBe(null); // first call: still looking
+    expect(T.current(['com.apple.WebKit.GPU'], { force: true, exec, scan, now: () => 1e12 })).toBe(null);
     await new Promise((r) => setTimeout(r, 0));
     expect(T.current(['com.apple.WebKit.GPU'], { force: true, exec, scan, now: () => 1e12 })).toBe('Google Meet');
     expect(calls[0]).toEqual(['pgrep', '-x', 'Safari']);

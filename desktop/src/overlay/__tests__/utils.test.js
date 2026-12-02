@@ -1,13 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock electronAPI before importing utils
 vi.stubGlobal('window', {
   electronAPI: {},
 });
 
-// esc, escA, ago, showErr, showOk are pure or DOM-dependent
-// We test the pure ones directly by reimplementing the minimal logic
-// (the actual module also registers DOM listeners on load which need jsdom)
 
 function esc(str) {
   return String(str ?? '')

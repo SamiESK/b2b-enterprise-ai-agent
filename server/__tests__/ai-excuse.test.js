@@ -4,19 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// 2026-10-28: a WhatsApp chat QuickMind had not read left the model to invent a
-// reason, and memory kept it ("The AI clarified that it was not being blocked
-// but rather that its functionalities did not permit it to read private chat
-// messages directly from the user's screen"). RECENT ACTIVITY puts every recent
-// narrative into every prompt, so the model then refused with the chat open in
-// front of the user ("My functionality does not permit reading private
-// conversations due to privacy and access limitations"), and each refusal was
-// saved again. Three fixes, pinned here:
-//   1. the extraction prompts never record what the AI said it could not do;
-//   2. the ones already stored are taken out of the prompt (aiExcuse.js);
-//   3. the live prompt says the user's own chats are there to be read, and
-//      that memory and earlier replies never decide what the model can do.
-// The narratives below are the stored ones with the names changed.
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -81,7 +68,6 @@ describe('the live prompt', () => {
     expect(__prompt.NO_INVENTED_LIMITS_RULE).toMatch(/private chats, messages and emails included/);
     expect(__prompt.NO_INVENTED_LIMITS_RULE).toMatch(/Never say you are not allowed, not permitted or unable to read a chat or a message/);
     expect(__prompt.NO_INVENTED_LIMITS_RULE).toMatch(/MEMORY, RECENT ACTIVITY and earlier replies never decide what you can do/);
-    // Right after the rule that keeps background off the screen.
     expect(P.indexOf(__prompt.NO_INVENTED_LIMITS_RULE)).toBeGreaterThan(P.indexOf('BACKGROUND NEVER STANDS IN FOR THE SCREEN'));
   });
 });

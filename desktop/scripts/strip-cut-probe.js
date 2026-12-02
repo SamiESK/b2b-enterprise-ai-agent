@@ -1,33 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * strip-cut-probe.js — an answer that reached its length limit, on the real
- * strip page (2026-11-09: "say when one was cut, with a way to continue it").
- *
- *   npm run build:renderer && node scripts/strip-cut-probe.js [outDir]
- *
- * The real strip page (mini-strip.html, its CSS and the built bundle) served
- * from desktop/; Electron is a stand-in that records what the page pastes and
- * when it asks for the rest (stripAPI.continueAnswer), and plays main's side:
- * the stream's chunks, done with `cut` / `continued`, an error.
- *
- * Checks:
- *   1. A cut answer meant to be pasted is not pasted: a card under it says it
- *      stopped at the length limit and pastes once finished, with Continue.
- *   2. Continue asks main once, and the rest streams into the SAME bubble (no
- *      new exchange); the card goes while it writes.
- *   3. Done: one answer, a list that spans the cut renders as ONE list, the
- *      word cut in half reads whole, no card, and the whole answer is pasted
- *      once.
- *   4. A continuation cut again gets its card again.
- *   5. A continuation that fails puts the answer back as it was (none of the
- *      failed rest), and its card says why, with Continue.
- *   6. Cut inside something it was making: the card says so, no Continue.
- *   7. A new question takes the Continue away from the answer above it.
- *   8. A card the first half made (a reminder) is not drawn twice.
- * Prints one line per check; exits 1 if any failed. Screenshots go to outDir.
- */
 
 /* global window, document */
 
@@ -126,7 +99,6 @@ async function main() {
   };
   const clickContinue = () => page.locator('.conv-exchange').last().locator('.qm-cut-continue').click();
 
-  // ── 1. A cut answer, meant to be pasted ────────────────────────────────────
   await turn('write the quarter plan into my doc', FIRST, { paste: true, cut: true, continuable: true });
   const cut1 = await read();
   let c = await calls();
@@ -135,7 +107,6 @@ async function main() {
     c.paste.length === 0 && /Stopped at the length limit for one answer/.test(cut1.card) && /pastes the whole answer/.test(cut1.card) && cut1.cont === 1,
     `${c.paste.length} paste(s), card "${cut1.card.replace(/\s+/g, ' ').slice(0, 90)}", ${cut1.cont} Continue`);
 
-  // ── 2. Continue: the rest into the same bubble ─────────────────────────────
   await clickContinue();
   await sleep(150);
   const going = await read();
@@ -159,7 +130,6 @@ async function main() {
     c.paste.length === 1 && c.paste[0].text === WHOLE && c.paste[0].opts && c.paste[0].opts.fromAnswer === true,
     c.paste.length ? `"${c.paste[0].text.slice(-30)}"` : 'nothing pasted');
 
-  // ── 4. Cut again ───────────────────────────────────────────────────────────
   await clearCalls();
   await turn('now a longer one', FIRST, { paste: false, cut: true, continuable: true });
   await clickContinue();
@@ -174,7 +144,6 @@ async function main() {
     again.cont === 1 && /Stopped at the length limit/.test(again.card) && c.paste.length === 0 && again.text.includes('Review ever'),
     `${again.cont} Continue, ${c.paste.length} paste(s)`);
 
-  // ── 5. A continuation that fails ───────────────────────────────────────────
   await turn('one more', FIRST, { paste: false, cut: true, continuable: true });
   await clickContinue();
   await sleep(100);
@@ -187,13 +156,11 @@ async function main() {
     !failed.streaming && failed.text.includes('Move the sup') && !failed.text.includes('port tea') && /today's limit/.test(failed.card) && failed.cont === 1 && failed.aiInLast === 1,
     `card "${failed.card.replace(/\s+/g, ' ').slice(0, 80)}", ${failed.cont} Continue`);
 
-  // ── 6. Cut inside something it was making ──────────────────────────────────
   await turn('save this as a note', 'Saving it.', { paste: false, cut: true, continuable: false });
   const block = await read();
   check('cut inside something it was making: the card says so, no Continue',
     /still making something/.test(block.card) && block.cont === 0, `card "${block.card.replace(/\s+/g, ' ').slice(0, 70)}", ${block.cont} Continue`);
 
-  // ── 7. A new question retires the Continue above it ────────────────────────
   await turn('cut one', FIRST, { paste: false, cut: true, continuable: true });
   const before = await read();
   await fire('onUserMessage', { transcript: 'something else' });
@@ -206,7 +173,6 @@ async function main() {
   await fire('onStreamDone', { result: 'Sure.', intent: 'general', paste: false, conversationHistory: [] });
   await sleep(500);
 
-  // ── 8. A first-half card is not drawn twice ────────────────────────────────
   const REM = 'Done.\n[REMINDER]{"title":"Call Dana","remind_at":"2026-11-10T15:00:00Z"}[/REMINDER]\n\nAnd the list:\n\n1. One\n2. Tw';
   await turn('remind me to call Dana and list three things', REM, { paste: false, cut: true, continuable: true });
   const remBefore = await read();

@@ -4,14 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// Admin › Activity, in a company's own app (ADR 0037, addendum 2026-11-06,
-// phase 3): "activity monitoring like Claude Console", details of requests
-// and never what anyone asked. This runs the real module on the real Admin
-// page, with the main process stood in for, and pins: what each tab asks
-// for and shows; the range and the admin's time zone go with every read; the
-// log's filters and its pages; a person's requests in one click; Live while
-// it shows today, and only then; Export saves what the tab shows; what the
-// server sent is escaped; and nothing on the page says QuickMind.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
@@ -73,7 +65,6 @@ const click = async (sel) => { const el = host().querySelector(sel); if (!el) th
 const change = async (sel, value) => { const el = host().querySelector(sel); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); await flush(); };
 const type = async (sel, value) => { const el = host().querySelector(sel); el.focus(); el.value = String(value); el.dispatchEvent(new Event('input', { bubbles: true })); await flush(); };
 const text = () => host().textContent.replace(/\s+/g, ' ');
-// One fact in the detail panel, by its label.
 const fact = (k) => { const dt = $$('.qm-act-facts dt').find((x) => x.textContent === k); return dt ? dt.nextElementSibling.textContent : null; };
 
 beforeAll(async () => { M = await import('../admin-activity.js'); });
@@ -152,7 +143,7 @@ describe('Overview', () => {
     expect(text()).toContain('Claude Sonnet 5.5$251.10');
     expect(text()).toContain('The Compass data source failed 3 times today');
     expect(text()).toMatch(/HTTP 403 Forbidden\. Check it under Data sources\. Last at Nov 24, \d{1,2}:41 [AP]M\./);
-    expect(M.clock(new Date(NOW - 60_000).toISOString(), NOW)).toMatch(/^\d{1,2}:\d{2} [AP]M$/);   // today: the time alone, no seconds
+    expect(M.clock(new Date(NOW - 60_000).toISOString(), NOW)).toMatch(/^\d{1,2}:\d{2} [AP]M$/);
   });
 
   it('a bar says its day and numbers when pointed at or focused; Show as table lists them', async () => {
@@ -251,7 +242,7 @@ describe('By person', () => {
     await click('[data-act="tab"][data-tab="people"]');
     await type('#qmActPeopleQ', 'pri');
     expect($$('.qm-act-table--people tbody tr')).toHaveLength(1);
-    expect(document.activeElement.id).toBe('qmActPeopleQ');   // the caret stays in the search
+    expect(document.activeElement.id).toBe('qmActPeopleQ');
     await type('#qmActPeopleQ', '');
     await change('#qmActRole', 'admin');
     expect($$('.qm-act-table--people tbody tr b').map((b) => b.textContent)).toEqual(['Sarah Kim']);
@@ -281,7 +272,6 @@ describe('Request log', () => {
     const rows = $$('.qm-act-table--log tbody tr');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain('3,210 → 412');
-    // How it ended, and why, under it.
     expect(rows[1].querySelector('td:last-child .qm-act-status').textContent).toBe('Error');
     expect(rows[1].querySelector('td:last-child .qm-act-why').textContent).toBe('key rejected');
     expect(rows[0].querySelector('td:last-child').textContent).toBe('OK');
@@ -329,7 +319,7 @@ describe('Request log', () => {
     answers.requests = () => ({ ok: true, requests: Array.from({ length: n }, (_, i) => req(uuid(n - i))), next: null });
     await M.loadAdminActivity();
     await click('[data-act="tab"][data-tab="log"]');
-    expect(host().querySelector('.qm-act-live')).toBe(null);   // this month is not live
+    expect(host().querySelector('.qm-act-live')).toBe(null);
     await click('[data-act="range"][data-range="today"]');
     expect(host().querySelector('.qm-act-live').textContent).toBe('Live · today');
     const reads = () => calls.filter((c) => c[0] === 'requests').length;

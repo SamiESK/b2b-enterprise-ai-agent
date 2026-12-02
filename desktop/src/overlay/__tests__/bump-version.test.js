@@ -7,22 +7,6 @@ import path from 'path';
 
 const require = createRequire(import.meta.url);
 
-// ── Every mac build gets its own version, automatically ────────────────────
-//
-// "each time i run a build, it should increment the version number... now it
-// is always sticking with the same version number."
-//
-// electron-builder reads package.json's version to stamp the packaged app
-// AND to write latest-mac.yml (the manifest electron-updater compares
-// against on R2) — ship two builds under the same version and existing
-// installs never see the second one as an update. The scheme here is
-// "1.0.<build-number>" (see git history: one dedicated commit per bump,
-// always +1 on the last segment), not semver with meaningful major/minor, so
-// this only ever increments the LAST numeric segment.
-//
-// Deliberately does NOT commit to git — see scripts/bump-version.js's own
-// header for why (a routine local build should never write to git history on
-// its own).
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const { bumpVersionText } = require(path.join(DESKTOP, 'scripts', 'bump-version.js'));
@@ -34,7 +18,6 @@ describe('bumpVersionText', () => {
     expect(from).toBe('1.0.1020');
     expect(to).toBe('1.0.1021');
     expect(updated).toBe('{\n  "name": "quickmind",\n  "version": "1.0.1021",\n  "description": "x"\n}\n');
-    // Still valid JSON, and nothing besides the version line moved.
     expect(JSON.parse(updated)).toEqual({ name: 'quickmind', version: '1.0.1021', description: 'x' });
   });
 
@@ -69,12 +52,6 @@ describe('bumpVersionText', () => {
   });
 });
 
-// ── A workflow's own version stamp is kept ────────────────────────────────
-//
-// auto-update.yml stamps 1.0.<run number> and publishes the dmg named with it.
-// build:mac then bumped once more, so run 1032 built 1.0.1033 and the publish
-// step went looking for a 1.0.1032 dmg that was never built. QM_KEEP_VERSION=1
-// is how a workflow says "the version is already set".
 describe('QM_KEEP_VERSION', () => {
   const ROOT = path.resolve(DESKTOP, '..');
   const workflow = (name) => readFileSync(path.join(ROOT, '.github', 'workflows', name), 'utf8');

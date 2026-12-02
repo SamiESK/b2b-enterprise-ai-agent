@@ -6,10 +6,6 @@ import { readFileSync, mkdtempSync, writeFileSync, mkdirSync } from 'fs';
 import os from 'os';
 import path from 'path';
 
-// ADR 0037: a company's own app shows the company's one name and logo, in
-// every window and in the main process's own words, never QuickMind's;
-// QuickDot is MagicDot; billing is gone. QuickMind's own app is untouched.
-// The real pages are checked end to end by scripts/enterprise-brand-probe.js.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -115,8 +111,6 @@ describe('brand-preload.js: every window of a company\'s app', () => {
   }
   const flush = () => new Promise((r) => setTimeout(r, 0));
 
-  // First: a page runs the preload once, and an observer started by a
-  // company's brand would stay on this shared test document.
   it('does nothing at all in QuickMind\'s own app', async () => {
     boot({ enterprise: false, name: 'QuickMind' });
     document.body.innerHTML = '<span id="t">Ask QuickMind</span><img id="i" src="assets/icons/1-icon.png">';
@@ -173,9 +167,6 @@ describe('brand-preload.js: every window of a company\'s app', () => {
   });
 
   it('keeps Settings › Connect: only its "use it in other AI apps" section goes (2026-11-05)', async () => {
-    // "I can't find the connections … no connections available": the whole tab
-    // was hidden with the connector, and Google and the organization's data
-    // sources with it.
     boot({ enterprise: true, name: 'Acme', logoDataUrl: LOGO });
     await flush();
     const css = document.querySelector('style[data-qm-brand="style"]').textContent;

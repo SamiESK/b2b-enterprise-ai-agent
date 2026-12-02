@@ -1,33 +1,3 @@
-# Deploy to a company server we run over SSH (docs/adr/0046), e.g. the
-# MODHS staging server. An on-prem client (GOFSCO) is never deployed from here:
-# its IT runs qm-onprem (infra/onprem).
-#
-# WHICH SERVERS: clients/<slug>/client.json "servers" maps this repo's branch
-# to a GitHub environment ({ "dev": "modhs-staging" }); a run reaches every
-# client with a server for its branch (or the one picked by hand).
-#
-# WHICH CODE: the branch the run is on. infra/host/stack with
-# infra/selfhost/stack laid over it is what the server runs.
-#
-# WHEN: a push to dev or prod that changes the server, its stack, a client or
-# this workflow; or by hand (Run workflow).
-#
-# THE SERVER'S GITHUB ENVIRONMENT (Settings → Environments → modhs-staging)
-# is all this workflow knows about the server. docs/runbooks/company-server.md walks
-# through filling it in:
-#   Variables  SERVER_HOST       the address SSH reaches (its IP)
-#              SERVER_DOMAIN     its public address, e.g. modhs-staging.tryquickmind.com
-#              SERVER_SSH_USER   blank = root
-#              TEI_MODEL         blank = Qwen/Qwen3-Embedding-0.6B
-#              EMBEDDINGS_DIMS   blank = 1024 (that model's size)
-#              R2_ENDPOINT       https://<account id>.r2.cloudflarestorage.com (backups; blank = on the server only)
-#              R2_BUCKET         the bucket backups go to
-#   Secrets    SERVER_SSH_KEY         a private key whose public half is in the server's authorized_keys
-#              SERVER_SSH_KNOWN_HOSTS the server's host key line (ssh-keyscan); blank = trust the first answer
-#              SERVER_SETTINGS        the server's keys, one KEY=value a line (OPENROUTER_API_KEY, ...)
-#
-# The image goes to GitHub's registry (ghcr.io), pulled by the server with
-# this run's own short-lived token: no registry password lives on the server.
 
 name: Deploy company server
 
@@ -63,7 +33,6 @@ env:
   BRANCH: ${{ github.ref_name }}
 
 jobs:
-  # The servers this run reaches, as the next jobs' matrix.
   targets:
     name: Which servers
     runs-on: ubuntu-latest
@@ -86,9 +55,6 @@ jobs:
     needs: targets
     if: needs.targets.outputs.any == 'true'
     runs-on: ubuntu-latest
-    # The real-database tests (*-db.test.js) skip without one, and main's CI
-    # has none. A company server starts from an EMPTY database, so here they
-    # run: migrations-fresh-db.test.js builds one from nothing.
     services:
       postgres:
         image: pgvector/pgvector:0.8.7-pg16-bookworm
@@ -128,7 +94,6 @@ jobs:
       matrix:
         target: ${{ fromJSON(needs.targets.outputs.list) }}
     environment: ${{ matrix.target.environment }}
-    # One deploy at a time per server; a burst of pushes converges on the newest.
     concurrency:
       group: deploy-${{ matrix.target.environment }}
       cancel-in-progress: false
@@ -163,9 +128,6 @@ jobs:
         id: tag
         run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The same build as production's (infra/scripts/deploy.sh): the Dockerfile,
-      # the commit baked in for /health, and one more try from Google's mirror
-      # of the base image when the first registry refuses the runner.
       - name: Build and push the image
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -209,7 +171,6 @@ jobs:
           CFG
           ssh server true
 
-      # The host stack, infra/selfhost/stack laid over it: what the server runs.
       - name: Copy the stack
         run: |
           set -euo pipefail
@@ -223,10 +184,6 @@ jobs:
             rm -rf "$d/stack.old"; if [ -d "$d/stack" ]; then mv "$d/stack" "$d/stack.old"; fi
             mv "$d/stack.new" "$d/stack"'
 
-      # host.conf is read by the server's scripts with `.`, so every value is
-      # shell-quoted here; the settings go in a root-only file, never on a
-      # command line. put.sh writes each whole: never `install /dev/stdin`,
-      # which Ubuntu's Rust coreutils refuses once the file exists (put.sh).
       - name: Write the server's settings
         env:
           SERVER_SETTINGS: ${{ secrets.SERVER_SETTINGS }}
@@ -246,8 +203,6 @@ jobs:
           } | ssh server 'mkdir -p /etc/quickmind && chmod 755 /etc/quickmind && bash /opt/quickmind/stack/bin/put.sh 644 /etc/quickmind/host.conf'
           printf '%s\n' "$SERVER_SETTINGS" | ssh server 'bash /opt/quickmind/stack/bin/put.sh 600 /etc/quickmind/settings.env'
 
-      # deploy.sh installs Docker on a new machine; the image pull needs it
-      # signed in to ghcr.io first, with this run's token, signed out after.
       - name: Deploy
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -262,8 +217,6 @@ jobs:
           ssh server 'docker logout ghcr.io >/dev/null' || true
           exit "$rc"
 
-      # deploy.sh already proved the build on the machine; this asks the public
-      # address, once the domain points at the server.
       - name: Check the public address
         env:
           EXPECTED: ${{ steps.tag.outputs.tag }}

@@ -5,10 +5,6 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The hosted Claude connector (ADR 0015). The full flow — discovery, DCR,
-// sign-in, consent, PKCE, rotation, reuse detection, /mcp — runs against a
-// real Postgres in scripts/connector-e2e.js; this file is what CI can check
-// without one: the rules, the page, and the wiring.
 const require_ = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => readFileSync(path.resolve(SERVER, ...p), 'utf8');
@@ -55,7 +51,6 @@ describe('who may register, and where the browser may be sent', () => {
     expect(O.validateRegistration({ redirect_uris: ['https://evil.example'] }).error).toBe('invalid_redirect_uri');
     expect(O.validateRegistration({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], token_endpoint_auth_method: 'client_secret_post' }).error).toBe('invalid_client_metadata');
     expect(O.validateRegistration({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], grant_types: ['client_credentials'] }).error).toBe('invalid_client_metadata');
-    // A client name can't carry markup onto the consent page.
     expect(O.validateRegistration({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], client_name: '<b>Claude</b>' }).client.client_name).toBe('bClaude/b');
   });
 
@@ -84,12 +79,11 @@ describe('who may register, and where the browser may be sent', () => {
 
 describe('PKCE (S256 only) and secrets', () => {
   it('verifies RFC 7636\u2019s own example', () => {
-    // RFC 7636 Appendix B.
     const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
     expect(O.s256(verifier)).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
     expect(O.verifyPkce(verifier, 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')).toBe(true);
     expect(O.verifyPkce(verifier.slice(0, -1) + 'x', 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')).toBe(false);
-    expect(O.verifyPkce('short', O.s256('short'))).toBe(false);   // under 43 chars is not a verifier
+    expect(O.verifyPkce('short', O.s256('short'))).toBe(false);
   });
 
   it('plain is refused', () => {
@@ -146,13 +140,6 @@ describe('discovery documents', () => {
   });
 });
 
-// RFC 9728: metadata for a resource lives at the well-known URL derived from
-// that resource (§3.1: the well-known segment goes between host and path), and
-// its `resource` must be the URL it was derived from (§3.3), or a client must
-// reject it. The bare /.well-known/oauth-protected-resource answered with the
-// /mcp document, and that URL stands for the whole API — which the connector's
-// tokens never cover. Reported on PR #13 (2026-10-26). The real router is
-// loaded and its routes read, so this is what the API serves, not a copy.
 describe('RFC 9728: the protected-resource document is only where its resource says', () => {
   const { router } = require_(path.resolve(SERVER, 'routes/connectorAuth.js'));
   const routes = router.stack.filter((l) => l.route);
@@ -170,7 +157,6 @@ describe('RFC 9728: the protected-resource document is only where its resource s
     const res = { set() { return this; }, json(b) { body = b; return this; } };
     layer.route.stack[0].handle({}, res);
     const r = new URL(body.resource);
-    // §3.1: derive the metadata URL from the resource; §3.3: it must be this route.
     expect(`${WK}${r.pathname}`).toBe(`${WK}/mcp`);
     expect(O.wwwAuthenticate(r.origin)).toContain(`resource_metadata="${r.origin}${WK}/mcp"`);
   });
@@ -193,7 +179,6 @@ describe('the sign-in page', () => {
     expect(c).not.toMatch(/unsafe-inline|unsafe-eval/);
     const html = PAGE.render({ nonce: 'N', state: {} });
     expect(html).toContain('<script nonce="N">');
-    // Data is written with textContent, never innerHTML.
     expect(html).not.toMatch(/innerHTML/);
   });
 });
@@ -217,7 +202,7 @@ describe('wiring', () => {
     const token = AUTH.slice(AUTH.indexOf("router.post('/connector/token'"), AUTH.indexOf('// ── revoke'));
     expect(token.match(/await _allowedPlan\(/g).length).toBe(2);
     expect(MCP).toMatch(/callTool: async \(name, args\) => \{\s*if \(!\(await _allowedPlan\(grant\.user_id\)\)\)/);
-    for (const src of [AUTH, MCP]) expect(src).toMatch(/catch \{ return false; \}\s*\/\/ fail closed/);
+    for (const src of [AUTH, MCP]) expect(src).toMatch(/async function _allowedPlan\(userId\) \{[\s\S]*?\} catch \{ return false; \}\n\}/);
   });
 
   it('an enrolled account cannot skip the second step', () => {

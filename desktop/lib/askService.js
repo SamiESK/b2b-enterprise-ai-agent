@@ -1,37 +1,5 @@
 'use strict';
 
-/**
- * askService.js — "Ask QuickMind" in every app's right-click menu (macOS).
- *
- * Inside QuickMind, highlight → right-click → Ask QuickMind (lib/contextMenu.js).
- * The user wants the same row in Safari, Mail, Slack — every app. On macOS the
- * mechanism for that is a SYSTEM SERVICE: anything registered in
- * ~/Library/Services that accepts text shows up under Services ▸ in the
- * context menu of any app with a text selection, and the OS hands it the
- * selected text. No accessibility probe, no clipboard trick — the selection
- * arrives as the service's input.
- *
- * Electron cannot host a service directly (that needs an NSServices provider
- * in the process), so the service is an Automator Quick Action — the same
- * bundle Automator writes for "Receives text in any application → Run Shell
- * Script". Its script URL-encodes the text and runs
- *
- *     open "quickmind://ask?text=…"
- *
- * which lands in the app's open-url handler (ipc/auth.js), and from there on
- * the existing pending-message path the in-app menu already uses: the strip
- * expands and sends the text as a typed question.
- *
- * The bundle is written on launch, idempotently, and rewritten when its
- * content changes (a new script, a new label). `pbs -update` asks the
- * pasteboard server to notice; if it does not, the row appears at the next
- * login. Windows has no equivalent hook for selected text in other apps —
- * only Explorer's shell extensions for files — which is what the QuickDot
- * hotkey is for.
- *
- * Pure pieces (the file contents, the URL parser) are separated from the
- * filesystem so vitest can pin them; the writer is thin.
- */
 
 const fs = require('fs');
 const os = require('os');
@@ -41,18 +9,10 @@ const SERVICE_NAME = 'Ask QuickMind';
 const ASK_URL_PREFIX = 'quickmind://ask';
 const ASK_TEXT_MAX = 20000;
 
-// Fixed identifiers — Automator wants UUIDs on the action; stable ones keep the
-// bundle byte-identical across launches, which is how "already installed" is
-// decided.
 const ACTION_UUID = '5B3C1D0E-7F2A-4C61-9E5D-0A1B2C3D4E5F';
 const INPUT_UUID  = '6C4D2E1F-8A3B-4D72-AF6E-1B2C3D4E5F60';
 const OUTPUT_UUID = '7D5E3F20-9B4C-4E83-B07F-2C3D4E5F6071';
 
-/**
- * The shell the Quick Action runs, with the selected text as its arguments
- * (Automator's "Pass input: as arguments"). perl ships with every macOS and
- * is the only URL-encoder guaranteed to be there; python is not.
- */
 function askShellScript() {
   return [
     'text="$*"',
@@ -64,7 +24,6 @@ function askShellScript() {
 
 const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** Contents/Info.plist — what the pasteboard server reads to list the service. */
 function serviceInfoPlist() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -95,7 +54,6 @@ function serviceInfoPlist() {
 `;
 }
 
-/** Contents/document.wflow — the workflow the runner executes: one Run Shell Script action. */
 function serviceWorkflow() {
   const arg = (i, name, def, type) => `					<key>${i}</key>
 					<dict>
@@ -266,11 +224,6 @@ ${arg(4, 'shell', '<string>/bin/sh</string>', '0')}
 `;
 }
 
-/**
- * quickmind://ask?text=… → { text } or null. Strict: only this host, only the
- * `text` query, decoded, trimmed, capped — the URL comes from a shell script
- * any process could run, so it is input, not trust.
- */
 function parseAskUrl(url) {
   if (typeof url !== 'string' || !url.startsWith(ASK_URL_PREFIX)) return null;
   let u;
@@ -284,12 +237,6 @@ function servicePath(home = os.homedir()) {
   return path.join(home, 'Library', 'Services', `${SERVICE_NAME}.workflow`);
 }
 
-/**
- * Write the Quick Action bundle if it is missing or stale. Idempotent: byte-
- * equal content is left alone (and the pasteboard server is not poked).
- *
- * @returns {{ path: string, wrote: boolean }}
- */
 function installAskService({ home = os.homedir(), refresh = _pbsUpdate } = {}) {
   const root = servicePath(home);
   const contents = path.join(root, 'Contents');
@@ -310,7 +257,6 @@ function installAskService({ home = os.homedir(), refresh = _pbsUpdate } = {}) {
   return { path: root, wrote };
 }
 
-/** Ask the pasteboard server to rescan ~/Library/Services. Best effort. */
 function _pbsUpdate() {
   const { execFile } = require('child_process');
   execFile('/System/Library/CoreServices/pbs', ['-update'], { timeout: 5000 }, () => {});

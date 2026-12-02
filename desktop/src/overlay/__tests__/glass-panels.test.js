@@ -9,27 +9,10 @@ const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 const noComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
-/**
- * THE LITTLE WINDOWS, IN THE WINDOW'S OWN GLASS. Add word, New task, the
- * docs, the confirm dialogs… were near-solid dark slabs over an app blurred
- * out behind them, while the window itself was Liquid Glass. A frosted version
- * came next, and was not wanted: "it should just have the same tint as the
- * main app… change based on the tint level i give it."
- *
- * So a panel is a pane of the window: the native glass behind the page, with
- * the window's tint (--bg-base, and the reading plate on Liquid Glass) on it.
- * The glass is behind the WHOLE page, so the app is cut away under each open
- * panel (glass-holes.js) and the panel paints the tint where the app was.
- *
- * Windows of their own (the bell's list, the Transforms menu, the context
- * picker) get the REAL material, the main window's Liquid Glass.
- */
 
-// ── In the window: the window's own glass and tint ─────────────────────────
 const GLASS = noComments(read('css/overlay/04-glass.css'));
 const PANELS = ['.sn-modal', '.dv-modal', '.qd-modal', '.qd-preset', '.qm-dlg', '.rl-modal', '.qm-res'];
 const SCRIMS = ['.sn-modal-overlay', '.dv-modal-overlay', '.qd-modal-backdrop', '.qd-preset-backdrop', '.qm-dlg-backdrop', '.rl-modal-backdrop', '.qm-res-overlay'];
-// Where each one's layout lives, and where it is made.
 const OWNER = {
   '.sn-modal': ['css/overlay/21-snippets.css', 'overlay.html'],
   '.dv-modal': ['css/overlay/20-dictionary.css', 'overlay.html'],
@@ -46,7 +29,6 @@ const OWNER = {
   '.rl-modal-backdrop': ['css/overlay/30-rules.css', 'src/overlay/style.js'],
   '.qm-res-overlay': ['css/overlay/10-help.css', 'src/overlay/help-resources.js'],
 };
-/** The declarations of `sel`'s own top-level rule in `file` ('' when absent). */
 function ownRule(file, sel) {
   const css = noComments(read(file));
   const re = new RegExp(`(^|\\n)\\s*${sel.replace(/[.-]/g, (c) => `\\${c}`)}\\s*\\{([^}]*)\\}`);
@@ -61,7 +43,6 @@ describe("panels inside the window wear the window's own glass and tint", () => 
     expect(base.slice(0, base.indexOf('}'))).toMatch(/background:var\(--glass-window-ground\);/);
     expect(GLASS).toContain(':root{--glass-window-ground:var(--bg-base);}');
     expect(GLASS).toContain('html.qm-liquid-glass{--glass-window-ground:linear-gradient(var(--qm-plate),var(--qm-plate)),var(--bg-base);}');
-    // …the very ground the window paints (02-layout.css), from one plate.
     const layout = noComments(read('css/overlay/02-layout.css'));
     expect(layout).toMatch(/html\.qm-liquid-glass \.app\{\s*background:linear-gradient\(var\(--qm-plate\),var\(--qm-plate\)\),var\(--bg-base\);/);
     expect(layout).toMatch(/html\.qm-liquid-glass\{\s*--qm-plate:/);
@@ -178,7 +159,6 @@ describe('the strip\'s dialogs are panes of the strip', () => {
   });
 });
 
-// ── The cut: glass-holes.js ─────────────────────────────────────────────────
 describe('the window is cut away under each open panel (src/shared/glass-holes.js)', async () => {
   const H = await import('../../shared/glass-holes.js');
 
@@ -201,13 +181,12 @@ describe('the window is cut away under each open panel (src/shared/glass-holes.j
     const inner = { x: 60, y: 60, w: 100, h: 100, r: 20 };
     expect(H.outermost([outer, inner])).toEqual([outer]);
     expect(H.outermost([inner, outer])).toEqual([outer]);
-    expect(H.outermost([outer, { ...outer }])).toEqual([outer]);       // the same place twice
+    expect(H.outermost([outer, { ...outer }])).toEqual([outer]);
     expect(H.clipWithHoles({ x: 0, y: 0, w: 800, h: 600 }, [])).toBe('');
     expect(H.clipWithHoles({ x: 0, y: 0, w: 800, h: 600 }, [inner]))
       .toBe(`path(evenodd, "M0 0H800V600H0Z${H.roundedRectPath(inner)}")`);
   });
 
-  // jsdom lays nothing out, so the boxes are stated.
   function stage() {
     document.body.innerHTML = `<div class="app"></div>
       <div class="dv-modal-overlay" style="display:none"><div class="dv-modal" id="a"></div></div>
@@ -260,12 +239,9 @@ describe('the window is cut away under each open panel (src/shared/glass-holes.j
       await tick();
       const a = document.getElementById('a');
       const b = document.getElementById('b');
-      // The window: one hole, the confirm's lies inside the panel's.
       expect((app.style.clipPath.match(/Z/g) || []).length).toBe(2);
-      // The panel below: cut where the confirm is, in its own coordinates.
       expect(a.style.clipPath).toContain(H.roundedRectPath(H.holeFor({ left: 350, top: 250, width: 300, height: 200 }, { left: 300, top: 200 }, 22)));
       expect(b.style.clipPath).toBe('');
-      // The confirm goes: the panel below is whole again.
       document.querySelector('.qm-dlg-backdrop').remove();
       await tick();
       expect(a.style.clipPath).toBe('');
@@ -308,7 +284,6 @@ describe('the window is cut away under each open panel (src/shared/glass-holes.j
   });
 });
 
-// ── Windows of their own: the real material ────────────────────────────────
 const LG_PATH = path.join(D, 'lib/liquidGlass.js');
 const fresh = () => { delete require.cache[LG_PATH]; return require(LG_PATH); };
 afterEach(() => { delete require.cache[LG_PATH]; vi.restoreAllMocks(); });
@@ -324,7 +299,7 @@ describe('popup windows follow the main window onto Liquid Glass', () => {
     expect(lg.popupsUseGlass({ platform: 'win32', mainOnGlass: true })).toBe(false);
     expect(lg.popupsUseGlass({ platform: 'darwin', mainOnGlass: false })).toBe(false);
     expect(lg.popupsUseGlass({ platform: 'darwin', mainOnGlass: true })).toBe(true);
-    lg._setAddonForTest(null);   // the native module did not load
+    lg._setAddonForTest(null);
     expect(lg.popupsUseGlass({ platform: 'darwin', mainOnGlass: true })).toBe(false);
   });
 
@@ -355,7 +330,6 @@ describe('popup windows follow the main window onto Liquid Glass', () => {
     expect(lg.applyToPopup(win, { radius: 16, platform: 'darwin', mainOnGlass: true })).toBe(false);
     expect(win.setVibrancy).toHaveBeenCalledWith('hud');
     expect(win._qmLiquidGlass).toBeUndefined();
-    // Not on the glass at all: nothing is touched.
     const other = fakeWin();
     expect(lg.applyToPopup(other, { platform: 'darwin', mainOnGlass: false })).toBe(false);
     expect(other.setVibrancy).not.toHaveBeenCalled();
@@ -384,7 +358,6 @@ describe('the popup windows are wired for it', () => {
     expect(POP).toContain('...liquidGlass.popupMaterialOptions(),');
     expect(POP).not.toContain("vibrancy: 'hud'");
     expect(POP).toContain('const onGlass = liquidGlass.applyToPopup(win, { radius: cfg.glassRadius });');
-    // The ground is in before the first frame: insertCSS is awaited before showInactive.
     const load = POP.slice(POP.indexOf("win.webContents.once('did-finish-load'"));
     expect(load.indexOf('await win.webContents.insertCSS(liquidGlass.popupCss(cfg.glassRoot')).toBeLessThan(load.indexOf('win.showInactive()'));
     expect(load).toContain('vars: liquidGlass.popupVars(backdrop.getGlassTint().a)');
@@ -398,15 +371,12 @@ describe('the popup windows are wired for it', () => {
     const src = read(ctl);
     expect(src).toContain(`glassRoot: '${root}'`);
     expect(src).toContain(`glassRadius: ${radius},`);
-    // The same corner the page's own root draws (on Windows, where it paints).
     const html = read(page);
     const rule = html.slice(html.indexOf(`${root} {`), html.indexOf('}', html.indexOf(`${root} {`)));
     expect(rule).toContain(`border-radius: ${radius}px`);
   });
 
   it('the context picker (its own window, reused across opens)', () => {
-    // Its options live in lib/contextPickerWindow.js (the Windows probe opens
-    // the same window); main hands them the material.
     expect(read('lib/contextPickerWindow.js')).toContain("{ type: 'panel', ...(material || {}) }");
     expect(PICK).toContain("require('../lib/contextPickerWindow').options({ material: liquidGlass.popupMaterialOptions() })");
     expect(PICK).toContain('const onGlass = liquidGlass.applyToPopup(win, { radius: PICKER_GLASS_RADIUS });');

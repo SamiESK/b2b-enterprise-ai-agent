@@ -5,15 +5,6 @@ import path from 'node:path';
 import { createRequire as __cr } from 'module';
 const { ships, shipsPattern } = __cr(import.meta.url)('./fixtures/shipped.js');
 
-// ── The Notes editor's Transforms menu is a native acrylic window ───────────
-//
-// Two in-page attempts failed the same way: a position:fixed menu inside the
-// overlay is captured by `.app`'s backdrop-filter / `.view.active`'s retained
-// transform, which offsets it AND clips it at the Notes view's edge (it opened
-// cut off at the window's right side), and its CSS glass could only imitate the
-// acrylic the strip has. So it is now what the notification bell's popup
-// already is: a separate OS window, anchored by main, wearing the real
-// material. Both are instances of one controller, ipc/popoverWindow.js.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
@@ -35,8 +26,6 @@ describe('one popover controller, two instances', () => {
   it('the factory keeps the acrylic + follow + dismiss behaviour the bell popup had', () => {
     expect(pop).toContain('windowManager.applyAcrylic(win)');
     expect(pop).toContain('backdrop.applyNativeTint(win)');
-    // The macOS material: the vibrancy, or Liquid Glass when the main window is
-    // on it (lib/liquidGlass.js; glass-panels.test.js has the rest).
     expect(pop).toContain('...liquidGlass.popupMaterialOptions(),');
     expect(pop).toContain("w.on('move', move); w.on('moved', move); w.on('resize', move);");
     expect(pop).toContain("uIOhook.on('mouseup'");
@@ -50,7 +39,7 @@ describe('one popover controller, two instances', () => {
       expect(n).toContain(`'${ch}'`);
     }
     expect(n).toContain("stateKey: 'notifWindow'");
-    expect(n).toContain('width: 420');   // larger since 2026-10-23 (notif-panel.test.js)
+    expect(n).toContain('width: 420');
   });
 
   it('HTML is optional: a static popover sends only the anchor', () => {
@@ -81,7 +70,6 @@ describe('the Transforms menu instance', () => {
 
   it('windowManager keeps it above the strip and pushes it the tint slider\'s shade', () => {
     const wm = read('lib', 'windowManager.js');
-    // (and the account menu's window after it: account-menu.test.js)
     expect(wm).toContain('[state.miniStripWindow, state.magicDotWindow, state.notifWindow, state.transformsWindow, state.accountWindow]');
     expect(wm).toContain('[state.notifWindow, state.contextPickerWindow, state.transformsWindow, state.accountWindow]');
   });
@@ -90,7 +78,7 @@ describe('the Transforms menu instance', () => {
     const html = read('transforms-window.html');
     for (const k of ['polish', 'professional', 'concise']) expect(html).toContain(`data-transform="${k}"`);
     expect(html).toContain('background: var(--qm-glass-shade, rgba(22,22,30,0.5));');
-    expect(html).not.toContain('backdrop-filter');   // the material is the window's, not CSS
+    expect(html).not.toContain('backdrop-filter');
     const js = read('transforms-window.js');
     expect(js).toContain("API.action({ action: 'transform', transform: item.dataset.transform });");
     expect(js).toContain("if (e.key === 'Escape') API.dismiss();");
@@ -101,7 +89,7 @@ describe('the Transforms menu instance', () => {
   it('shows the menu the page drew, scrolls past its cap, and relays every kind of row', () => {
     const js = read('transforms-window.js');
     expect(js).toMatch(/API\.onRender\(\(\{ html \} = \{\}\) => \{[\s\S]*?root\.innerHTML = html;\s*autosize\(\);/);
-    expect(js).toContain('const h = Math.ceil(root.scrollHeight);');   // the natural height, not the capped box
+    expect(js).toContain('const h = Math.ceil(root.scrollHeight);');
     for (const a of ["action: 'edit', id: edit.dataset.edit", "action: 'mine', id: mine.dataset.mine", "action: 'new'"]) expect(js).toContain(a);
     const html = read('transforms-window.html');
     expect(html).toMatch(/max-height: 100vh;/);

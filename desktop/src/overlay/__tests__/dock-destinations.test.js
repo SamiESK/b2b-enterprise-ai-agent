@@ -1,9 +1,3 @@
-/**
- * The Dock menu's New chat and New note (lib/trayMenu.js buildDockTemplate)
- * open the window on a blank chat and a blank note, ready to type: main sends
- * 'newChat' / 'newNote' to switchView, which clicks through the page's own
- * controls, so the page decides what "new" means, as it does for a click.
- */
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 

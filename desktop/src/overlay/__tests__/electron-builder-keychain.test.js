@@ -11,26 +11,9 @@ const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const yaml = require('js-yaml');
 const P = require(path.join(D, 'scripts/patch-electron-builder-keychain.js'));
 
-/**
- * A SIGNED MAC BUILD WORKS ON macOS 26 (2026-11-05).
- *
- * Company build #11 (MODHS and GOFSCO) and Auto-update #1088 stopped while
- * signing, on three macos-26 machines, with
- *   security set-key-partition-list -S apple-tool:,apple: -s -k *** <keychain>
- *   SecKeychainUnlock: The user name or passphrase you entered is not correct.
- * electron-builder 24.13.3 makes its keychain with a random password and then
- * hands set-key-partition-list the CERTIFICATE's password (the *** is GitHub
- * masking CSC_KEY_PASSWORD). macOS 15 never checked it; macOS 26 does.
- * Upstream fixed it in app-builder-lib 26.18; scripts/patch-electron-builder-
- * keychain.js makes the same change at postinstall.
- *
- * The fixture is app-builder-lib 24.13.3's macCodeSign.js, unchanged. Its
- * createKeychain runs here for real, with `security` replaced by a recorder.
- */
 const ORIGINAL = readFileSync(path.join(D, 'src/overlay/__tests__/fixtures/app-builder-lib-24.13.3-macCodeSign.js.txt'), 'utf8');
 const INSTALLED = P.installedFiles(D)[0];
 
-// app-builder-lib 26.18's lines, as published: a newer electron-builder is fixed.
 const UPSTREAM_26_18 = [
   '    return await importCerts(keychainFile, certPaths, cscPasswords, keychainPassword);',
   '}',
@@ -47,11 +30,6 @@ const tempDir = () => {
   return dir;
 };
 
-/**
- * electron-builder's createKeychain, compiled from `source` as the installed
- * module (so its requires resolve as the real one's), with every `security`
- * call recorded instead of run.
- */
 async function securityCalls(source, { secondCert = false } = {}) {
   const util = require(require.resolve('builder-util/out/util', { paths: [path.dirname(INSTALLED)] }));
   const realExec = util.exec;
@@ -59,7 +37,7 @@ async function securityCalls(source, { secondCert = false } = {}) {
   const dir = tempDir();
   const calls = [];
   util.exec = async (file, args) => { if (file === '/usr/bin/security') calls.push(args); return ''; };
-  process.env.TRAVIS = 'true'; // skips adding electron-builder's bundled root certificates
+  process.env.TRAVIS = 'true';
   process.env.APP_BUILDER_TMP_DIR = dir;
   try {
     const mod = new Module(INSTALLED, null);

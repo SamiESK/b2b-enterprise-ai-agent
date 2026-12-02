@@ -1,29 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * admin-activity-probe.js — Admin › Activity in a company's own app (ADR 0037
- * addendum 2026-11-06, phase 3), on the real page:
- *
- *   - Activity is the Admin group's first page;
- *   - Overview: six totals, requests per day with a tip on each bar, by
- *     feature, spend by model, the most active and what needs attention;
- *   - By person: everyone and their app, a person's details, the apps that
- *     can't update; "See … 's requests" opens the log filtered to them;
- *   - Request log: a request's details, what went wrong, the privacy line,
- *     and Live while it shows today;
- *   - Admin changes; Export CSV through main;
- *   - nothing on the page says QuickMind, and nothing runs off its side at a
- *     narrow window (the tables scroll in their own frame).
- *
- *   npm run build:renderer && node scripts/admin-activity-probe.js [outDir]
- *
- * The page is the real HTML, CSS and scripts, served from desktop/, with
- * brand-preload.js as a company's app runs it. Only the Electron side is a
- * stand-in that records what the page asks main for (window.__calls) and
- * answers from window.__answers. Prints one line per check; exits 1 if any
- * failed. Screenshots go to outDir (default: a temp folder).
- */
 
 /* global window, document */
 
@@ -54,9 +31,7 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 }
 
-/* ── What the server answers (server/companyActivity.js), for a month of a 30-seat company ── */
 
-// The same sample the preview draws (scripts/fixtures/activity-sample.js).
 const { sampleActivity } = require('./fixtures/activity-sample');
 const now = new Date();
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -108,7 +83,7 @@ async function overflow(page) {
     const limit = scroller.getBoundingClientRect().right + 1;
     const tooWide = [];
     for (const el of body.querySelectorAll('*')) {
-      if (el.closest('.qm-act-tablewrap') || el.closest('.qm-act-chart__x')) continue;   // the tables scroll in their own frame; tick labels may overhang
+      if (el.closest('.qm-act-tablewrap') || el.closest('.qm-act-chart__x')) continue;
       const r = el.getBoundingClientRect();
       if (r.width && r.right > limit) tooWide.push(`${el.className || el.tagName} ${Math.round(r.right - limit)}px`);
     }
@@ -137,13 +112,11 @@ async function main() {
     await page.goto(`${base}/overlay.html`);
     await page.waitForTimeout(1200);
 
-    // ── The Admin group, Activity first ─────────────────────────────────────
     const nav = await page.evaluate(() => [...document.querySelectorAll('#navAdminLabel ~ .nav-btn[id^="navAdmin"]')].filter((b) => !b.hidden).map((b) => b.textContent.trim()));
     check('Activity is the Admin group\'s first page', nav[0] === 'Activity' && nav.length === 5, JSON.stringify(nav));
     await page.evaluate(() => document.getElementById('navAdminActivity').click());
     await page.waitForTimeout(700);
 
-    // ── Overview ────────────────────────────────────────────────────────────
     const ov = await page.evaluate(() => ({
       head: document.querySelector('#adminActivityView .qm-settings__head').innerText,
       tiles: [...document.querySelectorAll('#qmAdminActivity .qm-act-tile')].map((t) => t.innerText.replace(/\s+/g, ' ')),
@@ -165,7 +138,6 @@ async function main() {
     check('nothing on the Overview says QuickMind', !leaks.length, leaks.slice(0, 4).join(' | '));
     await page.screenshot({ path: path.join(OUT, '1-overview.png') });
 
-    // ── By person ───────────────────────────────────────────────────────────
     await page.evaluate(() => document.querySelector('#qmAdminActivity [data-act="tab"][data-tab="people"]').click());
     await page.waitForTimeout(300);
     await page.evaluate((id) => document.querySelector(`#qmAdminActivity [data-act="pick-person"][data-id="${id}"]`).click(), ids.sarah);
@@ -195,7 +167,6 @@ async function main() {
     await page.evaluate(() => document.querySelector('#qmAdminActivity [data-act="clear-person"]').click());
     await page.waitForTimeout(250);
 
-    // ── Request log ─────────────────────────────────────────────────────────
     const warnId = REQUESTS.requests[2].id;
     await page.evaluate((id) => document.querySelector(`#qmAdminActivity [data-act="pick-request"][data-id="${id}"]`).click(), warnId);
     await page.waitForTimeout(150);
@@ -217,7 +188,6 @@ async function main() {
     await page.evaluate(() => document.querySelector('#qmAdminActivity [data-act="range"][data-range="month"]').click());
     await page.waitForTimeout(250);
 
-    // ── Export CSV ──────────────────────────────────────────────────────────
     await page.evaluate(() => document.querySelector('#qmAdminActivity [data-act="export"]').click());
     await page.waitForTimeout(250);
     const ex = await page.evaluate(() => ({
@@ -226,7 +196,6 @@ async function main() {
     }));
     check('Export CSV saves the log for this range through main', ex.asked.length === 1 && ex.asked[0].kind === 'requests' && ex.asked[0].range === 'month' && /^Saved activity-requests-month-/.test(ex.msg), `${ex.msg} ${JSON.stringify(ex.asked)}`);
 
-    // ── Admin changes ───────────────────────────────────────────────────────
     await page.evaluate(() => document.querySelector('#qmAdminActivity [data-act="tab"][data-tab="changes"]').click());
     await page.waitForTimeout(300);
     const ch = await page.evaluate(() => ({
@@ -236,7 +205,6 @@ async function main() {
     check('admin changes: who changed what, newest first', ch.rows.length === 5 && /Dana Ruiz/.test(ch.rows[0]) && /A former admin/.test(ch.rows[4]) && !ch.exportShown, JSON.stringify(ch.rows.slice(0, 2)));
     await page.screenshot({ path: path.join(OUT, '4-admin-changes.png') });
 
-    // ── A narrow window, and the narrowest the app allows ──────────────────
     for (const width of [900, 720]) {
       await page.setViewportSize({ width, height: 1500 });
       for (const tab of ['overview', 'people', 'log']) {
@@ -245,7 +213,6 @@ async function main() {
         const o = await overflow(page);
         check(`${width}px window: nothing on ${tab} runs off the side`, !o.sideways && !o.tooWide.length, JSON.stringify(o));
         if (tab !== 'overview') {
-          // The table fits its frame: How it ended (or the app) is in view, not scrolled off.
           const fit = await page.evaluate(() => { const w = document.querySelector('#qmAdminActivity .qm-act-split .qm-act-tablewrap'); return { scroll: w.scrollWidth, client: w.clientWidth, last: w.querySelector('thead th:last-child').textContent }; });
           check(`${width}px window: the ${tab} table needs no sideways scroll`, fit.scroll <= fit.client + 1, JSON.stringify(fit));
         }

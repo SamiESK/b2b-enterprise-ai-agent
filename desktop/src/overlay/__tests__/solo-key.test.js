@@ -6,14 +6,6 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import * as SHARED from '../../shared/solo-keys.js';
 
-// "i want the hotkeys to also support single keys not needing two keys."
-// One key on its own is a RIGHT-side modifier: Right Option / Alt, Right
-// Command / Win, Right Control, Right Shift. The left ones are in every
-// everyday shortcut, so one of them alone would fire all day (the old "hold at
-// least two keys" rule existed for exactly that). It fires only when used
-// ALONE: held 150 ms to talk in push-to-talk, tapped to start and stop
-// hands-free and to toggle the strip; another key or a click while it is held
-// is a shortcut, and nothing fires.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -21,7 +13,7 @@ const require_ = createRequire(import.meta.url);
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 const SK = require_(path.join(D, 'lib', 'soloKey.js'));
 
-const RIGHT_ALT = 3640;   // uiohook's AltRight
+const RIGHT_ALT = 3640;
 const KEY_C = 46;
 
 function machine(mode) {
@@ -42,7 +34,7 @@ describe('the solo key fires only when used alone', () => {
     expect(fired).toHaveLength(0);
     vi.advanceTimersByTime(1);
     expect(fired).toHaveLength(1);
-    sm.keyup(RIGHT_ALT);                       // the hotkey's own release detection stops it
+    sm.keyup(RIGHT_ALT);
     expect(fired).toHaveLength(1);
 
     sm.keydown(RIGHT_ALT); vi.advanceTimersByTime(80); sm.keyup(RIGHT_ALT); vi.advanceTimersByTime(500);
@@ -61,7 +53,7 @@ describe('the solo key fires only when used alone', () => {
     const mode = { current: 'hold' };
     const { sm, fired } = machine(mode);
     sm.keydown(RIGHT_ALT); vi.advanceTimersByTime(100);
-    expect(sm.keydown(RIGHT_ALT)).toBe(false);  // a repeat, not a fresh press
+    expect(sm.keydown(RIGHT_ALT)).toBe(false);
     vi.advanceTimersByTime(50);
     expect(fired).toHaveLength(1);
   });
@@ -70,7 +62,7 @@ describe('the solo key fires only when used alone', () => {
     const mode = { current: 'tap' };
     const { sm, fired } = machine(mode);
     sm.keydown(RIGHT_ALT); vi.advanceTimersByTime(120);
-    expect(fired).toHaveLength(0);              // not on the press
+    expect(fired).toHaveLength(0);
     sm.keyup(RIGHT_ALT);
     expect(fired).toHaveLength(1);
 
@@ -90,10 +82,10 @@ describe('the solo key fires only when used alone', () => {
   it('QuickMind\'s own copy (ignoreKeysFor): only those keys, only while it lasts', () => {
     const mode = { current: 'tap' };
     const { sm, fired } = machine(mode);
-    const OWN = [KEY_C, 3675];   // C and the left ⌘ of "keystroke c using command down"
+    const OWN = [KEY_C, 3675];
     sm.keydown(RIGHT_ALT); sm.ignoreKeysFor(OWN, 500); sm.keydown(KEY_C); sm.keydown(3675); sm.keyup(RIGHT_ALT);
     expect(fired, 'its own copy is not a shortcut').toHaveLength(1);
-    sm.keydown(RIGHT_ALT); sm.ignoreKeysFor(OWN, 500); sm.keydown(44 /* Z */); sm.keyup(RIGHT_ALT);
+    sm.keydown(RIGHT_ALT); sm.ignoreKeysFor(OWN, 500); sm.keydown(44); sm.keyup(RIGHT_ALT);
     expect(fired, 'any other key still is').toHaveLength(1);
     sm.keydown(RIGHT_ALT); sm.ignoreKeysFor(OWN, 50); vi.advanceTimersByTime(60); sm.keydown(KEY_C); sm.keyup(RIGHT_ALT);
     expect(fired, 'and after the window, C is the user\'s again').toHaveLength(1);
@@ -129,7 +121,6 @@ describe('lib/shortcuts.js', () => {
   const S = read('lib/shortcuts.js');
 
   it('parses a right-side modifier name to its own key code, marked solo', () => {
-    // parseHotkeyStr run as written, with the tables it reads.
     const grab = (start, end) => S.slice(S.indexOf(start), S.indexOf(end, S.indexOf(start)));
     const code = grab('const MOD_NAMES', '/**\n * Parse a hotkey') + grab('function parseHotkeyStr', '/**\n * Resolve');
     const NAMES = { z: 44, rightoption: RIGHT_ALT, rightalt: RIGHT_ALT };
@@ -137,7 +128,7 @@ describe('lib/shortcuts.js', () => {
     expect(parseHotkeyStr('RightOption')).toEqual({ mods: new Set(), keycode: RIGHT_ALT, mouseButton: null, solo: true });
     expect(parseHotkeyStr('RightAlt').solo).toBe(true);
     expect(parseHotkeyStr('Alt+Z').solo).toBeUndefined();
-    expect(parseHotkeyStr('Alt').keycode).toBeNull();      // a left modifier alone stays a (refused) chord
+    expect(parseHotkeyStr('Alt').keycode).toBeNull();
   });
 
   it('every spelling maps to the side\'s uiohook code; labels read "Right Option" / "Right Alt"', () => {
@@ -149,9 +140,8 @@ describe('lib/shortcuts.js', () => {
     expect(S).toMatch(/if \(parsed\.solo\) \{[\s\S]{0,300}if \(voice\) registerSoloPressHotkey\(id, parsed\.keycode, press, release, spoiled\);\s*else registerSoloHotkey\(id, parsed\.keycode, \(\) => 'tap', callback\);\s*return 'solo';\s*\}/);
     expect(S).toMatch(/addVoiceHotkey\('command', 'main', rawShortcut, mainParsed\);/);
     expect(S).toMatch(/addVoiceHotkey\('dictation', 'dictation', rawDict, dictParsed\);/);
-    expect(S).toMatch(/addHotkey\('strip', rawStrip, stripParsed, \(\) => togglePill\(store\)\);/);   // a tap
+    expect(S).toMatch(/addHotkey\('strip', rawStrip, stripParsed, \(\) => togglePill\(store\)\);/);
     expect(S).toMatch(/clearChordHotkeys\(\);\s*clearSoloHotkeys\(\);/);
-    // The second tap of a double-tap is reported at once, not HOLD_MS later.
     expect(S).toMatch(/mode: \(\) => 'press',\s*quickTapMs: GESTURE_TAP_MS,\s*againWithinMs: DOUBLE_GAP_MS,/);
   });
 
@@ -162,19 +152,15 @@ describe('lib/shortcuts.js', () => {
       setTimer: (fn, ms) => { const x = { fn, at: t + ms, done: false }; timers.push(x); return x; },
       clearTimer: (x) => { if (x) x.done = true; }, now: () => t });
     const run = () => { for (const x of timers) if (!x.done && x.at <= t) { x.done = true; x.fn(); } };
-    // a hold: down reported HOLD_MS after the key, with the key's own time
     sm.keydown(RIGHT_ALT); t += SK.HOLD_MS; run();
     expect(ev).toEqual([['down', 1000]]);
     t += 900; sm.keyup(RIGHT_ALT);
     expect(ev.at(-1)).toEqual(['up', 2050]);
-    // a quick tap: down and up together at the release…
     t = 5000; sm.keydown(RIGHT_ALT); t += 90; sm.keyup(RIGHT_ALT);
     expect(ev.slice(-2)).toEqual([['down', 5000], ['up', 5090]]);
-    // …and the second tap of a double-tap is reported the moment it lands
     t += 120; sm.keydown(RIGHT_ALT);
     expect(ev.at(-1)).toEqual(['down', 5210]);
     t += 80; sm.keyup(RIGHT_ALT);
-    // Right ⌥ and C: a shortcut, never reported
     const n = ev.length;
     t = 9000; sm.keydown(RIGHT_ALT); t += 40; sm.keydown(KEY_C); t += 60; sm.keyup(RIGHT_ALT); run();
     expect(ev).toHaveLength(n);
@@ -206,7 +192,7 @@ describe('lib/shortcuts.js', () => {
     expect(fn).toMatch(/if \(_preParsed\.mods\.size < 2\) \{\s*return \{ ok: false, message: `One key on its own works when it is a right-side one: \$\{_soloKeysSentence\(\)\}\. The left ones are part of everyday shortcuts\.` \};/);
     expect(fn).toMatch(/if \(_preParsed && _preParsed\.solo\) \{[\s\S]*works on its own: press it without other keys\.[\s\S]*if \(!SOLO_CAPABLE_TARGETS\.has\(targetId\)\)/);
     expect(S).toMatch(/const SOLO_CAPABLE_TARGETS = new Set\(\['main', 'dict', 'strip'\]\);/);
-    expect(S).toMatch(/if \(parsed && parsed\.mouseButton === null && !_isChordOnly && !parsed\.solo\) \{/);   // no OS probe
+    expect(S).toMatch(/if \(parsed && parsed\.mouseButton === null && !_isChordOnly && !parsed\.solo\) \{/);
   });
 
   it('the setup window gets no accelerator for a solo key (it catches the key itself)', () => {
@@ -221,7 +207,7 @@ describe('the recorders', () => {
     expect(R).toMatch(/const token = soloTokenForCode\(e\.code, _isMac\);\s*if \(token\) \{\s*State\.shortcutParts = new Set\(\[token\]\);/);
     expect(R).toMatch(/else if \(isLeftModifierCode\(e\.code\)\) \{\s*showSCConflict\(soloKeysSentence\(_isMac\)\);/);
     expect(R).toMatch(/if \(!e\.repeat\) _soloCandidate = isModCode && _held\.size === 1 \? e\.code : null;/);
-    expect(R).toMatch(/\.\.\.SOLO_KEYS\.flatMap\(\(k\) => \[k\.mac, k\.win\]\),/);   // not a "bare key"
+    expect(R).toMatch(/\.\.\.SOLO_KEYS\.flatMap\(\(k\) => \[k\.mac, k\.win\]\),/);
   });
 
   it('strip settings: only the strip toggle records a solo key', () => {
@@ -237,9 +223,7 @@ describe('the recorders', () => {
     expect(H.indexOf('<script src="lib/soloKey.js"></script>')).toBeGreaterThan(-1);
     expect(H.indexOf('lib/soloKey.js')).toBeLessThan(H.indexOf('<script src="onboarding.js"></script>'));
     expect(O).toMatch(/if \(solo\) return \[window\.QMSoloKey\.soloKeyLabel\(solo, IS_MAC \? 'darwin' : 'win32'\)\];/);
-    // one recorder for Hotkeys and the practice screens' Change key (recordHotkey)
     expect(O).toMatch(/if \(k\) \{ offer\(S\.soloKeyToken\(k, IS_MAC \? 'darwin' : 'win32'\)\); return; \}/);
-    // the practice screens see it go down (alone) and come up, like main does
     expect(O).toMatch(/if \(k && e\.code === k\.side && !otherModsHeld\(e\)\) \{ _soloDown = \{ which, code: e\.code \}; voicePress\(which\); \}/);
     expect(O).toMatch(/if \(e\.code !== _soloDown\.code\) \{ practice\.abandon\(_soloDown\.which\); _soloDown = null; \}/);
   });

@@ -4,20 +4,6 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// "what the price of this house" — a Zillow listing pinned in the picker on
-// Windows, the tab its window was SHOWING, the price on screen. The answer:
-// "I can only see the tab's title and URL, not the content of the page itself."
-// (2026-10-28)
-//
-// The Windows tab ladder (commandContext.readExplicitAppsWin) read the tab in
-// place, got nothing from UIAutomation, fetched its address (Zillow refuses a
-// fetch without a browser), and ended at title + URL. A pinned BROWSER tab that
-// failed was never screenshotted — while the same window, NOT pinned, gets a
-// picture when its text fails (screenCapture.captureScreenContextForHwnd).
-//
-// Runs the real commandContext with the native-touching siblings replaced, as
-// screen-context-behaviour.test.js does. extractAccessibleText answers the way
-// the real one does when the helper read nothing: every spec failed.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -44,7 +30,6 @@ function load({ showing = ZILLOW.tabTitle, uiaText = null, fetched = null, shot 
     captureScreenContextFromActiveWindow: async () => null,
     captureScreenContextForHwnd: async () => null,
     captureAppWindowsByHwnds: async (specs) => { calls.shots.push(specs); return shot ? { imageBuffer: Buffer.from('window'), mimeType: 'image/jpeg' } : null; },
-    // The real winCapture.extractAccessibleText: nothing read → every spec failed.
     extractAccessibleText: async (specs) => {
       calls.extract.push(specs);
       return uiaText ? { text: uiaText, failedSpecs: [] } : { text: null, failedSpecs: specs.slice() };
@@ -70,10 +55,10 @@ describe('a pinned tab its window is SHOWING, whose text no rung could read', ()
   it('reaches the model as a picture of its window, not as title + URL alone', async () => {
     const ctx = load();
     const r = await ctx.readExplicitAppsWin([ZILLOW], { screenshots: true });
-    expect(calls.fetch).toEqual([ZILLOW.url]);               // the address was still tried first
-    expect(r.mixedVisualCapture).toBeTruthy();                // the user's symptom: there was no picture
+    expect(calls.fetch).toEqual([ZILLOW.url]);
+    expect(r.mixedVisualCapture).toBeTruthy();
     expect(calls.shots.flat().map((s) => s.hwnd)).toEqual(['100']);
-    expect(calls.shots.flat()[0].tabTitle || '').toBe('');    // captured as it shows: no tab is targeted
+    expect(calls.shots.flat()[0].tabTitle || '').toBe('');
     expect(r.text).not.toMatch(/ONLY the tab title and URL are available/);
     expect(r.text).toMatch(/ON SCREEN — their text could not be read, so the attached screenshot of their window is the page as the user sees it/);
     expect(r.text).toContain(ZILLOW.url);
@@ -91,7 +76,7 @@ describe('a pinned tab its window is SHOWING, whose text no rung could read', ()
     const ctx = load();
     const r = await ctx.readExplicitAppsWin([ZILLOW, { hwnd: '200', displayName: 'Figma' }], { screenshots: false });
     expect(r.mixedVisualCapture).toBeTruthy();
-    expect(calls.shots.flat().map((s) => s.hwnd)).toEqual(['100']);   // the tab's window only
+    expect(calls.shots.flat().map((s) => s.hwnd)).toEqual(['100']);
     expect(r.failedNonBrowser.map((s) => s.displayName)).toEqual(['Figma']);
   });
 
@@ -114,7 +99,7 @@ describe('a pinned tab its window is SHOWING, whose text no rung could read', ()
 
 describe('what the picture must never do', () => {
   it('a BACKGROUND tab nothing could read is never pictured: its window shows another page', async () => {
-    const ctx = load();   // the window shows Zillow; the pinned tab is another one
+    const ctx = load();
     const r = await ctx.readExplicitAppsWin([BACKGROUND], { screenshots: true });
     expect(calls.shots).toHaveLength(0);
     expect(r.mixedVisualCapture).toBeNull();

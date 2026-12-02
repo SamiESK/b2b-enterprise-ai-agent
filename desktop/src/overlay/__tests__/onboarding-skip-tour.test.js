@@ -1,13 +1,3 @@
-/**
- * Onboarding: Skip tour. Every screen of the tour (the walkthrough of the pill,
- * a command and dictation) can be skipped straight to what comes after it:
- * "You're all set", or a company admin's "Invite your team" first. The setup
- * steps around it are not tour: permissions (each has its own Skip for now),
- * "Invite your team" and "You're all set" never show it.
- *
- * The real page is clicked through by scripts/onboarding-skip-probe.js
- * (QuickMind, a company admin, a company member).
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -21,7 +11,7 @@ const list = (re) => {
 
 const TOUR = list(/const TOUR_STEPS = new Set\(\[([^\]]*)\]\)/);
 const SIGNUP_TOUR = list(/const SIGNUP_TOUR = \[([^\]]*)\]/);
-const ENTERPRISE = list(/enterprise: \[([^\]]*)\],\s*\n\s*\/\/ A company's person who has been through setup before/);
+const ENTERPRISE = list(/enterprise: \[([^\]]*)\],\s*\n\s*entReturn: \[/);
 
 describe('onboarding: Skip tour', () => {
   it('is offered on exactly the tour\'s screens: everything between the permissions and the end', () => {

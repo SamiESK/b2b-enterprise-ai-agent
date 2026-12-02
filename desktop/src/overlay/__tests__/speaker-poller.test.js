@@ -11,21 +11,9 @@ const require_ = createRequire(import.meta.url);
 const { createSpeakerPoller, POLL_TIMEOUT_MS, UNREADABLE_TICKS, DUMP_DELAY_MS } =
   require_(path.join(DESKTOP, 'lib', 'speakerPoller.js'));
 
-/**
- * THE POLLER RUNS NEXT TO A RECORDING AND MAY NEVER TOUCH IT.
- *
- * speakerPoller.js reads the meeting app's window through a driver about once a
- * second and collects what it saw into an observation log (ADR 0012). The
- * driver is accessibility APIs and helper processes on a machine we cannot
- * see: it can be missing, refuse, hang, or throw. These tests run the real
- * poller under fake timers with a fake driver and pin that every one of those
- * outcomes is "no observations" — never an exception, never a stalled loop,
- * never two polls at once — and that what it does collect is stamped on both
- * clocks and written out in the diagnosable NDJSON shape.
- */
 
-const T0 = 1_700_000_000_000;              // wall clock at test start
-const STARTED = T0 - 5000;                 // the recorder started 5 s earlier
+const T0 = 1_700_000_000_000;
+const STARTED = T0 - 5000;
 const P = [{ name: 'Sami', self: true }, { name: 'Alice' }, { name: 'Bob' }];
 
 function fakeDriver(overrides = {}) {
@@ -60,7 +48,6 @@ afterEach(() => {
 const logs = () => logSpy.mock.calls.map((c) => c.join(' '));
 const warns = () => warnSpy.mock.calls.map((c) => c.join(' '));
 const advance = (ms) => vi.advanceTimersByTimeAsync(ms);
-/** Settle promise chains that need no timer (the fake clock leaves microtasks alone). */
 const flush = async () => { for (let i = 0; i < 25; i++) await Promise.resolve(); };
 const make = (driver, opts = {}) =>
   createSpeakerPoller({ app: 'Zoom', startedAtMs: STARTED, userDataDir: tmp, driverFactory: () => driver, platform: 'darwin', ...opts });
@@ -108,12 +95,12 @@ describe('the loop: one poll per interval, stamped on the recording clock', () =
     const p = make(d);
     p.start();
     expect(d.calls).toBe(1);
-    await advance(1400);                       // in flight, under the timeout → no second poll
+    await advance(1400);
     expect(d.calls).toBe(1);
     resolvePoll({ participants: P, speaking: [] });
     await flush();
     expect(p.log.size).toBe(1);
-    await advance(999);                        // the interval runs from settle (t=1400), not from issue
+    await advance(999);
     expect(d.calls).toBe(1);
     await advance(1);
     expect(d.calls).toBe(2);
@@ -131,7 +118,7 @@ describe('a bad driver is "no sample this tick", never a broken loop', () => {
     p.start();
     await advance(POLL_TIMEOUT_MS - 1);
     expect(d.calls).toBe(1);
-    await advance(1);                          // the race times out → the loop re-arms
+    await advance(1);
     expect(d.calls).toBe(1);
     await advance(1000);
     await flush();
@@ -228,7 +215,6 @@ describe('no driver → inert, and the recording is none the wiser', () => {
     const p = createSpeakerPoller({ app: 'Google Meet', startedAtMs: STARTED, userDataDir: tmp, driverModule: modPath, platform: 'darwin', markers });
     expect(globalThis.__qmDriverArgs, 'nothing is required at construction').toBeUndefined();
     expect(p.start()).toBe(true);
-    // selfNames: the signed-in user's name, so their own tile is marked self (speakerDrivers/index.js)
     expect(globalThis.__qmDriverArgs).toEqual({ app: 'Google Meet', platform: 'darwin', markers, userDataDir: tmp, selfNames: null });
     await flush();
     expect(p.log.size).toBe(1);
@@ -308,11 +294,11 @@ describe('stop(): closes the driver, keeps the last sample, writes the artifact'
     const stopping = p.stop().then((s) => { done = true; return s; });
     await advance(POLL_TIMEOUT_MS - 1);
     expect(done).toBe(false);
-    await advance(1);                          // the poll is abandoned → close() is called…
+    await advance(1);
     await flush();
     expect(d.closed).toBe(1);
     expect(done).toBe(false);
-    await advance(1500);                       // …and abandoned in turn
+    await advance(1500);
     await flush();
     expect(done).toBe(true);
     expect((await stopping).samples).toBe(0);
@@ -352,16 +338,16 @@ describe('receipts, not per-tick logs', () => {
     p.start();
     await flush();
     expect(logs()).toEqual(['[speakerPoller] zoom_win: 3 participant(s): Sami (you), Alice, Bob']);
-    await advance((UNREADABLE_TICKS - 2) * 1000);   // ticks 1..29 unreadable
+    await advance((UNREADABLE_TICKS - 2) * 1000);
     await flush();
     expect(logs()).toHaveLength(1);
-    await advance(1000);                            // tick 30
+    await advance(1000);
     await flush();
     expect(logs()[1]).toBe('[speakerPoller] indicator unavailable — see docs/runbooks/speaker-markers.md');
-    await advance(10 * 1000);                       // ticks 31..40: no repeat
+    await advance(10 * 1000);
     await flush();
     expect(logs()).toHaveLength(2);
-    await advance(1000);                            // tick 41: readable at last
+    await advance(1000);
     await flush();
     expect(logs()[2]).toBe('[speakerPoller] speaking indicator readable (zoom_win)');
     await advance(20 * 1000);

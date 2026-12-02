@@ -6,23 +6,6 @@ import { renderMarkdown, renderReply } from '../../shared/markdown.js';
 import { draftPasteResult, expectDraftPaste, setDraftTarget, draftRecipient, pasteTargetLabel, emailLink, plainMessage } from '../../shared/draft-card.js';
 import { pasteTextFor } from '../../shared/markers.js';
 
-// ── A DRAFT: ITS OWN CARD, AND THE ONLY THING PASTED ─────────────────────────
-//
-// ADR 0039, from the user (2026-11-04): a reply said "It seems like the rule
-// we created was a bit too specific… If that sounds good, here is the
-// corrected draft" and then the email. "I want to copy that email. I don't
-// want to copy everything … I should have a separate copy button for that
-// email", and "it should have just pasted that email". A paste was the whole
-// reply or nothing, so it was nothing.
-//
-// The model puts the message between [DRAFT] and [/DRAFT] when it says
-// anything else; the paste sends the draft alone. The card is the one the
-// user put together from the designs ("a combination of 2, 3 and 5"): who it
-// is to, the message and Copy; versions in one card with a switch; and a
-// green foot once the reply's automatic paste landed (shared/draft-card.js).
-// Its own "Paste into Gmail" was taken out the same day ("remove that paste
-// to claude button and logic"). Measured on the real strip page by
-// scripts/strip-draft-probe.js.
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ROOT = path.resolve(SRC, '..');
@@ -30,8 +13,6 @@ const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 
 const EMAIL = 'Hi ReelHunter,\n\nThis login was indeed authorized, and no further action is required.\n\nRegards,\nSami Eskirjeh';
 const MIXED = `Got it. I changed your rule so every email ends with "Regards, Sami Eskirjeh".\n\n[DRAFT]\n${EMAIL}\n[/DRAFT]`;
-// Each paste test has its own message: what was pasted is remembered by its
-// text for the life of the page, as a strip's is.
 const mail = (n) => `Hi Dana,\n\nThursday at ${n} works for me.\n\nRegards,\nSami Eskirjeh`;
 const reply = (body) => `Done.\n\n[DRAFT]\n${body}\n[/DRAFT]`;
 const FORMAL = (n) => `Hi Dana,\n\nThursday at ${n} suits me well.\n\nRegards,\nSami Eskirjeh`;
@@ -60,10 +41,8 @@ describe('the card', () => {
     expect(card.querySelector('.qm-draft-to').textContent).toBe('To ReelHunter');
     expect(card.querySelector('.qm-draft-avatar').textContent).toBe('R');
     expect(card.querySelector('.qm-draft-ready .qm-draft-copy').textContent).toBe('Copy');
-    // No Paste, and no app named: a card never pastes (2026-11-04).
     expect(card.querySelector('.qm-draft-paste')).toBe(null);
     expect(card.querySelector('.qm-draft-where')).toBe(null);
-    // No blank-line <br> above or below the card: its margin spaces it.
     expect(renderMarkdown(MIXED)).not.toMatch(/<br><div class="qm-draft|<\/div><br>$/);
   });
 
@@ -85,13 +64,10 @@ describe('the card', () => {
     expect(pasteTargetLabel({ displayName: '(3) Feed | LinkedIn', name: 'Safari' })).toBe('LinkedIn');
     expect(pasteTargetLabel({ displayName: 'Report - Word' })).toBe('Word');
     expect(pasteTargetLabel({ displayName: 'WhatsApp', name: 'WhatsApp' })).toBe('WhatsApp');
-    // A page title alone names a page, not a place: the browser it is in.
     expect(pasteTargetLabel({ displayName: 'ChatGPT', name: 'Google Chrome' })).toBe('Google Chrome');
     expect(pasteTargetLabel(null)).toBe('');
   });
 
-  // "Hi ReelHunter," / gap / paragraph / gap / "Regards," / gap / name: the
-  // reply renderer gave every line a paragraph and every blank line a <br>.
   it('spaced as an email: a paragraph per blank line, "Regards," over the name', () => {
     const ps = [...render(MIXED).querySelectorAll('.qm-draft-body > p')];
     expect(ps.map((p) => p.innerHTML)).toEqual([
@@ -137,7 +113,6 @@ describe('the card', () => {
     expect(css).toMatch(/\.qm-draft \{/);
     expect(css).toMatch(/\.qm-draft\.is-pasted \.qm-draft-ready \{ display: none; \}/);
     expect(css).toMatch(/\.qm-draft\.is-pasted \.qm-draft-done \{ display: flex; \}/);
-    // Nothing whole to copy, paste or choose while the reply is still being written.
     expect(css).toMatch(/\.streaming \.qm-draft-foot \{ opacity: 0; pointer-events: none; \}/);
   });
 });
@@ -157,7 +132,6 @@ describe('versions to choose from: one card, a switch', () => {
     const bodies = card.querySelectorAll('.qm-draft-body');
     expect(bodies[0].hidden).toBe(false);
     expect(bodies[1].hidden).toBe(true);
-    // The label lines are the switch's now; the sentence before them stays.
     expect(div.textContent).toContain('Two ways to say it.');
     expect(div.textContent).not.toMatch(/Formal:|Friendly:/);
   });
@@ -196,12 +170,6 @@ describe('versions to choose from: one card, a switch', () => {
   });
 });
 
-// 2026-11-04, from the user, after a card in the strip offered "Paste into
-// Claude" (the app that happened to be behind it): "remove that paste to
-// claude button and logic. its gonna cause issues and i dont want it
-// anymore." A card has Copy (and a new email's Send via Gmail), and nothing
-// on it pastes. The reply's own automatic paste is unchanged, and its card
-// still says when that landed.
 describe('no Paste on a card; what the automatic paste did', () => {
   afterEach(() => { setDraftTarget(''); delete window.stripAPI; document.body.innerHTML = ''; });
   const mount = (md) => { document.body.innerHTML = renderMarkdown(md); return document.querySelector('.qm-draft'); };
@@ -297,16 +265,12 @@ describe('the paste', () => {
     const ipc = read('src/strip/ipc-handlers.js');
     expect(ipc).toMatch(/import \{ pasteTextFor \} from '\.\.\/shared\/markers\.js';/);
     expect(ipc).toMatch(/import \{ draftPasteResult, expectDraftPaste, draftTarget \} from '\.\.\/shared\/draft-card\.js';/);
-    // A prefilled answer pastes when asked; a streamed one too, unless it was
-    // cut at its length limit (it pastes whole once continued: answer-cut.test.js).
     expect(ipc.match(/const _pasteText = paste \? pasteTextFor\(result\) : null;/g) || []).toHaveLength(1);
     expect(ipc.match(/const _pasteText = \(_wantsPaste && !cut\) \? pasteTextFor\(result\) : null;/g) || []).toHaveLength(1);
     expect(ipc.match(/window\.stripAPI\.replaceSelection\(_pasteText, \{ fromAnswer: true \}\);/g) || []).toHaveLength(2);
-    // The card is told it is coming before the paste is sent, with where it goes.
     expect(ipc).toMatch(/_turnPasteTo = draftTarget\(\);/);
     expect(ipc).toMatch(/if \(hasDraft\(result\)\) expectDraftPaste\(_pasteText, _turnPasteTo\);\s*window\.stripAPI\.replaceSelection\(_pasteText, \{ fromAnswer: true \}\);/);
     expect(ipc).toMatch(/if \(hasDraft\(result\)\) expectDraftPaste\(_pasteText, draftTarget\(\)\);\s*window\.stripAPI\.replaceSelection\(_pasteText, \{ fromAnswer: true \}\);/);
-    // Main's answer goes to the card first, then always to the reply's own label.
     expect(ipc).toMatch(/onPasteResult\?\.\(\(res\) => \{\s*try \{ draftPasteResult\(res \|\| \{\}\); \} catch \{\}\s*try \{ window\._qm_setPasteLabel\?\.\(\(res \|\| \{\}\)\.pasted\); \} catch \{\}/);
     expect(read('preload-strip.js')).toMatch(/replaceSelection: \(text, opts\) => ipcRenderer\.send\("replace-selection", \{ text, fromAnswer: !!\(opts && opts\.fromAnswer\) \}\)/);
   });
@@ -324,7 +288,6 @@ describe('the paste', () => {
     expect(h).toMatch(/const _behind = fromAnswer \? state\.lastFocusedApp : null;/);
     expect(h).toMatch(/if \(!_behind \|\| !\(_behind\.app \|\| _behind\.hwnd\)\) \{[\s\S]{0,260}return;\s*\}/);
     expect(h).toMatch(/state\.cmdOriginTarget = \{\s*hwnd: _behind\.hwnd \|\| null,/);
-    // …before the origin is read, so the paste below targets it like a voice command's.
     expect(h.indexOf('state.cmdOriginTarget = {')).toBeLessThan(h.indexOf('const _origin ='));
   });
 });
@@ -351,16 +314,6 @@ describe('the strip around it', () => {
   });
 });
 
-// ── A NEW EMAIL: ITS SUBJECT, AND SEND VIA GMAIL ─────────────────────────────
-//
-// 2026-11-04, from the user, with Claude's card as the picture: "instead of a
-// paste to gmail, it should be a Send via Gmail, and a drop down as seen to
-// Open in Mail. And when i clicked on Send via Gmail, it would open a compose
-// email tab like the image i sent you with the subject body etc. left for me to
-// add the receipient." A new email's draft starts with "Subject: …"; its card
-// shows it as a field and opens the email ready to send. A reply in its thread
-// has no subject and keeps Paste. Measured on the real strip page by
-// scripts/strip-draft-probe.js.
 describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
   const PAYROLL_BODY = 'Hi Irene,\n\nI would like to switch from a biweekly to a monthly payroll schedule starting in January 2027.\n\nCould you let me know if this is possible?\n\nThank you,\nSami Eskirjeh';
   const PAYROLL = `Here is the email.\n\n[DRAFT]\nSubject: Request to Switch to Monthly Payroll – January 2027\n\n${PAYROLL_BODY}\n[/DRAFT]`;
@@ -418,7 +371,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     more.click();
     const menu = document.querySelector('.qm-draft-menu');
     expect(menu).toBeTruthy();
-    expect(menu.parentElement).toBe(document.body);       // hangs from the page, not the clipped card
+    expect(menu.parentElement).toBe(document.body);
     expect([...menu.querySelectorAll('.qm-draft-menu-item')].map((b) => b.textContent)).toEqual(['Send via Gmail', 'Open in Mail']);
     expect(more.getAttribute('aria-expanded')).toBe('true');
     menu.querySelectorAll('.qm-draft-menu-item')[1].click();
@@ -427,7 +380,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect(url.startsWith('mailto:?subject=')).toBe(true);
     const q = query(url);
     expect(q.subject).toBe('Request to Switch to Monthly Payroll – January 2027');
-    expect(q.body).toBe(PAYROLL_BODY.replace(/\n/g, '\r\n'));   // mail apps want CRLF line ends
+    expect(q.body).toBe(PAYROLL_BODY.replace(/\n/g, '\r\n'));
     expect(more.getAttribute('aria-expanded')).toBe('false');
   });
 
@@ -483,7 +436,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect(link.url).toBe('https://mail.google.com/mail/?view=cm&fs=1&su=Long%20one');
     expect(emailLink('mail', 'Long one', long).url).toBe('mailto:?subject=Long%20one');
     expect(emailLink('gmail', 'Short', 'Hi Sam').messageCopied).toBe(false);
-    expect(emailLink('gmail', 'S', 'x'.repeat(100), 120).messageCopied).toBe(true);   // Windows' shorter limit, made small
+    expect(emailLink('gmail', 'S', 'x'.repeat(100), 120).messageCopied).toBe(true);
     strip();
     const card = mount(`[DRAFT]\nSubject: Long one\n\n${long}\n[/DRAFT]`);
     card.querySelector('.qm-draft-gmail').click();
@@ -510,9 +463,6 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect([...card.querySelectorAll('.qm-draft-ready button')].map((b) => b.textContent)).toEqual(['Copy']);
   });
 
-  // 2026-11-04 live run: replies in their thread came back with "Subject: Re:
-  // …" (Flash-Lite 4 of 4, Flash 1 of 4). The line is the thread's: it goes,
-  // and the card is a reply's.
   it('a reply carrying its thread\'s "Subject: Re: …" is a reply\'s card: no subject, no Send via Gmail, Copy without the line', () => {
     strip();
     const REPLY_BODY = 'Hi Sam,\n\nThursday at 3 works for me.\n\nCheers,\nJordan';
@@ -539,8 +489,6 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
   });
 
   it('the menu counts as the strip, so the window never lets a click on it fall through', () => {
-    // The list is src/strip/takes-mouse.js since 2026-11-07; strip-init asks it
-    // on every move (behaviour: enterprise-screen-off.test.js).
     expect(read('src/strip/takes-mouse.js')).toMatch(/'\.qm-draft-menu',/);
     expect(read('src/strip/strip-init.js')).toMatch(/const onStrip = takesMouse\(el\);/);
     const css = read('css/action-cards.css');
@@ -549,14 +497,6 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
   });
 });
 
-// ── A NEW EMAIL WRITTEN WITHOUT ITS BLOCK ────────────────────────────────────
-//
-// 2026-11-04, the user's live scorecard run: asked for the payroll email, the
-// answering model sometimes wrote it with its Subject line first and no [DRAFT]
-// block, so it came out as plain text: no card, no Send via Gmail. A reply that
-// is ONLY a new email (drafts.js emailWithoutBlock: Subject line, a blank line,
-// the message) is now that email's card all the same, in every reply renderer.
-// A saved note shaped like one stays a note: renderMarkdown is unchanged.
 describe('a new email the model wrote without its block', () => {
   const BODY = 'Hi Irene,\n\nI would like to switch to a monthly payroll starting January 2027.\n\nThank you,\nSami Eskirjeh';
   const BARE = `Subject: Payroll Schedule Change Request\n\n${BODY}`;
@@ -579,11 +519,8 @@ describe('a new email the model wrote without its block', () => {
 
   it('anything else renders as it always did', () => {
     expect(renderReply('Just **text**.')).toBe(renderMarkdown('Just **text**.'));
-    // a line before it: the conversation and an email, not one email
     expect(mount(renderReply(`Here it is.\n\n${BARE}`))).toBe(null);
-    // a subject quoted in an answer, not an email
     expect(mount(renderReply('Subject: Q3 results\nFrom: Bob\nThe numbers are in.'))).toBe(null);
-    // with its block, the block's card, once
     const md = `Here it is.\n\n[DRAFT]\n${BARE}\n[/DRAFT]`;
     expect(renderReply(md)).toBe(renderMarkdown(md));
     expect(renderReply('')).toBe('');

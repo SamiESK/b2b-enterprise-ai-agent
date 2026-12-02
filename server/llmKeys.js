@@ -1,19 +1,5 @@
 'use strict';
 
-/**
- * llmKeys.js — a user's own AI provider keys, stored (ADR 0022).
- *
- * One row per (user, provider), encrypted with the same AES-256-GCM helper as
- * the Google tokens (integrations/crypto.js). At most one row is ACTIVE: that
- * provider is the one QuickMind uses for this user. A partial unique index
- * enforces "one active" in the database, so two racing switches cannot both
- * win.
- *
- * Not in user_settings: GET /api/settings hands that whole blob back to the
- * app, and a key must never travel back once saved. Every query here is scoped
- * by user_id in the WHERE clause; the tables' RLS policies are a second layer
- * that the service connection does not actually exercise.
- */
 
 const { pool } = require('./db');
 const crypto = require('./integrations/crypto');
@@ -25,7 +11,6 @@ function httpError(status, code, message) {
 
 const PUBLIC_COLS = 'provider, key_hint, status, active, training_ack_at, workspace_id, checked_at, updated_at';
 
-/** The user's stored keys, as the API shows them. Never the key itself. */
 async function listKeys(userId) {
   const { rows } = await pool.query(
     `SELECT ${PUBLIC_COLS} FROM user_llm_keys WHERE user_id = $1 ORDER BY provider`,
@@ -34,16 +19,9 @@ async function listKeys(userId) {
   return rows.map(R.publicKey);
 }
 
-/**
- * Store (or replace) a key that has already been checked with its provider.
- * Replacing keeps whether it is active, and the training confirmation. The
- * workspace goes with the key it was checked with: replacing sets it, or
- * clears it when the new key needs none.
- */
 async function saveKey(userId, provider, apiKey, status, { workspaceId = null } = {}) {
   if (!R.isProvider(provider)) throw httpError(400, 'unknown_provider', 'Unknown provider.');
   if (!R.STATUSES.includes(status)) throw httpError(500, 'bad_status', 'Unknown key status.');
-  // Never store a key in the clear: no encryption key, no storage.
   if (!crypto.isConfigured()) {
     throw httpError(503, 'storage_unavailable', 'Saving keys is not available on this server right now.');
   }
@@ -59,7 +37,6 @@ async function saveKey(userId, provider, apiKey, status, { workspaceId = null } 
   return R.publicKey(rows[0]);
 }
 
-/** The decrypted key and its workspace, for re-checking it. Null when there is none. */
 async function readKey(userId, provider) {
   const { rows } = await pool.query(
     'SELECT key_enc, workspace_id FROM user_llm_keys WHERE user_id = $1 AND provider = $2',
@@ -71,10 +48,6 @@ async function readKey(userId, provider) {
   return { apiKey: key, workspaceId: rows[0].workspace_id || null };
 }
 
-/**
- * Switch to `provider`'s key, or switch the feature off with null.
- * Anthropic and OpenAI need the training confirmation once (ADR 0022).
- */
 async function setActive(userId, provider, { acknowledgeTraining = false } = {}) {
   if (provider === null) {
     await pool.query(
@@ -103,7 +76,6 @@ async function setActive(userId, provider, { acknowledgeTraining = false } = {})
       throw httpError(409, 'training_ack_required',
         `Confirm that your ${R.LABELS[provider]} account does not share API data for training.`);
     }
-    // Others off FIRST: the partial unique index allows one active row.
     await client.query(
       'UPDATE user_llm_keys SET active = FALSE, updated_at = NOW() WHERE user_id = $1 AND provider <> $2 AND active',
       [userId, provider]
@@ -119,7 +91,6 @@ async function setActive(userId, provider, { acknowledgeTraining = false } = {})
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
-    // Two switches racing: the index refused the second. Same answer as a retry.
     if (err && err.code === '23505') throw httpError(409, 'switch_conflict', 'Another change is in progress. Try again.');
     throw err;
   } finally {
@@ -127,7 +98,6 @@ async function setActive(userId, provider, { acknowledgeTraining = false } = {})
   }
 }
 
-/** Delete a stored key. Deleting the active one switches the feature off. */
 async function removeKey(userId, provider) {
   const { rowCount } = await pool.query(
     'DELETE FROM user_llm_keys WHERE user_id = $1 AND provider = $2',
@@ -136,7 +106,6 @@ async function removeKey(userId, provider) {
   return rowCount > 0;
 }
 
-/** Record an explicit re-check: status and time, even when unchanged. */
 async function recordCheck(userId, provider, status) {
   if (!R.STATUSES.includes(status)) throw httpError(500, 'bad_status', 'Unknown key status.');
   await pool.query(
@@ -146,8 +115,6 @@ async function recordCheck(userId, provider, status) {
   );
 }
 
-/** Record what the provider last said about a key, from live traffic (best
- *  effort; writes only on a change, so a busy key costs no extra writes). */
 async function markStatus(userId, provider, status) {
   if (!userId || !R.STATUSES.includes(status)) return;
   await pool.query(
@@ -157,21 +124,6 @@ async function markStatus(userId, provider, status) {
   );
 }
 
-/**
- * A signed-in caller's plan and the key their AI runs on, by their auth
- * subject (one indexed query, no user upsert). Null when there is no user row
- * yet (a brand-new account: Free, no key). `provider` is null when no key
- * applies (QuickMind's AI). Throws a BYOK error when a key DOES apply but
- * cannot be read: the request must stop, never quietly run on QuickMind's key.
- *
- * A company's member (ADR 0037) is on the enterprise plan, which has no
- * personal key: one saved before they joined is not even read. Their AI runs
- * on the company's keys when it has any (`owner: 'company'`), one per provider
- * since phase 2 of the ADR 0037 addendum of 2026-11-06: `keys` holds them all
- * and each call picks one by its model (llmAuth.routeFor); the top-level
- * provider/apiKey are the first in companyAiKey.ORDER, for what still reads
- * one. `models` is what the admins chose per task (companyModels).
- */
 async function activeKeyForSubject(subject) {
   const { rows } = await pool.query(
     `SELECT u.id AS user_id, u.plan, cm.company_id, cm.role AS company_role,
@@ -193,7 +145,6 @@ async function activeKeyForSubject(subject) {
   if (!rows.length) return null;
   const row = rows[0];
   if (row.company_id) {
-    // role: an admin is told where to fix the key, a member to tell an admin.
     const base = { userId: row.user_id, plan: 'enterprise', companyId: row.company_id, role: row.company_role === 'admin' ? 'admin' : 'member' };
     const stored = Array.isArray(row.company_keys) ? row.company_keys : [];
     if (!stored.length) return { ...base, provider: null };

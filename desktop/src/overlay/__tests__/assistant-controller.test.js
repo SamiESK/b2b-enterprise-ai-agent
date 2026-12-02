@@ -1,12 +1,4 @@
 // @vitest-environment node
-/**
- * QuickMind Assistant, first slice (ADR 0025): one run's whole life, around the
- * runner — the setting checked again on the desktop, one run at a time, every
- * question and confirmation settled exactly once, Esc / Stop / the time limit,
- * and the hands that run osascript. Executed for real against fakes of the
- * overlay window (the hand), the conversation the run came from (its card,
- * questions and confirmations), the Escape claim, the clock and child_process.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -26,7 +18,6 @@ async function until(fn, tries = 50) {
   throw new Error('condition never held');
 }
 
-// ── fakes ───────────────────────────────────────────────────────────────────
 function fakeOverlay(opts = {}) {
   const sent = [];
   const o = {
@@ -42,7 +33,6 @@ function fakeOverlay(opts = {}) {
   };
   return o;
 }
-/** The conversation a run came from (the strip, or the main window's chat). */
 function fakeSurface() {
   const sent = [];
   const s = {
@@ -54,9 +44,6 @@ function fakeSurface() {
   };
   return s;
 }
-// The Escape claim as lib/shortcuts.js keeps it. Its key listener (uiohook)
-// sees every Esc, QuickMind's own included, a moment AFTER the keystroke has
-// gone: `heard()` is that report, and pressOwn is the real lib/ownKeys.js.
 function fakeEscape() {
   const own = createOwnKeys();
   const e = { claims: new Map(), log: [], held: false };
@@ -104,7 +91,6 @@ function setup(over = {}) {
     timers: over.timers,
     log: over.log,
   });
-  // Every run here comes from the fake conversation, unless a test says otherwise.
   const c = { ...raw, run: (a, o) => raw.run(a, o || { surface }) };
   return { c, overlay, surface, escape, hands, setSettings: (s) => { settings = s; } };
 }
@@ -168,17 +154,15 @@ describe('a run, start to finish', () => {
     expect(t.escape.claims.has('assistant')).toBe(true);
     const ask = t.surface.last('confirm');
     expect(ask).toMatchObject({ type: 'confirm', title: 'Send this to Sam Lee · mobile?', preview: 'Running 10 minutes late', confirmLabel: 'Send', editable: true, warning: '' });
-    expect(t.surface.focusLog).toEqual([true]);       // the conversation gets the keyboard
+    expect(t.surface.focusLog).toEqual([true]);
     expect(t.c.confirmResult(ask.id, { yes: true })).toBe(true);
     const r = await done;
     expect(r).toEqual({ status: 'done', message: 'Sent to Sam Lee · mobile' });
     expect(t.hands.sent).toEqual([['+15550100142', 'Running 10 minutes late']]);
-    expect(t.surface.focusLog).toEqual([true, false]); // …and gives it back
+    expect(t.surface.focusLog).toEqual([true, false]);
     expect(t.escape.claims.size).toBe(0);
     expect(t.c.isRunning()).toBe(false);
     expect(t.overlay.closedAfter).toBeGreaterThan(0);
-    // The hand: it leaves from the pill, points, steps back for the user's
-    // turn, presses, and goes home. It never shows a question or a card.
     const types = t.overlay.sent.map((e) => e.type);
     expect(types[0]).toBe('begin');
     expect(types).toContain('point');
@@ -186,10 +170,8 @@ describe('a run, start to finish', () => {
     expect(types[types.length - 1]).toBe('finish');
     expect(types.some((x) => x === 'ask' || x === 'confirm' || x === 'cancel-prompts')).toBe(false);
     expect(t.overlay.last('begin')).toMatchObject({ from: { x: 500, y: 900 }, rest: { x: 500, y: 750 } });
-    // Messages' compose field (runner.composeAreaOf), in the page's coordinates.
     expect(t.overlay.last('point')).toMatchObject({ rect: { x: 396, y: 648, w: 578, h: 40 }, label: 'Writing to Sam Lee · mobile' });
     expect(t.overlay.last('finish')).toMatchObject({ status: 'done', home: { x: 500, y: 900 } });
-    // The conversation: the run's card, from its first step to how it ended.
     const said = t.surface.sent.map((e) => e.type);
     expect(said[0]).toBe('begin');
     expect(said).toContain('status');
@@ -215,10 +197,10 @@ describe('a run, start to finish', () => {
     const done = t.c.run(TEXT_SAM);
     await until(() => t.surface.last('ask'));
     const q = t.surface.last('ask');
-    expect(t.c.confirmResult(q.id, { yes: true })).toBe(false);   // a yes is not an answer to a question
+    expect(t.c.confirmResult(q.id, { yes: true })).toBe(false);
     expect(t.c.answer(q.id + 99, { choiceId: '0' })).toBe(false);
     expect(t.c.answer(q.id, { text: 'the mobile one', via: 'voice' })).toBe(true);
-    expect(t.c.answer(q.id, { choiceId: '1' })).toBe(false);      // already settled
+    expect(t.c.answer(q.id, { choiceId: '1' })).toBe(false);
     await until(() => t.surface.last('confirm'));
     t.c.confirmResult(t.surface.last('confirm').id, { yes: true });
     await done;
@@ -265,8 +247,6 @@ describe('slice 2 through the controller', () => {
     const passes = [];
     const t = setup();
     t.overlay.passThrough = (on) => passes.push(on);
-    // TextEdit with its Find bar: Cmd+F opens it, Return finds, Esc closes it
-    // leaving the match selected, and a paste replaces the selection.
     let focus = 'doc';
     let doc = 'one\ntwo';
     let sel = null;
@@ -282,15 +262,13 @@ describe('slice 2 through the controller', () => {
         if (k === 'cmd+f') focus = 'find';
         if (k === 'return') sel = 'two';
         if (k === 'escape') {
-          // A held Escape is swallowed by the claim; otherwise TextEdit closes Find.
           if (t.escape.held) t.escape.press(); else { reachedApp.push('escape'); focus = 'doc'; }
-          setTimeout(() => t.escape.heard(), 0);   // the listener reports it after
+          setTimeout(() => t.escape.heard(), 0);
         }
       },
       typeText: async (x) => { if (focus === 'doc' && sel) { doc = doc.replace(sel, x); sel = null; } },
       selectedText: async () => (focus === 'doc' ? sel : null),
     };
-    // A pause lets the listener's report in first, as the real 400 ms does.
     const c = createController({ overlay: t.overlay, escape: t.escape, hands: () => hands, settings: () => ({ enabled: true }), platform: 'darwin', sleep: () => new Promise((r) => setTimeout(r, 0)) });
     const done = c.run({ type: 'document_edit', provider: 'assistant', summary: 'Capitalised two', edits: [{ find: 'two', replace: 'TWO' }] }, { surface: t.surface });
     await until(() => t.surface.last('confirm'));
@@ -299,13 +277,9 @@ describe('slice 2 through the controller', () => {
     c.confirmResult(card.id, { yes: true });
     expect((await done).status).toBe('done');
     expect(doc).toBe('one\nTWO');
-    expect(passes[passes.length - 1]).toBe(false);   // never left fully click-through
-    // 2026-10-12: its own Esc (closing Find) stopped the run, reported by the
-    // listener after the claim was back. Now it reaches TextEdit, the listener
-    // skips it, and the claim is held from start to end.
+    expect(passes[passes.length - 1]).toBe(false);
     expect(reachedApp).toEqual(['escape']);
     expect(t.escape.log).toEqual([['claim', 'assistant'], ['unhold'], ['hold'], ['release', 'assistant']]);
-    // The card ends on what was made: its list, not just "done".
     expect(t.surface.last('finish')).toMatchObject({ status: 'done', details: { made: [{ from: 'two', to: 'TWO' }], missed: [] } });
   });
 
@@ -318,7 +292,7 @@ describe('slice 2 through the controller', () => {
       readDocument: async () => ({ title: 'TextEdit — Notes.txt', text: 'one\ntwo' }),
       appWindow: async () => ({ x: 0, y: 0, w: 800, h: 600 }), focusedWindow: () => null,
       focusedRole: () => ({ role: focus === 'find' ? 'AXTextField' : 'AXTextArea', subrole: '' }),
-      key: async (k) => { if (k === 'cmd+f') { focus = 'find'; t.escape.heard(); } },   // the user presses Esc as Find opens
+      key: async (k) => { if (k === 'cmd+f') { focus = 'find'; t.escape.heard(); } },
       typeText: async () => {},
       selectedText: async () => null,
     };
@@ -346,9 +320,8 @@ describe('slice 2 through the controller', () => {
       hands.capture = async (rect) => ({ data: 'eA==', mimeType: 'image/jpeg', width: 100, height: 100, rect });
       const done = c.run({ type: 'computer_task', provider: 'assistant', goal: 'g' }, { surface: t.surface });
       await vi.advanceTimersByTimeAsync(15_000);
-      expect(c.isRunning()).toBe(true);    // past the 10 s limit of the other actions
+      expect(c.isRunning()).toBe(true);
       await vi.advanceTimersByTimeAsync(16_000);
-      // The server never answered, and the run did not wait for it to give up.
       expect(await done).toEqual({ status: 'stopped', message: 'Stopped: that was taking too long.' });
       expect(c.isRunning()).toBe(false);
     } finally { vi.useRealTimers(); }
@@ -358,7 +331,6 @@ describe('slice 2 through the controller', () => {
     vi.useFakeTimers();
     try {
       const t = setup({ timers: { setTimeout, clearTimeout } });
-      // The card is never answered: the run waits on it until the limit.
       const hands = { ...t.hands.make({}), inputAllowed: () => true, frontApp: async () => 'Safari', openApp: async () => {},
         readDocument: async () => ({ title: 'Safari — Plan', text: 'a' }), appWindow: async () => ({ x: 0, y: 0, w: 100, h: 100 }), focusedWindow: () => null };
       const c = createController({
@@ -398,7 +370,7 @@ describe('stopping', () => {
     const r = await done;
     expect(r).toEqual({ status: 'stopped', message: 'Stopped. Nothing was sent.' });
     expect(t.hands.sent).toEqual([]);
-    expect(t.hands.cancelled).toBe(1);                 // scripts in flight are killed
+    expect(t.hands.cancelled).toBe(1);
     expect(t.surface.sent.some((e) => e.type === 'cancel-prompts')).toBe(true);
     expect(t.escape.claims.size).toBe(0);
   });
@@ -408,7 +380,7 @@ describe('stopping', () => {
     const done = t.c.run(TEXT_SAM);
     await until(() => t.surface.last('ask'));
     expect(t.c.stop('user')).toBe(true);
-    expect(t.c.stop('user')).toBe(false);              // once
+    expect(t.c.stop('user')).toBe(false);
     expect((await done).status).toBe('stopped');
     expect(t.hands.sent).toEqual([]);
   });
@@ -421,9 +393,9 @@ describe('stopping', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(t.surface.last('ask')).toBeTruthy();
       await vi.advanceTimersByTimeAsync(25_000);
-      t.c.activity();                                  // the user is typing
+      t.c.activity();
       await vi.advanceTimersByTimeAsync(25_000);
-      expect(t.c.isRunning()).toBe(true);              // 50 s in, still open
+      expect(t.c.isRunning()).toBe(true);
       await vi.advanceTimersByTimeAsync(6_000);
       const r = await done;
       expect(r).toEqual({ status: 'cancelled', message: 'No answer, so nothing was sent.' });
@@ -437,8 +409,8 @@ describe('stopping', () => {
       const t = setup({ timers: { setTimeout, clearTimeout }, limits: { maxRunMs: 10_000 } });
       const done = t.c.run(TEXT_SAM);
       await vi.advanceTimersByTimeAsync(0);
-      expect(t.surface.last('confirm')).toBeTruthy();  // the confirm card has no wait of its own…
-      await vi.advanceTimersByTimeAsync(10_000);       // …but the run does
+      expect(t.surface.last('confirm')).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(10_000);
       const r = await done;
       expect(r).toEqual({ status: 'stopped', message: 'Stopped: that was taking too long. Nothing was sent.' });
     } finally { vi.useRealTimers(); }
@@ -465,8 +437,6 @@ describe('stopping', () => {
 });
 
 describe('a reply that proposes an Assistant action (replyHasAssistantAction)', () => {
-  // ipc/assistant.js needs electron at require time; the check itself is pure,
-  // so it is loaded here with a stand-in for electron.
   const Module = require('module');
   const load = () => {
     const orig = Module._load;

@@ -4,16 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * QuickMind Assistant is in alpha (2026-10-13), switched off for everyone.
- * Off, the server offers no Assistant action whatever a client reports, says
- * nothing about it to the model, answers no look, tells no plan it has it,
- * and never names it to anyone. Before this, a false "I texted Sam" was
- * corrected with "…only with QuickMind Assistant on, under Settings ›
- * Assistant": every user, on every client, was pointed at a feature they
- * could not see. The desktop has its own switch
- * (desktop/src/overlay/__tests__/assistant-alpha.test.js); both must be on.
- */
 const require_ = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(SERVER, f), 'utf8');
@@ -53,8 +43,7 @@ describe('the routes', () => {
   const AI = read('routes/ai.js');
 
   it('a command: no offer, no assistant_offer, no prompt about it, and the correction stays unnamed', () => {
-    // (… and never for a continuation, which finishes text: answer-continue.test.js)
-    expect(AI).toMatch(/const _assistantOn = assistantCaps\.assistantEnabled\(\);\s*\/\/[^\n]*\n\s*const _assistantOffer = \(_assistantOn && !_continuing\)\s*\? assistantCaps\.offeredActions\(/);
+    expect(AI).toMatch(/const _assistantOn = assistantCaps\.assistantEnabled\(\);\s*const _assistantOffer = \(_assistantOn && !_continuing\)\s*\? assistantCaps\.offeredActions\(/);
     expect(AI).toMatch(/: \[\];/);
     expect(AI).toMatch(/if \(_assistantOn && assistantCaps\.readRequest\(assistantRequest\)\) \{/);
     expect(AI).toMatch(/const assistantCtx = _assistantOn \? assistantCaps\.promptBlock\(_assistantOffer\) \+ assistantCaps\.planLimitBlock\(assistantRequest, _plan\) : '';/);

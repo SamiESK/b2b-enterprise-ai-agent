@@ -1,21 +1,5 @@
 'use strict';
 
-/**
- * Manual test harness for qm-backdrop.
- *
- *   cd desktop\native\qm-backdrop
- *   npm install
- *   npm run build
- *   npx electron harness/main.js
- *
- * It opens TWO transparent target windows — a "panel" and a "pill/strip" — plus
- * an opaque control window, because the multi-window case (dashboard AND strip,
- * each with its own backdrop keyed by HWND) is the thing most likely to break
- * and the least likely to be noticed.
- *
- * Every result is printed to stdout AND to the control window, so a screenshot
- * plus the terminal is a complete report.
- */
 
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
@@ -43,12 +27,10 @@ function makeTarget(title, size, x, y) {
     x,
     y,
     frame: false,
-    // The premise under test: Chromium's own (topmost) composition layer must
-    // be genuinely alpha-transparent for anything on the layer below to show.
     transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
-    resizable: true,          // resizable ON PURPOSE — resize/DPI handling is under test
+    resizable: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   win.loadFile(path.join(__dirname, 'target.html'), { query: { title } });
@@ -59,20 +41,6 @@ function targetFor(which) {
   return which === 'strip' ? strip : panel;
 }
 
-// ── MERCURY ─────────────────────────────────────────────────────────────────
-// The five-key-frame character from the approved design: neck into a tall
-// column, climb, flood outward past the target, settle.
-//
-// The multipliers live HERE, in the caller, and deliberately NOT in index.js or
-// backdrop.cpp. The native API stays dumb — absolute numbers, no character, no
-// knowledge that "Mercury" exists — exactly as setShape is dumb today. In the
-// app the same job belongs in desktop/lib/surfaceGeometry.js, which already
-// owns the DIP-space shape maths and is unit-tested; this copy exists so the
-// harness can exercise the key-frame path without the app.
-//
-// Every frame states its own box. `x`/`y` are recomputed per frame because a
-// box that changes width around a moving centre has to be RE-CENTRED — inherit
-// `x` and the neck would grow out of the left edge instead of the middle.
 const MERCURY_MS = 620;
 const MERCURY_EASING = [0.34, 1.3, 0.5, 1];
 
@@ -82,7 +50,6 @@ function mercuryFrames(from, to) {
   const fcy = from.y + from.h / 2;
   const tcx = to.x + to.w / 2;
   const tcy = to.y + to.h / 2;
-  // Centre the box on the point `t` of the way from one centre to the other.
   const at = (t, w, h, radius, easing) => {
     const f = { at: t, x: lerp(fcx, tcx, t) - w / 2, y: lerp(fcy, tcy, t) - h / 2, w, h, radius };
     if (easing) f.easing = easing;
@@ -90,23 +57,13 @@ function mercuryFrames(from, to) {
   };
   return [
     at(0.00, from.w, from.h, from.radius),
-    // THE NECK. '50%' is resolved natively against THIS frame's own box, so it
-    // is a capsule at whatever w*0.44 x h*2.40 turns out to be. `ease-in` here
-    // governs the segment ENDING at 0.26 — the climb INTO the neck — which is
-    // what a CSS twin declares at 0%, not at 26%.
     at(0.26, from.w * 0.44, from.h * 2.40, '50%', 'ease-in'),
     at(0.50, from.w * 0.70, to.h * 0.86, '42%'),
-    // THE FLOOD: 4% past the target box. Note `to.radius + 8` is clamped to
-    // min(w,h)/2 of THIS frame, so the overshoot reads on a large panel and is
-    // almost invisible collapsing to a pill whose radius is already at the
-    // stadium ceiling. Check `frames[3].clamped` in the result before calling
-    // that a bug.
     at(0.82, to.w * 1.04, to.h * 1.02, to.radius + 8),
     at(1.00, to.w, to.h, to.radius),
   ];
 }
 
-// The pill the strip collapses to, and the full-bleed panel it expands into.
 function pillRect(win) {
   const b = win.getContentBounds();
   return { x: (b.width - 132) / 2, y: b.height - 46, w: 132, h: 46, radius: 23 };
@@ -183,8 +140,6 @@ app.whenReady().then(() => {
         break;
       }
       case 'interrupt': {
-        // Fire a collapse, then an expand 150ms in. With no `from` the second
-        // animation must pick up from wherever the first one had got to.
         const b = win.getContentBounds();
         bd.animateShape(win, {
           to: { x: (b.width - 132) / 2, y: b.height - 46, w: 132, h: 46, radius: 23 },
@@ -211,9 +166,6 @@ app.whenReady().then(() => {
         });
         break;
       case 'mercury-interrupt': {
-        // Interrupt ~300ms into a 620ms Mercury. The second leg drops the frame
-        // at 0.00, so with no key frame at 0 the compositor must pick up from
-        // wherever the clip actually IS — mid-neck — instead of snapping back.
         bd.animateShape(win, {
           frames: mercuryFrames(pillRect(win), fullRect(win)),
           ms: MERCURY_MS,
@@ -229,19 +181,12 @@ app.whenReady().then(() => {
         break;
       }
       case 'mercury-dup-offset': {
-        // The failure the compositor NEVER reports: InsertKeyFrame silently
-        // replaces a duplicate key. Must come back { ok:false, reason:
-        // 'bad-frames' } from the JS layer, not a five-frame animation that
-        // quietly ran as four.
         const frames = mercuryFrames(pillRect(win), fullRect(win));
         frames[2].at = frames[1].at;
         res = bd.animateShape(win, { frames, ms: MERCURY_MS });
         break;
       }
       case 'mercury-nan': {
-        // A NaN `w` falls through ParseShape's "omitted = full client area"
-        // default, so an unguarded one is a full-window flash of acrylic at 26%
-        // progress. Must be REFUSED, not rendered.
         const frames = mercuryFrames(pillRect(win), fullRect(win));
         frames[1].w = NaN;
         res = bd.animateShape(win, { frames, ms: MERCURY_MS });
@@ -254,7 +199,6 @@ app.whenReady().then(() => {
         res = bd.detach(win);
         break;
       case 'reattach':
-        // Re-attach without detaching first — the orphaned-clip trap.
         res = bd.attach(win);
         break;
       case 'resize':

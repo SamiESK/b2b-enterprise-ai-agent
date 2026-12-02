@@ -4,17 +4,11 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const F = require('../llmProviders/openaiFormat');
 
-// ADR 0022, phase 2 — a user's own OpenAI key. QuickMind's messages are
-// already in OpenAI's chat format; these pin what has to change on the way:
-// OpenRouter-only fields gone, reasoning models treated as reasoning models,
-// nothing stored on OpenAI's side, and web search through the Responses API.
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
 describe('reasoning models', () => {
   it('the GPT-5 family and the o-series reason; the chat and 4o models do not', () => {
-    // GPT-6 too: sent `stop` and no reasoning_effort, OpenAI refuses the
-    // request, and a person's own OpenAI key runs on GPT-6 now (llmModels.js).
     for (const m of ['gpt-5', 'gpt-5-mini', 'gpt-5.5', 'gpt-6.1-terra', 'gpt-6-luna', 'o3', 'o4-mini']) expect(F.isReasoningModel(m), m).toBe(true);
     for (const m of ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-5-chat-latest']) expect(F.isReasoningModel(m), m).toBe(false);
   });

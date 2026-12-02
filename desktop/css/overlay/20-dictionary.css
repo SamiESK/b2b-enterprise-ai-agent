@@ -1,6 +1,3 @@
-/* ══════════════════════════════════════════
-   DICTIONARY VIEW  (dv-*)
-══════════════════════════════════════════ */
 
 
 .dv-panel {
@@ -9,7 +6,6 @@
   font-family:'DM Sans',sans-serif;
 }
 
-/* ── Header ── */
 .dv-header {
   display:flex; align-items:flex-end; justify-content:space-between;
   gap:24px; padding:24px max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 18px; flex-shrink:0;
@@ -33,7 +29,6 @@
 }
 .dv-add-btn:hover { opacity:0.88; }
 
-/* ── Tabs + Search row ── */
 .dv-tabs-row {
   display:flex; align-items:flex-end; justify-content:space-between;
   gap:16px; padding:0 max(var(--content-gutter), calc((100% - var(--content-col)) / 2)) 14px;
@@ -42,7 +37,6 @@
 }
 .dv-tabs { display:flex; align-items:center; gap:4px; }
 
-/* Underline tab */
 .dv-tab {
   position:relative; padding:8px 14px;
   background:transparent; border:none; cursor:pointer; font-family:var(--font);
@@ -56,13 +50,11 @@
   font-weight:500; font-variant-numeric:tabular-nums;
 }
 .dv-tab.active .dv-tab-count { color:rgba(255,255,255,0.55); }
-/* Active underline — sits on the row's bottom hairline */
 .dv-tab.active::after {
   content:""; position:absolute; left:8px; right:8px; bottom:-15px;
   height:2px; background:rgba(255,255,255,0.92); border-radius:1px;
 }
 
-/* Search */
 .dv-search-inner {
   display:flex; align-items:center; gap:8px; min-width:240px;
   padding:6px 12px; border-radius:10px;
@@ -85,16 +77,12 @@
 }
 .dv-search::placeholder { color:rgba(255,255,255,0.45); }
 
-/* ── Scroll area ── */
 .dv-scroll {
   flex:1; overflow-y:auto; overflow-x:hidden;
   padding-top:20px;padding-bottom:40px;
 }
 
-/* ── Explainer banner ── */
 .dv-banner {
-  /* Full width of the page's column, the same edges as the header and the
-     list (no extra side margin), so the steps sit in one short row. */
   position:relative; overflow:hidden; margin:0 0 18px;
   background:linear-gradient(135deg,
     rgba(110,231,183,0.14) 0%, rgba(37,99,235,0.10) 50%, rgba(167,139,250,0.10) 100%);
@@ -129,7 +117,6 @@
 }
 .dv-banner__text strong { font-weight:500; color:rgba(255,255,255,0.92); }
 
-/* Chip row */
 .dv-banner__chips { display:flex; flex-wrap:wrap; gap:8px; position:relative; }
 .dv-banner-chip {
   display:inline-flex; align-items:center; gap:6px;
@@ -142,7 +129,6 @@
   color:#0a0a0d; font-weight:600; cursor:pointer;
 }
 
-/* ── Word list card ── */
 .dv-list-card {
   margin:0 32px;
   background:rgba(255,255,255,0.02);
@@ -151,7 +137,6 @@
 }
 .dv-list-sep { height:1px; background:rgba(255,255,255,0.04); margin:0 16px; }
 
-/* ── Word rows ── */
 .dv-word-item {
   display:flex; align-items:center; gap:12px;
   padding:12px 16px; position:relative;
@@ -159,7 +144,6 @@
 }
 .dv-word-item:hover { background:rgba(255,255,255,0.04); }
 
-/* Star column */
 .dv-word-star-col {
   color:#FCD34D; display:inline-flex; flex-shrink:0;
 }
@@ -171,7 +155,6 @@
   font-size:13.5px; font-weight:500; color:rgba(255,255,255,0.93);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
-/* "sounds like …" misspelling pill */
 .dv-word-misspell {
   display:inline-flex; align-items:center; gap:5px;
   padding:2px 8px; border-radius:999px;
@@ -180,7 +163,6 @@
 }
 .dv-word-misspell em { color:rgba(255,255,255,0.7); font-style:italic; }
 
-/* The spelling rule on a word: "heard as “pria”". Quieter than the Auto tag. */
 .dv-word-from {
   margin-left:8px; font-size:11.5px; font-weight:400; color:rgba(255,255,255,0.42);
   white-space:nowrap;
@@ -195,7 +177,6 @@
   flex-shrink:0;
 }
 
-/* Time: visible at rest, fades out on hover */
 .dv-word-time {
   position:absolute; right:16px;
   font-size:11px; color:rgba(255,255,255,0.35);
@@ -204,7 +185,6 @@
 }
 .dv-word-item:hover .dv-word-time { opacity:0; }
 
-/* Action buttons: fade in on hover */
 .dv-word-actions {
   position:absolute; right:16px; top:50%; transform:translateY(-50%);
   display:flex; align-items:center; gap:4px;
@@ -224,7 +204,6 @@
 .dv-word-act-star:hover { color:#FCD34D !important; background:rgba(252,211,77,0.1) !important; }
 .dv-word-act-del:hover { background:rgba(248,113,113,0.18) !important; color:#FCA5A5 !important; }
 
-/* ── Skeleton loading ── */
 .dv-skel {
   background:linear-gradient(90deg,
     rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.09) 50%, rgba(255,255,255,0.04) 75%);
@@ -241,7 +220,6 @@
 .dv-skel-word { height:14px; border-radius:5px; }
 .dv-skel-time { height:12px; border-radius:4px; width:58px; flex-shrink:0; margin-left:auto; }
 
-/* ── Empty state ── */
 .dv-empty {
   padding:60px 24px; text-align:center;
   color:rgba(255,255,255,0.45); font-size:13px;
@@ -250,12 +228,7 @@
   border-radius:14px; margin:0 32px;
 }
 
-/* ═══════════════════════════════════════
-   ADD / EDIT WORD MODAL
-═══════════════════════════════════════ */
 
-/* The scrim and the panel's material, and how both come in: 04-glass.css
-   (glass panels). */
 .dv-modal-overlay {
   position:fixed; inset:0; z-index:9999;
   display:flex; align-items:center; justify-content:center;
@@ -284,9 +257,6 @@
 }
 .dv-modal-close:hover { background:rgba(255,255,255,0.08); }
 
-/* Fields: a label over each input (the New task modal's labels). The
-   misspelling used to hide behind a switch, with an info icon floating in
-   the middle of its row. */
 .dv-modal-field { display:flex; flex-direction:column; gap:7px; }
 .dv-modal-label {
   display:flex; align-items:center; gap:8px;
@@ -299,7 +269,6 @@
   color:rgba(255,255,255,0.45); background:rgba(255,255,255,0.06);
 }
 
-/* Inputs */
 .dv-modal-input {
   width:100%; box-sizing:border-box;
   padding:12px 14px; border-radius:10px;
@@ -316,7 +285,6 @@
 }
 .dv-modal-input--secondary:focus { border-color:rgba(165,180,252,0.45); }
 
-/* Actions */
 .dv-modal-btns {
   display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:2px;
 }

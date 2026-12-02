@@ -1,52 +1,15 @@
 'use strict';
 
-/**
- * quickdot-hover-probe.js — does moving the cursor onto QuickDot open it, on
- * Windows? Run on a Windows runner by .github/workflows/quickdot-hover-probe.yml.
- *
- * Reported 2026-10-29: on Windows, hovering the dot did not open it, except at
- * "a certain point" of it. Earlier versions of this probe found why:
- *   · the picker header's window-drag area (-webkit-app-region: drag) spanned
- *     the window's top ~24px even while the picker was hidden, and the dot sits
- *     there. No mouse event reached the page over the dot except along its
- *     bottom edge, below the header: the "certain point".
- *   · where one did, the page made the window clickable on mouseenter and
- *     Windows reported a mouseleave at once, which cancelled the open; it
- *     recovered only if the cursor kept moving.
- *   · (a dot window loaded twice gets no forwarded moves at all: Electron 43
- *     keeps posting them to the first page's render widget window, which the
- *     second load destroyed. The app loads each dot once.)
- * Now main answers the hover from the real cursor (lib/quickDotHover.js) and
- * the header has no drag area while the picker is closed (magic-dot.html).
- *
- * This opens the REAL page (magic-dot.html, magic-dot.js and the preload) in a
- * window made the way ipc/magicDot.js _showDot makes it on Windows, wires main's
- * side the way magicDot.js does (set-interactive, expanded, collapsed,
- * set-height, and the hover watch), and moves the REAL cursor onto a grid of
- * points around the dot — from a worker thread, through the input stream, so
- * the main thread is as free as it is for a real mouse — then prints which
- * points opened the picker.
- *
- *   npx electron scripts/quickdot-hover-probe.js
- *
- * Env: QD_PROBE_VARIANTS=app,reload   (reload: the page loaded a second time)
- *      QD_PROBE_FLIP=1 / QD_PROBE_FLIPX=1   (the dot in another corner)
- *      QD_PROBE_GRID=small   (5×5 points instead of 7×7)
- * Exit code 1 unless every point on the dot opened it and none off it did.
- */
 
 const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('path');
 const { dotCentre, watchDotHover } = require('../lib/quickDotHover');
 
 const D = path.resolve(__dirname, '..');
-const DOT_W = 300, DOT_H = 500;            // ipc/magicDot.js
-const WIN_X = 300, WIN_Y = 120;            // DIP
+const DOT_W = 300, DOT_H = 500;
+const WIN_X = 300, WIN_Y = 120;
 const CORNER = { flip: process.env.QD_PROBE_FLIP === '1', flipx: process.env.QD_PROBE_FLIPX === '1' };
 const VARIANTS = (process.env.QD_PROBE_VARIANTS || 'app').split(',').filter(Boolean);
-// Offsets from the dot's centre. The dot is a 20px box; on it = within 8px of
-// the centre on both axes, off it = 13px or more on either (past the 12px the
-// hover covers).
 const OFFSETS = process.env.QD_PROBE_GRID === 'small' ? [-13, -8, 0, 8, 13] : [-13, -8, -4, 0, 4, 8, 13];
 const onDot = (dx, dy) => Math.abs(dx) <= 8 && Math.abs(dy) <= 8;
 const offDot = (dx, dy) => Math.abs(dx) >= 13 || Math.abs(dy) >= 13;
@@ -54,7 +17,6 @@ const offDot = (dx, dy) => Math.abs(dx) >= 13 || Math.abs(dy) >= 13;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('[probe]', ...a);
 
-// ── Real input, from a worker thread ────────────────────────────────────────
 let injector = null, injectSeq = 0;
 const injectWaits = new Map();
 function startInjector() {
@@ -83,7 +45,6 @@ function moveDip(x, y) {
   return new Promise((resolve) => { injectWaits.set(id, resolve); injector.postMessage({ id, x: p.x, y: p.y }); });
 }
 
-// ── Main's side, as ipc/magicDot.js has it ──────────────────────────────────
 let win = null, expanded = false, t0 = 0;
 const events = [];
 const note = (kind, v) => events.push({ t: Date.now() - t0, e: `${kind}:${v}` });
@@ -128,7 +89,6 @@ function wireIpc() {
   }
 }
 
-// The hover watch, as _watchDotHover starts it for every new dot on Windows.
 function watchHover(w) {
   return watchDotHover({
     getWindow: () => (win === w && !w.isDestroyed() ? w : null),
@@ -146,7 +106,6 @@ function load(w) {
   });
 }
 
-// A fresh window per trial, as every dot in the app is one.
 let watch = null;
 async function makeWindow(variant) {
   if (watch) { watch.stop(); watch = null; }
@@ -174,12 +133,10 @@ async function makeWindow(variant) {
   if (variant === 'reload') await load(w);
   if (CORNER.flip) w.webContents.send('magic-dot:flip');
   if (CORNER.flipx) w.webContents.send('magic-dot:flipx');
-  await sleep(450);   // the dot's entrance animation and the first fit
+  await sleep(450);
   return w;
 }
 
-// Glide from outside the window, on the dot's side, onto (dx, dy) from the
-// dot's centre; dwell; read.
 async function trial(w, variant, dx, dy) {
   events.length = 0;
   const b = w.getBounds();
@@ -203,7 +160,6 @@ async function trial(w, variant, dx, dy) {
 async function run() {
   wireIpc();
   if (process.platform !== 'win32') {
-    // Off Windows only the set-up can be checked: say what loaded and stop.
     const w = await makeWindow('app');
     const r = await w.webContents.executeJavaScript(`(() => { const r = document.getElementById('dot').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
     const b = w.getBounds();
@@ -246,8 +202,6 @@ async function run() {
   return pass;
 }
 
-// Every trial closes its window before making the next, and Electron quits
-// when the last window closes unless someone listens.
 app.on('window-all-closed', () => {});
 app.whenReady().then(() => run()
   .then((pass) => setTimeout(() => app.exit(pass ? 0 : 1), 200))

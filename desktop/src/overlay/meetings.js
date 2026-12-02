@@ -1,7 +1,6 @@
 import { createPcmCapture } from '../shared/pcmCapture.js';
 import { applyLiveRelabel } from '../shared/liveRelabel.js';
 import { withFollow, jumpToNewest, wireTranscriptDock } from '../shared/transcriptDock.js';
-/* ══ MEETINGS VIEW ══ */
 import { qmAlert, qmConfirm, qmProgress } from './dialog.js';
 import { $, showOk, showErr, collapseOut, toastName } from './utils.js';
 import { setNavCount } from './nav-counts.js';
@@ -11,29 +10,25 @@ import { renderReply } from '../shared/markdown.js';
 import { acquireMic } from '../shared/mic.js';
 import { etaText } from './meeting-live-nav.js';
 
-// ── State ────────────────────────────────────────────────────────────────────
 let _meetings      = [];
-let _meetingsLoaded = false;   // the list's skeleton shows on the first load only
+let _meetingsLoaded = false;
 let _currentMeeting = null;
 let _recording       = false;
-let _remoteRecording = false; // strip started the recording
+let _remoteRecording = false;
 let _processing    = false;
-let _handledFinishId = null;  // meeting id whose "finished" we've already applied (dedup)
-let _lastFinishedMeeting = null; // built from the finished broadcast, for "View Note"
+let _handledFinishId = null;
+let _lastFinishedMeeting = null;
 let _timerInt      = null;
 let _timerStart    = null;
 let _systemRec     = null;
 let _micRec        = null;
-// Single-stream (mixed) capture state — used when MEETING_SINGLE_STREAM is on.
-let _mixCtx        = null;   // AudioContext for the mix graph
-let _mixSources    = [];     // source MediaStreams (mic + system) to stop on teardown
-let _micActivity   = [];     // { start, end } seconds — windows where the user's mic was hot
-let _mixStartMs    = 0;      // recording start (for activity timestamps)
-let _vadTimer      = null;   // mic voice-activity sampling loop
-let _vadOpen       = null;   // currently-open activity window
-// Local/whisper PCM capture state (captureMode === 'pcm').
+let _mixCtx        = null;
+let _mixSources    = [];
+let _micActivity   = [];
+let _mixStartMs    = 0;
+let _vadTimer      = null;
+let _vadOpen       = null;
 
-// Speaker color palette — gradient pairs (set inline as background)
 const AVATAR_COLORS = [
   'linear-gradient(135deg, #2563EB, #1d4ed8)',
   'linear-gradient(135deg, #7C3AED, #5b21b6)',
@@ -45,7 +40,6 @@ const AVATAR_COLORS = [
   'linear-gradient(135deg, #65A30D, #4d7c0f)',
 ];
 
-// ── Current user avatar helper ────────────────────────────────────────────────
 let _cachedUser = null;
 async function _getUserInfo() {
   if (_cachedUser) return _cachedUser;
@@ -79,20 +73,16 @@ function _esc(s) {
 function _cleanSummary(raw) {
   if (!raw || typeof raw !== 'string') return '';
   let s = raw.trim();
-  // If stored as raw JSON, extract just the summary value
   if (s.startsWith('{') && s.includes('"summary"')) {
     try { const p = JSON.parse(s.endsWith('}') ? s : s + '"}'); if (p.summary) return p.summary.trim(); } catch {}
     const m = s.match(/"summary"\s*:\s*"((?:[^"\\]|\\.)*)"/);
     if (m) return m[1].replace(/\\"/g, '"').replace(/\\n/g, ' ').trim();
-    // Strip JSON artifacts
     return s.replace(/[{}"[\]]/g, '').replace(/summary\s*:/i, '').trim();
   }
   return s;
 }
 
 function _meetingTitle(m) {
-  // The server names meetings (server/meetingTitle.js) — the same name Claude
-  // sees through the connector. Below is only for a server older than that.
   if (m && typeof m.title === 'string' && m.title.trim()) return m.title.trim();
   const app = m.app_context || 'Meeting';
   const sumText = _cleanSummary(m.summary);
@@ -132,12 +122,9 @@ function _getSpeakers(m) {
   if (labels.length) {
     return labels.map(l => ({ label: l, name: names[l] || l }));
   }
-  // List API doesn't include transcript_json — fall back to speaker_names keys
   return Object.entries(names).map(([label, name]) => ({ label, name: name || label }));
 }
 
-// A list row's meta line: length, attendee avatars, attendee count. Shared by
-// the list and by a speaker rename, which redraws just that row.
 function _listMetaHtml(m) {
   const dur      = _durStr(m.duration_seconds);
   const speakers = _getSpeakers(m);
@@ -189,7 +176,6 @@ function _formatSegTime(secs) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// ── List skeleton ─────────────────────────────────────────────────────────────
 function _skeletonList() {
   const widths = [68, 52, 74, 60, 55, 70];
   return widths.map(w => `
@@ -206,26 +192,19 @@ function _skeletonList() {
     </div>`).join('');
 }
 
-// ── List render ──────────────────────────────────────────────────────────────
 export async function renderMeetings() {
   const listEl   = $('mtgList');
   const subtitle = $('mtgSubtitle');
   if (!listEl) return;
 
-  // Pre-load user info for avatar matching
   await _getUserInfo();
 
-  // The skeleton is for the FIRST load only: on a refresh (a delete, a
-  // meeting saved, coming back to the page) it painted grey rows over the list
-  // and then the list again, which jumped.
   if (!_meetingsLoaded) listEl.innerHTML = _skeletonList();
 
   let total = null;
   try {
     const data = await window.electronAPI.meetingGetList();
     _meetings = data?.meetings || [];
-    // The list is the latest 50; the server counts them all. With no count
-    // and no list (main answers a failed load with an empty one), it is unknown.
     total = typeof data?.total === 'number' ? data.total : (_meetings.length || null);
   } catch {
     _meetings = [];
@@ -240,7 +219,6 @@ export async function renderMeetings() {
     return;
   }
 
-  // Group by date
   const groups = {};
   const groupOrder = ['TODAY', 'YESTERDAY', 'MORE'];
   for (const m of _meetings) {
@@ -292,7 +270,6 @@ export async function renderMeetings() {
         danger: true,
       })) return;
       try {
-        // The row closes up first, then the list follows the data.
         const m = _meetings.find(x => String(x.id) === String(id));
         const gone = window.electronAPI.meetingDelete(id);
         await collapseOut(btn.closest('.mtg-item'));
@@ -304,7 +281,6 @@ export async function renderMeetings() {
   });
 }
 
-// ── Skeleton body ─────────────────────────────────────────────────────────────
 function _skeletonBody() {
   function lines(widths) {
     return widths.map((w, i) =>
@@ -320,9 +296,7 @@ function _skeletonBody() {
   return section([92,85,70]) + section([80,75,88]) + section([], true);
 }
 
-// ── Detail view ──────────────────────────────────────────────────────────────
 async function _openMeeting(m) {
-  // Show detail panel immediately with skeleton
   _currentMeeting = m;
   $('meetingsListPanel').style.display = 'none';
   $('meetingDetailPanel').style.display = '';
@@ -341,25 +315,20 @@ async function _openMeeting(m) {
     $('mtgChatBtn').style.visibility   = '';
   }
 
-  // Title
   $('mtgDetailTitle').textContent = _meetingTitle(m);
 
   _renderDetailMeta(m);
 
-  // Body
   $('mtgDetailBody').innerHTML = _buildDetailBody(m);
 }
 
-// The meta row: date, time, length, and the attendees (avatars + count).
-// Its own function so a speaker rename redraws it too: the attendees were
-// drawn once at open, and kept the old name until the meeting was reopened.
 function _renderDetailMeta(m) {
   const date   = new Date(m.started_at);
   const dateStr = date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
   const timeStr = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const dur    = _durStr(m.duration_seconds);
   const speakers = _getSpeakers(m);
-  const avatars  = _renderAvatars(speakers, speakers.length); // show ALL in detail view
+  const avatars  = _renderAvatars(speakers, speakers.length);
   const attendeesText = speakers.length > 0 ? `${speakers.length} attendee${speakers.length !== 1 ? 's' : ''}` : '';
 
   $('mtgDetailMeta').innerHTML = `
@@ -388,9 +357,6 @@ function _buildDetailBody(m) {
       </div>`;
   }
 
-  // Detailed notes — the final state of the live meeting notes, preserved.
-  // Same topic-section structure the user watched build during the meeting:
-  // the summary above is the skim layer, this is the record.
   if (live_notes?.sections?.length) {
     const sections = live_notes.sections
       .filter(s => s && s.heading && s.bullets?.length)
@@ -439,9 +405,6 @@ function _buildDetailBody(m) {
       const name  = names[label] || label;
       const col   = _speakerColor(label || name);
       const time  = _formatSegTime(seg.start);
-      // The post-processing check (transcriptAudit.js) gives every far-end
-      // line a confidence and the flags that lowered it. Low ones get a quiet
-      // marker; the speaker name is a button that opens the one-click fix.
       const low = Number.isFinite(seg.confidence) && seg.confidence < 0.5 && label !== 'Me';
       const why = Array.isArray(seg.flags) && seg.flags.length ? seg.flags.map(_flagText).join(' · ') : '';
       const fixable = label && label !== 'Me';
@@ -469,7 +432,6 @@ function _buildDetailBody(m) {
   return html || '<div style="font-size:13px;color:rgba(255,255,255,0.3);padding:20px 0;">No notes available.</div>';
 }
 
-// Human words for an audit flag ("screen-reassigned:John→Martin" → "the screen showed Martin").
 function _flagText(f) {
   const [kind, arg] = String(f).split(':');
   switch (kind) {
@@ -483,16 +445,6 @@ function _flagText(f) {
 }
 const _escAttr = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-// ── One-click speaker fix ────────────────────────────────────────────────────
-// Click a speaker name in the transcript → a small menu with two jobs:
-//   · RENAME the speaker: the name typed replaces "Speaker 1" on EVERY line
-//     they spoke (and in the meeting's speaker list). That is what renaming
-//     means; it used to change only the clicked line unless a checkbox was
-//     ticked, so a rename left the rest of the transcript as "Speaker 1".
-//     Typing a name another speaker already has merges the two.
-//   · Only THIS line was someone else: pick one of the meeting's other
-//     speakers (optionally for every line by this speaker).
-// The server applies it (PATCH /segments); the profiles learn from it.
 let _fixMenu = null;
 function _closeFixMenu() { if (_fixMenu) { _fixMenu.remove(); _fixMenu = null; } }
 document.addEventListener('click', (e) => { if (_fixMenu && !_fixMenu.contains(e.target) && !e.target.closest('.mtg-seg-name--fix')) _closeFixMenu(); });
@@ -521,7 +473,6 @@ function _openFixMenu(btn, idx, from) {
   btn.closest('.mtg-seg-name-row').appendChild(menu);
   _fixMenu = menu;
   const input = menu.querySelector('.mtg-fix-input');
-  // Rename: every line by this speaker, always.
   const rename = async () => {
     const v = input.value.trim();
     if (!v) { input.focus(); return; }
@@ -531,7 +482,6 @@ function _openFixMenu(btn, idx, from) {
   };
   menu.querySelector('.mtg-fix-add').addEventListener('click', rename);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') _closeFixMenu(); });
-  // Reassign: this line, or (checkbox) every line.
   menu.querySelectorAll('.mtg-fix-opt').forEach((b) => b.addEventListener('click', async () => {
     const all = !!menu.querySelector('.mtg-fix-all-cb')?.checked;
     _closeFixMenu();
@@ -543,15 +493,12 @@ function _openFixMenu(btn, idx, from) {
 async function _applySpeakerFix(idx, from, speaker, all) {
   const m = _currentMeeting;
   if (!m || !m.id || !window.electronAPI.meetingFixSpeaker) return;
-  const was = (m.speaker_names && m.speaker_names[from]) || from;   // before the reply replaces the names
+  const was = (m.speaker_names && m.speaker_names[from]) || from;
   let r = null;
   try { r = await window.electronAPI.meetingFixSpeaker({ id: m.id, index: idx, from, speaker, all }); } catch (e) { r = { ok: false, reason: e.message }; }
   if (!r || !r.ok) { showErr('Could not change the speaker', r && r.reason ? String(r.reason).slice(0, 120) : ''); return; }
-  // The server returns the corrected transcript and names: redraw from those.
   if (Array.isArray(r.transcript_json)) m.transcript_json = r.transcript_json;
   if (r.speaker_names && typeof r.speaker_names === 'object') m.speaker_names = r.speaker_names;
-  // Everything that shows a speaker, now: the attendees in the header, the
-  // transcript, and this meeting's row in the list behind it.
   _renderDetailMeta(m);
   $('mtgDetailBody').innerHTML = _buildDetailBody(m);
   const row = _meetings.find((x) => x && x.id === m.id);
@@ -570,9 +517,6 @@ $('mtgDetailBody')?.addEventListener('click', (e) => {
 });
 
 // ── Share meeting notes ──────────────────────────────────────────────────────
-// Build a clean, plain-text version of the notes for copy/paste into email,
-// Slack, or a doc — and a section list a PDF can be generated from. Transcript
-// is included but last (people mostly want the summary/decisions/actions).
 function _shareText(m) {
   if (!m) return '';
   const names = m.speaker_names || {};
@@ -617,7 +561,6 @@ function _shareText(m) {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// Section list for the PDF generator (title + heading/body blocks).
 function _shareSections(m) {
   const sections = [];
   const summary = _cleanSummary(m.summary);
@@ -650,11 +593,6 @@ $('mtgShareCopyBtn')?.addEventListener('click', () => {
   if (lbl) { const prev = lbl.textContent; lbl.textContent = 'Copied ✓'; setTimeout(() => { lbl.textContent = prev; }, 1600); }
 });
 
-// "Report a problem": the help desk's ticket form, filled in with which
-// meeting it is (title, time, id), so support can find it. It used to save a
-// diagnostics bundle and open a file manager, which left the user holding a
-// file with nowhere to send it. The bundle still exists on this computer for
-// 7 days (meetingExportDiagnostics), for when support asks for it.
 $('mtgReportBtn')?.addEventListener('click', () => {
   const m = _currentMeeting;
   if (!m) return;
@@ -683,8 +621,6 @@ $('mtgSharePdfBtn')?.addEventListener('click', async () => {
   const btn = $('mtgSharePdfBtn');
   if (btn) btn.disabled = true;
   try {
-    // Two-step, reusing the [FILE]-block pipeline: spec → base64, then save +
-    // open from Downloads (silent:false so a save-dialog fallback can appear).
     const gen = await window.electronAPI.regenFile(spec);
     if (gen?.success) {
       await window.electronAPI.downloadFile(gen.filename, gen.base64, { silent: false });
@@ -695,14 +631,12 @@ $('mtgSharePdfBtn')?.addEventListener('click', async () => {
   finally { if (btn) btn.disabled = false; }
 });
 
-// ── Back button ──────────────────────────────────────────────────────────────
 $('mtgBackBtn')?.addEventListener('click', () => {
   _currentMeeting = null;
   $('meetingDetailPanel').style.display = 'none';
   $('meetingsListPanel').style.display  = '';
 });
 
-// ── Chat about meeting ───────────────────────────────────────────────────────
 $('mtgChatBtn')?.addEventListener('click', () => {
   if (!_currentMeeting) return;
   switchView('historyView');
@@ -710,12 +644,8 @@ $('mtgChatBtn')?.addEventListener('click', () => {
   window._qm_startMeetingChat?.(_currentMeeting);
 });
 
-// ── Recording ────────────────────────────────────────────────────────────────
 const _REC_SPINNER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg>';
 
-// While the notes are written, the pill says how long that should take ("~2
-// min"), from the estimate main sends with the processing broadcast
-// (lib/processingEstimate.js). Same text as the sidebar's Meetings item.
 let _procEtaTick = null;
 function _startProcessingEta(since, estimateMs) {
   clearInterval(_procEtaTick); _procEtaTick = null;
@@ -725,28 +655,18 @@ function _startProcessingEta(since, estimateMs) {
   if (Number.isFinite(end)) _procEtaTick = setInterval(paint, 1000);
 }
 
-// The pill is a fixed width, so the time left takes the place of "Processing…".
 function _processingText(eta) {
   if (!eta) return 'Processing…';
   return eta === 'Finishing' ? 'Finishing…' : `${eta} left`;
 }
 
-// Renders the record pill per state (design: .record-pill idle/recording/processing/ready).
-// During recording, `label` is the timer text (e.g. "00:07"); while processing
-// it is the time left ("~2 min", or empty); other states ignore it.
 function _updateRecordBtns(state, label) {
   if (state !== 'processing') { clearInterval(_procEtaTick); _procEtaTick = null; }
   for (const btn of [$('mtgRecordBtn'), $('mtgRecordBtn2'), $('mtgRecordBtn3')]) {
     if (!btn) continue;
-    // The detail panel's button (mtgRecordBtn2) sits ON an open meeting note, so
-    // "View Note" there points at the thing already on screen — redundant. Fall
-    // it back to idle "Record Meeting" so the only action it offers is starting
-    // a new recording. (Recording/processing states still show, so you can start
-    // and watch one from the detail view.)
     let btnState = state;
     if (btn.id === 'mtgRecordBtn2' && state === 'ready') btnState = 'idle';
     if (btn.dataset.recState === btnState && btnState === 'recording') {
-      // Timer tick — update text only, don't rebuild (keeps the dot animation smooth)
       const t = btn.querySelector('.timer');
       if (t) t.textContent = label;
       continue;
@@ -761,7 +681,6 @@ function _updateRecordBtns(state, label) {
     if (btnState === 'starting') {
       btn.innerHTML = `<span class="rec-dot"></span><span class="label">Recording Meeting</span>`;
     } else if (btnState === 'recording') {
-      // stop-btn is a span, not a nested <button> (invalid HTML inside a button)
       btn.innerHTML = `<span class="rec-dot"></span><span class="timer">${label || '00:00'}</span><span class="stop-btn" role="button" title="Stop recording"><span></span></span>`;
     } else if (btnState === 'processing') {
       btn.innerHTML = `${_REC_SPINNER}<span class="label">${_processingText(label)}</span>`;
@@ -779,7 +698,7 @@ function _startTimer() {
     const secs = Math.floor((Date.now() - _timerStart) / 1000);
     const m = String(Math.floor(secs / 60)).padStart(2, '0');
     const s = String(secs % 60).padStart(2, '0');
-    _updateRecordBtns('recording', `${m}:${s}`);  // includes the live header pill (mtgRecordBtn3)
+    _updateRecordBtns('recording', `${m}:${s}`);
   }, 1000);
 }
 
@@ -787,13 +706,9 @@ function _stopTimer() {
   if (_timerInt) { clearInterval(_timerInt); _timerInt = null; }
 }
 
-// ── One-time local-setup progress dialog ─────────────────────────────────────
-// Record was hit while the speech model / components were still installing.
-// Show live progress (the main process streams meeting:local-setup-progress
-// while its background prepare runs) and offer one-click Record on completion.
 let _setupDlg = null;
 function _showLocalSetupProgress() {
-  if (_setupDlg && !_setupDlg.closed) return; // already showing
+  if (_setupDlg && !_setupDlg.closed) return;
   _setupDlg = qmProgress({
     title: 'Setting up on-device transcription',
     body: 'One-time download — meetings are free and private after this. You can hide this and keep working; the download continues in the background.',
@@ -816,18 +731,11 @@ try {
 } catch {}
 
 async function _startRecording() {
-  // The second silent no-op on this path. Reachable even after the click
-  // handler's checks, because `_confirmAndStart` awaits a dialog and the state
-  // can change under it — so say which flag stopped it rather than returning
-  // into nothing.
   if (_recording || _processing) {
     console.log(`[meetings] start ignored — already ${_recording ? 'recording' : 'processing'}`);
     return;
   }
   console.log('[meetings] starting a meeting recording');
-  // We own this recording (hold the MediaRecorders). The "Recording Meeting" →
-  // timer UI is driven by the starting/recording broadcasts so every surface
-  // shows it in sync — we don't drive it locally here.
   _recording = true;
 
   await new Promise(r => setTimeout(r, 50));
@@ -841,32 +749,24 @@ async function _startRecording() {
     }
   } catch { _recording = false; _stopTimer(); _updateRecordBtns('idle', 'Record Meeting'); return; }
 
-  // System audio source (Windows)
   let systemSourceId = null;
   try {
     const src = await window.electronAPI.meetingGetSystemSource();
     if (src) systemSourceId = src.sourceId;
   } catch {}
 
-  // Start backend
   let singleStream = false;
   let captureMode = 'webm';
   try {
     const result = await window.electronAPI.meetingStart();
     if (!result.success) {
       _recording = false; _stopTimer(); _updateRecordBtns('idle', 'Record Meeting');
-      // One-time on-device setup is running: show LIVE download progress
-      // (fed by meeting:local-setup-progress) instead of "try again later",
-      // and offer one-click Record the moment it's ready.
       if (result.code === 'local_setup_in_progress') { _showLocalSetupProgress(); return; }
       await qmAlert({ title: 'Couldn\u2019t start meeting capture', body: result.reason || 'Unknown error' });
       return;
     }
     singleStream = !!result.singleStream;
     captureMode = result.captureMode || 'webm';
-    // On-device transcription wasn't available on this device, so recording fell
-    // back to Cloud (Deepgram) and the setting was flipped to match. Tell the user
-    // once — audio now leaves the device and uses paid cloud minutes.
     if (result.sttFallback === 'cloud') {
       try {
         if (!localStorage.getItem('qmSttCloudFallbackNotified')) {
@@ -881,21 +781,14 @@ async function _startRecording() {
     return;
   }
 
-  // \u2500\u2500 Local (on-device) capture modes \u2500\u2500
-  // 'none': the native mac helper self-captures \u2014 the renderer does NOT open the
-  //         mic/system (avoids contention). Recording UI is driven by broadcasts.
   if (captureMode === 'none') return;
-  // 'pcm':  send raw 16 kHz mono s16le PCM (whisper helper on Windows / older mac).
   if (captureMode === 'pcm') { await _startPcmCapture(systemSourceId); return; }
 
-  // Single-stream mode: mix system+mic into one recorder (halves STT billing).
-  // The proven dual-recorder path below runs when the flag is off.
   if (singleStream) {
     await _startMixedCapture(systemSourceId);
     return;
   }
 
-  // System audio
   if (systemSourceId) {
     try {
       const sysStream = await navigator.mediaDevices.getUserMedia({
@@ -919,7 +812,6 @@ async function _startRecording() {
     } catch (e) { console.error('[meetings] System audio failed:', e.message); }
   }
 
-  // Mic
   try {
     const micStream = await acquireMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, { meeting: true });
     micStream.getAudioTracks().forEach(tr => {
@@ -940,7 +832,6 @@ async function _startRecording() {
     qmAlert({ title: 'Mic capture failed', body: 'We lost access to the microphone mid-session. Check your input device and permissions. (' + e.message + ')', tone: 'red' });
   }
 
-  // macOS system audio
   if (window.electronAPI.platform === 'darwin' && !_systemRec) {
     try {
       const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: { width: 1, height: 1, frameRate: 1 }, audio: true });
@@ -969,11 +860,6 @@ function _abortLocalRecorders() {
   _stopPcmCapture();
 }
 
-// ── Single-stream (mixed) capture ────────────────────────────────────────────
-// Mix the system audio + mic into ONE MediaRecorder → one Deepgram stream
-// (half the billed STT seconds). A local analyser on the mic-only node records
-// the windows where the user was actually speaking, so the main process can
-// relabel the matching diarized speaker as "Me" after the meeting.
 async function _startMixedCapture(systemSourceId) {
   _micActivity = [];
   _vadOpen = null;
@@ -986,7 +872,6 @@ async function _startMixedCapture(systemSourceId) {
   _mixCtx = ctx;
   const dest = ctx.createMediaStreamDestination();
 
-  // Mic → mix, plus a local VAD for "Me" tagging.
   try {
     const micStream = await acquireMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, { meeting: true });
     _mixSources.push(micStream);
@@ -997,8 +882,8 @@ async function _startMixedCapture(systemSourceId) {
     analyser.fftSize = 512;
     micSrc.connect(analyser);
     const buf = new Float32Array(analyser.fftSize);
-    const THRESH = 0.02;   // RMS above which we call the user "speaking"
-    const MIN_MS = 150;    // ignore blips shorter than this
+    const THRESH = 0.02;
+    const MIN_MS = 150;
     const tick = () => {
       if (!_recording) return;
       analyser.getFloatTimeDomainData(buf);
@@ -1018,7 +903,6 @@ async function _startMixedCapture(systemSourceId) {
     tick();
   } catch (e) { console.error('[meetings] Mic (mixed) failed:', e.message); }
 
-  // System audio → mix (Windows desktop source, or macOS getDisplayMedia).
   try {
     if (systemSourceId) {
       const sysStream = await navigator.mediaDevices.getUserMedia({
@@ -1038,8 +922,6 @@ async function _startMixedCapture(systemSourceId) {
     }
   } catch (e) { console.error('[meetings] System (mixed) failed:', e.message); }
 
-  // ONE recorder on the mixed output — sent on the existing system channel, so
-  // the main-process single stream receives it.
   _systemRec = new MediaRecorder(dest.stream, {
     mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm',
     audioBitsPerSecond: 64000,
@@ -1050,8 +932,6 @@ async function _startMixedCapture(systemSourceId) {
   _systemRec.start(200);
 }
 
-// Flush the mic-activity windows to main and tear down the mix graph. No-op in
-// dual-stream mode. Safe to call more than once.
 function _flushMixCapture() {
   if (!_mixCtx && !_mixSources.length && !_micActivity.length && !_vadOpen) return;
   if (_vadTimer) { clearTimeout(_vadTimer); _vadTimer = null; }
@@ -1063,11 +943,6 @@ function _flushMixCapture() {
   if (_mixCtx) { try { _mixCtx.close(); } catch {} _mixCtx = null; }
 }
 
-// ── Local/whisper PCM capture (captureMode === 'pcm') ────────────────────────
-// The implementation moved to src/shared/pcmCapture.js so the STRIP can use the
-// same one. It could not before — it built webm recorders unconditionally and
-// fed compressed bytes to a helper expecting raw PCM — and a second copy here
-// is exactly how those two surfaces drifted apart in the first place.
 const _pcm = createPcmCapture({
   sendMic:     (buf) => window.electronAPI.meetingSendMicChunk(buf),
   sendSystem:  (buf) => window.electronAPI.meetingSendSystemChunk(buf),
@@ -1081,12 +956,8 @@ async function _startPcmCapture(systemSourceId) {
 
 function _stopPcmCapture() { _pcm.stop(); }
 
-// Stop the meeting. If WE own the MediaRecorders (local recording), flush them
-// first so the last audio chunk reaches Deepgram. We do NOT drive the UI here —
-// the processing → View Note states are driven by the main-process broadcasts,
-// identically on every surface, so the strip / overlay / pill always mirror.
 async function _stopMeeting() {
-  const owner = _recording; // we hold the MediaRecorders
+  const owner = _recording;
   _recording = false;
   _remoteRecording = false;
   _stopTimer();
@@ -1105,45 +976,18 @@ async function _stopMeeting() {
     if (_systemRec) { _systemRec.stream?.getTracks().forEach(t => t.stop()); _systemRec = null; }
     if (_micRec)    { _micRec.stream?.getTracks().forEach(t => t.stop());    _micRec    = null; }
   }
-  // Send mic voice-activity + tear down the mix graph BEFORE meetingStop, so the
-  // main process has the "Me" windows when it finalizes the transcript. No-op in
-  // dual-stream mode. Also tear down the local/whisper PCM graph if it was used.
   _flushMixCapture();
   _stopPcmCapture();
   try { await window.electronAPI.meetingStop(); }
   catch (e) { console.error('[meetings] Stop failed:', e.message); }
 }
 
-/**
- * Record was pressed.
- *
- * FOUR WAYS THIS USED TO DO NOTHING AND SAY NOTHING. Reported as "I click
- * Record Meeting and nothing happens", with a main-process log containing no
- * `meeting:start` line at all — the click never left the renderer, and which of
- * the guards below swallowed it was unknowable from either side. Every branch
- * now names itself, for the same reason `notify()` in main does.
- *
- * The dangerous one was `_recording || _remoteRecording`: if either flag is
- * stale — set true by a start that then failed, or left over from a recording
- * this window lost track of — the branch calls `_showLivePanel()`, and when
- * that panel is ALREADY on screen the click is a visual no-op. Forever. There
- * was no way out but restarting the app. So this no longer trusts the flags: it
- * asks main, which owns the recorder, and heals them when they disagree.
- */
 async function _onRecordClick(e) {
-  // Read the state off the button that was ACTUALLY clicked. This used to read
-  // mtgRecordBtn/mtgRecordBtn2 no matter which one you pressed, so the live
-  // meeting header pill (mtgRecordBtn3) was judged by a different button.
   const btn = e.currentTarget && e.currentTarget.dataset ? e.currentTarget : null;
   const st = btn?.dataset.recState
     || $('mtgRecordBtn')?.dataset.recState
     || $('mtgRecordBtn2')?.dataset.recState;
 
-  // UNCONDITIONAL, FIRST LINE. Every branch below already names itself, but the
-  // path that WORKS said nothing until _startRecording — so "the click reached
-  // the handler and opened the dialog" and "the click never happened" produced
-  // an identical (empty) log. That ambiguity cost three rounds. One line per
-  // click, with the state that decides which branch takes it.
   console.log(`[meetings] Record clicked — button=${btn?.id || '?'} state=${st || 'none'} `
     + `recording=${_recording} remote=${_remoteRecording} processing=${_processing}`);
 
@@ -1160,12 +1004,8 @@ async function _onRecordClick(e) {
   }
 
   if (_recording || _remoteRecording) {
-    // The round stop button stops; clicking anywhere else on the recording pill
-    // reopens the live meeting page.
     if (e.target.closest('.stop-btn')) { _stopMeeting(); return; }
 
-    // MAIN OWNS THE RECORDER, so main is the truth. A flag that says we are
-    // recording when main is not is the state that made this button dead.
     let reallyRecording = true;
     try { reallyRecording = !!(await window.electronAPI.meetingIsRecording()); }
     catch (err) { console.warn('[meetings] could not verify recording state:', err.message); }
@@ -1178,35 +1018,26 @@ async function _onRecordClick(e) {
     _processing = false;
     _stopTimer();
     _updateRecordBtns('idle', 'Record Meeting');
-    // fall through and start
   }
 
   _confirmAndStart();
 }
 
-// Same confirmation step as the strip — shown in the overlay before recording.
 async function _confirmAndStart() {
-  // The dialog is an AWAIT with no floor under it. Until this line, a confirm
-  // that was open and waiting, one dismissed with Escape, and a qmConfirm that
-  // never resolved at all were the same thing in the log: nothing.
   console.log('[meetings] asking for confirmation before recording');
   const ok = await qmConfirm({
     title: 'Ready to record your meeting?',
     body: "We'll capture your mic and any active meeting audio. Stop anytime.",
     confirmText: 'Start recording',
   });
-  // The confirm dialog is a real place a Record click can die: dismissed with
-  // Escape, or a qmConfirm that never resolves because its host element is
-  // missing. Both look identical from the outside — a button that does nothing.
   if (ok) _startRecording();
   else console.log('[meetings] start cancelled at the confirmation dialog');
 }
 
 $('mtgRecordBtn')?.addEventListener('click',  _onRecordClick);
 $('mtgRecordBtn2')?.addEventListener('click', _onRecordClick);
-$('mtgRecordBtn3')?.addEventListener('click', _onRecordClick);  // live meeting header pill
+$('mtgRecordBtn3')?.addEventListener('click', _onRecordClick);
 
-// Delete button in detail view
 $('mtgDeleteBtn')?.addEventListener('click', async () => {
   if (!_currentMeeting?.id) return;
   if (!await qmConfirm({
@@ -1219,7 +1050,6 @@ $('mtgDeleteBtn')?.addEventListener('click', async () => {
     const title = _meetingTitle(_currentMeeting);
     await window.electronAPI.meetingDelete(_currentMeeting.id);
     showOk('Meeting deleted', toastName(title));
-    // Go back to list and refresh
     $('meetingDetailPanel').style.display = 'none';
     $('meetingsListPanel').style.display = '';
     _currentMeeting = null;
@@ -1227,26 +1057,20 @@ $('mtgDeleteBtn')?.addEventListener('click', async () => {
   } catch (err) { console.error('[meetings] Delete failed:', err.message); }
 });
 
-// Meeting state is driven ENTIRELY by main-process broadcasts so every surface
-// (overlay, strip, pill) mirrors exactly — regardless of where Stop was clicked.
 try {
   window.electronAPI.onMeetingRecordingChanged((data) => {
     if (data.starting) {
-      // Connecting → show "Recording Meeting" (bystanders mark the session active).
       if (!_recording && !_remoteRecording) _remoteRecording = true;
       _stopTimer();
       _updateRecordBtns('starting', 'Recording Meeting');
     } else if (data.recording) {
-      // Connected → switch to the timer (drives the initiator AND bystanders).
       if (!_recording && !_remoteRecording) _remoteRecording = true;
       _stopTimer();
       _updateRecordBtns('recording', '00:00');
       _startTimer();
-      // Open the live meeting page — transcript + AI notes build here in real time.
       _resetLiveUI();
       _showLivePanel();
     } else if (data.processing) {
-      // Stopped anywhere → summarizing. Show "Processing…".
       _recording = false;
       _remoteRecording = false;
       _processing = true;
@@ -1255,7 +1079,6 @@ try {
       _startProcessingEta(data.processingSince, data.estimateMs);
       _hideLivePanel();
     } else {
-      // recording:false with no processing → aborted (logout/error)
       _recording = false;
       _remoteRecording = false;
       _processing = false;
@@ -1268,15 +1091,6 @@ try {
   });
 } catch {}
 
-// ── The meeting is recording ONE side ────────────────────────────────────────
-//
-// Screen & System Audio Recording is not granted (or the capture failed), so
-// the other participants are absent from the transcript. Main has already put
-// System Settings and the drag-to-grant bar on screen when `coached` is true;
-// then the banner is enough. Otherwise — the bar was shown and dismissed
-// earlier this boot — the window that pressed Record (`owner`) asks once, and
-// "Open System Settings" brings the pane and the bar back. Bystander surfaces
-// only ever show the banner.
 const _SCREEN_PANE = 'Screen & System Audio Recording';
 async function _openScreenPane() {
   try { await window.electronAPI.requestScreenRecordingPermission(); } catch {}
@@ -1284,8 +1098,6 @@ async function _openScreenPane() {
 try { $('lmNoticeFix')?.addEventListener('click', _openScreenPane); } catch {}
 try {
   window.electronAPI.onMeetingDegraded?.((data = {}) => {
-    // The mic is sending silence (lib/micSilence.js): the user's own side is
-    // missing. Only the window that pressed Record asks.
     if (data.reason === 'no-mic-audio') {
       if (!data.owner) return;
       qmConfirm({
@@ -1309,29 +1121,12 @@ try {
   });
 } catch {}
 
-// ── The engine changed mid-recording; start feeding it audio ────────────────
-//
-// Only one transition sends this: the macOS native speech helper died (Speech
-// permission revoked, an Apple asset download that never finished, an
-// entitlement problem) and main fell back to the bundled whisper engine.
-//
-// That fallback is why this listener has to exist. mac-native is started with
-// captureMode 'none' — the renderer deliberately does NOT open the mic, so it
-// can't contend with the Swift helper for the device. When main swaps engines,
-// nothing here has changed: no mic, no system source, no PCM. The whisper
-// children spawn, warm up, report `status=listening`, and receive silence for
-// the rest of the meeting while the watchdog logs
-//   ⚠ NO audio chunks for 3.0s — recording stalled
-// once and then goes quiet. The meeting saves with an empty transcript.
 try {
   window.electronAPI.onMeetingCaptureMode?.(async ({ captureMode } = {}) => {
     if (captureMode !== 'pcm') return;
-    if (_pcm.active()) return;             // already streaming — nothing to do
-    if (!_recording) return;               // not our recording to feed
+    if (_pcm.active()) return;
+    if (!_recording) return;
     console.warn('[meetings] transcription engine changed mid-recording — starting PCM capture');
-    // Re-ask for the source rather than closing over the one from start(): on
-    // macOS it is null either way, and on Windows the display can have changed
-    // in the minutes since the meeting began.
     let systemSourceId = null;
     try {
       const src = await window.electronAPI.meetingGetSystemSource();
@@ -1341,8 +1136,6 @@ try {
   });
 } catch {}
 
-// Main saw nothing but zeros from the call's audio while the mic was live: the
-// system-audio track died without ending. Re-acquire it (shared/pcmCapture.js).
 try {
   window.electronAPI.onMeetingRestartSystemAudio?.(({ why } = {}) => {
     if (!_recording || !_pcm.active()) return;
@@ -1350,12 +1143,10 @@ try {
   });
 } catch {}
 
-// Meeting finished (summarized) anywhere → show "View Note" on the record button
-// and refresh the list so the new note appears. Mirrors strip + pill.
 try {
   window.electronAPI.onMeetingFinished((data) => {
     const id = data?.summary?.id;
-    if (id && _handledFinishId === id) return; // dedup
+    if (id && _handledFinishId === id) return;
     if (id) _handledFinishId = id;
     _recording = false;
     _remoteRecording = false;
@@ -1371,30 +1162,18 @@ try {
   });
 } catch {}
 
-// ── Live meeting page ─────────────────────────────────────────────────────────
-// Shown while recording; the transcript + AI notes fill in live via the
-// meeting:live-segment / meeting:live-notes broadcasts.
 function _showLivePanel() {
   const list = $('meetingsListPanel'), detail = $('meetingDetailPanel'), live = $('meetingLivePanel');
   if (list)   list.style.display = 'none';
   if (detail) detail.style.display = 'none';
   if (live)   live.style.display = '';
   try { window._qm_switchView && window._qm_switchView('meetingsView'); } catch {}
-  // Coming (back) to the live page lands on the newest line — the page was hidden,
-  // so nothing the reader scrolled to is being interrupted.
   const wrap = $('lmTranscript'); if (wrap) jumpToNewest(wrap, $('lmTxNewer'));
-  // What QuickMind can see of the call right now: the line may have been sent
-  // before this page was reset or opened.
   try {
     window.electronAPI.meetingLiveState?.().then((st) => { if (st && st.eyes) _renderEyes(st.eyes); }).catch(() => {});
   } catch {}
 }
 
-// ── What QuickMind can see of the call ───────────────────────────────────────
-// One line under the header (meeting:eyes, lib/meetingEyes.js): who is there
-// and who is talking while it watches; why it cannot see, and what to do, when
-// it cannot. Names come from watching the call, so this is where "no names"
-// gets explained while the user can still fix it.
 function _renderEyes(eyes) {
   const box = $('lmEyes'), text = $('lmEyesText'), fix = $('lmEyesFix');
   if (!box || !text) return;
@@ -1415,11 +1194,8 @@ try {
 function _hideLivePanel() {
   const live = $('meetingLivePanel'), list = $('meetingsListPanel');
   if (live) live.style.display = 'none';
-  // Fall back to the list unless a detail view is already up.
   if (list && $('meetingDetailPanel')?.style.display === 'none') list.style.display = '';
 }
-// Back button: leave the live page for the meetings list WITHOUT stopping —
-// recording keeps going, and the recording pill re-opens this page.
 function _leaveLivePanel() {
   const live = $('meetingLivePanel'), detail = $('meetingDetailPanel'), list = $('meetingsListPanel');
   if (live) live.style.display = 'none';
@@ -1447,13 +1223,6 @@ function _appendLiveSegment(seg) {
   const speaker = String(seg.speaker || 'Speaker');
   const isMe = speaker.toLowerCase() === 'me';
 
-  // STREAMING vs COMMITTED. A partial (`interim`) hypothesis from the streaming
-  // engine UPDATES the in-progress line for its speaker instead of appending —
-  // that is what makes the transcript flow word-by-word rather than in ticks. A
-  // final commits that line (or starts a new one if none was open). Keyed by
-  // speaker so Me and others can be mid-sentence at the same time.
-  // Follow the newest line only if the reader is at the bottom (transcriptDock.js):
-  // someone scrolled up to re-read is left alone, and told below that lines arrived.
   withFollow(wrap, () => {
     let line = wrap.querySelector(`.lm-tx-line.is-interim[data-spk="${CSS.escape(speaker)}"]`);
     if (!line) {
@@ -1463,34 +1232,18 @@ function _appendLiveSegment(seg) {
     }
     wrap.querySelector('.lm-tx-line.is-latest')?.classList.remove('is-latest');
     line.className = `lm-tx-line is-latest ${isMe ? 'is-me' : 'is-others'}${seg.interim ? ' is-interim' : ''}`;
-    // Tag the line with its start time so LIVE diarization can find and relabel it
-    // (the far-end lines land as "others" first, then the diarizer splits them into
-    // Speaker 2/3…). The key is the segment start stringified the same way both
-    // sides do it, so the map lookup matches exactly.
     if (Number.isFinite(seg.start)) line.dataset.start = String(seg.start);
     line.innerHTML = `<div class="lm-tx-speaker">${_esc(speaker)}</div><div class="lm-tx-text">${_esc(seg.text)}</div>`;
   }, { newer: $('lmTxNewer') });
 }
 
-// LIVE diarization relabel: the diarizer sends `labels` ({ startKey: "Speaker N" })
-// for the far-end lines already on screen and `splits` ({ startKey: [pieces] })
-// for a line that spans a speaker change, which becomes one piece per speaker.
-// The actual DOM walk lives in the shared, jsdom-tested applyLiveRelabel so the
-// "never touch Me / skip unknown lines / same split is a no-op" rules are pinned
-// by a real test rather than only by source shape. A split makes the transcript
-// taller, so if the user was at the newest line keep them there — the same
-// follow rule as a new line, but a relabel is not "new lines", so no pill.
 function _applyLiveRelabel(payload) {
   const wrap = $('lmTranscript');
   if (!wrap || !payload) return;
   withFollow(wrap, () => applyLiveRelabel(wrap, payload.labels, payload.splits, payload.removes));
 }
 // ── Typewriter caret ─────────────────────────────────────────────────────────
-// A single blinking caret lives at the end of whatever the AI wrote last, and
-// new bullets TYPE in behind it instead of popping in — the notes read like
-// someone is actively writing them. Bullets queue and type sequentially; speed
-// scales with the backlog so typing always finishes well before the next tick.
-let _lmTypeQueue = [];   // [{el, html, active}] — head is the bullet being typed
+let _lmTypeQueue = [];
 let _lmTypeTimer = null;
 function _lmCaret() {
   let c = document.getElementById('lmCaret');
@@ -1506,9 +1259,6 @@ function _lmEnqueueType(el, html) {
   _lmTypeQueue.push({ el, html, active: false });
   if (!_lmTypeTimer) _lmTypePump();
 }
-// Rewrite of a bullet the model reworded: if it's still waiting to type, just
-// retarget the job; if it's mid-type, restart it with the new text; otherwise
-// swap the content in place (no animation — edits shouldn't flicker).
 function _lmRetargetOrSwap(li, html) {
   li.dataset.md = html;
   const job = _lmTypeQueue.find((j) => j.el === li);
@@ -1526,8 +1276,6 @@ function _lmTypePump() {
   if (!job) { _lmTypeTimer = null; return; }
   if (!job.el.isConnected) { _lmTypeQueue.shift(); _lmTypePump(); return; }
   job.active = true;
-  // Materialize the final markup, then blank all its text and reveal it
-  // progressively — inline tags (the action-item owner) survive the typing.
   job.el.innerHTML = job.html;
   const walker = document.createTreeWalker(job.el, NodeFilter.SHOW_TEXT);
   const parts = [];
@@ -1535,7 +1283,6 @@ function _lmTypePump() {
   for (const p of parts) p.node.nodeValue = '';
   const caret = _lmCaret();
   job.el.appendChild(caret);
-  // Pace so the entire backlog clears in ~2s no matter how much one tick added.
   const backlog = _lmTypeQueue.reduce((s, j) => s + j.html.length, 0);
   const perTick = Math.max(2, Math.ceil(backlog / 120));
   let pi = 0, ci = 0;
@@ -1551,26 +1298,20 @@ function _lmTypePump() {
       const take = Math.min(left, p.text.length - ci);
       ci += take; left -= take;
       p.node.nodeValue = p.text.slice(0, ci);
-      p.node.parentNode.insertBefore(caret, p.node.nextSibling); // caret rides the reveal point
+      p.node.parentNode.insertBefore(caret, p.node.nextSibling);
       if (ci >= p.text.length) { pi++; ci = 0; }
     }
-    // Keep the typing point in view — same near-bottom rule as the tick scroll.
     const sc = document.querySelector('#meetingLivePanel .lm-notes-scroll');
     if (sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120) sc.scrollTop = sc.scrollHeight;
     if (pi >= parts.length) {
       clearInterval(_lmTypeTimer); _lmTypeTimer = null;
-      job.el.appendChild(caret);   // rest blinking at the end of what was written
+      job.el.appendChild(caret);
       _lmTypeQueue.shift();
       _lmTypePump();
     }
   }, 16);
 }
 
-// Update the key-points DOM in place instead of rebuilding it. Recreating every
-// node each tick replayed the bullet fade-in across the whole page, so each
-// refine looked like a full refresh. Diffing means only genuinely new or edited
-// nodes are (re)inserted — and only those animate. Returns true if anything
-// actually changed (drives the auto-follow scroll).
 function _diffLiveGroups(kp, groups) {
   let changed = false;
   const existing = new Map();
@@ -1578,7 +1319,7 @@ function _diffLiveGroups(kp, groups) {
     const t = g.querySelector('.lm-group-title');
     if (t) existing.set(t.textContent, g);
   }
-  let cursor = null;  // last placed group — keeps DOM order matching the model
+  let cursor = null;
   for (const spec of groups) {
     let g = existing.get(spec.heading);
     if (!g) {
@@ -1593,22 +1334,19 @@ function _diffLiveGroups(kp, groups) {
       changed = true;
     } else {
       existing.delete(spec.heading);
-      // Move only if actually out of order — re-inserting replays the fade.
       if (g.previousElementSibling !== cursor) kp.insertBefore(g, cursor ? cursor.nextSibling : kp.firstChild);
     }
     const ul = g.querySelector('ul');
     const lis = ul.children;
     for (let i = 0; i < spec.items.length; i++) {
       if (i < lis.length) {
-        // Compare against the stored target markup (dataset.md), not innerHTML —
-        // the caret span lives inside a bullet and would break equality.
         const cur = ('md' in lis[i].dataset) ? lis[i].dataset.md : lis[i].innerHTML;
         if (cur !== spec.items[i]) { _lmRetargetOrSwap(lis[i], spec.items[i]); changed = true; }
       } else {
         const li = document.createElement('li');
         li.dataset.md = spec.items[i];
         ul.appendChild(li);
-        _lmEnqueueType(li, spec.items[i]);  // types in behind the caret
+        _lmEnqueueType(li, spec.items[i]);
         changed = true;
       }
     }
@@ -1621,22 +1359,15 @@ function _diffLiveGroups(kp, groups) {
 
 function _renderLiveNotes(notes) {
   if (!notes) return;
-  // Auto-follow: keep the newest key points in view as the AI adds them — but
-  // only when the user is already at/near the bottom. If they scrolled up to
-  // re-read something, never yank them back down.
   const scroller = document.querySelector('#meetingLivePanel .lm-notes-scroll');
   const follow = scroller && (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90);
-  // Auto-title once the AI names the meeting; keep "Live meeting" until then.
   const title = $('lmTitle');
   if (title && notes.title && String(notes.title).trim()) {
     const t = notes.title.trim();
     if (title.textContent !== t) title.textContent = t;
   }
-  // Summary — update the text in place. Changing textContent doesn't replay the
-  // fade-in, so an unchanged-or-refined summary no longer blinks every tick.
   const sum = $('lmSummary');
   if (sum && notes.summary && sum.textContent !== notes.summary) sum.textContent = notes.summary;
-  // Key points: topic sections, then decisions + action items as their own groups.
   const kp = $('lmKeypoints');
   let changed = false;
   if (kp) {
@@ -1654,7 +1385,7 @@ function _renderLiveNotes(notes) {
         return `${_esc(a.task)}${owner}${due}`;
       }) });
     }
-    if (groups.length) changed = _diffLiveGroups(kp, groups); // keep prior render if the tick produced nothing
+    if (groups.length) changed = _diffLiveGroups(kp, groups);
   }
   if (follow && scroller && changed) {
     try { scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); }
@@ -1672,7 +1403,6 @@ try {
   });
 } catch {}
 $('lmBackBtn')?.addEventListener('click', () => { try { _leaveLivePanel(); } catch {} });
-// Transcript dock: follow-the-newest + "new lines" pill + the draggable top edge.
 try {
   let storage = null;
   try { storage = window.localStorage; } catch {}
@@ -1682,15 +1412,12 @@ try {
   });
 } catch {}
 
-// ── Live meeting AI chat (right column) ──────────────────────────────────────
 function _lmAddMsg(role, text) {
   const scroll = $('lmChatScroll');
   if (!scroll) return null;
   const el = document.createElement('div');
   el.className = `lm-msg ${role}`;
   if (role === 'ai') {
-    // AI bubbles get a dedicated text node so the final markdown render can't
-    // wipe out file cards / image grids appended after the text.
     const t = document.createElement('span');
     t.className = 'lm-msg-text';
     t.textContent = text;
@@ -1703,15 +1430,13 @@ function _lmAddMsg(role, text) {
   scroll.scrollTop = scroll.scrollHeight;
   return el;
 }
-// Streamed answers arrive as plain text; render markdown once at the end so
-// **bold**, lists, and headings display properly instead of as raw markers.
 function _lmFinishMsg(el, raw) {
   if (!el || !el._text) return;
   const text = (raw !== undefined ? raw : el._raw) || '';
   if (text) { try { el._text.innerHTML = renderReply(text); } catch { el._text.textContent = text; } }
 }
 let _lmChatBusy = false;
-let _lmActiveMsg = null;   // AI bubble currently being streamed into
+let _lmActiveMsg = null;
 let _lmStreamedAny = false;
 async function _lmSendChat() {
   const input = $('lmChatInput');
@@ -1719,7 +1444,7 @@ async function _lmSendChat() {
   if (!q || _lmChatBusy) return;
   _lmChatBusy = true;
   input.value = '';
-  input.style.height = 'auto';   // collapse back to one line after sending
+  input.style.height = 'auto';
   $('lmChatSend')?.classList.remove('is-active');
   _lmAddMsg('user', q);
   _lmActiveMsg = _lmAddMsg('ai', '…');
@@ -1735,14 +1460,11 @@ async function _lmSendChat() {
   } catch {
     if (_lmActiveMsg && !_lmStreamedAny) (_lmActiveMsg._text || _lmActiveMsg).textContent = 'Something went wrong answering that.';
   } finally {
-    // The stream's 'done' IPC event can land after this promise resolves (when
-    // _lmActiveMsg is already null there) — make sure the markdown render runs.
     if (_lmStreamedAny) _lmFinishMsg(_lmActiveMsg);
     _lmChatBusy = false;
     _lmActiveMsg = null;
   }
 }
-// Streamed events from the main process: text chunks, generated files, images.
 try {
   window.electronAPI.onMeetingLiveChatEvent?.((ev) => {
     if (!ev || !_lmActiveMsg) return;
@@ -1753,7 +1475,6 @@ try {
       (_lmActiveMsg._text || _lmActiveMsg).textContent = _lmActiveMsg._raw;
       if (scroll) scroll.scrollTop = scroll.scrollHeight;
     } else if (ev.type === 'done') {
-      // Stream finished → replace the plain streamed text with rendered markdown.
       _lmFinishMsg(_lmActiveMsg);
       if (scroll) scroll.scrollTop = scroll.scrollHeight;
     } else if (ev.type === 'file' && ev.file && ev.file.filename) {
@@ -1774,9 +1495,6 @@ try {
       const grid = document.createElement('div');
       grid.className = 'lm-img-grid';
       for (const img of ev.images.slice(0, 4)) {
-        // Server image shape is { url, imageUrl, title }: imageUrl is the photo,
-        // url is the source PAGE (html) — using it as an <img> src renders a
-        // broken tile, which is exactly what the old fallback chain did.
         const src = img && (img.imageUrl || img.thumbnail || img.src);
         if (!src) continue;
         const el = document.createElement('img');
@@ -1793,7 +1511,6 @@ try {
 } catch {}
 $('lmChatInput')?.addEventListener('input', (e) => {
   $('lmChatSend')?.classList.toggle('is-active', !!e.target.value.trim());
-  // Auto-grow with the text (up to the CSS max-height), shrink back when cleared.
   e.target.style.height = 'auto';
   e.target.style.height = Math.min(e.target.scrollHeight, 80) + 'px';
 });
@@ -1802,18 +1519,13 @@ $('lmChatInput')?.addEventListener('keydown', (e) => {
 });
 $('lmChatSend')?.addEventListener('click', _lmSendChat);
 
-// Expose for views.js runViewInit
 window._qm_renderMeetings = renderMeetings;
 
-// Start a recording from outside the Meetings view (the meeting-detected popup's
-// "Record Meeting" button). Switches to Meetings so the user sees it recording.
 window._qm_startMeetingRecording = () => {
   try { window._qm_switchView?.('meetingsView'); } catch {}
   try { _startRecording(); } catch (e) { console.warn('[meeting] start from prompt failed:', e?.message); }
 };
 
-// Open a specific meeting by id (used by the floating pill's "View Note").
-// _openMeeting fetches the full transcript by id when only { id } is passed.
 window._qm_openMeetingById = async (id) => {
   if (!id) return;
   try { await _openMeeting({ id }); } catch (e) { console.error('[meetings] openMeetingById failed:', e.message); }

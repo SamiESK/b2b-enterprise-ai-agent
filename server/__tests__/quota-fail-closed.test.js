@@ -3,21 +3,12 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-/**
- * CLAUDE.md invariant 1: cost gates fail CLOSED. checkQuota and
- * checkPlanLimit used to fail open: when the usage read threw, they cached
- * zeros for 30 s, which handed every user unmetered AI for as long as the
- * database stumbled. Now an unread count refuses with "try again", is never
- * cached, and premium falls back to the base model. The real modules run here
- * against a pool that fails on demand.
- */
 const dbPath = require.resolve('../db');
 const realDb = require.cache[dbPath];
 let failing = true;
 const fakePool = {
   query: async (sql) => {
     if (failing) throw new Error('connection terminated');
-    // planGate.getUserPlan reads the plan beside any company membership (ADR 0037).
     if (/SELECT u\.plan, \(cm\.user_id IS NOT NULL\) AS is_member/.test(sql)) return { rows: [{ plan: 'pro', is_member: false }] };
     return { rows: [{}] };
   },

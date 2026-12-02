@@ -1,33 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * strip-stall-probe.js — the strip's stall timer on the real strip page
- * (2026-11-09: "do 1": count the server's keep-alive, keep what was written).
- *
- *   npm run build:renderer && node scripts/strip-stall-probe.js [outDir]
- *
- * The real strip page (mini-strip.html, its CSS and the built bundle) served
- * from desktop/, with Playwright's clock in place of the page's own, so minutes
- * of silence take milliseconds. Electron is a stand-in that records what the
- * page pastes and when it gives up on a stream (stripAPI.cancelStream), and
- * plays main's side: the stream's chunks, status lines, done, and the server's
- * keep-alive (onStreamAlive, every 15 s while the server works).
- *
- * Checks:
- *   1. Text, then three minutes of only keep-alives (a long file's next parts):
- *      still streaming, no error, nothing cancelled; the rest then arrives and
- *      the answer finishes whole.
- *   2. A status line, then two minutes of only keep-alives before the first
- *      word (a model thinking, a slow lookup): still waiting, then answers.
- *   3. Text, then real silence (no keep-alive) for 45 s: the written text
- *      stays, a card under it says it stopped before the end (no Continue),
- *      the stream is cancelled once, and an answer meant to be pasted is not.
- *   4. Real silence before any text: the bubble says QuickMind stopped
- *      responding.
- *   5. A keep-alive after the answer finished arms nothing.
- * Prints one line per check; exits 1 if any failed. Screenshots go to outDir.
- */
 
 /* global window, document */
 
@@ -119,14 +92,12 @@ async function main() {
     await fire('onStreamIntent', { intent: 'general', paste, transcript: ask, conversationHistory: [] });
     await run(50);
   };
-  // Keep-alives every 15 s for `ms`, as the server sends them while it works.
   const keepAlive = async (ms) => { for (let t = 0; t < ms; t += 15000) { await run(15000); await fire('onStreamAlive', {}); } };
   const finish = async (ask, text) => {
     await fire('onStreamDone', { result: text, intent: 'general', conversationHistory: [{ role: 'user', content: ask }, { role: 'assistant', content: text }] });
     await run(2000);
   };
 
-  // ── 1. A long file's next parts: text, then only keep-alives ───────────────
   await start('list every MODHS facility as a markdown file');
   await stream(PART_ONE);
   await keepAlive(180000);
@@ -143,7 +114,6 @@ async function main() {
     !whole.streaming && !whole.error && whole.text.includes('Central Clinic') && whole.text.includes('Eastern Dispensary') && !whole.card,
     `card "${whole.card}"`);
 
-  // ── 2. Before the first word: a status line, then only keep-alives ─────────
   await clearCalls();
   await start('summarize the whole Compass export');
   await fire('onStatus', { phase: 'thinking', label: 'Thinking…' });
@@ -158,7 +128,6 @@ async function main() {
   const answered = await read();
   check('then it answers', !answered.error && answered.text.includes('183 facilities'), `text "${answered.text.replace(/\s+/g, ' ').slice(0, 60)}"`);
 
-  // ── 3. Real silence after text ──────────────────────────────────────────────
   await clearCalls();
   await start('write the reply to Dana', { paste: true });
   await stream(PART_ONE);
@@ -173,7 +142,6 @@ async function main() {
   check('the stream is cancelled once, and the half answer is not pasted',
     c.cancel === 1 && c.paste.length === 0, `${c.cancel} cancel(s), ${c.paste.length} paste(s)`);
 
-  // ── 4. Real silence before any text ─────────────────────────────────────────
   await clearCalls();
   await start('what is on my calendar');
   await fire('onStatus', { phase: 'thinking', label: 'Thinking…' });
@@ -184,7 +152,6 @@ async function main() {
     empty.error && /QuickMind stopped responding/.test(empty.text) && c.cancel === 1,
     `error=${empty.error}, text "${empty.text.replace(/\s+/g, ' ')}", ${c.cancel} cancel(s)`);
 
-  // ── 5. A keep-alive after the answer finished ───────────────────────────────
   await clearCalls();
   await start('one more');
   await stream('Done.');

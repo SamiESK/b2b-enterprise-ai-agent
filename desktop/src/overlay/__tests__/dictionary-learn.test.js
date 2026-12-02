@@ -6,32 +6,6 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
-/**
- * A NAME FIXED BY HAND AFTER DICTATION IS OFFERED FOR THE DICTIONARY.
- *
- * 2026-11-05, from the user: "I said the dictation, and it typed in the word
- * "MODHS" … I went to a section, changed the "MOD" to what I wanted, and then
- * hit enter. I expected it to actually put it in my dictionary, because it
- * checks what got pasted and what got sent … Same thing I did for "Gofsco," but
- * it didn't trigger."
- *
- * Three things kept the card from ever showing:
- *  · a dictation of one or two words shares no WORDS with its own correction
- *    ("Mods" → "MODHS" is 0% the same), and the diff skipped anything under 50%
- *    as "Text too different";
- *  · a name heard as two words ("Mod HS", "Go FSCO") and joined into one was
- *    paired word by word, half with nothing;
- *  · the diff compares words in lowercase, so "Gofsco" → "GOFSCO" read as no
- *    change at all.
- *
- * The real lib/dictionaryCorrection.js on the macOS path, as the user did it: the
- * paste lands, the user retypes the word (the 300 ms typing read), presses
- * Enter, and a send-on-Enter app clears the box. Stand-ins: Electron's ipcMain,
- * the keyboard hook, the card (ipc/pill notify) and osascript, which answers in
- * the script's own "ok|<text>" / "empty|<app>" form.
- *
- * The card still ASKS: nothing is written until Add is pressed.
- */
 
 const handlers = {};
 const ipcMain = {
@@ -61,7 +35,6 @@ beforeAll(() => {
   };
   cp = require('child_process');
   realExecFile = cp.execFile;
-  // The focused field, as the osascript in _readFieldText reports it.
   cp.execFile = (file, args, opts, cb) => {
     const reply = field.text ? `ok|${field.text}` : `empty|${field.app}`;
     setTimeout(() => cb(null, `${reply}\n`, ''), 40);
@@ -88,19 +61,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Paste, retype, Enter. `before` is text the user had typed before dictating. */
 async function correct({ before = '', pasted, final, atEnter = '' }) {
   cards = [];
   data.dictionary = [];
   logs.length = 0;
-  field.text = before + pasted;              // the paste lands
-  dc.trackPaste(pasted, null);               // ipc/pill.js, after the paste
-  field.text = final;                        // the user retypes the word…
+  field.text = before + pasted;
+  dc.trackPaste(pasted, null);
+  field.text = final;
   for (const fn of keydown) fn({ keycode: 0x1f });
-  await vi.advanceTimersByTimeAsync(400);    // …and pauses: the typing read
-  field.text = atEnter;                      // Enter; a send-on-Enter app clears the box
+  await vi.advanceTimersByTimeAsync(400);
+  field.text = atEnter;
   for (const fn of handlers['_dict-enter-pressed']) fn();
-  await vi.advanceTimersByTimeAsync(800);    // the live read, and a re-read if mid-edit
+  await vi.advanceTimersByTimeAsync(800);
   return {
     titles: cards.map((c) => c.opts.title),
     heard: cards.map((c) => c.opts.sub),
@@ -149,9 +121,7 @@ describe('the same fixes inside a longer dictation', () => {
     ['I have a call with MOD tomorrow.', 'I have a call with MODHS tomorrow.', 'MODHS', 'MOD'],
     ['I have a call with Golfsco tomorrow.', 'I have a call with Gofsco tomorrow.', 'Gofsco', 'Golfsco'],
     ['I have a call with Gofsco tomorrow.', 'I have a call with GOFSCO tomorrow.', 'GOFSCO', 'Gofsco'],
-    // A capital given mid-sentence makes a name.
     ['I have a call with gofsco tomorrow.', 'I have a call with Gofsco tomorrow.', 'Gofsco', 'gofsco'],
-    // The respelling this feature was first built for still works.
     ["My wife's name is Aya Alaiza", "My wife's name is Aya Aleiza", 'Aleiza', 'Alaiza'],
   ])('"%s" → "%s"', async (pasted, final, word, heard) => {
     const r = await correct({ pasted, final });
@@ -190,7 +160,6 @@ describe('the card asks; Add writes', () => {
 
   it('a respelled rare word keeps the misheard spelling; a common one does not', async () => {
     expect(await (await correct({ pasted: 'Golfsco.', final: 'Gofsco' })).add()).toEqual([{ word: 'Gofsco', from: 'golfsco' }]);
-    // "mods" is an everyday word: rewriting it in every dictation would hijack it.
     expect(await (await correct({ pasted: 'Mods.', final: 'MODHS' })).add()).toEqual([{ word: 'MODHS' }]);
   });
 });

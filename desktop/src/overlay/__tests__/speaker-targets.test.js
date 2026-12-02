@@ -4,17 +4,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-// ── lib/speakerDrivers/targets.js — one target table, two generic drivers ────
-//
-// Zoom, Teams (WebView2 / Electron), Slack (Electron) and a Chromium browser
-// showing Google Meet all render the call in embedded Chromium, so ONE UIA walk
-// (Windows) and ONE AX walk (macOS) read them all; what differs per app is how
-// to find the window/process and which markers to look for. These tests pin
-// the table, drive its title rules through real window titles (via
-// meetingCapture's isInCallTitle, which the table imports rather than copies),
-// run the generic drivers against fakes for the new targets, check the
-// per-app markers shape, and read the C# helper for the Chromium a11y wake-up
-// and the bounded walk arguments that a browser target needs.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const require_ = createRequire(import.meta.url);
@@ -35,7 +24,6 @@ const withMarkers = (patch) => deepMerge(DEFAULT_MARKERS, patch);
 
 afterEach(() => vi.restoreAllMocks());
 
-// ── The table ────────────────────────────────────────────────────────────────
 describe('TARGETS — every detectMeetingApp() value has a driver on both desktop platforms', () => {
   it('lists exactly the eight (app, platform) targets with their sources', () => {
     expect(Object.keys(TARGETS)).toEqual(['zoom_win', 'zoom_mac', 'teams_win', 'teams_mac', 'slack_win', 'slack_mac', 'meet_win', 'meet_mac']);
@@ -67,7 +55,6 @@ describe('TARGETS — every detectMeetingApp() value has a driver on both deskto
       expect(t.app).toBe(app);
       expect(index.selectDriver(app, platform)).toBe(source);
     }
-    // case/whitespace-tolerant on the app name; strict on the platform
     expect(targetFor(' zoom ', 'win32')).toBe(TARGETS.zoom_win);
     expect(targetFor('microsoft teams', 'darwin')).toBe(TARGETS.teams_mac);
     for (const [app, platform] of [['Zoom', 'linux'], ['Google Meet', 'linux'], ['Webex', 'win32'], ['', 'win32'], [null, 'darwin'], ['Teams', 'win32']]) {
@@ -76,7 +63,6 @@ describe('TARGETS — every detectMeetingApp() value has a driver on both deskto
   });
 
   it('every app detectMeetingApp() can return is in the table on win32 and darwin', () => {
-    // Drive the detector with real in-call titles so the round trip is real.
     const detected = new Set();
     const state = (title, exePath) => ({ recentApps: [{ displayName: title, exePath }] });
     detected.add(detectMeetingApp(state('Zoom Meeting', 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe')));
@@ -102,7 +88,6 @@ describe('TARGETS — every detectMeetingApp() value has a driver on both deskto
   });
 });
 
-// ── Process rules ────────────────────────────────────────────────────────────
 describe('TARGETS — process images (Windows) and process names (macOS)', () => {
   const ok = (t, p) => exeMatches(t, p);
 
@@ -152,7 +137,6 @@ describe('TARGETS — process images (Windows) and process names (macOS)', () =>
     expect(url('https://meet.google.com/landing')).toBe(false);
     expect(url('https://mail.google.com/')).toBe(false);
     expect(url(undefined)).toBe(false);
-    // The pattern is meetingCapture's own, not a copy.
     expect(read('lib', 'speakerDrivers', 'targets.js')).toContain("const { isInCallTitle, MEET_URL } = require('../meetingCapture');");
   });
 
@@ -165,13 +149,12 @@ describe('TARGETS — process images (Windows) and process names (macOS)', () =>
   });
 });
 
-// ── Title rules — through real titles, via meetingCapture's own predicate ────
 describe('TARGETS — the in-call title rule IS meetingCapture.isInCallTitle (imported, not copied)', () => {
   const SRC = read('lib', 'speakerDrivers', 'targets.js');
 
   it('imports isInCallTitle from meetingCapture and defines no title regex of its own', () => {
     expect(SRC).toContain("const { isInCallTitle, MEET_URL } = require('../meetingCapture');");
-    expect(SRC).not.toMatch(/meeting\|webinar/);   // that pattern lives in meetingCapture only
+    expect(SRC).not.toMatch(/meeting\|webinar/);
     expect(SRC).not.toMatch(/\[a-z\]\{3\}-\[a-z\]\{4\}-\[a-z\]\{3\}/);
   });
 
@@ -186,8 +169,6 @@ describe('TARGETS — the in-call title rule IS meetingCapture.isInCallTitle (im
     for (const [key, app] of [['zoom_win', 'Zoom'], ['teams_win', 'Microsoft Teams'], ['slack_win', 'Slack Huddle'], ['meet_win', 'Google Meet']]) {
       for (const title of titles) {
         expect(titleMatches(TARGETS[key], title), `${key}: ${JSON.stringify(title)}`).toBe(isInCallTitle(app, title));
-        // the AX drivers pick the window with the same rule — Meet on macOS
-        // included: a browser window whose title carries the meeting code
         expect(titleMatches(TARGETS[key.replace('_win', '_mac')], title), `${key} mac`).toBe(isInCallTitle(app, title));
       }
     }
@@ -204,13 +185,12 @@ describe('TARGETS — the in-call title rule IS meetingCapture.isInCallTitle (im
 
   it('a Chrome window WITHOUT the 3-4-3 meeting code is not a Meet call', () => {
     expect(titleMatches(TARGETS.meet_win, 'Meet - abc-defg-hij - Google Chrome')).toBe(true);
-    expect(titleMatches(TARGETS.meet_win, 'Google Meet - Google Chrome')).toBe(false);   // the landing page: a tab that is merely open
+    expect(titleMatches(TARGETS.meet_win, 'Google Meet - Google Chrome')).toBe(false);
     expect(titleMatches(TARGETS.meet_win, 'Inbox - Gmail - Google Chrome')).toBe(false);
     expect(titleMatches(TARGETS.meet_win, 'Meet the team - Google Chrome')).toBe(false);
   });
 });
 
-// ── findTargetWindow — process AND title, largest window wins ────────────────
 describe('nativeWin.findTargetWindow gates on the target PROCESS and the in-call TITLE', () => {
   const W = (o) => ({ hwnd: '1', width: 1200, height: 800, ...o });
   const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -242,15 +222,15 @@ describe('nativeWin.findTargetWindow gates on the target PROCESS and the in-call
 
   it('Meet on Windows: the browser window whose title carries the meeting code — not a codeless Chrome window, not Firefox', () => {
     const wins = [
-      W({ hwnd: '40', exePath: CHROME, title: 'Google Meet - Google Chrome' }),          // Meet open, no call
+      W({ hwnd: '40', exePath: CHROME, title: 'Google Meet - Google Chrome' }),
       W({ hwnd: '41', exePath: CHROME, title: 'Inbox - Gmail - Google Chrome' }),
-      W({ hwnd: '42', exePath: FIREFOX, title: 'Meet - abc-defg-hij — Mozilla Firefox' }), // in a call, wrong engine
+      W({ hwnd: '42', exePath: FIREFOX, title: 'Meet - abc-defg-hij — Mozilla Firefox' }),
     ];
     expect(nativeWin.findTargetWindow(TARGETS.meet_win, {}, wins)).toBeNull();
     wins.push(W({ hwnd: '43', exePath: CHROME, title: 'Meet - abc-defg-hij - Google Chrome', width: 800, height: 600 }));
     wins.push(W({ hwnd: '44', exePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', title: 'Meet – abc-defg-hij', width: 1600, height: 900 }));
     const hit = nativeWin.findTargetWindow(TARGETS.meet_win, {}, wins);
-    expect(hit.hwnd).toBe('44');   // largest in-call browser window
+    expect(hit.hwnd).toBe('44');
     expect(hit.exePath).toMatch(/msedge\.exe$/);
   });
 
@@ -266,7 +246,6 @@ describe('nativeWin.findTargetWindow gates on the target PROCESS and the in-call
   });
 });
 
-// ── The generic Windows driver, per target, through a fake helper ────────────
 describe('nativeWin driver per target (fake UIA helper)', () => {
   function fakeHelper() {
     const state = { spawns: [], runs: [], handles: [] };
@@ -314,7 +293,6 @@ describe('nativeWin driver per target (fake UIA helper)', () => {
     const d = nativeWin.createNativeWinDriver(TARGETS.meet_win, DEFAULT_MARKERS, { helper, findWindow: () => meetWindow });
     expect(d.source).toBe('meet_win');
     await d.poll();
-    // The participant rule is Meet's per-tile button, "More options for <name>".
     expect(helper.state.spawns[0].args.slice(2)).toEqual(['-', '-', '-', DEFAULT_MARKERS.meet.win.participantNameRegex, '2500', '20', '700', 'ListItem']);
     expect(DEFAULT_MARKERS.meet.win.participantNameRegex).toMatch(/^\^More options for /);
     await d.close();
@@ -327,7 +305,6 @@ describe('nativeWin driver per target (fake UIA helper)', () => {
     expect(helper.state.spawns[0].args.slice(6, 9)).toEqual([String(nativeWin.BROWSER_WALK.maxNodes), String(nativeWin.BROWSER_WALK.maxDepth), String(nativeWin.BROWSER_WALK.budgetMs)]);
     expect(nativeWin.BROWSER_WALK).toEqual({ maxNodes: 2500, maxDepth: 20, budgetMs: 700 });
     expect(nativeWin.NATIVE_WALK).toEqual({ maxNodes: 1500, maxDepth: 12, budgetMs: 600 });
-    // and a native target with no markers keeps the native floor
     const h2 = fakeHelper();
     const d2 = nativeWin.createNativeWinDriver(TARGETS.slack_win, {}, { helper: h2, findWindow: () => teamsWindow });
     await d2.poll();
@@ -348,7 +325,6 @@ describe('nativeWin driver per target (fake UIA helper)', () => {
     expect(dump.source).toBe('meet_win');
     expect(dump.app).toBe('Google Meet');
     expect(dump.sample.participants).toEqual([{ name: 'Priya Patel', self: false }]);
-    // a native target keeps the dump defaults
     const h2 = fakeHelper();
     const d2 = nativeWin.createNativeWinDriver(TARGETS.teams_win, DEFAULT_MARKERS, { helper: h2, findWindow: () => teamsWindow });
     const p2 = d2.dump();
@@ -362,13 +338,12 @@ describe('nativeWin driver per target (fake UIA helper)', () => {
     for (const [app, source] of [['Microsoft Teams', 'teams_win'], ['Slack Huddle', 'slack_win'], ['Google Meet', 'meet_win']]) {
       const d = index.createSpeakerDriver({ app, platform: 'win32', userDataDir: path.join(D, 'does-not-exist') });
       expect(d.source, app).toBe(source);
-      expect(await d.poll(), app).toBeNull();   // no helper here: fail open
+      expect(await d.poll(), app).toBeNull();
       await d.close();
     }
   });
 });
 
-// ── The generic macOS driver, per target, through fakes ──────────────────────
 describe('nativeMac driver per target (fake pgrep / AX probe)', () => {
   function fakeExec(alive) {
     const calls = [];
@@ -404,7 +379,7 @@ describe('nativeMac driver per target (fake pgrep / AX probe)', () => {
     expect(exec.calls.filter((c) => c.cmd === 'pgrep').map((c) => c.args[1])).toEqual(['MSTeams', 'Microsoft Teams']);
     expect(probe).toHaveBeenCalledWith(5150, DEFAULT_MARKERS.teams.mac, { full: false, sample: true });
     expect(s.participants).toEqual([{ name: 'Priya Patel', self: false }, { name: 'Sami Eskirjeh', self: true }]);
-    expect(s.speaking).toBeNull();   // no indicator configured for Teams yet
+    expect(s.speaking).toBeNull();
     const dump = await d.dump();
     expect(dump.source).toBe('teams_mac');
     expect(dump.app).toBe('Microsoft Teams');
@@ -437,13 +412,11 @@ describe('nativeMac driver per target (fake pgrep / AX probe)', () => {
     expect(A).toContain("if(title&&inCall(title))return{root:w,kind:'window',title,url:''};");
     expect(A).not.toContain('DEFAULT_TITLE_RE');
     expect(A).not.toMatch(/zoom\\b/);
-    // the probe seam keeps its (pid, cfg, opts) shape; the target is bound in the closure (by its key: it crosses to a thread)
     const N = squeeze(read('lib', 'speakerDrivers', 'nativeMac.js'));
     expect(N).toContain("constprobe=deps.probe||((pid,c,opts)=>require('./axHost').appHost().probe(pid,c,opts,source));");
   });
 });
 
-// ── Self markers are per app, through the shared normaliser ──────────────────
 describe('self-marker handling is app-aware through each app\'s selfMarkers', () => {
   it('each app\'s known self suffix is stripped and flags self; role tags come off without flagging', () => {
     const z = DEFAULT_MARKERS.zoom.win.selfMarkers, t = DEFAULT_MARKERS.teams.win.selfMarkers, s = DEFAULT_MARKERS.slack.win.selfMarkers;
@@ -464,7 +437,6 @@ describe('self-marker handling is app-aware through each app\'s selfMarkers', ()
   });
 });
 
-// ── QuickMindUIA.cs — Chromium a11y wake-up and the bounded walk ─────────────
 describe('QuickMindUIA.cs wakes Chromium\'s accessibility tree before every speaker walk', () => {
   const SRC = read('native', 'uia', 'QuickMindUIA.cs');
   const S = squeeze(SRC);
@@ -474,7 +446,6 @@ describe('QuickMindUIA.cs wakes Chromium\'s accessibility tree before every spea
     expect(WAKE).toContain('varroot=AutomationElement.FromHandle(hwnd);');
     expect(WAKE).toContain('if(root!=null){var_=root.Current.Name;}');
     expect(WAKE).toContain('if(settleMs>0)Thread.Sleep(settleMs);');
-    // the original pattern it mirrors is still in Tabs
     const tabs = S.slice(S.indexOf('privatestaticintTabs('), S.indexOf('privatestaticintOmnibox('));
     expect(tabs).toContain('try{var_=root.Current.Name;}catch{}');
   });
@@ -485,7 +456,6 @@ describe('QuickMindUIA.cs wakes Chromium\'s accessibility tree before every spea
     expect(one.indexOf('WakeA11y(hwnd,250);')).toBeLessThan(one.indexOf('SpeakerSample(hwnd,op,0)'));
     const watch = S.slice(S.indexOf('privatestaticintSpeakersWatch('), S.indexOf('//──P/Invoke'));
     expect(watch).toContain('hwnd=FindTargetWindow(args[1]);refind=false;if(hwnd!=IntPtr.Zero)WakeA11y(hwnd,300);');
-    // not on every tick: exactly one call site inside the watch loop
     expect(watch.split('WakeA11y(').length - 1).toBe(1);
   });
 
@@ -500,7 +470,6 @@ describe('QuickMindUIA.cs wakes Chromium\'s accessibility tree before every spea
     expect(opts).toContain('op.MaxNodes=ClampInt(ArgInt(args,start+4,op.MaxNodes),1,20000);');
     expect(opts).toContain('op.MaxDepth=ClampInt(ArgInt(args,start+5,op.MaxDepth),0,64);');
     expect(opts).toContain('op.BudgetMs=ClampInt(ArgInt(args,start+6,op.BudgetMs),50,30000);');
-    // and the JS side passes them positionally in that order
     expect(nativeWin.speakerArgs({ maxNodes: 2500, maxDepth: 20, budgetMs: 700 }).slice(4, 7)).toEqual(['2500', '20', '700']);
   });
 

@@ -1,28 +1,5 @@
 'use strict';
 
-/**
- * scorecard/score.js — judge where a request was sent against what it means
- * (ADR 0038).
- *
- * judgeToday(case, decision) reads todayRouting.decide()'s output:
- *
- *   wrong   the model cannot get what the request needs (the screen is not
- *           sent, saved data is left out, a needed lookup never runs), or it
- *           is sent where the case says it must not go, or something nobody
- *           asked for is made (a forced file or note).
- *   pushed  the model has what it needs, but is pointed elsewhere first:
- *           a lookup in saved data runs and the model is told to "answer the
- *           user's request from this data", or the request goes to a web search
- *           it did not need. The answer can still come out right; it often
- *           does not.
- *   ok      neither.
- *
- * Model choice is a note, never a verdict: a request about a restaurant's
- * server routed to the code model is answered, just by the wrong model.
- *
- * This judges ROUTING, not answers: whether the answer was right is what the
- * live run with a key measures.
- */
 
 const { SAVED } = require('./cases');
 
@@ -55,14 +32,12 @@ function judgeToday(c, d) {
 
   for (const req of e.sources || []) {
     const any = Array.isArray(req) ? req : [req];
-    // Of several that would do, only the ones holding the case's facts count.
     const homes = d.holds ? any.filter((s) => d.holds[s]) : [];
     const need = homes.length ? homes : any;
     if (need.some((s) => d.reach[s])) continue;
     const reasons = [...new Set(need.map((s) => _whyUnreachable(s, d)))];
     wrong.push(`needs ${need.map((s) => SOURCE_NAME[s]).join(' or ')}, but ${reasons.join('; ')}`);
   }
-  // A rule only one app is for is in force only when the app's name names it.
   for (const id of e.rules || []) {
     if ((d.rulesInForce || []).includes(id)) continue;
     const name = (d.ruleNames && d.ruleNames[id]) || id;
@@ -74,9 +49,6 @@ function judgeToday(c, d) {
   if ((e.forbid || []).includes('file') && d.forcedFile) {
     wrong.push('a file nobody asked for is made (a file word plus an action word in the request)');
   }
-  // The route drops the reply's [FILE] when it reads the request as a change
-  // to what is on screen, and forces none (routes/ai.js _screenEdit): a file
-  // they asked for is then never made, whatever the AI writes.
   const needsFile = (e.actions || []).some((req) => { const any = Array.isArray(req) ? req : [req]; return any.length === 1 && any[0] === 'file'; });
   if (needsFile && d.screenEdit) {
     wrong.push('the file they asked for is never made: the request reads as a change to what is on screen, so the reply\'s file is dropped');
@@ -101,7 +73,6 @@ function judgeToday(c, d) {
   return { status: wrong.length ? 'wrong' : (pushed.length ? 'pushed' : 'ok'), wrong, pushed, notes };
 }
 
-/** Totals over judged cases: { total, ok, pushed, wrong, byArea: { area: {…} } } */
 function tally(results) {
   const t = { total: 0, ok: 0, pushed: 0, wrong: 0, byArea: {} };
   for (const r of results) {

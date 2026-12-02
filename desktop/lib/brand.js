@@ -1,17 +1,5 @@
 'use strict';
 
-/**
- * brand.js — the name and logo this app shows (ADR 0037).
- *
- * QuickMind's own app: "QuickMind", its own icons, nothing changes.
- * A company's app (lib/edition.js): the company's one name and its logo, in
- * every window (brand-preload.js swaps them in the pages), in the main
- * process's own words (text()), on the Dock and in the tray. QuickDot is
- * called MagicDot there. The name and logo come with the app; this refreshes
- * them from the server on every launch so a change made in the License Manager
- * reaches people without a new build, and keeps the last good copy on disk for
- * an offline start.
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -27,16 +15,15 @@ const DEFAULT = Object.freeze({
 
 let _app = null;
 let _edition = null;
-let _setCompanyId = () => {};   // apiClient.setCompanyId, given by main.js
+let _setCompanyId = () => {};
 let _brand = DEFAULT;
 let _listeners = [];
-let _updates = false;   // a company's app updates itself (main.js, lib/companyFeed.js)
+let _updates = false;
 
-const LOGO_UI_PX = 256;   // pages draw it at 18–60 px; 256 covers 2× and 3× screens
+const LOGO_UI_PX = 256;
 
 function _cacheDir() { return _app ? path.join(_app.getPath('userData'), 'brand') : null; }
 
-/** The logo the pages use: the last one fetched, else the one the app came with, made small. */
 function _logoDataUrl() {
   const files = [];
   const dir = _cacheDir();
@@ -51,9 +38,9 @@ function _logoDataUrl() {
         const img = nativeImage.createFromBuffer(png);
         const { width } = img.getSize();
         if (width > LOGO_UI_PX) png = img.resize({ width: LOGO_UI_PX, quality: 'best' }).toPNG();
-      } catch { /* outside Electron (tests): use it as it is */ }
+      } catch { }
       return `data:image/png;base64,${png.toString('base64')}`;
-    } catch { /* try the next */ }
+    } catch { }
   }
   return null;
 }
@@ -76,18 +63,11 @@ function _compute() {
     dotName: 'MagicDot',
     logoDataUrl: c ? _logoDataUrl() : null,
     needsActivation: !c,
-    // Its own update feed is in use: the pages show the update controls.
     updates: _updates,
-    // What a company's app leaves out (lib/companyFeatures.js): meetings and
-    // MagicDot. brand-preload.js hides every way into them; pages read it too.
     off: require('./companyFeatures').offIn(true),
   });
 }
 
-/**
- * Read the edition and the cached brand. Call once, after app 'ready'.
- * `setCompanyId` is apiClient's: every request then names the company.
- */
 function init(app, { setCompanyId } = {}) {
   _app = app;
   if (typeof setCompanyId === 'function') _setCompanyId = setCompanyId;
@@ -99,16 +79,13 @@ function init(app, { setCompanyId } = {}) {
 
 function get() { return _brand; }
 
-/** The edition init() read (lib/edition.js detect), or null before init. */
 function edition() { return _edition; }
 
-/** Whether this company's app updates itself from its own feed (main.js decides, once). */
 function setUpdates(on) {
   _updates = !!on;
   _brand = _compute();
 }
 
-/** The company's logo as a file (the last one fetched, else the one the app came with), or null. */
 function logoFile() {
   if (!_brand.enterprise) return null;
   const dir = _cacheDir();
@@ -118,35 +95,19 @@ function logoFile() {
 }
 function isEnterprise() { return !!_brand.enterprise; }
 
-/**
- * The picture for a place where QuickMind shows its OWN mark — the tray, a
- * notification, QuickMind's row in a list of apps, the permission coach's
- * drag icon. In QuickMind's app, `quickmindFile`. In a company's app (ADR
- * 0037) never QuickMind's: the company's app icon (the build's square tile),
- * else its logo, else null — a caller draws nothing rather than QuickMind.
- */
 function appImage(quickmindFile) {
   if (!_brand.enterprise) return quickmindFile;
   const icon = _edition && _edition.company && _edition.company.iconFile;
-  try { if (icon && fs.existsSync(icon)) return icon; } catch { /* the logo, then */ }
+  try { if (icon && fs.existsSync(icon)) return icon; } catch { }
   return logoFile();
 }
 
-/**
- * A company's app icon as a multi-size .ico (Windows builds from 2026-11-09),
- * or null: the Windows tray takes it as it is and picks the size drawn for
- * the screen's scaling, as QuickMind's own tray does with its .ico.
- */
 function appIco() {
   if (!_brand.enterprise) return null;
   const ico = _edition && _edition.company && _edition.company.icoFile;
   try { return ico && fs.existsSync(ico) ? ico : null; } catch { return null; }
 }
 
-/**
- * The main process's own words in this app's name: "QuickMind" becomes the
- * company's, "QuickDot" becomes "MagicDot". QuickMind's app gets them back unchanged.
- */
 function text(s) {
   if (!_brand.enterprise || typeof s !== 'string' || !_brand.name) return s;
   return s
@@ -170,10 +131,6 @@ function _broadcast() {
 
 function _apiBase() { return (process.env.API_BASE_URL || 'http://localhost:5050').replace(/\/$/, ''); }
 
-/**
- * Fetch the company's current name and logo. Changes are kept on disk and
- * sent to every window. A failure keeps what the app already had.
- */
 async function refresh(fetchImpl = globalThis.fetch) {
   if (!_brand.enterprise || !_brand.companyId || typeof fetchImpl !== 'function') return _brand;
   const id = encodeURIComponent(_brand.companyId);
@@ -200,11 +157,6 @@ async function refresh(fetchImpl = globalThis.fetch) {
   return _brand;
 }
 
-/**
- * A license key typed into a generic enterprise build: the server names the
- * company it belongs to, and this computer keeps that answer.
- * Resolves { ok: true, brand } or { ok: false, error }.
- */
 async function activate(licenseKey, fetchImpl = globalThis.fetch) {
   if (!_brand.enterprise) return { ok: false, error: 'This app does not take a license key.' };
   try {
@@ -227,13 +179,11 @@ async function activate(licenseKey, fetchImpl = globalThis.fetch) {
   }
 }
 
-/** The pages ask for the brand synchronously, before they draw (brand-preload.js). */
 function registerIpc(ipcMain) {
   ipcMain.on('brand:get', (e) => { e.returnValue = _brand; });
   ipcMain.handle('brand:activate', (_e, key) => activate(key));
 }
 
-/** For tests: start over with a given edition. */
 function _reset({ app = null, edition = null, updates = false } = {}) {
   _app = app; _edition = edition; _updates = !!updates; _brand = edition ? _compute() : DEFAULT; _listeners = [];
 }

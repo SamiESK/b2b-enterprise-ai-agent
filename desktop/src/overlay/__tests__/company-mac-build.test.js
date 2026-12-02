@@ -7,15 +7,6 @@ import { execFileSync, spawnSync } from 'child_process';
 import os from 'os';
 import path from 'path';
 
-// Company build #23 (2026-11-09) built both Windows installers and failed both
-// Macs, in two ways:
-//   GOFSCO: built, signed and notarized, then "Verify the meeting engine is not
-//     in the package": "Info.plist still asks for NSAudioCaptureUsageDescription".
-//     companyConfig drops the key from extendInfo, but Electron 43's own
-//     Info.plist carries it, and electron-builder starts from that.
-//   MODHS: codesign --timestamp on one locale.pak: "A timestamp was expected but
-//     was not found." (Apple's timestamp server did not answer one of hundreds
-//     of requests.)
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -24,15 +15,12 @@ const CB = require_(path.join(D, 'scripts', 'company-build.js'));
 const PKG = JSON.parse(readFileSync(path.join(D, 'package.json'), 'utf8'));
 const read = (...p) => readFileSync(path.join(...p), 'utf8');
 
-// What electron-builder leaves in a packed company app's Info.plist: Electron's
-// own audio-capture sentence, beside the company's own keys.
 const ELECTRONS_PLIST = () => ({
   CFBundleName: 'GOFSCO',
   NSMicrophoneUsageDescription: 'GOFSCO uses the microphone for voice commands and dictation.',
   NSAudioCaptureUsageDescription: 'This app needs access to system audio.',
 });
 
-/** A stand-in for /usr/bin/plutil over one plist held in memory. */
 function fakePlutil(plist, calls) {
   return (file, args) => {
     calls.push([file, ...args]);
@@ -63,7 +51,7 @@ describe('a company\'s Mac app asks for nothing only meetings need, Electron\'s 
     const calls = [];
     expect(CB.stripMeetingInfo(app, { exec: fakePlutil(plist, calls) })).toEqual(['NSAudioCaptureUsageDescription']);
     expect(plist).not.toHaveProperty('NSAudioCaptureUsageDescription');
-    expect(plist.NSMicrophoneUsageDescription).toMatch(/^GOFSCO uses the microphone/); // dictation keeps its own
+    expect(plist.NSMicrophoneUsageDescription).toMatch(/^GOFSCO uses the microphone/);
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((c) => c[c.length - 1] === path.join(app, 'Contents', 'Info.plist'))).toBe(true);
     rmSync(out, { recursive: true, force: true });
@@ -92,8 +80,6 @@ describe('a company\'s Mac app asks for nothing only meetings need, Electron\'s 
       vi.spyOn(cp, 'execFileSync').mockImplementation(fakePlutil(plist, calls));
       const log = vi.spyOn(console, 'log').mockImplementation(() => {});
       const hook = require_(path.join(D, 'scripts', 'adhoc-sign.js'));
-      // A fake app with no app.asar: the integrity lock (lock-app.js,
-      // app-protection.test.js) is not what this checks.
       process.env.QM_NO_FUSES = '1';
       try { await hook({ electronPlatformName: 'darwin', appOutDir: out, packager: { appInfo: { productFilename: 'GOFSCO', id: 'ent.cx' } } }); } finally { delete process.env.QM_NO_FUSES; }
       expect(plist).not.toHaveProperty('NSAudioCaptureUsageDescription');
@@ -114,7 +100,6 @@ describe('a company\'s Mac app asks for nothing only meetings need, Electron\'s 
     expect(extra).toBeLessThan(after);
     expect(after).toBeLessThan(sign);
     expect(PKG.build.afterPack).toBe('scripts/adhoc-sign.js');
-    // the keys it takes out are the ones companyConfig leaves out and the workflow checks
     expect(CB.MEETING_ONLY_INFO).toEqual(['NSSpeechRecognitionUsageDescription', 'NSAudioCaptureUsageDescription']);
     expect(read(D, '..', '.github', 'workflows', 'apps.yml')).toMatch(/for k in NSSpeechRecognitionUsageDescription NSAudioCaptureUsageDescription; do/);
   });
@@ -127,7 +112,6 @@ describe('Mac signing waits out Apple\'s timestamp server (scripts/codesign-retr
   beforeEach(() => { work = mkdtempSync(path.join(os.tmpdir(), 'qm-codesign-')); });
   afterEach(() => { rmSync(work, { recursive: true, force: true }); });
 
-  /** A stand-in codesign: fails `fails` times with `message`, then signs. */
   function standIn(fails, message) {
     const fake = path.join(work, 'real-codesign');
     writeFileSync(fake, `#!/bin/bash
@@ -151,7 +135,7 @@ echo "signed"; echo "replacing existing signature" >&2; exit 0
     for (const n of [1, 2, 3]) expect(readFileSync(path.join(work, `args.${n}`), 'utf8').trimEnd().split('\n')).toEqual(ARGS);
     expect(r.stderr.match(/A timestamp was expected but was not found/g)).toHaveLength(2);
     expect(r.stderr).toMatch(/\[codesign-retry\] Apple's timestamp server did not answer; signing again in 0s \(try 2 of 5\)/);
-    expect(r.stderr).toMatch(/replacing existing signature/); // codesign's own stderr still reaches the caller
+    expect(r.stderr).toMatch(/replacing existing signature/);
   });
 
   it.skipIf(!posix)('"the timestamp service is not available" is the same miss', () => {
@@ -178,8 +162,7 @@ echo "signed"; echo "replacing existing signature" >&2; exit 0
       expect(last, k).toMatch(/ PATH="\$PWD\/scripts\/codesign-retry:\$PATH" electron-builder --mac --arm64$/);
     }
     expect(existsSync(SHIM)).toBe(true);
-    if (posix) expect(statSync(SHIM).mode & 0o111).toBe(0o111); // executable, as git checks it out
-    // the folder holds the shim alone: nothing else on PATH changes
+    if (posix) expect(statSync(SHIM).mode & 0o111).toBe(0o111);
     expect(execFileSync('ls', [path.dirname(SHIM)], { encoding: 'utf8' }).trim()).toBe('codesign');
   });
 });

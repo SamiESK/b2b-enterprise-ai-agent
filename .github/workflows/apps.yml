@@ -1,37 +1,5 @@
 name: Company app
 
-# Builds a client's own app: the client's name and icon, its company file in
-# the app's Resources, and nothing a person sees that names the product
-# behind it (docs/adr/0037). The app is this repository's desktop/, built from
-# the branch the run is on; everything about the CLIENT comes from its folder
-# (clients/<slug>/: client.json, logo.png, server-cert.pem).
-#
-# VERSION: 1.0.<run number + VERSION_OFFSET>. The offset keeps these builds
-# above the ones published before this repository existed (their run numbers
-# reached the 40s), or installed apps would never update to them.
-#
-# ITS OWN UPDATE FEED: only from a branch in the client's "feed" (default
-# prod only), so a dev build of a live client's app never reaches its people;
-# it stays under Artifacts. From such a branch, each build is published to
-# companies/<company id>/ in the update bucket (desktop/lib/companyFeed.js),
-# and the company's installed apps update from there by themselves. Nothing
-# here ever writes outside that folder. The folder also keeps the newest
-# installers under fixed names (download/windows.exe, download/mac.dmg).
-#
-# BRAND: a client with clients/<slug>/logo.png has its name and logo baked in
-# from its folder (an on-prem client must: the runner cannot reach its private
-# server). Without one, both are read from the client's server (api).
-#
-# ON-PREM TRUST: clients/<slug>/server-cert.pem (or server_cert_b64 for one
-# run) is the server's self-signed certificate, which the app pins.
-#
-# NO MEETINGS, NO MAGICDOT: a company's app has neither
-# (desktop/lib/companyFeatures.js), so its package has no whisper.cpp helper,
-# speech models or Mac transcriber; each job checks.
-#
-# Signing is required (README.md, "Setup"). Publishing needs R2_ACCESS_KEY_ID
-# and R2_SECRET_ACCESS_KEY. Manual only: a Mac build costs about ten times a
-# Linux minute.
 
 on:
   workflow_dispatch:
@@ -76,7 +44,6 @@ env:
   VERSION_OFFSET: '100'
 
 jobs:
-  # The dropdown → the clients this run builds, as the build jobs' matrix.
   clients:
     name: Which clients
     runs-on: ubuntu-latest
@@ -95,7 +62,6 @@ jobs:
   windows:
     name: Windows installer (${{ matrix.client.name }})
     needs: clients
-    # Pinned for the same reason as auto-update.yml: node-gyp knows VS 2019/2022 only.
     runs-on: windows-2022
     if: inputs.platform != 'mac'
     strategy:
@@ -109,8 +75,6 @@ jobs:
       TRUSTED_SIGNING_ENDPOINT: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
       TRUSTED_SIGNING_ACCOUNT:  ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
       TRUSTED_SIGNING_PROFILE:  ${{ secrets.TRUSTED_SIGNING_PROFILE }}
-      # auto-update.yml's gates but the on-device meeting engine, which a
-      # company's app does not have: a signature, the glass.
       QM_REQUIRE_SIGNING: '1'
       QM_REQUIRE_BACKDROP: '1'
       COMPANY_ID: ${{ matrix.client.id }}
@@ -169,15 +133,11 @@ jobs:
           if (-not (Test-Path $dlib)) { throw "Trusted Signing dlib not found at $dlib" }
           "TRUSTED_SIGNING_DLIB=$dlib" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      # The company's name, logo, icons, installer pictures and build config.
       - name: Prepare the company's app
         id: company
         shell: bash
         working-directory: desktop
         run: |
-          # A logo in the client's folder → name and logo baked in from there
-          # (an on-prem client always: the runner cannot reach its server).
-          # Otherwise both come from the client's server.
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
             node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/$CLIENT_LOGO"
@@ -195,11 +155,8 @@ jobs:
         env:
           AUTH_URL: ${{ inputs.api_url || matrix.client.api }}
           QM_REQUIRE_CLIENT_ENV: '1'
-        # build:win:company ends in electron-builder, so the config lands on it.
         run: npm run build:win:company -- --config build/company/electron-builder.json
 
-      # Nothing of meetings in a company's app (see the top): the engine, its
-      # natives and its models stay out of the package.
       - name: Verify the meeting engine is not in the package
         shell: pwsh
         working-directory: desktop
@@ -222,7 +179,6 @@ jobs:
           if (-not $exe) { throw 'No installer in dist-company' }
           $isig = Get-AuthenticodeSignature $exe.FullName
           if ($isig.Status -ne 'Valid') { throw "The installer is not validly signed ($($isig.Status))" }
-          # The updater installs only what win.publisherName signed (auto-update.yml checks the same).
           if ($isig.SignerCertificate.Subject -notmatch 'CN=Sami Eskirjeh') { throw "Signed by the wrong publisher ($($isig.SignerCertificate.Subject))" }
           Write-Host "Installer: $($exe.Name), signed by $($isig.SignerCertificate.Subject)"
 
@@ -233,8 +189,6 @@ jobs:
           path: desktop/dist-company/*-Setup-*.exe
           if-no-files-found: error
 
-      # The company's own feed: companies/<id>/ and nothing else (see the top).
-      # The same upload as auto-update.yml's Windows job, one folder down.
       - name: Publish to the company's update feed
         if: matrix.client.publish
         shell: bash
@@ -252,7 +206,6 @@ jobs:
             exit 1
           fi
           ENDPOINT="https://1dce5d381ee347e74c6b78c0cf0bb31f.r2.cloudflarestorage.com"
-          # The folder comes from lib/companyFeed.js (a checked company id), never typed here.
           FOLDER=$(node -p "require('../build/company/feed.json').folder")
           case "$FOLDER" in companies/????????-????-????-????-????????????) ;; *) echo "::error::Not a company folder: $FOLDER"; exit 1 ;; esac
           DEST="s3://quickmind-updates/$FOLDER"
@@ -266,18 +219,10 @@ jobs:
             echo "Uploading $f"
             aws s3 cp "$f" "$DEST/$f" --endpoint-url "$ENDPOINT"
           done
-          # A first-install link that never changes.
           aws s3 cp "$EXE" "$DEST/download/windows.exe" --endpoint-url "$ENDPOINT" \
             --content-disposition "attachment; filename=\"$EXE\""
-          # The manifest LAST: an app that checks mid-upload must never be told
-          # about an installer that is not there yet.
           aws s3 cp latest.yml "$DEST/latest.yml" --endpoint-url "$ENDPOINT" --content-type "text/yaml"
 
-          # Older installers in this folder only (the listing is the folder's own
-          # files; download/ is a sub-folder it does not descend into). Their
-          # blockmaps stay for the 10 versions before this one: a person's
-          # first update after installing by hand downloads only what changed
-          # (desktop/scripts/feed-prune.js).
           aws s3 ls "$DEST/" --endpoint-url "$ENDPOINT" \
             | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' \
             | node ../scripts/feed-prune.js --platform win --current "$APP_VERSION" \
@@ -304,9 +249,6 @@ jobs:
   mac:
     name: Mac app, signed + notarized (${{ matrix.client.name }})
     needs: clients
-    # Takes turns between macos-26 and macos-15 by attempt, as auto-update.yml's
-    # Mac job does (see the comment there); mac-runner-retry.yml re-runs it
-    # (every Mac job GitHub never started, so each company's too).
     runs-on: ${{ vars.MAC_RUNNER || ((github.run_attempt == '2' || github.run_attempt == '4') && 'macos-15' || 'macos-26') }}
     if: inputs.platform != 'windows'
     strategy:
@@ -373,9 +315,6 @@ jobs:
         id: company
         working-directory: desktop
         run: |
-          # A logo in the client's folder → name and logo baked in from there
-          # (an on-prem client always: the runner cannot reach its server).
-          # Otherwise both come from the client's server.
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
             node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/$CLIENT_LOGO"
@@ -390,11 +329,8 @@ jobs:
 
       - name: Build macOS (signed + notarized)
         working-directory: desktop
-        # build:mac:company ends in electron-builder, so the config lands on it.
         run: npm run build:mac:company -- --config build/company/electron-builder.json
         env:
-          # auto-update.yml's Mac job's gates (see the comments there) but the
-          # meeting engine's two: a company's app has no meetings.
           QM_REQUIRE_NOTARIZATION: '1'
           QM_REQUIRE_BACKDROP: '1'
           QM_BACKDROP_ARCH: arm64
@@ -433,8 +369,6 @@ jobs:
           path: desktop/dist-company/*.dmg
           if-no-files-found: error
 
-      # The company's own feed (see the Windows job). An update reads
-      # latest-mac.yml and downloads the zip; the dmg is for the first install.
       - name: Publish to the company's update feed
         if: matrix.client.publish
         working-directory: desktop/dist-company
@@ -455,7 +389,6 @@ jobs:
           case "$FOLDER" in companies/????????-????-????-????-????????????) ;; *) echo "::error::Not a company folder: $FOLDER"; exit 1 ;; esac
           DEST="s3://quickmind-updates/$FOLDER"
 
-          # This version's files, found BEFORE anything is uploaded.
           DMG=$(ls -1 *-"${APP_VERSION}".dmg 2>/dev/null | head -1)
           ZIP=$(ls -1 *-"${APP_VERSION}"*.zip 2>/dev/null | head -1)
           [ -n "$DMG" ] || { echo "::error::No dmg for $APP_VERSION in dist-company"; exit 1; }
@@ -469,12 +402,8 @@ jobs:
           done
           aws s3 cp "$DMG" "$DEST/download/mac.dmg" --endpoint-url "$ENDPOINT" \
             --content-disposition "attachment; filename=\"$DMG\""
-          # Manifest last (see the Windows job).
           aws s3 cp latest-mac.yml "$DEST/latest-mac.yml" --endpoint-url "$ENDPOINT" --content-type "text/yaml"
 
-          # Older Mac files in this folder only; never the Windows installers.
-          # The zips' blockmaps stay for the 10 versions before this one
-          # (scripts/feed-prune.js; see the Windows job).
           aws s3 ls "$DEST/" --endpoint-url "$ENDPOINT" \
             | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' \
             | node ../scripts/feed-prune.js --platform mac --current "$APP_VERSION" \

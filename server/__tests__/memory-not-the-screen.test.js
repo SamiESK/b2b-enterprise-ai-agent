@@ -4,20 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// "i just shared the tab that i have open" → "The 'Clips Engine' Google Sheet is
-// open, but I can only see the headings and tab names…" (2026-10-28). The tab
-// shared was a Zillow listing whose text had not been read. Memory held several
-// notes from an earlier chat ("…a Google Sheet labeled 'Clips Engine' that was
-// open in a browser tab…"), and with no page content this turn, the model
-// described the screen from them. The prompt already kept remembered PEOPLE
-// off the screen; pages, tabs and documents had no such rule.
-//
-// THE LIVE PROMPT IS actionEngine.js's COMBINED_SYSTEM_PROMPT, for first turns
-// and follow-ups alike (ADR 0033). The first fix put this rule in config.js's
-// PROMPTS.commandSystem / conversationSystem, which nothing read (both are gone
-// now), so these tests pin the prompt the command and chat paths actually send.
-// memory.js and actionEngine.js are checked by source shape, like
-// memory-audit-batch2.test.js.
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +17,6 @@ function fnBodySync(src, name) {
   return next === -1 ? src.slice(start) : src.slice(start, start + 1 + next);
 }
 
-/** The text of a top-level `const NAME = \`…\`;` template in a source file. */
 function templateBody(src, name) {
   const start = src.indexOf(`const ${name} = \``);
   expect(start).toBeGreaterThan(-1);
@@ -61,9 +46,6 @@ describe('background never stands in for the screen', () => {
 });
 
 describe('memory never keeps the AI\'s account of the screen (ADR 0021 addendum)', () => {
-  // The house chat's narrative: "The user was attempting to find the price of a
-  // house, having shared a Google Sheet titled 'Clips Engine'" — the AI's wrong
-  // claim, saved as what the user did, and retrieved again later.
   const { PROMPTS } = require('../config');
 
   it('fact extraction (single and combined) never stores it, nor credentials', () => {

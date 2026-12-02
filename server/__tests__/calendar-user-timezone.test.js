@@ -9,23 +9,6 @@ const FETCH = read('integrations', 'dataFetchers.js');
 const ACTIONS = read('integrations', 'actions.js');
 const AI = read('routes', 'ai.js');
 
-// ── "2PM" MEANS 2PM WHERE THE USER IS SITTING ───────────────────────────────
-//
-// Two wrong answers were tried before this one.
-//
-// First the model was told only the DEVICE clock and instructed to bake a UTC
-// offset into start/end. Correct instant, but a user whose calendar grid is
-// drawn in UTC saw the event at 6pm and called it wrong — fairly, since the
-// number on the grid is the only number visible.
-//
-// Then the CALENDAR's zone was made authoritative. That is worse: it does not
-// move the label, it moves the MEETING. "2pm" resolved against a UTC calendar
-// is 10am Eastern — an event four hours from when the user meant it.
-//
-// The user settled it: their own clock wins. start/end carry the hour they
-// said, with their IANA zone alongside, and the app does not lecture them
-// about how that renders elsewhere. A calendar set to the wrong zone is a
-// Google setting to fix, not a reason to move someone's meeting.
 
 describe('events are created in the USER\'s timezone', () => {
   it('the user\'s IANA zone reaches the prompt builder', () => {
@@ -42,9 +25,6 @@ describe('events are created in the USER\'s timezone', () => {
   });
 
   it('warns about a zone mismatch ACTIONABLY, and only when there is one', () => {
-    // "it will appear at 6:00 PM UTC" was accurate and useless — it read as the
-    // app doing something strange. The event is right; the GRID is what misleads,
-    // and that is a Google setting, so the note has to name it.
     const fn = FETCH.slice(FETCH.indexOf('if (actionLines.length)'));
     expect(fn).toMatch(/IF — and only if — the "Google Calendar display timezone" above is a DIFFERENT zone/);
     expect(fn).toMatch(/you can change that in Google Calendar settings/);
@@ -54,8 +34,6 @@ describe('events are created in the USER\'s timezone', () => {
   it('the action contract says the same thing', () => {
     const caps = ACTIONS.slice(ACTIONS.indexOf('const ACTION_CAPABILITIES'), ACTIONS.indexOf('module.exports'));
     expect(caps).toMatch(/THE USER SAID, in THEIR OWN timezone/);
-    // The description lives in a single-quoted JS string, so reading the file
-    // as TEXT shows the escape: calendar\'s. Allow it.
     expect(caps).toMatch(/Never shift the hour into the calendar\\?'s display zone or into UTC/);
   });
 });
@@ -98,7 +76,6 @@ describe('the calendar\'s own zone is demoted to what it actually is', () => {
 
   it('but explicitly NOT the zone to create events in', () => {
     expect(fn).toMatch(/Do NOT create events in this zone — use the user's own timezone/);
-    // the previous, wrong instruction is gone
     expect(FETCH).not.toMatch(/must be expressed in THIS zone/);
   });
 });

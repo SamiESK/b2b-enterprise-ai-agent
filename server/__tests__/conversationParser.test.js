@@ -3,7 +3,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// conversationParser.js is a CommonJS module in the desktop/ directory
 const parserPath = path.resolve(__dirname, '../../desktop/conversationParser.js');
 const {
   parseChatGPT,
@@ -12,7 +11,6 @@ const {
   parseCustom,
 } = await import(parserPath);
 
-// ── ChatGPT ─────────────────────────────────────────────────────────────────
 
 describe('parseChatGPT', () => {
   it('parses a minimal ChatGPT export', () => {
@@ -94,7 +92,6 @@ describe('parseChatGPT', () => {
   });
 });
 
-// ── Claude ───────────────────────────────────────────────────────────────────
 
 describe('parseClaude', () => {
   it('parses a minimal Claude export', () => {
@@ -138,15 +135,12 @@ describe('parseClaude', () => {
       },
     ];
     const result = parseClaude(raw);
-    // Should skip conversations with no valid messages OR include only non-empty
-    // Either way, the empty message should not be in the output
     if (result.length > 0) {
       expect(result[0].messages.every(m => m.content.trim() !== '')).toBe(true);
     }
   });
 });
 
-// ── Malformed input ──────────────────────────────────────────────────────────
 
 describe('parser robustness', () => {
   it('parseChatGPT handles mapping with null messages gracefully', () => {
@@ -174,7 +168,6 @@ describe('parser robustness', () => {
       { role: 'assistant', content: 'Hi' },
     ];
     const result = parseCustom(raw);
-    // parseCustom wraps in a single conversation
     expect(Array.isArray(result)).toBe(true);
   });
 });

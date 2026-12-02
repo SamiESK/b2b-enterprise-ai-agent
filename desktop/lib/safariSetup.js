@@ -1,45 +1,7 @@
 'use strict';
 
-/**
- * safariSetup.js — Safari's "Allow JavaScript from Apple Events", found for
- * the user and pointed at.
- *
- * WHAT IT UNLOCKS. QuickMind reads Safari's active page by running a page
- * script in it (lib/macCapture.js), and Safari refuses every page script until
- * this one setting is on; it ships off. (Who is speaking in a Meet call used
- * to be read that way too, and was "Speaker 1" from start to finish without
- * it. That is now read through Accessibility, which needs no switch: ADR 0012
- * addendum, 2026-10-29.)
- *
- * WHY THE CLICK IS THE USER'S. It is a security setting. QuickMind does
- * everything up to the one click and the click itself is theirs: the line the
- * Chrome flow draws too (macCapture.js enableJsFromAeViaMenu), where Chrome
- * enforces it. Safari may also ask them to confirm, which only they can do.
- *
- * THE FLOW (startSafariSetup):
- *   1. Safari forward, its Settings window open: the app menu's own item, and
- *      ⌘, only as a fallback while Safari is frontmost.
- *   2. Advanced ▸ "Show features for web developers" ticked if it is not. It is
- *      a display preference, and the Developer pane does not exist without it.
- *   3. The Developer pane, the pointer parked on "Allow JavaScript from Apple
- *      Events", and a small card beside the window saying what to click
- *      (lib/pointCoach.js).
- *   4. The probe (a real `do JavaScript` in a page) every second. The moment it
- *      answers, the card turns green, Settings closes, and the user is back
- *      where they started.
- * Anything that fails on the way (Safari in another language, a changed
- * Settings layout, no Accessibility) degrades to the same card with the path
- * written out, still watching, so the green moment comes either way.
- *
- * THE STATUS READ NEVER LAUNCHES SAFARI and never summons a consent dialog:
- * Settings ▸ Permissions polls it every 3 s, and a status read must not cause
- * the thing it reports on.
- */
 
-// child_process is looked up per call, not destructured once, so the tests can
-// stand in for osascript (src/overlay/__tests__/safari-setup.test.js).
 const cp = require('child_process');
-// One definition of what "off" and "macOS refused" look like (appleEventsRefusal.js).
 const { JS_AE_OFF_RE, AUTOMATION_DENIED_RE } = require('./appleEventsRefusal');
 
 const PROBE_TIMEOUT_MS = 4000;
@@ -50,10 +12,6 @@ const POINT_TIMEOUT_MS = 120000;
 const STEPS_TIMEOUT_MS = 180000;
 const DONE_HOLD_MS = 1800;
 
-// Any web page will do: the setting is Safari-wide, and Safari refuses with the
-// same named error in every tab while it is off. An http(s) tab first, because
-// a Start Page or an empty tab may not run scripts at all and would read as
-// "could not ask" when the answer is really "on".
 const PROBE_SCRIPT = `if application "Safari" is not running then return "QMERR:notrunning"
 tell application "Safari"
   set qmTarget to missing value
@@ -87,23 +45,12 @@ tell application "Safari"
   end try
 end tell`;
 
-/**
- * What a probe run says. Pure.
- *   'on'          Safari ran the script
- *   'off'         Safari named the setting in its refusal
- *   'automation'  macOS refused to let QuickMind talk to Safari at all (-1743)
- *   'not-running' Safari is closed
- *   'unknown'     anything else: no window, a page that runs no scripts, a
- *                 timeout. NOT 'off' — never nag on an answer we did not get.
- */
 function stateFromProbe(err, out) {
   if (err) return 'unknown';
   const s = String(out || '').trim();
   if (s.startsWith('OK')) return 'on';
   if (s === 'QMERR:notrunning') return 'not-running';
   if (!s.startsWith('QMERR:')) return 'unknown';
-  // Before JS_AE_OFF_RE: macOS's refusal ("not authorized to send Apple
-  // events") contains "Apple events" too, and needs a different fix.
   if (AUTOMATION_DENIED_RE.test(s)) return 'automation';
   if (JS_AE_OFF_RE.test(s)) return 'off';
   return 'unknown';
@@ -119,7 +66,6 @@ function _osascript(args, timeoutMs) {
   });
 }
 
-/** Ask Safari to run a one-character script. Never launches Safari. */
 async function probeSafariJs() {
   if (process.platform !== 'darwin') return 'unknown';
   const { err, out } = await _osascript(['-e', PROBE_SCRIPT], PROBE_TIMEOUT_MS);
@@ -128,13 +74,6 @@ async function probeSafariJs() {
 
 let _statusCache = { st: null, at: 0 };
 
-/**
- * Settings ▸ Permissions status: 'granted' | 'off' | 'unknown' | 'not-running'.
- * Cached briefly (the page polls every 3 s and each probe is an osascript).
- * Automation is checked first with the no-prompt API, so a Safari that was
- * never allowed reads as 'unknown' instead of raising macOS's consent dialog
- * from a status read.
- */
 async function safariJsAeStatus() {
   if (process.platform !== 'darwin') return 'granted';
   const now = Date.now();
@@ -156,12 +95,6 @@ async function safariJsAeStatus() {
 
 function _remember(st) { _statusCache = { st, at: Date.now() }; }
 
-// ── Safari's Settings window, through System Events ─────────────────────────
-// Shared by the walk, the checkbox read and the close. English names, matched
-// exactly where a near-miss would click the wrong thing ("Settings for This
-// Website…" sits right under "Settings…" in the Safari menu). A Safari in
-// another language finds none of them, and the flow falls back to the written
-// path rather than guessing.
 const JXA_HELPERS = `
 ObjC.import('Cocoa');
 var SE = Application('System Events');
@@ -296,9 +229,6 @@ function run(argv) {
 }
 `;
 
-// The box's own value, for when the probe cannot answer (no web page open in
-// Safari to run a script in). '+sheet' while a confirmation is attached to the
-// window: a box that shows ticked behind an unanswered "are you sure" is not on.
 const READ_JXA = JXA_HELPERS + `
 function run() {
   var proc = qmProc();
@@ -332,7 +262,6 @@ function run() {
 }
 `;
 
-/** Parse the walk's answer. Pure. */
 function parseWalk(err, out) {
   if (err) return { ok: false, step: 'error' };
   try {
@@ -364,8 +293,6 @@ function _launchSafari() {
   });
 }
 
-/** The largest Safari window, for placing the card when the walk never
- *  reached Settings. Null when it cannot be found. */
 function _safariWindow() {
   return new Promise((resolve) => {
     try { require('./macWindowProbe').findWindow(['Safari'], (b) => resolve(b || null)); }
@@ -373,14 +300,11 @@ function _safariWindow() {
   });
 }
 
-// ── What the card says ──────────────────────────────────────────────────────
 const COPY = {
   point: {
     title: 'Tick “Allow JavaScript from Apple Events”',
     sub: 'Your pointer is already on it. If Safari asks you to confirm, go ahead.',
   },
-  // The box reads ticked but Safari still refuses scripts. Rare; the honest
-  // fix is to switch it off and on again, so say exactly that.
   retick: {
     title: 'Untick it, then tick it again',
     sub: '“Allow JavaScript from Apple Events” shows as on, but Safari isn’t allowing it yet.',
@@ -398,7 +322,6 @@ const COPY = {
   already: { title: 'Already on', sub: 'QuickMind can see who’s speaking in Google Meet in Safari.' },
 };
 
-// ── The flow ────────────────────────────────────────────────────────────────
 let _flow = null;
 
 function _endFlow(flow, why) {
@@ -412,7 +335,6 @@ function _endFlow(flow, why) {
 
 function _coach() { return require('./pointCoach'); }
 
-/** The green card, then tidy up: close Safari's Settings, put the user back. */
 function _succeed(flow, already) {
   if (flow.ended) return;
   _endFlow(flow, already ? 'already on' : 'turned on (probe verified)');
@@ -423,31 +345,12 @@ function _succeed(flow, already) {
   else flow.token = coach.show({ mode: 'done', ...copy });
   const token = flow.token;
   setTimeout(async () => {
-    // Only a Settings window this flow opened: one the user already had open
-    // on their own is theirs to close.
     if (flow.walked) { try { console.log(`[safari-setup] closing Safari Settings: ${await _closeSettings()}`); } catch {} }
     coach.hide(token);
-    // Started from QuickMind's own Settings: go back there, where the row now
-    // says On. Started from a meeting: closing Settings has already left the
-    // user in the Meet window, which is where they want to be.
     if (flow.source === 'settings') { try { require('./windowManager').activateMainWindow(); } catch {} }
   }, DONE_HOLD_MS);
 }
 
-/**
- * One tick of the watch, decided. Pure.
- *   s      { gone, boxOn }, carried from tick to tick
- *   probe  what Safari did with a script this tick (stateFromProbe)
- *   box    the checkbox read ('on' | 'off' | 'on+sheet' | 'none' | 'nobox' |
- *          'error'), or null on a tick that did not read it
- *   mode   'point' | 'steps'
- * → { s, act }: 'done' (it is on), 'gone' (Settings closed under a pointing
- *   card), or 'wait'.
- *
- * The probe is what Safari DOES; the box is only what it SHOWS. So the box
- * counts only when the probe has no page to ask ('unknown'), twice running, and
- * never while a confirmation sheet hangs on the window ('on+sheet').
- */
 function watchStep(s, { probe, box, mode }) {
   if (probe === 'on') return { s, act: 'done' };
   if (box == null) return { s, act: 'wait' };
@@ -455,14 +358,11 @@ function watchStep(s, { probe, box, mode }) {
     gone: box === 'none' ? s.gone + 1 : 0,
     boxOn: (probe === 'unknown' && box === 'on') ? s.boxOn + 1 : 0,
   };
-  // Only a pointing card is pointing at something that can go away; the
-  // written steps are for a Settings window the user opens themselves.
   if (next.gone >= 2 && mode === 'point') return { s: next, act: 'gone' };
   if (next.boxOn >= 2) return { s: next, act: 'done' };
   return { s: next, act: 'wait' };
 }
 
-/** Watch until it is on, the user gives up, or time runs out. */
 function _watch(flow, timeoutMs) {
   let busy = false, tick = 0, s = { gone: 0, boxOn: 0 };
   flow.poll = setInterval(async () => {
@@ -472,15 +372,12 @@ function _watch(flow, timeoutMs) {
       tick += 1;
       const probe = await probeSafariJs();
       if (flow.ended) return;
-      // Every other tick, also: is Settings still open, and what does the box say?
       const box = (probe !== 'on' && tick % 2 === 0) ? await _readCheckbox() : null;
       if (flow.ended) return;
       const step = watchStep(s, { probe, box, mode: flow.mode });
       s = step.s;
       if (step.act === 'done') _succeed(flow, false);
       else if (step.act === 'gone') {
-        // Safari's Settings closed without the box ticked: the card would be
-        // pointing at nothing. Leave quietly.
         _coach().hide(flow.token);
         _endFlow(flow, 'Safari Settings was closed before the box was ticked');
       }
@@ -492,19 +389,8 @@ function _watch(flow, timeoutMs) {
   }, timeoutMs);
 }
 
-/**
- * Start the guided setup. Returns once the card is up (or it is already on),
- * not when the user has clicked: the watching carries on in the background.
- *
- * @param {{source?: 'settings'|'meeting'}} [opts]  where the user asked from;
- *        'settings' brings QuickMind's window back once it is on
- * @returns {Promise<{ok: boolean, outcome: string}>}
- *          outcome: pointing | steps | already | automation | busy | unsupported | error
- */
 async function startSafariSetup({ source = 'settings' } = {}) {
   if (process.platform !== 'darwin') return { ok: false, outcome: 'unsupported' };
-  // A second click while the walk is still running would race it through the
-  // same Settings window. Once the card is up, a click starts over cleanly.
   if (_flow && _flow.starting) return { ok: true, outcome: 'busy' };
   if (_flow) { _coach().hide(_flow.token); _endFlow(_flow, 'restarted'); }
   const flow = _flow = { source, starting: true, ended: false, walked: false, token: null, mode: null, poll: null, timeout: null };
@@ -524,7 +410,6 @@ async function _start(flow) {
     await _launchSafari();
     for (let i = 0; i < 12 && a === 'not-running'; i++) { await new Promise((r) => setTimeout(r, 500)); a = auto.check(bid); }
   }
-  // Never asked: this is the moment to ask, and macOS's own dialog does it.
   if (a === 'not-determined') a = await auto.requestPrompt('safari');
   if (a === 'denied') return _automationDenied(flow);
 
@@ -541,7 +426,6 @@ async function _start(flow) {
   const onClose = () => _endFlow(flow, 'dismissed');
 
   if (walk.ok && walk.already) {
-    // The box is ticked. Safari agrees unless the probe says otherwise.
     if (pre !== 'off' || (await probeSafariJs()) !== 'off') { _succeed(flow, true); return { ok: true, outcome: 'already' }; }
     flow.mode = 'point';
     flow.token = coach.show({ mode: 'point', ...COPY.retick, note, target: walk.box || null, anchor: walk.win || null }, { onClose });
@@ -555,7 +439,6 @@ async function _start(flow) {
     return { ok: true, outcome: 'pointing' };
   }
 
-  // The walk stopped short. Write the path out, beside Safari, and keep watching.
   console.log(`[safari-setup] could not reach the checkbox (stopped at: ${walk.step}) — showing the steps instead`);
   flow.mode = 'steps';
   const anchor = walk.win || await _safariWindow();
@@ -564,8 +447,6 @@ async function _start(flow) {
   return { ok: true, outcome: 'steps' };
 }
 
-/** macOS will not let QuickMind talk to Safari, and will not ask again: the
- *  switch lives in System Settings, so open it there. */
 function _automationDenied(flow) {
   try { require('./settingsPane').openPrivacyPane('Privacy_Automation'); } catch {}
   _endFlow(flow, 'Automation for Safari is off — opened System Settings ▸ Privacy & Security ▸ Automation');
@@ -580,7 +461,6 @@ module.exports = {
   parseWalk,
   watchStep,
   COPY,
-  // For tests: the scripts are the contract with Safari and System Events.
   PROBE_SCRIPT,
   WALK_JXA,
   READ_JXA,

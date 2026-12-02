@@ -6,16 +6,6 @@ import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
 
-// WhatsApp from its own message store (ADR 0034). 2026-10-28: WhatsApp open on
-// Desktop 2, selected in the picker, read as nothing (macOS hides a window on
-// another desktop from the accessibility read and from capture), and the model
-// said QuickMind was not allowed to read private chats. The user's Mac showed
-// the store: ChatStorage.sqlite, plain SQLite, 1,444 messages in 100 chats,
-// these columns (ZWAMESSAGE: ZISFROMME ZMESSAGETYPE ZCHATSESSION ZGROUPMEMBER
-// ZMEDIAITEM ZMESSAGEDATE ZFROMJID ZPUSHNAME ZTEXT …; ZWACHATSESSION: ZHIDDEN
-// ZREMOVED ZLASTMESSAGEDATE ZCONTACTJID ZPARTNERNAME …). The fixture below is
-// built with them, and the reader's own SQL runs on it through node:sqlite (the
-// app runs the same SQL through the Mac's sqlite3).
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -32,7 +22,7 @@ const nodeQuery = async (file, sql) => {
 };
 
 const APPLE = 978307200;
-const at = (iso) => Date.parse(iso) / 1000 - APPLE;   // Core Data seconds
+const at = (iso) => Date.parse(iso) / 1000 - APPLE;
 const NOW = new Date('2026-10-28T18:00:00Z');
 
 function buildStore(file, { full = true } = {}) {
@@ -73,8 +63,8 @@ function buildStore(file, { full = true } = {}) {
   add(1, 0, 0, 1, 1, null, '2026-10-27T15:00:00Z', '120363000000000001@g.us', null, 'Kickoff is Monday');
   add(2, 1, 0, 1, null, null, '2026-10-27T15:01:00Z', null, null, "I'll draft the brief");
   add(3, 0, 0, 1, 2, null, '2026-10-27T15:02:00Z', '120363000000000001@g.us', 'Raj', 'Sounds good');
-  add(4, 0, 6, 1, null, null, '2026-10-27T15:02:30Z', null, null, null);                       // a group event
-  add(5, 0, 1, 1, 1, 1, '2026-10-27T15:03:00Z', '120363000000000001@g.us', null, null);           // a photo
+  add(4, 0, 6, 1, null, null, '2026-10-27T15:02:30Z', null, null, null);
+  add(5, 0, 1, 1, 1, 1, '2026-10-27T15:03:00Z', '120363000000000001@g.us', null, null);
   add(6, 0, 0, 1, 3, null, '2026-10-28T15:00:00Z', '15559876543@s.whatsapp.net', null, 'Next day message');
   add(7, 0, 0, 2, null, null, '2026-10-28T15:59:00Z', '15551234567@s.whatsapp.net', null, 'hey');
   add(8, 1, 0, 2, null, null, '2026-10-28T16:00:00Z', null, null, 'hi Abe');
@@ -101,13 +91,13 @@ describe.skipIf(!sqlite)('reading a chat from the store', () => {
     expect(r.reason).toBeNull();
     expect(r.chat).toEqual({ name: 'Clips Hunter', how: 'named' });
     expect(r.text).toMatch(/^\[WhatsApp group chat "Clips Hunter", the chat the request names\. Read from WhatsApp's own message store on this Mac, not from its window: the whole conversation stored on this Mac, 5 messages from /);
-    expect(r.text).toContain('Dana Cruz: Kickoff is Monday');          // the member's contact name
-    expect(r.text).toContain("Me: I'll draft the brief");               // the user
-    expect(r.text).toContain('Raj: Sounds good');                       // no contact name: the message's push name
-    expect(r.text).toContain('Dana Cruz: [photo] storyboard v2');       // media, with its caption
-    expect(r.text).toContain('Mei: Next day message');                  // the profile push name, by the member's JID
-    expect((r.text.match(/^— .+ —$/gm) || []).length).toBe(2);         // a heading per day
-    expect(r.text.indexOf('Kickoff')).toBeLessThan(r.text.indexOf('Next day message'));   // oldest first
+    expect(r.text).toContain('Dana Cruz: Kickoff is Monday');
+    expect(r.text).toContain("Me: I'll draft the brief");
+    expect(r.text).toContain('Raj: Sounds good');
+    expect(r.text).toContain('Dana Cruz: [photo] storyboard v2');
+    expect(r.text).toContain('Mei: Next day message');
+    expect((r.text.match(/^— .+ —$/gm) || []).length).toBe(2);
+    expect(r.text.indexOf('Kickoff')).toBeLessThan(r.text.indexOf('Next day message'));
     expect(r.text).toMatch(/\[Other WhatsApp chats on this Mac, most recent first: "Abe Isleem", "WhatsApp"\. Naming one in the request reads it instead\.\]$/);
   });
 
@@ -120,10 +110,8 @@ describe.skipIf(!sqlite)('reading a chat from the store', () => {
     expect(r.text).not.toContain('Old Hidden');
   });
 
-  // The window on this desktop with an older chat open: "this conversation"
-  // is that one, not the busiest.
   const WINDOW = [
-    'Chats', 'Abe Isleem', 'hi Abe', '4:00 PM', 'Clips Hunter', 'Mei: Next day message',   // the chat list
+    'Chats', 'Abe Isleem', 'hi Abe', '4:00 PM', 'Clips Hunter', 'Mei: Next day message',
     'Clips Hunter', 'Dana Cruz', 'Kickoff is Monday', "I'll draft the brief", 'Raj', 'Sounds good', 'Mei', 'Next day message',
   ].join('\n');
 
@@ -139,7 +127,6 @@ describe.skipIf(!sqlite)('reading a chat from the store', () => {
     const visibleText = vi.fn(async () => WINDOW);
     expect((await readChat({ command: 'what did I tell abe', visibleText })).chat.how).toBe('named');
     expect(visibleText).not.toHaveBeenCalled();
-    // A window read that throws is no window read.
     expect((await readChat({ command: 'summarize this', visibleText: async () => { throw new Error('AX stalled'); } })).chat.how).toBe('recent');
   });
 
@@ -152,8 +139,8 @@ describe.skipIf(!sqlite)('reading a chat from the store', () => {
   it('a store without the member, push-name and media tables still reads', async () => {
     const r = await S.readChat({ dbPath: lean, query: nodeQuery, now: NOW, command: 'clips hunter' });
     expect(r.reason).toBeNull();
-    expect(r.text).toContain('Raj: Sounds good');                       // the message's own push name
-    expect(r.text).toContain('A member: Kickoff is Monday');            // nothing names this one
+    expect(r.text).toContain('Raj: Sounds good');
+    expect(r.text).toContain('A member: Kickoff is Monday');
     expect(r.text).toContain('[photo]');
   });
 
@@ -180,7 +167,6 @@ describe('the transcript', () => {
     expect(cut.length).toBeLessThanOrEqual(6000);
     expect(cut).toContain('message 299 ');
     expect(cut).not.toContain('message 0 ');
-    // "context truncated", as every cut says (lib/contextBudget.js cutWithNote).
     const m = cut.match(/the latest (\d+) of the 300 messages stored on this Mac, from .+ \(context truncated: the (\d+) before them did not fit\)/);
     expect(m).toBeTruthy();
     expect(Number(m[1]) + Number(m[2])).toBe(300);
@@ -203,9 +189,8 @@ describe('the transcript', () => {
     ];
     const view = 'Dinner at eight tonight?\nThe invoice is attached\nKickoff is Monday at ten\nBring the storyboard please\nok';
     expect(S.openChatIn(view, chats, recent)).toEqual({ id: 1 });
-    expect(S.openChatIn('Dinner at eight tonight?\nKickoff is Monday at ten', chats, recent)).toBeNull();   // one line each: the chat list
-    expect(S.openChatIn('ok ok ok', chats, recent)).toBeNull();                                           // short texts count for none
-    // A long message is matched by its start, as a window cuts it short.
+    expect(S.openChatIn('Dinner at eight tonight?\nKickoff is Monday at ten', chats, recent)).toBeNull();
+    expect(S.openChatIn('ok ok ok', chats, recent)).toBeNull();
     const long = `${'Here is the full plan for the launch, step by step '.repeat(4)}end`;
     expect(S.openChatIn(`Here is the full plan for the launch, step by…\nSure, see you there`, chats, [{ id: 2, t: long }, { id: 2, t: 'Sure, see you there' }])).toEqual({ id: 2 });
   });

@@ -1,43 +1,17 @@
 'use strict';
 
-/**
- * connectorOAuth — the pure core of QuickMind's hosted Claude connector
- * (ADR 0015): QuickMind as an OAuth 2.1 authorization server whose only
- * resource is /mcp.
- *
- * Claude's custom connectors sign a user in with OAuth 2.1: RFC 9728 resource
- * metadata → RFC 8414 server metadata → RFC 7591 dynamic client registration
- * → authorization code with PKCE (S256, mandatory) → rotating refresh tokens.
- * This file is every rule of that which does not touch the network or the
- * database; routes/connectorAuth.js and routes/connectorMcp.js do the I/O.
- *
- * ── WHY OUR OWN AND NOT GOTRUE'S ────────────────────────────────────────────
- * GoTrue has a newer OAuth-server mode, but its tokens are ordinary QuickMind
- * sessions — valid on every route, including the ones that send email. A token
- * handed to another company's servers must not be able to do that. Ours are
- * opaque, stored as hashes, and accepted by exactly one handler.
- */
 
 const crypto = require('crypto');
 
 const SCOPE = 'quickmind.read';
-const ACCESS_TTL_S = 60 * 60;             // 1 hour
-const REFRESH_TTL_S = 60 * 24 * 60 * 60;  // 60 days, rotated on every use
+const ACCESS_TTL_S = 60 * 60;
+const REFRESH_TTL_S = 60 * 24 * 60 * 60;
 const CODE_TTL_S = 5 * 60;
-const REQUEST_TTL_S = 30 * 60;            // how long the sign-in page stays valid
+const REQUEST_TTL_S = 30 * 60;
 const PENDING_TTL_S = 10 * 60;
 
 const CATEGORIES = Object.freeze(['meetings', 'memory', 'notes', 'commands']);
 
-/** Where an AI app sends the browser back after sign-in. Registration is
- *  refused for anything else: an open redirect list would let any site dress a
- *  phishing page as "Sign in to QuickMind".
- *   · Claude (web, desktop, phone): its documented callback, exactly.
- *   · ChatGPT and Gemini: any HTTPS path on the app's OWN
- *     host — their callback paths are per-connection or undocumented, and the
- *     host is what the trust rests on.
- *   · Desktop MCP tools (Claude Code, Gemini CLI, VS Code, …): loopback on any
- *     port (RFC 8252). */
 const FIXED_REDIRECTS = Object.freeze([
   'https://claude.ai/api/mcp/auth_callback',
   'https://claude.com/api/mcp/auth_callback',
@@ -66,15 +40,12 @@ function _loopback(uri) {
   } catch { return null; }
 }
 
-/** May a client register this redirect URI at all? */
 function isAllowedRedirect(uri, env) {
   if (typeof uri !== 'string' || uri.length > 500) return false;
   if (FIXED_REDIRECTS.includes(uri) || _extraRedirects(env).includes(uri)) return true;
   return _trustedHttps(uri) || !!_loopback(uri);
 }
 
-/** Does the redirect in an authorize/token request match one the client
- *  registered? Exact, except loopback ports (RFC 8252 §7.3). */
 function redirectMatches(registered, requested) {
   if (!Array.isArray(registered) || typeof requested !== 'string') return false;
   if (registered.includes(requested)) return true;
@@ -86,8 +57,6 @@ function redirectMatches(registered, requested) {
   });
 }
 
-/** RFC 7591 request → the client we will store, or an error. Public clients
- *  only: Claude's DCR clients use PKCE and no secret. */
 function validateRegistration(body, env) {
   const b = body && typeof body === 'object' ? body : {};
   const uris = Array.isArray(b.redirect_uris) ? b.redirect_uris.filter((u) => typeof u === 'string') : [];
@@ -105,7 +74,6 @@ function validateRegistration(body, env) {
   return { client: { client_name: name, redirect_uris: uris } };
 }
 
-// ── PKCE ─────────────────────────────────────────────────────────────────────
 const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
 const CHALLENGE_RE = /^[A-Za-z0-9\-_]{43}$/;
 
@@ -124,9 +92,6 @@ function verifyPkce(verifier, challenge) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-// ── Secrets ──────────────────────────────────────────────────────────────────
-/** Tokens, codes and client ids are random and opaque; only hashes are kept.
- *  The prefix says what a leaked string is, for secret scanners and humans. */
 const PREFIX = Object.freeze({ access: 'qmca_', refresh: 'qmcr_', code: 'qmcc_', client: 'qmcl_' });
 
 function newSecret(kind) {
@@ -141,14 +106,10 @@ function newClientId() {
   return PREFIX.client + crypto.randomBytes(16).toString('base64url');
 }
 
-// ── The signed authorize request ─────────────────────────────────────────────
-// The sign-in page carries the validated authorize parameters through its
-// steps as one signed blob, so nothing can be swapped between "sign in" and
-// "approve" (a different redirect_uri, say) without breaking the signature.
 
 function signingKey(env = process.env) {
   const k = env.INTEGRATION_ENCRYPTION_KEY;
-  if (!k || k.length < 32) return null;   // unconfigured → callers refuse (fail closed)
+  if (!k || k.length < 32) return null;
   return crypto.createHash('sha256').update('quickmind-connector-authorize:' + k).digest();
 }
 
@@ -171,10 +132,8 @@ function verifyRequest(token, key, now = Date.now()) {
   return p;
 }
 
-// ── Discovery ────────────────────────────────────────────────────────────────
 function resourceUrl(base) { return `${base}/mcp`; }
 
-/** RFC 9728 — what Claude reads first, from the 401's WWW-Authenticate. */
 function protectedResourceMetadata(base) {
   return {
     resource: resourceUrl(base),
@@ -186,7 +145,6 @@ function protectedResourceMetadata(base) {
   };
 }
 
-/** RFC 8414. */
 function authorizationServerMetadata(base) {
   return {
     issuer: base,
@@ -214,7 +172,6 @@ function normalizeCategories(v) {
   return CATEGORIES.filter((c) => on.has(c));
 }
 
-/** The redirect back to the client, with `state` echoed as given. */
 function clientRedirect(redirectUri, params) {
   const u = new URL(redirectUri);
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, String(v));

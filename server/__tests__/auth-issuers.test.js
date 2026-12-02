@@ -1,10 +1,3 @@
-/**
- * Routing between two live auth issuers during the Supabase -> GoTrue migration
- * (ADR 0008). Pure logic, so this is a real unit test rather than the
- * source-shape assertions the DB-bound modules need.
- *
- * What each case pins is a way the cutover could log users out.
- */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { decodeIssuer, targetsForToken, migrationActive } from '../authIssuers.js';
@@ -13,7 +6,6 @@ import { readFileSync } from 'node:fs';
 const GOTRUE   = 'https://api.tryquickmind.com';
 const SUPABASE = 'https://vezhsmydruayqzlgdsez.supabase.co';
 
-/** A JWT with the given `iss`. Signature is irrelevant — routing never verifies. */
 function tokenWithIssuer(iss) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ iss, sub: 'u1' })}.sig`;
@@ -92,7 +84,7 @@ describe('targetsForToken after the migration', () => {
 
   it('fails a retired-issuer token closed, which is the point of removing it', () => {
     const t = targetsForToken(tokenWithIssuer(`${SUPABASE}/auth/v1`));
-    expect(t.map((x) => x.label)).toEqual(['primary']);   // primary will reject it
+    expect(t.map((x) => x.label)).toEqual(['primary']);
   });
 
   it('behaves exactly as before the migration existed when only one issuer is configured', () => {
@@ -125,19 +117,6 @@ describe('configuration guards', () => {
   });
 });
 
-/**
- * THE RENAME IS FINISHED — THE OLD NAMES MUST NOT COME BACK.
- *
- * SUPABASE_* became AUTH_* when auth moved to our own GoTrue (ADR 0008). Both
- * spellings were read for exactly as long as it took the infrastructure to catch
- * up, because code and Secrets Manager cannot change in one deploy. Task
- * definition qm-production-api:5 injects AUTH_URL and the old secrets are
- * deleted, so the fallbacks are gone.
- *
- * These pin that they stay gone. A reintroduced `|| process.env.SUPABASE_URL`
- * would not fail anything — it would silently read an environment variable
- * nothing sets any more, which is how a dead name survives a rename.
- */
 describe('the retired SUPABASE_* names are not read', () => {
   const setOnly = (pairs) => {
     for (const k of ['AUTH_URL', 'AUTH_ANON_KEY', 'AUTH_SERVICE_KEY', 'SUPABASE_URL',
@@ -163,27 +142,12 @@ describe('the retired SUPABASE_* names are not read', () => {
   });
 
   it('reads no SUPABASE_* name in the source at all', () => {
-    // The comments explaining the rename may mention them; the code may not.
     const src = readFileSync(new URL('../authConfig.js', import.meta.url), 'utf8');
     const code = src.split('\n').filter((l) => !l.trim().startsWith('*') && !l.trim().startsWith('//'));
     expect(code.join('\n')).not.toMatch(/process\.env\.SUPABASE/);
   });
 });
 
-/**
- * THE ANON KEY OUTLIVED ITS REASON TO EXIST.
- *
- * `apikey` was enforced by Supabase's API GATEWAY, not by the auth server behind
- * it. Standalone GoTrue never reads the header. So once the legacy Supabase
- * issuer is retired, AUTH_ANON_KEY is an `sb_publishable_…` string nothing
- * consults — exactly the kind of leftover that makes people think they are still
- * on Supabase.
- *
- * It could not simply be deleted: `filter(t => t.hostname && t.key)` treated a
- * keyless issuer as unconfigured, so removing the key would have dropped every
- * target and 401ed the whole app — the failure would arrive as "nobody can log
- * in", one deploy after a change that looked like tidying.
- */
 describe('an auth server is configured by its address, not by a key', () => {
   const setOnly = (pairs) => {
     for (const k of ['AUTH_URL', 'AUTH_ANON_KEY', 'SUPABASE_URL', 'SUPABASE_ANON_KEY',
@@ -194,7 +158,6 @@ describe('an auth server is configured by its address, not by a key', () => {
   };
 
   it('routes to GoTrue with no anon key configured at all', () => {
-    // The end state: Supabase deleted, AUTH_ANON_KEY gone.
     setOnly({ AUTH_URL: GOTRUE });
     const t = targetsForToken('opaque');
     expect(t.map((x) => x.label)).toEqual(['primary']);
@@ -202,7 +165,6 @@ describe('an auth server is configured by its address, not by a key', () => {
   });
 
   it('still refuses to run with no address', () => {
-    // Dropping the key requirement must not weaken the real guard.
     setOnly({ AUTH_ANON_KEY: 'anon' });
     expect(() => targetsForToken('x')).toThrow(/AUTH_URL/);
   });
@@ -218,8 +180,6 @@ describe('apiKeyHeader', () => {
   const { apiKeyHeader, authConfig } = require('../authConfig');
 
   it('omits the header entirely when there is no key', () => {
-    // NOT `{ apikey: undefined }` — spread into a headers object that puts the
-    // literal string "undefined" on the wire.
     expect(apiKeyHeader(undefined)).toEqual({});
     expect(apiKeyHeader('')).toEqual({});
     expect(Object.keys({ Authorization: 'b', ...apiKeyHeader(null) })).toEqual(['Authorization']);

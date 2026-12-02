@@ -1,9 +1,8 @@
 #!/bin/bash
-# Shared by every host script. Sourced, never run.
 set -euo pipefail
 
 # shellcheck disable=SC1091
-. /etc/quickmind/host.conf # AWS_REGION ENVIRONMENT BUCKET ACCOUNT DOMAIN ECR_REGISTRY ECR_REPO (user_data)
+. /etc/quickmind/host.conf
 export AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION"
 export PATH="$PATH:/snap/bin"
 
@@ -12,8 +11,6 @@ DATA=/data/quickmind
 
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
-# Compose's interpolation file. Written from image.env (which tag is live) and
-# host.conf, so `dc` works from any script, including before the first deploy.
 write_compose_env() {
   local tag=latest
   if [ -f "$DATA/image.env" ]; then
@@ -35,8 +32,6 @@ dc() {
   docker compose -p quickmind -f "$STACK/compose.yaml" --env-file "$DATA/compose.env" "$@"
 }
 
-# One deploy/restore at a time, and the watchdog stands back while one runs
-# (it would otherwise "rescue" an API a restore stopped on purpose).
 take_lock() {
   if [ "${QM_LOCK_HELD:-}" != 1 ]; then
     exec 9>/run/qm-deploy.lock

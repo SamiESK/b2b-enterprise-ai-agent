@@ -5,19 +5,16 @@ const require = createRequire(import.meta.url);
 const G = require('../integrations/microsoftGraph');
 const CFG = require('../integrations/config');
 
-// The Microsoft 365 connector's plumbing (ADR 0043): the user's clock, who
-// connected, recipients, and what a failed Graph request is called.
 
 describe('the user’s clock, never the server’s', () => {
   it('a wall-clock time the user said is created at that time in their zone, as its UTC instant', () => {
-    expect(G.wallToUtc('2026-11-09T14:00:00', 'America/New_York').toISOString()).toBe('2026-11-09T19:00:00.000Z');   // EST
-    expect(G.wallToUtc('2026-07-09T14:00:00', 'America/New_York').toISOString()).toBe('2026-07-09T18:00:00.000Z');   // EDT
+    expect(G.wallToUtc('2026-11-09T14:00:00', 'America/New_York').toISOString()).toBe('2026-11-09T19:00:00.000Z');
+    expect(G.wallToUtc('2026-07-09T14:00:00', 'America/New_York').toISOString()).toBe('2026-07-09T18:00:00.000Z');
     expect(G.wallToUtc('2026-11-09T09:30', 'Asia/Kolkata').toISOString()).toBe('2026-11-09T04:00:00.000Z');
     expect(G.wallToUtc('2026-11-09T14:00:00', 'Europe/London').toISOString()).toBe('2026-11-09T14:00:00.000Z');
   });
 
   it('across a DST change the right side of it is used', () => {
-    // New York: 2026-03-08 02:00 EST → 03:00 EDT; 2026-11-01 02:00 EDT → 01:00 EST.
     expect(G.wallToUtc('2026-03-08T09:00:00', 'America/New_York').toISOString()).toBe('2026-03-08T13:00:00.000Z');
     expect(G.wallToUtc('2026-03-07T09:00:00', 'America/New_York').toISOString()).toBe('2026-03-07T14:00:00.000Z');
     expect(G.wallToUtc('2026-11-01T09:00:00', 'America/New_York').toISOString()).toBe('2026-11-01T14:00:00.000Z');
@@ -110,9 +107,6 @@ describe('a failed Graph request, in words', () => {
 
 describe('the provider', () => {
   const ms = CFG.PROVIDERS.microsoft;
-  // ADR 0043 addendum 2026-11-08: no shared app. The endpoints, client and
-  // secret are each company's own (companyMicrosoftApp.providerFor), so this
-  // entry names none, and nothing can run on it as it is.
   it('names no app of its own: each company’s, on its own tenant, with PKCE and the account picker', () => {
     expect(ms.companyApp).toBe(true);
     expect(ms.authUrl).toBe(null);
@@ -136,8 +130,6 @@ describe('the provider', () => {
       ...['User.Read', 'Mail.Read', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite', 'Files.Read.All', 'People.Read']
         .map((p) => `https://graph.microsoft.com/${p}`),
     ]);
-    // Nothing that reads or acts across the organization: the one ".All" is
-    // reading the files this person can already open.
     expect(ms.scopes.filter((s) => /\.All$/.test(s))).toEqual(['https://graph.microsoft.com/Files.Read.All']);
     expect(ms.scopes.join(' ')).not.toMatch(/Mail\.ReadWrite|Directory\.|Sites\.ReadWrite|\.Shared/);
   });

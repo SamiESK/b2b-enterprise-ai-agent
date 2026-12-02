@@ -1,4 +1,3 @@
-/* ══ IMPORT CONVERSATIONS ══ */
 import { qmConfirm } from './dialog.js';
 import { $, esc, escA, showOk, toastName } from './utils.js';
 import { renderHistory } from './history.js';
@@ -8,10 +7,6 @@ import { switchView } from './views.js';
 const SOURCE_LABELS = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', custom: 'Custom' };
 const SOURCE_COLORS = { chatgpt: '#10a37f', claude: '#d97706', gemini: '#4285f4', custom: '#7b6ef6' };
 
-// ── Plan gate: importing is Pro/Max only (parse + memory extract + embeddings) ──
-// The server 403s the extract endpoint regardless; this just makes the UI honest
-// — locks the source cards + shows an upgrade banner for Free users. Fails OPEN:
-// if the plan can't be read, we leave import enabled rather than trap a paying user.
 async function _importLocked() {
   try {
     if (!window.__qmPlan) {
@@ -144,7 +139,6 @@ if ($('wsConvoClear')) {
   $('wsConvoClear').addEventListener('click', clearActiveConversation);
 }
 
-/* ══ LOCAL IMPORT (renderer-side parsers) ══ */
 const IMPORT_KEY = 'qm_imported_convs';
 const ACTIVE_CONV_KEY = 'qm_active_conv_id';
 function importedConvsLoad() { try { return JSON.parse(localStorage.getItem(IMPORT_KEY) || '[]'); } catch { return []; } }
@@ -286,7 +280,7 @@ const SRC_ICONS = {
 };
 
 export function renderImportedConvs() {
-  _applyImportGate();   // reflect plan lock each time the Import screen opens
+  _applyImportGate();
   const convs = importedConvsLoad();
   const list = $('importedConvItems');
   const empty = $('importHistoryEmpty');
@@ -368,9 +362,7 @@ $('clearImportsBtn') && $('clearImportsBtn').addEventListener('click', async () 
   if (ok) { importedConvsSave([]); activeImportedLocalConvoId = null; activeConvSave(null); renderImportedConvs(); }
 });
 
-// wipeAllDataBtn is handled by settings.js → qmWipeAllData (nuclear wipe)
 
-// On startup, push all localStorage conversations into electron-store
 (function initialSync() {
   try {
     const all = importedConvsLoad();
@@ -399,7 +391,6 @@ try {
   });
 } catch {}
 
-// Restore active conversation on startup
 (function restoreActiveConv() {
   const savedId = activeConvRestore();
   if (!savedId) return;
@@ -452,5 +443,4 @@ try {
   });
 } catch {}
 
-// Expose on window for views.js lazy calls
 window._qm_renderImportedConvs = renderImportedConvs;

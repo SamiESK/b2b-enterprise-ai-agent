@@ -10,35 +10,17 @@ const require_ = createRequire(import.meta.url);
 const read = (...p) => readFileSync(path.join(DESKTOP, ...p), 'utf8');
 const stripComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * WHERE THE OBSERVATIONS ENTER AND WHERE THE NAMES COME OUT (ADR 0012).
- *
- * The behaviour lives in pure modules with their own tests (speakerObservations,
- * speakerNaming, speakerPoller). What those cannot see is the wiring through
- * the two recorders and the IPC layer, which need a live engine to run. These
- * pins hold the ORDER that matters:
- *   · the poller is stopped before the recorder at every stop site, so its last
- *     sample is voted and its driver dies with the meeting;
- *   · at stop, names go on after the mic-founder rule and before the fragments
- *     merge (the merge keys off the final labels);
- *   · live and stop take their intervals from the one anchored path;
- *   · the anchors are re-stamped where the capture clock is known.
- */
 
 const LMS = read('lib', 'localMeetingStream.js');
 const MS = read('lib', 'meetingStream.js');
 const IPC = read('ipc', 'meeting.js');
 
-// The recorders' naming methods need no engine: they read instance fields the
-// engine would have set. So the anchored path is run for REAL on instances
-// here, on top of the source pins below.
 describe('the anchored path, run on real recorder instances', () => {
   const { LocalMeetingStream } = require_(path.join(DESKTOP, 'lib', 'localMeetingStream.js'));
   const { MeetingRecorder } = require_(path.join(DESKTOP, 'lib', 'meetingStream.js'));
   const { createObservationLog } = require_(path.join(DESKTOP, 'lib', 'speakerObservations.js'));
   const T0 = 1_700_000_000_000;
   const P = [{ name: 'Sami', self: true }, { name: 'Alice' }, { name: 'Bob' }];
-  // Alice shown 0–10 s and Bob 20–22 s on the WALL clock.
   const build = () => {
     const log = createObservationLog();
     for (let t = 0; t <= 24; t++) {
@@ -53,7 +35,6 @@ describe('the anchored path, run on real recorder instances', () => {
     lms._observations = build();
     expect(lms._anchorName()).toBe('none(tMs)');
     expect(lms._segSecFromWall(T0)).toBeNull();
-    // At wall T0+10 s the tee had 8 s of audio: the far-end clock runs 2 s behind.
     lms._farClock = { wallMs: T0 + 10000, segSec: 8 };
     expect(lms._anchorName()).toBe('far-pcm');
     expect(lms._segSecFromWall(T0 + 10000)).toBe(8);
@@ -62,7 +43,6 @@ describe('the anchored path, run on real recorder instances', () => {
       { startSec: -2, endSec: 8, name: 'Alice', self: false },
       { startSec: 18, endSec: 20, name: 'Bob', self: false },
     ]);
-    // Segments on the far-end clock: Alice's turn is -2–8 there, not 0–10.
     const segs = [
       { speaker: 'Speaker 1', text: 'a', start: -2, end: 8 },
       { speaker: 'Me', text: 'c', start: 10, end: 13 },
@@ -72,11 +52,9 @@ describe('the anchored path, run on real recorder instances', () => {
     expect(r.names).toEqual({ 'Speaker 1': 'Alice' });
     expect(r.segments.map((s) => s.speaker)).toEqual(['Alice', 'Me', 'Speaker 2']);
     expect(r.receipt).toBe('speaker names from the meeting UI (25 sample(s), anchor=far-pcm): Speaker 1→"Alice" (10.0s/10.0s), Speaker 2→unnamed (1.1s under 2.0s)');
-    // Without the anchor the same evidence misses: 8 s of overlap becomes 8.3 of a 10 s label… on a shifted window
     lms._farClock = null;
     expect(lms._nameSpeakersFromObservations([{ speaker: 'Speaker 1', text: 'a', start: -2, end: 8 }]).receipt).toMatch(/anchor=none\(tMs\)\): Speaker 1→"Alice" \(8\.3s\/8\.3s\)/);
 
-    // LIVE: the same anchor names the relabel payload the renderer draws.
     lms._farClock = { wallMs: T0 + 10000, segSec: 8 };
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
@@ -85,29 +63,24 @@ describe('the anchored path, run on real recorder instances', () => {
       const live = lms._labelFromRegions(others, regions);
       expect(live).toEqual({ labels: { '-2': 'Alice', '18': 'Speaker 2' }, splits: {}, speakers: 2, names: { 'Speaker 1': 'Alice' } });
       lms._labelFromRegions(others, regions);
-      expect(logSpy.mock.calls.map((c) => c.join(' '))).toEqual(['[localMeeting] live speaker names: Speaker 1→"Alice"']);   // once per change, not per tick
+      expect(logSpy.mock.calls.map((c) => c.join(' '))).toEqual(['[localMeeting] live speaker names: Speaker 1→"Alice"']);
       expect(others[0].speaker, 'stored segments are never touched live').toBe('others');
     } finally { logSpy.mockRestore(); }
   });
 
   it('whisper: a capture stall does not slide the observations taken BEFORE it', () => {
-    // The anchor is kept as a history: the tee ran in step with the wall for
-    // 10 s, then capture stalled for 5 s (audio stopped arriving), then ran on.
-    // A sample from the healthy stretch must map through the anchor that was
-    // true THEN — mapping it through the latest one would put it 5 s early.
     const lms = new LocalMeetingStream();
     lms._engine = 'whisper';
     lms._farClocks = [
       { wallMs: T0 + 5000, segSec: 5 },
       { wallMs: T0 + 10000, segSec: 10 },
-      { wallMs: T0 + 20000, segSec: 15 },   // 5 s of wall passed with no audio
+      { wallMs: T0 + 20000, segSec: 15 },
     ];
     lms._farClock = lms._farClocks[2];
-    expect(lms._segSecFromWall(T0 + 7000)).toBe(7);     // through the T0+5s anchor
-    expect(lms._segSecFromWall(T0 + 12000)).toBe(12);   // through the T0+10s anchor: still healthy then
-    expect(lms._segSecFromWall(T0 + 22000)).toBe(17);   // after the stall: the latest anchor
-    expect(lms._segSecFromWall(T0 + 1000)).toBe(1);     // older than the history: its first entry
-    // The live anchor alone (no history yet) still answers.
+    expect(lms._segSecFromWall(T0 + 7000)).toBe(7);
+    expect(lms._segSecFromWall(T0 + 12000)).toBe(12);
+    expect(lms._segSecFromWall(T0 + 22000)).toBe(17);
+    expect(lms._segSecFromWall(T0 + 1000)).toBe(1);
     lms._farClocks = [];
     expect(lms._segSecFromWall(T0 + 22000)).toBe(17);
   });
@@ -119,7 +92,7 @@ describe('the anchored path, run on real recorder instances', () => {
     lms._helperEpochWallMs = T0 + 1500;
     expect(lms._anchorName()).toBe('helper-epoch');
     expect(lms._segSecFromWall(T0 + 2500)).toBe(1);
-    lms._farClock = { wallMs: T0, segSec: 99 };   // a stale whisper anchor is not consulted
+    lms._farClock = { wallMs: T0, segSec: 99 };
     expect(lms._segSecFromWall(T0 + 2500)).toBe(1);
   });
 
@@ -132,7 +105,7 @@ describe('the anchored path, run on real recorder instances', () => {
 
   it('cloud: startedAt anchors the samples; Deepgram\'s "Speaker 0" is a candidate too', () => {
     const mr = new MeetingRecorder();
-    mr.startedAt = new Date(T0 - 2000);   // the recorder started 2 s before the first sample
+    mr.startedAt = new Date(T0 - 2000);
     mr._observations = build();
     const r = mr._nameSpeakersFromObservations([{ speaker: 'Speaker 0', text: 'x', start: 2, end: 12 }, { speaker: 'Me', text: 'y', start: 12, end: 14 }]);
     expect(r.names).toEqual({ 'Speaker 0': 'Alice' });
@@ -163,7 +136,6 @@ describe('localMeetingStream: observations in, names out', () => {
     expect(write).toBeGreaterThan(-1);
     expect(count).toBeGreaterThan(write);
     expect(anchor, 'the anchor follows the byte count it reads').toBeGreaterThan(count);
-    // inside the far-end branch, under the same try
     const branch = feed.slice(feed.indexOf("if (speaker === 'others' && this._pcmWriteStream) {"), anchor);
     expect(branch).not.toMatch(/catch/);
   });
@@ -216,7 +188,6 @@ describe('localMeetingStream: observations in, names out', () => {
     expect(merge).toBeGreaterThan(embeddings);
     expect(stop).toMatch(/if \(named\.receipt\) console\.log\(`\[localMeeting\] \$\{named\.receipt\}`\);/);
     expect(stop).toMatch(/speakerNames: named\.names,/);
-    // An empty log reports as "no poller ran" (null), not as zero samples.
     expect(stop).toMatch(/observations: \(this\._observations && this\._observations\.size\) \? \{ samples: this\._observations\.size, anchor: this\._anchorName\(\) \} : null,/);
   });
 
@@ -236,13 +207,12 @@ describe('meetingStream (cloud): the same naming in BOTH stop branches', () => {
   });
 
   it('single-stream and dual-stream both name before returning and report speakerNames', () => {
-    const stop = MS.slice(MS.indexOf('Stop recording and return combined results'), MS.indexOf('_nameSpeakersFromObservations(segments) {'));
+    const stop = MS.slice(MS.indexOf('_audit(segments) {'), MS.indexOf('_nameSpeakersFromObservations(segments) {'));
     const single = stop.slice(stop.indexOf('if (this.singleStream) {'), stop.indexOf('const [sysResult, micResult]'));
     const dual = stop.slice(stop.indexOf('const [sysResult, micResult]'));
     for (const [name, branch] of [['single', single], ['dual', dual]]) {
       expect(branch, name).toMatch(/const named = this\._nameSpeakersFromObservations\(allSegments\);/);
       expect(branch, name).toMatch(/if \(named\.receipt\) console\.log\(`\[meetingRecorder\] \$\{named\.receipt\}`\);/);
-      // The transcript audit runs after the naming and is what is returned (audit.segments).
       expect(branch, name).toMatch(/const audit = this\._audit\(named\.segments\);/);
       expect(branch, name).toMatch(/segments: audit\.segments,/);
       expect(branch, name).toMatch(/speakerNames: named\.names/);
@@ -272,7 +242,6 @@ describe('ipc/meeting.js: the poller lives exactly as long as the recording', ()
     expect(okAt).toBeGreaterThan(startAt);
     expect(pollerAt).toBeGreaterThan(okAt);
     expect(start).toMatch(/_recorder\.start\(\{[^\n]*speakerObservations: obsLog\b[^\n]*\}\)/);
-    // One place makes a poller, for the app known at Record or found later.
     const make = CODE.slice(CODE.indexOf('function _startSpeakerPollerFor('), CODE.indexOf('function _startSpeakerEyes('));
     expect(make).toMatch(/_speakerPoller = createSpeakerPoller\(\{ app, startedAtMs: ctx\.startedAtMs, userDataDir: require\('electron'\)\.app\.getPath\('userData'\), log: ctx\.obsLog, discovery: ctx\.discovery, selfNames: _accountNames\(\), onEyes: _sendEyes \}\);/);
     expect(make).toMatch(/if \(!_speakerPoller\.start\(\)\) \{ _speakerPoller = null; return false; \}/);
@@ -280,8 +249,6 @@ describe('ipc/meeting.js: the poller lives exactly as long as the recording', ()
   });
 
   it('every recorder stop (await _stopRecorder()) is immediately preceded by await _stopSpeakerPoller()', () => {
-    // Every stop goes through _stopRecorder(), the one helper that also keeps
-    // what only the recorder object holds (its voiceprints for this session).
     const sites = [...CODE.matchAll(/await _stopRecorder\(\)/g)].map((m) => m.index);
     expect(sites, 'watcher auto-stop, _autoStopAndFinish, meeting:stop, abortRecording').toHaveLength(4);
     let prev = 0;

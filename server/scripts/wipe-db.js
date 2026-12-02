@@ -1,26 +1,5 @@
 'use strict';
 
-/*
- * wipe-db.js — DESTRUCTIVE: wipes ALL data from the QuickMind database.
- *
- * Empties every table in the `public` schema (all rows, ALL users) via
- * TRUNCATE … RESTART IDENTITY CASCADE. The schema/tables are left intact —
- * the server re-asserts them on boot (CREATE TABLE IF NOT EXISTS), so the app
- * works as a brand-new install afterward. THIS CANNOT BE UNDONE.
- *
- * The production database is private to the VPC, so to hit it you run this from
- * a one-off ECS task on the API image (same trick as infra/scripts/db-sql.sh),
- * which gets the production DATABASE_URL from Secrets Manager:
- *
- *   # 1) Dry run — lists the tables + row counts, deletes NOTHING:
- *   node server/scripts/wipe-db.js
- *
- *   # 2) Actually wipe (requires the explicit flag):
- *   node server/scripts/wipe-db.js --confirm-wipe-all
- *
- * It always prints which database host it's about to hit — verify it's the
- * right one before passing the flag.
- */
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
 const { pool } = require('../db');
@@ -35,7 +14,6 @@ function dbHost() {
 async function main() {
   const confirmed = process.argv.includes(CONFIRM_FLAG);
 
-  // Discover every base table in the public schema.
   const { rows } = await pool.query(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`
   );
@@ -49,7 +27,6 @@ async function main() {
     return;
   }
 
-  // Show current row counts so you can see exactly what would be deleted.
   console.log(`Tables (${tables.length}):`);
   for (const t of tables) {
     let n = '?';

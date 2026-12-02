@@ -1,33 +1,5 @@
 'use strict';
 
-/**
- * assistant/runner.js — one Assistant run, start to finish (ADR 0025):
- *
- *   messages_send   text someone
- *   app_type        new text into an app
- *   document_edit   changes to the document in front, each made where it is,
- *                   after a card that shows them
- *   computer_task   looking and clicking, one look at a time
- *
- * Pure orchestration. Everything it touches is injected:
- *
- *   ui      the overlay: the hand, Buddy, the question bubble, the confirm card
- *           (main-process implementation: assistant/controller.js)
- *   mac     the hands: constant AppleScripts and JXA through osascript
- *           (assistant/macHands.js) and the main process's clipboard, screen
- *           and accessibility (assistant/desktopHands.js)
- *   agent   `{ step(body) }`: one look of the looking and clicking, answered
- *           by the server (POST /api/agent/step)
- *   signal  `{ aborted, reason }`, set by Esc, Stop on the overlay, or the
- *           run's time limit (reason 'limit')
- *   sleep   pacing, so the user can see the hand move before it acts
- *
- * so the whole flow is unit-tested with fakes (assistant-runner.test.js).
- *
- * Every path ends in exactly one `ui.finish(...)` and returns
- * `{ status, message, permission? }`, status being one of
- * done | cancelled | stopped | failed.
- */
 
 const policy = require('./policy');
 const recipients = require('./recipients');
@@ -35,7 +7,6 @@ const scripts = require('./scripts');
 const { QUIET_MS } = require('./userActivity');
 const blocks = require('./blocks');
 
-/** Where Messages' compose field sits in its window, near enough to ring it. */
 function composeAreaOf(win) {
   if (!win) return null;
   const left = win.x + Math.round(win.w * 0.34);
@@ -52,8 +23,6 @@ async function runMessagesSend(payload, deps) {
     ui.finish({ status, message, ...(extra || {}) });
     return { status, message, ...(extra || {}) };
   }
-  // A question or confirmation that came back without an answer: the run was
-  // stopped, or nobody answered in time (nothing is guessed; ADR 0025).
   const unanswered = (answer) => {
     if (!answer || answer.stopped || signal.aborted) return stopped();
     if (answer.timedOut) return finish('cancelled', 'No answer, so nothing was sent.');
@@ -66,14 +35,11 @@ async function runMessagesSend(payload, deps) {
     return finish('failed', checked.error);
   }
   let { to, body } = checked.value;
-  // The server flags a recipient the user never named (a prompt injection on
-  // screen can pick one); the confirm card shows it above the message.
   const warning = payload && typeof payload.warning === 'string' ? payload.warning.trim().slice(0, 200) : '';
 
   ui.begin();
   ui.status({ label: `Finding ${to}`, face: 'think' });
 
-  // ── 1. WHO ────────────────────────────────────────────────────────────────
   let resolved;
   if (recipients.isHandle(to)) {
     resolved = recipients.resolveRecipient(to, []);
@@ -86,7 +52,7 @@ async function runMessagesSend(payload, deps) {
       if (scripts.isNotAuthorized(e)) {
         return finish('failed', 'QuickMind needs your OK to look up contacts. Allow it in System Settings › Privacy & Security › Automation.', { permission: 'contacts' });
       }
-      raw = '';   // any other lookup failure: treat as no match and ask
+      raw = '';
     }
     if (signal.aborted) return stopped();
     resolved = recipients.resolveRecipient(to, recipients.parseContactRows(raw));
@@ -108,8 +74,6 @@ async function runMessagesSend(payload, deps) {
       choice = recipients.matchAnswer(answer.text, choices);
     }
     if (!choice) {
-      // One more try, with the choices only: an answer that names none of
-      // them is not a guess this run is allowed to make.
       answer = await ui.ask({
         question: `Sorry, which one? Tap it or say its label.`,
         choices: choices.map((c, i) => ({ id: String(i), text: c.text })),
@@ -134,7 +98,6 @@ async function runMessagesSend(payload, deps) {
   }
   if (signal.aborted) return stopped();
 
-  // ── 2. WHERE: Messages, in front, the hand on its compose field ───────────
   ui.status({ label: 'Opening Messages', face: 'work' });
   try {
     await mac.activateMessages();
@@ -152,7 +115,6 @@ async function runMessagesSend(payload, deps) {
   await sleep(700);
   if (signal.aborted) return stopped();
 
-  // ── 3. CHECK WITH THE USER: a send is never automatic (policy) ────────────
   if (policy.needsConfirm('messages_send')) {
     const answer = await ui.confirm({
       title: `Send this to ${choice.text}?`,
@@ -171,7 +133,6 @@ async function runMessagesSend(payload, deps) {
     }
   }
 
-  // ── 4. SEND ───────────────────────────────────────────────────────────────
   ui.press();
   ui.status({ label: 'Sending', face: 'work' });
   try {
@@ -185,12 +146,7 @@ async function runMessagesSend(payload, deps) {
   return finish('done', `Sent to ${choice.text}`);
 }
 
-// ── Shared by the runs below ────────────────────────────────────────────────
 
-/**
- * finish / stopped / unanswered for one run. `nothing` says what did not
- * happen when it stops ("Nothing was typed.").
- */
 function _ends(ui, signal, nothing) {
   function finish(status, message, extra) {
     ui.finish({ status, message, ...(extra || {}) });
@@ -212,10 +168,6 @@ function _ends(ui, signal, nothing) {
 
 const _errText = (e) => String((e && (e.stderr || e.message)) || e || '');
 
-/**
- * `promise`, or null the moment the run is stopped — so Esc, Stop and the time
- * limit end a run that is waiting on the server, not when the request gives up.
- */
 function _orStop(promise, signal) {
   if (signal.aborted) return Promise.resolve(null);
   return Promise.race([
@@ -224,7 +176,6 @@ function _orStop(promise, signal) {
   ]);
 }
 
-/** The finish for a hand that failed, by why it failed. */
 function _handFailure(e, finish, app) {
   if (e && e.permission === 'accessibility') {
     return finish('failed', 'QuickMind needs Accessibility to use the mouse and keyboard. Allow it in System Settings › Privacy & Security › Accessibility.', { permission: 'accessibility' });
@@ -238,7 +189,6 @@ function _handFailure(e, finish, app) {
   return null;
 }
 
-/** A window, as the rect the hand rings: its content, below the title bar. */
 function _contentOf(win) {
   if (!win || !(win.w > 0) || !(win.h > 0)) return null;
   return { x: win.x + 8, y: win.y + 36, w: Math.max(40, win.w - 16), h: Math.max(40, win.h - 44) };
@@ -253,20 +203,11 @@ async function _windowOf(mac, app) {
 
 const _short = (s, n = 48) => { const t = String(s || '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
-/** A small rect at the middle of `rect`: where the hand points to say "here". */
 function _middleOf(rect) {
   if (!rect) return null;
   return { x: rect.x + rect.w / 2 - 20, y: rect.y + rect.h / 2 - 20, w: 40, h: 40 };
 }
 
-// ── The user is using the Mac: wait, then carry on ─────────────────────────
-// 2026-10-12: the user scrolled the document while Buddy worked, and the run
-// stopped: "You moved the mouse, so QuickMind stopped." Using the computer is
-// not a stop (Esc and Stop are). The run waits until the user has been still
-// for a moment (userActivity.js QUIET_MS), says it is waiting, and carries on.
-// Only input after `since` counts: the click that said yes is not a reason.
-// Without the input listener, a pointer that moved from where Buddy left it is
-// the sign, as it always was.
 const MAX_PAUSE_MS = 5 * 60 * 1000;
 
 function _userBusy(deps, since, left) {
@@ -278,7 +219,6 @@ function _userBusy(deps, since, left) {
   return !!(c && Math.hypot(c.x - left.x, c.y - left.y) > 6);
 }
 
-/** Wait while the user is busy. True when it waited (so the screen may have changed). */
 async function _waitForUser(deps, since, left) {
   if (!_userBusy(deps, since, left)) return false;
   const { ui, mac, signal } = deps;
@@ -305,13 +245,11 @@ async function _waitForUser(deps, since, left) {
   return true;
 }
 
-/** Plain text as a Notes body: one <div> a line, escaped. */
 function noteHtml(text) {
   const esc = (l) => l.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return String(text || '').split(/\r?\n/).map((l) => (l.trim() ? `<div>${esc(l)}</div>` : '<div><br></div>')).join('');
 }
 
-// ── app_type: new text into an app ──────────────────────────────────────────
 
 async function runAppType(payload, deps) {
   const { ui, mac, signal } = deps;
@@ -330,8 +268,6 @@ async function runAppType(payload, deps) {
 
   ui.status({ label: app ? `Opening ${target}` : `Typing into ${target}`, face: 'work' });
   try {
-    // TextEdit and Notes make their own new document, exactly and with no
-    // clipboard: both are scriptable.
     if (newDocument && /^textedit$/i.test(target)) {
       await mac.newTextEditDocument(text);
       if (signal.aborted) return stopped();
@@ -357,7 +293,6 @@ async function runAppType(payload, deps) {
     ui.point(_contentOf(await _windowOf(mac, target)), { label: `Typing into ${target}` });
     await sleep(350);
     if (signal.aborted) return stopped();
-    // Never type blind: the keyboard must be in something that takes text.
     if (mac.focusIsEditable() === false) {
       return finish('failed', `There's nowhere to type in ${target} right now. Click where the text should go, then ask again.`);
     }
@@ -370,7 +305,6 @@ async function runAppType(payload, deps) {
   }
 }
 
-// ── document_edit: changes made where they are, after a card that shows each ─
 
 async function runDocumentEdit(payload, deps) {
   const { ui, mac, signal } = deps;
@@ -392,8 +326,6 @@ async function runDocumentEdit(payload, deps) {
   }
 
   ui.status({ label: 'Reading the document', face: 'think' });
-  // Always in front, named or not: after a command typed into the strip, the
-  // strip has the keyboard, and the app's Find must open in the document.
   try {
     if (target) { await mac.openApp(target); await sleep(500); }
   } catch (e) {
@@ -407,12 +339,8 @@ async function runDocumentEdit(payload, deps) {
   if (!doc || !doc.text || !doc.text.trim()) {
     return finish('failed', "QuickMind couldn't read the document in front, so it changed nothing.");
   }
-  // Each change must still be in the document, and only once: the document
-  // may have changed since the request, and a change made at the wrong one of
-  // two matches is a change nobody asked for.
   const matched = policy.matchEdits(edits, doc.text);
   const { missing } = matched;
-  // In a spreadsheet, added lines would be pasted down over the cells below.
   const cells = policy.isSpreadsheet(target, doc.title);
   const spill = cells ? matched.ready.filter(policy.addsLines) : [];
   const ready = matched.ready.filter((e) => !spill.includes(e));
@@ -442,33 +370,25 @@ async function runDocumentEdit(payload, deps) {
   if (out) return out;
   if (!answer.yes) return finish('cancelled', 'The document was not changed.');
 
-  // The card had the keyboard a moment ago; the document's app gets it back.
-  try { if (target) await mac.openApp(target); } catch { /* the first Find checks */ }
+  try { if (target) await mac.openApp(target); } catch { }
   await sleep(400);
   if (signal.aborted) return stopped();
-  const since = Date.now();   // input from here on is the user's, and pauses the run
+  const since = Date.now();
   const where = _contentOf(await _windowOf(mac, target));
 
-  // Back in front if something else took it (the user, another app): a Find
-  // opened anywhere else would search the wrong window.
   const refocus = async () => {
     if (!target) return;
     let front = '';
     try { front = await mac.frontApp(); } catch { front = ''; }
     if (front && front === target) return;
-    try { await mac.openApp(target); } catch { /* the Find checks below */ }
+    try { await mac.openApp(target); } catch { }
     await sleep(400);
   };
 
-  // One change at a time, each where it is: nothing else in the document is
-  // selected, deleted or typed over.
-  // Whether each kind of leading mark (☐, *, 3.) is typed text in this
-  // document or drawn by its lists, once a change has shown which: that
-  // spelling is tried first for the rest.
   const marks = new Map();
   const attempt = async (edit) => {
     const insert = policy.isInsert(edit);
-    const at = insert ? edit.after : edit.find;   // what Find looks for
+    const at = insert ? edit.after : edit.find;
     const bare = policy.bareEdit(edit);
     const kind = bare ? policy.leadMarkKind(at) : null;
     const tries = [edit];
@@ -485,7 +405,7 @@ async function runDocumentEdit(payload, deps) {
     return r;
   };
   const made = [];
-  const failed = [];   // { edit, r }: Find could not make it
+  const failed = [];
   const one = async (edit, label) => {
     await _waitForUser(deps, since, null);
     await refocus();
@@ -504,14 +424,10 @@ async function runDocumentEdit(payload, deps) {
   for (let i = 0; i < ready.length; i++) {
     if (signal.aborted) break;
     const r = await one(ready[i], n > 1 ? `Changing ${name} (${i + 1} of ${n})` : `Changing ${name}`);
-    if (r && typeof r === 'object') return r;   // a hand failure already finished the run
+    if (r && typeof r === 'object') return r;
     if (r !== 'done' && r !== 'stopped') failed.push(ready[i]);
-    // No Find to type into: the rest would fail the same way now. They wait
-    // for the second pass, after the document is brought back.
     if (r === 'no_find' && !made.length) { failed.push(...ready.slice(i + 1)); break; }
   }
-  // One more try for each that Find could not reach (focus lost, a slow app),
-  // after the ones that worked.
   const retry = failed.splice(0);
   let recovered = 0;
   for (let i = 0; i < retry.length && !signal.aborted; i++) {
@@ -521,7 +437,6 @@ async function runDocumentEdit(payload, deps) {
     else if (r !== 'stopped') failed.push(retry[i]);
     if (r === 'no_find' && !made.length) { failed.push(...retry.slice(i + 1)); break; }
   }
-  // Untried after an early stop count as not made.
   for (const e of ready) if (!made.includes(e) && !failed.includes(e)) failed.push(e);
 
   const total = n + missing.length + spill.length;
@@ -554,7 +469,6 @@ async function runDocumentEdit(payload, deps) {
 
 const _firstLine = (t) => { const l = String(t || '').split('\n'); return l[0] + (l.length > 1 ? ' …' : ''); };
 
-/** Why a change was left out before it was tried: what the document's text says. */
 function _whyMissing(text, e) {
   const at = policy.isInsert(e) ? e.after : e.find;
   const n = policy.countInDocument(text, at);
@@ -563,11 +477,6 @@ function _whyMissing(text, e) {
   return 'not in the document';
 }
 
-/**
- * A document_edit's changes as the confirmation shows them: each "-" what was
- * there, "+" what it becomes. An insert is "…" where it goes, then "+" each
- * line it adds.
- */
 function editsDiff(edits) {
   const lines = [];
   for (const e of edits || []) {
@@ -582,7 +491,6 @@ function editsDiff(edits) {
   return lines.slice(0, 200);
 }
 
-// The app's Find field, by what accessibility says it is.
 const FIND_FIELD_ROLE = /^AX(TextField|SearchField|ComboBox)$/;
 function _isFindField(r) {
   return !!(r && (FIND_FIELD_ROLE.test(r.role || '') || r.subrole === 'AXSearchField'));
@@ -590,26 +498,7 @@ function _isFindField(r) {
 
 const _roleName = (r) => (r ? [r.role, r.subrole].filter(Boolean).join('/') || 'nothing' : 'unknown');
 
-/**
- * Select `text` in the document with the app's own Find, the way a person
- * does it, and touch nothing else:
- *
- *   1. Cmd+F opens the app's own Find (Google Docs', TextEdit's, Pages',
- *      Notes'…). Accessibility must say a find field has the keyboard after
- *      Cmd+F and did not before it, or nothing is typed: the words searched
- *      for never land in the document, and Cmd+A never selects the document.
- *   2. The text goes into that field, Return goes to it, and Esc closes
- *      Find, leaving the match selected in the document.
- *   3. The selection is copied and must be exactly the text; else nothing
- *      more happens.
- *
- * Esc is QuickMind's own here, not the user's stop (`quietEscape`).
- * → 'selected' | 'no_find' (no find field took the keyboard) | 'not_found'
- */
 async function _findAndSelect(mac, text, { sleep = () => Promise.resolve(), quietEscape = (fn) => fn(), signal = {}, log = () => {}, ui = null } = {}) {
-  // Already in a field (a Find left open)? Close it. If the keyboard is still
-  // in something field-like, that is the document itself, and nothing below
-  // could tell its Find from it.
   const before = mac.focusedRole();
   if (_isFindField(before)) {
     await quietEscape(() => mac.key('escape'));
@@ -624,19 +513,16 @@ async function _findAndSelect(mac, text, { sleep = () => Promise.resolve(), quie
   await sleep(450);
   const after = mac.focusedRole();
   if (!_isFindField(after)) {
-    // Something opened, or nothing did: put it away and touch nothing.
     log(`[assistant] document_edit: Cmd+F left the keyboard in ${_roleName(after)}, not a find field, so nothing was typed`);
     await quietEscape(() => mac.key('escape'));
     return 'no_find';
   }
-  // The hand goes where the work is: the find field, then the change.
   const field = typeof mac.focusedFrame === 'function' ? mac.focusedFrame() : null;
   if (ui && field) ui.point(field, { label: 'Finding the text', fast: true });
-  await mac.key('cmd+a');          // the field's last search, never the document (checked above)
+  await mac.key('cmd+a');
   await mac.typeText(text);
   await sleep(500);
   if (signal.aborted) return 'not_found';
-  // Return in the document would be a new line: the find field must still have the keyboard.
   if (!_isFindField(mac.focusedRole())) {
     log('[assistant] document_edit: Find lost the keyboard before Return, so Return was not pressed');
     return 'not_found';
@@ -646,13 +532,12 @@ async function _findAndSelect(mac, text, { sleep = () => Promise.resolve(), quie
   await quietEscape(() => mac.key('escape'));
   await sleep(400);
   if (signal.aborted) return 'not_found';
-  if (_isFindField(mac.focusedRole())) {   // Find is still open: the document has no selection
+  if (_isFindField(mac.focusedRole())) {
     log('[assistant] document_edit: Find stayed open after Esc, so nothing was typed');
     return 'not_found';
   }
   const got = await mac.selectedText();
   if (got == null || policy.normText(got) !== policy.normText(text)) {
-    // Lengths only: the document's words stay out of the log.
     log(`[assistant] document_edit: the selection is ${got == null ? 'empty' : `${got.length} characters`}, not the ${text.length} it looked for, so nothing was typed`);
     return 'not_found';
   }
@@ -660,12 +545,6 @@ async function _findAndSelect(mac, text, { sleep = () => Promise.resolve(), quie
   return 'selected';
 }
 
-/**
- * Make one change where it is, and nothing else: select it with the app's
- * own Find (_findAndSelect), then paste the replacement over that selection
- * and only it.
- * → 'done' | 'no_find' | 'not_found'
- */
 async function replaceInPlace(mac, edit, opts = {}) {
   const r = await _findAndSelect(mac, edit.find, opts);
   if (r !== 'selected') return r;
@@ -676,28 +555,13 @@ async function replaceInPlace(mac, edit, opts = {}) {
   return 'done';
 }
 
-/**
- * New blocks after a line, formatted the way the document's editor takes them
- * (assistant/blocks.js): "add a section in the same format".
- *
- *   1. The line's last words are selected with the app's own Find, exactly as
- *      for a change (_findAndSelect); they end the line (policy.matchEdits).
- *   2. Right arrow leaves the caret where they end: the end of the line.
- *   3. Return starts a new paragraph. After a list item that is an empty
- *      item, so a second Return leaves the list (`listItem`).
- *   4. The blocks are pasted as rich text: headings, paragraphs and lists.
- *
- * Nothing is selected when it pastes, so nothing is typed over.
- * → 'done' | 'no_find' | 'not_found'
- */
 async function insertAfter(mac, edit, opts = {}) {
   const r = await _findAndSelect(mac, edit.after, opts);
   if (r !== 'selected') return r;
   const { ui = null, where = null, sleep = () => Promise.resolve(), signal = {}, listItem = false } = opts;
   await mac.key('right');
   await sleep(150);
-  if (signal.aborted) return 'not_found';   // only the caret moved
-  // From here the insert is finished in one go: never an empty line alone.
+  if (signal.aborted) return 'not_found';
   await mac.key('return');
   if (listItem) { await sleep(150); await mac.key('return'); }
   await sleep(250);
@@ -707,19 +571,15 @@ async function insertAfter(mac, edit, opts = {}) {
   return 'done';
 }
 
-// ── computer_task: looking and clicking ─────────────────────────────────────
 
-// Apps where Return adds a line rather than sending something.
 const RETURN_IS_A_NEWLINE = /^(textedit|pages|microsoft word|microsoft excel|microsoft powerpoint|numbers|keynote|notes|bbedit|visual studio code|code|xcode|sublime text)$/i;
 
-/** Keys whose press can send or delete something: they wait for a yes too. */
 function riskyKey(keys, app) {
   const k = String(keys || '').toLowerCase();
   if (/(^|\+)(return|enter)$/.test(k)) return !RETURN_IS_A_NEWLINE.test(String(app || '').trim());
   return /cmd\+(?:.*\+)?(delete|backspace|forwarddelete)$/.test(k) || /^cmd\+q$/.test(k);
 }
 
-/** What the server said, in words for the user, when a look failed. */
 function agentFailure(e) {
   const body = e && e.body && typeof e.body === 'object' ? e.body : null;
   if (body && typeof body.error === 'string' && body.error) return body.error;
@@ -738,7 +598,6 @@ function _describe(act) {
   return `${verb} "${_short(act.label || '?', 40)}"`;
 }
 
-/** An action as the log shows it: what kind, never the words it typed or clicked. */
 function _logAct(act) {
   if (act.type === 'type') return `type (${String(act.text || '').length} characters)`;
   if (act.type === 'key') return `key ${act.keys}`;
@@ -769,8 +628,6 @@ async function runComputerTask(payload, deps) {
   if (!target) { try { target = await mac.frontApp(); } catch { target = ''; } }
   if (signal.aborted) return stopped();
   if (target && policy.isNeverTouch({ name: target })) return finish('failed', `QuickMind Assistant doesn't work in ${target}.`);
-  // In front before the first look, named or not: the strip may have the
-  // keyboard after a typed command.
   try {
     if (target) { ui.status({ label: `Opening ${target}`, face: 'work' }); await mac.openApp(target); await sleep(700); }
   } catch (e) {
@@ -778,9 +635,9 @@ async function runComputerTask(payload, deps) {
     return _handFailure(e, finish, target) || finish('failed', `QuickMind couldn't open ${target}.`);
   }
 
-  const home = mac.cursor();          // the user's pointer goes back here at the end
-  let left = null;                    // where our last action left the pointer
-  const since = Date.now();           // input from here on is the user's, and pauses the run
+  const home = mac.cursor();
+  let left = null;
+  const since = Date.now();
   let run = null;
   let answer = '';
   const history = [];
@@ -792,8 +649,6 @@ async function runComputerTask(payload, deps) {
 
   for (let step = 0; step < policy.LIMITS.maxSteps; step++) {
     if (signal.aborted) return stopped();
-    // The user is using the Mac (scrolling, clicking, typing): wait until
-    // they are done, then look again, since the screen has changed.
     if (await _waitForUser(deps, since, left)) {
       if (signal.aborted) return stopped();
       left = mac.cursor();
@@ -802,7 +657,6 @@ async function runComputerTask(payload, deps) {
     try { front = await mac.frontApp(); } catch { front = ''; }
     if (front && policy.isNeverTouch({ name: front })) return done('stopped', `QuickMind stopped: it doesn't work in ${front}.`);
 
-    // ── Look ──
     ui.status({ label: step ? 'Looking again' : `Looking at ${target || 'the screen'}`, face: 'think' });
     let win = await _windowOf(mac, front || target);
     if (!win) { const c = mac.cursor(); const disp = c ? mac.displayAt(c) : null; win = disp ? { x: disp.x, y: disp.y, w: disp.width, h: disp.height } : null; }
@@ -848,13 +702,10 @@ async function runComputerTask(payload, deps) {
       continue;
     }
 
-    // ── Act ──
     const sx = (x) => shot.rect.x + x * (shot.rect.w / shot.width);
     const sy = (y) => shot.rect.y + y * (shot.rect.h / shot.height);
     for (const act of actions) {
       if (signal.aborted) return stopped();
-      // The user started using the Mac mid-step: what was planned from the
-      // last look may no longer fit the screen. Wait, then look again.
       if (_userBusy(deps, since, left)) { history.push('paused while the user used the Mac; the rest of that step was not done'); break; }
       let result = 'ok';
       try {
@@ -885,7 +736,6 @@ async function runComputerTask(payload, deps) {
             if (!ok.yes) return done('cancelled', `QuickMind stopped before pressing ${act.keys}.`);
           }
           ui.acting(true);
-          // Esc it presses itself (closing a menu) is not the user's stop.
           try { await (/(^|\+)esc(ape)?$/i.test(String(act.keys || '')) ? quietEscape(() => mac.key(act.keys)) : mac.key(act.keys)); } finally { ui.acting(false); }
         } else if (act.type === 'scroll') {
           const x = sx(act.x), y = sy(act.y);
@@ -908,15 +758,11 @@ async function runComputerTask(payload, deps) {
       left = mac.cursor();
       await sleep(act.type === 'type' || act.type === 'key' ? 200 : 350);
     }
-    await sleep(500);   // let the screen settle before the next look
+    await sleep(500);
   }
   return done('stopped', `QuickMind took ${policy.LIMITS.maxSteps} steps without finishing, so it stopped.`);
 }
 
-/**
- * Run one action. Refuses anything this build does not know on this platform
- * (policy.isKnownAction), before touching the screen.
- */
 async function runAction(name, payload, deps) {
   if (!policy.isKnownAction(name, deps.platform)) {
     return { status: 'failed', message: `QuickMind Assistant can't do “${name}” here yet.` };

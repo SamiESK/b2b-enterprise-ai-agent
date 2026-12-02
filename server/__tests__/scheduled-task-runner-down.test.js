@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
-// 2026-10-22: a dev server whose .env named a database that was not there
-// logged "Scheduled task tick failed: " (nothing after the colon) every
-// minute. The colon was empty because Node's refused connection to localhost
-// is an AggregateError with no message of its own. Now the reason is said,
-// once, then at most every 15 minutes, and the return is said too.
 
 const require = createRequire(import.meta.url);
 const { errorText, isUnreachable } = require('../errorText');
@@ -39,7 +34,7 @@ describe('the runner while the database is away', () => {
   const logPath = require.resolve('../logger');
   const runnerPath = require.resolve('../scheduledTaskRunner');
   const saved = {};
-  let fail, logs, Run;   // fail: what the database throws, or null when it answers
+  let fail, logs, Run;
 
   beforeAll(() => {
     saved.db = require.cache[dbPath];
@@ -66,7 +61,7 @@ describe('the runner while the database is away', () => {
     expect(warns()).toHaveLength(1);
     expect(warns()[0].msg).toMatch(/^Scheduled tasks are waiting for the database \(connect ECONNREFUSED ::1:5432; connect ECONNREFUSED 127\.0\.0\.1:5432\)/);
     for (let m = 1; m <= 14; m++) { vi.setSystemTime(new Date(Date.parse('2026-10-22T21:08:00Z') + m * 60000)); await Run.tick(); }
-    expect(warns()).toHaveLength(1);   // not every minute
+    expect(warns()).toHaveLength(1);
     vi.setSystemTime(new Date('2026-10-22T21:23:00Z'));
     await Run.tick();
     expect(warns()).toHaveLength(2);

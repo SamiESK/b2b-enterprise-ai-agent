@@ -13,22 +13,11 @@ const CD = req(path.join(D, 'native/whisper-transcriber/chunk-diarize.js'));
 const { splitRegions, cutsFromCurves, contrastCurve } = req(path.join(D, 'native/whisper-transcriber/region-split.js'));
 const { LocalMeetingStream, chunkConfig } = req(path.join(D, 'lib/localMeetingStream.js'));
 
-/**
- * CHUNKED DIARIZATION (docs/adr/0026).
- *
- * The speaker pass read the whole meeting after End, and the live view re-ran
- * it on the whole recording so far, again and again. In chunks, each stretch is
- * read once, as it arrives, by a short-lived process; the meeting's store keeps
- * a few kB per region; End has the last stretch and the grouping left. On by
- * default since the user's own 38-minute meeting replayed the same names
- * (2026-10-20); QM_DIARIZE_CHUNKED=0 turns it off.
- */
 
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('a chunk keeps the regions it owns', () => {
   it('on the file clock, clipped to its stretch, without the slivers clipping leaves', () => {
-    // window [80, 190) for a chunk owning [90, 180): sherpa's times are window-relative
     const segs = [{ start: 2, end: 9 }, { start: 9.5, end: 10.1 }, { start: 12, end: 30 }, { start: 99.9, end: 100.2 }, { start: 95, end: 110 }];
     expect(CD.clipToOwn(segs, 80, 90, 180)).toEqual([{ start: 90, end: 90.1 + 0 }].filter(() => false).concat([
       { start: 92, end: 110 }, { start: 175, end: 180 },
@@ -73,14 +62,14 @@ describe('the meeting\'s store', () => {
     expect(CD.decodeVec(CD.encodeVec(v))).toEqual(v);
     expect(CD.decodeVec(CD.encodeVec([0.5, 0.25]))).toEqual(Float32Array.from([0.5, 0.25]));
     expect(CD.encodeVec(null)).toBe(null);
-    expect(CD.decodeVec('abc')).toBe(null);   // not a whole number of floats
+    expect(CD.decodeVec('abc')).toBe(null);
   });
 
   it('regions in time order with their curves; a line torn by a killed chunk is skipped', () => {
     const f = tmp();
     CD.appendStore(f, [CD.regionLine(90, { start: 95, end: 99, emb: [1, 0], embA: null, embB: null, curve: [{ t: 96.5, d: 0.2 }] })]);
     CD.appendStore(f, [CD.regionLine(0, { start: 3, end: 7, emb: [0, 1], embA: [0, 1], embB: [0, 1], curve: [] }), CD.pieceLine({ start: 95, end: 97, emb: [1, 1] })]);
-    appendFileSync(f, '{"t":"r","c":180,"s":181');   // torn
+    appendFileSync(f, '{"t":"r","c":180,"s":181');
     const st = CD.readStore(f);
     expect(st.regions.map((r) => [r.start, r.end, r.chunk])).toEqual([[3, 7, 0], [95, 99, 90]]);
     expect(st.regions[1].curve).toEqual([{ t: 96.5, d: 0.2 }]);
@@ -101,22 +90,19 @@ describe('the meeting\'s store', () => {
 
 describe('turn cuts from curves measured earlier are the cuts of the whole-file split', () => {
   it('cutsFromCurves on the curves splitRegions would measure gives splitRegions\'s answer', () => {
-    // Noise that depends on the window alone, so both runs measure the same vectors.
     const noise = (a, b, i) => 0.05 * Math.abs(Math.sin(a * 12.9898 + b * 78.233 + i * 3.7) * 43758.5453 % 1);
     const voice = (k, a, b) => Array.from({ length: 6 }, (_, i) => (i === k ? 1 : noise(a, b, i)));
     const regions = [{ start: 0, end: 9 }, { start: 10, end: 11 }, { start: 12, end: 40 }, { start: 41, end: 44 }];
-    // two voices inside the third region: a turn at 25 s
     const embed = (a, b) => { const v = voice((a + b) / 2 < 25 && a >= 12 ? 0 : 1, a, b); const n = Math.hypot(...v); return v.map((x) => x / n); };
     const o = { W: 1.5, H: 0.25, lambda: 2 };
     const curves = regions.map((r) => (r.end - r.start >= 2 * o.W - 1e-9 ? contrastCurve(r, embed, o.W, o.H) : []));
     const a = splitRegions(regions, embed, o), b = cutsFromCurves(regions, curves, o);
     expect(b).toEqual(a);
-    expect(a.cuts.some((c) => Math.abs(c.t - 25) <= 0.5)).toBe(true);   // the turn was found
+    expect(a.cuts.some((c) => Math.abs(c.t - 25) <= 0.5)).toBe(true);
   });
 });
 
 describe('the recorder runs the chunks as the audio arrives, and only the last one at End', () => {
-  // The sidecar, faked: logs every request, answers a chunk with a region per 10 s of what it owns.
   const FAKE = `
 const fs = require('fs'); let b = '';
 process.stdin.on('data', (d) => { b += d; });
@@ -151,7 +137,7 @@ process.stdin.on('end', () => {
     const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
     Object.assign(process.env, { QM_MODEL_DIR: models, QM_DIARIZE_SCRIPT: path.join(dir, 'fake.js'), QM_NODE_BIN: process.execPath, QM_FAKE_LOG: path.join(dir, 'requests.ndjson'), QM_FAKE_FAIL: fail ? '1' : '0' });
     const pcm = path.join(dir, 'far.pcm');
-    writeFileSync(pcm, Buffer.alloc(250 * 32000));   // 250 s: two whole chunks, then End
+    writeFileSync(pcm, Buffer.alloc(250 * 32000));
     const requests = () => readFileSync(path.join(dir, 'requests.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     const done = () => { for (const [k, v] of Object.entries(saved)) { if (v == null) delete process.env[k]; else process.env[k] = v; } rmSync(dir, { recursive: true, force: true }); };
     return { pcm, requests, done };
@@ -167,15 +153,12 @@ process.stdin.on('end', () => {
       const q = box.requests();
       expect(q.map((r) => [r.mode, r.ownFrom, r.ownTo, r.final])).toEqual([['chunk', 0, 90, false], ['chunk', 90, 180, false], ['chunk', 180, null, true]]);
       expect(q.every((r) => r.overlapSec === 10 && r.storePath === `${box.pcm}.units`)).toBe(true);
-      // The first chunk starts behind (the whole recording is there) and catches up on two
-      // voiceprint threads; the second keeps up on one of each; End, which the user waits on, has
-      // half the cores (two to four) for both.
       const end = chunkConfig.endThreads();
       expect(q.map((r) => [r.boundaryThreads, r.embedThreads])).toEqual([[1, 2], [1, 1], [end, end]]);
       expect(res.stats.diarizationRuns.live.passes).toBe(2);
       expect(res.stats.diarizationRuns.final).toMatchObject({ kind: 'final', regions: 25 });
       expect(new Set(res.segments.map((s) => s.speaker))).toEqual(new Set(['Speaker 1', 'Speaker 2']));
-      expect(existsSync(`${box.pcm}.units`)).toBe(false);   // the store never outlives the meeting
+      expect(existsSync(`${box.pcm}.units`)).toBe(false);
     } finally { box.done(); }
   }, 30000);
 
@@ -193,12 +176,10 @@ process.stdin.on('end', () => {
       await m.stop();
       const q = box.requests();
       expect(q.slice(0, 3).every((r) => r.mode === 'chunk' && r.ownFrom === 0)).toBe(true);
-      expect(q[3].mode).toBeUndefined();   // the whole-file pass
+      expect(q[3].mode).toBeUndefined();
     } finally { box.done(); }
   }, 30000);
 
-  // The user's replay of a 38-minute meeting: the chunk at 1440 s finished its work in 19 s, then sat
-  // until its time limit killed it with its answer unread, and End had to read the last 14 minutes.
   it('a pass that answers and then does not exit keeps its answer, and is stopped 3 s later', async () => {
     const box = sandbox();
     quiet();
@@ -208,9 +189,9 @@ process.stdin.on('end', () => {
       m._pcmRate = 16000;
       const t0 = Date.now();
       const raw = await m._runDiarizeSidecar(box.pcm, { segModel: 's', embModel: 'e' }, null, 'chunk', { mode: 'chunk', storePath: `${box.pcm}.units`, ownFrom: 0, ownTo: 90, overlapSec: 10, pending: null }, { qos: 'normal' });
-      expect(raw.length).toBe(9);   // a region per 10 s of the 90 s it owns
+      expect(raw.length).toBe(9);
       expect(m._lastChunk).toMatchObject({ ownFrom: 0, ownTo: 90 });
-      expect(Date.now() - t0).toBeLessThan(10000);   // not the 180 s time limit
+      expect(Date.now() - t0).toBeLessThan(10000);
       expect(m._diarRuns[0]).toMatchObject({ kind: 'chunk', killed: null, exit: 'SIGKILL', regions: 9 });
       expect(console.warn.mock.calls.map((c) => c.join(' ')).join('\n')).toMatch(/diarizer chunk pass answered but had not exited 3s later — stopped it, its answer kept/);
     } finally { box.done(); }
@@ -261,7 +242,7 @@ describe('wiring', () => {
     } finally { if (saved == null) delete process.env.QM_DIARIZE_CHUNKED; else process.env.QM_DIARIZE_CHUNKED = saved; }
     expect(lms).toMatch(/if \(this\._chunkedOn\) \{ this\._chunked = this\._newChunkState\(\); this\._scheduleLiveDiar\(CHUNK_POLL_MS\); return; \}/);
     expect(lms).toMatch(/async _liveDiarTick\(\) \{\s*if \(this\._chunked\) return this\._chunkTick\(\);/);
-    expect(lms).toContain('this._chunked = null; this._lastChunk = null;');   // per meeting
+    expect(lms).toContain('this._chunked = null; this._lastChunk = null;');
   });
 
   it('the chunk module ships with the helper bundle', () => {

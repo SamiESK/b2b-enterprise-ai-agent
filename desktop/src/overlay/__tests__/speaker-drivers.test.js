@@ -6,26 +6,6 @@ import { createRequire } from 'node:module';
 import { createRequire as __cr } from 'module';
 const { ships, shipsPattern } = __cr(import.meta.url)('./fixtures/shipped.js');
 
-// ── Speaker observation drivers (lib/speakerDrivers/) ────────────────────────
-//
-// The drivers poll the meeting app's UI once a second while a meeting is
-// recorded so diarized "Speaker N" labels can be attached to real names. None
-// of Zoom, Meet, Windows UIA or the macOS AX API exists where these tests run,
-// so two kinds of test live here:
-//
-//   · behaviour, through the seams every driver exposes (a fake UIA helper, a
-//     fake process runner, a fake AX probe) — the contract the wiring codes
-//     against: never throws, never hangs, null when nothing is readable;
-//   · source shape, for the parts that can only be verified by reading — the
-//     C# helper's command registration and IAccessible2 declaration, the FFI
-//     declarations in axCore.js (which speaker-ax-core.test.js also RUNS,
-//     against a stand-in library with the same C functions).
-//
-// The Zoom drivers (zoomWin.js / zoomMac.js) are thin wrappers over the
-// generic nativeWin.js / nativeMac.js since the Teams / Slack / Meet-on-Windows
-// extension; the Zoom-named entry points below still exercise the generic
-// code, and the per-app target table has its own tests in
-// speaker-targets.test.js.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const require_ = createRequire(import.meta.url);
@@ -45,7 +25,6 @@ const withMarkers = (patch) => deepMerge(DEFAULT_MARKERS, patch);
 
 afterEach(() => vi.restoreAllMocks());
 
-// ── QuickMindUIA.cs — the three commands exist and IA2 is declared right ─────
 describe('QuickMindUIA.cs registers ax-dump / speakers / speakers-watch', () => {
   const SRC = read('native', 'uia', 'QuickMindUIA.cs');
   const S = squeeze(SRC);
@@ -54,12 +33,6 @@ describe('QuickMindUIA.cs registers ax-dump / speakers / speakers-watch', () => 
     expect(S).toContain('case"ax-dump":returnAxDump(args,o);');
     expect(S).toContain('case"speakers":returnSpeakers(args,o);');
     expect(S).toContain('case"speakers-watch":returnSpeakersWatch(args,o);');
-  });
-
-  it('documents them in the header command list', () => {
-    expect(SRC).toMatch(/^\/\/ {3}ax-dump <target> \[maxNodes=1500\] \[maxDepth=12\]/m);
-    expect(SRC).toMatch(/^\/\/ {3}speakers <target> \[speakingRegex\] \[mutedRegex\] \[class1,class2\]/m);
-    expect(SRC).toMatch(/^\/\/ {3}speakers-watch <target> \[intervalMs=800\]/m);
   });
 
   it('walks the RAW view (Chromium marks marker divs as non-control elements)', () => {
@@ -88,7 +61,6 @@ describe('QuickMindUIA.cs registers ax-dump / speakers / speakers-watch', () => 
     expect(SRC).toContain('[ComImport, Guid("E89F726E-C4F4-4C19-BB19-B647D7FA8478"), InterfaceType(ComInterfaceType.InterfaceIsDual)]\n    internal interface IAccessible2Attrs');
     const placeholders = body.match(/void _\w+\(\);/g) || [];
     expect(placeholders.length).toBe(21 + 17);
-    // IAccessible in oleacc.idl order, then Accessible2.idl order.
     const names = placeholders.map((p) => p.replace(/void _(\w+)\(\);/, '$1'));
     expect(names.slice(0, 21)).toEqual([
       'accParent', 'accChildCount', 'accChild', 'accName', 'accValue', 'accDescription', 'accRole', 'accState',
@@ -102,10 +74,7 @@ describe('QuickMindUIA.cs registers ax-dump / speakers / speakers-watch', () => 
     ]);
     expect(body).toContain('[PreserveSig] int get_attributes([MarshalAs(UnmanagedType.BStr)] out string attributes);');
     expect(body.indexOf('get_attributes')).toBeGreaterThan(body.lastIndexOf('void _'));
-    // The reference followed is named beside the declaration.
     expect(decl.length).toBeGreaterThan(0);
-    expect(SRC).toContain('api/Accessible2.idl');
-    expect(SRC).toContain('IID_IAccessible2 = E89F726E-C4F4-4C19-BB19-B647D7FA8478');
   });
 
   it('ax-dump writes the UIA line before the IA2 walk starts, so a class-read failure cannot lose the UIA half', () => {
@@ -146,7 +115,6 @@ describe('QuickMindUIA.cs registers ax-dump / speakers / speakers-watch', () => 
   });
 });
 
-// ── uiaHelper.js — spawnWatch added, run() untouched ─────────────────────────
 describe('uiaHelper.spawnWatch', () => {
   const SRC = read('lib', 'uiaHelper.js');
   const S = squeeze(SRC);
@@ -158,13 +126,12 @@ describe('uiaHelper.spawnWatch', () => {
     expect(typeof uiaHelper.available).toBe('function');
     expect(typeof uiaHelper.exePath).toBe('function');
     expect(S).toContain('module.exports={available,run,exePath,spawnWatch,createLineReader};');
-    // run() is byte-for-byte the execFile path it always was.
     expect(S).toContain('execFile(exe,[command,...args],{timeout,windowsHide:true,maxBuffer},(err,stdout,stderr)=>{');
     expect(S).toContain('if(err)returnresolve(null);');
   });
 
   it('is null when the helper is unavailable (never throws)', () => {
-    if (process.platform === 'win32') return;   // a dev box with the exe would really spawn it
+    if (process.platform === 'win32') return;
     expect(uiaHelper.spawnWatch('speakers-watch', ['1'])).toBeNull();
   });
 
@@ -193,9 +160,6 @@ describe('uiaHelper.spawnWatch', () => {
   });
 });
 
-// ── index.js — selection and the fail-open wrapper ───────────────────────────
-// Every detectMeetingApp() value now has a driver on both desktop platforms
-// (the table is targets.js; speaker-targets.test.js pins its contents).
 const SUPPORTED = [
   ['Zoom', 'win32', 'zoom_win'], ['Zoom', 'darwin', 'zoom_mac'],
   ['Microsoft Teams', 'win32', 'teams_win'], ['Microsoft Teams', 'darwin', 'teams_mac'],
@@ -229,7 +193,7 @@ describe('createSpeakerDriver selects by (app, platform)', () => {
       expect(typeof d.dump).toBe('function');
       expect(typeof d.close).toBe('function');
       await d.close();
-      expect(await d.poll()).toBeNull();   // closed
+      expect(await d.poll()).toBeNull();
     }
   });
 });
@@ -273,7 +237,6 @@ describe('the driver wrapper: never throws, never hangs, never stacks, honest ab
     expect(await d.poll()).toBeNull();
     expect(calls).toBe(1);
     expect((await first).speaking).toEqual(['Priya']);
-    // and once it settled, polling works again
     expect((await d.poll()).speaking).toEqual(['Priya']);
     expect(calls).toBe(2);
   });
@@ -324,7 +287,6 @@ describe('the driver wrapper: never throws, never hangs, never stacks, honest ab
   });
 });
 
-// ── zoomWin.js — process-gated targeting, watch stream, one-shot fallback ────
 describe('zoomWin.findZoomWindow gates on the Zoom PROCESS, not the title alone', () => {
   const cfg = DEFAULT_MARKERS.zoom.win;
   const win = (o) => ({ hwnd: '1', exePath: 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe', title: 'Zoom Meeting', width: 800, height: 600, ...o });
@@ -348,9 +310,6 @@ describe('zoomWin.findZoomWindow gates on the Zoom PROCESS, not the title alone'
     expect(zoomWin.findZoomWindow({ windowTitleRegex: 'stand-?up' }, [win({ title: 'Standup room' })]).hwnd).toBe('1');
   });
   it('ZOOM_EXE is the zoom_win target image rule: the exe BASENAME, whole, case-insensitive', () => {
-    // Was a full-path regex (/[\\/]zoom\.exe$/); the target table matches the
-    // basename instead, so the same rule serves `pid:`-less window lists on
-    // every app. Same verdicts as before through exeMatches.
     expect(zoomWin.ZOOM_EXE).toBe(targets.TARGETS.zoom_win.exe);
     const ok = (p) => targets.exeMatches(targets.TARGETS.zoom_win, p);
     expect(ok('C:\\x\\Zoom.exe')).toBe(true);
@@ -396,7 +355,7 @@ describe('zoomWin driver behaviour through a fake helper', () => {
     const helper = fakeHelper();
     const m = withMarkers({ zoom: { win: { speakingClasses: ['kssMZb', 'abc'], speakingNameRegex: '^(.+?) is speaking$' } } });
     const d = zoomWin.createZoomWinDriver(m, { helper, findWindow: () => zoomWindow });
-    expect(await d.poll()).toBeNull();          // spawned, nothing arrived yet
+    expect(await d.poll()).toBeNull();
     expect(helper.state.spawns.length).toBe(1);
     const { command, args } = helper.state.spawns[0];
     expect(command).toBe('speakers-watch');
@@ -407,7 +366,7 @@ describe('zoomWin driver behaviour through a fake helper', () => {
     const s = await d.poll();
     expect(s.speaking).toEqual(['Sami Eskirjeh']);
     expect(s.participants).toEqual([{ name: 'Priya Patel', self: false }, { name: 'Sami Eskirjeh', self: true }]);
-    expect(await d.poll()).toBe(s);            // fresh enough: same sample, no second spawn
+    expect(await d.poll()).toBe(s);
     expect(helper.state.spawns.length).toBe(1);
     expect(helper.state.runs.length).toBe(0);
     await d.close();
@@ -456,8 +415,6 @@ describe('zoomWin driver behaviour through a fake helper', () => {
     const helper = fakeHelper();
     helper.state.runResult = JSON.stringify(LINE);
     const d = zoomWin.createZoomWinDriver(DEFAULT_MARKERS, { helper, findWindow: () => zoomWindow });
-    // Each poll may also spawn a background `ax-dump` for the speaking-indicator
-    // discovery (no class configured); the budget under test is the WATCH's.
     const watchHandle = () => {
       for (let i = helper.state.spawns.length - 1; i >= 0; i--) if (helper.state.spawns[i].command === 'speakers-watch') return helper.state.handles[i];
       return null;
@@ -468,7 +425,7 @@ describe('zoomWin driver behaviour through a fake helper', () => {
       if (h && h.alive) h.onExit({ code: 0, signal: null, stopped: false });
     }
     expect(helper.state.spawns.filter((sp) => sp.command === 'speakers-watch').length).toBe(4);
-    expect(helper.state.spawns.filter((sp) => sp.command === 'ax-dump').length).toBeGreaterThanOrEqual(1);   // discovery ran, in the background
+    expect(helper.state.spawns.filter((sp) => sp.command === 'ax-dump').length).toBeGreaterThanOrEqual(1);
     expect(helper.state.runs.length).toBeGreaterThan(0);
   });
 
@@ -514,10 +471,6 @@ describe('zoomWin driver behaviour through a fake helper', () => {
   });
 });
 
-// ── axCore.js — the FFI discipline of macSelection.js; nativeMac.js — the trust gate ─
-// (The walk lived in zoomMac.js, then in the generic nativeMac.js; it is now
-// axCore.js, run on its own worker thread through axHost.js. nativeMac.js finds
-// the process and keeps the status; zoomMac.js only re-exports.)
 describe('axCore.js follows macSelection.js to the letter', () => {
   const A = squeeze(read('lib', 'speakerDrivers', 'axCore.js'));
   const N = squeeze(read('lib', 'speakerDrivers', 'nativeMac.js'));
@@ -541,7 +494,6 @@ describe('axCore.js follows macSelection.js to the letter', () => {
   });
 
   it('loads koffi and CoreFoundation exactly like macSelection.js', () => {
-    // The framework paths are constants (a test can point both at a stand-in).
     expect(A).toContain("ax:'/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices'");
     expect(A).toContain("cf:'/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'");
     expect(M).toContain("_koffi.load('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices')");
@@ -608,15 +560,10 @@ describe('axCore.js follows macSelection.js to the letter', () => {
     expect(A).toContain('if(_armed&&++_returned>=FUSE_SETTLE_PROBES){_clearFuse();_armed=false;}');
     expect(A).toContain('functionnoteLaunchOutcome(outcome){');
     expect(A).toContain('if(outcome&&outcome.prevClean===true){_clearFuse();_dead=false;}');
-    // The thread cannot ask Electron: the main side hands it the fuse's place.
     expect(N).toContain("core.configure(require('./axHost').electronCoreConfig());");
   });
 
   it('main.js hands the launch verdict to its fuse, next to macSelection\'s — or a tripped fuse could never clear within a build', () => {
-    // The marker is armed before the first walk and cleared only after eight
-    // return in ONE run; a quit during a first meeting's opening seconds leaves
-    // it on disk and, unconsulted, that reads as "the walk crashed" forever.
-    // main.js requires nativeMac directly — it hands the verdict to the fuse.
     const main = squeeze(read('main.js'));
     const selAt = main.indexOf("require('./lib/macSelection').noteLaunchOutcome(outcome);");
     const zoomAt = main.indexOf("require('./lib/speakerDrivers/nativeMac').noteLaunchOutcome(outcome);");
@@ -624,14 +571,13 @@ describe('axCore.js follows macSelection.js to the letter', () => {
     expect(selAt).toBeGreaterThan(-1);
     expect(zoomAt).toBeGreaterThan(selAt);
     expect(main.slice(zoomAt - 4, zoomAt), 'guarded like the others').toBe('try{');
-    // The verdict it consumes is the one crashLog produced for the others.
     const decl = 'constoutcome=checkAndArmSessionStamp();';
     const declAt = main.indexOf(decl);
     expect(declAt).toBeGreaterThan(-1);
     expect(declAt).toBeLessThan(zoomAt);
     expect(main.slice(declAt + decl.length, zoomAt)).not.toContain('outcome=');
     expect(typeof zoomMac.noteLaunchOutcome).toBe('function');
-    expect(() => zoomMac.noteLaunchOutcome({ prevClean: true })).not.toThrow();   // no electron here: a no-op, never a throw
+    expect(() => zoomMac.noteLaunchOutcome({ prevClean: true })).not.toThrow();
   });
 
   it('finds an app\'s process with pgrep -x, trying each of its names in order; a browser\'s in one pgrep', () => {
@@ -728,7 +674,7 @@ describe('zoomMac driver behaviour through fakes', () => {
       { exec, trusted: () => true, probe: () => null });
     expect(await d.poll()).toBeNull();
     expect(await d.poll()).toBeNull();
-    expect(exec.calls.filter((c) => c.cmd === 'pgrep').length).toBe(2);   // not held for PID_RECHECK_MS
+    expect(exec.calls.filter((c) => c.cmd === 'pgrep').length).toBe(2);
     expect(d.status()).toMatchObject({ state: 'looking', why: 'unreadable' });
   });
 
@@ -738,7 +684,6 @@ describe('zoomMac driver behaviour through fakes', () => {
   });
 });
 
-// ── Google Meet on the Mac: a browser target, read like an app ───────────────
 describe('Meet on the Mac: every running browser is looked at, the call is the one read', () => {
   const nativeMac = require_(path.join(D, 'lib/speakerDrivers/nativeMac.js'));
   const T = targets.TARGETS.meet_mac;
@@ -770,7 +715,6 @@ describe('Meet on the Mac: every running browser is looked at, the call is the o
     expect(pg.length).toBe(1);
     expect(pg[0].args.slice(0, 2)).toEqual(['-l', '-x']);
     expect(d.status()).toMatchObject({ state: 'reading', where: 'Safari', kind: 'page' });
-    // The browser that had the call is asked first next time.
     probe.mockClear();
     await d.poll();
     expect(probe.mock.calls[0][0]).toBe(200);
@@ -793,7 +737,7 @@ describe('Meet on the Mac: every running browser is looked at, the call is the o
     expect(exec.calls.filter((c) => c.cmd === '/usr/bin/osascript').length).toBe(1);
     expect(d.status()).toMatchObject({ state: 'looking', why: 'tab-hidden', where: 'Google Chrome', tab: 'Meet - abc-defg-hij' });
     await d.poll();
-    expect(exec.calls.filter((c) => c.cmd === '/usr/bin/osascript').length).toBe(1);   // once per process
+    expect(exec.calls.filter((c) => c.cmd === '/usr/bin/osascript').length).toBe(1);
   });
 
   it('the call\'s window found before its page joined: switched on, then read again at once', async () => {

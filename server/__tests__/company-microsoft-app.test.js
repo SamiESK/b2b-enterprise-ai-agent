@@ -4,13 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// A company's own Microsoft app (ADR 0043, addendum 2026-11-08). The owner:
-// "when someone signs in with it, i dont want "QuickMind" be seen", then
-// "build B, their IT will register it." So there is no shared app: each
-// company's IT registers one in its own Microsoft Entra, an admin pastes its
-// three values, and every Microsoft flow for that company runs on it, on its
-// own tenant. These are the rules on their own; the storage runs on a real
-// Postgres in company-microsoft-app-db.test.js.
 
 const require = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +17,6 @@ let savedKey;
 beforeAll(() => { savedKey = process.env.INTEGRATION_ENCRYPTION_KEY; process.env.INTEGRATION_ENCRYPTION_KEY = 'ab'.repeat(32); });
 afterAll(() => { if (savedKey === undefined) delete process.env.INTEGRATION_ENCRYPTION_KEY; else process.env.INTEGRATION_ENCRYPTION_KEY = savedKey; });
 
-/** Microsoft's token endpoint, answering `status` / `json`, recording each request. */
 function fakeMicrosoft(status, json, seen = []) {
   return async (url, opts = {}) => {
     seen.push({ url: String(url), form: Object.fromEntries(new URLSearchParams(String(opts.body))) });
@@ -52,7 +44,6 @@ describe('checking the three values with Microsoft', () => {
     expect(await answer('AADSTS90002', 400, 'invalid_request')).toEqual({ ok: false, code: 'tenant_missing', aadsts: 'AADSTS90002' });
     expect(await answer('AADSTS900023', 400, 'invalid_request')).toEqual({ ok: false, code: 'tenant_missing', aadsts: 'AADSTS900023' });
     expect(await answer('AADSTS50001', 400, 'invalid_resource')).toEqual({ ok: false, code: 'check_failed', aadsts: 'AADSTS50001' });
-    // Microsoft down, busy or unreachable: try again, not "wrong".
     expect(await answer('AADSTS90033', 503)).toEqual({ ok: false, code: 'check_unavailable', aadsts: '' });
     expect(await M.checkWithMicrosoft({ clientId: CID, tenantId: TID, secret: SECRET }, { fetchImpl: async () => { throw new Error('ENOTFOUND'); } }))
       .toEqual({ ok: false, code: 'check_unavailable', aadsts: '' });
@@ -61,7 +52,6 @@ describe('checking the three values with Microsoft', () => {
   it('a refusal about the app is told apart from one about a person', () => {
     expect(M.appStatusOf('invalid_client AADSTS7000222: The provided client secret keys are expired.')).toBe('secret_expired');
     expect(M.appStatusOf('Token exchange failed (401): {"error":"invalid_client","error_description":"AADSTS7000215: Invalid client secret provided."}')).toBe('secret_rejected');
-    // A person's own expired or revoked sign-in is theirs to fix: not the app's.
     for (const t of ['invalid_grant AADSTS70008: The refresh token has expired', 'invalid_grant AADSTS50173: password changed', 'AADSTS700082', '', null]) {
       expect(M.appStatusOf(t), String(t)).toBe(null);
     }
@@ -106,7 +96,6 @@ describe('saving: what is refused before Microsoft is asked', () => {
     expect(await refusal({ clientId: 'my app', tenantId: TID, secret: SECRET })).toEqual([400, 'client_id_malformed', M.MESSAGES.client_id_malformed]);
     expect(await refusal({ clientId: CID, tenantId: 'modhs.onmicrosoft.com', secret: SECRET })).toEqual([400, 'tenant_id_malformed', M.MESSAGES.tenant_id_malformed]);
     expect(await refusal({ clientId: CID, tenantId: TID, secret: '' })).toEqual([400, 'secret_missing', M.MESSAGES.secret_missing]);
-    // The Secret ID sits beside the Value in Entra: a GUID is that wrong copy.
     expect(await refusal({ clientId: CID, tenantId: TID, secret: 'e1d2c3b4-a5f6-4789-8abc-def012345678' })).toEqual([400, 'secret_malformed', M.MESSAGES.secret_malformed]);
     expect(await refusal({ clientId: CID, tenantId: TID, secret: 'short' })).toEqual([400, 'secret_malformed', M.MESSAGES.secret_malformed]);
     expect(await refusal({ clientId: CID, tenantId: TID, secret: 'has a space in it, so it was not copied whole' })).toEqual([400, 'secret_malformed', M.MESSAGES.secret_malformed]);
@@ -183,10 +172,8 @@ describe('wiring: no shared app anywhere', () => {
     expect(ent).toContain("router.delete('/microsoft', authenticate, requireAdmin, async (req, res) => {");
     expect(ent).toContain("if (await limited(res, 'ent-ms-app', req.company.id, 10, 10 * 60)) return;");
     const put = ent.slice(ent.indexOf("router.put('/microsoft'"), ent.indexOf("router.delete('/microsoft'"));
-    expect(put).not.toMatch(/meta:/);   // no client ID, tenant or secret in the Admin changes list
-    // A member sees only whether there is anything to connect.
+    expect(put).not.toMatch(/meta:/);
     expect(ent).toContain("if (!admin) return res.json({ admin: false, ready: await companyMicrosoftApp.ready(req.company.id) });");
-    // The admin-consent flow is gone with the shared app.
     expect(ent).not.toMatch(/admin-consent|microsoft\/approve|microsoftConsent/);
   });
 });

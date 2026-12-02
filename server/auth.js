@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * auth.js — auth-server helpers.
- *
- * Handles signup, login, token refresh, and PKCE code exchange by calling the
- * auth server's REST endpoints directly. That server is self-hosted GoTrue
- * (ADR 0008); it was hosted Supabase until 2026-08-31, and because GoTrue is the
- * software Supabase Auth is built on, not one path in this file changed.
- *
- * Address and keys come from authConfig.js — see it for why two spellings of
- * every variable are still read.
- */
 
 const https = require('https');
 const { targetsForToken } = require('./authIssuers');
@@ -60,7 +49,7 @@ async function signupWithEmail(fullName, email, password) {
     const msg = res.data?.msg || res.data?.message || res.data?.error_description || 'Signup failed';
     throw new Error(msg);
   }
-  return res.data; // { access_token, refresh_token, user }
+  return res.data;
 }
 
 async function loginWithEmail(email, password) {
@@ -75,17 +64,10 @@ async function loginWithEmail(email, password) {
     const msg = res.data?.error_description || res.data?.error || res.data?.msg || 'Login failed';
     throw new Error(msg);
   }
-  // Supabase returns { access_token, refresh_token, token_type, expires_in, user }
-  // For API compatibility, alias access_token as id_token so callers get the JWT
   return { ...res.data, id_token: res.data.access_token };
 }
 
 async function refreshAccessToken(refreshToken) {
-  // A refresh token is opaque — no `iss` to route on — so during the migration
-  // (ADR 0008) both issuers are tried in order. This is the path that decides
-  // whether an already-signed-in user survives the cutover: their access token
-  // expires within the hour, and a refresh that only asked the new server would
-  // log out everyone holding a session from the old one.
   const targets = targetsForToken(refreshToken);
   let res = null;
   for (const target of targets) {
@@ -103,19 +85,10 @@ async function refreshAccessToken(refreshToken) {
     const detail = typeof d === 'string' ? d.slice(0, 200)
       : (d.error_description || d.msg || d.error || d.error_code || d.code || 'Token refresh failed');
     const err = new Error(`Token refresh failed (${res.status}): ${detail}`);
-    // CARRY THE VERDICT, don't make the caller re-read the sentence. A refresh
-    // that comes back 400/401 is the auth server ANSWERING — this token is dead
-    // — which is a normal thing for a client holding an old session to hear. A
-    // 5xx or a transport failure is a different event entirely, and the two must
-    // not log at the same level or the real one is invisible.
     err.status = res.status;
     err.code = (d && typeof d === 'object' && (d.error_code || d.code)) || null;
     throw err;
   }
-  // GoTrue ROTATES refresh tokens: this answer carries a new one and the one
-  // just used is spent (a short reuse window aside). Dropping it here — as
-  // this used to — left every client holding a dead refresh token after its
-  // first refresh, one hour into the session.
   return { access_token: res.data.access_token, id_token: res.data.access_token, refresh_token: res.data.refresh_token || null };
 }
 
@@ -128,9 +101,6 @@ async function exchangeCode(code, codeVerifier) {
     getHostname()
   );
   if (res.status !== 200) {
-    // Surface the REAL Supabase error — GoTrue uses several shapes
-    // ({error,error_description} / {code,msg} / {error_code,msg}); the generic
-    // fallback hid the cause. Body carries no secrets on an error (no tokens).
     const d = res.data || {};
     const detail = typeof d === 'string' ? d.slice(0, 300)
       : (d.error_description || d.msg || d.error || d.error_code || d.code || JSON.stringify(d).slice(0, 300));
@@ -140,7 +110,6 @@ async function exchangeCode(code, codeVerifier) {
   return { ...res.data, id_token: res.data.access_token };
 }
 
-// Decode JWT payload without verifying signature (safe for client-side display only)
 function decodeIdToken(token) {
   try {
     const payload = token.split('.')[1];
@@ -180,11 +149,6 @@ async function verifyOtp(email, token, type = 'signup') {
   return { ...res.data, id_token: res.data.access_token };
 }
 
-// Trigger Supabase's password-recovery email. Supabase returns 200 whether or not
-// the email exists (deliberate — no account-enumeration leak), so the caller shows
-// the same "if an account exists, we sent a code" message either way. The email
-// delivers a 6-digit OTP (Reset Password template must use {{ .Token }}); the user
-// then enters that code + a new password via verifyOtp(…, 'recovery') + updateUser.
 async function requestPasswordReset(email) {
   const { anonKey } = authConfig();
   const res = await authPost(
@@ -234,10 +198,6 @@ async function updateUserProfile(accessToken, updates) {
 }
 
 // ── Two-step verification (ADR 0010) — GoTrue's MFA endpoints ───────────────
-// Every one of these is the user's own session talking to GoTrue with the
-// publishable key; nothing here needs the service key. The desktop main
-// process calls them (ipc/auth.js); mobile has the same calls in
-// mobile/src/lib/authClient.ts.
 
 function authRequest(method, pathname, body, { bearer } = {}) {
   const { anonKey } = authConfig();
@@ -270,16 +230,12 @@ function _authError(res, fallback) {
   return err;
 }
 
-/** The user behind an access token, INCLUDING `factors` — that list is how
- *  a client learns whether a session it just received still owes a second step. */
 async function getAuthUser(accessToken) {
   const res = await authRequest('GET', '/auth/v1/user', undefined, { bearer: accessToken });
   if (res.status !== 200) throw _authError(res, 'Could not load the account');
   return res.data;
 }
 
-/** Start enrolling an authenticator app. Returns { id, totp: { qr_code, secret, uri } };
- *  the factor is UNVERIFIED until verifyFactor succeeds with a code from it. */
 async function enrollTotp(accessToken, { friendlyName = 'QuickMind', issuer = 'QuickMind' } = {}) {
   const res = await authRequest('POST', '/auth/v1/factors', { factor_type: 'totp', friendly_name: friendlyName, issuer }, { bearer: accessToken });
   if (res.status !== 200 && res.status !== 201) throw _authError(res, 'Could not start two-step verification');
@@ -289,19 +245,15 @@ async function enrollTotp(accessToken, { friendlyName = 'QuickMind', issuer = 'Q
 async function challengeFactor(accessToken, factorId) {
   const res = await authRequest('POST', `/auth/v1/factors/${encodeURIComponent(factorId)}/challenge`, {}, { bearer: accessToken });
   if (res.status !== 200 && res.status !== 201) throw _authError(res, 'Could not start the code check');
-  return res.data; // { id, expires_at }
+  return res.data;
 }
 
-/** Verify a code. On success GoTrue answers with a NEW session at aal2 —
- *  { access_token, refresh_token, user } — which replaces the aal1 one. */
 async function verifyFactor(accessToken, factorId, challengeId, code) {
   const res = await authRequest('POST', `/auth/v1/factors/${encodeURIComponent(factorId)}/verify`, { challenge_id: challengeId, code: String(code || '').trim() }, { bearer: accessToken });
   if (res.status !== 200) throw _authError(res, 'That code is not right');
   return { ...res.data, id_token: res.data.access_token };
 }
 
-/** Remove a factor. A VERIFIED factor needs an aal2 session; an abandoned
- *  (unverified) one can be dropped by the aal1 session that created it. */
 async function unenrollFactor(accessToken, factorId) {
   const res = await authRequest('DELETE', `/auth/v1/factors/${encodeURIComponent(factorId)}`, undefined, { bearer: accessToken });
   if (res.status !== 200) throw _authError(res, 'Could not turn off two-step verification');

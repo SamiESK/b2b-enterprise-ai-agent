@@ -8,15 +8,6 @@ import { atBottom, withFollow, jumpToNewest, wireTranscriptDock, MIN_TRANSCRIPT_
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
 
-/**
- * THE LIVE TRANSCRIPT DOCK.
- *
- * Two complaints from a real meeting: scrolling up to re-read a line got the
- * reader yanked back to the bottom on the next line, and the transcript strip
- * was too short to read. jsdom has no layout, so the scroller's geometry is
- * stubbed: scrollHeight/clientHeight are set by the test and scrollTop is a
- * real property, which is all the follow rule reads.
- */
 function scroller(doc, { content, view, top }) {
   const el = doc.createElement('div');
   Object.defineProperty(el, 'scrollHeight', { get: () => content, configurable: true });
@@ -50,8 +41,6 @@ describe('follow the newest line only while the reader is at the bottom', () => 
   });
 
   it('the decision is made BEFORE the change — a line growing under the reader does not count as scrolling up', () => {
-    // At the bottom; the mutation makes the content taller (a streaming partial
-    // filling in). Checking after the change would read "not at bottom" and stop.
     const doc = dom();
     const { el, grow } = scroller(doc, { content: 1000, view: 200, top: 800 });
     expect(withFollow(el, () => grow(300))).toBe(true);
@@ -71,7 +60,7 @@ describe('follow the newest line only while the reader is at the bottom', () => 
     wireTranscriptDock({ dock: doc.createElement('div'), wrap: el, newer, storage: null, win: {} });
     withFollow(el, () => grow(40), { newer });
     expect(newer.hidden).toBe(false);
-    el.scrollTop = 840;                              // the reader scrolls down
+    el.scrollTop = 840;
     el.dispatchEvent(new (doc.defaultView.Event)('scroll'));
     expect(newer.hidden).toBe(true);
     expect(withFollow(el, () => grow(40), { newer })).toBe(true);
@@ -101,8 +90,7 @@ describe('the dock\'s top edge drags the transcript height', () => {
     Object.defineProperty(wrap, 'scrollHeight', { get: () => 2000 });
     Object.defineProperty(wrap, 'clientHeight', { get: () => h });
     let st = 2000 - h;
-    Object.defineProperty(wrap, 'scrollTop', { get: () => st, set: (v) => { st = Math.min(v, 2000 - h); } });   // a browser clamps
-    // layout follows the variable, as the CSS rule does
+    Object.defineProperty(wrap, 'scrollTop', { get: () => st, set: (v) => { st = Math.min(v, 2000 - h); } });
     const obs = new doc.defaultView.MutationObserver(() => { const v = parseFloat(dock.style.getPropertyValue('--lm-tx-h')); if (Number.isFinite(v)) h = v; });
     obs.observe(dock, { attributes: true, attributeFilter: ['style'] });
     const store = new Map(); if (saved != null) store.set(HEIGHT_KEY, String(saved));
@@ -123,7 +111,7 @@ describe('the dock\'s top edge drags the transcript height', () => {
     expect(dock.classList.contains('is-sized')).toBe(true);
     expect(dock.classList.contains('is-resizing')).toBe(true);
     expect(height()).toBe(268);
-    expect(wrap.scrollTop).toBe(2000 - 168);        // was at the bottom → kept at the bottom
+    expect(wrap.scrollTop).toBe(2000 - 168);
     ev('pointerup', 400);
     expect(dock.classList.contains('is-resizing')).toBe(false);
     expect(store.get(HEIGHT_KEY)).toBeDefined();
@@ -154,7 +142,7 @@ describe('the dock\'s top edge drags the transcript height', () => {
     expect(dock.classList.contains('is-sized')).toBe(false);
     expect(dock.style.getPropertyValue('--lm-tx-h')).toBe('');
     expect(store.has(HEIGHT_KEY)).toBe(false);
-    ev('pointerdown', 100); ev('pointerup', 100);   // a click without a move is not a resize
+    ev('pointerdown', 100); ev('pointerup', 100);
     expect(dock.classList.contains('is-sized')).toBe(false);
   });
 

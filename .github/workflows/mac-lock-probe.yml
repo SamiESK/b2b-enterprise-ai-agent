@@ -1,18 +1,5 @@
 name: App protection probe
 
-# Does the Mac app run with its integrity check on, and refuse to run once its
-# code is changed? Builds the app the way a release does (scrambled code,
-# scripts/lock-app.js from adhoc-sign.js, ad-hoc signed), starts it, then
-# rewrites one line of main.js inside app.asar and starts it again. A release
-# with the check on and no working hash would be an app nobody can open, so
-# this is the measurement before one ships (2026-11-25).
-#
-# Both apps also run their main process as V8 bytecode (bytecode-app.js). A
-# .jsc that V8 refuses on a real Mac or PC would be an app that cannot start:
-# each job starts the real build and looks for the app's own log.
-#
-# Runs by hand, or on a push to a dev branch that changes the lock or the
-# scramble. macOS minutes bill at 10x Linux: keep it off main's push path.
 on:
   workflow_dispatch:
   push:

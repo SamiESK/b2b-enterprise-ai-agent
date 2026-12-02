@@ -4,11 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { paintDownloading } from '../update-button.js';
 
-// The Settings footer's update button while an update downloads (2026-10-22,
-// option A on the design canvas). It took the busy face, whose spin turned the
-// download arrow in circles. Now the button fills with the accent, left to
-// right, under a still icon and the percentage; at 100% it is the accent
-// button "Restart now" is next.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
@@ -24,7 +19,7 @@ describe('paintDownloading', () => {
   it('fills the button to the percentage under a still icon, and takes no presses', () => {
     paintDownloading(btn, 10, ICON);
     expect(btn.className).toBe('qm-update-btn is-downloading');
-    expect(btn.classList.contains('is-busy')).toBe(false);   // the spinning face
+    expect(btn.classList.contains('is-busy')).toBe(false);
     expect(btn.disabled).toBe(true);
     expect(btn.querySelector('.qm-update-btn__fill').style.width).toBe('10%');
     expect(btn.querySelector('.down-icon')).not.toBeNull();

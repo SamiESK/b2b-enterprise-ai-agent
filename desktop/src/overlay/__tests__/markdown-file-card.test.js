@@ -5,10 +5,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { parseFileMeta } from '../../shared/action-cards.js';
 
-// "The app should be able to generate .md files" (2026-11-08). The server makes
-// it (server/__tests__/markdown-file.test.js); here, what the desktop shows of
-// it. Its finished card, Download and Save to Drive read the file's own name
-// and bytes, so a .md needs nothing of its own there.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const require_ = createRequire(import.meta.url);

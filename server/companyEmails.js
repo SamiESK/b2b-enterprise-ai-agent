@@ -1,20 +1,9 @@
 'use strict';
 
-/**
- * companyEmails.js — the mail a company's people receive (ADR 0037): the
- * invitation and the sign-in code. Pure: the routes send what these build,
- * and the tests read every word.
- *
- * Every message is in the company's name and nothing in it names QuickMind:
- * the sender's display name is the company, the logo is the company's, and
- * the wording says "the app". (The sending ADDRESS is the API's own unless
- * ENTERPRISE_MAIL_FROM gives a neutral one; mailer.fromWithName.)
- */
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-/** Where a company's logo is served from (routes/enterprise.js), for <img> in mail. */
 function logoUrlFor(apiBase, company) {
   if (!apiBase || !company || !company.logoHash) return null;
   return `${String(apiBase).replace(/\/+$/, '')}/api/enterprise/companies/${encodeURIComponent(company.id)}/logo?v=${encodeURIComponent(company.logoHash)}`;
@@ -37,18 +26,6 @@ function button(href, label) {
   return `<a href="${esc(href)}" style="display:inline-block;background:#2563EB;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:999px">${esc(label)}</a>`;
 }
 
-/**
- * The invitation. An admin's (sent when QuickMind staff create the company)
- * says they will run it; a member's names who invited them when we know.
- *
- * Where to get the app: the link staff set in the License Manager when there
- * is one; else the company's own installers (companyDownloads.js), for the
- * platforms a build has published; else the app their organization gave them.
- *
- * @param {{ company: {id, name, logoHash, downloadUrl}, to: string, role: 'admin'|'member', inviterName?: string|null, apiBase?: string,
- *           downloads?: { mac?: string, windows?: string } }} p
- * @returns {{ to, subject, text, html, fromName }}
- */
 function inviteEmail({ company, to, role, inviterName = null, apiBase = null, downloads = null }) {
   const name = company.name;
   const who = inviterName ? String(inviterName).trim() : '';
@@ -58,7 +35,6 @@ function inviteEmail({ company, to, role, inviterName = null, apiBase = null, do
   const lead = role === 'admin'
     ? `You've been set up as an admin of ${name}. You'll invite your team and look after who can use it.`
     : (who ? `${who} invited you to use ${name} on your computer.` : `You've been invited to use ${name} on your computer.`);
-  // The installers a company build published, when staff set no link of their own.
   const own = company.downloadUrl ? [] : [
     ...(downloads && downloads.mac ? [{ href: downloads.mac, label: 'Download for Mac', text: 'Mac' }] : []),
     ...(downloads && downloads.windows ? [{ href: downloads.windows, label: 'Download for Windows', text: 'Windows' }] : []),
@@ -101,10 +77,6 @@ ${own.length ? `<p style="margin:0 0 24px">${own.map((d) => button(d.href, d.lab
   return { to, subject, text, html, fromName: name };
 }
 
-/**
- * The sign-in code.
- * @param {{ company: {id, name, logoHash}, to: string, code: string, minutes?: number, apiBase?: string }} p
- */
 function codeEmail({ company, to, code, minutes = 10, apiBase = null }) {
   const name = company.name;
   const subject = `${code} is your ${name} sign-in code`;
@@ -127,11 +99,6 @@ function codeEmail({ company, to, code, minutes = 10, apiBase = null }) {
   return { to, subject, text, html, fromName: name };
 }
 
-/**
- * A company's AI spend crossed its admins' warning line, or the limit itself
- * (companyBudget.js, ADR 0037 addendum 2026-11-06). It only informs: nobody's
- * AI has stopped, and the email says so.
- */
 function budgetEmail({ company, to, pct, spentUsd, limitUsd, resetsOn, apiBase = null }) {
   const name = company.name;
   const money = (n) => `$${Number(n || 0).toFixed(2)}`;

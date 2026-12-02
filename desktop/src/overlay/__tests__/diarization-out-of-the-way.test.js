@@ -13,18 +13,6 @@ const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 const { LocalMeetingStream } = req(path.join(D, 'lib/localMeetingStream.js'));
 const SIDE = req(path.join(D, 'native/whisper-transcriber/diarize-audio.js'))._internal;
 
-/**
- * KEEP THE SPEAKER WORK OUT OF THE USER'S WAY (Phase 4, docs/adr/0026).
- *
- *   1. A chunk while the meeting runs goes to the Mac's efficiency cores
- *      (background QoS): it keeps up with the audio there and never competes
- *      with the meeting app or the user's work. Behind, it catches up at full
- *      speed; the final chunk, which the user waits on, runs at full speed.
- *   2. The chunks measure a long turn in pieces of 10 s at most, so a chunk's
- *      memory does not depend on the meeting's longest monologue.
- *   3. The models can be tried on Apple's ML hardware (QM_DIARIZE_PROVIDER),
- *      with the CPU as the fallback, and the replay compares the two.
- */
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -46,7 +34,7 @@ describe('where a chunk runs', () => {
   }
 
   it('keeping up with the meeting: the efficiency cores', async () => {
-    const r = recorder(105);   // one whole stretch (90 s + 10 s ahead), nothing waiting behind it
+    const r = recorder(105);
     try {
       expect(await r.m._chunkStep()).toBe(true);
       expect(r.calls).toEqual([{ kind: 'chunk', ownFrom: 0, final: false, qos: 'background' }]);
@@ -56,8 +44,8 @@ describe('where a chunk runs', () => {
   it('fallen behind (more than two stretches waiting): full speed until it has caught up', async () => {
     const r = recorder(250);
     try {
-      await r.m._chunkStep();   // 250 s waiting: behind
-      await r.m._chunkStep();   // 160 s waiting: keeping up again
+      await r.m._chunkStep();
+      await r.m._chunkStep();
       expect(r.calls.map((c) => c.qos)).toEqual(['normal', 'background']);
     } finally { r.done(); }
   });
@@ -65,7 +53,6 @@ describe('where a chunk runs', () => {
   it('the final chunk, which the user waits on, runs at full speed', () => {
     const lms = read('lib/localMeetingStream.js');
     expect(lms).toContain("const raw = await this._runDiarizeSidecar(pcmPath, models, null, 'final', this._chunkRequest(true), { qos: 'normal' });");
-    // the whole-file pass keeps the priority it always had
     expect(lms).toContain("const raw = await this._runDiarizeSidecar(pcmPath, models, null, 'final');");
   });
 
@@ -113,7 +100,6 @@ describe('where a chunk runs', () => {
 });
 
 describe('a long turn is measured in pieces', () => {
-  // An extractor, faked: a voiceprint that says how many samples it was given.
   function extractor() {
     const sizes = [];
     return {
@@ -152,8 +138,6 @@ describe('a long turn is measured in pieces', () => {
   });
 
   it('the boundary model has one reference, so dropping it frees it', () => {
-    // A `const made = onProvider(...)` holder kept the model alive after `sd = null`: a chunk on
-    // real speech peaked at 378 MB instead of 279 until the holder went.
     const src = read('native/whisper-transcriber/diarize-audio.js');
     expect(src).not.toMatch(/const \w+ = onProvider\(\(\w+\) => new sherpa\.OfflineSpeakerDiarization/);
     expect(src.match(/\(\{ obj: sd, provider(: sdProvider)? \} = onProvider\(/g)).toHaveLength(2);
@@ -192,7 +176,6 @@ describe('the models on another provider, on trial', () => {
       mkdirSync(models);
       writeFileSync(path.join(models, 'sherpa-pyannote-segmentation-3-0.onnx'), 'x');
       writeFileSync(path.join(models, 'nemo_en_titanet_small.onnx'), 'x');
-      // On coreml, the last ten seconds go to the other voice.
       writeFileSync(path.join(dir, 'fake.js'), `
 const fs = require('fs'); let b = '';
 process.stdin.on('data', (d) => { b += d; });

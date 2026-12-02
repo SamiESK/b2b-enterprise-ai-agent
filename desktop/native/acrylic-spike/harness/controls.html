@@ -61,9 +61,6 @@
     <button onclick="setR(320)">MAX</button>
   </div>
   <div class="row">
-    <!-- Per-corner is something DWM window rounding cannot do at all: it has
-         four fixed presets applied uniformly. Useful when the panel is docked
-         to a screen edge and the outer corners should stay square. -->
     <button onclick="setR({tl:32,tr:32,bl:0,br:0})">top only</button>
     <button onclick="setR({tl:0,tr:0,bl:32,br:32})">bottom only</button>
     <button onclick="setR({tl:64,tr:8,bl:8,br:64})">asymmetric</button>
@@ -94,14 +91,11 @@
   const rad = document.getElementById('rad');
   const radval = document.getElementById('radval');
 
-  // Live drag, quiet channel — the point is to FEEL where the radius wants to
-  // sit, which you can't do by typing numbers and re-running.
   rad.addEventListener('input', () => {
     radval.textContent = rad.value;
     window.spike.radius(Number(rad.value));
   });
 
-  // Presets go through the logged channel so the clamp ceiling is reported.
   function setR(v) {
     if (typeof v === 'number') { rad.value = v; radval.textContent = v; }
     else { radval.textContent = JSON.stringify(v); }

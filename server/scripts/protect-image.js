@@ -1,24 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * protect-image.js — a self-hosted server's code, scrambled and compiled to
- * V8 bytecode (ADR 0047: "scramble the bytecode"). Run by the Dockerfile when
- * PROTECT_CODE=1, inside the image's own Node, on a copy of server/:
- *
- *   node server/scripts/protect-image.js /app/server
- *
- * A customer with root on their own server can open the image. This leaves
- * them no comments, no local names and no source: every .js becomes a
- * one-line stub that runs foo.jsc through qm-bytecode.js (the same loader the
- * desktop app ships). Strings stay readable inside the bytecode; that is V8's
- * format, not something this can change. The license check cannot be
- * forged either way (licenseToken.js): this makes patching it out slow.
- *
- * Bytecode is tied to the exact Node build that made it, so this runs in the
- * image it ships in; qm-bytecode.js refuses a mismatch with a message.
- * __tests__ is removed. QuickMind's own production image is not built with it.
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -58,7 +40,6 @@ function protect(root, { log = console.log } = {}) {
   fs.rmSync(path.join(root, '__tests__'), { recursive: true, force: true });
   const scramble = scrambler();
   if (!scramble) throw new Error('esbuild is not installed: the image would ship unscrambled');
-  // The flags qm-bytecode.js sets when it loads: everything compiled now, never thrown away.
   v8.setFlagsFromString('--no-lazy');
   v8.setFlagsFromString('--no-flush-bytecode');
   const files = walk(root).filter((f) => f !== LOADER && f !== 'scripts/protect-image.js');
@@ -67,7 +48,6 @@ function protect(root, { log = console.log } = {}) {
     const p = path.join(root, f);
     let script;
     try {
-      // A script's "#!/usr/bin/env node" line is not JavaScript inside a wrapper.
       const src = scramble(fs.readFileSync(p, 'utf8').replace(/^#![^\n]*/, ''), f);
       script = new vm.Script(Module.wrap(src), { filename: p, produceCachedData: true });
     } catch (e) { throw new Error(`${f}: ${e.message.split('\n')[0]}`); }
@@ -75,7 +55,6 @@ function protect(root, { log = console.log } = {}) {
     fs.writeFileSync(p, stubFor(f));
     n++;
   }
-  // The loader itself stays JavaScript, scrambled.
   const lp = path.join(root, LOADER);
   fs.writeFileSync(lp, scramble(fs.readFileSync(lp, 'utf8'), LOADER));
   fs.rmSync(path.join(root, 'scripts', 'protect-image.js'), { force: true });

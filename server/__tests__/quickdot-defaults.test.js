@@ -4,10 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * QuickDot's built-ins are Polish, Shorten and Explain. Prompt Engineer and
- * Improve retire, but only where the user never touched them.
- */
 const { DEFAULT_PROMPTS, RETIRED, planRetirement } = mod;
 const ROUTE = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'routes', 'quickdot.js'), 'utf8');
 const untouched = (id, extra = {}) => ({ id, name: RETIRED[id].name, prompt: RETIRED[id].prompt, is_builtin: true, shortcut: 'Alt+9', position: 4, ...extra });
@@ -16,7 +12,7 @@ describe('QuickDot built-in presets', () => {
   it('are Polish, Shorten and Explain on Alt+1/2/3; Explain is a read action', () => {
     expect(DEFAULT_PROMPTS.map((p) => [p.id, p.shortcut])).toEqual([['polish', 'Alt+1'], ['shorten', 'Alt+2'], ['explain', 'Alt+3']]);
     expect(DEFAULT_PROMPTS.find((p) => p.id === 'explain').settings.kind).toBe('read');
-    expect(DEFAULT_PROMPTS.find((p) => p.id === 'shorten').settings.kind).toBeUndefined();   // replace
+    expect(DEFAULT_PROMPTS.find((p) => p.id === 'shorten').settings.kind).toBeUndefined();
   });
 
   it('an untouched Prompt Engineer becomes Shorten, an untouched Improve becomes Explain', () => {

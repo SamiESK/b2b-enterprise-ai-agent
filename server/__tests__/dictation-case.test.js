@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
-// A dictation's first letter (2026-10-24: "when dictating, the first letter is
-// not capitalized"). One rule for the desktop's fast path and the server's
-// cleanup (dictationCase.js), decided from the text BEFORE the caret only.
 const require = createRequire(import.meta.url);
 const { caretPosition, applyCaretCase, capitalizeFirst, lowercaseFirst } = require('../dictationCase');
 
@@ -15,8 +12,6 @@ describe('where the caret is', () => {
     expect(caretPosition('All done.')).toBe('start');
     expect(caretPosition('Really?! ')).toBe('start');
     expect(caretPosition('He said "stop."')).toBe('start');
-    // A greeting, then Enter: the email body starts a sentence. Trimming the
-    // break away used to make it read as "Hi Priya," — a continuation.
     expect(caretPosition('Hi Priya,\n\n')).toBe('start');
     expect(caretPosition('Hi Priya,\n')).toBe('start');
   });

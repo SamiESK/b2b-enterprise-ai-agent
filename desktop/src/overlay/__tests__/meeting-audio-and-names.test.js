@@ -8,15 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * A 47-minute Google Meet in Safari: the far end went to digital silence at
- * 13 minutes (`far end reached 790.1s`, every window `peak=0.000`), the friend
- * reached the transcript only as the mic's speaker bleed, and the rest became
- * "Me". And `speaker observations: 0 sample(s)`: Safari refuses the page
- * script names are read with, which only the log ever said.
- */
 
-// A tiny stand-in for the browser's audio plumbing.
 function fakeWindow() {
   const tracks = [];
   const mkStream = (kinds) => {
@@ -83,7 +75,6 @@ describe('when QuickMind cannot see the call, the meeting page says why while it
     const m = read('ipc/meeting.js');
     expect(m).toMatch(/onEyes: _sendEyes/);
     expect(m).toMatch(/state\.sendToWindow\(state\.mainWindow, 'meeting:eyes', _eyes\);/);
-    // The AppleScript-era notices (JavaScript switch, Automation) are gone with the page script.
     expect(m).not.toMatch(/key: 'meeting-names-blocked'/);
     expect(m).not.toMatch(/Allow JavaScript from Apple Events/);
     expect(read('src/overlay/meetings.js')).toMatch(/window\.electronAPI\.onMeetingEyes\?\.\(/);

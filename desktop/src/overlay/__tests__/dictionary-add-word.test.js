@@ -6,13 +6,6 @@ import path from 'node:path';
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * THE ADD WORD WINDOW, MADE TO MAKE SENSE. It opened on a switch, "Correct a
- * misspelling", with an info icon floating in the middle of its row, and the
- * misspelling's field appeared ABOVE the word it corrects. Now: what the
- * window does, the word, then — optional and always in view — what it keeps
- * coming out as, and what QuickMind does with that.
- */
 const html = read('overlay.html');
 const modal = html.slice(html.indexOf('<div id="dvModal"'), html.indexOf('<!-- ══════ QUICKDOT MODAL'));
 const js = read('src/overlay/dictionary.js');
@@ -40,7 +33,6 @@ describe('the Add word window', () => {
   it('the rule is whatever is typed in its field, and one that only repeats the word is none', () => {
     expect(js).toContain("const typed      = soundsIn?.value.trim() || '';");
     expect(js).toContain("const soundsLike = typed.toLowerCase() === word.toLowerCase() ? '' : typed;");
-    // Editing a word with a rule opens with the rule in its field.
     expect(js).toContain("if (soundsIn)    soundsIn.value = (opts.from && String(opts.from).trim()) || '';");
     expect(js).toContain("titleEl.textContent = isEdit ? 'Edit word' : 'Add a word';");
   });

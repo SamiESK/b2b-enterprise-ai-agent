@@ -8,10 +8,8 @@ const BADGE_ICON_PATH = path.join(__dirname, '..', 'assets', 'icons', 'badge-red
 
 let _pollingTimer = null;
 let _badgeCount = 0;
-const _badgeCache = {}; // count → nativeImage
+const _badgeCache = {};
 
-// Render badge in the renderer's canvas at 4x, let Windows scale down crisply.
-// Uses pill shape for multi-digit, background ring for separation, optically centered number.
 async function _renderBadge(count) {
   if (_badgeCache[count]) return _badgeCache[count];
   const win = state.mainWindow;
@@ -84,11 +82,6 @@ async function _updateTaskbarBadge(count) {
   }
 }
 
-/**
- * The Dock / taskbar count: reminders that went off and are neither seen nor
- * archived. Read and archived are two marks since 2026-10-23 (read_at, and
- * dismissed); before, seeing one in the bell archived it. Pure, for the test.
- */
 function unreadCount(list) {
   return (Array.isArray(list) ? list : []).filter((r) => r && r.fired && !r.dismissed && !r.read_at).length;
 }
@@ -108,29 +101,22 @@ function register(deps) {
     clearReminders,
   } = deps;
 
-  // After the bell changes something, count again from the server rather than
-  // guess: a reminder archived after it was read must not take one off twice.
-  // Hovering down the list reads several at once, hence the short wait.
   let _recountTimer = null;
   function _recountSoon() {
     clearTimeout(_recountTimer);
     _recountTimer = setTimeout(async () => {
-      try { _updateTaskbarBadge(unreadCount(await getReminders())); } catch { /* keep the count shown */ }
+      try { _updateTaskbarBadge(unreadCount(await getReminders())); } catch { }
     }, 400);
   }
 
-  // ── Reminders IPC ────────────────────────────────────────────────────────────
 
-  // A list that could not be fetched (the Mac just woke, the network blinked)
-  // is null, not a rejection: one line here instead of Electron's stack trace
-  // for every miss, and the bell keeps what it shows (notifications.js).
   ipcMain.handle('reminders:list', async () => {
     try { return await getReminders(); }
     catch (e) { console.warn(`[reminders] list failed: ${e && e.message}`); return null; }
   });
 
   ipcMain.handle('reminders:create', (_, { title, body, remindAt, conversationId }) => {
-    resetPollBackoff(); // new reminder — return to fast polling so it fires on time
+    resetPollBackoff();
     return createReminder(title, body, remindAt, conversationId);
   });
 
@@ -144,7 +130,6 @@ function register(deps) {
     return result;
   });
 
-  // The bell (src/overlay/notifications.js): seen, all seen, all archived.
   ipcMain.handle('reminders:read', async (_, { id }) => {
     const result = await markReminderRead(id);
     _recountSoon();
@@ -178,7 +163,6 @@ function register(deps) {
     return result;
   });
 
-  // ── Due-reminder polling ─────────────────────────────────────────────────────
 
   async function checkDueReminders() {
     let due;
@@ -194,10 +178,6 @@ function register(deps) {
     for (const reminder of due) {
       try {
         if (Notification.isSupported()) {
-          // Resized 48x48 for a crisp Windows toast; undefined on macOS, where
-          // `icon` is the CONTENT IMAGE and lands to the RIGHT of a left badge
-          // the app cannot choose — the same duplicate logo the daily brief had,
-          // on a notification that is just seen less often.
           const notifIcon = require('../lib/notificationIcon').notificationIcon();
 
           const notification = new Notification({
@@ -232,13 +212,9 @@ function register(deps) {
     return true;
   }
 
-  // Adaptive polling: 30s normally, backing off to 5min after repeated empty
-  // polls (most users have no due reminders most of the time — no point hitting
-  // the API every 30s around the clock). Resets to 30s the moment a reminder is
-  // created or one fires, so timeliness is unaffected when reminders exist.
   const POLL_FAST_MS = 30 * 1000;
   const POLL_SLOW_MS = 5 * 60 * 1000;
-  const EMPTY_POLLS_BEFORE_SLOW = 10; // 10 × 30s = back off after 5 quiet minutes
+  const EMPTY_POLLS_BEFORE_SLOW = 10;
   let _emptyPolls = 0;
   let _currentInterval = POLL_FAST_MS;
 
@@ -263,17 +239,14 @@ function register(deps) {
 
   _schedulePoll(POLL_FAST_MS);
 
-  // Run once immediately so reminders due on startup aren't delayed 30 seconds
   _pollTick();
 
-  // Load initial badge count: went off, not seen, not archived
   (async () => {
     try {
       const all = await getReminders();
       const unread = unreadCount(all);
       if (unread > 0) {
         _badgeCount = unread;
-        // Wait a bit for mainWindow to be ready
         setTimeout(() => _updateTaskbarBadge(_badgeCount), 3000);
       }
     } catch {}

@@ -4,16 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * Drafts (ADR 0039): the part of a reply that is pasted or sent.
- *
- * 2026-11-04: "it should have just pasted that email … I just want to copy
- * that snippet." A reply with a corrected email and one line about the rule
- * it had just fixed was pasted nowhere, because a paste was the whole reply or
- * nothing. The model now puts the message between [DRAFT] and [/DRAFT]; the
- * apps paste and copy only that. The same functions live in the server and
- * the desktop; both run these cases and are compared by source below.
- */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require_ = createRequire(import.meta.url);
 const server = require_(path.join(ROOT, 'server/drafts.js'));
@@ -75,9 +65,6 @@ describe.each(Object.entries(IMPLS))('drafts (%s)', (_name, D) => {
     expect(D.pasteTextOf('')).toBe('');
   });
 
-  // 2026-11-04: "it should be a Send via Gmail … a compose email tab … with the
-  // subject body etc." A new email's draft carries its subject on its first
-  // line; the card shows it as a field and fills Gmail's Subject with it.
   const PAYROLL = 'Subject: Request to Switch to Monthly Payroll – January 2027\n\nHi Irene,\n\nI would like to switch from a biweekly to a monthly payroll schedule starting in January 2027.\n\nThank you,\nSami Eskirjeh';
   const PAYROLL_BODY = PAYROLL.slice(PAYROLL.indexOf('Hi Irene'));
 
@@ -100,10 +87,6 @@ describe.each(Object.entries(IMPLS))('drafts (%s)', (_name, D) => {
     expect(D.splitSubject('Subject: Request to Switch')).toEqual({ subject: 'Request to Switch', body: '' });
   });
 
-  // 2026-11-04 live run: models wrote "Subject: Re: …" on replies in their
-  // thread (Flash-Lite 4 of 4, Flash 1 of 4) although DRAFT_RULES says a reply
-  // has none. "Re:" is mail's own mark of a reply: the line goes, and the draft
-  // is a reply (no subject, never pasted).
   it('a "Re:" subject is the thread\'s own: the line goes, and the draft is a reply', () => {
     const REPLY = 'Hi Sam,\n\nThursday at 3 works for me.\n\nCheers,\nJordan';
     expect(D.splitSubject(`Subject: Re: Quick sync?\n\n${REPLY}`)).toEqual({ subject: '', body: REPLY });
@@ -112,15 +95,11 @@ describe.each(Object.entries(IMPLS))('drafts (%s)', (_name, D) => {
     expect(D.pasteTextOf(`[DRAFT]\nSubject: Re: Quick sync?\n\n${REPLY}\n[/DRAFT]`)).toBe(REPLY);
     expect(D.pasteTextOf(`Subject: Re: Quick sync?\n\n${REPLY}`)).toBe(REPLY);
     expect(D.emailWithoutBlock(`Subject: Re: Quick sync?\n\n${REPLY}`)).toBe(null);
-    // Not a reply's mark: a forward is a new message, and words that start "Re".
     expect(D.splitSubject('Subject: Fwd: Q3 numbers\n\nSee below.').subject).toBe('Fwd: Q3 numbers');
     expect(D.splitSubject('Subject: Regarding the offsite\n\nHi all,').subject).toBe('Regarding the offsite');
     expect(D.splitSubject('Subject: Re-org update\n\nHi all,').subject).toBe('Re-org update');
   });
 
-  // 2026-11-04 live run: asked for the payroll email, the model sometimes wrote
-  // it with no [DRAFT] block. A reply that is ONLY a new email (Subject line,
-  // a blank line, the message) is taken for its draft, so it still gets its card.
   it('a reply that is only a new email, written without its block, is that email', () => {
     expect(D.emailWithoutBlock(PAYROLL)).toBe(PAYROLL);
     expect(D.emailWithoutBlock(`\n  ${PAYROLL}\n`)).toBe(PAYROLL);
@@ -140,14 +119,12 @@ describe.each(Object.entries(IMPLS))('drafts (%s)', (_name, D) => {
   it('a paste goes into the message, so it never carries the subject line', () => {
     expect(D.pasteTextOf(`Here it is.\n\n[DRAFT]\n${PAYROLL}\n[/DRAFT]`)).toBe(PAYROLL_BODY);
     expect(D.pasteTextOf(`[DRAFT]\n${PAYROLL}\n[/DRAFT]`)).toBe(PAYROLL_BODY);
-    expect(D.pasteTextOf(PAYROLL)).toBe(PAYROLL_BODY);   // a reply that is only the email
-    expect(D.pasteTextOf(MIXED)).toBe(EMAIL);            // no subject: as before
+    expect(D.pasteTextOf(PAYROLL)).toBe(PAYROLL_BODY);
+    expect(D.pasteTextOf(MIXED)).toBe(EMAIL);
   });
 });
 
 describe('the two copies are one function', () => {
-  // Each copy's code from its first pattern on, whitespace folded (the type
-  // stripping is left from the phone's TypeScript copy and is a no-op here).
   const body = (src) => src
     .slice(src.indexOf('const MARKER_RE'))
     .split('module.exports')[0]

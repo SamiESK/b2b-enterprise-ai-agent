@@ -4,14 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// A note update made from the strip came back citing a time-zone site that had
-// nothing to do with it (2026-10-22). The request had gone down the web-search
-// path: a clock word ("today's date", "the current time") counts as a weak
-// sign of a live-data question, and a note edit said as "update it with…"
-// never names the note, so nothing marked it as the user's own data. That path
-// strips the notes list and the note ids an update needs, so the model also
-// claimed "updated" with no block behind it, and the web model cited whatever
-// it had searched.
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '..');
@@ -19,8 +11,6 @@ const { withoutClockPhrases } = require_(path.resolve(SERVER, 'clockIntent.js'))
 const { writesNote } = require_(path.resolve(SERVER, 'noteIntent.js'));
 const AI = readFileSync(path.resolve(SERVER, 'routes/ai.js'), 'utf8');
 
-// routes/ai.js's own weak live-data test, read from the file so this checks
-// the real one.
 const WEAK = new RegExp(AI.match(/const WEAK_CURRENT_RE = \/(.+)\/i;/)[1], 'i');
 const weak = (c) => WEAK.test(withoutClockPhrases(c));
 
@@ -89,8 +79,6 @@ describe('routes/ai.js wiring', () => {
     expect(AI).toMatch(/const _noteWrite = require\('\.\.\/noteIntent'\)\.writesNote\(command, conversationHistory\);/);
     const gate = AI.slice(AI.indexOf('const _wantsWeb ='), AI.indexOf('const _explicitSearch ='));
     expect(gate).toMatch(/_noteWrite\s*\n\s*\? STRONG_CURRENT_RE\.test\(command\) \|\| _isLocalLookup\s*\n\s*: PLACE_RE\.test\(command\)/);
-    // An explicit "search the web" is still honoured for anything.
-    // (A continuation never searches: answer-continue.test.js.)
     expect(AI).toMatch(/const useOpenRouterWeb = !_continuing && \(_wantsWeb \|\| _explicitSearch\);/);
   });
 });

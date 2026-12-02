@@ -5,25 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-// THE + MENU FROZE IN A COMPANY'S APP (a MODHS tester, Windows and a Mac,
-// 2026-11-07): "when i open this menu, the whole app just freezes. i cant
-// scroll, can do anything."
-//
-// brand-preload.js runs in every window of a company's app and watches each
-// page for "QuickMind" to rewrite. It wrote an attribute back whenever the
-// value MATCHED /quick\s?(mind|dot)/i, changed or not, and writing an
-// attribute, even to the value it already has, is a mutation its own
-// observer hears. A value that matches but that rewrite() leaves alone
-// ("tryquickmind.com": lowercase, inside a word) was written back forever:
-// the page's thread never came out of it, so it took no click, drew no frame
-// and ran no code again. The + menu met one in the tester's own Chrome tabs:
-// "QuickMind Admin" is short, so the menu adds its site, and the row's title
-// read "QuickMind Admin — tryquickmind.com".
-//
-// The real preload on a page, as enterprise-logo.test.js runs it. A loop
-// would never end (a button's `value` loops without a setAttribute at all),
-// so the observer's runs are counted and the 200th is not passed on, which
-// ends it; a page that settles takes a handful.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SRC = readFileSync(path.join(D, 'brand-preload.js'), 'utf8');
@@ -36,7 +17,7 @@ function page(body = '') {
     ipcRenderer: { sendSync: () => BRAND, on: () => {} },
     contextBridge: { exposeInMainWorld: (k, v) => { window[k] = v; } },
   };
-  const writes = { n: 0 };   // the observer's runs
+  const writes = { n: 0 };
   function CountedObserver(cb) {
     return new window.MutationObserver((records, mo) => {
       if (++writes.n >= LIMIT) { mo.disconnect(); return; }
@@ -49,7 +30,6 @@ function page(body = '') {
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-// Everything /quick\s?(mind|dot)/i finds that rewrite() leaves as it is.
 const UNCHANGED = [
   'tryquickmind.com',
   'https://tryquickmind.com/licenses.html',
@@ -65,8 +45,6 @@ describe('the brand observer settles on a value it does not change', () => {
     const { doc, writes } = page();
     await flush();
     writes.n = 0;
-    // context-picker.js tabRows: a title of 15 characters or less gets its
-    // site; renderItems puts it in the label's text and its title.
     const label = doc.createElement('span');
     label.className = 'ctx-item__label';
     label.textContent = 'QuickMind Admin — tryquickmind.com';
@@ -100,7 +78,6 @@ describe('the brand observer settles on a value it does not change', () => {
   it('a button input\'s value', async () => {
     const { doc, writes } = page('<input id="b" type="button" value="Open tryquickmind.com">');
     await flush();
-    // (Setting a button's value sets its attribute: the observer hears it.)
     expect(writes.n, 'the button in the page as it loads').toBeLessThan(5);
     writes.n = 0;
     const b = doc.getElementById('b');

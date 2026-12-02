@@ -7,15 +7,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * The bell's popover is a native window placed from the bell's
- * getBoundingClientRect() — CSS pixels inside a page that UI scale zooms.
- * Added raw to the window's DIP bounds, that is only right at zoom 1; on a
- * large display the popup opened well short of the bell. The context picker
- * had the identical bug and the identical fix; this pins the popover
- * controller (ipc/popoverWindow.js — shared by the bell popup and the Notes
- * Transforms menu) to the same arithmetic so they cannot diverge again.
- */
 describe('the notification popover anchors in DIPs, not CSS pixels', () => {
   const fn = (src) => src.slice(src.indexOf('function _recomputeAnchor'), src.indexOf('function _place'));
 

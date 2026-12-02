@@ -9,12 +9,6 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-// The activity console's request log (ADR 0037, addendum 2026-11-06, phase 3):
-// one row per request a company's person makes of the AI, failures included,
-// "details of requests, never what anyone asked, dictated or recorded". These
-// drive the real tracker with a stand-in request and response and a database
-// that records what it is asked to write; company-activity-db.test.js runs the
-// SQL against a real Postgres.
 
 const CO = '6725b9b7-02c1-499c-ae2c-76acb959a0d9';
 const SECRET_WORDS = 'Please draft the merger letter to Globex about the layoffs';
@@ -29,7 +23,6 @@ beforeAll(() => {
 });
 beforeEach(() => { writes = []; });
 
-// A stand-in Express response: write/json/end, statusCode, finish and close.
 function fakeRes() {
   const res = new EventEmitter();
   res.statusCode = 200;
@@ -47,7 +40,6 @@ const fakeReq = ({ company = { id: CO, role: 'member' }, sub = 'sub-1', headers 
 });
 const sse = (o) => `data: ${JSON.stringify(o)}\n\n`;
 
-// Run `handler` behind the tracker as Express would; resolves once the row is written.
 async function run(feature, handler, reqOpts) {
   const req = fakeReq(reqOpts);
   const res = fakeRes();

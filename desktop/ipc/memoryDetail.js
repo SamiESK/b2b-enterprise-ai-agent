@@ -1,22 +1,14 @@
-// Native acrylic Memory detail panel — main-process controller.
-// Same story as the search dock (see ipc/memoryDock.js): an in-page panel can't
-// get real frosted glass on Windows because the dashboard page is transparent, so
-// a translucent panel just bleeds the cards behind it through. We float the detail
-// panel as a dedicated transparent WCA-acrylic window over its spot instead. The
-// overlay builds the panel's inner HTML (reusing all its existing render helpers)
-// and ships it here as a string; this window renders it and relays the clicks
-// (close / forget / pin / open-connected-memory) back to the overlay over IPC.
 const path = require('path');
 const { BrowserWindow, ipcMain } = require('electron');
 const state = require('../lib/appState');
 const windowManager = require('../lib/windowManager');
 
 let _ownerWin = null;
-let _rect = null;            // detail rect in the owner's viewport (CSS px)
-let _payload = null;         // last { html, tint } so a fresh window can paint immediately
+let _rect = null;
+let _payload = null;
 let _followHandlers = null;
-let _pollTimer = null;       // bounds poller — tracks the owner through moves the
-let _lastCb = null;          // discrete events miss (title-bar drag, maximize, snap)
+let _pollTimer = null;
+let _lastCb = null;
 
 function _isOpen() {
   return state.memoryDetailWindow && !state.memoryDetailWindow.isDestroyed();
@@ -27,11 +19,6 @@ function _ownerContents() {
 
 function _screenBounds() {
   if (!_rect || !_ownerWin || _ownerWin.isDestroyed()) return null;
-  // Glue the panel to exactly where the in-page element sits in the owner's
-  // content area. Do NOT clamp to the work area — clamping would shove the panel
-  // off the window (e.g. pin its bottom to the screen while its top floats free)
-  // when the window is dragged low. It should track the window 1:1 and simply
-  // clip at the screen edge, like the in-page panel would.
   const cb = _ownerWin.getContentBounds();
   return {
     x: Math.round(cb.x + _rect.x),
@@ -66,9 +53,6 @@ function _attachFollow() {
   _FOLLOW_EVENTS.forEach(ev => _ownerWin.on(ev, move));
   _ownerWin.on('closed', closed);
   _followHandlers = { move, closed };
-  // Poll the owner's content bounds: title-bar (-webkit-app-region) drags, OS
-  // snaps and maximize toggles don't reliably emit move/resize, which would
-  // otherwise leave the panel stranded where it was first placed.
   _lastCb = null;
   _pollTimer = setInterval(() => {
     if (!_isOpen() || !_ownerWin || _ownerWin.isDestroyed()) return;
@@ -104,8 +88,6 @@ function _open(payload, ownerWin) {
   _payload   = { html: (payload && payload.html) || '', tint: (payload && payload.tint) || '' };
   if (!_rect) return;
 
-  // Already open → re-render content (navigating between connected memories) and
-  // re-sync position; no need to recreate the window.
   if (_isOpen()) { _position(); _render(); return; }
 
   const b = _screenBounds();
@@ -134,7 +116,7 @@ function _open(payload, ownerWin) {
       nodeIntegration: false,
     },
   });
-  require('../lib/windowList').keepOutOfWindowList(win);   // part of the main window (lib/windowList.js)
+  require('../lib/windowList').keepOutOfWindowList(win);
   state.memoryDetailWindow = win;
   _attachFollow();
 
@@ -156,7 +138,6 @@ function register() {
   ipcMain.on('memory-detail:reposition', (_e, rect) => { if (rect) { _rect = rect; _position(); } });
   ipcMain.on('memory-detail:close', () => { _close(); });
 
-  // detail window → main → overlay (memory.js handles the actual work)
   ipcMain.on('mdetail:close',  () => { const sc = _ownerContents(); if (sc) sc.send('memory-detail:closed'); });
   ipcMain.on('mdetail:forget', () => { const sc = _ownerContents(); if (sc) sc.send('memory-detail:forget'); });
   ipcMain.on('mdetail:open',   (_e, id) => { const sc = _ownerContents(); if (sc) sc.send('memory-detail:open-related', id); });

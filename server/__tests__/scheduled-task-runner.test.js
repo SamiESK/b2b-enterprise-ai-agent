@@ -8,12 +8,6 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-// ADR 0023 — running a scheduled task, and making one. These run the real
-// runner, task service, usageMeter, planGate and llmAuth against a stand-in
-// database, a stand-in key store and a stand-in model, and pin what must hold
-// with nobody watching: every gate fails CLOSED before any AI is spent, a run
-// pays with the right key and counts as an action, the plan's task limit
-// cannot be passed, and nothing a run writes can create anything.
 
 const dbPath = require.resolve('../db');
 const STUBS = {
@@ -25,17 +19,17 @@ const RELOAD = ['../llmAuth', '../usageMeter', '../planGate', '../config', '../s
 const saved = {};
 
 let queries;
-let users;          // id → { supabase_id, plan }
-let keys;           // supabase_id → key row (llmKeys.activeKeyForSubject)
-let olderActive;    // COUNT of the user's older active tasks
-let activeNow;      // COUNT of the user's active tasks (createTask, resume)
+let users;
+let keys;
+let olderActive;
+let activeNow;
 let failUsageRead;
-let failPlanRead;   // the plan's read fails (a database blip)
+let failPlanRead;
 let aiCalls;
 let aiChunks;
-let lockedRow;      // what updateTask's SELECT … FOR UPDATE finds
-let recentStatuses; // the task's latest runs that ran, newest first (the failure streak)
-let pruned;         // rows the prune's DELETE removes
+let lockedRow;
+let recentStatuses;
+let pruned;
 let Run, ST, A;
 
 function fakeQuery(sql, params = []) {
@@ -100,7 +94,6 @@ let seq = 0;
 beforeEach(() => {
   queries = []; aiCalls = []; olderActive = 0; activeNow = 0; failUsageRead = false; failPlanRead = false; lockedRow = null;
   recentStatuses = []; pruned = 0;
-  // A fresh user each test: planGate and checkQuota cache per user for 30s.
   seq += 1;
   users = {
     [`u-pro-${seq}`]: { supabase_id: `sub-pro-${seq}`, plan: 'pro' },
@@ -180,13 +173,13 @@ describe('every gate fails closed, before any AI is spent', () => {
   });
 
   it('past the plan\'s task limit (a downgrade): skipped and paused, the oldest keep running', async () => {
-    olderActive = 10;   // Pro keeps 10; this task is the eleventh
+    olderActive = 10;
     const run = await Run.runTask(task(`u-pro-${seq}`));
     expect(aiCalls).toHaveLength(0);
     expect(run).toMatchObject({ status: 'skipped', reason: 'over_limit' });
     const [rel] = sqlOf(/UPDATE scheduled_tasks\s+SET running_since = NULL/);
-    expect(rel.params[3]).toBe(true);   // paused = paused OR true
-    expect(rel.params[4]).toBe('over_limit');   // last_reason, for the Tasks page
+    expect(rel.params[3]).toBe(true);
+    expect(rel.params[4]).toBe('over_limit');
   });
 
   it('Free (tasks locked): a task made before the lock pauses at its next run, before any AI', async () => {
@@ -195,19 +188,17 @@ describe('every gate fails closed, before any AI is spent', () => {
     expect(aiCalls).toHaveLength(0);
     expect(run).toMatchObject({ status: 'skipped', reason: 'plan' });
     const [rel] = sqlOf(/UPDATE scheduled_tasks\s+SET running_since = NULL/);
-    expect(rel.params[3]).toBe(true);     // paused
-    expect(rel.params[4]).toBe('plan');   // "your plan doesn't include tasks, so it was paused"
+    expect(rel.params[3]).toBe(true);
+    expect(rel.params[4]).toBe('plan');
   });
 
   it('a plan that cannot be read is an error, never Free: the task is not paused', async () => {
-    // A paying user's task once paused here: the read's "could not tell" came
-    // back as Free, and Free pauses tasks. Now it is no run, as any failed read.
     failPlanRead = true;
     const run = await Run.runTask(task(`u-pro-${seq}`));
     expect(aiCalls).toHaveLength(0);
     expect(run).toMatchObject({ status: 'error', reason: 'run_failed' });
     const [rel] = sqlOf(/UPDATE scheduled_tasks\s+SET running_since = NULL/);
-    expect(rel.params[3]).toBe(false);   // not paused
+    expect(rel.params[3]).toBe(false);
   });
 
   it('a user who is gone: no run', async () => {
@@ -359,7 +350,6 @@ describe('the wiring', () => {
   });
 
   it('a standing-task ask does not also run its own web search', () => {
-    // (Nor does a question about the user's own tasks: scheduled-tasks.test.js.)
     expect(ai).toMatch(/const _wantsWeb = !_hasShot && !_standingAsk && !_ownDataAsk && \(/);
   });
 
@@ -379,7 +369,6 @@ describe('the wiring', () => {
 });
 
 describe('the safety nets (ADR 0023)', () => {
-  // The rules are pure: any instance reads the same numbers and words.
   const R = require('../scheduledTaskRules');
   const failingModel = { fastChatCompletionStream: async function* () { yield { __modelId: 'm' }; throw new Error('upstream 502'); } };
   async function withModel(fake, fn) {
@@ -399,10 +388,10 @@ describe('the safety nets (ADR 0023)', () => {
     expect(run).toMatchObject({ status: 'skipped', reason: 'declined', summary: "I can't keep watch on a private person." });
     const [rel] = sqlOf(/UPDATE scheduled_tasks\s+SET running_since = NULL/);
     expect(rel.params[4]).toBe('declined');
-    expect(rel.params[5]).toBe(true);   // stop
+    expect(rel.params[5]).toBe(true);
     expect(rel.sql).toMatch(/stopped_at = CASE WHEN \$6 AND stopped_at IS NULL THEN NOW\(\) ELSE stopped_at END/);
     expect(rel.sql).toMatch(/paused = paused OR \$4 OR \$6/);
-    expect(sqlOf(/INSERT INTO usage_events/)).toHaveLength(1);   // the search was paid for: it counts
+    expect(sqlOf(/INSERT INTO usage_events/)).toHaveLength(1);
   });
 
   it('an update with a stray decline block in it is an update: never stopped, block removed', async () => {
@@ -431,7 +420,7 @@ describe('the safety nets (ADR 0023)', () => {
     const run = await withModel(failingModel, () => Run.runTask(task(`u-pro-${seq}`)));
     expect(run).toMatchObject({ status: 'error', reason: 'failing' });
     const [rel] = sqlOf(/UPDATE scheduled_tasks\s+SET running_since = NULL/);
-    expect(rel.params[3]).toBe(true);        // paused
+    expect(rel.params[3]).toBe(true);
     expect(rel.params[4]).toBe('failing');
   });
 
@@ -443,7 +432,7 @@ describe('the safety nets (ADR 0023)', () => {
     run = await withModel(failingModel, () => Run.runTask(task(`u-pro-${seq}`)));
     expect(run.reason).toBe('run_failed');
     const streak = sqlOf(/SELECT status FROM scheduled_task_runs/);
-    expect(streak[0].sql).toMatch(/status IN \('ok', 'error'\)/);   // skipped runs never break or make a streak
+    expect(streak[0].sql).toMatch(/status IN \('ok', 'error'\)/);
     expect(streak[0].params).toEqual(['task-1', R.FAILS_BEFORE_PAUSE - 1]);
   });
 

@@ -1,12 +1,8 @@
-/* ══ TEXT-TO-SPEECH — read AI responses aloud (Deepgram Aura via the server) ══
-   - speak(text, btn): one-shot (the per-response speaker button).
-   - ttsStreamReset/Feed/Flush: streaming mode for AI Voice mode — speaks each
-     sentence as it's generated so the voice keeps pace with the answer. */
 
-let _audio = null;        // current HTMLAudioElement
-let _activeBtn = null;    // button currently loading/playing (one-shot mode)
-let _gen = 0;             // bumped on any stop/reset to invalidate in-flight work
-const _cache = new Map(); // text → object URL (audio blob)
+let _audio = null;
+let _activeBtn = null;
+let _gen = 0;
+const _cache = new Map();
 
 const ICON_SPEAK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const ICON_STOP  = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
@@ -32,7 +28,7 @@ function _flashError(btn, msg) {
   setTimeout(() => { if (!btn.classList.contains('tts-playing') && !btn.classList.contains('tts-loading')) _setBtn(btn, 'idle'); }, 3000);
 }
 
-let _curResolve = null; // resolves the in-flight streaming-queue playback on stop
+let _curResolve = null;
 
 export function stopSpeaking() {
   _gen++;
@@ -58,10 +54,8 @@ async function _fetchAudioUrl(text) {
   return url;
 }
 
-// Strip markdown / code so the voice reads clean prose, not "asterisk asterisk".
 function _forTts(s) {
   return (s || '')
-    // A draft's markers (ADR 0039) are not words: "[DRAFT]" was read as "draft".
     .replace(/\\?\[\\?\/?DRAFT\\?\]/g, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]+)`/g, '$1')
@@ -76,7 +70,6 @@ function _forTts(s) {
     .trim();
 }
 
-/* ── One-shot (speaker button) ────────────────────────────────────────────── */
 export async function speak(text, btn = null) {
   const clean = _forTts(text);
   if (!clean) return;
@@ -109,23 +102,20 @@ export function makeSpeakBtn(getTextFn) {
   return btn;
 }
 
-/* ── Streaming (AI Voice mode) ─────────────────────────────────────────────── */
-let _queue = [];           // pending {text}
+let _queue = [];
 let _queueRunning = false;
-let _consumed = 0;         // chars of the accumulated text already enqueued
+let _consumed = 0;
 
 export function ttsStreamReset() {
-  stopSpeaking();          // bumps _gen, clears queue/audio
+  stopSpeaking();
   _consumed = 0;
 }
 
-// Feed the full accumulated (marker-stripped) answer text. Enqueue any NEW
-// complete sentences past what we've already spoken.
 export function ttsStreamFeed(fullText) {
   const t = fullText || '';
   if (t.length <= _consumed) return;
   const pending = t.slice(_consumed);
-  const re = /[.!?](?=\s|$)|\n+/g;   // sentence end: . ! ? before space/EOL, or newline
+  const re = /[.!?](?=\s|$)|\n+/g;
   let m, lastEnd = 0;
   while ((m = re.exec(pending)) !== null) {
     const end = m.index + m[0].length;
@@ -136,7 +126,6 @@ export function ttsStreamFeed(fullText) {
   _consumed += lastEnd;
 }
 
-// At finalize, speak whatever's left (the last sentence with no terminal punctuation).
 export function ttsStreamFlush(fullText) {
   ttsStreamFeed(fullText);
   const rem = _forTts((fullText || '').slice(_consumed));
@@ -157,7 +146,6 @@ async function _pump() {
   if (myGen === _gen) _queueRunning = false;
 }
 
-// Synthesize + play one sentence; resolve when it ENDS so the next plays in order.
 function _playBlocking(text, gen) {
   return new Promise(async (resolve) => {
     _curResolve = resolve;

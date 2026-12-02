@@ -1,19 +1,3 @@
-/* ══ SHARED MIC ACQUISITION ══
-   Ranked microphone resolution, used by every recording path but the pill's
-   hotkey take (lib/readyMic.js, same rules): the strip's and the chat's mics,
-   and meetings. Settings → Microphone (qm_mic_device):
-     1. the mic the user picked there, if still present;
-     2. for dictation and commands, the built-in mic ("Built-in mic
-        (recommended)", the default): a Bluetooth headset's mic switches it to
-        call quality, starts late and loses the first words. Not on
-        "Auto-detect" (AUTO_MIC), and not for a meeting, which follows the
-        computer's setting: the call app already holds the headset's mic;
-     3. the system default.
-   A saved device that's been unplugged silently falls down the list instead of
-   failing the recording (the old behavior when a picked headset disappeared).
-   The last candidate's error is rethrown so callers keep their existing
-   NotFoundError / NotAllowedError classification ("No microphone found" vs
-   "Mic access denied"). */
 import { AUTO_MIC, ownMic } from './mic-watch.js';
 
 function _savedMicId() {
@@ -23,7 +7,7 @@ function _savedMicId() {
 export async function acquireMic(baseConstraints = {}, { meeting = false } = {}) {
   const saved = _savedMicId();
   const candidates = [];
-  let devs = null;   // listed once, only when needed
+  let devs = null;
   const listed = async () => {
     if (devs === null) {
       try { devs = await navigator.mediaDevices.enumerateDevices(); } catch { devs = undefined; }
@@ -32,7 +16,6 @@ export async function acquireMic(baseConstraints = {}, { meeting = false } = {})
   };
   if (saved && saved !== AUTO_MIC) {
     const list = await listed();
-    // enumeration failed — still try the saved id below
     const present = !list || list.some((d) => d.kind === 'audioinput' && d.deviceId === saved);
     if (present) candidates.push({ label: 'saved', extra: { deviceId: { exact: saved } } });
     else console.warn('[mic] saved mic not connected — falling back');

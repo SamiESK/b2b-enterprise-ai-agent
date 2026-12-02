@@ -10,22 +10,9 @@ const { boundSpeakers } = require_(path.join(DESKTOP, 'lib', 'speakerBounds.js')
 const { repairByScreen } = require_(path.join(DESKTOP, 'lib', 'speakerFusion.js'));
 const { evaluate, summarize } = require_(path.join(DESKTOP, 'lib', 'speakerMetrics.js'));
 
-/**
- * THE PIPELINE AFTER THE CLUSTERER IS MEASURED IN CI, ON EVERY CHANGE.
- *
- * The audio models cannot run here (no sherpa, no models). What CAN run is
- * everything the parent does with the clusterer's regions: the screen repair
- * and the bounds. So this test generates meetings with known truth, corrupts
- * the clusterer's answer the ways ADR 0009's field reports describe —
- * phantom fragments, one person split across labels, two people merged —
- * runs the pipeline, and asserts the metrics. The thresholds are the floor:
- * a change that drops below them fails the build. The numbers themselves are
- * printed so a change that RAISES them can raise the floor.
- */
 
 function lcg(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 
-/** A meeting: N people take turns of 5–25 s with 0.5 s gaps, for `minutes`. */
 function makeTruth(rnd, people, minutes) {
   const names = ['John', 'Martin', 'Dana', 'Priya', 'Alex', 'Wei'].slice(0, people);
   const turns = [];
@@ -39,7 +26,6 @@ function makeTruth(rnd, people, minutes) {
   return turns;
 }
 
-/** The clusterer's answer, corrupted. */
 function corrupt(rnd, truth, { phantoms = 0, splitPerson = null, mergePair = null }) {
   const names = [...new Set(truth.map((t) => t.speaker))];
   const idOf = new Map(names.map((n, i) => [n, i]));
@@ -48,9 +34,7 @@ function corrupt(rnd, truth, { phantoms = 0, splitPerson = null, mergePair = nul
   for (const t of truth) {
     let id = idOf.get(t.speaker);
     if (mergePair && mergePair.includes(t.speaker)) id = idOf.get(mergePair[0]);
-    // a person split across two labels: every other turn of theirs gets a second id
     if (splitPerson && t.speaker === splitPerson && rnd() < 0.5) { if (!idOf.has(`${splitPerson}#2`)) idOf.set(`${splitPerson}#2`, next++); id = idOf.get(`${splitPerson}#2`); }
-    // the boundary pass over-cuts: 1–3 pieces per turn
     const pieces = 1 + Math.floor(rnd() * 3);
     const d = (t.end - t.start) / pieces;
     for (let i = 0; i < pieces; i++) regions.push({ start: t.start + i * d, end: t.start + (i + 1) * d, speaker: id });
@@ -58,12 +42,11 @@ function corrupt(rnd, truth, { phantoms = 0, splitPerson = null, mergePair = nul
   for (let i = 0; i < phantoms; i++) {
     const t = truth[Math.floor(rnd() * truth.length)];
     const at = t.start + rnd() * Math.max(0.1, t.end - t.start - 1);
-    regions.push({ start: at, end: at + 0.6 + rnd() * 0.8, speaker: next++ });   // 0.6–1.4 s, its own label
+    regions.push({ start: at, end: at + 0.6 + rnd() * 0.8, speaker: next++ });
   }
   return regions.sort((a, b) => a.start - b.start);
 }
 
-/** What the screen saw: every truth turn lit under its name (the ideal witness). */
 const intervalsFrom = (truth) => truth.map((t) => ({ startSec: t.start, endSec: t.end, name: t.speaker, self: false }));
 const roster = (truth) => new Set(truth.map((t) => t.speaker)).size;
 
@@ -106,10 +89,9 @@ describe('the pipeline after the clusterer, measured', () => {
   });
 
   it('the screen repair fixes the splits and the merges the bounds cannot know about', () => {
-    expect(full.countExact).toBe(CASES.length);          // every meeting: the right number of people
+    expect(full.countExact).toBe(CASES.length);
     expect(full.purity).toBeGreaterThanOrEqual(0.99);
     expect(full.attributionError).toBeLessThanOrEqual(0.01);
-    // and it never makes a phantom-only case worse than the bounds did
     const phantomFull = CASES.filter((c) => c.name.endsWith('phantoms')).map((c) => run(c.regions, c.truth));
     expect(phantomFull.every((r) => r.countError === 0)).toBe(true);
   });

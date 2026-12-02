@@ -16,19 +16,6 @@ const DICT  = read('ipc/dictionary.js');
 const MAIN  = read('main.js');
 const STRIP = read('src/strip/ipc-handlers.js');
 
-/**
- * RIGHT-CLICK DID NOTHING.
- *
- * Not in the overlay's textarea, not on a highlighted answer in the strip. The
- * only menus in the app were the tray's and the macOS application menu. This
- * adds the one users expect — Cut/Copy/Paste, plus the QuickMind actions the
- * highlight makes possible — and does it ONCE, from main's `context-menu`
- * event, for both windows.
- *
- * The menu's contents are a pure function (exercised for real below); the
- * Electron wiring spans two window constructors, the dot, the dictionary and
- * the strip renderer, so that is asserted from source.
- */
 
 const ALL_ON  = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
 const PRESETS = [{ id: 'polish', name: 'Polish' }, { id: 'improve', name: 'Improve' }];
@@ -96,7 +83,6 @@ describe('what the menu contains', () => {
       expect(t.some((i) => i.submenu)).toBe(false);
       const seps = t.map((i, n) => (i.type === 'separator' ? n : -1)).filter((n) => n >= 0);
       expect(seps).toEqual([1]);
-      // …and the same when the field is absent or full of junk.
       expect(ids(build({ selectionText: 'x', isEditable: false }))).toEqual([M.COPY, M.ADD_TO_DICTIONARY, M.ASK]);
       expect(ids(build({ selectionText: 'x', isEditable: false, presets: [null, {}, { id: 'p', name: '  ' }] })))
         .toEqual([M.COPY, M.ADD_TO_DICTIONARY, M.ASK]);
@@ -110,7 +96,6 @@ describe('what the menu contains', () => {
       expect(sub.label).toBe('QuickDot');
       expect(sub.submenu.map((r) => r.presetId)).toEqual(many.map((p) => p.id));
       expect(t.filter((i) => i.id === M.PRESET), 'no flat preset rows beside it').toEqual([]);
-      // At the threshold itself they stay flat.
       const flat = build({ selectionText: 'x', isEditable: false, presets: many.slice(0, cm.PRESET_FLAT_MAX) });
       expect(flat.some((i) => i.submenu)).toBe(false);
       expect(flat.filter((i) => i.id === M.PRESET).length).toBe(cm.PRESET_FLAT_MAX);
@@ -160,7 +145,6 @@ describe('one wiring, both windows', () => {
       "state.mainWindow, store, 'overlay'",
       "win, store, 'strip'",
     ]);
-    // …and each call sits inside the constructor it belongs to.
     const overlayFn = WM.slice(WM.indexOf('function createOverlayWindow('), WM.indexOf('function createOverlayWindow(') + 40000);
     expect(overlayFn.indexOf("attachContextMenu(state.mainWindow, store, 'overlay')")).toBeGreaterThan(-1);
     const pillFn = WM.slice(WM.indexOf('function createPillWindow('), WM.indexOf('function createOverlayWindow('));
@@ -171,7 +155,6 @@ describe('one wiring, both windows', () => {
     expect(WM).toMatch(/webContents\.on\('context-menu', \(_e, params\)/);
     expect(WM).toMatch(/selectionText: params\.selectionText,\s*\n\s*isEditable: params\.isEditable,\s*\n\s*editFlags: params\.editFlags,/);
     for (const f of ['src/overlay', 'src/strip']) {
-      // No renderer builds its own menu.
       expect(read(`${f}/main.js`)).not.toMatch(/contextmenu/i);
     }
   });
@@ -203,9 +186,7 @@ describe('the strip is a special window — verified, restored', () => {
     expect(fn).toMatch(/const onClosed = \(\) => \{ if \(restoreFocusable\) restoreFocusable\(\); \};/);
     expect(fn).toMatch(/menu\.once\('menu-will-close', onClosed\);/);
     expect(fn).toMatch(/menu\.popup\(\{ window: win, \.\.\.pos, callback: onClosed \}\);/);
-    // The restore nulls itself first, so the second exit is a no-op.
     expect(fn).toMatch(/restoreFocusable = \(\) => \{\s*\n\s*restoreFocusable = null;/);
-    // And it defers to whoever owns the flag now: back to false only while collapsed.
     expect(fn).toMatch(/if \(!win\.isDestroyed\(\) && state\.pillViewMode !== 'expanded'\) win\.setFocusable\(false\);/);
   });
 
@@ -225,20 +206,15 @@ describe('the strip is a special window — verified, restored', () => {
 
 describe('the actions reuse what exists', () => {
   it('presets run through the dot\'s ONE auto-run path — shared with the hotkey', () => {
-    // Exactly one place sends magic-dot:auto-run…
     expect((DOT.match(/webContents\.send\('magic-dot:auto-run'/g) || []).length).toBe(1);
-    // …inside _showDotAndAutoRun, which both the hotkey and the menu call.
     expect(DOT).toMatch(/function _showDotAndAutoRun\(prompt, text, via\)/);
     expect(DOT).toMatch(/_showDotAndAutoRun\(currentPrompt, text, `Hotkey \$\{sc\}`\);/);
     expect(DOT).toMatch(/return _showDotAndAutoRun\(prompt, t, 'Context menu'\);/);
-    // The menu hands over text it already has: no clipboard read, exact editability.
     const run = DOT.slice(DOT.indexOf('state.runQuickDotPreset = '), DOT.indexOf('// ── QuickDot: dynamic global shortcuts'));
     expect(run).toMatch(/_pendingSelectionRead = false;/);
     expect(run).toMatch(/_isEditable = !!editable;/);
     expect(run).toMatch(/_editablePromise = Promise\.resolve\(_isEditable\);/);
     expect(run).toMatch(/_targetHwnd = targetHwnd \|\| null;/);
-    // And the preset list comes from the dot's default, not a second copy.
-    // (a company's app never sets it: it has no dot, 2026-11-08, so its menu has no presets)
     expect(DOT).toMatch(/state\.listQuickDotPresets = \(\) => store\.get\('quickDotPrompts', DEFAULT_QUICKDOT_PROMPTS\);/);
     expect(WM).not.toMatch(/DEFAULT_QUICKDOT_PROMPTS/);
     expect(WM).not.toMatch(/store\.get\('quickDotPrompts'/);
@@ -251,23 +227,19 @@ describe('the actions reuse what exists', () => {
     expect(DICT).toMatch(/return \{ addEntry, deleteEntry, noteAdded, noteServerAdded \};/);
     expect(MAIN).toMatch(/state\.addDictionaryEntry = _dictionaryOps\.addEntry;/);
     expect(WM).toMatch(/state\.addDictionaryEntry\(word\)/);
-    // The settings list learns about it the way it learns about an auto-learn.
     const fn = WM.slice(WM.indexOf('case M.ADD_TO_DICTIONARY'), WM.indexOf('case M.ASK'));
     expect(fn).toMatch(/webContents\.send\('dictionary-changed'\)/);
   });
 
   it('Ask QuickMind rides the existing pending-message delivery, with a run flag the strip honours', () => {
     expect(WM).toMatch(/state\._pendingStripUserMessage = \{ transcript: selection\.trim\(\), run: true \};\s*\n\s*return expandStrip\(store, \{ mode: 'command' \}\);/);
-    // Delivery still takes the voice path's bare string…
     const deliver = WM.slice(WM.indexOf('function _deliverPendingStripUserMessage('), WM.indexOf('// Replaces the on-demand createMiniStripWindow'));
     expect(deliver).toMatch(/typeof _raw === 'string' \? \{ transcript: _raw \} : \{ \.\.\._raw \}/);
     expect(deliver).toMatch(/webContents\.send\('strip-user-message', payload\)/);
     expect(read('ipc/pill.js')).toMatch(/state\._pendingStripUserMessage = transcript;/);
-    // …and the strip sends a `run` message through its own typed pipeline.
     expect(STRIP).toMatch(/onUserMessage\(\(\{ transcript, run \}\) =>/);
     expect(STRIP).toMatch(/if \(run\) \{ runCommand\(transcript\); return; \}/);
     expect(STRIP).toMatch(/import \{[^}]*\brunCommand\b[^}]*\} from '\.\/run-command\.js';/);
-    // The flag short-circuits BEFORE the bubble, or the question would be drawn twice.
     const h = STRIP.slice(STRIP.indexOf('onUserMessage(({ transcript, run })'), STRIP.indexOf('/* ── Strip mode ── */'));
     expect(h.indexOf('if (run)')).toBeLessThan(h.indexOf('beginStreamingBubble('));
   });

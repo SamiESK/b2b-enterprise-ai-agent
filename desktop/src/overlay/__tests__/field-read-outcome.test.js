@@ -8,9 +8,6 @@ const desktopRoot = path.resolve(__dirname, '../../..');
 const src = readFileSync(path.join(desktopRoot, 'lib/dictionaryCorrection.js'), 'utf8');
 const script = src.match(/const script = `([\s\S]*?)`;/)?.[1] || '';
 
-// `_readFieldText` needs a focused window and a live osascript, so the reply
-// contract and the AppleScript that produces it are asserted at source level
-// (see CLAUDE.md on this file's testing shape).
 
 describe('macOS field-read AppleScript', () => {
   it('exists and is a System Events tell block', () => {
@@ -18,9 +15,6 @@ describe('macOS field-read AppleScript', () => {
     expect(script.trim()).toMatch(/end tell$/);
   });
 
-  // Chromium and Electron keep their accessibility tree switched off until an
-  // assistive client asks. Without this, every read in Chrome, Edge, Slack,
-  // VS Code and Discord came back empty — the reported symptom.
   it('asks Chromium/Electron apps to publish their accessibility tree', () => {
     expect(script).toMatch(/set value of attribute "AXManualAccessibility" of frontApp to true/);
   });
@@ -47,9 +41,6 @@ describe('macOS field-read AppleScript', () => {
     }
   });
 
-  // A bare string cannot separate "field is empty" from "app publishes nothing"
-  // from "nothing is focused", and conflating them is what kept the failure
-  // invisible.
   it('answers with a tagged reply', () => {
     expect(script).toMatch(/return "ok\|"/);
     expect(script).toMatch(/return "empty\|"/);
@@ -69,9 +60,6 @@ describe('field-read outcome reporting', () => {
     expect(src).toMatch(/out\.slice\(bar \+ 1\)/);
   });
 
-  // The latch bug: `else _axOk = true` meant one read that exited 0 with empty
-  // output marked accessibility healthy forever and silenced every real failure
-  // after it. That is why the reported log had no warning in it at all.
   it('no longer latches accessibility as healthy', () => {
     expect(src).not.toMatch(/_axOk/);
     expect(src).not.toMatch(/_axWarned/);

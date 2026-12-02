@@ -5,25 +5,6 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import path from 'path';
 
-// ── ONE CONTRACT, EVERY CAPTURE PATH (ADR 0032) ──────────────────────────────
-//
-// Screen context is read by four paths that grew apart: the Windows bare
-// capture (screenCapture.captureScreenContextForHwnd), the Windows pinned-tab
-// ladder (commandContext.readExplicitAppsWin), and macOS's pinned and bare
-// reads (macCapture.extractTextMac / captureFrontmostContextMac). Each fix
-// landed in one of them, and the others kept the bug: a pinned Zillow tab on
-// Windows went out as title + URL while the same window unpinned got a picture
-// (2026-10-28); a Google Sheet's menus passed as its content on both platforms.
-//
-// The rules every path keeps, run here on the real modules with only the native
-// pieces faked:
-//   1. what is on screen and could not be read goes out as a picture, with an
-//      honest note;
-//   2. one of Google's editors read from its page text is the page around the
-//      content: said so, and pictured;
-//   3. a tab in the background is never pictured (its window shows another
-//      page) and never passed off as read;
-//   4. an editor's address is never fetched (a private one is a sign-in page).
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(HERE, '..', '..', '..');
@@ -32,7 +13,6 @@ const R = (rel) => require_.resolve(path.join(D, rel));
 const stub = (rel, exp) => { const id = R(rel); require_.cache[id] = { id, filename: id, loaded: true, exports: exp }; };
 const fresh = (rel) => { const id = R(rel); delete require_.cache[id]; return require_(id); };
 
-// A decodable picture of a real window: 400×300, not blank.
 const BITMAP = Buffer.alloc(400 * 300 * 4).map((_, i) => ((i >> 2) % 7 < 3 ? 20 : 230));
 const E = {
   app: { getPath: () => '/tmp', isPackaged: false, on() {} },
@@ -46,15 +26,12 @@ const E = {
 const EID = require_.resolve('electron', { paths: [D] });
 require_.cache[EID] = { id: EID, filename: EID, loaded: true, exports: E };
 
-// osascript for the macOS paths: the tab is found by its title, and its script
-// answers with `macPage` (address + what the page read gave); the window's
-// active tab is `macPage.active`, the tab asked about unless a test says not.
 let macPage = { url: '', body: '', active: '' };
 require_('child_process').exec = (cmd, opts, cb) => {
   if (typeof opts === 'function') { cb = opts; opts = {}; }
   const file = (cmd.match(/"([^"]+)"$/) || [])[1];
   let script = '';
-  try { script = readFileSync(file, 'utf8'); } catch { /* none */ }
+  try { script = readFileSync(file, 'utf8'); } catch { }
   const out = script.includes('<<<QMBODY>>>') ? `${macPage.url}<<<QMBODY>>>${macPage.body}`
     : /(active|current) tab of front window/.test(script) ? macPage.active
       : '';
@@ -80,7 +57,6 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); setPlatform(realPlatform); });
 
-// ── Windows, bare capture: the window in front ───────────────────────────────
 function winBare({ title, uiaText }) {
   const calls = { print: [] };
   stub('lib/winFocus.js', { getForegroundWindow: () => 777 });
@@ -94,7 +70,6 @@ function winBare({ title, uiaText }) {
   return { sc: fresh('lib/screenCapture.js'), calls };
 }
 
-// ── Windows, pinned tabs: the ladder ─────────────────────────────────────────
 function winPinned({ showing, uiaText = null }) {
   const calls = { shots: [] };
   stub('lib/screenCapture.js', {
@@ -109,7 +84,6 @@ function winPinned({ showing, uiaText = null }) {
 }
 const SHEET_TAB = { hwnd: '100', isBrowserTab: true, tabTitle: 'Clips Engine - Google Sheets', displayName: 'Clips Engine', url: SHEET_URL };
 
-// ── macOS: the same tab read by its title ────────────────────────────────────
 function mac(page) {
   macPage = page;
   setPlatform('darwin');
@@ -132,8 +106,6 @@ describe('1 · on screen and unreadable → a picture, on every path', () => {
     expect(r.text).toMatch(/ON SCREEN — their text could not be read/);
   });
 
-  // Safari: Chrome's empty read first offers to turn on its JavaScript setting
-  // and retries a thin Accessibility harvest (seconds of real waiting).
   it('macOS pinned and bare: a tab that read nothing', async () => {
     const m = mac({ url: 'https://example.com/app', body: '', active: 'Example app' });
     const spec = { appName: 'Safari', tabTitle: 'Example app', displayName: 'Example' };

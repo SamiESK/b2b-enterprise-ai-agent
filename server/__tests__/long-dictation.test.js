@@ -4,11 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// A long dictation's cleanup, 2026-11-09: "give the cleanup more room, and
-// paste the uncleaned transcript when it still runs out". The answer was
-// capped at 2,048 tokens (about 1,100-1,200 words on Haiku 5.5), and the word
-// check, which counts a word as kept if it appears anywhere in the answer, let
-// a cut answer through: the paste was missing its end, with no word about it.
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.join(__dirname, '..');
@@ -18,7 +13,6 @@ const C = require('../config');
 const R = require('../dictationRoom');
 const M = C.OPENROUTER.models;
 
-// Ordinary prose, 1,500 words of it: the docs' own sentences.
 const PROSE = (read('../docs/adr/0035-the-mic-is-ready-before-the-key.md') + '\n' + read('../docs/adr/0044-big-files.md'))
   .replace(/[`#*|>[\]()_]/g, ' ').split(/\s+/).filter(Boolean);
 const words = (n) => PROSE.slice(0, n).join(' ');
@@ -27,7 +21,6 @@ describe('the room grows with the dictation', () => {
   it('a short dictation keeps the floor it had; a long one gets room for every word; never past the cap', () => {
     expect(R.cleanupMaxTokens('see you at four')).toBe(C.TOKENS.dictationCleanup);
     expect(C.TOKENS.dictationCleanup).toBe(2048);
-    // 1,200 words need ~2,100 tokens at Haiku 5.5's ~1.75 a word: past the old cap.
     expect(R.cleanupMaxTokens(words(1200))).toBeGreaterThan(1200 * 1.75 + 400);
     expect(R.cleanupMaxTokens(words(1200))).toBe(1200 * 2.5 + 512);
     expect(R.cleanupMaxTokens(words(5000 > PROSE.length ? PROSE.length : 5000))).toBeLessThanOrEqual(C.TOKENS.dictationCleanupMax);
@@ -43,7 +36,7 @@ describe('the cleanup answers before the client stops waiting', () => {
     expect(R.cleanupDeadlineMs({ waitMs: 100_000, startedAt: 0, now: 0 })).toBe(95_000);
     expect(R.cleanupDeadlineMs({ waitMs: 10 ** 7, startedAt: 0, now: 0 })).toBe(175_000);
     expect(R.cleanupDeadlineMs({ waitMs: 'soon', startedAt: 0, now: 0 })).toBe(25_000);
-    expect(R.cleanupDeadlineMs({ waitMs: 1000, startedAt: 0, now: 0 })).toBe(25_000);   // too short to be a wait
+    expect(R.cleanupDeadlineMs({ waitMs: 1000, startedAt: 0, now: 0 })).toBe(25_000);
     expect(R.cleanupDeadlineMs({ startedAt: 0, now: 60_000 })).toBe(3_000);
   });
 });
@@ -58,8 +51,6 @@ describe('why the limit, not the word check, has to keep a cut answer out', () =
 });
 
 describe('the real cleanDictation, its model and database stood in for', () => {
-  // As dictation-model.test.js: the model answers `reply`, says how it
-  // finished, and can be late.
   async function cleanWith({ reply, finish = 'stop', delayMs = 0, raw, deadlineMs }) {
     const paths = ['../llmClient', '../db', '../aiServices'].map((p) => require.resolve(p));
     const saved = paths.map((p) => require.cache[p]);
@@ -184,11 +175,11 @@ describe('a long cleanup keeps the connection alive (slowJson)', () => {
     expect(res.out.headers['content-type']).toMatch(/application\/json/);
     expect(res.out.body).toMatch(/^ {2,}$/);
     s.send({ text: 'every word', rawText: 'every word' });
-    s.send({ text: 'twice' });   // only the first send counts
+    s.send({ text: 'twice' });
     expect(JSON.parse(res.out.body)).toEqual({ text: 'every word', rawText: 'every word' });
     const n = res.out.body.length;
     await new Promise((r) => setTimeout(r, 40));
-    expect(res.out.body.length).toBe(n);   // no beat after the answer
+    expect(res.out.body.length).toBe(n);
   });
 });
 

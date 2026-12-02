@@ -1,20 +1,5 @@
 'use strict';
 
-// replyContract.js — the first thing in every command's context: who the user
-// is, and the REPLY CONTRACT for anything drafted as them. routes/ai.js sends
-// it; it lives here so scripts/writing-rules-compare.js sends the same text.
-//
-// User identity — the AI should KNOW who it's assisting (for signing emails,
-// filling their name into documents, "who am I" questions) but must NOT
-// address them by name in replies. Name-dropping ("…, Rami.") reads as fake
-// familiarity and adds nothing; second person ("you") is always right.
-// The REPLY CONTRACT below is an ordered algorithm, not adjectives: the small
-// fast-reply models need explicit extraction steps ("Hill, Jazmine" = Jazmine;
-// thread spelling beats dictated spelling; sign only as the user) or they
-// fall back to bare "Hi,", dictated misspellings, and history-recalled names.
-// Identity clause only when a name is known; the REPLY CONTRACT below always
-// ships (recipient/greeting extraction must work even for a user who never
-// set a display name — the audit caught this gating gap).
 function userContext(userName) {
   const _identityCtx = userName
     ? `The user's name is ${userName} — know this, but do NOT address them by name or insert their name into your replies. Speak to them only as "you"; never refer to them in the third person, and never restate their request back to them. Use their name ONLY when the task itself requires it: signing or drafting something as them, putting their name into a document, or answering a question about their own identity. `

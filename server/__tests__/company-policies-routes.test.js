@@ -3,16 +3,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// The policy routes (ADR 0037, addendum 2026-11-06), driven over HTTP through
-// the real routes/enterprise.js with the store and the database stood in for.
-// What they must keep:
-//   - every member's app reads the policy (GET /policies, and GET /me);
-//   - only admins change it, always their own organization's (their
-//     membership), never one named in the request;
-//   - a member, or someone in no organization, is refused and nothing is
-//     written;
-//   - /me still answers when the policy cannot be read (the app keeps the one
-//     it has).
 
 const CO = '6725b9b7-02c1-499c-ae2c-76acb959a0d9';
 const OTHER = '2b6f1c3e-8a4d-4f1e-9c2b-7d5e6f8a9b0c';
@@ -76,7 +66,7 @@ beforeAll(async () => {
     },
     set: async (id, body, opts) => {
       calls.push(['set', id, body, opts]);
-      realPolicies.cleanPatch(body);   // the real validation, so a bad choice is refused here too
+      realPolicies.cleanPatch(body);
       return { ...realPolicies.view({ screen_context: 'off', magic_dot: 'off', running_apps: body.runningApps || 'on', updated_at: new Date() }), updatedBy: null };
     },
   });
@@ -103,7 +93,7 @@ async function call(method, p, body) {
   if (body !== undefined) h['content-type'] = 'application/json';
   const r = await fetch(base + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
-  let json = null; try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  let json = null; try { json = text ? JSON.parse(text) : null; } catch { }
   return { status: r.status, body: json };
 }
 const did = (kind) => calls.filter((c) => c[0] === kind);

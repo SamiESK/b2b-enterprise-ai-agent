@@ -1,17 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// The rest of an answer joins that answer in the saved conversation
-// (db/messages.js appendToLastAnswer, 2026-11-09), against a REAL Postgres:
-// only the owner's conversation, only its LAST answer, and only when that
-// answer ends the way the client's copy does (a Continue clicked before the
-// first half was saved must not land on the answer before it).
-// CI has no database, so this runs when QM_TEST_DATABASE_URL names one:
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/answer-continue-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -51,7 +40,7 @@ describe.skipIf(!URL_)('the rest of an answer, saved with it, against a real dat
 
   afterAll(async () => {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    try { await pool.end(); } catch { /* closed */ }
+    try { await pool.end(); } catch { }
     if (endTurn) await endTurn();
   });
 
@@ -65,7 +54,6 @@ describe.skipIf(!URL_)('the rest of an answer, saved with it, against a real dat
     expect(await M.appendToLastAnswer('qm_a', me, 'tant, and it touches billing.', { expectTail: CUT })).toBe(true);
     expect(await lastAnswer('qm_a')).toBe(`${CUT}tant, and it touches billing.`);
     expect(await count('qm_a')).toBe(4);
-    // The answer before it is untouched.
     const first = (await pool.query("SELECT content FROM messages WHERE conversation_id = 'qm_a' AND role = 'assistant' ORDER BY position ASC LIMIT 1")).rows[0].content;
     expect(first).toBe('Earlier answer.');
   });

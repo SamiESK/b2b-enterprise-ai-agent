@@ -1,8 +1,4 @@
-/* ════════════════════════════════════════
-   HISTORY PANEL
-════════════════════════════════════════ */
 
-/* ── Skeleton loading ── */
 @keyframes histSkelShimmer {
   0%   { background-position: -200% 0; }
   100% { background-position:  200% 0; }
@@ -17,7 +13,6 @@
   animation: histSkelShimmer 1.4s ease-in-out infinite;
 }
 
-/* ── Panel header ──────────────────────────────────────────── */
 .history-panel-header {
   display: flex;
   align-items: center;
@@ -60,7 +55,6 @@
   letter-spacing: -0.01em;
 }
 
-/* Viewer title — absolutely centered in the header */
 .history-viewer-title {
   position: absolute;
   left: 50%;
@@ -76,7 +70,6 @@
   pointer-events: none;
 }
 
-/* ── List body ──────────────────────────────────────────────── */
 .history-list-body {
   display: flex;
   flex-direction: column;
@@ -84,7 +77,6 @@
   padding: 4px 0 14px;
 }
 
-/* ── Individual history row ─────────────────────────────────── */
 .hist-card {
   display: flex;
   align-items: center;
@@ -149,7 +141,6 @@
 .hist-card-del img { pointer-events: none; }
 .hist-card-del-placeholder { width: 28px; flex-shrink: 0; }
 
-/* Dark theme */
 [data-theme="dark"] .hist-card-title  { color: rgba(255,255,255,0.88); }
 [data-theme="dark"] .hist-card-meta   { color: rgba(255,255,255,0.42); }
 [data-theme="dark"] .hist-card-subtitle { color: rgba(255,255,255,0.38); }
@@ -157,11 +148,9 @@
 [data-theme="dark"] .hist-card-del img { filter: brightness(0) invert(1); opacity: 0.7; }
 [data-theme="dark"] .hist-card-del:hover img { opacity: 1; }
 
-/* Light theme */
 [data-theme="light"] .hist-card:hover { background: rgba(0,0,0,0.03); }
 [data-theme="light"] .hist-card { border-bottom-color: rgba(0,0,0,0.06); }
 
-/* ── Section headers ────────────────────────────────────────── */
 .hist-section-hdr {
   display: flex;
   align-items: center;
@@ -194,7 +183,6 @@
   padding: 8px 16px 4px;
 }
 
-/* ── Empty state — mirrors the overlay's .qm-empty design ─────── */
 .hist-empty {
   display: flex;
   flex-direction: column;
@@ -209,17 +197,14 @@
 .hist-empty__title { font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.85); margin: 0; }
 .hist-empty__sub { font-size: 12.5px; color: rgba(255,255,255,0.45); max-width: 280px; line-height: 1.5; margin: 0; }
 
-/* Compact per-section variant — icon + title only, smaller footprint */
 .hist-empty--compact { padding: 16px 24px; gap: 7px; }
 .hist-empty--compact .hist-empty__icon svg { width: 30px; height: 30px; }
 .hist-empty--compact .hist-empty__title { font-size: 12.5px; }
 
-/* Light theme */
 [data-theme="light"] .hist-empty__icon  { color: rgba(0,0,0,0.18); }
 [data-theme="light"] .hist-empty__title { color: rgba(0,0,0,0.82); }
 [data-theme="light"] .hist-empty__sub   { color: rgba(0,0,0,0.45); }
 
-/* ── Meeting card ────────────────────────────────────────────── */
 .hist-meeting-card {
   gap: 10px;
 }
@@ -245,7 +230,6 @@
   color: var(--t3);
 }
 
-/* ── Meeting viewer content ──────────────────────────────────── */
 .viewer-meeting-title {
   font-size: 15px;
   font-weight: 600;

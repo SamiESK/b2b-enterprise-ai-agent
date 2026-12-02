@@ -9,22 +9,6 @@ const ENGINE = read('actionEngine.js');
 const AI = read('routes', 'ai.js');
 const FETCH = read('integrations', 'dataFetchers.js');
 
-// ── "CREATE ONE FOR TOMORROW AT 1:30PM" MADE A REMINDER ─────────────────────
-//
-// The user had just asked what was in their Google Calendar, been told it was
-// empty, and then said "can u create one called test for tomorrow at 1:30pm".
-// "One" plainly meant a calendar event. They got a QuickMind reminder — which
-// lives in no calendar, is visible to nobody, and was then described back to
-// them as though it had been scheduled.
-//
-// Nothing in the prompt ranked the two. The REMINDERS instruction is
-// unconditional and appears in every request; create_calendar_event only shows
-// up inside the ACTIONS block when Google is connected. Facing an ambiguous
-// "create one", the model took the instruction that was always there.
-//
-// The prompt now states the precedence, and says it in the ACTIONS block too
-// so the rule is next to the action it governs. (There was a second prompt
-// variant with its own wording; nothing sent it, and it is gone: ADR 0033.)
 
 const REMINDERS = ENGINE.slice(ENGINE.indexOf('REMINDERS — you can set reminders'), ENGINE.indexOf('NOTES — you can create'));
 
@@ -62,14 +46,12 @@ describe('remind_at is unambiguous UTC end to end', () => {
   it('the prompt demands the trailing Z, and the example carries one', () => {
     expect(REMINDERS).toMatch(/trailing Z/);
     expect(REMINDERS).toMatch(/2026-06-06T15:00:00Z/);
-    // The old example taught the bug by omitting it.
     expect(ENGINE).not.toMatch(/"2026-06-06T15:00:00"/);
   });
 
   it('the server pins a zone-less value to UTC instead of trusting the container clock', () => {
     const block = AI.slice(AI.indexOf('const rData = JSON.parse(reminderMatch[1]);'), AI.indexOf('INSERT INTO reminders'));
     expect(block).toMatch(/rData\.remind_at = `\$\{rData\.remind_at\.trim\(\)\.replace\(' ', 'T'\)\}Z`/);
-    // Why it matters: TIMESTAMPTZ resolves a naive literal in the SERVER's zone.
-    expect(block).toMatch(/TIMESTAMPTZ/);
+    expect(block).toMatch(/if \(typeof rData\.remind_at === 'string'\s*&& \/\^\\d\{4\}-/);
   });
 });

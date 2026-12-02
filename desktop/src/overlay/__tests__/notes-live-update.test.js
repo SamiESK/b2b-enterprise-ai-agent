@@ -4,18 +4,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { notesMdToHtml } from '../../shared/notes-md.js';
 
-/**
- * 2026-11-05: "when updating notes in the main app or even in the strip, it
- * doesn't update the notes live in real time. I have to go back and go back to
- * the thing and see it change. … the same design we have for meeting notes in
- * live mode, where it writes out the words."
- *
- * The REAL editor modules against the REAL window markup (the harness of
- * notes-editor-lifecycle.test.js). Each case is the user's step: a note open,
- * the caret still in it (document.activeElement stays on the field when the
- * window loses focus to the strip or another app), and the AI changes that
- * note (notes-updated with source 'ai', ipc/notes.js broadcastNoteAction).
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -46,7 +34,7 @@ const listeners = { strip: {}, overlay: {} };
 beforeAll(async () => {
   document.documentElement.innerHTML = '<head></head>' + stripBody + '</body>';
   document.body.insertAdjacentHTML('beforeend', notesView);
-  document.getElementById('notesView').classList.add('active');   // the Notes page is the one on screen
+  document.getElementById('notesView').classList.add('active');
   stripAPI = {
     createNote: vi.fn(), updateNote: vi.fn(), getNotes: vi.fn(async () => []), deleteNote: vi.fn(async () => ({})),
     setDictationTarget: vi.fn(), onDictationState: vi.fn(), onInsertDictation: vi.fn(), dictationInserted: vi.fn(),
@@ -69,7 +57,6 @@ beforeAll(async () => {
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const $ = (id) => document.getElementById(id);
 const caretIn = (el) => !!el.querySelector('.qm-write-caret');
-/** The caret where a user leaves it: at the end of the text, in the field. */
 function caretAtEnd(el) {
   el.focus();
   const r = document.createRange();
@@ -84,7 +71,6 @@ const aiUpdate = (base, added, at) => ({
   note: { ...base, body: `${base.body}\n\n${added}`, prev_body: base.body, mode: 'append', updated_at: at },
 });
 
-/* ── MAIN WINDOW ───────────────────────────────────────────────────────── */
 describe('main window: the open note changes as the AI writes, caret in it or not', () => {
   it('an AI change shows while the caret is still in the note, written out behind the caret', async () => {
     const note = { id: 'K', title: 'Groceries', body: 'Milk', updated_at: 't0' };
@@ -93,7 +79,6 @@ describe('main window: the open note changes as the AI writes, caret in it or no
     caretAtEnd($('ntBodyEditor'));
 
     listeners.overlay.notesUpdated(aiUpdate(note, 'Eggs and coffee beans', 't1'));
-    // Live: it is typing, not parked until the caret leaves.
     expect(caretIn($('ntBodyEditor'))).toBe(true);
     await tick(16 * 2);
     const partial = $('ntBodyEditor').textContent;
@@ -102,7 +87,6 @@ describe('main window: the open note changes as the AI writes, caret in it or no
     await tick(3000);
     expect(caretIn($('ntBodyEditor'))).toBe(false);
     expect($('ntBodyEditor').innerHTML).toBe(notesMdToHtml('Milk\n\nEggs and coffee beans'));
-    // The user's caret is back, at the new end.
     const r = document.getSelection().getRangeAt(0);
     expect(r.startContainer.nodeValue).toBe('Eggs and coffee beans');
   });
@@ -116,7 +100,7 @@ describe('main window: the open note changes as the AI writes, caret in it or no
     await tick(700);
     expect(electronAPI.updateNote).toHaveBeenCalledTimes(1);
     const [id, title, body, base] = electronAPI.updateNote.mock.calls[0];
-    expect([id, title, base]).toEqual(['K', 'Groceries', 't1']);   // on the AI's version
+    expect([id, title, base]).toEqual(['K', 'Groceries', 't1']);
     expect(body).toMatch(/^Milk\s+Eggs and coffee beans\s+Bread$/);
   });
 
@@ -158,7 +142,6 @@ describe('main window: the open note changes as the AI writes, caret in it or no
   });
 });
 
-/* ── STRIP ─────────────────────────────────────────────────────────────── */
 describe('strip: the note changes where the user is looking', () => {
   it('an AI change shows while the caret is in the strip’s editor, written out', async () => {
     const note = { id: 'F', title: 'Trip', body: 'Book flights', updated_at: 't0' };
@@ -188,7 +171,6 @@ describe('strip: the note changes where the user is looking', () => {
     const note = { id: 'G', title: 'Ideas', body: 'One', updated_at: 't0' };
     strip.openNoteEditor(note);
     await tick(400);
-    // The command starts (ipc-handlers.js onUserMessage / onStreamIntent).
     strip.noteOnScreenAtCommand();
     document.querySelectorAll('.settings-panel.open').forEach(p => p.classList.remove('open'));
     expect($('notesEditorPanel').classList.contains('open')).toBe(false);
@@ -217,8 +199,8 @@ describe('strip: the note changes where the user is looking', () => {
   it('a note that was not in front when the command began does not open', async () => {
     const note = { id: 'J', title: 'Elsewhere', body: 'x', updated_at: 't0' };
     strip.openNoteViewer(note, { fromChat: true });
-    document.querySelectorAll('.settings-panel.open').forEach(p => p.classList.remove('open'));   // Back, not a command
-    strip.noteOnScreenAtCommand();   // a later command, from the conversation
+    document.querySelectorAll('.settings-panel.open').forEach(p => p.classList.remove('open'));
+    strip.noteOnScreenAtCommand();
     listeners.strip.notesUpdated(aiUpdate(note, 'y', 't1'));
     expect($('noteViewerPanel').classList.contains('open')).toBe(false);
   });
@@ -227,13 +209,12 @@ describe('strip: the note changes where the user is looking', () => {
     const note = { id: 'Q', title: 'Q', body: 'q', updated_at: 't0' };
     strip.openNoteEditor(note);
     await tick(400);
-    strip.noteOnScreenAtCommand();                        // command A: its message…
+    strip.noteOnScreenAtCommand();
     document.querySelectorAll('.settings-panel.open').forEach(p => p.classList.remove('open'));
-    strip.noteOnScreenAtCommand({ streamStart: true });   // …and its answer, which leaves the note alone
-    strip.noteOnScreenAtCommand({ streamStart: true });   // command B, asked from the conversation
+    strip.noteOnScreenAtCommand({ streamStart: true });
+    strip.noteOnScreenAtCommand({ streamStart: true });
     listeners.strip.notesUpdated(aiUpdate(note, 'from B', 't1'));
     expect($('notesEditorPanel').classList.contains('open')).toBe(false);
-    // Still drawn into the editor that holds it, ready for the next open.
     expect($('noteBodyEditor').textContent).toContain('from B');
   });
 
@@ -242,14 +223,13 @@ describe('strip: the note changes where the user is looking', () => {
     strip.openNoteViewer(note, { fromChat: true });
     strip.noteOnScreenAtCommand();
     document.querySelectorAll('.settings-panel.open').forEach(p => p.classList.remove('open'));
-    $('historyPanel')?.classList.add('open');   // they went to History
+    $('historyPanel')?.classList.add('open');
     listeners.strip.notesUpdated(aiUpdate(note, 'q', 't1'));
     expect($('noteViewerPanel').classList.contains('open')).toBe(false);
     $('historyPanel')?.classList.remove('open');
   });
 });
 
-/* ── WIRING ────────────────────────────────────────────────────────────── */
 describe('wiring', () => {
   const read = (...p) => readFileSync(path.join(D, ...p), 'utf8');
   it('main marks every AI note action as the AI’s, so editors write it out', () => {
@@ -257,10 +237,8 @@ describe('wiring', () => {
   });
   it('the strip records the note in front before anything a command does closes the panels', () => {
     const src = read('src/strip/ipc-handlers.js');
-    // the user's message, and the answer's start (which counts the command)
     expect(src).toMatch(/try \{ noteOnScreenAtCommand\(\); \} catch \{[^}]*\}\s*(?:\/\/[^\n]*\n\s*)*_closeAllPanels\(\);/);
     expect(src).toMatch(/try \{ noteOnScreenAtCommand\(\{ streamStart: true \}\); \} catch \{[^}]*\}\s*_closeAllPanels\(\);/);
-    // a new chat main starts for a spoken command closes them before either
     expect(src).toMatch(/onNewChat\?\.\(\(\) => \{[\s\S]{0,240}?noteOnScreenAtCommand\(\);[\s\S]{0,120}?startNewChat\(\{ fromMain: true \}\)/);
   });
   it('dictation into a QuickMind field finishes a change still typing first', () => {

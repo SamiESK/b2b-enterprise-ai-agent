@@ -5,12 +5,6 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// "So what if someone wants to send a file that is greater than 25mb?"
-// (2026-11-08). A file over 20 MB was refused, Word and Excel over 5 MB, and
-// only the first 60,000 characters of a file's text went, without saying so.
-// Now: 100 MB for any file; its text whole up to 200,000 characters (the
-// screen's budget), cut with a note past that; a big workbook read as a
-// stream and a big text file only as far as it is sent.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const req = createRequire(import.meta.url);
@@ -47,7 +41,7 @@ describe('a file\'s text goes whole up to the budget, and a cut says so', () => 
 
   it('over the budget: cut there, with how much was left', async () => {
     const f = path.join(dir, 'big.csv');
-    writeFileSync(f, 'id,name\n'.concat('1,Ana\n'.repeat(50000)));   // 300,008 characters
+    writeFileSync(f, 'id,name\n'.concat('1,Ana\n'.repeat(50000)));
     const c = (await FP.parseFileAt(f)).content;
     expect(c.length).toBeLessThan(200100);
     expect(c).toMatch(/\[… context truncated: [\d,]+ more characters were not included\]$/);
@@ -55,7 +49,7 @@ describe('a file\'s text goes whole up to the budget, and a cut says so', () => 
 
   it('a text file far over it is read only as far as it is sent', async () => {
     const f = path.join(dir, 'huge.log');
-    writeFileSync(f, 'a line of the log\n'.repeat(120000));   // 2.16 MB
+    writeFileSync(f, 'a line of the log\n'.repeat(120000));
     const t0 = Date.now();
     const c = FP._textFileHead(f, 2160000);
     expect(c.length).toBeLessThan(200100);

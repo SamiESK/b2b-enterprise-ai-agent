@@ -1,4 +1,3 @@
-/* ══ DICTATIONS VIEW ══ */
 import { $ } from './utils.js';
 import { getStats } from './stats.js';
 
@@ -71,9 +70,8 @@ export function renderDictations(filter = '') {
   const all   = (stats.history || [])
     .filter(h => h.intent === 'dictation')
     .slice()
-    .sort((a, b) => b.timestamp - a.timestamp); // most recent first
+    .sort((a, b) => b.timestamp - a.timestamp);
 
-  // Update stats
   const totalWords = all.reduce((acc, e) => acc + _wordsAndDur(e.command).words, 0);
   const totalSecs  = all.reduce((acc, e) => {
     const w = _wordsAndDur(e.command).words;
@@ -84,7 +82,6 @@ export function renderDictations(filter = '') {
   if (el('dictStatWords')) el('dictStatWords').textContent = _numFmt(totalWords);
   if (el('dictStatTime'))  el('dictStatTime').textContent  = _fmtTotalTime(totalSecs);
 
-  // Filter
   const q        = filter.trim().toLowerCase();
   const filtered = q ? all.filter(e => (e.command || '').toLowerCase().includes(q)) : all;
 
@@ -95,7 +92,6 @@ export function renderDictations(filter = '') {
     return;
   }
 
-  // Group by date
   const groups = new Map();
   for (const e of filtered) {
     const key = _dateGroup(e.timestamp);
@@ -110,7 +106,6 @@ export function renderDictations(filter = '') {
   }
   listEl.innerHTML = html;
 
-  // Click-to-copy on entire row
   listEl.querySelectorAll('.dict-item').forEach(item => {
     item.addEventListener('click', () => {
       try { window.electronAPI.copyToClipboard(item.dataset.text || ''); }
@@ -121,7 +116,6 @@ export function renderDictations(filter = '') {
   });
 }
 
-// Live search + clear button
 const _dictSearchEl = $('dictSearch');
 const _dictClearEl  = $('dictSearchClear');
 _dictSearchEl?.addEventListener('input', e => {
@@ -135,5 +129,4 @@ _dictClearEl?.addEventListener('click', () => {
   renderDictations('');
 });
 
-// Expose for views.js
 window._qm_renderDictations = renderDictations;

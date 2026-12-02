@@ -2,18 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
 import http from 'node:http';
 
-// Memory search on a company's own server (ADR 0046): TEI beside the API turns
-// text into vectors, and the database's vector columns take the model's size.
-// These run the real client against a stand-in TEI (fetch, then a real HTTP
-// server), and the column check against a stand-in database.
 const require = createRequire(import.meta.url);
 const E = require('../embeddings');
 
 const TEI = { EMBEDDINGS_PROVIDER: 'tei' };
 const settings = (env = {}) => E.embeddingSettings({ ...TEI, ...env });
 
-// A fetch that answers like TEI's /embed: a vector of `dims` numbers per input,
-// and records each request body.
 function fakeTei({ dims = 1024, answers = [] } = {}) {
   const bodies = [];
   const fetchImpl = async (url, init) => {
@@ -60,7 +54,7 @@ describe('TEI client', () => {
     expect(bodies[0].url).toBe('http://tei:80/embed');
     expect(out).toHaveLength(70);
     expect(out[69][0]).toBe('text 69'.length);
-    expect(out[40][1]).toBe(8);   // second batch, ninth input: its own vector, in place
+    expect(out[40][1]).toBe(8);
   });
 
   it('a search carries the model\'s query prompt; stored text carries none unless one is set', async () => {
@@ -102,10 +96,10 @@ describe('TEI client', () => {
     const down = async () => { calls += 1; throw new TypeError('fetch failed'); };
     await expect(E.teiEmbed(['a'], { kind: 'query', settings: settings(), fetchImpl: down, baseDelayMs: 1 }))
       .rejects.toThrow(/TEI at http:\/\/tei:80 did not answer: fetch failed/);
-    expect(calls).toBe(2);   // a search: a command is waiting, and memory has a keyword fallback
+    expect(calls).toBe(2);
     calls = 0;
     await expect(E.teiEmbed(['a'], { settings: settings(), fetchImpl: down, baseDelayMs: 1 })).rejects.toThrow();
-    expect(calls).toBe(4);   // stored text: nobody is waiting
+    expect(calls).toBe(4);
   });
 
   describe('over real HTTP', () => {
@@ -134,7 +128,6 @@ describe('TEI client', () => {
 });
 
 describe('the memory vectors follow the model while they are empty', () => {
-  // A stand-in for the migration's session: column sizes and stored counts.
   function db(cols) {
     const sql = [];
     const query = async (text, params) => {

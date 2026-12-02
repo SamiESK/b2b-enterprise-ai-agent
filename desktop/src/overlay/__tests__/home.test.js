@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 
-// Reimplementation of pure functions from home.js for unit testing
 
 function sessionDurationStr(ms) {
   if (!ms || ms < 0) return '';

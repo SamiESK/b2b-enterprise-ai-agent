@@ -4,39 +4,13 @@ import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import path from 'path';
 
-// ── Surface geometry + backdrop choke point ───────────────────────────────────
-//
-// Two halves, on purpose:
-//
-//  1. REAL unit tests of `desktop/lib/surfaceGeometry.js`. That module is pure —
-//     no electron import, no module state, no I/O — precisely so it can be
-//     tested for real rather than by source-shape assertion (CLAUDE.md: extract
-//     the pure core into a small module and unit-test it). Everything below in
-//     part 1 exercises the actual functions.
-//
-//  2. SOURCE-SHAPE assertions for the parts that cannot be executed here: that
-//     `native/qm-backdrop` is required from exactly one file, and that the
-//     platform gate on `isNativeShape` is structural rather than incidental.
-//     `lib/backdrop.js` IS loadable here (it degrades on non-win32), so its
-//     off-platform verdict is checked by running it too.
-//
-// Location note: desktop/vite.config.js scopes vitest to
-// `overlay/__tests__/**/*.test.js`, so this file lives there even though the
-// code it covers is main-process.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// src/overlay/__tests__ → desktop/
 const DESKTOP = path.resolve(__dirname, '..', '..', '..');
 
-// createRequire, not a bare `import`: both modules are CommonJS (desktop has no
-// "type": "module"), and this loads them exactly the way Electron's main process
-// will — no interop layer standing between the test and the thing under test.
 const require = createRequire(import.meta.url);
 const geom = require(path.join(DESKTOP, 'lib', 'surfaceGeometry.js'));
 
-// ════════════════════════════════════════════════════════════════════════════
-// 1. surfaceGeometry — real unit tests
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('surfaceGeometry.toWindowSpace', () => {
   it('subtracts the window origin at a plain non-zero origin', () => {
@@ -52,13 +26,10 @@ describe('surfaceGeometry.toWindowSpace', () => {
       .toEqual({ x: 0, y: 0, w: 10, h: 20 });
   });
 
-  // A monitor to the LEFT of (or above) the primary has a negative origin on
-  // Windows, and both operands are then negative. This is the case that a naive
-  // Math.abs or an unsigned assumption gets wrong.
   it('handles a display left of primary (negative origin) — both operands negative', () => {
     const r = geom.toWindowSpace(
-      { x: -1800, y: -120, width: 150, height: 46 },   // rect on the left monitor
-      { x: -1920, y: -200, width: 300, height: 130 },  // window on the same monitor
+      { x: -1800, y: -120, width: 150, height: 46 },
+      { x: -1920, y: -200, width: 300, height: 130 },
     );
     expect(r).toEqual({ x: 120, y: 80, w: 150, h: 46 });
   });
@@ -68,10 +39,6 @@ describe('surfaceGeometry.toWindowSpace', () => {
       .toEqual({ x: 0, y: 0, w: 46, h: 7 });
   });
 
-  // A negative offset is not "a bit further left", it is an INVALID clip: the
-  // native RectangleClip takes left/top/right/bottom, so a negative width flips
-  // the rect inside out and the backdrop disappears — indistinguishable from the
-  // addon failing to load.
   it('clamps a rect that starts above/left of the window to zero', () => {
     const r = geom.toWindowSpace({ x: 100, y: 100, w: 50, h: 50 }, { x: 300, y: 400, w: 800, h: 600 });
     expect(r.x).toBe(0);
@@ -97,7 +64,6 @@ describe('surfaceGeometry.toWindowSpace', () => {
   });
 
   it('does NOT clamp to the window extent — an overhanging rect stays overhanging', () => {
-    // Clamping here would hide a genuine placement bug; the native side clips.
     const r = geom.toWindowSpace({ x: 50, y: 50, w: 9999, h: 9999 }, { x: 0, y: 0, w: 100, h: 100 });
     expect(r.w).toBe(9999);
     expect(r.h).toBe(9999);
@@ -111,12 +77,8 @@ describe('surfaceGeometry.toWindowSpace', () => {
 });
 
 describe('surfaceGeometry.shapeForRung — the size ladder', () => {
-  // The pill window as windowManager computes it (_fullPillRect: PILL_W x PILL_H
-  // bottom-centred on the display). Numbers chosen so the centring maths is
-  // exact and a rounding change would show.
   const PILL = { x: 810, y: 950, width: 300, height: 130 };
 
-  // Straight from css/surface-morph.css `.surface.is-*`.
   const LADDER = [
     ['bar', 52, 11],
     ['pill', 132, 46],
@@ -127,14 +89,9 @@ describe('surfaceGeometry.shapeForRung — the size ladder', () => {
   ];
 
   it('ONE size for the open pill, 132x46: hover, dictation, command, processing, error', () => {
-    // "When it's just hovered it's a different size, and when we click dictation
-    // or command mode it's a different size. Can we standardize it?" — then
-    // "switch it to this: 132 x 46, the hover and active".
     const open = ['pill', 'dictation', 'command', 'processing', 'error'];
     for (const rung of open) expect(geom.RUNGS[rung], rung).toEqual({ w: 132, h: 46 });
-    // The busy pill starts at the same size and grows only to fit its label.
     expect(geom.RUNGS.busy).toEqual({ w: 132, h: 46 });
-    // …and the CSS ladder that paints the box says the same, rung for rung.
     const css = readFileSync(path.join(__dirname, '../../../css/surface-morph.css'), 'utf8');
     for (const rung of open) {
       expect(css, rung).toMatch(new RegExp(`\\.surface\\.is-${rung}\\s*\\{ width: 132px; height: 46px; border-radius: 999px; \\}`));
@@ -151,13 +108,9 @@ describe('surfaceGeometry.shapeForRung — the size ladder', () => {
   it.each(LADDER)('%s is horizontally centred in the pill window', (rung, w) => {
     const r = geom.shapeForRung(rung, PILL);
     expect(r.x).toBe(Math.round(PILL.x + (PILL.width - w) / 2));
-    // …and its own centre lands on the window's centre.
     expect(r.x + r.w / 2).toBeCloseTo(PILL.x + PILL.width / 2, 5);
   });
 
-  // The 8px is `#collapsedView { padding-bottom: 8px }`. windowManager's
-  // _barRect() subtracts it so the bar's rect is its TRUE on-screen rect, which
-  // is what makes the hand-off to the resting pill window pixel-identical.
   it('sits exactly 8px above the pill window floor — the #collapsedView pad', () => {
     expect(geom.COLLAPSED_PAD).toBe(8);
     for (const [rung, , h] of LADDER) {
@@ -186,7 +139,7 @@ describe('surfaceGeometry.shapeForRung — the size ladder', () => {
 
   it('falls back to the bar for an unknown rung, and for panel', () => {
     const bar = geom.shapeForRung('bar', PILL);
-    expect(geom.shapeForRung('panel', PILL)).toEqual(bar);   // panel's box is the window
+    expect(geom.shapeForRung('panel', PILL)).toEqual(bar);
     expect(geom.shapeForRung('nonsense', PILL)).toEqual(bar);
     expect(geom.shapeForRung(undefined, PILL)).toEqual(bar);
   });
@@ -195,13 +148,13 @@ describe('surfaceGeometry.shapeForRung — the size ladder', () => {
     const r = geom.shapeForRung('busy', PILL, { w: 214 });
     expect(r.w).toBe(214);
     expect(r.h).toBe(46);
-    expect(r.x).toBe(Math.round(PILL.x + (PILL.width - 214) / 2));   // still centred
-    expect(r.y + r.h).toBe(PILL.y + PILL.height - 8);                // still on the floor
+    expect(r.x).toBe(Math.round(PILL.x + (PILL.width - 214) / 2));
+    expect(r.y + r.h).toBe(PILL.y + PILL.height - 8);
   });
 
   it('clamps a rung larger than its window (mirrors _surfaceRect min())', () => {
     const tiny = { x: 0, y: 0, width: 100, height: 20 };
-    const r = geom.shapeForRung('command', tiny);      // wants 150x46
+    const r = geom.shapeForRung('command', tiny);
     expect(r.w).toBe(100);
     expect(r.h).toBe(20);
   });
@@ -227,8 +180,8 @@ describe('surfaceGeometry.shapeForRung — the size ladder', () => {
 
 describe('surfaceGeometry.radiusFor — the stadium clamp', () => {
   it('clamps to min(w,h)/2, the same ceiling CSS and the native module use', () => {
-    expect(geom.radiusFor('bar', 52, 11)).toBe(5.5);       // 999 → min(52,11)/2
-    expect(geom.radiusFor('pill', 132, 46)).toBe(23);      // 999 → min(132,46)/2
+    expect(geom.radiusFor('bar', 52, 11)).toBe(5.5);
+    expect(geom.radiusFor('pill', 132, 46)).toBe(23);
     expect(geom.radiusFor('command', 150, 46)).toBe(23);
   });
 
@@ -239,11 +192,11 @@ describe('surfaceGeometry.radiusFor — the stadium clamp', () => {
   });
 
   it('leaves the panel radius alone when it is under the ceiling', () => {
-    expect(geom.radiusFor('panel', 450, 600)).toBe(24);    // 24 < min/2 = 225
+    expect(geom.radiusFor('panel', 450, 600)).toBe(24);
   });
 
   it('clamps the panel radius on a box too small to carry it', () => {
-    expect(geom.radiusFor('panel', 52, 11)).toBe(5.5);     // the note in surface-morph.css
+    expect(geom.radiusFor('panel', 52, 11)).toBe(5.5);
   });
 
   it('accepts an explicit numeric radius and clamps it identically', () => {
@@ -296,13 +249,10 @@ describe('surfaceGeometry.inflate — the glass leads the content', () => {
       expect(r.y).toBeLessThanOrEqual(prevY);
       prevW = r.w; prevH = r.h; prevX = r.x; prevY = r.y;
     }
-    // Strict growth across the sequence as a whole.
     expect(geom.inflate(base, 100).w).toBeGreaterThan(geom.inflate(base, 0).w);
   });
 
   it('the inflated glass strictly CONTAINS the content box — the whole point', () => {
-    // Content larger than glass paints strip text onto the bare desktop; glass
-    // larger than content reads as an acrylic rim. Only one of those is a bug.
     const content = { x: 100, y: 200, w: 150, h: 46 };
     const glass = geom.inflate(content, 1);
     expect(glass.x).toBeLessThan(content.x);
@@ -330,34 +280,14 @@ describe('surfaceGeometry.inflate — the glass leads the content', () => {
   });
 });
 
-// ── MERCURY ─────────────────────────────────────────────────────────────────
-//
-// The composition-path morph: THREE key frames over 520ms — pill, land on the
-// panel at 0.80, hold to 1. ONE moving segment, deliberately: the easing applies
-// PER SEGMENT (each key frame's inbound segment replays the whole curve), so a
-// strong ease-out over TWO moving segments read as surge → stall → surge — the
-// measured "double expansion". One segment = one continuous decelerating motion,
-// with the radius riding the same segment (stadium → 24px). No neck, no flood:
-// the box is never narrower than the pill or taller than the panel, so nothing
-// behind the content ever moves the wrong way. Two animators walk this curve —
-// the DWM compositor (the backdrop's clip) and Blink (a clip-path WAAPI
-// animation) — so the numbers are resolved ONCE, here, and both are handed the
-// same list. That makes this the highest-value block in the file: everything
-// windowManager does with Mercury is a call into these four functions.
-//
-// The worked example throughout is a 1920x1080 display with a 1040-high work
-// area, the strip opening from the COMMAND rung into a saved 450x600 strip.
 
 const MERC = {
-  // _surfaceRect() on the command rung, and _panelBoundsFromPill()'s answer.
   from: { x: 885, y: 986, width: 150, height: 46 },
   to: { x: 735, y: 432, width: 450, height: 600 },
   workArea: { x: 0, y: 0, width: 1920, height: 1040 },
-  fromRadius: 23,          // radiusFor('pill', 150, 46) — the stadium clamp
-  toRadius: 24,            // PANEL_RADIUS
+  fromRadius: 23,
+  toRadius: 24,
 };
-// These worked-example tests pin MERCURY specifically, so they ask for it by
-// name — the shipped default is now `glide`, a different character.
 const mercExpand = (over) => {
   const stage = geom.morphStageRect(MERC.from, MERC.to, MERC.workArea, { character: 'mercury' });
   return geom.mercuryKeyframes(MERC.from, MERC.to, {
@@ -378,12 +308,6 @@ describe('surfaceGeometry.morphStageRect — one window rect for the whole morph
   });
 
   it('is the worked example, exactly', () => {
-    // Mercury reaches the panel exactly and HOLDS — no 4% flood — so the widest
-    // and tallest key frame is the panel itself. The stage is the panel plus the
-    // 1px glass lead on each free edge: 450+2 wide, 600+1 tall (no bottom lead).
-    // `lift` is now an OBJECT — the SIGNED per-axis offset from the stage's
-    // anchor point to the big end's anchor point — and zero/zero here because
-    // both ends share the default bottom-centre anchor.
     expect(geom.morphStageRect(MERC.from, MERC.to, MERC.workArea, { character: 'mercury' }))
       .toEqual({ x: 734, y: 431, width: 452, height: 601, lift: { x: 0, y: 0 } });
   });
@@ -396,9 +320,6 @@ describe('surfaceGeometry.morphStageRect — one window rect for the whole morph
 
   it('is the panel plus the glass lead — the bloom never exceeds the endpoints', () => {
     const s = geom.morphStageRect(MERC.from, MERC.to, MERC.workArea, { character: 'mercury' });
-    // The widest and tallest frame IS the panel (no flood past it), so the stage
-    // is just the panel plus the 1px glass lead on each free edge — never much
-    // bigger. A stage sized SMALLER than `to` would clip the reach frame.
     expect(s.width).toBeGreaterThanOrEqual(MERC.to.width);
     expect(s.height).toBeGreaterThanOrEqual(MERC.to.height);
     expect(s.width).toBeLessThanOrEqual(MERC.to.width + 4);
@@ -407,30 +328,16 @@ describe('surfaceGeometry.morphStageRect — one window rect for the whole morph
 
   it('shares the pill\'s bottom edge and the panel\'s centre — the layer\'s two anchors', () => {
     const s = geom.morphStageRect(MERC.from, MERC.to, MERC.workArea, { character: 'mercury' });
-    expect(s.y + s.height).toBe(MERC.from.y + MERC.from.height);          // bottom
-    expect(s.x + s.width / 2).toBe(MERC.to.x + MERC.to.width / 2);        // centre
+    expect(s.y + s.height).toBe(MERC.from.y + MERC.from.height);
+    expect(s.x + s.width / 2).toBe(MERC.to.x + MERC.to.width / 2);
     expect(s.lift).toEqual({ x: 0, y: 0 });
   });
 
   it('reports a lift when the two ends do NOT share a bottom (a dragged strip)', () => {
-    // The strip dragged to the top-left of the screen, collapsing back into the
-    // pill. The two ends share NEITHER anchor coordinate, so the stage spans
-    // both anchor points and reports the shortfall as `lift` — the SIGNED
-    // per-axis offset from the STAGE's anchor point to the BIG end's anchor
-    // point, which the renderer applies to the pinned layer as
-    // translate(lift.x, lift.y). Numbers pinned by RUNNING the source:
-    //   · stage bottom = the LOWER of the two ends' bottoms (the pill's, 1032);
-    //   · lift.y = draggedBottom − stageBottom = 640 − 1032 = −392 (negative:
-    //     the pinned strip rides UP off the stage's bottom-centre anchor);
-    //   · lift.x = round(draggedCenterX − stageCenterX) = round(325 − 642.5)
-    //     = −317 (negative: it also rides LEFT — the stage is no longer
-    //     symmetric about the big end's centre, it is the tight anchor-point
-    //     hull of both ends plus the glass lead).
     const dragged = { x: 100, y: 40, width: 450, height: 600 };
     const s = geom.morphStageRect(dragged, MERC.from, MERC.workArea);
     expect(s).toEqual({ x: 99, y: 39, width: 1087, height: 993, lift: { x: -317, y: -392 } });
-    // Self-consistency of the pinned numbers, spelled out:
-    expect(s.y + s.height).toBe(MERC.from.y + MERC.from.height);   // stage reaches down to the pill
+    expect(s.y + s.height).toBe(MERC.from.y + MERC.from.height);
     expect(s.lift.y).toBe((dragged.y + dragged.height) - (s.y + s.height));
     expect(s.lift.x).toBe(Math.round((dragged.x + dragged.width / 2) - (s.x + s.width / 2)));
     expect(s.lift.y).toBeLessThan(0);
@@ -438,8 +345,6 @@ describe('surfaceGeometry.morphStageRect — one window rect for the whole morph
   });
 
   it('never leaves the work area, and the key frames are resolved against the CLAMP', () => {
-    // A max-height strip: 1.02 x 1020 = 1040.4, which exceeds both the 1040
-    // work area and the 1032 actually available above the pill's bottom edge.
     const tall = { x: 735, y: 12, width: 635, height: 1020 };
     const s = geom.morphStageRect(MERC.from, tall, MERC.workArea);
     expect(s.x).toBeGreaterThanOrEqual(MERC.workArea.x);
@@ -459,21 +364,12 @@ describe('surfaceGeometry.morphStageRect — one window rect for the whole morph
   });
 });
 
-// ── THE SCREEN ANCHOR ────────────────────────────────────────────────────────
-//
-// One anchor value {h, v} → fractions (fx, fy), and every derived shape hangs
-// off it: the bar's placement inside the pill window, the panel the strip
-// blooms into, the morph stage, and every key frame. The default (centre,
-// bottom) reproduces the historical bottom-centred numbers EXACTLY; the other
-// seven positions are the same maths pointed elsewhere — which is what the
-// parameterized invariant test below actually proves.
 describe('the screen anchor — 8 positions, one maths', () => {
   it('anchorFrac: the default is bottom-centre, and anything malformed collapses to it', () => {
     expect(geom.anchorFrac()).toEqual({ fx: 0.5, fy: 1 });
     expect(geom.anchorFrac(geom.DEFAULT_ANCHOR)).toEqual({ fx: 0.5, fy: 1 });
     expect(geom.anchorFrac({ h: 'left', v: 'top' })).toEqual({ fx: 0, fy: 0 });
     expect(geom.anchorFrac({ h: 'right', v: 'middle' })).toEqual({ fx: 1, fy: 0.5 });
-    // Malformed inputs — null, junk keys, junk values — all read as the default.
     expect(geom.anchorFrac(null)).toEqual({ fx: 0.5, fy: 1 });
     expect(geom.anchorFrac('bottom-left')).toEqual({ fx: 0.5, fy: 1 });
     expect(geom.anchorFrac({ h: 'weird', v: 42 })).toEqual({ fx: 0.5, fy: 1 });
@@ -482,17 +378,11 @@ describe('the screen anchor — 8 positions, one maths', () => {
 
   it('shapeForRung places the bar by the anchor: pad on anchored edges, centred axes centred', () => {
     const win = { x: 0, y: 0, width: 300, height: 130 };
-    // Default (centre, bottom) — the historical numbers, digit for digit:
-    // x = (300−52)/2 = 124, y = 130 − 8 − 11 = 111.
     expect(geom.shapeForRung('bar', win)).toEqual({ x: 124, y: 111, w: 52, h: 11 });
-    // Top-left: the 8px pad hugs BOTH anchored edges.
     expect(geom.shapeForRung('bar', win, { anchor: { h: 'left', v: 'top' } }))
       .toEqual({ x: 8, y: 8, w: 52, h: 11 });
-    // Bottom-right: 300 − 8 − 46 = 246, same y as the default.
     expect(geom.shapeForRung('bar', win, { anchor: { h: 'right', v: 'bottom' } }))
       .toEqual({ x: 240, y: 111, w: 52, h: 11 });
-    // Centre+middle (not a legal SCREEN anchor, but shapeForRung is pure maths):
-    // centred both ways — y = Math.round((130 − 7) / 2) = Math.round(61.5) = 62.
     expect(geom.shapeForRung('bar', win, { anchor: { h: 'center', v: 'middle' } }))
       .toEqual({ x: 124, y: 60, w: 52, h: 11 });
   });
@@ -500,7 +390,6 @@ describe('the screen anchor — 8 positions, one maths', () => {
   it('the side-centre anchors are VERTICAL; every other anchor is horizontal', () => {
     expect(geom.anchorOrientation({ h: 'left', v: 'middle' })).toBe('vertical');
     expect(geom.anchorOrientation({ h: 'right', v: 'middle' })).toBe('vertical');
-    // Corners hug the top/bottom edge, where horizontal reads right.
     expect(geom.anchorOrientation({ h: 'left', v: 'top' })).toBe('horizontal');
     expect(geom.anchorOrientation({ h: 'right', v: 'bottom' })).toBe('horizontal');
     expect(geom.anchorOrientation({ h: 'center', v: 'top' })).toBe('horizontal');
@@ -509,58 +398,28 @@ describe('the screen anchor — 8 positions, one maths', () => {
   });
 
   it('at a vertical anchor the geometry-only rungs stand on end; text rungs never rotate', () => {
-    // The collapsed pill window is ONE SQUARE at every anchor (_pillWinSize →
-    // PILL_W x PILL_W). The old 130x300 oriented footprint — a cross-process
-    // seam that caused orientation jitter — no longer exists, and a 130-wide
-    // fixture would clamp the horizontal hover pill to 130 and hide the fact
-    // that it is 132 wide.
     const win = { x: 0, y: 370, width: 300, height: 300 };
     const A = { h: 'left', v: 'middle' };
-    // bar 52x11 → 11x52, pad hugging the left edge, vertically centred.
     expect(geom.shapeForRung('bar', win, { anchor: A }))
       .toEqual({ x: 8, y: 494, w: 11, h: 52 });
-    // The HOVERED PILL STAYS HORIZONTAL — 132x46 at every anchor. It is the one
-    // collapsed rung with three controls to read and hit, and a column of them
-    // is worse on both counts; so a side-docked surface rests as a 7x46 sliver
-    // and OPENS sideways out of the edge. Same height as the bar, so it is a
-    // pure width ease rather than an orientation cut.
     const p = geom.shapeForRung('pill', win, { anchor: A });
     expect([p.w, p.h]).toEqual([132, 46]);
-    // VERTICAL_RUNGS is down to the RESTING BAR alone: a side dock is vertical
-    // only while asleep. Every other rung — the hovered pill, dictation,
-    // command, and the text rungs — is horizontal at every anchor.
     expect(geom.VERTICAL_RUNGS).toEqual(['bar']);
     const busy = geom.shapeForRung('busy', win, { anchor: A });
-    expect(busy.h).toBe(46);                        // one text line, horizontal
-    // Dictation/command stay HORIZONTAL here too — 132x46, exactly as at the
-    // bottom anchor. The dock is vertical only while asleep; the moment it
-    // listens it opens out of the edge as the normal capsule.
+    expect(busy.h).toBe(46);
     const dict = geom.shapeForRung('dictation', win, { anchor: A });
     expect([dict.w, dict.h]).toEqual([132, 46]);
-    expect(dict.x).toBe(8);                         // pad still hugs the anchored edge
+    expect(dict.x).toBe(8);
     const cmd = geom.shapeForRung('command', win, { anchor: A });
     expect([cmd.w, cmd.h]).toEqual([132, 46]);
-    // …and a measured override (a toast's own box) always lands as reported.
     const meas = geom.shapeForRung('notify', win, { w: 120, h: 60, anchor: A });
     expect([meas.w, meas.h]).toEqual([120, 60]);
   });
 
-  // THE PARAMETERIZED INVARIANT — the valuable one. For each of the 8 screen
-  // anchors, build the whole pipeline the way windowManager does (pill window →
-  // bar → panel placed by the bar's anchor point → stage → key frames, both
-  // directions) and assert the properties that make the morph read:
-  //   · the stage's anchor point IS the shared anchor point (lift = 0/0);
-  //   · every frame of both directions stays inside the stage;
-  //   · the ANCHORED edge(s) hold still across the expand — a left anchor pins
-  //     the left edge, a right anchor the right edge, centre pins the centre
-  //     (0.75px tolerance absorbs the half-pixel rounding of odd sizes like the
-  //     7px bar; the worst measured drift is 0.5px on the middle anchors);
-  //   · the last expand frame lands exactly on the panel;
-  //   · the stage stays sane (≤ 4× the panel — Mercury not declined).
   const SCREEN_ANCHORS = [];
   for (const h of ['left', 'center', 'right']) {
     for (const v of ['top', 'middle', 'bottom']) {
-      if (h === 'center' && v === 'middle') continue;   // not a screen edge
+      if (h === 'center' && v === 'middle') continue;
       SCREEN_ANCHORS.push({ h, v });
     }
   }
@@ -569,15 +428,10 @@ describe('the screen anchor — 8 positions, one maths', () => {
   const PANEL_W = 430, PANEL_H = 470;
   const clampTo = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 
-  /** The whole anchored pipeline, exactly as windowManager wires it. Passing
-   *  `anchor: undefined` runs every call with NO anchor at all — the
-   *  no-regression control for the default. */
   const runPipeline = (anchor, fx, fy) => {
-    // pillPositionFor: the pill window hugs the anchored work-area edge(s).
     const win = { x: Math.round(fx * (WA.width - 300)), y: Math.round(fy * (WA.height - 130)), width: 300, height: 130 };
     const bar = anchor ? geom.shapeForRung('bar', win, { anchor }) : geom.shapeForRung('bar', win);
     const barRect = { x: bar.x, y: bar.y, width: bar.w, height: bar.h };
-    // _panelBoundsFromPill: the panel placed by the BAR's anchor point, clamped.
     const ax = bar.x + fx * bar.w, ay = bar.y + fy * bar.h;
     const panel = {
       x: Math.round(clampTo(ax - fx * PANEL_W, WA.x, WA.x + WA.width - PANEL_W)),
@@ -601,16 +455,10 @@ describe('the screen anchor — 8 positions, one maths', () => {
       const { fx, fy } = geom.anchorFrac(anchor);
       const { panel, stage, expand, collapse } = runPipeline(anchor, fx, fy);
 
-      // The two ends share the anchor point by construction, so the stage's
-      // anchor point is theirs and the pinned layer needs no ride at all.
-      // Numeric compare, not toEqual: on the middle anchors Math.round of the
-      // −0.25 half-pixel yields JS −0, which the renderer's translate() treats
-      // identically to +0 but Object.is does not.
       expect(Object.keys(stage.lift).sort()).toEqual(['x', 'y']);
       expect(Math.abs(stage.lift.x), `${name}: lift.x`).toBe(0);
       expect(Math.abs(stage.lift.y), `${name}: lift.y`).toBe(0);
 
-      // Every frame of BOTH directions inside the stage (stage-relative).
       for (const [dir, k] of [['expand', expand], ['collapse', collapse]]) {
         for (const f of k.frames) {
           expect(f.x, `${name} ${dir} frame ${f.at} pokes out left`).toBeGreaterThanOrEqual(-0.01);
@@ -620,8 +468,6 @@ describe('the screen anchor — 8 positions, one maths', () => {
         }
       }
 
-      // The ANCHORED edge(s) hold still across the expand: the box grows OUT of
-      // the anchored edge, not through it.
       const edgeX = (f) => (fx === 0 ? f.x : fx === 1 ? f.x + f.w : f.x + f.w / 2);
       const edgeY = (f) => (fy === 0 ? f.y : fy === 1 ? f.y + f.h : f.y + f.h / 2);
       const xs = expand.frames.map(edgeX);
@@ -629,15 +475,12 @@ describe('the screen anchor — 8 positions, one maths', () => {
       expect(Math.max(...xs) - Math.min(...xs), `${name}: anchored x-edge drifts`).toBeLessThanOrEqual(0.75);
       expect(Math.max(...ys) - Math.min(...ys), `${name}: anchored y-edge drifts`).toBeLessThanOrEqual(0.75);
 
-      // The last expand frame lands EXACTLY on the panel, stage-relative.
       const last = expand.frames[expand.frames.length - 1];
       expect(Math.abs(last.x - (panel.x - stage.x)), `${name}: landing x`).toBeLessThanOrEqual(0.01);
       expect(Math.abs(last.y - (panel.y - stage.y)), `${name}: landing y`).toBeLessThanOrEqual(0.01);
       expect(Math.abs(last.w - panel.width), `${name}: landing w`).toBeLessThanOrEqual(0.01);
       expect(Math.abs(last.h - panel.height), `${name}: landing h`).toBeLessThanOrEqual(0.01);
 
-      // Mercury not declined: the stage is the anchor-point hull plus the glass
-      // lead, never some blown-up bounding box.
       expect(stage.width * stage.height, `${name}: stage area`)
         .toBeLessThanOrEqual(4 * panel.width * panel.height);
     });
@@ -650,8 +493,6 @@ describe('the screen anchor — 8 positions, one maths', () => {
     expect(withAnchor.bar).toEqual(noAnchor.bar);
     expect(withAnchor.panel).toEqual(noAnchor.panel);
     expect(withAnchor.stage).toEqual(noAnchor.stage);
-    // Deep-equal FRAMES, both directions — the anchored maths at the default is
-    // the old maths, digit for digit.
     expect(withAnchor.expand.frames).toEqual(noAnchor.expand.frames);
     expect(withAnchor.expand.glass).toEqual(noAnchor.expand.glass);
     expect(withAnchor.expand.css).toEqual(noAnchor.expand.css);
@@ -669,19 +510,14 @@ describe('the screen anchor — 8 positions, one maths', () => {
 });
 
 describe('surfaceGeometry.mercuryKeyframes — the character', () => {
-  // NO THIN COLUMN, FROM ANY STARTING BOX. The old character passed through a
-  // 0.44×2.40 neck that read on a real acrylic window as "a thin line shoots up,
-  // then widens". The bloom removes it: from any start, every frame stays within
-  // the endpoints on BOTH axes — never narrower than the start pill, never taller
-  // than the panel — so the silhouette only ever grows toward the target.
   it('never becomes narrower than the start or taller than the panel', () => {
     const panel = { x: 735, y: 432, width: 450, height: 600 };
     const wa = { x: 0, y: 0, width: 1920, height: 1040 };
     const starts = [
-      { x: 1014, y: 1069, width: 52,  height: 11 },   // the resting bar
-      { x: 954,  y: 1034, width: 132, height: 46 },   // the hovered pill
-      { x: 885,  y: 986,  width: 150, height: 46 },   // a command pill
-      { x: 810,  y: 986,  width: 250, height: 46 },   // a wide busy pill
+      { x: 1014, y: 1069, width: 52,  height: 11 },
+      { x: 954,  y: 1034, width: 132, height: 46 },
+      { x: 885,  y: 986,  width: 150, height: 46 },
+      { x: 810,  y: 986,  width: 250, height: 46 },
     ];
     for (const from of starts) {
       const stage = geom.morphStageRect(from, panel, wa, { character: 'mercury' });
@@ -700,12 +536,6 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
   });
 
   it('is three key frames, strictly ascending, ending at exactly 1', () => {
-    // The compositor NEVER reports a bad offset: InsertKeyFrame is a sorted
-    // insert, so a duplicate silently replaces and an out-of-order key silently
-    // re-sorts. Both "succeed", and the morph quietly runs as something nobody
-    // wrote. And a list that stops short of 1 never lands on the panel.
-    // THREE frames, not four: a mid key frame restarts the per-segment easing
-    // and reads as two motion bursts (the "double expansion").
     for (const list of [mercExpand().frames, mercExpand().glass, mercExpand().css]) {
       expect(list).toHaveLength(3);
       for (let i = 1; i < list.length; i++) {
@@ -721,16 +551,10 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
   it('is the worked example, frame for frame', () => {
     const box = (f) => [f.at, f.w, f.h, f.radius];
     expect(mercExpand().frames.map(box)).toEqual([
-      [0.00, 150, 46, 23],            // the command pill, as it sits
-      // ONE MOVING SEGMENT, pill straight to panel — no mid "bloom" key frame.
-      // The easing applies per segment, so a mid frame restarted the curve and
-      // read as surge → stall → surge (the "double expansion"). The radius rides
-      // the same segment, stadium 23 → the panel's 24.
-      [0.80, 450, 600, 24],           // LAND ON THE PANEL — exact panel, no overshoot
-      [1.00, 450, 600, 24],           // …and HOLD, an identical panel frame
+      [0.00, 150, 46, 23],
+      [0.80, 450, 600, 24],
+      [1.00, 450, 600, 24],
     ]);
-    // …and the landing frame's stage-relative box, which is what actually gets
-    // sent: the panel at the 1px glass lead inside the stage.
     expect(mercExpand().frames[1]).toMatchObject({ x: 1, y: 1, w: 450, h: 600 });
   });
 
@@ -758,14 +582,10 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
       mode: 'collapse', fromRadius: MERC.toRadius, toRadius: MERC.fromRadius, character: 'mercury',
     });
     expect(c.frames.map((f) => f.at)).toEqual([0, 0.2, 1]);
-    // The mirror of the single-segment expand: the HOLD now leads. The panel
-    // sits at full size from 0 to 0.2 (content fades out over a static surface),
-    // then ONE segment draws it in to the pill — no mid lozenge to stall at.
     const hold = c.frames[1];
     expect(hold.w).toBe(450);
     expect(hold.h).toBe(600);
     expect(c.frames[2]).toMatchObject({ at: 1, w: 150, h: 46 });
-    // …and every box is inside the stage, which is the point of doing it here.
     for (const f of c.frames) expect(f.y).toBeGreaterThanOrEqual(0);
   });
 
@@ -775,33 +595,19 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
       stage: { x: stage.x, y: stage.y, w: stage.width, h: stage.height },
       mode: 'collapse', fromRadius: MERC.toRadius, toRadius: MERC.fromRadius, character: 'mercury',
     });
-    // Mercury pins `collapseEasing`: after the timeline is mirrored, every
-    // segment's easing is REPLACED with the authored ease-out. The exact
-    // time-mirror of [0.3, 0.88, 0.28, 1] is [0.72, 0, 0.7, 0.12] — an extreme
-    // ease-IN that crams ~94% of the motion into the segment's tail, on screen
-    // "glass sits still, then lurches" (half of the measured double-collapse).
-    // A close should FEEL like the open: prompt start, soft landing. Geometry
-    // still mirrors (the hold now leads); only the velocity is re-authored.
     expect(c.frames[0].easing).toBeNull();
     for (const f of c.frames.slice(1)) {
       expect(f.easing).toEqual([0.3, 0.88, 0.28, 1]);
-      expect(f.easing).not.toEqual([0.72, 0, 0.7, 0.12]);   // never the mirror
+      expect(f.easing).not.toEqual([0.72, 0, 0.7, 0.12]);
     }
     expect(geom.reverseEasing([0.3, 0.88, 0.28, 1])).toEqual([0.72, 0, 0.7, 0.12]);
-    // reverseEasing itself is unchanged — it is still the correct time-mirror
-    // for keywords and for in-range beziers…
     expect(geom.reverseEasing('ease-in')).toBe('ease-out');
     expect(geom.reverseEasing([0.42, 0, 0.58, 1])).toEqual([0.42, 0, 0.58, 1]);
     expect(geom.reverseEasing([0.2, 0.1, 0.7, 0.9])).toEqual([0.3, 0.1, 0.8, 0.9]);
-    // …and a bezier only mirrors while the mirror stays on the value axis: an
-    // overshooting curve's mirror has a NEGATIVE y (moves the shape the wrong
-    // way), so the authored curve is kept instead.
     expect(geom.reverseEasing([0.34, 1.3, 0.5, 1])).toEqual([0.34, 1.3, 0.5, 1]);
   });
 
   it('the frame at 0 carries NO easing; every other frame carries one explicitly', () => {
-    // There is no segment before 0. Every other frame is explicit so the curve
-    // is never the compositor's (or Blink's) implementation default.
     const k = mercExpand();
     expect(k.frames[0].easing).toBeNull();
     expect(k.glass[0].easing).toBeUndefined();
@@ -810,15 +616,11 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
   });
 
   it('shifts the CSS easing one key frame EARLIER than the composition one', () => {
-    // qm-backdrop README gotcha 15: composition eases the segment ENDING at a
-    // key frame, CSS the one STARTING at it. Getting this backwards is the one
-    // mistake that silently desyncs the glass from the DOM — in exactly the
-    // stretch where the box is narrowing under content not yet hidden.
     const k = mercExpand();
-    expect(k.frames[1].easing).toEqual([0.3, 0.88, 0.28, 1]);   // the authored ease-out
-    expect(k.css[0].easing).toBe(geom.MERCURY.cssEasing);       // …declared at 0% in CSS
+    expect(k.frames[1].easing).toEqual([0.3, 0.88, 0.28, 1]);
+    expect(k.css[0].easing).toBe(geom.MERCURY.cssEasing);
     expect(k.css[1].easing).toBe(geom.MERCURY.cssEasing);
-    expect(k.css[k.css.length - 1].easing).toBeUndefined();  // no segment after 1
+    expect(k.css[k.css.length - 1].easing).toBeUndefined();
   });
 
   it('the GLASS list is the CSS list inflated — never the other way round', () => {
@@ -831,17 +633,11 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
       expect(g.h).toBe(c.h + 2 * geom.GLASS_LEAD);
       expect(g.x).toBe(c.x - geom.GLASS_LEAD);
       expect(g.y).toBe(c.y - geom.GLASS_LEAD);
-      // …and the arcs stay concentric, so the rim is even all the way round.
       expect(g.radius).toBeGreaterThanOrEqual(c.radius);
     }
   });
 
   it('the radius rides the single segment — endpoint radii only, no mid stop', () => {
-    // There is no mid key frame any more, so there is no percentage-style mid
-    // radius: the corner eases stadium 23 → 24 across the ONE moving segment.
-    // Both the landing frame and the hold carry the panel's OWN radius
-    // (`radius: 'to'`) — the box has reached the panel exactly, so its corner
-    // is the panel's 24.
     const k = mercExpand();
     expect(k.frames[1].radius).toBe(MERC.toRadius);
     expect(k.frames[k.frames.length - 1].radius).toBe(MERC.toRadius);
@@ -849,16 +645,11 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
   });
 
   it('skipApproach is a no-op — the single segment has no away-from-target frames to drop', () => {
-    // The old character had a neck and a climb that took the box AWAY from the
-    // target (narrower/taller than either end), so an interrupt dropped them.
-    // The single pill→panel segment never leaves the endpoint envelope, so
-    // there is nothing to skip: asking for it returns the identical table.
     const k = mercExpand({ skipApproach: true });
     expect(k.frames).toHaveLength(3);
     expect(k.frames.map((f) => f.at)).toEqual([0, 0.8, 1]);
     expect(k.frames).toEqual(mercExpand().frames);
     expect(k.frames[k.frames.length - 1].at).toBe(1);
-    // …and no frame is narrower than the box the morph starts from.
     for (const f of k.frames) expect(f.w).toBeGreaterThanOrEqual(k.frames[0].w);
   });
 
@@ -872,19 +663,13 @@ describe('surfaceGeometry.mercuryKeyframes — the character', () => {
 describe('surfaceGeometry.contentRevealAt — never reveal into a box that cannot contain it', () => {
   it('is the point where BOTH axes have caught up with the panel', () => {
     const k = mercExpand();
-    // Mercury reaches the panel exactly at the 0.80 key frame and HOLDS — the box
-    // only CONTAINS the panel once BOTH axes have caught up, and with no overshoot
-    // that first happens at the 0.80 reach-and-hold frame.
     expect(geom.contentRevealAt(k.frames, { w: 450, h: 600 })).toBeCloseTo(0.80, 2);
-    // …and the fade's `reveal` sits AT that point: content is opacity-only, so
-    // it must not appear before the box can sit behind it.
     expect(k.reveal).toBeCloseTo(0.80, 2);
   });
 
   it('is deep into the timeline — mid-segment the box cannot contain the panel', () => {
     const k = mercExpand();
     expect(k.reveal).toBeGreaterThan(0.45);
-    // …and the fade holds the content at zero right up to it.
     expect(k.fade[0]).toMatchObject({ at: 0, opacity: 0 });
     expect(k.fade[1].opacity).toBe(0);
     expect(k.fade[1].at).toBe(k.reveal);
@@ -899,20 +684,12 @@ describe('surfaceGeometry.contentRevealAt — never reveal into a box that canno
     });
     expect(c.fade[0]).toMatchObject({ at: 0, opacity: 1 });
     expect(c.fade[1].opacity).toBe(0);
-    // The expand reveals at 0.80; the collapse mirrors it to 1 − 0.80 = 0.20.
     expect(c.reveal).toBeCloseTo(0.20, 2);
-    // The content must be gone before the box starts drawing in below panel size
-    // (the first frame narrower than the panel).
     const drawInAt = c.frames.find((f) => f.w < 450).at;
     expect(c.reveal, 'the content must be gone before the box shrinks under it').toBeLessThanOrEqual(drawInAt);
   });
 
   it('is COMPUTED from the frames and the content box — never a constant', () => {
-    // `reveal` is contentRevealAt of THIS morph's frames against the content box,
-    // never a hardcoded number. Full-panel content is only contained once the box
-    // lands on the panel at the 0.80 key frame; content HALF the panel's size is
-    // contained partway along the single moving segment, far earlier. Two content
-    // boxes, two reveals — the proof it is computed, not baked in.
     const full = mercExpand().reveal;
     const half = mercExpand({ content: { w: 225, h: 300 } }).reveal;
     expect(full).toBeCloseTo(0.80, 2);
@@ -935,7 +712,6 @@ describe('surfaceGeometry.mercuryAt — reconstructing an interrupted morph', ()
   it('lands exactly on the endpoints', () => {
     expect(geom.mercuryAt(k.frames, 0)).toMatchObject({ w: 150, h: 46 });
     expect(geom.mercuryAt(k.frames, 1)).toMatchObject({ w: 450, h: 600 });
-    // Out of range clamps rather than extrapolating into nonsense.
     expect(geom.mercuryAt(k.frames, -3)).toEqual(geom.mercuryAt(k.frames, 0));
     expect(geom.mercuryAt(k.frames, 9)).toEqual(geom.mercuryAt(k.frames, 1));
   });
@@ -950,9 +726,6 @@ describe('surfaceGeometry.mercuryAt — reconstructing an interrupted morph', ()
 
   it('is mid-segment a quarter of the way through — between the endpoints', () => {
     const mid = geom.mercuryAt(k.frames, 0.26);
-    // Inside the single moving segment: both axes have grown past the pill but
-    // not reached the panel — a rounded in-between box, never narrower than the
-    // start.
     expect(mid.w).toBeGreaterThan(MERC.from.width);
     expect(mid.w).toBeLessThan(MERC.to.width);
     expect(mid.h).toBeGreaterThan(MERC.from.height);
@@ -960,11 +733,7 @@ describe('surfaceGeometry.mercuryAt — reconstructing an interrupted morph', ()
   });
 
   it('applies the SEGMENT\'s easing, not the animation\'s', () => {
-    // The authored curve is an ease-OUT (fast pickup), so partway along the
-    // single moving segment the value LEADS the straight line — that lead is the
-    // character, and reconstructing without it seeds an interrupt from a box the
-    // clip was never at.
-    const t = 0.13;                                   // inside segment 0→0.80
+    const t = 0.13;
     const eased = geom.mercuryAt(k.frames, t).h;
     const linear = 46 + (600 - 46) * (0.13 / 0.8);
     expect(eased).toBeGreaterThan(linear);
@@ -986,11 +755,6 @@ describe('surfaceGeometry.mercuryAt — reconstructing an interrupted morph', ()
   });
 });
 
-// "When it is doing that animation of expanding and minimizing, the borders
-// are sharp and not rounded." Windows' clip cannot animate its corner radius,
-// so a morph rode the sliver's safe ~4.5px throughout. A second clip carries
-// the round corner on frames inflated so its radius is always legal; these
-// are the guarantees the glass leans on, checked on the real morphs.
 describe('surfaceGeometry.cornerClipFrames — round corners through a morph', () => {
   const BAR = { x: 936, y: 1022, width: 48, height: 9 };
   const morph = (from, to, mode, fromRadius, toRadius, character = 'mercury') => {
@@ -1095,33 +859,19 @@ describe('surfaceGeometry.MERCURY — the spec, in one place', () => {
   it('is the approved character: 520ms on cubic-bezier(.30, .88, .28, 1)', () => {
     expect(geom.MERCURY.ms).toBe(520);
     expect(geom.MERCURY.easing).toEqual([0.30, 0.88, 0.28, 1]);
-    // Rendered from the array, never typed twice — same curve, one spelling.
     expect(geom.MERCURY.cssEasing).toBe('cubic-bezier(0.3, 0.88, 0.28, 1)');
     expect(geom.MERCURY.cssEasing).toBe(geom.cssEasing(geom.MERCURY.easing));
-    // NO y > 1: the box reaches the panel and stops — the settle is deceleration,
-    // not a bounce. y ≤ 1 also keeps Windows Composition from clamping it.
     expect(geom.MERCURY.easing[1]).toBeLessThanOrEqual(1);
   });
 
   it('the multipliers live in ONE table — one segment that lands on the panel and holds', () => {
     const steps = geom.MERCURY_STEPS;
-    // THREE steps, ONE moving segment. The easing applies per segment, so a mid
-    // "bloom" key frame restarted the curve and read as surge → stall → surge
-    // (the "double expansion"). Pill at 0, land on the exact panel at 0.80, hold
-    // to 1 — one continuous decelerating motion.
     expect(steps).toHaveLength(3);
     expect(steps.map((s) => s.at)).toEqual([0, 0.8, 1]);
-    // No neck: no frame is ever narrower than the pill or taller than the panel.
     expect(steps.some((s) => s.neck)).toBe(false);
-    // LAND ON THE PANEL AND HOLD — no overshoot. Step 1 lands on the panel
-    // exactly (1.00×1.00) and step 2 repeats it, so the box is static from the
-    // reveal onward instead of settling back over the fading-in content.
     expect(steps[1]).toMatchObject({ at: 0.8, wOf: 'to', wk: 1.0, hOf: 'to', hk: 1.0 });
     expect(steps[2]).toMatchObject({ at: 1, wOf: 'to', wk: 1.0, hOf: 'to', hk: 1.0 });
-    // The collapse plays the AUTHORED ease-out, not the time-mirror (an extreme
-    // ease-in) — pinned on the character so mercuryKeyframes applies it.
     expect(geom.characterFor('mercury').collapseEasing).toEqual(geom.MERCURY.easing);
-    // Frozen: a mutated table would change the character for one caller only.
     expect(Object.isFrozen(geom.MERCURY_STEPS)).toBe(true);
     expect(Object.isFrozen(geom.MERCURY)).toBe(true);
   });
@@ -1136,8 +886,6 @@ describe('surfaceGeometry.MERCURY — the spec, in one place', () => {
     expect(geom.bezierY([0, 0, 1, 1], 0.25)).toBeCloseTo(0.25, 3);
     expect(geom.bezierY(geom.MERCURY.easing, 0)).toBeCloseTo(0, 3);
     expect(geom.bezierY(geom.MERCURY.easing, 1)).toBeCloseTo(1, 3);
-    // Mercury is an ease-OUT: fast pickup, so it is well past halfway at t=0.5,
-    // then a long soft landing — but it NEVER exceeds 1 (no bounce).
     expect(geom.bezierY(geom.MERCURY.easing, 0.5)).toBeGreaterThan(0.5);
     expect(geom.bezierY(geom.MERCURY.easing, 0.99)).toBeLessThanOrEqual(1);
   });
@@ -1166,18 +914,9 @@ describe('surfaceGeometry — purity', () => {
   });
 });
 
-// ── The collapsed pill's glass capsule ──────────────────────────────────────
-//
-// windowManager._collapsedGlassShape() is what turns "the pill is on rung X"
-// into the rounded-rect clip the composition backdrop paints while COLLAPSED.
-// It cannot be executed here (windowManager needs BrowserWindow/screen at
-// module load), but it is deliberately nothing more than a composition of four
-// functions from this module — so the arithmetic IS testable, and it is tested
-// here. `backdrop-attach.test.js` pins that windowManager composes exactly
-// these four, in this order, and nothing else.
 const capsuleFor = (rung, bounds, opts) => {
   const o = opts || {};
-  const capW = Math.max(0, Math.round(bounds.width) - 8);   // .pill.state-busy max-width
+  const capW = Math.max(0, Math.round(bounds.width) - 8);
   const rect = geom.shapeForRung(rung, bounds, {
     w: o.w > 0 ? Math.min(Math.round(o.w), capW) : undefined,
     h: o.h > 0 ? Math.round(o.h) : undefined,
@@ -1191,16 +930,14 @@ describe('the collapsed pill glass capsule — shape follows the rung', () => {
 
   it('follows the rung — the sliver and the open pill are different boxes; every open state is one', () => {
     const widths = ['bar', 'pill', 'dictation', 'command', 'processing', 'error'].map((r) => capsuleFor(r, WIN).w);
-    expect(widths).toEqual([54, 134, 134, 134, 134, 134]);      // 52 and 132, + the 1px lead each side
+    expect(widths).toEqual([54, 134, 134, 134, 134, 134]);
     expect(new Set(widths).size).toBe(2);
   });
 
   it('lands where the pill actually paints: bottom-centred, 8px up, inside the window', () => {
     for (const rung of ['bar', 'pill', 'dictation', 'command', 'processing']) {
       const c = capsuleFor(rung, WIN);
-      // Centred horizontally in the WINDOW (±1 for the odd-width rounding).
       expect(Math.abs((c.x + c.w / 2) - WIN.width / 2)).toBeLessThanOrEqual(1);
-      // Bottom edge = window bottom − #collapsedView's 8px pad, + the 1px lead.
       expect(c.y + c.h).toBe(WIN.height - 8 + 1);
       expect(c.x).toBeGreaterThanOrEqual(0);
       expect(c.y).toBeGreaterThanOrEqual(0);
@@ -1214,8 +951,6 @@ describe('the collapsed pill glass capsule — shape follows the rung', () => {
       expect(c.radius, `${rung} must read as a capsule, not a rounded rect`)
         .toBe(Math.min(c.w, c.h) / 2);
     }
-    // The 52x11 resting sliver is the case that proves it: a stadium there is a
-    // 4.5px arc, not the ladder's nominal 999px.
     expect(capsuleFor('bar', WIN).radius).toBe(6.5);
   });
 
@@ -1237,24 +972,18 @@ describe('the collapsed pill glass capsule — shape follows the rung', () => {
     expect(a.w).toBe(302);
     expect(b.w).toBe(414);
     expect(b.w).toBeGreaterThan(a.w);
-    // …and still centred in the window at both widths.
     for (const c of [a, b]) expect(Math.abs((c.x + c.w / 2) - wide.width / 2)).toBeLessThanOrEqual(1);
   });
 
   it("honours the busy pill's `max-width: calc(100vw - 8px)` cap", () => {
-    // The renderer measures the label it WANTS and main clamps the window to
-    // it; CSS then holds the pill 8px inside that window. Without mirroring the
-    // cap the glass runs 4px past the chrome on each side of a wide busy pill.
     const wide = { x: 750, y: 950, width: 420, height: 130 };
     const c = capsuleFor('busy', wide, { w: 900, h: 46 });
-    expect(c.w).toBe(420 - 8 + 2);          // capped, then the 1px lead
+    expect(c.w).toBe(420 - 8 + 2);
     expect(c.x).toBeGreaterThan(0);
     expect(c.x + c.w).toBeLessThan(wide.width);
   });
 
   it('an unreported rung is the resting bar, not a full-window slab', () => {
-    // The failure that matters: a shape defaulting to the whole 300x130 window
-    // is the acrylic slab this entire exercise exists to avoid.
     for (const rung of [undefined, null, 'panel', 'nonsense']) {
       const c = capsuleFor(rung, WIN);
       expect(c.w).toBeLessThan(WIN.width);
@@ -1271,14 +1000,7 @@ describe('the collapsed pill glass capsule — shape follows the rung', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 2. lib/backdrop.js — the single choke point
-// ════════════════════════════════════════════════════════════════════════════
 
-/** Every .js file in the app tree that could plausibly require the addon.
- *  Excludes node_modules, build output, the native module's own directory
- *  (its index.js and harness are allowed to reference themselves) and this
- *  test file (which necessarily mentions the string). */
 function appJsFiles() {
   const SKIP = new Set([
     'node_modules', 'dist', 'dist-renderer', 'build', 'native', '.git',
@@ -1301,9 +1023,6 @@ function appJsFiles() {
 }
 
 describe('lib/backdrop.js is the ONLY door to native/qm-backdrop', () => {
-  // The addon is optional, absent on macOS/Linux/CI, and its `require` throws.
-  // One try/catch, in one place — a second call site is a crash waiting for the
-  // first machine without a prebuilt binary.
   it('requires native/qm-backdrop from exactly one file, and that file is lib/backdrop.js', () => {
     const RE = /require\s*\(\s*['"][^'"]*qm-backdrop[^'"]*['"]\s*\)/;
     const hits = appJsFiles().filter((f) => RE.test(readFileSync(f, 'utf8')));
@@ -1318,9 +1037,6 @@ describe('lib/backdrop.js is the ONLY door to native/qm-backdrop', () => {
   });
 
   it('is not an npm dependency — a root install must never auto-build it', () => {
-    // Building against Node's headers produces a .node that loads in `node` and
-    // silently fails in Electron (NODE_MODULE_VERSION), which presents as the
-    // backdrop doing nothing at all.
     const pkg = JSON.parse(readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'));
     expect(pkg.dependencies?.['qm-backdrop']).toBeUndefined();
     expect(pkg.devDependencies?.['qm-backdrop']).toBeUndefined();
@@ -1329,8 +1045,7 @@ describe('lib/backdrop.js is the ONLY door to native/qm-backdrop', () => {
   it('honours the SAME kill switch as windowManager (no second switch invented)', () => {
     const src = readFileSync(path.join(DESKTOP, 'lib', 'backdrop.js'), 'utf8');
     expect(src).toMatch(/process\.env\.QM_NO_NATIVE_GLASS\s*===\s*['"]1['"]/);
-    expect(src).toMatch(/isGlassDisabled/);          // reads windowManager's own verdict
-    expect(src).toMatch(/disableNativeGlass/);       // documents the store key it follows
+    expect(src).toMatch(/isGlassDisabled/);
   });
 
   it('gates on process.platform, structurally', () => {
@@ -1342,7 +1057,6 @@ describe('lib/backdrop.js is the ONLY door to native/qm-backdrop', () => {
 describe('lib/backdrop.js on a non-win32 host (this test process)', () => {
   let backdrop;
   beforeEach(() => {
-    // Fresh instance per test: the module caches a per-window verdict.
     delete require.cache[require.resolve(path.join(DESKTOP, 'lib', 'backdrop.js'))];
     backdrop = require(path.join(DESKTOP, 'lib', 'backdrop.js'));
   });
@@ -1395,11 +1109,6 @@ describe('lib/backdrop.js on a non-win32 host (this test process)', () => {
     expect(backdrop.forcedReason()).toBeNull();
   });
 
-  // The breaker only arms in PACKAGED builds — in dev, Ctrl+C and a supervisor
-  // restart are indistinguishable from a crash, so arming there trips it within
-  // two restarts of ordinary work and then stays tripped. `packaged` is injected
-  // because outside Electron `require('electron')` is a path string and the
-  // armed branch would otherwise be unreachable from a test.
   it('does NOT arm in a dev build, however dirty the streak', () => {
     const r = backdrop.noteLaunchOutcome({ prevClean: false, dirtyStreak: 9 }, { packaged: false });
     expect(r.tripped).toBe(false);
@@ -1412,7 +1121,7 @@ describe('lib/backdrop.js on a non-win32 host (this test process)', () => {
     expect(r.tripped).toBe(true);
     expect(backdrop.isDisabled()).toBe(true);
     expect(backdrop.forcedReason()).toMatch(/consecutive/);
-    backdrop.setDisabled(false);                 // must NOT undo the breaker
+    backdrop.setDisabled(false);
     expect(backdrop.isDisabled()).toBe(true);
   });
 
@@ -1421,17 +1130,12 @@ describe('lib/backdrop.js on a non-win32 host (this test process)', () => {
     expect(backdrop.forcedReason()).toBe('manual test');
     backdrop.setDisabled(false);
     expect(backdrop.isDisabled()).toBe(true);
-    // Off-platform the platform check answers first (same order as the native
-    // module's own _unsupported), so assert the outcome, not the label.
     expect(backdrop.setShape({ id: 1 }, {}).ok).toBe(false);
     expect(backdrop.diagnostics().forcedOff).toBe(true);
   });
 });
 
 describe('lib/backdrop.js loads silently when the addon is absent', () => {
-  // CI installs with --ignore-scripts, so the .node is guaranteed missing.
-  // A warning on every launch of every non-Windows dev machine would train
-  // people to ignore the log that is supposed to explain a real failure.
   const noisy = [];
   const orig = {};
   beforeEach(() => {
@@ -1462,15 +1166,6 @@ describe('lib/backdrop.js loads silently when the addon is absent', () => {
   });
 });
 
-// ── no segment may move the shape backwards ──────────────────────────────────
-//
-// Reported as the close being "wonky" / "not as smooth as the artifact". The
-// cause was an easing, not the geometry: a time-mirrored curve can carry a
-// negative y, and a negative y means the value leaves in the WRONG DIRECTION
-// before heading for its target. Mercury now sidesteps mirroring entirely —
-// `collapseEasing` replays the authored ease-out [0.3, 0.88, 0.28, 1] on every
-// collapse segment — so BOTH modes must stay inside [0, 1]: no backing up
-// (y < 0) and no overshoot (y > 1) in either direction.
 describe('mercury never backs up mid-segment', () => {
   const PILL = { x: 697, y: 809, w: 134, h: 48 };
   const PANEL = { x: 570, y: 100, w: 397, h: 723 };
@@ -1498,10 +1193,6 @@ describe('mercury never backs up mid-segment', () => {
     });
 
     it(`${mode}: no segment overshoots the target — the settle is deceleration, not a bounce`, () => {
-      // The bloom reaches the panel and STOPS; it never floods past it. Every
-      // segment's curve must therefore stay AT OR BELOW 1 for the whole segment —
-      // a value above 1 would move the glass edge past the panel and settle back
-      // WHILE the content fades in over it, which is the jitter this removes.
       for (const f of framesFor(mode).glass) {
         if (!Array.isArray(f.easing)) continue;
         for (let t = 0; t <= 1.0001; t += 0.02) {
@@ -1514,10 +1205,6 @@ describe('mercury never backs up mid-segment', () => {
   }
 
   it('the motion is ONE continuous burst — no surge-stall-surge', () => {
-    // THE regression that shipped: two moving segments under a strong per-segment
-    // ease-out produced two distinct motion bursts separated by a ~100ms stall
-    // (the "double expansion"). Sample the reconstructed width at 60fps and count
-    // how many times motion STARTS: it must start exactly once per morph.
     for (const mode of ['expand', 'collapse']) {
       const { frames } = framesFor(mode);
       let bursts = 0;
@@ -1525,7 +1212,7 @@ describe('mercury never backs up mid-segment', () => {
       let prev = geom.mercuryAt(frames, 0).w;
       for (let i = 1; i <= 60; i++) {
         const w = geom.mercuryAt(frames, i / 60).w;
-        const m = Math.abs(w - prev) > 1.5;          // a real step, not settle noise
+        const m = Math.abs(w - prev) > 1.5;
         if (m && !moving) bursts++;
         moving = m;
         prev = w;
@@ -1535,16 +1222,10 @@ describe('mercury never backs up mid-segment', () => {
   });
 
   it('the collapse HOLDS on the panel through the reveal — no anticipation bulge', () => {
-    // Mercury no longer floods, so a collapse no longer opens with a 4% bulge.
-    // Frame 1 of a collapse is the mirror of the expand's reach-and-hold frame,
-    // which IS the panel — so the box sits STATIC on the panel from frame 0 through
-    // the reveal (content fades out over a motionless surface) and only then necks.
     const k = framesFor('collapse');
     const g = k.glass;
     expect(g[1].w).toBe(g[0].w);
     expect(g[1].h).toBe(g[0].h);
-    // …and that hold spans the reveal: the box has not moved by the time the
-    // content is gone.
     expect(g[1].at).toBeGreaterThanOrEqual(k.reveal);
   });
 });
@@ -1561,50 +1242,31 @@ describe('surfaceGeometry morph characters — Mercury ships, Swell is switchabl
   it('mercury is the default and unknown names fall back to it', () => {
     expect(geom.CHARACTER_NAMES).toEqual(expect.arrayContaining(['glide', 'mercury', 'swell']));
     expect(geom.DEFAULT_CHARACTER).toBe('mercury');
-    // An unknown name resolves to whatever the DEFAULT resolves to — mercury.
     expect(geom.characterFor('nonsense')).toBe(geom.characterFor('mercury'));
-    // No character arg → mercury: same frames as asking for it by name.
     expect(mk(undefined).frames).toEqual(mk('mercury').frames);
     expect(mk('glide').ms).toBe(360);
     expect(mk('mercury').ms).toBe(520);
-    // Glide has NO neck and NO overshoot — it reaches the panel early and HOLDS
-    // (so content fades onto a motionless box, no edge jitter). Every frame is
-    // between the pill and the panel, never a thin column and never past the
-    // target; and the box is fully settled at the reveal point.
     const glide = mk('glide'), merc = mk('mercury');
     expect(glide.frames.every((f) => f.w <= MERC.to.width + 0.5)).toBe(true);
-    // The box is static from the reveal onward: the frame at/after reveal equals
-    // the final panel frame.
     const last = glide.frames[glide.frames.length - 1];
     const atReveal = glide.frames.find((f) => f.at >= glide.reveal - 1e-6);
     expect([atReveal.w, atReveal.h]).toEqual([last.w, last.h]);
-    // …and it still reaches containment sooner than Mercury.
     expect(glide.reveal).toBeLessThan(merc.reveal);
   });
 
   it('swell is the gentler sibling — 500ms, one bulge, content sooner', () => {
     const merc = mk('mercury'), swell = mk('swell');
     expect(swell.ms).toBe(500);
-    // Swell gathers then bulges just past the panel and settles, reaching
-    // containment EARLIER than Mercury's bloom — so its content reveals sooner.
     expect(swell.reveal).toBeLessThan(merc.reveal);
-    // Its easing has no overshoot (every control point in [0,1]) — Windows
-    // Composition never has to clamp it, unlike Mercury's 1.3.
     for (const c of swell.easing) { expect(c).toBeGreaterThanOrEqual(0); expect(c).toBeLessThanOrEqual(1); }
   });
 
   it('windowManager selects the character from QM_MORPH, default glide', () => {
     const wm = readFileSync(path.join(DESKTOP, 'lib', 'windowManager.js'), 'utf8');
     expect(wm).toMatch(/QM_MORPH/);
-    // The character is resolved once, up front, and passed to BOTH the stage and
-    // the key-frame call (shorthand `character,`) so the two agree.
     expect(wm).toMatch(/const character = o\.character \|\| _morphCharacter\(\)/);
-    // …and the stage call also carries the live screen anchor, so the stage and
-    // the key frames hang off the same anchor point.
     expect(wm).toMatch(/morphStageRect\(f, t, workArea, \{ character, anchor: _pillAnchor\(\) \}\)/);
     expect(wm).toMatch(/CHARACTER_NAMES\.includes/);
-    // The unrecognised-QM_MORPH fallback is the module's own DEFAULT_CHARACTER
-    // (now mercury), never a hardcoded name.
     expect(wm).toMatch(/surfaceGeometry\.DEFAULT_CHARACTER/);
   });
 });

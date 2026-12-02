@@ -1,34 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * clients.js — every client is one folder under clients/, and this is the one
- * reader of those folders. The workflows call it; nothing else parses
- * client.json.
- *
- *   clients/<slug>/client.json
- *     name        what the client's people see (the app's name)
- *     companyId   the company's id on its server (License Manager → the company)
- *     edition     "cloud" (a company server we run, e.g. MODHS) or
- *                 "onprem" (the client's own machine, e.g. GOFSCO)
- *     api         the server its app talks to (https origin)
- *     feed        the branches whose app builds go to the client's update feed
- *                 (installed apps update to them by themselves). Default
- *                 ["prod"]: a dev build of a live client's app stays on the
- *                 run's page. A test client (MODHS staging) may add "dev".
- *     servers     the GitHub environment each branch deploys to, for a server
- *                 we deploy over SSH: { "dev": "modhs-staging" }. An on-prem
- *                 client has none (the client's IT runs qm-onprem).
- *   clients/<slug>/logo.png         optional: baked into the app (else read
- *                                   from the server's brand endpoint)
- *   clients/<slug>/server-cert.pem  optional: the self-signed certificate the
- *                                   on-prem app pins (public, safe to commit)
- *
- * Commands (output is for $GITHUB_OUTPUT unless said otherwise):
- *   node scripts/clients.js pick          CLIENT, BRANCH → list=[…]
- *   node scripts/clients.js deploys       BRANCH, CLIENT → list=[…]
- *   node scripts/clients.js check         validates every client (exit 1 on a problem)
- */
 
 const fs = require('fs');
 const path = require('path');
@@ -61,7 +33,6 @@ function load(dir = CLIENTS) {
     .sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
-/** Everything wrong with one client, as sentences (empty = fine). */
 function problems(c) {
   const out = [];
   if (c.problem) return [c.problem];
@@ -82,7 +53,6 @@ function problems(c) {
 
 const branchOf = (b) => (String(b || '').replace(/^refs\/heads\//, '') === 'prod' ? 'prod' : 'dev');
 
-/** One build matrix entry. */
 const entry = (c, branch) => ({
   slug: c.slug, name: c.name, id: c.companyId, api: c.api, edition: c.edition,
   logo: c.logo, cert: c.cert,
@@ -99,10 +69,6 @@ function pick(all, { client, branch }) {
   return [entry(one, branch)];
 }
 
-/**
- * The servers one deploy run reaches: on a push, every client with a server for
- * this branch; by hand, the one picked.
- */
 function deploys(all, { branch, client }) {
   const b = branchOf(branch);
   let list = all.filter((c) => !problems(c).length && (c.servers || {})[b]);
@@ -110,7 +76,6 @@ function deploys(all, { branch, client }) {
   return list.map((c) => ({ ...entry(c, b), environment: c.servers[b] }));
 }
 
-/** The workflow dropdown must offer exactly the client folders and "all". */
 function dropdownProblems(all, workflowFile) {
   const text = fs.readFileSync(workflowFile, 'utf8');
   const m = text.match(/# clients-dropdown-start[^\n]*\n([\s\S]*?)# clients-dropdown-end/);

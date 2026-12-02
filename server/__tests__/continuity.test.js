@@ -3,18 +3,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── Conversational continuity (task: callbacks + open loops) ─────────────────
-//
-// Four pieces riding the existing extraction/injection pipeline:
-//   1. a TRUSTED-zone continuity contract (PROMPTS.continuity) telling the
-//      reply model how to use shared history — the blocks themselves stay data;
-//   2. age-stamped recent narratives ("(yesterday) …") so callbacks can be
-//      time-anchored;
-//   3. an open_loops table + CRUD — deferred items captured and RESOLVED by
-//      the same combined extraction call (ids by list position);
-//   4. injection of both new blocks into the /command context assembly without
-//      disturbing the pinned orderings other suites assert.
-// Source-shape assertions, same rationale as memory-*.test.js.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => readFileSync(path.join(__dirname, '..', f), 'utf8');
@@ -33,20 +21,16 @@ describe('extraction schema — open loops ride the combined call', () => {
     expect(configSrc).toContain('── OPEN LOOPS ──');
     expect(configSrc).toContain('── RESOLVED LOOPS ──');
     expect(configSrc).toContain('"open_loops": [{"item": "...", "when": "..."}], "resolved_loops": [1]');
-    // Only explicit deferrals — the guard against task hallucination.
     expect(configSrc).toContain('ONLY explicit deferrals');
   });
 
   it('parse validates loops and bounds resolved ids to the provided list', () => {
     expect(memorySq).toContain("l&&typeofl.item==='string'&&l.item.trim()");
     expect(memorySq).toContain('n>=1&&n<=priorLoops.length');
-    // Prior loops are numbered into the extraction input for id mapping.
     expect(memorySq).toContain('[PREVIOUSLYDEFERRED');
   });
 
   it('the fallback path NEVER captures or resolves loops', () => {
-    // Missing a deferral beats hallucinating one: per-type fallback extractors
-    // return empty loop sets.
     expect(memorySq).toContain('return{facts,narrative,preferences,openLoops:[],resolvedLoops:[]}');
   });
 });
@@ -72,7 +56,6 @@ describe('open_loops storage', () => {
     expect(fetchAt).toBeGreaterThan(-1);
     expect(resolveAt).toBeGreaterThan(fetchAt);
     expect(saveAt).toBeGreaterThan(resolveAt);
-    // Resolution maps list positions back to row ids (1-indexed).
     expect(memorySq).toContain('priorLoops[n-1].id');
   });
 });
@@ -97,7 +80,6 @@ describe('injection — trusted contract, quarantined data', () => {
 
   it('both blocks enter fullContext without disturbing the pinned orderings', () => {
     expect(aiSq).toContain('continuityCtx+preferencesCtx+recentActivityCtx+sessionContext+openLoopsCtx+memoryContext');
-    // The substring google-tools.test.js pins must survive verbatim.
     expect(aiSq).toContain('meetingsCtx+googleLiveCtx+recallCtx');
   });
 
@@ -114,8 +96,6 @@ describe('injection — trusted contract, quarantined data', () => {
   });
 
   it('the web path stays personal-context-free', () => {
-    // _webContext deliberately excludes all personal blocks — continuity and
-    // loops must not leak into the Perplexity/web path.
     expect(aiSq).toContain('const_webContext=timeCtx+_planCapsCtx+writingRulesCtx;');
   });
 });

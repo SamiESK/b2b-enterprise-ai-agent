@@ -9,11 +9,6 @@ const ROOT = path.resolve(D, '..');
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * Credit packs on the desktop: the Subscription screen shows bought credits
- * and the packs the server says are purchasable (only from 80% used — see
- * credits-card.test.js), and a pack click opens a one-off Stripe Checkout.
- */
 describe('credit top-ups — desktop wiring', () => {
   it('renderer → main → API: startTopup(pack) reaches POST /api/billing/topup and opens the URL', () => {
     expect(src('desktop/preload.js')).toMatch(/startTopup:\s+\(pack\)\s+=> ipcRenderer\.invoke\("billing:topup", pack\)/);
@@ -41,8 +36,6 @@ describe('credit top-ups — desktop wiring', () => {
   });
 
   it('a clamped answer alone no longer raises the old once-a-session toast', () => {
-    // Auto routing to a premium model and being clamped is Auto doing its job;
-    // running out on a PICKED model is its own event now (credits-card.test.js).
     expect(noComments(src('desktop/src/overlay/ipc-handlers.js'))).not.toMatch(/qm-credits-exhausted/);
     expect(noComments(src('desktop/src/overlay/profile.js'))).not.toMatch(/qm-credits-exhausted/);
   });

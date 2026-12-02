@@ -5,27 +5,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
 
-/**
- * QuickDot pastes every character it was meant to (2026-11-05).
- *
- * "when it polishes text and pastes it, it does not paste it properly. meaning
- * character like ";" or "'" get pasted weirdly its all broken".
- *
- * This runs the code QuickDot runs from the selection to the clipboard:
- * magicDot.js's _selectionForModel and _writeResultToClipboard (taken from the
- * source as they are), lib/transformCommand.js, lib/richText.js, and between
- * the model and the app the server's server/quickdotOutput.js, as production
- * does. The model is a stand-in that keeps every character, or writes the same
- * answer the ways models are known to (HTML entities, &rsquo;, \'). What lands
- * on the clipboard, read the way an editor shows it, must be the characters the
- * answer meant: no &rsquo;, no &#39;, no stray "![if !supportLists]>", and the
- * selection the person made, not the one before it.
- *
- * Red before the fix, 29 of 40 cases in the Chromium version of this loop
- * (scripts/quickdot-paste-probe.js): Word's &rsquo; went to the model and came
- * back as written; a model's &#39; was pasted as is; on Windows the HTML of an
- * earlier copy was sent in place of a selection read through UIAutomation.
- */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
@@ -55,7 +34,6 @@ function quickDot() {
   return { box, writes };
 }
 
-// The selections, as the app reads them (text: the plain read; html: readHTML).
 const SEL = {
   plain: { text: `Hey Sam, I wanted to check in; it's been a while & I'd love to catch up. "Soon," I said.`, html: '' },
   gmail: {
@@ -99,12 +77,10 @@ describe('from the selection to the clipboard, every character comes through', (
         const forModel = box.select();
         box._lastResultRich = forModel.rich;
         const command = tc.buildTransformCommand({ instruction: 'Lightly polish this text.', text: forModel.text, rich: forModel.rich });
-        // What the model is sent has the selection's characters, decoded.
         expect(forModel.text).not.toMatch(ARTEFACT);
         expect(count(forModel.text, /['’]/g)).toBe(count(sel.text, /['’]/g));
         expect(count(forModel.text, /;/g)).toBe(count(sel.text, /;/g));
         expect(count(forModel.text, /</g)).toBe(count(sel.text, /</g));
-        // The model answers; the server undoes what it escaped; the app reads it.
         const answer = undoAddedEscapes(model(forModel.text), command).text;
         const read = tc.readTransformResult(answer);
         box.write(read.text);
@@ -120,9 +96,9 @@ describe('from the selection to the clipboard, every character comes through', (
 
   it('the HTML of an earlier copy is never sent for a selection read another way (Windows UIAutomation)', () => {
     const { box } = quickDot();
-    box._activeSelectionHtml = SEL.gmail.html;          // left by an earlier copy
+    box._activeSelectionHtml = SEL.gmail.html;
     box._activeSelectionHtmlText = SEL.gmail.text;
-    box._activeSelectionText = `New text; it's what I selected.`;  // read through UIAutomation
+    box._activeSelectionText = `New text; it's what I selected.`;
     expect(box.select()).toEqual({ text: `New text; it's what I selected.`, rich: false });
   });
 });

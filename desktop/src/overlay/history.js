@@ -1,4 +1,3 @@
-/* ══ CHATS VIEW — History + Chat tabs ══ */
 import { qmConfirm } from './dialog.js';
 import morphdom from 'morphdom';
 import { ICONS } from './icons.js';
@@ -11,7 +10,6 @@ import { featureOff } from '../shared/company-features.js';
 
 let _searchFilter = '';
 
-/* ── Tab switching ── */
 document.querySelectorAll('.chats-tab').forEach(tab => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.chats-tab').forEach(t => t.classList.remove('active'));
@@ -24,7 +22,6 @@ document.querySelectorAll('.chats-tab').forEach(tab => {
   });
 });
 
-/* ── Search ── */
 try {
   $('chatsSearchInput')?.addEventListener('input', e => {
     _searchFilter = (e.target.value || '').trim().toLowerCase();
@@ -32,7 +29,6 @@ try {
   });
 } catch {}
 
-/* ── Clear history (hidden compat button) ── */
 try {
   $('clearHistoryBtn')?.addEventListener('click', async () => {
     if (!await qmConfirm({
@@ -59,7 +55,6 @@ function timeStr(ts) {
   const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   if (dStr === todayStr) return time;
   if (dStr === yestStr) return 'Yesterday';
-  // Within this week: day name
   const diff = (now - d) / 86400000;
   if (diff < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -81,11 +76,8 @@ export async function renderHistory() {
 
   let sessions = [];
   try { sessions = await window.electronAPI.getChatHistory() || []; } catch {}
-  // Chats that made a scheduled task (ADR 0023) say so, with its latest
-  // update as the line under the title. Never held up long by the lookup.
   let tasks = null;
   try { tasks = await Promise.race([loadTasks().then(c => c.tasks), new Promise(r => setTimeout(() => r(null), 600))]); } catch {}
-  // A task's chat moves up when an update lands in it, like a new message.
   const _taskOf = new Map();
   if (tasks) for (const s of sessions) { const t = taskForSession(s, tasks); if (t) _taskOf.set(s.id, t); }
   const _when = (s) => {
@@ -96,7 +88,6 @@ export async function renderHistory() {
   };
   if (_taskOf.size) sessions = sessions.slice().sort((a, b) => _when(b) - _when(a));
 
-  // Filter
   if (_searchFilter) {
     sessions = sessions.filter(s =>
       (s.title || '').toLowerCase().includes(_searchFilter) ||
@@ -109,7 +100,6 @@ export async function renderHistory() {
     return;
   }
 
-  // Group by date bucket
   const groups = [];
   let curBucket = null;
   sessions.forEach(s => {
@@ -125,8 +115,6 @@ export async function renderHistory() {
     const items = g.items.map(s => {
       const title = (cleanPreview((s.title || '').replace(/^\[File:[^\]]+\]\s*/, '')) || 'Untitled').slice(0, 90);
       const time = timeStr(_when(s));
-      // Get last assistant message as description — strip action blocks + markdown
-      // so raw [NOTE_CREATE]{…} JSON and "##"/"**" never show in the preview.
       const msgs = s.messages || [];
       const lastAI = [...msgs].reverse().find(m => m.role === 'assistant');
       const task = _taskOf.get(s.id) || null;
@@ -153,7 +141,6 @@ export async function renderHistory() {
   wrapper.innerHTML = html;
   morphdom(list, wrapper, { childrenOnly: true });
 
-  // Delete button
   list.querySelectorAll('.chats-history-delete[data-id]').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -162,27 +149,22 @@ export async function renderHistory() {
       const title = btn.closest('.chats-history-item')?.querySelector('.chats-history-title')?.textContent || '';
       if (!await qmConfirm({
         title: 'Delete this chat?',
-        // Server-side the chat's memories go too (ADR 0024): its facts, its
-        // summary and its embedded text. Mobile's confirm already says so.
         body: title ? `\u201c${toastName(title)}\u201d and everything QuickMind learned from it will be removed.` : 'This chat and everything QuickMind learned from it will be removed.',
         confirmText: 'Delete',
         danger: true,
       })) return;
       const ok = await window.electronAPI.deleteHistoryEntry({ id }).then(() => true, () => false);
       if (ok) showOk('Chat deleted', toastName(title)); else showErr('Couldn\u2019t delete that chat');
-      renderHistory(); // re-render list from updated store
+      renderHistory();
     });
   });
 
-  // Click → open conversation in Chat panel
   list.querySelectorAll('.chats-history-item[data-id]').forEach(item => {
     item.addEventListener('click', async () => {
       const id = item.dataset.id;
       if (!id) return;
       const all = await window.electronAPI.getChatHistory().catch(() => []);
       const session = all.find(s => s.id === id);
-      // A chat that made a scheduled task opens as that task's chat, with its
-      // updates (src/overlay/tasks.js); any other chat opens as it was.
       if (session && typeof window._qm_openChatSession === 'function') {
         window._qm_openChatSession(session);
       } else if (session && typeof window._qm_openConversation === 'function') {

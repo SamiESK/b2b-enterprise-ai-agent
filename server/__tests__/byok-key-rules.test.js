@@ -4,9 +4,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const R = require('../llmKeyRules');
 
-// ADR 0022 — a user's own AI provider key. The pure rules: what a key may look
-// like, what the API may show of it, and how a provider's answer maps to a code
-// the clients can act on.
 
 const OR = 'sk-or-v1-' + 'a'.repeat(40) + 'WXYZ';
 const ANT = 'sk-ant-api03-' + 'b'.repeat(40);

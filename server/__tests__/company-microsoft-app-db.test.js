@@ -1,17 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// A company's own Microsoft app (ADR 0043, addendum 2026-11-08) against a REAL
-// Postgres: the secret stored encrypted and shown as four characters, what a
-// replaced secret keeps (every connection) and what a different app costs
-// (every connection, in that company only), a status written only on a
-// change, removal, and the renewal of a person's token on their company's app.
-// CI has no database, so this runs when QM_TEST_DATABASE_URL names one, e.g.
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run __tests__/company-microsoft-app-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -46,7 +35,6 @@ describe.skipIf(!URL_)('a company’s own Microsoft app against a real database'
     await pool.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'admin'), ($1, $3, 'member')", [c.id, admin.id, person.id]);
     return { c, admin, person };
   }
-  /** A person's Microsoft 365 connection, made with `app` (null: one from before, bound to nothing). */
   async function connect(u, app, { expiresIn = 3600 } = {}) {
     await pool.query(
       `INSERT INTO user_integrations (user_id, provider, access_token, refresh_token, expires_at, scope, metadata)
@@ -80,7 +68,7 @@ describe.skipIf(!URL_)('a company’s own Microsoft app against a real database'
 
   afterAll(async () => {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    try { await pool.end(); } catch { /* closed */ }
+    try { await pool.end(); } catch { }
     if (endTurn) await endTurn();
   });
 
@@ -106,14 +94,14 @@ describe.skipIf(!URL_)('a company’s own Microsoft app against a real database'
     await connect(b.person, { clientId: CID2, tenantId: TID });
     expect((await M.getApp(a.c.id)).connected).toBe(2);
 
-    let r = await M.saveApp(a.c.id, { secret: SECRET2 }, { check: ok });   // IDs left out: the saved ones
+    let r = await M.saveApp(a.c.id, { secret: SECRET2 }, { check: ok });
     expect([r.changed, r.signedOut, r.app.secretHint]).toEqual(['secret', 0, '…abcd']);
     expect(await connections(a.person)).toBe(1);
 
     r = await M.saveApp(a.c.id, { clientId: CID2, tenantId: TID, secret: SECRET2 }, { check: ok });
     expect([r.changed, r.signedOut, r.connected]).toEqual(['app', 2, 0]);
     expect(await connections(a.admin)).toBe(0);
-    expect(await connections(b.person)).toBe(1);   // another company's people are untouched
+    expect(await connections(b.person)).toBe(1);
   });
 
   it('“Check again” uses the saved secret; Microsoft’s refusal lands on the card', async () => {
@@ -129,9 +117,7 @@ describe.skipIf(!URL_)('a company’s own Microsoft app against a real database'
     expect([r.app.status, r.app.ready]).toEqual(['secret_expired', false]);
     expect(await M.ready(c.id)).toBe(false);
     expect((await M.readApp(c.id)).usable).toBe(false);
-    // A different app needs its own secret: the saved one is the old app's.
     expect(await M.saveApp(c.id, { clientId: CID2 }, { check: ok }).catch((x) => x.code)).toBe('secret_missing');
-    // A new secret that works puts it back.
     r = await M.saveApp(c.id, { secret: SECRET2 }, { check: ok });
     expect(r.app.status).toBe('ok');
   });
@@ -180,7 +166,7 @@ describe.skipIf(!URL_)('a company’s own Microsoft app against a real database'
       const { getToken } = require('../integrations/dataFetchers');
       const { c, person } = await company('Eta');
       await M.saveApp(c.id, { clientId: CID, tenantId: TID, secret: SECRET }, { check: ok });
-      await connect(person, { clientId: CID, tenantId: TID }, { expiresIn: 60 });   // due for renewal
+      await connect(person, { clientId: CID, tenantId: TID }, { expiresIn: 60 });
       seen = [];
       answer = () => [200, { access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600 }];
       expect(await getToken(person.id, 'microsoft')).toBe('new-access');
@@ -213,7 +199,6 @@ describe.skipIf(!URL_)('a company’s own Microsoft app against a real database'
       answer = () => [401, { error: 'invalid_client', error_description: 'AADSTS7000222: The provided client secret keys are expired.' }];
       expect(await getToken(person.id, 'microsoft')).toBe(null);
       expect((await M.getApp(c.id)).app.status).toBe('secret_expired');
-      // Nobody is asked again while it is refused.
       seen = [];
       expect(await getToken(person.id, 'microsoft')).toBe(null);
       expect(seen).toEqual([]);

@@ -1,15 +1,3 @@
-/**
- * summarizer.js
- * Generates a compact, structured summary of an imported conversation so the
- * matcher can accurately identify which conversation a user question relates to.
- *
- * Output shape:
- * {
- *   summary:  string   — 2-3 sentences: what it's about, conclusions, open questions
- *   topics:   string[] — 3-8 key topics, entities, names, or subjects
- *   keyFacts: string[] — up to 5 important facts, decisions, or outcomes
- * }
- */
 
 const SYSTEM_PROMPT =
   'You are a conversation summarizer. Given a conversation history, produce a JSON object with:\n' +
@@ -18,9 +6,6 @@ const SYSTEM_PROMPT =
   '- "keyFacts": array of up to 5 important facts, decisions, solutions, or outcomes from the conversation\n\n' +
   'Respond with ONLY valid JSON. No markdown fences, no explanation.';
 
-/**
- * Builds a readable transcript from messages, sampling head + tail for long conversations.
- */
 function buildTranscript(messages, maxMessages = 40) {
   const msgs = Array.isArray(messages) ? messages : [];
   const sample =
@@ -35,11 +20,6 @@ function buildTranscript(messages, maxMessages = 40) {
     .join('\n');
 }
 
-/**
- * @param {Object}   conversation — imported conversation object with .title + .messages
- * @param {Function} chatFn       — chatCompletionWithMessages(systemPrompt, messages) → string
- * @returns {Promise<{summary:string, topics:string[], keyFacts:string[]}|null>}
- */
 async function summarize(conversation, chatFn) {
   const transcript = buildTranscript(conversation.messages);
   if (!transcript.trim()) return null;

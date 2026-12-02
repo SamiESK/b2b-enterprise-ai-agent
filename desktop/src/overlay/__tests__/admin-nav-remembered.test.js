@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 
-// "I signed out of the VPN … it stopped showing me the admin panel … it showed
-// it after I restarted the app" (GOFSCO, 2026-11-29). The window starts with the
-// Admin group hidden and showed it only once the server answered, so a launch
-// with the server out of reach — off the VPN, or the updater's silent restart
-// while away — had no Admin group until the server came back. The last answer
-// is now kept on this computer and shown at launch; the server's next answer
-// replaces it, and a sign-in clears it. Menu only: every admin request is still
-// checked by the server.
 
 const NAV = ['navAdminLabel', 'navAdminActivity', 'navAdminKeys', 'navAdminSources', 'navAdminPeople', 'navAdminPolicies'];
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -34,7 +26,6 @@ beforeAll(async () => {
     },
     onClearUserData: (cb) => { clearUserData = cb; },
   };
-  // Last time, the server said: admin. This launch, the server is out of reach.
   localStorage.setItem(KEY, '1');
   answers.push(new Error('connect EHOSTUNREACH 192.168.0.101:443'));
   org = await import('../organization.js');

@@ -4,13 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 2026-10-11, a Google Doc open in Safari, QuickMind Assistant on:
-//   "In this document, I want you to mark everything done."  → a PDF copy.
-//   "I'm talking about in this document … actually change the text over here."
-//      → "I can't directly edit the text in your Google Docs document, but I can
-//         create a new version of the document, like a PDF…" — and a PDF.
-// Nobody asked for a file. The second one was forced: the file-promise
-// detector read that OFFER as a promise it had to keep.
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '..');
@@ -57,14 +50,12 @@ describe('the route makes no file for it', () => {
     expect(AI.slice(at, at + 200)).toMatch(/!_editDocMode && require\('\.\.\/screenEditIntent'\)\.editsWhatsOnScreen\(command\)/);
     expect(AI).toMatch(/const _rawFileJson = _screenEdit \? null : _extractFileJson\(fullResponse\);/);
     expect(AI).toMatch(/if \(!_fileSpec && !_screenEdit && !_continuing\) \{/);
-    // An attached document the user asked to edit still comes back as a file.
     expect(AI).toMatch(/const _editDocMode = /);
   });
 
   it('an offer is not a promise: "I can create…" forces nothing', () => {
     expect(AI).toMatch(/new RegExp\(`\\\\bi\(\?:'m\| am\|'ll\| will\|'ve\| have\)\\\\b/);
     expect(AI).not.toMatch(/'ve\| have\| can\| could\| would\)/);
-    // The route's promise test, as it reads now, against that reply.
     const nouns = 'pdf|docx?|word|spreadsheet|excel|sheet|workbook|xlsx?|csv|document|report|resume|letter|file';
     const promise = new RegExp(`\\bi(?:'m| am|'ll| will|'ve| have)\\b[^.?!\\n]{0,60}\\b(?:re-?generat|regenerat|recreat|re-?creat|generat|creat|rebuild|re-?build|remak|re-?mak|updat|produc|export|add)\\w*[^.?!\\n]{0,40}\\b(?:${nouns})\\b`, 'i');
     expect(promise.test(OFFER)).toBe(false);
@@ -75,8 +66,6 @@ describe('the route makes no file for it', () => {
   it('the model is told so, in the live prompt', () => {
     expect((ENGINE.match(/A FILE ONLY WHEN ONE IS ASKED FOR/g) || []).length).toBe(1);
     expect(ENGINE).toMatch(/OPEN ON THEIR SCREEN \(a Google Doc or Sheet, a page, an email, any app\) is NOT a request for a file/);
-    // A CSV is a file too: "add a total row to this sheet" came back as one
-    // (the full live scorecard, 2026-11-03). So is a Markdown file (2026-11-08).
     expect(ENGINE).toMatch(/never answer it with a file of any kind \(CSV, Excel, PDF, Word, Markdown\)/);
     expect(ENGINE).toMatch(/When the user ATTACHES a file to edit \(not one open on their screen\)/);
   });

@@ -4,17 +4,6 @@ import { fileURLToPath } from 'node:url';
 import Module, { createRequire } from 'node:module';
 import path from 'node:path';
 
-// "Use the browser icons for tabs just like how it is in the chips, where it
-// shows the tab icons / favicon."
-//
-// Main gives favicons 250ms so they cannot hold the tab list back, and its
-// comment said the renderer would draw the rest from the tab's URL. The
-// in-strip popover did; the picker WINDOW (context-picker.js) never did. So
-// with nothing cached, every tab row wore its browser's logo while the chip for
-// the same tab showed the site's icon.
-//
-// The renderer tests run the real picker in jsdom against a fake main process,
-// like picker-all-browsers.test.js.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const PICKER = read('context-picker.js');
@@ -77,7 +66,6 @@ describe('the picker fills in each tab’s own favicon', () => {
     await flush();
     expect(iconOf('Hacker News')).toBe(HN_ICON);
     expect(iconOf('Ask HN'), 'every tab on that site').toBe(HN_ICON);
-    // IN PLACE: the same row, not a rebuilt list (which would lose the scroll).
     expect(row('Hacker News')).toBe(before);
   });
 
@@ -87,8 +75,6 @@ describe('the picker fills in each tab’s own favicon', () => {
     await flush();
     showBrowserTabs();
     await flush();
-    // Two HN tabs and several renders during the load: one ask. Apple came with
-    // its icon; chrome:// is not a site.
     expect(asked.map((u) => new URL(u).hostname)).toEqual(['news.ycombinator.com']);
     expect(iconOf('Apple')).toBe(APPLE_ICON);
     expect(iconOf('Extensions'), 'no site icon to find — keeps the browser’s').toBe(CHROME_ICON);
@@ -103,7 +89,7 @@ describe('the picker fills in each tab’s own favicon', () => {
     });
     await flush();
     showBrowserTabs();
-    row('Hacker News').click();   // picked before its icon arrived
+    row('Hacker News').click();
     expect(reports.at(-1).apps[0].iconDataUrl).toBeFalsy();
 
     land(HN_ICON);
@@ -118,7 +104,7 @@ describe('the picker fills in each tab’s own favicon', () => {
     await flush();
     expect(asked).toHaveLength(1);
 
-    init({ selectedApps: [] });   // the window is reused: this is the next open
+    init({ selectedApps: [] });
     await flush();
     expect(asked, 'none last time — one more try').toHaveLength(2);
 
@@ -150,7 +136,6 @@ describe('main answers the ask', () => {
   });
 });
 
-// fetchFavicon itself, run against a stand-in for Electron's net.fetch.
 describe('fetchFavicon', () => {
   const FT = path.join(D, 'lib', 'focusTracker.js');
   const STATE = path.join(D, 'lib', 'appState.js');
@@ -162,7 +147,7 @@ describe('fetchFavicon', () => {
     const net = {
       fetch: (url) => {
         fetched.push(url);
-        if (hang(url)) return new Promise(() => {});   // a host that never answers
+        if (hang(url)) return new Promise(() => {});
         return Promise.resolve({ ok: true, arrayBuffer: async () => PNG });
       },
     };
@@ -184,10 +169,6 @@ describe('fetchFavicon', () => {
   });
 
   it('is exported: ipc/strip.js asks for it, and was handed undefined', () => {
-    // THE ROOT OF IT. `require('../lib/focusTracker').fetchFavicon` was
-    // undefined from the first commit, so the tab lookup's favicon call threw
-    // inside a catch-all on every tab. Windows hid it with the browser's own
-    // favicon database; macOS has none, so every tab wore the browser's logo.
     expect(typeof ft.fetchFavicon).toBe('function');
     const src = read('ipc', 'strip.js');
     expect(src).toMatch(/const \{ fetchFavicon \} = require\('\.\.\/lib\/focusTracker'\);/);

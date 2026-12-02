@@ -1,16 +1,4 @@
 // @vitest-environment node
-/**
- * "Using the same format, add a section" (2026-10-12), and why the first try
- * did nothing:
- *   - a change in place is plain text, so new content in the document's own
- *     format could not be made at all (assistant/blocks.js, inserts);
- *   - a long request cut the 10206-character Google Doc at 10000, so the
- *     server would not offer an edit to a document it could not see whole
- *     (lib/contextBudget.js);
- *   - "okay add it" did not bring the screen along, and the section was
- *     pasted wherever the cursor was (lib/screenRef.js).
- * The runs themselves are in assistant-runner-2.test.js.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -84,8 +72,8 @@ describe('an insert\'s rules (policy.js; the server keeps the same, server/assis
 
   it('only after a whole line that is in the document once: never into the middle of one', () => {
     const r = policy.matchEdits(policy.cleanEdits([
-      { after: 'the end of the plan.', insert: 'a' },   // Find ignores case
-      { after: 'Fix', insert: 'b' },                    // in the document once, but mid-line
+      { after: 'the end of the plan.', insert: 'a' },
+      { after: 'Fix', insert: 'b' },
       { after: 'Gone', insert: 'c' },
     ]), DOC);
     expect(r.ready.map((e) => e.insert)).toEqual(['a']);
@@ -96,15 +84,13 @@ describe('an insert\'s rules (policy.js; the server keeps the same, server/assis
     expect(policy.afterListItem(DOC, 'Add export')).toBe(true);
     expect(policy.afterListItem(DOC, 'The end of the plan.')).toBe(false);
     expect(policy.bareEdit({ after: '* ☐ Add export', insert: 'x' })).toEqual({ after: '☐ Add export', insert: 'x' });
-    expect(policy.addsLines({ after: 'a', insert: 'b' })).toBe(true);   // never in a spreadsheet
+    expect(policy.addsLines({ after: 'a', insert: 'b' })).toBe(true);
   });
 });
 
 describe('a whole Google Doc is never cut for a long request (contextBudget.js)', () => {
   const DOC_TAB = '[Focused app: Safari]\n\n[Browser tab — ReelHunter - Google Docs · https://docs.google.com/document/d/1AbC/edit]\n';
 
-  // Since 2026-10-28 every command sends the screen text whole up to one budget
-  // (ADR 0032, "whole text first"), so the length of the request cuts nothing.
   it('a long command sends the document whole: the budget does not depend on the request', () => {
     for (const len of [0, 100, 481, 900, 5000]) expect(screenContextBudget(len), String(len)).toBe(SCREEN_TEXT_MAX);
     const doc = DOC_TAB + 'x'.repeat(150_000);
@@ -114,7 +100,6 @@ describe('a whole Google Doc is never cut for a long request (contextBudget.js)'
   it('past the budget the text is cut with a note the server reads as "not whole"', () => {
     const cut = trimScreenContext(DOC_TAB + 'x'.repeat(SCREEN_TEXT_MAX + 5000));
     expect(cut.startsWith(DOC_TAB)).toBe(true);
-    // server/assistantCapabilities.js screenTextComplete keys on "context truncated".
     expect(cut).toMatch(/\n\n\[… context truncated: [\d,]+ more characters were not included\]$/);
   });
 

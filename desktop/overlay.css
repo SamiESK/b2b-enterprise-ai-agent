@@ -35,10 +35,8 @@
 @import url('css/overlay/33-setup.css');
 @import url('css/overlay/34-organization.css');
 @import url('css/action-cards.css');
-@import url('css/write-out.css');     /* the AI's typewriter: meeting notes and notes */
+@import url('css/write-out.css');
 @import url('css/liquid-slider.css');
-@import url('css/stop-button.css');   /* ONE stop button everywhere — must stay last */
+@import url('css/stop-button.css');
 
-/* Same rule as the strip (css/strip/02-layout.css): the UA's [hidden] loses to
-   any class that sets display, and the notes dictation chip carries one. */
 [hidden] { display: none !important; }

@@ -1,53 +1,27 @@
 'use strict';
 
-/**
- * evalDictationLib.js — Pure analysis functions for the dictation accuracy eval.
- *
- * Works over rows from the dictation_pairs table (raw_text, cleaned_text,
- * confidence, cleanup_path, app_context, created_at, …) and answers:
- *
- *   1. Where is Deepgram struggling?   → confidence distribution, per-app stats
- *   2. Was STT confidently wrong?      → high-confidence rows the LLM had to edit heavily
- *   3. What does it systematically mishear? → aligned word substitutions raw→cleaned
- *   4. What should be in the dictionary?    → casing-only fixes (keyterm candidates)
- *   5. Is the cleanup layer behaving?  → path distribution, safety-reject rate
- *
- * No DB access here — everything is pure so it can be unit-tested. The CLI
- * runner (eval-dictation.js) does the querying and calls analyzePairs().
- */
 
-// Filler tokens the cleanup is SUPPOSED to delete — excluded from mishear mining.
 const FILLERS = new Set(['um', 'uh', 'erm', 'er', 'err', 'hmm', 'hm', 'ah']);
 
-// ── Tokenization ──────────────────────────────────────────────────────────────
 
-/** Split into word tokens, stripping markdown/punctuation noise but keeping case. */
 function tokenize(text) {
   if (!text) return [];
   return text
-    .replace(/[*_`#>\[\]()]/g, ' ')          // markdown markers
+    .replace(/[*_`#>\[\]()]/g, ' ')
     .split(/\s+/)
-    .map(t => t.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '')) // edge punctuation
+    .map(t => t.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, ''))
     .filter(Boolean);
 }
 
-/** Lowercased tokens — used for "did the words actually change" comparisons. */
 function normTokens(text) {
   return tokenize(text).map(t => t.toLowerCase());
 }
 
-// ── Word-level edit distance + alignment ──────────────────────────────────────
 
-/**
- * Word-level Levenshtein with backtrace. Returns { distance, ops } where ops is
- * a list of { type: 'sub'|'del'|'ins', a, b } describing how to turn `aTokens`
- * into `bTokens`. Inputs are capped to keep the DP cheap on pathological rows.
- */
 function alignTokens(aTokens, bTokens, cap = 400) {
   const a = aTokens.slice(0, cap);
   const b = bTokens.slice(0, cap);
   const n = a.length, m = b.length;
-  // DP table
   const d = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
   for (let i = 0; i <= n; i++) d[i][0] = i;
   for (let j = 0; j <= m; j++) d[0][j] = j;
@@ -57,12 +31,11 @@ function alignTokens(aTokens, bTokens, cap = 400) {
       d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
     }
   }
-  // Backtrace
   const ops = [];
   let i = n, j = m;
   while (i > 0 || j > 0) {
     if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] && a[i - 1] === b[j - 1]) {
-      i--; j--; // match
+      i--; j--;
     } else if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + 1) {
       ops.push({ type: 'sub', a: a[i - 1], b: b[j - 1] }); i--; j--;
     } else if (i > 0 && d[i][j] === d[i - 1][j] + 1) {
@@ -74,11 +47,6 @@ function alignTokens(aTokens, bTokens, cap = 400) {
   return { distance: d[n][m], ops: ops.reverse() };
 }
 
-/**
- * How much did cleanup change the words? 0 = identical wording, 1 = everything
- * changed. Case-insensitive: punctuation/casing the cleanup is supposed to add
- * doesn't count as change.
- */
 function editRatio(rawText, cleanedText) {
   const a = normTokens(rawText);
   const b = normTokens(cleanedText);
@@ -87,12 +55,7 @@ function editRatio(rawText, cleanedText) {
   return distance / Math.max(a.length, b.length, 1);
 }
 
-// ── Substitution mining ───────────────────────────────────────────────────────
 
-/**
- * Word-level alignment that also emits 'match' ops (same lowercased token in
- * both texts). Used to recover both substitutions and casing-only differences.
- */
 function alignWithMatches(aTokens, bTokens, cap = 400) {
   const a = aTokens.slice(0, cap);
   const b = bTokens.slice(0, cap);
@@ -122,12 +85,6 @@ function alignWithMatches(aTokens, bTokens, cap = 400) {
   return ops.reverse();
 }
 
-/**
- * Extract word-level differences (raw → cleaned) from one pair.
- *  - mishears: aligned substitutions of DIFFERENT words — likely STT errors the
- *    cleanup corrected. Fillers and numeral formatting are excluded.
- *  - casings:  same word, different case — dictionary/keyterm candidates.
- */
 function mineSubstitutions(rawText, cleanedText) {
   const a = tokenize(rawText);
   const b = tokenize(cleanedText);
@@ -151,7 +108,6 @@ function mineSubstitutions(rawText, cleanedText) {
   return { mishears, casings };
 }
 
-// ── Aggregate analysis ────────────────────────────────────────────────────────
 
 function percentile(sorted, p) {
   if (sorted.length === 0) return null;
@@ -159,11 +115,6 @@ function percentile(sorted, p) {
   return sorted[idx];
 }
 
-/**
- * Analyze an array of dictation_pairs rows.
- * Row shape: { raw_text, cleaned_text, confidence, cleanup_path, app_context,
- *              word_count, skipped_llm, model_used, created_at }
- */
 function analyzePairs(rows, opts = {}) {
   const worstSampleCount = opts.worstSamples ?? 15;
   const minSubCount      = opts.minSubCount ?? 2;
@@ -171,11 +122,11 @@ function analyzePairs(rows, opts = {}) {
   const total = rows.length;
   const paths = {};
   const confidences = [];
-  const perApp = new Map();   // app → { n, confSum, lowConf }
-  const editRatios = [];      // { ratio, confidence, row }
-  const subCounts = new Map();    // "raw→cleaned" → count (mishears)
-  const casingCounts = new Map(); // "raw→cleaned" → count (dictionary candidates)
-  let confidentButHeavilyEdited = 0; // confidence ≥ 0.9 but editRatio ≥ 0.25
+  const perApp = new Map();
+  const editRatios = [];
+  const subCounts = new Map();
+  const casingCounts = new Map();
+  let confidentButHeavilyEdited = 0;
 
   for (const row of rows) {
     const path = row.cleanup_path || 'unknown';
@@ -212,7 +163,6 @@ function analyzePairs(rows, opts = {}) {
   const lowConfCount  = confidences.filter(c => c < 0.72).length;
   const midConfCount  = confidences.filter(c => c >= 0.72 && c < 0.9).length;
 
-  // Worst rows: lowest confidence first, then heaviest edits
   const worst = [...editRatios]
     .filter(e => e.confidence !== null)
     .sort((x, y) => (x.confidence - y.confidence) || (y.ratio - x.ratio))
@@ -257,13 +207,13 @@ function analyzePairs(rows, opts = {}) {
       p10: percentile(confidences, 10),
       p50: percentile(confidences, 50),
       p90: percentile(confidences, 90),
-      belowRetranscribeThreshold: lowConfCount,          // < 0.72 — Deepgram clearly struggling
-      belowFastPathGate: lowConfCount + midConfCount,    // < 0.90 — fast path won't trust it
+      belowRetranscribeThreshold: lowConfCount,
+      belowFastPathGate: lowConfCount + midConfCount,
     },
     editRatio: {
       p50: percentile(ratios, 50),
       p90: percentile(ratios, 90),
-      confidentButHeavilyEdited,  // STT was sure AND the LLM rewrote ≥25% — confidently-wrong signal
+      confidentButHeavilyEdited,
     },
     safetyRejects: paths['safety_reject'] || 0,
     topSubstitutions: topSubs,
@@ -273,7 +223,6 @@ function analyzePairs(rows, opts = {}) {
   };
 }
 
-// ── Report formatting ─────────────────────────────────────────────────────────
 
 function fmtPct(n, total) {
   if (!total) return '0%';

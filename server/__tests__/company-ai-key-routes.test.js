@@ -7,16 +7,6 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-// The routes for an organization's own AI key (ADR 0037, addendum
-// 2026-11-02), driven over HTTP through the real routes/enterprise.js and
-// routes/admin.js, with the key store, the provider check and the database
-// stood in for. "These api keys will need to be included in the app for
-// admins only ... instead of the license manager." What they must keep:
-//   - only the organization's ADMINS set, check or remove it, and always for
-//     their own organization (their membership), never one named in a request;
-//   - members and people in no organization are refused, and nothing is called;
-//   - the key goes in once and is never sent back or logged;
-//   - QuickMind staff see it in the License Manager and cannot change it.
 
 const CO = '6725b9b7-02c1-499c-ae2c-76acb959a0d9';
 const OTHER = '2b6f1c3e-8a4d-4f1e-9c2b-7d5e6f8a9b0c';
@@ -42,9 +32,9 @@ const paths = {
 const saved = {};
 const logs = [];
 const calls = [];
-let who = null;              // req.company the auth middleware sets: { id, role } or null
-let store = null;            // the organization's key as admins see it
-let failWith = null;         // an error the next flow throws
+let who = null;
+let store = null;
+let failWith = null;
 let server, base, prevToken;
 
 const fake = (p, exports) => { saved[p] = require.cache[p]; require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
@@ -108,7 +98,7 @@ async function call(method, p, body, headers = {}) {
   if (body !== undefined) h['content-type'] = 'application/json';
   const r = await fetch(base + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
-  let json = null; try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  let json = null; try { json = text ? JSON.parse(text) : null; } catch { }
   return { status: r.status, text, body: json };
 }
 const did = (kind) => calls.filter((c) => c[0] === kind);
@@ -141,7 +131,6 @@ describe('in the app: an organization\'s admins', () => {
     expect((await call('GET', '/api/enterprise/ai-key')).body.aiKey.hint).toBe('…cccc');
     expect((await call('POST', '/api/enterprise/ai-key/check')).body.aiKey.status).toBe('invalid');
     expect((await call('DELETE', '/api/enterprise/ai-key')).body).toEqual({ aiKey: null });
-    // the answer to Remove is what is left (one key per provider since 2026-11-06): here, none
     expect(calls.map((c) => [c[0], c[1]])).toEqual([['view', CO], ['check', CO], ['remove', CO], ['view', CO]]);
   });
 });
@@ -187,8 +176,6 @@ describe('the License Manager (QuickMind staff): read-only', () => {
   });
 });
 
-// The License Manager page (admin/license-manager.html): the key is shown,
-// never asked for.
 describe('the License Manager page', () => {
   const src = fs.readFileSync(path.join(ROOT, 'admin/license-manager.html'), 'utf8');
 

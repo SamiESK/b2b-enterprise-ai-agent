@@ -1,39 +1,10 @@
-/* ══ SIDEBAR SECTIONS ══
- * "The workspace and personalize and the admin section should be … you can
- * drag them around … to put them up or down, and you can … collapse them …
- * And for admin users, make the admin section be at the top." (2026-11-08)
- *
- * A section is its name and its pages (overlay.html .nav-section: ADMIN for a
- * company's admins, WORKSPACE, PERSONALIZE).
- *
- * - FOLD: a click on the name, or Enter / Space on it, folds the section to
- *   its name. The open page and a meeting being recorded or written stay in
- *   view (css/overlay/03-sidebar.css), so folding never hides where you are.
- * - MOVE: drag the name up or down; the other sections make room as it
- *   passes. Alt+↑ / Alt+↓ on the name does the same from the keyboard, and
- *   Escape during a drag puts it back where it was.
- * - ADMIN FIRST: the markup puts it first, so an admin who never moved a
- *   section sees it on top. An order saved before the person was an admin
- *   (it has no ADMIN in it) puts ADMIN on top as well.
- * - REMEMBERED on this computer (localStorage): the order of the sections
- *   the person could see, and which are folded.
- * - The collapsed rail shows every page: it has no names to unfold them by,
- *   and nothing on it can be dragged.
- */
 
-/** The sections, in the markup's order: the order nobody has changed. */
 export const SECTIONS = Object.freeze(['admin', 'workspace', 'personalize']);
 export const ORDER_KEY = 'qm-nav-order';
 export const FOLDED_KEY = 'qm-nav-folded';
-/** How far the pointer moves before a press on a name is a drag, not a click. */
 export const DRAG_START_PX = 4;
 const SETTLE_MS = 180;
 
-/**
- * The order to show, from the one saved. Pure. Unknown and repeated names are
- * dropped; ADMIN, when the saved order never had it, goes first; any other
- * section it lacks goes after the rest, in the markup's order.
- */
 export function arrange(saved) {
   const out = [];
   for (const id of Array.isArray(saved) ? saved : []) {
@@ -44,7 +15,6 @@ export function arrange(saved) {
   return out;
 }
 
-/** `order` with `id` moved `by` places, never past either end. Pure. */
 export function moveBy(order, id, by) {
   const from = order.indexOf(id);
   if (from < 0) return order.slice();
@@ -55,21 +25,18 @@ export function moveBy(order, id, by) {
   return out;
 }
 
-/** The folded sections, from the list saved. Pure. */
 export function foldedFrom(saved) {
   return Array.isArray(saved) ? SECTIONS.filter((id) => saved.includes(id)) : [];
 }
 
-/* ── The page ─────────────────────────────────────────────────────────────── */
 
 const readKey = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
-const writeKey = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* the layout is kept for this session */ } };
+const writeKey = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { } };
 const reducedMotion = () => { try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; } catch { return false; } };
 
 const sectionsIn = (box) => [...box.children].filter((el) => el.classList.contains('nav-section'));
 const idOf = (s) => s.dataset.section;
 const labelOf = (s) => s.querySelector(':scope > .nav-section-label');
-/** On screen: a section whose name is hidden (ADMIN for everyone but admins) is not. */
 const shown = (s) => !s.hidden && !!labelOf(s) && !labelOf(s).hidden;
 const shownOrder = (box) => sectionsIn(box).filter(shown).map(idOf);
 const railOn = (box) => !!box.closest('.sidebar')?.classList.contains('collapsed');
@@ -79,13 +46,8 @@ function placeInOrder(box, order) {
   for (const id of order) { const s = byId.get(id); if (s) box.appendChild(s); }
 }
 
-/** Where `s` is drawn in the box: its place in the flow plus any shift on it. */
 const drawnTop = (box, s) => s.getBoundingClientRect().top - box.getBoundingClientRect().top;
 
-/**
- * Change the order, and let the sections that moved glide to their new places
- * (from where they are drawn, so a glide still running continues smoothly).
- */
 function glide(box, change, except = null) {
   const from = new Map(sectionsIn(box).map((s) => [s, drawnTop(box, s)]));
   change();
@@ -96,7 +58,7 @@ function glide(box, change, except = null) {
     if (!dy) continue;
     s.style.transition = 'none';
     s.style.transform = `translateY(${dy}px)`;
-    void s.offsetHeight;   // take the shift before the glide starts
+    void s.offsetHeight;
     s.style.transition = `transform ${SETTLE_MS}ms var(--ease)`;
     s.style.transform = '';
     s.addEventListener('transitionend', () => { if (!s.classList.contains('is-dragging')) s.style.transition = ''; }, { once: true });
@@ -120,11 +82,10 @@ function toggle(box, s) {
 
 function saveOrder(box) { writeKey(ORDER_KEY, shownOrder(box)); }
 
-/** Lift `s` and let it follow the pointer; the others make room as it passes. */
 function lift(box, s, startY) {
   const before = sectionsIn(box);
   const was = shownOrder(box).join();
-  const grab = startY - s.getBoundingClientRect().top;   // where on the section it is held
+  const grab = startY - s.getBoundingClientRect().top;
   s.style.transition = 'none';
   s.classList.add('is-dragging');
   box.classList.add('is-sorting');
@@ -157,7 +118,6 @@ function lift(box, s, startY) {
   return {
     to(y) {
       const mid = follow(y) + s.offsetHeight / 2;
-      // It goes before the first other section whose middle is below its own.
       let target = null;
       for (const x of sectionsIn(box)) {
         if (x === s || !shown(x)) continue;
@@ -183,8 +143,8 @@ function onPress(box, s, label, e) {
   const startX = e.clientX;
   const startY = e.clientY;
   let drag = null;
-  let putBack = false;   // Escape put it back; the release that follows is not a click
-  try { label.setPointerCapture?.(e.pointerId); } catch { /* the window still hears the pointer */ }
+  let putBack = false;
+  try { label.setPointerCapture?.(e.pointerId); } catch { }
 
   const stop = () => {
     window.removeEventListener('pointermove', move);
@@ -193,8 +153,6 @@ function onPress(box, s, label, e) {
     window.removeEventListener('keydown', key, true);
     window.removeEventListener('blur', cancel);
   };
-  // The click that ends a drag is not a fold. It comes in the same task as
-  // the release, so the mark is gone before anything else could read it.
   const notAClick = () => {
     label.dataset.qmDragged = '1';
     setTimeout(() => { delete label.dataset.qmDragged; }, 0);
@@ -256,13 +214,12 @@ function wire(box, s) {
       if (next.join() === order.join()) return;
       glide(box, () => placeInOrder(box, arrange(next)));
       saveOrder(box);
-      label.focus();   // moving it in the page took the focus away
+      label.focus();
     }
   });
   label.addEventListener('pointerdown', (e) => onPress(box, s, label, e));
 }
 
-/** Put the sections in the remembered order, fold the remembered ones, and wire their names. */
 export function initNavSections(box = document.getElementById('navSections')) {
   if (!box) return null;
   placeInOrder(box, arrange(readKey(ORDER_KEY)));

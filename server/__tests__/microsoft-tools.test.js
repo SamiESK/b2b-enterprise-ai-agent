@@ -12,12 +12,9 @@ const L = require('../agent/stepLabels');
 const { runSteps } = require('../agent/stepLoop');
 const AI = readFileSync(path.join(SERVER, 'routes/ai.js'), 'utf8');
 
-// Microsoft 365 reads (ADR 0043): Outlook mail and calendar, people, OneDrive
-// and SharePoint, against a stand-in Graph that records every request.
 
 const TZ = 'America/New_York';
 
-/** A fake fetch: routes [method, regex, (url, opts) => [status, body]] in order. */
 function fakeGraph(routes) {
   const calls = [];
   const fetchImpl = async (url, opts = {}) => {
@@ -205,7 +202,6 @@ describe('the step trail', () => {
   });
 });
 
-// A scripted tool model: each round returns the next batch of tool calls.
 const scripted = (rounds, seen = []) => {
   let i = 0;
   return async (messages) => {

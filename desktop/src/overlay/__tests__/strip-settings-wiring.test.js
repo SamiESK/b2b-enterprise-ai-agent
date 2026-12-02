@@ -3,17 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * "Check the rest of the settings. Make sure they all work." The strip's
- * Settings panel, row by row. Four did not:
- *   - Trigger shortcut: the recorder wrote the box from script, which never
- *     fires `change`, so the save listener never ran.
- *   - Start at login: the panel read and wrote `startAtLogin`; main only
- *     knows `launchAtLogin`.
- *   - QuickDot: get-settings reported a missing value as OFF while QuickDot
- *     (which stops only on `=== false`) was running.
- *   - Auto replace: saved, and read nowhere.
- */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
@@ -73,9 +62,6 @@ describe('the other rows read and write what main actually uses', () => {
   });
 
   it('QuickDot reports ON unless explicitly off, matching how QuickDot decides', () => {
-    // One reader for both (lib/companyPolicy.js): in QuickMind's own app it is
-    // the stored switch, on unless explicitly off; in a company's app, what
-    // its admins decided with the person's own flip.
     expect(read('ipc/settings.js')).toMatch(/magicDotEnabled: require\('\.\.\/lib\/companyPolicy'\)\.isOn\('magicDot'\),/);
     expect(read('ipc/magicDot.js')).toMatch(/if \(!_policy\.isOn\('magicDot'\)\) return;/);
     expect(read('lib/companyPolicy.js')).toMatch(/return \{ on: _get\(SETTING\[key\], true\) !== false, locked: false, choice: null, mine: false \};/);

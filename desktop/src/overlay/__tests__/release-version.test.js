@@ -9,16 +9,6 @@ import path from 'path';
 
 const require = createRequire(import.meta.url);
 
-// ── A MAC RELEASE BUILT HERE TAKES ITS NUMBER FROM THE LIVE FEED ────────────
-//
-// "can we just do it on my machine and then upload it? but i need it to update
-// the version number correctly. its always wrong from what i am seeing."
-//
-// CI numbers every build 1.0.<run number> and never writes it back, so
-// package.json sat at 1.0.1020 while the feed carried 1.0.1078. A local
-// release bumped package.json by one, 1.0.1021: older than every installed
-// Mac, so none was offered it. On 2026-11-04 the CI Mac job never got a
-// runner, so Windows was live at 1.0.1078 and the Mac at 1.0.1077.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SCRIPT = path.join(DESKTOP, 'scripts', 'release-version.js');
@@ -67,8 +57,6 @@ describe('the version of a Mac release built on this machine', () => {
   });
 });
 
-// How release:mac runs this (and the company's feed it points it at):
-// release-mac.test.js.
 describe('the feed it reads', () => {
   it('is the one publish-mac.sh publishes to', () => {
     const sh = readFileSync(path.join(DESKTOP, 'scripts', 'publish-mac.sh'), 'utf8');
@@ -77,8 +65,6 @@ describe('the feed it reads', () => {
   });
 });
 
-// The script as it runs: a feed served here, a copy of package.json beside a
-// copy of the script, so the real one is never touched.
 describe('release-version.js against a feed', () => {
   async function run(feed, env = {}, { feedPath = '' } = {}) {
     const server = createServer((req, res) => {
@@ -123,9 +109,6 @@ describe('release-version.js against a feed', () => {
     expect(r.pkg).toContain('"version": "1.0.1020"');
   });
 
-  // GOFSCO on 2026-11-04: Mac 1.0.6 (run #6), Windows 1.0.7 (run #7, whose
-  // Mac job never got a runner). The folder is named without its last slash
-  // here, which once would have read companies/latest-mac.yml instead.
   it('reads a company\'s own folder, numbered on its own, slash or no slash', async () => {
     const id = '6725b9b7-02c1-499c-ae2c-76acb959a0d9';
     const r = await run({

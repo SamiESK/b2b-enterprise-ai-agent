@@ -3,11 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" />
-  <!-- Reset + unified custom scrollbar (overlay tokens) -->
   <link rel="stylesheet" href="css/overlay/01-tokens.css" />
-  <!-- The exact notification styling (notif-pop__*, notif-row*) -->
   <link rel="stylesheet" href="css/overlay/25-notifications.css" />
-  <!-- Tag the platform (data-platform / .platform-mac) before paint. -->
   <script src="platform-detect.js"></script>
   <style>
     html, body {
@@ -16,16 +13,8 @@
       font-family: 'DM Sans', sans-serif;
       -webkit-user-select: none; user-select: none; cursor: default;
     }
-    /* The panel fills its window, a fixed size (ipc/notifWindow.js, 2026-10-23:
-       "it needs to be larger"): the list scrolls inside it and the empty state
-       sits in its middle. Translucent so the native WCA acrylic (desktop blur)
-       shows through — matching the picker. */
     #notifRoot.notif-pop {
       position: static;
-      /* The whole window, with no cap: .notif-pop's own max-height (400px, from
-         the in-app popup it was) stopped the panel short of the 520px window,
-         and on Windows the bare acrylic showed below it — a shaded top over a
-         lighter band at the bottom. */
       width: 100%; height: 100%; max-height: none;
       box-sizing: border-box;
       background: var(--qm-glass-shade, rgba(22,22,30,0.5));
@@ -35,14 +24,6 @@
       overflow: hidden;
       display: flex; flex-direction: column;
     }
-    /* ON macOS THE MATERIAL IS THE SURFACE. The window is created with
-       vibrancy:'hud' and hasShadow:true (ipc/popoverWindow.js): the OS rounds
-       the window itself and clips the frost to those corners. A CSS shade on
-       top made a second, flatter panel; a CSS radius made a smaller box that
-       left the raw light frost showing in the four corner gaps. Both off on
-       mac — the dark frost fills the OS-rounded window edge to edge. Same
-       recipe as context-picker.html. Windows keeps the fill (the fallback when
-       WCA acrylic is unavailable) and the radius (DWM rounds the window rect). */
     .platform-mac #notifRoot.notif-pop { background: transparent; border-radius: 0; }
   </style>
 </head>

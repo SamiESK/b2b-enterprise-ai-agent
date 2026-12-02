@@ -9,10 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const U = require('../integrations/upcomingMeetings');
 
-// The menu bar menu's calendar (desktop lib/trayMenu.js): the next meeting, its
-// countdown beside the icon, and the day's list. These pin what counts as a
-// meeting, which link joins it, and that nothing an invite says becomes a link
-// the app opens unless it is a known meeting host or Google's own event page.
 
 const NOW = new Date('2026-10-09T14:00:00Z');
 const ev = (o) => ({

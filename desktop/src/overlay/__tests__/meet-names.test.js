@@ -15,20 +15,7 @@ const { _internal: { wrap } } = req(path.join(D, 'lib/speakerDrivers/index.js'))
 const { loadMarkers } = req(path.join(D, 'lib/speakerMarkers.js'));
 const { nameFromObservations, soleRemoteName } = req(path.join(D, 'lib/speakerNaming.js'));
 
-/**
- * "While I am in a Google meeting, it is still not checking the app and seeing
- * the name of the user speaking. Just always saying Speaker 1."
- *
- * Two causes, pinned here:
- *  1. A Meet reading is slower than an app window's: on the Mac it is a walk of
- *     the browser's page (it used to be an AppleScript round trip), and past
- *     1.5 s, the generic poll budget, every reading was abandoned: no roster,
- *     no names. The browser driver declares its own budget.
- *  2. Even with the roster read, a 1:1 call stayed "Speaker 1" until Meet's
- *     "is speaking" marker was discovered. One other person + one voice = them.
- */
 
-// What the walker thread answers for the Meet page: the sample it read there.
 const READING = {
   found: true, kind: 'page', title: 'Meet - abc-defg-hij', nodeCount: 40, partial: false, ms: 900,
   sample: {
@@ -38,7 +25,6 @@ const READING = {
   },
 };
 
-// Only Chrome is running (pid 4242); the walk answers after `ms`.
 const fakeExec = () => (cmd, args, opts, cb) => {
   if (cmd === 'pgrep') return setTimeout(() => cb(null, '4242 Google Chrome\n'), 1);
   setTimeout(() => cb(null, 'OK'), 1);
@@ -74,7 +60,6 @@ describe('a slow Meet page is still read', () => {
     const d = createNativeMacDriver(TARGETS.meet_mac, m, { exec: fakeExec(), trusted: () => true, probe: () => READING });
     expect(d.pollTimeoutMs).toBeGreaterThan(m.meet.mac.budgetMs);
     expect(wrap(d, 'meet_mac').pollTimeoutMs).toBe(d.pollTimeoutMs);
-    // An app window keeps the generic budget.
     const z = createNativeMacDriver(TARGETS.zoom_mac, m, { exec: fakeExec(), trusted: () => true, probe: () => READING });
     expect(z.pollTimeoutMs).toBeUndefined();
     expect(wrap(z, 'zoom_mac').pollTimeoutMs).toBe(1500);

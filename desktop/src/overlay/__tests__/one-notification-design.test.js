@@ -11,14 +11,6 @@ const floatBtn = read('floating-btn.js');
 const html = read('mini-strip.html');
 const css = read('css/collapsed-pill.css');
 
-// ── The invariant ────────────────────────────────────────────────────────────
-//
-// Every pill notification is drawn by ONE thing: lib/pillNotify.js, as a rung
-// of the size ladder (collapsed) or the shade band (expanded). `#dictToast` was
-// a second design — its own box, its own colours, its own purple drain bar,
-// positioned outside the surface — that drew whenever `window.QMNotify` was not
-// up. It shipped to a user in place of a real notification twice. Nothing may
-// reintroduce a renderer that competes with the notifier.
 
 describe('there is exactly one notification design', () => {
   it('the #dictToast element is gone from the markup', () => {
@@ -64,15 +56,9 @@ describe('the notifier repairs itself instead of falling back to another look', 
   it('the surviving renderer toast goes through it', () => {
     const plain = floatBtn.slice(floatBtn.indexOf('function showDictToast'));
     expect(plain).toMatch(/_notify\(\{/);
-    // No second render path after the push — the fallback body is gone.
     expect(plain.slice(0, plain.indexOf('\n}'))).not.toMatch(/style\.opacity/);
   });
 
-  // The dictionary undo left this renderer entirely: main pushes it through the
-  // same notify() every other notification uses. It lived here only because the
-  // Undo needed renderer handlers, and all three of those operations were
-  // main's already — so the round trip bought nothing and cost the notification
-  // a dependency on this renderer's driver being up.
   it('the dictionary undo is no longer a renderer concern', () => {
     expect(floatBtn).not.toMatch(/showDictUndoToast/);
     expect(floatBtn).not.toMatch(/onDictionaryAutoAdded/);

@@ -6,10 +6,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 
-// A company's own server (ADR 0046): QuickMind's host stack with
-// infra/selfhost/stack laid over it, no AWS anywhere. These run the real
-// scripts that make its secrets and write its containers' settings, in a
-// scratch folder, and hold the Compose override to what the API expects.
 const require = createRequire(import.meta.url);
 const yaml = require('js-yaml');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -63,7 +59,7 @@ describe('a company server\'s settings (secrets.sh, render-env.sh)', () => {
       'ADMIN_API_TOKEN', 'APP_DB_PASSWORD', 'AUTH_ANON_KEY', 'AUTH_SERVICE_KEY',
       'GOTRUE_JWT_SECRET', 'INTEGRATION_ENCRYPTION_KEY', 'POSTGRES_PASSWORD',
     ]);
-    expect(first.INTEGRATION_ENCRYPTION_KEY).toMatch(/^[0-9a-f]{64}$/);   // AES-256 key, as integrations/crypto.js wants
+    expect(first.INTEGRATION_ENCRYPTION_KEY).toMatch(/^[0-9a-f]{64}$/);
     expect(statSync(gen).mode & 0o777).toBe(0o600);
     expect(run('secrets.sh').status).toBe(0);
     expect(envFile(gen)).toEqual(first);
@@ -99,10 +95,9 @@ describe('a company server\'s settings (secrets.sh, render-env.sh)', () => {
       AUTH_SERVICE_KEY: gen.AUTH_SERVICE_KEY,
       ADMIN_API_TOKEN: gen.ADMIN_API_TOKEN,
       OPENROUTER_API_KEY: 'sk-or-test',
-      DEEPGRAM_API_KEY: 'dg-test',     // quotes in the paste are dropped
+      DEEPGRAM_API_KEY: 'dg-test',
       RESEND_API_KEY: 're-test',
     });
-    // A paste never replaces the key that decrypts stored keys.
     expect(api.INTEGRATION_ENCRYPTION_KEY).toBe(gen.INTEGRATION_ENCRYPTION_KEY);
     expect(r.stderr).toMatch(/ignoring INTEGRATION_ENCRYPTION_KEY from SERVER_SETTINGS/);
     for (const k of ['GOTRUE_SMTP_PASS', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'HEALTH_PING_URL']) expect(api, k).not.toHaveProperty(k);
@@ -158,14 +153,6 @@ describe('a company server\'s settings (secrets.sh, render-env.sh)', () => {
   });
 });
 
-// Every deploy writes host.conf and settings.env over the ones the last wrote.
-// The second deploy to MODHS staging stopped there (2026-11-12): the step read
-// its text with `install -m 600 /dev/stdin <file>`, and the server's coreutils
-// is Ubuntu's Rust one (uutils), whose install looks up the source's real path
-// whenever the file already exists; /dev/stdin from a pipe has none. Measured
-// with Ubuntu 26.04's own builds (0.8.0, 0.10.0): first deploy fine, the second
-// "install: No such file or directory". CI has GNU's, so the install below is a
-// stand-in that refuses as uutils' does; put.sh does not call install at all.
 describe('the deploy\'s settings step, on every deploy after the first (put.sh)', () => {
   let dir, etc, bin;
   const STEP = "Write the server's settings";
@@ -199,7 +186,6 @@ describe('the deploy\'s settings step, on every deploy after the first (put.sh)'
     etc = path.join(dir, 'etc/quickmind');
     bin = path.join(dir, 'bin');
     mkdirSync(bin);
-    // `ssh server '<command>'` runs the command here, the server's folders in this one.
     writeFileSync(path.join(bin, 'ssh'), [
       '#!/bin/bash',
       'shift',
@@ -267,7 +253,6 @@ describe('the Compose override', () => {
     expect(api).toMatchObject({ EMBEDDINGS_PROVIDER: 'tei', EMBEDDINGS_URL: 'http://tei:80', EMBEDDINGS_MODEL: '${TEI_MODEL}', EMBEDDINGS_DIMS: '${EMBEDDINGS_DIMS}' });
     expect(api.EMBEDDINGS_BATCH).toBe(tei.environment.MAX_CLIENT_BATCH_SIZE);
     expect(tei.environment.MODEL_ID).toBe('${TEI_MODEL}');
-    // TEI's default (16384) warms up on ~17 GB of attention and was killed in a loop.
     expect(Number(tei.environment.MAX_BATCH_TOKENS)).toBeLessThanOrEqual(4096);
     expect(tei.volumes).toEqual(['/data/quickmind/tei:/data']);
   });
@@ -290,7 +275,6 @@ describe('the Compose override', () => {
     const { netdata, dozzle } = over.services;
     expect(netdata.image).toMatch(/^netdata\/netdata:v\d+\.\d+\.\d+$/);
     expect(dozzle.image).toMatch(/^amir20\/dozzle:v\d+\.\d+\.\d+$/);
-    // Netdata is on the host's network, so its own config must bind it to localhost.
     expect(netdata.network_mode).toBe('host');
     expect(netdata).not.toHaveProperty('ports');
     expect(read('infra/selfhost/stack/netdata/netdata.conf')).toMatch(/^\s*bind to = 127\.0\.0\.1:19999$/m);
@@ -344,14 +328,10 @@ describe('the host scripts a company server keeps', () => {
     expect(init).toMatch(/ALTER DATABASE quickmind OWNER TO quickmind_app;/);
     expect(init).toMatch(/CREATE EXTENSION IF NOT EXISTS vector;/);
     expect(init).toMatch(/CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION quickmind_app;/);
-    // GoTrue's 20240612123726 grants "to postgres"; this database's superuser is
-    // qm_admin, so every deploy (not only a fresh database's) makes that role
-    // before GoTrue starts. Measured with GoTrue v2.196.0: 49 of 70 without, 70 with.
     const deploy = read('infra/selfhost/stack/bin/deploy.sh');
     const role = deploy.indexOf("<<< 'DO $$ BEGIN CREATE ROLE postgres NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;'");
     expect(role).toBeGreaterThan(0);
     expect(role).toBeLessThan(deploy.indexOf('dc up -d --quiet-pull tei gotrue api'));
-    // Only on an empty database: one with tables was restored or set up before.
     expect(init).toMatch(/already holds \$\{tables\} tables: not setting it up again/);
   });
 });

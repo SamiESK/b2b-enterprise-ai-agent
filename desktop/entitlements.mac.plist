@@ -2,39 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Required for Electron to run with hardened runtime -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
-  <!-- Allows loading unsigned/ad-hoc signed native modules (uiohook-napi, etc.) -->
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
 
-  <!-- Lets the app spawn helpers with a modified environment. LOAD-BEARING:
-       lib/localMeetingStream.js respawns process.execPath with
-       ELECTRON_RUN_AS_NODE=1 and drives a runtime `npm rebuild` of
-       smart-whisper through node-gyp, which injects DYLD_* into the toolchain
-       child. Without this, hardened runtime strips those and the on-device
-       (Local) meeting engine fails to build on the user's machine. -->
   <key>com.apple.security.cs.allow-dyld-environment-variables</key>
   <true/>
 
-  <!-- Screen Recording. NOTE: this is an App-Sandbox entitlement and is inert
-       here (no com.apple.security.app-sandbox key — see below). Real Screen
-       Recording access is pure TCC, granted by the user in System Settings and
-       driven by ipc/auth.js + lib/permissionCoach.js. Kept as documentation of
-       intent; removing it changes nothing. -->
   <key>com.apple.security.device.screen-recording</key>
   <true/>
 
-  <!-- Microphone: needed for voice commands and dictation -->
   <key>com.apple.security.device.audio-input</key>
   <true/>
 
-  <!-- AppleScript: needed to detect focused app and simulate Cmd+C / Cmd+V -->
   <key>com.apple.security.automation.apple-events</key>
   <true/>
 
-  <!-- Allows unsigned executable memory — needed by some native modules and Electron internals -->
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
   <true/>
 </dict>

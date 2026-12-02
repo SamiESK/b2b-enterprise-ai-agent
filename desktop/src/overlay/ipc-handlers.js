@@ -1,4 +1,3 @@
-/* ══ IPC HANDLERS ══ */
 import { ICONS } from './icons.js';
 import { stripDraftMarkers } from '../shared/drafts.js';
 import { State } from './state.js';
@@ -19,7 +18,6 @@ import { createRunCard, buildConfirmRow } from '../shared/run-card.js';
 import { cleanDisfluencies, applyVoiceEdits, capitalizeFirst } from '../shared/voice-text.js';
 import { formatMessageTime, formatMessageTimeFull } from '../shared/message-time.js';
 
-// Shared action-card icons (module scope so the nested file-card builders reach them).
 const FILE_ICON_SVG  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 const DL_ICON_SVG    = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
 const CHECK_ICON_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
@@ -41,7 +39,6 @@ import { openImageLightbox } from '../shared/image-lightbox.js';
 import { appendAssistantNote } from '../shared/assistant-note.js';
 import { createAssistantSurface } from '../shared/assistant-surface.js';
 
-/* ══ Note action blocks ([NOTE_CREATE]/[NOTE_UPDATE]/[NOTE_DELETE]) ══ */
 const NOTE_BLOCK_RE = /\[NOTE_(CREATE|UPDATE|DELETE)\]([\s\S]*?)\[\/NOTE_\1\]/;
 const NOTE_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
 
@@ -49,10 +46,6 @@ function stripNoteBlocks(text) {
   return text.replace(/\[NOTE_(CREATE|UPDATE|DELETE)\][\s\S]*?\[\/NOTE_\1\]/g, '').trim();
 }
 
-/* ══ Rule action blocks ([RULE_SUGGEST]/[RULE_CREATE]/[RULE_UPDATE]/[RULE_DELETE]) ══ */
-// Opener only — models often forget the [/RULE_*] closer, which made the paired
-// regex miss the block so its raw JSON leaked into the chat. Detect with this and
-// parse/strip tolerantly via _extractRuleBlocks (balanced braces, optional closer).
 const RULE_OPEN_RE = /\[RULE_(SUGGEST|CREATE|UPDATE|DELETE)\]/;
 const RULE_BLOCK_RE = RULE_OPEN_RE;
 const RULE_LABELS = { SUGGEST: 'Suggested rule', CREATE: 'Rule created', UPDATE: 'Rule updated', DELETE: 'Rule deleted' };
@@ -94,10 +87,6 @@ function stripRuleBlocks(text) {
   return _extractRuleBlocks(text).text;
 }
 
-// Action-block markers ([FILE]/[NOTE_…]/[REMINDER]/[RULE_…]) must never leak into
-// the streamed text — not even a partial "[FIL" before its closing "]". The word
-// queue is append-only and can't retract once rendered, so we hide complete
-// blocks, an opened-but-unclosed block, AND any trailing partial marker prefix.
 const _MARKER_KEYWORDS = [
   'FILE', '/FILE', 'REMINDER', '/REMINDER',
   'NOTE_CREATE', 'NOTE_UPDATE', 'NOTE_DELETE',
@@ -106,29 +95,13 @@ const _MARKER_KEYWORDS = [
   '/RULE_SUGGEST', '/RULE_CREATE', '/RULE_UPDATE', '/RULE_DELETE',
   'TASK', '/TASK', 'TASK_STOP', '/TASK_STOP', 'TASK_UPDATE', '/TASK_UPDATE',
 ];
-// Incremental marker detection (strip parity — conv-renderer.js). Running the
-// full _hideStreamingMarkers pass on every chunk is O(n) per chunk → O(n²)
-// over a long stream: the longer the answer, the laggier each chunk got, with
-// four full-string regex allocations per chunk churning RAM. Instead, scan
-// only the NEW text (+16-char overlap for a marker split across chunks); the
-// expensive pass runs only after a real marker opening appears (file/note/
-// reminder/rule generations — rare).
-// ACTION_JSON joins the list: it has no '[' so the bracket-based detection
-// below could never see it, which is why it streamed and then persisted as
-// visible raw JSON instead of being consumed by the confirm card.
-// Also matches the markdown-escaped forms (\[REMINDER, NOTE\_CREATE, ACTION\_JSON),
-// which shared/control-blocks.js normalizeControlMarkers turns back into markers.
 const _MARKER_OPEN_RE = /\\?\[\\?\/?(?:FILE|REMINDER|IMAGES|NOTE\\?_(?:CREATE|UPDATE|DELETE)|RULE\\?_(?:SUGGEST|CREATE|UPDATE|DELETE)|TASK(?:\\?_(?:STOP|UPDATE))?)|ACTION\\?_JSON/;
 
 function _hideStreamingMarkers(text) {
   if (!text) return text;
-  // shared/control-blocks.js owns the list — see the note there on the four
-  // copies that drifted.
   let t = stripControlBlocks(text);
   const openIdx = t.search(/\[(?:\/?FILE|\/?REMINDER|\/?NOTE_(?:CREATE|UPDATE|DELETE)|\/?RULE_(?:SUGGEST|CREATE|UPDATE|DELETE)|\/?TASK(?:_STOP|_UPDATE)?)\]/);
   if (openIdx !== -1) t = t.slice(0, openIdx);
-  // Half-streamed ACTION_JSON — the closing brace has not arrived yet, so the
-  // complete-form replace above cannot match it.
   const actIdx = t.search(/\bACTION_JSON\s*:?/);
   if (actIdx !== -1) t = t.slice(0, actIdx);
   const lastOpen = t.lastIndexOf('[');
@@ -138,16 +111,11 @@ function _hideStreamingMarkers(text) {
       t = t.slice(0, lastOpen);
     }
   }
-  // An escaped marker ("\\[REMINDER") leaves its backslash behind the cut.
   return t.replace(/\\+$/, '');
 }
 
-// Builds a chat card for an executed note action. Reuses the reminder-card
-// styling with a notes modifier so the designer can restyle independently.
 const NOTE_BADGE = { CREATE: 'done', UPDATE: 'edit', DELETE: null };
 function buildNoteCard(action, data) {
-  // The note's title, what changed, and the added lines (src/shared/note-card.js),
-  // from the block itself, so a chat reopened from history shows the same card.
   const s = noteCardSummary(action, data);
   const card = actionCard({
     kind: action === 'DELETE' ? 'gone' : 'note',
@@ -157,15 +125,13 @@ function buildNoteCard(action, data) {
     sub: [s.sub],
   });
   withPreview(card, addedPreviewHtml(s.added));
-  // CREATE/UPDATE become clickable via the note-action event; DELETE gets Undo.
   card.dataset.noteAction = action;
   const id = data && data.id != null ? String(data.id) : '';
   if (id && action !== 'DELETE') {
-    // A reopened chat never gets that event: open the note by the block's id.
     card.classList.add('qmac-clickable');
     card.title = 'Open in Notes';
     card.addEventListener('click', () => {
-      if (card.dataset.noteId) return;   // wired by the live event: it opens the note
+      if (card.dataset.noteId) return;
       if (typeof window._qm_switchView === 'function') window._qm_switchView('notesView');
       if (typeof window._qm_openNoteById === 'function') setTimeout(() => window._qm_openNoteById(id), 0);
     });
@@ -174,9 +140,6 @@ function buildNoteCard(action, data) {
   return card;
 }
 
-// Replace a simple note-UPDATE card with an expanded card showing the +/- diff
-// and an Undo (revert to prior body). Falls back to a plain clickable card if
-// the server didn't send prev_body.
 function _wireNoteUpdateDiff(card, note) {
   if (!card || !note || note.id == null) return;
   if (note.prev_body == null) { _wireNoteCard(card, note); return; }
@@ -201,7 +164,6 @@ function _wireNoteUpdateDiff(card, note) {
     e.stopPropagation();
     undoBtn.disabled = true; undoBtn.textContent = 'Restoring…';
     try {
-      // No base version on purpose: undo overwrites whatever is there now.
       const r = await window.electronAPI.updateNote(note.id, note.title || 'Note', note.prev_body || '');
       if (!r || r.ok === false) throw new Error((r && r.error) || 'not saved');
       undoBtn.textContent = 'Restored';
@@ -210,8 +172,6 @@ function _wireNoteUpdateDiff(card, note) {
   card.replaceWith(ex);
 }
 
-// Wire an Undo action on a deleted-note card. The note is already hard-deleted,
-// so Undo re-creates it (new id) from the title+body the delete event carried.
 function _wireNoteUndo(card, note) {
   if (!card || !note || note.id == null) return;
   card.dataset.noteId = note.id;
@@ -232,13 +192,8 @@ function _wireNoteUndo(card, note) {
   });
 }
 
-// Amber reminder card with a status chip (Upcoming / Fired). One builder for
-// both the live finalize path and history so they never drift.
 function buildReminderCard(data, { live = false } = {}) {
   const d = data || {};
-  // parseUtcInstant, not new Date: remind_at is UTC, and the LIVE card is built
-  // from the model's raw string, which often omits the Z. new Date() would read
-  // that as local and shift the card by the user's offset (1:30 PM → 5:30 PM).
   const rTime = d.remind_at ? parseUtcInstant(d.remind_at) : null;
   const isPast = rTime && rTime.getTime() <= Date.now();
   const timeStr = rTime ? rTime.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
@@ -251,9 +206,6 @@ function buildReminderCard(data, { live = false } = {}) {
   return card;
 }
 
-// Which account runs a confirmed action. The server already routed it
-// (server/integrations/actionProvider.js); a type only one provider has is
-// that provider's either way (Microsoft 365, ADR 0043).
 function _actionProvider(a) {
   if (a.type === 'save_to_drive') return 'google';
   if (a.type === 'save_to_onedrive' || a.type === 'reply_email') return 'microsoft';
@@ -261,10 +213,8 @@ function _actionProvider(a) {
 }
 
 // Confirm-first email card (send_email action). Shows To/Cc/Subject/Body and only
-// sends on Send (executeAction → Gmail send-as-user). Blue mail tile, expanded.
 function buildEmailCard(action) {
   const to = action.to || '', cc = action.cc || '', subject = action.subject || '', body = action.body || '';
-  // reply_email (Microsoft 365, ADR 0043): a reply in the email's own thread.
   const isReply = action.type === 'reply_email';
   const card = document.createElement('div');
   card.className = 'qmac-card qmac-col';
@@ -307,9 +257,6 @@ function buildEmailCard(action) {
   return card;
 }
 
-// Confirm-first Save to Drive card (save_to_drive — "save that to my Drive"),
-// and the same for OneDrive (save_to_onedrive, Microsoft 365, ADR 0043).
-// The server attached the file's spec; nothing is uploaded until Save.
 function buildDriveSaveCard(action) {
   const name = action.filename || (action.spec && action.spec.filename) || 'Your file';
   const ms = action.type === 'save_to_onedrive';
@@ -347,16 +294,6 @@ function buildDriveSaveCard(action) {
   return card;
 }
 
-// Confirm-first calendar card (create / update / delete_calendar_event).
-//
-// THE OVERLAY USED TO RENDER NOTHING FOR THESE. onActionPending built a card
-// for send_email and mcp_tool_call and `return`ed on anything else, so asking
-// the main window to schedule something produced a proposal the user could
-// never approve — the model said it had prepared an event and the UI showed no
-// way to confirm it. Only the strip had a calendar card.
-//
-// start/end arrive as ISO with a UTC offset ("2026-09-23T13:30:00-04:00"), so
-// new Date() is correct here — unlike remind_at, which is naive UTC.
 function _calWhen(startIso, endIso) {
   if (!startIso) return '';
   const s = new Date(startIso);
@@ -419,9 +356,6 @@ function buildCalendarCard(action) {
 }
 
 // Confirm-first MCP tool call card (ADR 0011) — generic, since arguments are
-// arbitrary per tool/server (no fixed field layout like buildEmailCard's
-// To/Cc/Subject/Body). Shows a flat key: value list; nested values are
-// JSON-stringified rather than rendered recursively.
 function buildMcpToolCard(action) {
   const toolName = action.toolName || '';
   const serverName = action.serverName || '';
@@ -462,13 +396,11 @@ function buildMcpToolCard(action) {
   return card;
 }
 
-// Attach a Dismiss action once the reminder id arrives (reminder-action event).
 function _wireReminderCard(card, reminder) {
   if (!card || !reminder || reminder.id == null) return;
   card.dataset.reminderId = reminder.id;
   const cact = card.querySelector('.qmac-cact');
   if (!cact || cact.querySelector('[data-dismiss]')) return;
-  // In a run card the reminder was just made for you, so the button undoes it.
   const inRun = !!card.closest('.qmrun');
   const btn = cardButton({ label: inRun ? 'Undo' : 'Dismiss', variant: 'gh' });
   btn.dataset.dismiss = '1';
@@ -496,10 +428,6 @@ function reconcileReminderActions() {
   }
 }
 
-// Post-stream note-action events carry the real note id; they can arrive EITHER
-// before or after the card is in the DOM (the card is built when the word queue
-// finishes draining), so we queue them and reconcile against unbound cards from
-// both sides. This fixes update cards that previously missed their event.
 const _pendingNoteActions = [];
 
 function _noteActionTag(action) {
@@ -514,7 +442,6 @@ function _wireNoteCard(card, note) {
   card.addEventListener('click', () => {
     if (typeof window._qm_switchView === 'function') window._qm_switchView('notesView');
     if (typeof window._qm_openNoteById === 'function') {
-      // note ids are UUIDs — pass the raw string (parseInt would mangle it)
       setTimeout(() => window._qm_openNoteById(card.dataset.noteId), 0);
     }
   });
@@ -538,7 +465,6 @@ function reconcileNoteActions() {
   }
 }
 
-// Appends one card per note block found in the AI's full response text.
 function renderNoteCards(fullText, container, beforeEl = null) {
   const re = new RegExp(NOTE_BLOCK_RE.source, 'g');
   let m;
@@ -553,9 +479,6 @@ function renderNoteCards(fullText, container, beforeEl = null) {
 
 function _ruleUid() { return 'rule_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
-// Persist a suggested rule into settings.writingRules — the same data the
-// Styles & Rules tab itself reads/writes (saveSettings syncs to the server,
-// which busts the AI's rules cache). Returns the saved rule object.
 async function _saveSuggestedRule(name, instructions, appScope) {
   const settings = await window.electronAPI.getSettings().catch(() => ({}));
   const existing = Array.isArray(settings && settings.writingRules) ? settings.writingRules : [];
@@ -564,19 +487,12 @@ async function _saveSuggestedRule(name, instructions, appScope) {
   return rule;
 }
 
-// "Only on Slack" style badge text for a scoped rule, blank for a global one.
 function _ruleScopeLabel(appScope) {
   if (!appScope) return '';
   const label = String(appScope).charAt(0).toUpperCase() + String(appScope).slice(1);
   return ` · only on ${esc(label)}`;
 }
 
-// RULE_CREATE/UPDATE/DELETE (unlike SUGGEST) are executed directly on the
-// server — they write user_settings.writingRules in Postgres but never touch
-// this desktop's LOCAL settings store, so the Styles & Rules tab (which reads
-// the local store) wouldn't see the change until the next cloud settings pull
-// (e.g. on window focus). Patch the local copy the moment the event arrives so
-// it's already correct by the time a click can navigate there.
 async function _syncRuleActionToLocalSettings(action, rule) {
   if (!rule || rule.id == null) return;
   try {
@@ -592,12 +508,6 @@ async function _syncRuleActionToLocalSettings(action, rule) {
   } catch {}
 }
 
-// Builds a chat card for a rule action. SUGGEST never persists on its own — it
-// renders Save/Dismiss buttons, and only the Save click writes the rule
-// (mirrors how the Styles & Rules tab itself saves one). CREATE/UPDATE/DELETE
-// reuse the reminder-card layout with a rule modifier, same as notes.
-// Plain "only on <App>" scope part for a card's meta (no leading dot — the
-// action card renders the dot separator between meta parts itself).
 function _ruleScopeName(appScope) {
   if (!appScope) return '';
   return `only on ${String(appScope).charAt(0).toUpperCase()}${String(appScope).slice(1)}`;
@@ -609,7 +519,6 @@ function buildRuleCard(action, data) {
   if (action === 'SUGGEST') {
     const instructions = (data && data.instructions) || '';
     const appScope = (data && data.appScope) || null;
-    // Expanded (.col) card: header row + rule preview + Dismiss/Save footer.
     const card = document.createElement('div');
     card.className = 'qmac-card qmac-col';
     card.innerHTML =
@@ -641,11 +550,6 @@ function buildRuleCard(action, data) {
     return card;
   }
 
-  // CREATE/UPDATE/DELETE all navigate to the same place — Styles & Rules — so
-  // they don't need the rule's real/confirmed id to be clickable (unlike a note
-  // card, which needs a specific note to open). Wire it immediately: this makes
-  // historical cards (reopening a past conversation, long after any live
-  // rule-action event could ever arrive) clickable too, not just fresh ones.
   const scope = _ruleScopeName(data && data.appScope);
   const label = RULE_LABELS[action] || 'Rule';
   const card = actionCard({
@@ -666,16 +570,11 @@ function _wireRuleCard(card) {
   card.addEventListener('click', () => _goToRulesTab());
 }
 
-// Switch to Styles & Rules AND force the Rules sub-tab (switchView's own
-// runViewInit → _qm_loadStyleView() runs with no tab arg and would otherwise
-// leave whatever tab was last active — usually Styles, which is what a rule
-// card click should never land on).
 function _goToRulesTab() {
   switchView('styleView');
   if (typeof window._qm_openRulesTab === 'function') setTimeout(() => window._qm_openRulesTab(), 0);
 }
 
-// Appends one card per rule block found in the AI's full response text.
 function renderRuleCards(fullText, container, beforeEl = null) {
   for (const { action, data } of _extractRuleBlocks(fullText).rules) {
     const card = buildRuleCard(action, data);
@@ -684,7 +583,6 @@ function renderRuleCards(fullText, container, beforeEl = null) {
   }
 }
 
-/* ══ IPC ══ */
 window.electronAPI.onActivated(() => {
   updateHome();
 });
@@ -715,21 +613,17 @@ window.electronAPI.onDictationTranscript(p => {
   const wordCount = clean.split(/\s+/).length;
   const intent = (mode === 'command' || mode === 'follow-up') ? 'ai' : 'dictation';
   recCmd(intent, clean, wordCount, undefined, app, { spoken: true });
-  // Track word corrections and dictionary fixes
   if (mode === 'dictation' && rawText && rawText !== clean) {
     try {
       const dictWords = JSON.parse(localStorage.getItem('qm_dict_words') || '[]');
       recFixes(rawText, clean, dictWords);
     } catch {}
   }
-  // Track speaking speed (WPM)
   if (mode === 'dictation' && micDurationMs) {
     recDictationSpeed(wordCount, micDurationMs);
   }
 });
 
-// Typed commands/chats (strip + overlay) — voice records via onDictationTranscript
-// above; this covers TYPED input so Insights counts all usage, not just voice.
 window.electronAPI.onCommandRecorded(p => {
   const { intent, command, wordCount, app } = p || {};
   if (!command?.trim()) return;
@@ -744,14 +638,12 @@ window.electronAPI.onDictationResult(({ transcript, result, intent: realIntent }
     if (!s.history) return;
     const entry = s.history.find(h => h.command === transcript && !h.result);
     if (entry) {
-      // The Home feed shows it as text: a draft's words, never its markers (ADR 0039).
       entry.result = stripDraftMarkers(result);
-      // Update intent from generic 'ai' to the real AI-detected intent (rewrite, reply, etc.)
       if (realIntent && entry.intent === 'ai') {
         if (!s.intentCounts) s.intentCounts = {};
         s.intentCounts['ai'] = Math.max((s.intentCounts['ai'] || 0) - 1, 0);
         s.intentCounts[realIntent] = (s.intentCounts[realIntent] || 0) + 1;
-        reclassifyCmd(s, entry, realIntent);   // Insights' per-day kinds and phrases
+        reclassifyCmd(s, entry, realIntent);
         entry.intent = realIntent;
       }
       saveStats(s);
@@ -760,7 +652,6 @@ window.electronAPI.onDictationResult(({ transcript, result, intent: realIntent }
   } catch {}
 });
 
-/* ══ THE ACCOUNT: the photo at the top bar's far right ══ */
 async function populateProfile() {
   try {
     const user = await window.electronAPI.getAuthUser();
@@ -769,8 +660,6 @@ async function populateProfile() {
     const email = user.email || '';
     const initials = name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
-    // Just the photo, beside the bell (2026-10-23): hovering it names the
-    // account, name and email whole.
     const profileEl = $('topbarProfile');
     if (profileEl) profileEl.title = [name, email].filter(Boolean).join('\n');
 
@@ -789,7 +678,6 @@ async function populateProfile() {
       }
     }
 
-    // Also set profileName/Email for dropdown compat
     const pName = $('profileName');
     const pEmail = $('profileEmail');
     const pAvLg = $('profileAvatarLg');
@@ -807,16 +695,11 @@ async function populateProfile() {
       }
     }
 
-    // Store for greeting
     State.userName = name;
   } catch (e) { console.warn('[profile] failed:', e); }
 }
 populateProfile();
 
-// The profile photo is pulled from the cloud asynchronously after sign-in (and
-// can change when updated on another device). When main reports the updated user
-// via 'auth-user-changed', re-render the top bar's photo + profile so a photo
-// saved on a different computer appears without needing a restart.
 try {
   window.electronAPI.onAuthUserChanged?.(() => {
     populateProfile();
@@ -824,58 +707,45 @@ try {
   });
 } catch {}
 
-/* ══ BANNER + SEARCH (hidden compat) ══ */
 try {
   const feedSearch = $('feedSearch');
   if (feedSearch) feedSearch.addEventListener('input', e => renderHomeFeed(e.target.value.trim()));
 } catch {}
 
-/* ══ NEW CHAT BUTTON (Home page) ══ */
 try {
   $('homeNewChatBtn')?.addEventListener('click', () => {
-    // Switch to Chats view, Chat tab, focus input
     switchView('historyView');
-    // Activate Chat tab
     document.querySelectorAll('.chats-tab').forEach(t => t.classList.remove('active'));
     document.querySelector('.chats-tab[data-chats-tab="chat"]')?.classList.add('active');
     if ($('chatsHistoryPanel')) $('chatsHistoryPanel').style.display = 'none';
     if ($('chatsChatPanel')) $('chatsChatPanel').style.display = '';
-    // Focus input field
     setTimeout(() => $('chatsInputField')?.focus(), 50);
   });
 } catch {}
 
-/* ══ CONTINUE BUTTON ══ */
 try {
   $('homeActiveContinue')?.addEventListener('click', () => {
-    // Opens the strip with the active conversation
     window.electronAPI.openStrip?.();
   });
 } catch {}
 
-/* ══ SIDEBAR PROFILE MENU ══ */
 try {
   $('sidebarProfileMenu')?.addEventListener('click', (e) => {
     e.stopPropagation();
     $('profileDropdown')?.classList.toggle('open');
   });
-  // The photo beside the bell opens the account menu (account-menu.js), whose
-  // Manage account goes to the Profile view.
-  // "Profile" item in the profile dropdown
   $('profileDropdownBtn')?.addEventListener('click', () => {
     $('profileDropdown')?.classList.remove('open');
     switchView('profileView');
   });
 } catch {}
 
-/* ══ SIDEBAR COLLAPSE ══ */
 try {
   $('sidebarCollapseBtn')?.addEventListener('click', () => {
     document.querySelector('.sidebar')?.classList.toggle('collapsed');
   });
 } catch {}
 
-/* ══ WINDOWS CUSTOM WINDOW CONTROLS ══ */
 try {
   $('winMinBtn')?.addEventListener('click', () => window.electronAPI.minimizeWindow());
   $('winMaxBtn')?.addEventListener('click', () => window.electronAPI.maximizeWindow());
@@ -883,7 +753,6 @@ try {
 } catch {}
 
 
-/* ══ OVERLAY CHAT ══ */
 (function initOverlayChat() {
   const inputField = $('chatsInputField');
   const micBtn     = $('chatsMicBtn');
@@ -894,26 +763,17 @@ try {
 
   let _streaming = false;
   let _currentAiBubble = null;
-  /** Web citations for the answer in flight. Declared beside the bubble it
-   *  belongs to, because both the stream-done re-render and the sources handler
-   *  read it and they can fire in either order. */
   let _chatSources = null;
-  let _currentAiFullText = ''; // full accumulated text including [FILE]/[REMINDER] blocks
-  let _streamHasMarker = false;    // a real [FILE]/[NOTE_*]/... opening has been seen this response
-  let _streamMarkerScanFrom = 0;   // how far the incremental marker scan has covered
+  let _currentAiFullText = '';
+  let _streamHasMarker = false;
+  let _streamMarkerScanFrom = 0;
   let _hasConversation = false;
   let _silentMeetingCtx = null;
   const newBtn = $('chatsNewBtn');
   const attachBtn = $('chatsAttachBtn');
   const stopBtn = $('chatsStopBtn');
 
-  // ── Jump-to-bottom button + auto-hiding scrollbar ──
   const _scrollBtn = $('chatsScrollBtn');
-  // Programmatic-scroll guard. A scrollTop write fires its scroll event
-  // ASYNCHRONOUSLY (next render pass), so a boolean cleared in a microtask is
-  // gone before the event arrives — our own follow/tween scrolls then read as
-  // user scrolling and instantly detached the follow ("moves one sentence and
-  // stops"). A short timestamp window survives until the event dispatches.
   let _progScrollTs = 0;
   const _markProgScroll = () => { _progScrollTs = performance.now(); };
   const _isProgScroll = () => performance.now() - _progScrollTs < 80;
@@ -925,7 +785,7 @@ try {
     if (!_scrollBtn) return;
     const scrollable = msgList.scrollHeight > msgList.clientHeight + 4;
     _scrollBtn.classList.toggle('show', scrollable && !_atBottomList());
-    _scrollBtn.classList.toggle('generating', _streaming); // dots while generating, ↓ when done
+    _scrollBtn.classList.toggle('generating', _streaming);
   }
   function _flashScrollbar() {
     msgList.classList.add('scrolling');
@@ -934,13 +794,7 @@ try {
   }
   function _jumpListToBottom() {
     _userScrolledUp = false;
-    // Mid-stream ("…" state): don't run a one-shot tween — just re-attach and
-    // let the follow loop glide down and KEEP following. (The tween's scroll
-    // events also raced the follow loop's prog-flag clearing and got misread
-    // as user scrolling, which instantly re-detached.)
     if (_streaming) { _startFollowLoop(); _updateScrollBtn(); return; }
-    // Idle (↓ state): smooth eased glide to the bottom (300ms easeOutCubic).
-    // The prog flag is set per frame so each scroll event is correctly ours.
     const start = msgList.scrollTop;
     const t0 = performance.now();
     const DUR = 300;
@@ -957,10 +811,8 @@ try {
   }
   if (_scrollBtn) _scrollBtn.addEventListener('click', _jumpListToBottom);
 
-  // + button — open context picker popup (apps, browser tabs, files, meetings)
   attachBtn?.addEventListener('click', () => togglePicker());
 
-  // Mic button — notify main so strip mic gets disabled while overlay mic is active
   let _overlayMicRecording = false;
   let _meetingRecording = false;
   try {
@@ -975,27 +827,11 @@ try {
     });
   } catch {}
 
-  // ── VOICE INPUT ───────────────────────────────────────────────────────────
-  // Click to speak, click again to send. Same shape as the strip's command mic
-  // (src/strip/mic.js): MediaRecorder → one transcribe round trip → the same
-  // spoken-correction and disfluency cleanup, so "scratch that" behaves
-  // identically on both surfaces. The transcript is auto-sent rather than left
-  // in the box — the point of talking to it is not having to reach for the
-  // keyboard to finish.
   let _micRec = null;
   let _micStream = null;
   let _micCancelled = false;
-  // A MASHED MIC, as in the strip's (src/strip/mic.js). Nothing shows while the
-  // mic opens, so a second click then started a SECOND recording: two at once,
-  // and the first was never stopped (the mic stayed on). Now a click while the
-  // mic opens is a stop, and the take is dropped the moment it opens.
   let _micStarting = false, _micStopPending = false;
 
-  // ── The listening UI ──
-  // Clicking the mic used to change nothing on screen. Three signals now, each
-  // answering a different question the user actually has: the red dot + label
-  // ("is it on?"), bars driven by the real analyser ("can it hear me?"), and
-  // an elapsed timer ("how long have I been talking?").
   const inputBar   = $('chatsInputBar');
   const listenBars = $('chatsListenBars');
   const listenLbl  = $('chatsListenLabel');
@@ -1007,9 +843,6 @@ try {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  /** Bars that move with the voice. A canned animation would say "recording"
-   *  just as loudly when the mic is muted or pointed at nothing — the whole
-   *  value of a level meter is that it can show you it hears NOTHING. */
   function _startLevelMeter(stream) {
     const spans = listenBars ? [...listenBars.querySelectorAll('span')] : [];
     if (!spans.length) return;
@@ -1022,8 +855,6 @@ try {
       analyser.smoothingTimeConstant = 0.7;
       src.connect(analyser);
       const bins = new Uint8Array(analyser.frequencyBinCount);
-      // One band per bar, low→high, so the meter looks like speech rather than
-      // four copies of the same number.
       const band = Math.max(1, Math.floor(bins.length / (spans.length * 2)));
       const tick = () => {
         analyser.getByteFrequencyData(bins);
@@ -1036,15 +867,11 @@ try {
         _levelRaf = requestAnimationFrame(tick);
       };
       tick();
-    } catch { /* no meter is survivable; the dot and timer still say it's live */ }
+    } catch { }
   }
 
   function _stopLevelMeter() {
     if (_levelRaf) { cancelAnimationFrame(_levelRaf); _levelRaf = null; }
-    // CLOSE the context: a live AudioContext holding a MediaStreamSource keeps
-    // the OS mic device — and the macOS mic indicator — open for the life of
-    // the process even after the tracks are stopped (same trap the strip's VAD
-    // context documents).
     try { _levelCtx?.close(); } catch {}
     _levelCtx = null;
     try { listenBars?.querySelectorAll('span').forEach(el => { el.style.transform = ''; }); } catch {}
@@ -1067,8 +894,6 @@ try {
     }
   }
 
-  /** Stopped talking → the answer is on its way. The gap used to be silent,
-   *  and silence right after an action reads as failure. */
   function _setTranscribing() {
     inputBar?.classList.add('transcribing');
     if (listenLbl) listenLbl.textContent = 'Transcribing…';
@@ -1093,8 +918,6 @@ try {
       });
       _micStarting = false;
       if (_micStopPending) {
-        // Clicked again while the mic was opening: taken back before a word
-        // could be said. No recorder, nothing on screen, nothing sent.
         _micStopPending = false;
         stream.getTracks().forEach(t => t.stop());
         return;
@@ -1103,7 +926,6 @@ try {
       mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm'
         : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
-      // THIS take's recorder and chunks: the stop timer and onstop read these.
       const rec = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 128000 });
       const chunks = [];
       _micRec = rec;
@@ -1111,9 +933,6 @@ try {
       rec.ondataavailable = e => { if (e.data?.size > 0) chunks.push(e.data); };
       rec.onstop = async () => {
         const cancelled = _micCancelled;
-        // The DEVICE goes now — the mic indicator must not outlive the
-        // recording — but the listening UI stays up through transcription, so
-        // the bar does not blink back to an empty composer and then fill in.
         _releaseMic();
         try { window.electronAPI.overlayMicStopped(); } catch {}
         if (cancelled || !chunks.length) { _setMicState(false); return; }
@@ -1124,8 +943,6 @@ try {
           const text = capitalizeFirst(cleanDisfluencies(applyVoiceEdits((data?.transcript || '').trim())));
           _setMicState(false);
           if (text) { _switchToChatTab(); sendMessage(text); }
-          // Heard nothing at all — say so. Dropping silently back to an empty
-          // composer is indistinguishable from a bug.
           else showOk('Didn’t catch that — try again');
         } catch (e) {
           console.warn('[overlay-mic] transcribe failed:', e?.message);
@@ -1142,8 +959,6 @@ try {
       _micStopPending = false;
       _releaseMic();
       _setMicState(false);
-      // A DENIED mic gets the explainer from main; a MISSING one (no input
-      // device at all) is not a permission problem and must stay quiet.
       const missing = err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError' || err?.name === 'OverconstrainedError';
       if (!missing) { try { window.electronAPI.micPermissionDenied?.(); } catch {} }
     }
@@ -1153,17 +968,9 @@ try {
     if (_micStarting) { _micStopPending = true; return; }
     const rec = _micRec;
     if (!rec) return;
-    // A cancel after a stop still throws the take away; a stop after a cancel
-    // never sends it.
     if (cancel) _micCancelled = true;
-    if (rec._stopAsked) return;   // one stop per take
+    if (rec._stopAsked) return;
     rec._stopAsked = Date.now();
-    // The 300ms delay is the strip's, for the same reason: the OS audio
-    // pipeline needs a beat to flush the last syllables into the recorder, and
-    // stopping on the click loses the end of the sentence. THIS recorder: the
-    // timer used to stop whichever one `_micRec` named when it fired. Cancel,
-    // cancel, and a new take straight away, and the second timer stopped the
-    // new take, which was then sent as a message.
     setTimeout(() => { try { if (rec.state !== 'inactive') rec.stop(); } catch {} }, 300);
   }
 
@@ -1172,17 +979,12 @@ try {
     if (_overlayMicRecording || _micStarting) _stopVoiceInput();
     else _startVoiceInput();
   });
-  // ✓ sits in the mic's slot — the cursor is already there, having just
-  // clicked it — and × in the send slot. Same arrangement as the mini strip's
-  // listening pill, so the gesture transfers between the two surfaces.
   $('chatsListenConfirm')?.addEventListener('click', () => _stopVoiceInput());
   $('chatsListenCancel')?.addEventListener('click', () => _stopVoiceInput({ cancel: true }));
-  // Escape while recording throws the take away instead of sending it.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && _overlayMicRecording) { e.stopPropagation(); _stopVoiceInput({ cancel: true }); }
   }, true);
 
-  // Strip mic exclusion — disable overlay mic while strip is recording
   try {
     window.electronAPI.onStripMicActive(() => {
       if (micBtn) { micBtn.disabled = true; micBtn.style.opacity = '0.35'; micBtn.style.pointerEvents = 'none'; }
@@ -1192,16 +994,12 @@ try {
     });
   } catch {}
 
-  // Stop button — cancel streaming
   stopBtn?.addEventListener('click', () => {
     if (!_streaming) return;
     window.electronAPI.overlayChatCancel();
     _streaming = false;
     const thinking = msgList.querySelector('.chat-msg-thinking');
     if (thinking) thinking.remove();
-    // Finalize the partial answer cleanly (final markdown, no stream cursor).
-    // _finishOverlayDone nulls _currentAiBubble, and the chunk handler ignores
-    // anything that arrives after _streaming flips false.
     if (_overlayWordTimer) { clearInterval(_overlayWordTimer); _overlayWordTimer = null; }
     if (_currentAiBubble) { _currentAiBubble._qmFull = _currentAiFullText; _currentAiBubble._qmResumed = false; }
     _finishOverlayDone();
@@ -1210,23 +1008,18 @@ try {
   });
 
   function _showStopBtn(show) {
-    // Mic stays on the left; the right side toggles between send and stop.
     if (stopBtn) stopBtn.style.display = show ? 'flex' : 'none';
     if (sendBtn) sendBtn.style.display = show ? 'none' : 'flex';
   }
 
-  // Track whether the user has scrolled up during streaming so auto-scroll doesn't fight them
   let _userScrolledUp = false;
   msgList.addEventListener('scroll', () => {
-    if (_isProgScroll()) return;        // ignore our own follow/tween scrolls
+    if (_isProgScroll()) return;
     const distFromBottom = msgList.scrollHeight - msgList.clientHeight - msgList.scrollTop;
     _userScrolledUp = distFromBottom > 30;
-    // Update AFTER the detach state changes so the button reflects this event.
     _flashScrollbar();
     _updateScrollBtn();
   });
-  // While the follow loop writes every frame, its prog window would swallow a
-  // real nudge's scroll events too — so an upward wheel detaches DIRECTLY.
   msgList.addEventListener('wheel', (e) => {
     if (e.deltaY < 0) { _userScrolledUp = true; _updateScrollBtn(); }
   }, { passive: true });
@@ -1236,11 +1029,6 @@ try {
     msgList.scrollTop = msgList.scrollHeight;
   }
 
-  // ── Auto-follow while streaming ──
-  // Eased per-frame chase of the bottom while the answer grows. Any upward
-  // nudge sets _userScrolledUp (scroll listener below) and pauses this — the
-  // "…" button takes over; scrolling back to the bottom or clicking the button
-  // re-attaches. The loop dies on its own when streaming ends.
   let _followRaf = null;
   function _startFollowLoop() {
     if (_followRaf) return;
@@ -1260,7 +1048,6 @@ try {
     _followRaf = requestAnimationFrame(step);
   }
 
-  // Paste images into chat — attaches as file context (supports multiple)
   let _pastedImages = [];
   inputField.addEventListener('paste', e => {
     const items = e.clipboardData?.items;
@@ -1291,15 +1078,10 @@ try {
     });
   });
 
-  // Mic (left) and send (right) are both always visible (like the mini strip).
-  // Send is gray/disabled when the field is empty, blue when there's text to send.
   const _refreshSendState = () => { if (sendBtn) sendBtn.disabled = inputField.value.trim().length === 0; };
   inputField.addEventListener('input', _refreshSendState);
-  _refreshSendState(); // start disabled (empty)
+  _refreshSendState();
 
-  // The input is a <textarea> so Shift+Enter makes a new line (Enter still sends).
-  // Textareas don't grow on their own — auto-size to the content up to the CSS
-  // max-height (160px), then it scrolls. Exposed so the send path can reset it.
   const _autoSize = () => {
     inputField.style.height = 'auto';
     inputField.style.height = Math.min(inputField.scrollHeight, 160) + 'px';
@@ -1307,10 +1089,8 @@ try {
   inputField.addEventListener('input', _autoSize);
   window._qmResetChatInputHeight = () => { inputField.style.height = 'auto'; };
 
-  // New chat button — reset everything. The thread swipes up and fades out
-  // first (same 180ms feel as the mini strip's new-chat), then clears.
   newBtn?.addEventListener('click', () => {
-    if (!_hasConversation) return; // already a new chat
+    if (!_hasConversation) return;
     if (_streaming) { window.electronAPI.overlayChatCancel(); _streaming = false; }
     const _reset = () => {
       _currentAiBubble = null;
@@ -1331,9 +1111,6 @@ try {
     }
   });
 
-  // ── User-bubble context chips — shared by live send and history replay ──
-  // At most 2 chips are shown; the rest collapse into a "+N" chip whose hover
-  // tooltip lists them with their icons (the mini strip's overflow design).
   const _CHIP_MONITOR_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
   const _MSG_CHIPS_VISIBLE = 2;
   function _buildMsgChipRow(chips) {
@@ -1399,14 +1176,12 @@ try {
     if (!text?.trim() || _streaming) return;
     _streaming = true;
     const msg = text.trim();
-    // A new question: the answer above it is no longer the one to continue.
     retireCutNotices(msgList);
     inputField.value = '';
-    inputField.style.height = 'auto';   // collapse the grown textarea back to one row
-    _refreshSendState(); // back to gray/disabled after clearing
+    inputField.style.height = 'auto';
+    _refreshSendState();
     _showStopBtn(true);
 
-    // Show messages, hide empty state, show new chat button
     if (emptyState) emptyState.style.display = 'none';
     if (msgList) msgList.style.display = 'flex';
     if (!_hasConversation) {
@@ -1414,18 +1189,15 @@ try {
       if (newBtn) { newBtn.style.display = ''; newBtn.style.animation = 'none'; void newBtn.offsetWidth; newBtn.style.animation = ''; }
     }
 
-    // Capture context chips before clearing
     const msgChips = getContextChipsForMessage();
     const ctxPayload = getContextPayload();
     const fileContext = ctxPayload?.file || undefined;
 
-    // Add user bubble with nested context chips
     const userDiv = document.createElement('div');
     userDiv.className = 'chat-msg chat-msg-user';
     const bubble = document.createElement('div');
     bubble.className = 'chat-msg-bubble';
 
-    // Uploaded images render as inline previews on their own row above the chips.
     if (msgChips.length > 0) {
       const images = msgChips.filter(c => c.imageData);
       const rest   = msgChips.filter(c => !c.imageData);
@@ -1453,17 +1225,12 @@ try {
     textNode.textContent = msg;
     bubble.appendChild(textNode);
     userDiv.appendChild(bubble);
-    // Stamped live too, so a message looks the same the moment it is sent as
-    // it will when the thread is reopened tomorrow.
     const _liveUserTime = _buildMsgTime({ ts: Date.now() });
     if (_liveUserTime) userDiv.appendChild(_liveUserTime);
     msgList.appendChild(userDiv);
 
-    // Add thinking indicator
     const thinkDiv = document.createElement('div');
     thinkDiv.className = 'chat-msg-thinking';
-    // Phase glyph + shimmering label \u2014 the glyph starts on the breathing "thinking"
-    // dot and is refined live as the server narrates each phase (onOverlayChatStatus).
     thinkDiv.innerHTML = glyphHTML('thinking');
     const thinkLabel = document.createElement('span');
     thinkLabel.className = 'chat-msg-thinking-label qms-sh';
@@ -1473,15 +1240,13 @@ try {
     _userScrolledUp = false;
     msgList.scrollTop = msgList.scrollHeight;
 
-    // Prepare AI bubble (hidden until first chunk)
     _currentAiBubble = null;
     _currentAiFullText = '';
-    _lastUserText = msg; // for the Regenerate button on the finished answer
+    _lastUserText = msg;
 
     const meetingCtx = ctxPayload?.meetingContext || _silentMeetingCtx || undefined;
     _silentMeetingCtx = null;
     window.electronAPI.overlayChatSend(msg, fileContext, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled());
-    // Clear context after send
     clearAllContext();
   }
 
@@ -1492,17 +1257,14 @@ try {
     if ($('chatsChatPanel')) $('chatsChatPanel').style.display = '';
   }
 
-  // Send on click or Enter — always switch to Chat tab first
   sendBtn.addEventListener('click', () => { _switchToChatTab(); sendMessage(inputField.value); });
   inputField.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); _switchToChatTab(); sendMessage(inputField.value); }
   });
-  // Typing in the input while on History tab → switch to Chat tab
   inputField.addEventListener('input', () => {
     if (inputField.value.trim()) _switchToChatTab();
   });
 
-  // Starter cards
   document.querySelectorAll('.chats-starter').forEach(btn => {
     btn.addEventListener('click', () => {
       _switchToChatTab();
@@ -1510,21 +1272,14 @@ try {
     });
   });
 
-  // Smooth, constant word-stream. Buffer the streamed text and release it at a STEADY
-  // pace, ~one word at a time, as PLAIN TEXT (no per-word spans, no fade, no markdown
-  // re-render per chunk — those were the cost, not the pacing). Full markdown is
-  // rendered once on completion (_finishOverlayDone).
   let _overlayWordTimer = null;
-  let _lastUserText = ''; // most recent user message — Regenerate resends it
-  // Extend the LAST text node instead of creating one per word: a long answer
-  // used to become thousands of text nodes (RAM) whose layout got costlier as
-  // the response grew (lag). appendData grows one node in place.
+  let _lastUserText = '';
   function _appendStreamText(node, s) {
     const lc = node.lastChild;
     if (lc && lc.nodeType === 3) lc.appendData(s);
     else node.appendChild(document.createTextNode(s));
   }
-  let _drainBtnTs = 0; // _updateScrollBtn reads layout - throttle it off the 16ms drain
+  let _drainBtnTs = 0;
   function _streamOverlayWords() {
     if (_overlayWordTimer) return;
     _overlayWordTimer = setInterval(() => {
@@ -1549,14 +1304,7 @@ try {
     }, 16);
   }
 
-  // Live status phases — update the thinking label in place ("Looking at your
-  // screen…", "Recalling what I know…", "Searching the web…", "Using GPT-5…"),
-  // exactly the narration the strip shows. The label lives until the first
-  // chunk removes the thinking row.
   try {
-    // `clamped` alone is no longer a nudge: Auto routing to a premium model and
-    // being clamped is Auto doing its job. Running out on a model the user
-    // PICKED arrives as its own event (onOverlayChatPremiumExhausted below).
     window.electronAPI.onOverlayChatStatus(({ phase, label, model }) => {
       if (!label) return;
       const row = msgList.querySelector('.chat-msg-thinking');
@@ -1568,14 +1316,8 @@ try {
     });
   } catch {}
 
-  // The run card (ADR 0018, shared/run-card.js) — the same one the strip
-  // draws. One card per request that does real work: its head line is the only
-  // "working" indicator (it takes over from the thinking line when the first
-  // step arrives), lookups fold away when it's done, and each thing the answer
-  // makes — reminder, note, file, email — is ONE row that starts as a
-  // placeholder and becomes the real card in the same slot.
-  let _ovRun = null;       // this turn's run card
-  let _ovRunRow = null;    // the thinking row it took over from
+  let _ovRun = null;
+  let _ovRunRow = null;
   let _ovRunMarks = {};
   let _ovFileKey = '';
   const _OV_WRITE_KIND = { w1: 'rem', w2: 'note', w3: 'file', w4: 'mail' };
@@ -1586,9 +1328,6 @@ try {
     wrap.appendChild(run.el);
     return wrap;
   }
-  /** This turn's run card, created on first use: in the thinking line's place
-   *  before the answer starts, BELOW the answer once it is streaming (so nothing
-   *  being read gets pushed down). */
   function _ovEnsureRun() {
     const row = msgList.querySelector('.chat-msg-thinking');
     if (_ovRun && _ovRun.el.isConnected && !_ovRun.finished && (!row || row === _ovRunRow)) return _ovRun;
@@ -1603,11 +1342,9 @@ try {
     _ovRun = run; _ovRunRow = row; _ovRunMarks = {}; _ovFileKey = '';
     return run;
   }
-  /** A status line arrived: once the run card is up it is the card's head line. */
   function _ovStatusToTail(label) {
     if (label && _streaming && _ovRun && !_ovRun.finished) _ovRun.head(label);
   }
-  // What the answer makes becomes a row the moment its marker streams in.
   function _ovAnnounce(text) {
     if (!_ovRunMarks.rem && /\[REMINDER/.test(text)) { const r = _ovEnsureRun(); _ovRunMarks.rem = 1; if (r && !r.has('w1')) r.action('w1', { state: 'run', kind: 'rem', title: 'Setting a reminder' }); }
     if (!_ovRunMarks.note && /\[NOTE_/.test(text)) { const r = _ovEnsureRun(); _ovRunMarks.note = 1; if (r && !r.has('w2')) r.action('w2', { state: 'run', kind: 'note', title: /\[NOTE_CREATE/.test(text) ? 'Saving a note' : 'Updating your notes' }); }
@@ -1619,8 +1356,6 @@ try {
         if (r && !r.hasReal('w3')) r.action('w3', { state: 'run', kind: 'file', title: meta && meta.format ? `Making the ${meta.format}` : 'Making the file', sub: meta && meta.name ? meta.name : '' });
       }
     }
-    // The kind of action is only known once its type streams in; until then
-    // the row says it is preparing something, then names it.
     if (/ACTION\\?_JSON/.test(text) && _ovRunMarks.act !== (/send_email/.test(text) ? 'mail' : 'any')) {
       _ovRunMarks.act = /send_email/.test(text) ? 'mail' : 'any';
       const run = _ovEnsureRun();
@@ -1630,8 +1365,6 @@ try {
   try {
     window.electronAPI.onOverlayChatStep?.((step) => {
       if (!step || !step.id) return;
-      // Write steps can land after 'done' (the email waiting for Send): they
-      // belong to the card that is already there.
       const run = _streaming ? _ovEnsureRun() : (_ovRun && _ovRun.el.isConnected ? _ovRun : null);
       if (!run) return;
       if (isWriteStep(step)) {
@@ -1645,13 +1378,9 @@ try {
     });
   } catch {}
 
-  // Stream chunk
   window.electronAPI.onOverlayChatChunk(({ text }) => {
-    // Ignore chunks that arrive after the user hit stop — without this, a late
-    // chunk would recreate the bubble (the "it keeps going after stop" bug).
     if (!_streaming) return;
-    _startFollowLoop(); // idempotent — covers send, regenerate, any entry point
-    // Remove thinking indicator on first chunk (and fold the step trail, if any)
+    _startFollowLoop();
     const thinking = msgList.querySelector('.chat-msg-thinking');
     if (thinking) { thinking.remove(); if (_ovRun && !_ovRun.finished && thinking === _ovRunRow) _ovRun.head('Writing the answer\u2026'); }
 
@@ -1659,9 +1388,6 @@ try {
       const aiDiv = document.createElement('div');
       aiDiv.className = 'chat-msg chat-msg-ai';
       aiDiv.innerHTML = `<img src="assets/icons/1-icon.png" class="chat-msg-ai-logo" alt=""><div class="chat-msg-bubble"></div>`;
-      // Stamped when the answer BEGINS, which is what the stored ts records
-      // too — a long answer would otherwise appear minutes after the question
-      // it is visibly replying to.
       const _liveAiTime = _buildMsgTime({ ts: Date.now() });
       if (_liveAiTime) aiDiv.appendChild(_liveAiTime);
       msgList.appendChild(aiDiv);
@@ -1672,11 +1398,6 @@ try {
     }
     _currentAiFullText += text;
 
-    // Hide action-block markers (complete + partial) before queueing — the
-    // append-only word queue can't retract a leaked "[FILE"/"[NOTE_". The
-    // expensive full-text pass (and the four indicator scans below) only run
-    // once a marker opening has actually been seen — the incremental scan
-    // checks just the new text each chunk (see _MARKER_OPEN_RE above).
     if (!_streamHasMarker) {
       const from = Math.max(0, _streamMarkerScanFrom - 16);
       if (_MARKER_OPEN_RE.test(_currentAiFullText.slice(from))) _streamHasMarker = true;
@@ -1685,7 +1406,6 @@ try {
     const displayText = _streamHasMarker ? _hideStreamingMarkers(_currentAiFullText) : _currentAiFullText;
     const parent = _currentAiBubble.parentElement;
 
-    // What the answer makes becomes a row of the run card (ADR 0018).
     if (_streamHasMarker) _ovAnnounce(_currentAiFullText);
 
     if (_streamHasMarker && /\[RULE_/.test(_currentAiFullText) && parent && !parent.querySelector('.qmac-proc-rule')) {
@@ -1694,7 +1414,6 @@ try {
       parent.insertBefore(c, _currentAiBubble);
     }
 
-    // Queue the new tokens and release them at a steady pace (smooth word stream).
     const fed = _currentAiBubble._fed || 0;
     if (displayText.length > fed) {
       const delta = displayText.slice(fed);
@@ -1707,20 +1426,11 @@ try {
       _currentAiBubble._wq = [];
       _currentAiBubble._fed = displayText.length;
     }
-    // (auto-scroll during generation removed — the user scrolls manually)
   });
 
-  // Stream done
-  // Out of premium credits on the model the user picked (shared/credits-out.js):
-  // the answer still streams on Auto; the card goes under it once it is done.
   let _creditsOut = null;
   window.electronAPI.onOverlayChatPremiumExhausted?.((data) => { _creditsOut = data || {}; });
 
-  // CONTINUE: the rest of the latest answer, which reached its length limit
-  // (server/answerContinue.js), into the same bubble. Its text so far is put
-  // back as the stream's start, so the next chunks add to it and the final
-  // render draws it whole; cards come only from the rest (_qmCardsFrom), the
-  // first half's stay where they are. False when it cannot start.
   function _ovContinue(bubble) {
     if (_streaming || !bubble || !bubble.isConnected || !msgList) return false;
     const bubbles = msgList.querySelectorAll('.chat-msg-ai .chat-msg-bubble');
@@ -1745,7 +1455,6 @@ try {
     window.electronAPI.overlayChatContinue();
     return true;
   }
-  // The card under an answer at its length limit (shared/cut-notice.js).
   function _ovPlaceCut(bubble, { continuable }) {
     const row = bubble && bubble.parentElement;
     if (!row) return null;
@@ -1757,20 +1466,15 @@ try {
 
   window.electronAPI.onOverlayChatDone(({ cut, continuable } = {}) => {
     _streaming = false;
-    _updateScrollBtn(); // generating → done: icon back to ↓
+    _updateScrollBtn();
     _showStopBtn(false);
     const thinking = msgList.querySelector('.chat-msg-thinking');
     if (thinking) thinking.remove();
 
-    // Stop the word pacer and render the final markdown (uses the full text, so any
-    // words still queued in the pacer are included).
     if (_overlayWordTimer) { clearInterval(_overlayWordTimer); _overlayWordTimer = null; }
-    // The answer's bubble and its whole text, kept for a Continue: finishing
-    // lets go of both.
     const _answer = _currentAiBubble;
     if (_answer) { _answer._qmFull = _currentAiFullText; _answer._qmResumed = false; }
     _finishOverlayDone();
-    // At its length limit: a card under it says so, with Continue.
     if (cut && _answer) _ovPlaceCut(_answer, { continuable: continuable !== false });
 
     if (_creditsOut) {
@@ -1785,13 +1489,6 @@ try {
     }
   });
 
-  // Photo grid for visual queries — images ABOVE the answer text (parity with
-  // the strip). 3 thumbnails + a "+N" badge; clicking opens a gallery lightbox.
-  // ── WEB CITATIONS ────────────────────────────────────────────────────────
-  // Sources flush at stream END and can land on either side of the final
-  // re-render in onOverlayChatDone. Stash them, and apply directly when the
-  // bubble is already finished — `renderCitations` is idempotent, so running
-  // both paths cannot double-chip.
   window.electronAPI.onOverlayChatSources?.(({ sources }) => {
     if (!sources || !sources.length) return;
     _chatSources = sources;
@@ -1799,10 +1496,8 @@ try {
     const aiMsgs = msgList.querySelectorAll('.chat-msg-ai');
     const lastAi = aiMsgs[aiMsgs.length - 1];
     const bubble = lastAi && lastAi.querySelector('.chat-msg-bubble');
-    // Only once the answer has stopped rewriting itself — otherwise the next
-    // chunk's innerHTML would wipe the chips straight back out.
     if (bubble && !_currentAiBubble) {
-      try { renderCitations(bubble, sources); _chatSources = null; } catch { /* the stash covers it */ }
+      try { renderCitations(bubble, sources); _chatSources = null; } catch { }
     }
   });
 
@@ -1812,15 +1507,12 @@ try {
     const lastAi = aiMsgs[aiMsgs.length - 1];
     if (!lastAi || lastAi.querySelector('.search-images-grid')) return;
     const host = lastAi.querySelector('.chat-msg-bubble') || lastAi;
-    host.insertBefore(_buildImageGrid(images), host.firstChild);   // images first
+    host.insertBefore(_buildImageGrid(images), host.firstChild);
     try { msgList.scrollTop = msgList.scrollHeight; } catch {}
   });
 
-  // 3-up thumbnail grid with a count badge on the last visible tile.
   function _buildImageGrid(images) {
     const grid = document.createElement('div');
-    // One image = a deliberate single "hero" shot (model chose |single) → one
-    // wide tile instead of the 3-up grid. Mirrors shared/image-lightbox.js.
     const single = (images || []).length === 1;
     grid.className = 'search-images-grid' + (single ? ' search-images-grid--single' : '');
     const shown = images.slice(0, 3);
@@ -1848,8 +1540,6 @@ try {
     return grid;
   }
 
-  // In-app gallery lightbox: X (top-left) to close, ‹ ›/arrow keys to page,
-  // "i / N" counter. Click the backdrop or press Esc to dismiss.
   function _openImageGallery(images, startIndex) {
     if (!images || !images.length) return;
     const prev = document.getElementById('qmImgLightbox');
@@ -1895,20 +1585,12 @@ try {
     prevBtn.addEventListener('click', (e) => { e.stopPropagation(); go(-1); });
     nextBtn.addEventListener('click', (e) => { e.stopPropagation(); go(1); });
     imgEl.addEventListener('click', (e) => e.stopPropagation());
-    box.addEventListener('click', close);   // backdrop
+    box.addEventListener('click', close);
     document.addEventListener('keydown', onKey);
     render();
     document.body.appendChild(box);
   }
 
-  // Regenerate + copy + speaker action row for an assistant bubble — shared by
-  // the live-stream finish AND conversation replay (_qm_openConversation), so
-  // the buttons survive switching between conversations.
-  //
-  // `timeEl` (optional) is the message's sent-at stamp. It rides at the END of
-  // this row, right of the speaker, rather than on its own line beneath the
-  // icons — one hover reveals one line, and the row already is the place the
-  // eye goes for "about this message".
   function _buildChatActionRow(getText, getUserText, timeEl = null, { regen = true } = {}) {
     const actions = document.createElement('div');
     actions.className = 'chat-msg-actions';
@@ -1946,21 +1628,15 @@ try {
 
   function _finishOverlayDone() {
 
-    // Use full text to cleanly strip [REMINDER] and [FILE] blocks
     if (_currentAiBubble) {
-      // Escaped markers (\[REMINDER\]) must parse into cards like plain ones.
       const full = normalizeControlMarkers(_currentAiFullText || '');
       const parent = _currentAiBubble.parentElement;
-      // A continued answer (_ovContinue): its first half's cards are already
-      // beside it, so cards come only from the rest. The text renders whole.
       const _cardsFrom = Number.isFinite(_currentAiBubble._qmCardsFrom) ? _currentAiBubble._qmCardsFrom : 0;
       const cards = _cardsFrom ? full.slice(_cardsFrom) : full;
       _currentAiBubble._qmCardsFrom = null;
 
       parent?.querySelectorAll('.qm-reminder-processing, .qmac-processing').forEach(el => el.remove());
 
-      // Each thing the answer made goes into its run-card row (ADR 0018); a
-      // turn without a run card keeps them beside the answer as before.
       const _run = _ovRun && _ovRun.el.isConnected && !_ovRun.finished ? _ovRun : null;
       const reminderMatch = cards.match(/\[REMINDER\]([\s\S]*?)\[\/REMINDER\]/);
       if (reminderMatch) {
@@ -1968,17 +1644,15 @@ try {
           const rData = JSON.parse(reminderMatch[1]);
           const rc = buildReminderCard(rData, { live: true });
           if (_run) _run.attach('w1', rc); else parent.insertBefore(rc, _currentAiBubble);
-          reconcileReminderActions(); // wire any reminder-action event that already arrived
+          reconcileReminderActions();
         } catch {}
       }
 
-      // Render file card immediately from spec (fallback if server file_ready event doesn't arrive)
       const fileMatch = cards.match(/\[FILE\]([\s\S]*?)\[\/FILE\]/);
       if (fileMatch) {
         try {
           const fSpec = JSON.parse(fileMatch[1]);
           const fname = fSpec.filename || `file.${fSpec.type || 'txt'}`;
-          // Mark that we're expecting a file_ready event with real base64
           parent.dataset.pendingFile = '1';
           const card = _buildFileCard(fname, null, null, async () => {
             const result = await window.electronAPI.regenFile(fSpec);
@@ -1991,26 +1665,17 @@ try {
         } catch {}
       }
 
-      // Render note action cards ([NOTE_CREATE]/[NOTE_UPDATE]/[NOTE_DELETE]).
-      // The Notes view refresh happens on the note-action event instead (the
-      // server executes note blocks after 'done', so refreshing here is too early).
       if (NOTE_BLOCK_RE.test(cards)) {
         if (_run) {
           const nf = document.createElement('div');
           renderNoteCards(cards, nf, null);
           [...nf.children].forEach((c, i) => _run.attach(i ? `w2.${i}` : 'w2', c));
         } else renderNoteCards(cards, parent, _currentAiBubble);
-        reconcileNoteActions(); // wire any note-action event that arrived before the card
+        reconcileNoteActions();
       }
 
-      // Render rule action cards ([RULE_SUGGEST]/[RULE_CREATE]/[RULE_UPDATE]/
-      // [RULE_DELETE]). Each card wires its own click handler on build — none
-      // of them need the server's confirmed rule id to navigate to Rules.
       if (RULE_BLOCK_RE.test(cards)) renderRuleCards(cards, parent, _currentAiBubble);
 
-      // A scheduled task this reply made (ADR 0023): its card now, filled in
-      // by tasks.js when the server's task_created brings the id. A card that
-      // event already placed (it can arrive first) is not drawn twice.
       if (parent && cards.indexOf('[TASK]') !== -1) {
         for (const c of taskBlockCards(cards)) {
           if (parent.querySelector(`.qmac-taskcard[data-task-title="${CSS.escape(c.dataset.taskTitle || '')}"]`)) continue;
@@ -2018,54 +1683,28 @@ try {
         }
       }
 
-      // Final clean render: strip the action-block markers ([REMINDER]/[FILE]/
-      // [NOTE_*]/[RULE_*], already turned into cards above) and render the prose
-      // as markdown one last time — no fade spans, no leftover "**" markers.
-      // One list, in shared/control-blocks.js. Needed here as well as in
-      // _hideStreamingMarkers because conversations saved BEFORE the server
-      // started stripping ACTION_JSON still carry the raw line.
       let cleanText = stripControlBlocks(full);
-      // Rule blocks: strip tolerantly (handles a missing [/RULE_*] closer, which
-      // otherwise leaked the raw JSON into the chat).
       cleanText = stripRuleBlocks(cleanText);
-      // Models sometimes omit the [/FILE] closer (or add a stray brace before it),
-      // so the paired regex above can miss the block — drop an unclosed [FILE]{…}
-      // and any bare marker so raw JSON never leaks into the chat.
       cleanText = cleanText.replace(/\[FILE\]\s*\{[\s\S]*$/, '').replace(/\[\/?FILE\]/g, '').trim();
       _currentAiBubble.innerHTML = renderReply(cleanText);
-      // WEB CITATIONS. Sources flush at stream end and can land either side of
-      // this re-render, so they are stashed and applied here — the same
-      // dual-channel pattern the strip uses. Without this the main app showed
-      // the model's [1]/[2] as superscripts that linked nowhere.
-      // With no sources too: a bare-domain link is a chip either way.
-      try { renderCitations(_currentAiBubble, Array.isArray(_chatSources) ? _chatSources : []); } catch { /* keep the answer */ }
+      try { renderCitations(_currentAiBubble, Array.isArray(_chatSources) ? _chatSources : []); } catch { }
       if (Array.isArray(_chatSources) && _chatSources.length) _chatSources = null;
-      // Action row: regenerate + copy + speaker — same trio as the strip.
       if (cleanText) {
-        // The stamp was placed under the row when the answer began (it marks
-        // the start); now that the row exists, it moves onto it.
         const _aiDiv = _currentAiBubble.parentElement;
         const _stamp = _aiDiv ? _aiDiv.querySelector(':scope > .chat-msg-time') : null;
         const actions = _buildChatActionRow(() => cleanText, () => _lastUserText, _stamp);
         _currentAiBubble.appendChild(actions);
-        // AI Voice mode — auto-read the finished answer.
         isAiVoiceMode().then(on => { if (on) { try { speak(cleanText); } catch {} } });
       }
     }
     _currentAiFullText = '';
     _currentAiBubble = null;
-    // Final markdown render changes the height — settle flush at the bottom,
-    // but only if the user was still following (never yank them back down).
     _scrollToBottom();
     _updateScrollBtn();
     updateHome();
-    // The request is over (done, or stopped): the run card folds its lookups
-    // and says what happened.
     if (_ovRun && _ovRun.el.isConnected && !_ovRun.finished) _ovRun.finish();
   }
 
-  // Reminder created server-side (arrives after 'done') — carries the row id so
-  // the chat card's Dismiss can target the real reminder.
   try {
     window.electronAPI.onReminderAction((data) => {
       if (data && data.reminder) {
@@ -2075,15 +1714,10 @@ try {
     });
   } catch {}
 
-  // Confirm-first action (send_email) — render a Send/Cancel email card after the
-  // last AI message. The send happens only on Send. (Dashboard chat had no email
-  // card before — the strip did.)
   try {
     window.electronAPI.onActionPending((data) => {
       const action = data && data.action;
       if (!action) return;
-      // A row of this turn's run card (ADR 0018): Review opens it in place,
-      // Send runs it. A turn without one gets a card of its own under the answer.
       {
         const _ais0 = msgList ? msgList.querySelectorAll('.chat-msg-ai') : [];
         const lastAi0 = _ais0.length ? _ais0[_ais0.length - 1] : null;
@@ -2115,12 +1749,6 @@ try {
       } else if (action.type === 'save_to_drive' || action.type === 'save_to_onedrive') {
         card = buildDriveSaveCard(action);
       } else return;
-      // NOT '.chat-msg-ai:last-child'. :last-child matches by POSITION among
-      // siblings, not by class, so that selector meant "has this class AND is
-      // the last child of msgList" — it returned null the moment anything
-      // trailed the message (an earlier action card, a spacer), and the card
-      // silently fell through to being appended at the end instead of beside
-      // the message it belongs to. Same mistake as the strip's :last-of-type.
       const _ais = msgList ? msgList.querySelectorAll('.chat-msg-ai') : [];
       const lastAi = _ais.length ? _ais[_ais.length - 1] : null;
       if (lastAi && lastAi.parentElement) lastAi.parentElement.insertBefore(card, lastAi.nextSibling);
@@ -2128,9 +1756,6 @@ try {
     });
   } catch {}
 
-  // QuickMind Assistant (ADR 0025): a run started from this chat shows as its
-  // own card under the answer, with its steps, questions and confirmations
-  // (src/shared/assistant-surface.js), while the hand works on screen.
   let _ovAssistant = null;
   try {
     const E = window.electronAPI;
@@ -2150,7 +1775,6 @@ try {
         wrap.appendChild(el);
         const ais = msgList.querySelectorAll('.chat-msg-ai');
         let after = ais.length ? ais[ais.length - 1] : null;
-        // After this turn's own run card, if it has one.
         while (after && after.nextElementSibling && after.nextElementSibling.classList.contains('chat-msg-run')) after = after.nextElementSibling;
         if (after && after.parentNode) after.parentNode.insertBefore(wrap, after.nextSibling);
         else msgList.appendChild(wrap);
@@ -2161,9 +1785,7 @@ try {
     });
     if (E.onAssistantEvent) E.onAssistantEvent((ev) => _ovAssistant.event(ev));
     document.addEventListener('keydown', (e) => { _ovAssistant.keydown(e); }, true);
-  } catch { /* an older preload: no Assistant here */ }
-  // A run refused before it began (the Assistant off, busy) has no card: the
-  // chat gets its one line.
+  } catch { }
   try {
     if (window.electronAPI.onAssistantResult) {
       window.electronAPI.onAssistantResult((result) => {
@@ -2177,8 +1799,6 @@ try {
   try {
     window.electronAPI.onNoteAction((data) => {
       if (typeof window._qm_loadNotes === 'function') { try { window._qm_loadNotes(); } catch {} }
-      // Queue + reconcile so the card gets wired whether the event arrives before
-      // or after the card is appended to the DOM.
       if (data && data.action) {
         _pendingNoteActions.push({ action: data.action, note: data.note });
         try { reconcileNoteActions(); } catch {}
@@ -2186,10 +1806,6 @@ try {
     });
   } catch {}
 
-  // Rule action executed server-side (arrives after 'done'). rule_suggested never
-  // wrote anything — the SUGGEST card is self-contained and needs no event. The
-  // other three don't wire card click-ability anymore (that happens at build
-  // time) — this just keeps the local settings cache fresh.
   try {
     window.electronAPI.onRuleAction((data) => {
       if (!data || !data.action || data.action === 'rule_suggested') return;
@@ -2197,8 +1813,6 @@ try {
     });
   } catch {}
 
-  // File ready — upgrade the fallback card with real base64, or create a new one.
-  // No silent auto-save: the user downloads via the card's button (their request).
   window.electronAPI.onFileReady((file) => {
     if (!file) return;
     if (!msgList) return;
@@ -2206,10 +1820,9 @@ try {
     const lastAi = aiMsgs[aiMsgs.length - 1];
     if (!lastAi) return;
 
-    // If a fallback card was already rendered, replace its download handler with real base64
     const existing = lastAi.querySelector('[data-file-card]') || (_ovRun && _ovRun.el.isConnected ? _ovRun.el.querySelector('[data-file-card]') : null);
     if (existing) {
-      existing._driveFile = file;   // Save to Drive now sends the real bytes
+      existing._driveFile = file;
       const btn = existing.querySelector('.qmac-btn');
       if (btn) {
         const newBtn = btn.cloneNode(true);
@@ -2230,7 +1843,6 @@ try {
             newBtn.disabled = false; setButton(newBtn, { label: 'Download', icon: DL_ICON_SVG });
           }
         });
-        // Update size label with actual size
         if (file.size) {
           const ext = (file.filename || '').split('.').pop().toUpperCase();
           const sizeStr = file.size < 1048576 ? `${Math.round(file.size/1024)} KB` : `${(file.size/1048576).toFixed(1)} MB`;
@@ -2240,7 +1852,6 @@ try {
       return;
     }
 
-    // No fallback card yet — create one
     const card = _buildFileCard(file.filename, file.size, file.mime, async () => {
       return await window.electronAPI.downloadFile(file.filename, file.base64);
     }, file);
@@ -2270,13 +1881,11 @@ try {
         btn.disabled = false; setButton(btn, { label: 'Download', icon: DL_ICON_SVG });
       }
     });
-    // Save to Drive (src/shared/drive-save.js) — bytes when we have them, else the spec.
     card._driveFile = driveFile || null;
     addDriveButton(card, window.electronAPI, (msg) => { try { showErr(msg); } catch {} });
     return card;
   }
 
-  // ── Meeting chat ─────────────────────────────────────────────────────────────
   function _buildMeetingCtxStr(m) {
     const segs  = m.transcript_json || [];
     const names = m.speaker_names   || {};
@@ -2304,7 +1913,6 @@ try {
     if (newBtn)       newBtn.style.display       = '';
     _showStopBtn(false);
 
-    // Helpers (mirror meetings.js equivalents)
     function _fmtDur(s)  { const m = Math.round((s||0)/60); return m>=1?`${m} min`:'< 1 min'; }
     function _cleanSum(raw) {
       if (!raw || typeof raw !== 'string') return '';
@@ -2337,13 +1945,11 @@ try {
     bubbleEl.className = 'chat-msg-bubble';
     aiDiv.appendChild(bubbleEl);
 
-    // Title
     const titleEl = document.createElement('div');
     titleEl.style.cssText = 'font-weight:700;font-size:15px;color:#fff;margin-bottom:4px;line-height:1.3;';
     titleEl.textContent   = _fmtTitle(meeting);
     bubbleEl.appendChild(titleEl);
 
-    // Meta
     const d       = new Date(meeting.started_at);
     const metaEl  = document.createElement('div');
     metaEl.style.cssText  = 'font-size:12px;color:rgba(255,255,255,0.4);margin-bottom:16px;';
@@ -2396,18 +2002,14 @@ try {
     msgList.scrollTop = msgList.scrollHeight;
   };
 
-  // Stream error
   window.electronAPI.onOverlayChatError(({ error, code, continued } = {}) => {
-    // A CONTINUATION THAT FAILED (a plan cap, the network): the answer goes back
-    // to what it was before Continue, never replaced by an error row, and its
-    // card comes back saying why, with Continue.
     if (continued && _currentAiBubble && _currentAiBubble._qmResumed) {
       const bubble = _currentAiBubble;
       _streaming = false;
       _showStopBtn(false);
       if (_overlayWordTimer) { clearInterval(_overlayWordTimer); _overlayWordTimer = null; }
       _currentAiFullText = typeof bubble._qmFull === 'string' ? bubble._qmFull : _currentAiFullText;
-      bubble._qmCardsFrom = normalizeControlMarkers(_currentAiFullText).length;   // nothing new to draw
+      bubble._qmCardsFrom = normalizeControlMarkers(_currentAiFullText).length;
       bubble._qmResumed = false;
       _finishOverlayDone();
       _updateScrollBtn();
@@ -2421,8 +2023,6 @@ try {
     _showStopBtn(false);
     const thinking = msgList.querySelector('.chat-msg-thinking');
     if (thinking) thinking.remove();
-    // The user's own AI key could not be used (ADR 0022): fix-it card with
-    // Retry, which drops the failed exchange and sends the same message again.
     if (isOwnKeyCode(code)) {
       try { _emptyBubble?.closest('.chat-msg')?.remove(); } catch {}
       const failed = _lastUserText;
@@ -2442,8 +2042,6 @@ try {
       try { row.scrollIntoView({ block: 'nearest' }); } catch {}
       return;
     }
-    // A plan cap gets the same designed card as the strip (src/shared/plan-limit.js),
-    // in place of "Error: …" in red — it is an account state with a next step.
     if (isPlanLimitCode(code)) {
       try { _emptyBubble?.closest('.chat-msg')?.remove(); } catch {}
       const row = document.createElement('div');
@@ -2468,64 +2066,41 @@ try {
     msgList.appendChild(errDiv);
   });
 
-  /**
-   * The "sent at" line under a message.
-   *
-   * Returns null when the message has no timestamp, which is every message
-   * saved before this shipped. Those threads show no times rather than an
-   * invented one — back-filling them from the conversation's start would put
-   * the same clock on an exchange that ran for an hour, and a confidently
-   * wrong timestamp is worse than an absent one.
-   */
   function _buildMsgTime(m) {
     const label = formatMessageTime(m && m.ts);
     if (!label) return null;
     const el = document.createElement('div');
     el.className = 'chat-msg-time';
     el.textContent = label;
-    // The hover form is always absolute and names the zone, so "Yesterday
-    // 3:18 AM" can be resolved without arithmetic.
     el.title = formatMessageTimeFull(m.ts);
     return el;
   }
 
-  // Expose for home page + history tab: open a saved conversation in the Chat panel
-  // opts (a task's chat, ADR 0023 — src/overlay/tasks.js):
-  //   task            the task this chat belongs to; its updates are messages
-  //                   tagged `taskRun`, and lines marked `hidden` are context
-  //                   for the model that the user never typed
-  //   conversationId  the thread follow-ups continue (the chat the task was
-  //                   made in); none → a fresh thread, never the last one
   window._qm_openConversation = function(session, opts = {}) {
     if (!session) return;
     const msgs = (session.messages || []).filter(m => m.role === 'user' || m.role === 'assistant');
     if (!msgs.length) return;
     if (opts.task && !opts.conversationId) window.electronAPI.overlayChatNew();
 
-    // Navigate to historyView, Chat tab
     if (typeof switchView === 'function') switchView('historyView');
     document.querySelectorAll('.chats-tab').forEach(t => t.classList.remove('active'));
     document.querySelector('.chats-tab[data-chats-tab="chat"]')?.classList.add('active');
     if ($('chatsHistoryPanel')) $('chatsHistoryPanel').style.display = 'none';
     if ($('chatsChatPanel'))   $('chatsChatPanel').style.display   = '';
 
-    // Reset streaming state, clear panel
     if (_streaming) { window.electronAPI.overlayChatCancel(); _streaming = false; }
     _currentAiBubble = null;
     if (msgList) {
       msgList.innerHTML = ''; msgList.style.display = 'flex';
-      delete msgList.dataset.taskId;   // tasks.js sets it again for a task's chat
+      delete msgList.dataset.taskId;
       msgList.dataset.sessionId = session.id || '';
     }
     if (emptyState) emptyState.style.display = 'none';
     _hasConversation = true;
     if (newBtn) newBtn.style.display = '';
 
-    // Render each message
-    let _replayLastUser = ''; // user text preceding each assistant msg — feeds Regenerate
+    let _replayLastUser = '';
     for (const m of msgs) {
-      // Context the model reads and the user never typed (a task's
-      // instruction, the line before each update): not drawn.
       if (m.hidden) continue;
       if (m.role === 'user') {
         const userDiv = document.createElement('div');
@@ -2537,9 +2112,6 @@ try {
         if (!_chips.length && m.ctxLabel) {
           _chips = [{ label: m.ctxLabel, icon: m.ctxIcon || null, title: m.ctxLabel }];
         }
-        // Legacy messages (before context chips existed) embedded the captured
-        // screen text into the message itself. Never show that blob: strip it
-        // and represent it as a chip whose tooltip carries a context snippet.
         const _legacy = _text.match(/^Screen Context:\n"""\n([\s\S]*?)\n"""\n\n([\s\S]*)$/);
         if (_legacy) {
           _text = _legacy[2];
@@ -2548,8 +2120,6 @@ try {
             _chips = [{ label: 'Screen Context', title: _snippet || 'Screen context' }];
           }
         }
-        // Persisted UPLOADED FILE (PDF/DOCX/…) — show a file chip so the user sees
-        // what they attached on reopen, instead of a raw "[File: name]" prefix.
         if (m.attachedFile && m.attachedFile.name) {
           const fchip = document.createElement('div');
           fchip.className = 'conv-uploaded-file';
@@ -2561,8 +2131,6 @@ try {
           bubble.appendChild(fchip);
           _text = _text.replace(/^\[File:[^\]]+\]\s*/i, '');
         }
-        // Persisted image attachment — show the thumbnail (click to expand) and
-        // drop the "[File: name]" text prefix, matching the strip.
         if (m.image) {
           const imgRow = document.createElement('div');
           imgRow.className = 'chat-msg-images';
@@ -2575,9 +2143,6 @@ try {
           bubble.appendChild(imgRow);
           _text = _text.replace(/^\[File:[^\]]+\]\s*/i, '');
         }
-        // Context chips — what rode along with this message (Screen Context /
-        // selected apps). Same renderer as live bubbles: max 2 visible, "+N"
-        // overflow with hover tip, icons with monitor-glyph fallback.
         const _chipsRow = _buildMsgChipRow(_chips);
         if (_chipsRow) bubble.appendChild(_chipsRow);
         bubble.appendChild(document.createTextNode(_text));
@@ -2590,20 +2155,13 @@ try {
         const aiDiv = document.createElement('div');
         aiDiv.className = 'chat-msg chat-msg-ai';
         aiDiv.innerHTML = `<img src="assets/icons/1-icon.png" class="chat-msg-ai-logo" alt="">`;
-        // A task's update (ADR 0023): tasks.js puts its day line above it and
-        // folds it away when a newer one follows.
         if (m.taskRun) {
           aiDiv.dataset.taskRun = m.taskRun.runId || '';
           aiDiv.dataset.ranAt = m.taskRun.ranAt || '';
           aiDiv.dataset.headline = String(m.content || '').slice(0, 400);
         }
 
-        // Parse [REMINDER] and [FILE] blocks, render as cards. Normalised
-        // first: stored content keeps the model's escaped markers and a closer
-        // it forgot, and every block regex below wants the plain, closed form.
         let aiText = normalizeControlMarkers(m.content || '');
-        // [TASK] blocks: the task this reply made, as a card under it (filled
-        // in live by tasks.js). [TASK_STOP] / [TASK_UPDATE] are said in words.
         let _histTaskCards = [];
         if (/\[TASK(?:_STOP|_UPDATE)?\]/.test(aiText)) {
           _histTaskCards = taskBlockCards(aiText);
@@ -2614,8 +2172,6 @@ try {
           aiText = aiText.replace(/\[REMINDER\][\s\S]*?\[\/REMINDER\]/g, '').trim();
           try {
             const rData = JSON.parse(rMatch[1]);
-            // Same UTC-without-a-Z problem as the live card: this re-parses the
-            // model's original [REMINDER] block out of stored message content.
             const rTime = rData.remind_at ? parseUtcInstant(rData.remind_at) : null;
             const now = Date.now();
             const isPast = rTime && rTime.getTime() <= now;
@@ -2636,8 +2192,6 @@ try {
           try {
             const fSpec = JSON.parse(fMatch[1]);
             const fname = fSpec.filename || `file.${fSpec.type || 'txt'}`;
-            // Appended AFTER the text below (like live) — the file card sits
-            // under the reply that introduces it, never above it.
             _histFileCard = _buildFileCard(fname, null, null, async () => {
               const result = await window.electronAPI.regenFile(fSpec);
               if (result && result.success) {
@@ -2659,46 +2213,33 @@ try {
 
         const bubble = document.createElement('div');
         bubble.className = 'chat-msg-bubble';
-        // Markdown, matching live rendering (was raw text — replayed answers
-        // lost their formatting on top of losing their action buttons).
         bubble.innerHTML = renderReply(aiText);
-        // Persisted citations — the chips come back with the answer, so a
-        // reopened chat is attributed exactly as it was live.
-        // With no sources too: a bare-domain link is a chip either way.
-        try { renderCitations(bubble, Array.isArray(m.sources) ? m.sources : []); } catch { /* never break a replay */ }
+        try { renderCitations(bubble, Array.isArray(m.sources) ? m.sources : []); } catch { }
         const _aTime = _buildMsgTime(m);
         if (aiText.trim()) {
           const _t = aiText, _u = _replayLastUser;
-          // A task's update has no question to ask again: no Regenerate.
           bubble.appendChild(_buildChatActionRow(() => _t, () => _u, _aTime, { regen: !m.taskRun }));
         }
-        // Persisted photo grid — re-render above the text, same as live.
         if (Array.isArray(m.images) && m.images.length) {
           bubble.insertBefore(_buildImageGrid(m.images), bubble.firstChild);
         }
         aiDiv.appendChild(bubble);
         if (_histFileCard) aiDiv.appendChild(_histFileCard);
         for (const c of _histTaskCards) aiDiv.appendChild(c);
-        // No action row (an answer with no text) → the stamp keeps its own line.
         if (_aTime && !_aTime.parentElement) aiDiv.appendChild(_aTime);
         msgList.appendChild(aiDiv);
       }
     }
-    // Regenerate on a NEW answer after resuming continues from this thread's
-    // last user message.
     _lastUserText = _replayLastUser || _lastUserText;
 
     msgList.scrollTop = msgList.scrollHeight;
 
-    // Tell the backend to resume this conversation's history so follow-ups have full context
     window.electronAPI.overlayChatResume(msgs, opts.conversationId || undefined);
-    // Task cards in a chat reopened from History show the task as it is now.
-    try { window._qm_hydrateTaskCards?.(msgList); } catch { /* the card still reads */ }
+    try { window._qm_hydrateTaskCards?.(msgList); } catch { }
     setTimeout(() => inputField?.focus(), 50);
   };
 })();
 
-// Expose functions on window for views.js lazy calls
 window._qm_updateHome = updateHome;
 window._qm_renderHistory = renderHistory;
 window._qm_loadSettings = loadSettings;

@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * companies.js — the companies of the enterprise edition (ADR 0037): their
- * brand (one name and a logo, shown in place of QuickMind's), their license
- * (seats, end date, active or paused, a key) and their people (admins,
- * members, invitations). Every query that touches a company is here; the
- * routes call these: routes/admin.js for QuickMind staff (the License
- * Manager), routes/enterprise.js for a company's own people and app.
- *
- * Seat checks and joins run in a transaction that locks the company's row, so
- * two invitations sent at once cannot both take the last seat.
- */
 
 const crypto = require('crypto');
 const { pool } = require('./db');
@@ -27,7 +16,6 @@ const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const EMAIL_RE = /^[^\s@<>()"',;:\\[\]]+@[^\s@<>()"',;:\\[\]]+\.[^\s@<>()"',;:\\[\]]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** An error a route answers with its own status and code. */
 function fail(status, code, message) {
   const e = new Error(message);
   e.status = status;
@@ -35,13 +23,11 @@ function fail(status, code, message) {
   return e;
 }
 
-/** The one name, as staff typed it: no markup or control characters, one line, 60 characters at most. */
 function cleanName(raw) {
   const s = String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
   return s && s.length <= NAME_MAX ? s : null;
 }
 
-/** A logo sent as { type: 'image/png', data: base64 }: checked to be a PNG of a usable size. */
 function decodeLogo(logo) {
   if (!logo || typeof logo !== 'object' || logo.type !== 'image/png' || typeof logo.data !== 'string') {
     throw fail(400, 'bad_logo', 'The logo must be a PNG file.');
@@ -56,7 +42,6 @@ function decodeLogo(logo) {
   return { png, hash: crypto.createHash('sha256').update(png).digest('hex').slice(0, 16) };
 }
 
-/** 'YYYY-MM-DD' → the first moment after that day (UTC): the license works through the whole day. */
 function endsAtFromDay(day) {
   if (day == null || day === '') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day));
@@ -101,7 +86,6 @@ function cleanEmails(list) {
   return out;
 }
 
-/** Only an https link (the Google Drive folder the app is shared from). */
 function cleanUrl(raw) {
   if (raw == null || raw === '') return null;
   let u;
@@ -115,7 +99,6 @@ function cleanRole(raw) {
   return raw;
 }
 
-/** A company row as the License Manager and the app read it. Never the key or its hash. */
 function companyOut(r) {
   const st = L.licenseState(r);
   return {
@@ -162,12 +145,7 @@ async function _counts(db, companyId) {
   return rows[0] || { members: 0, pending: 0 };
 }
 
-// ── Staff: the License Manager ──────────────────────────────────────────────
 
-/**
- * A new company and its license. Returns the whole key once; only its hash
- * and last group are kept.
- */
 async function createCompany({ name, logo, emailDomains, seats, endsOn, downloadUrl }) {
   const n = cleanName(name);
   if (!n) throw fail(400, 'bad_name', `The name must be 1 to ${NAME_MAX} characters.`);
@@ -187,7 +165,6 @@ async function createCompany({ name, logo, emailDomains, seats, endsOn, download
   return { company: companyOut(rows[0]), licenseKey };
 }
 
-/** Change a company's brand or license. Only the fields given change. */
 async function updateCompany(id, patch = {}) {
   if (!UUID_RE.test(String(id))) throw fail(404, 'not_found', 'No such company.');
   const sets = [], vals = [];
@@ -222,7 +199,6 @@ async function updateCompany(id, patch = {}) {
   return companyOut(rows[0]);
 }
 
-/** A new key; typing the old one in stops working. */
 async function rotateKey(id) {
   if (!UUID_RE.test(String(id))) throw fail(404, 'not_found', 'No such company.');
   const licenseKey = L.generateLicenseKey();
@@ -234,7 +210,6 @@ async function rotateKey(id) {
   return { licenseKey, keyHint: L.licenseKeyHint(licenseKey) };
 }
 
-/** Every company with its counts and admins, newest first. */
 async function listCompanies() {
   const { rows } = await pool.query(
     `SELECT ${COMPANY_COLS},
@@ -260,7 +235,6 @@ async function listCompanies() {
     members: r.members,
     pending: r.pending,
     admins: [...(r.admin_emails || []), ...(r.invited_admins || []).map((e) => `${e} (invited)`)],
-    // Whose AI its people run on (ADR 0037 addendum): null is QuickMind's.
     aiKey: r.ai_provider ? { provider: r.ai_provider, label: LLM_LABELS[r.ai_provider] || r.ai_provider, status: r.ai_status } : null,
     aiKeys: r.ai_keys || 0,
   }));
@@ -272,7 +246,6 @@ async function getCompany(id) {
   return rows[0] ? companyOut(rows[0]) : null;
 }
 
-/** A company with its people and open invitations (staff, and the company's admins). */
 async function getPeople(companyId) {
   const [members, invites] = await Promise.all([
     pool.query(
@@ -296,9 +269,7 @@ async function getPeople(companyId) {
   };
 }
 
-// ── The public face of a company ────────────────────────────────────────────
 
-/** What anyone may know about a company: its name and which logo to fetch. */
 async function getBrand(id) {
   if (!UUID_RE.test(String(id))) return null;
   const { rows } = await pool.query('SELECT id, name, logo_hash FROM companies WHERE id = $1', [id]);
@@ -311,7 +282,6 @@ async function getLogo(id) {
   return rows[0] && rows[0].logo_png ? { png: rows[0].logo_png, hash: rows[0].logo_hash } : null;
 }
 
-/** The company a typed license key names, or null. */
 async function companyByKey(key) {
   const h = L.hashLicenseKey(key);
   if (!h) return null;
@@ -319,14 +289,7 @@ async function companyByKey(key) {
   return rows[0] ? { id: rows[0].id, name: rows[0].name, logoHash: rows[0].logo_hash || null } : null;
 }
 
-// ── Invitations ─────────────────────────────────────────────────────────────
 
-/**
- * Invite people. Addresses that are already members or already invited are
- * reported, not invited twice; the rest must fit in the seats left.
- *
- * @returns {Promise<{ invited: Array<{id,email,role}>, skipped: Array<{email, why}> }>}
- */
 async function createInvites(companyId, emails, role, invitedBy = null) {
   const list = cleanEmails(emails);
   const r = cleanRole(role || 'member');
@@ -370,7 +333,6 @@ async function createInvites(companyId, emails, role, invitedBy = null) {
   });
 }
 
-/** An open invitation of this company, for sending again. */
 async function getOpenInvite(companyId, inviteId) {
   if (!UUID_RE.test(String(inviteId))) return null;
   const { rows } = await pool.query(
@@ -395,13 +357,7 @@ async function revokeInvite(companyId, inviteId) {
   if (!rowCount) throw fail(404, 'not_found', 'No such invitation.');
 }
 
-// ── Signing in and joining ──────────────────────────────────────────────────
 
-/**
- * Whether `email` may sign in to `companyId`'s app, and how: as a member
- * already, from an open invitation, or by the company's email domain when
- * its admin allows it. A refusal says why, for the app to explain.
- */
 async function signInEligibility(companyId, email, db = pool) {
   const e = cleanEmail(email);
   if (!e) return { ok: false, reason: 'bad_email' };
@@ -440,11 +396,6 @@ async function signInEligibility(companyId, email, db = pool) {
   return { ok: false, reason: 'not_invited' };
 }
 
-/**
- * After the emailed code checked out: make `userId` a member (from the
- * invitation or the domain), or confirm they are one. Locks the company's row
- * so the last seat goes to one person.
- */
 async function joinOnSignIn(companyId, userId, email) {
   const out = await withTx(async (db) => {
     const { rows: comp } = await db.query('SELECT id, seats FROM companies WHERE id = $1 FOR UPDATE', [companyId]);
@@ -468,7 +419,6 @@ async function joinOnSignIn(companyId, userId, email) {
   return out;
 }
 
-// ── A company's admins managing their people ────────────────────────────────
 
 async function _admins(db, companyId) {
   const { rows } = await db.query("SELECT user_id FROM company_members WHERE company_id = $1 AND role = 'admin'", [companyId]);
@@ -506,20 +456,6 @@ async function removeMember(companyId, targetUserId) {
   _bustPlans(targetUserId);
 }
 
-/**
- * Delete a company for good (staff, the License Manager, 2026-11-12: "delete
- * the other companies and their licenses … delete those accounts").
- *
- * First the accounts of the people staff chose, each through
- * accountDeletion.js (billing first and fail closed, every row of theirs, the
- * sign-in identity): one billing refuses is reported and kept, never half
- * deleted. Then the company row, which takes its license, members,
- * invitations, keys, data sources and their tokens, policies, AI settings,
- * Microsoft app and activity with it (every table references it ON DELETE
- * CASCADE). Members staff did not choose stay as ordinary accounts, out of
- * the company. Nothing happens unless `confirmName` is the company's own name,
- * and only the company's own people can be deleted with it.
- */
 async function deleteCompany(id, { confirmName, deleteUserIds = [] } = {}, deps = {}) {
   const company = await getCompany(id);
   if (!company) throw fail(404, 'not_found', 'No such company.');
@@ -557,7 +493,7 @@ async function deleteCompany(id, { confirmName, deleteUserIds = [] } = {}, deps 
   companyGate.bust();
   const gone = new Set(deleted.map((d) => String(d.userId)));
   const kept = members.filter((m) => !gone.has(String(m.id))).map((m) => ({ userId: m.id, email: m.email }));
-  for (const k of kept) _bustPlans(k.userId);   // back on an ordinary plan at once
+  for (const k of kept) _bustPlans(k.userId);
   return { company: { id: company.id, name: company.name }, deleted, kept, refused };
 }
 

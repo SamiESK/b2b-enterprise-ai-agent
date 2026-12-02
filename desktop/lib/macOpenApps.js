@@ -1,48 +1,7 @@
 'use strict';
-/**
- * macOpenApps.js — the apps open on this Mac, read without asking any of them.
- *
- * "Why does this section take so long to pull all the tabs and open
- * applications after a boot or update?" (2026-10-27, the context picker). The
- * list came from one System Events script that asked EVERY foreground process
- * for its focused window (lib/macCapture.js getOpenAppsMac). Each of those is
- * an accessibility request answered by the app itself, and an app that does
- * not answer holds the whole script: a Catalyst app on macOS 26 (WhatsApp,
- * Messages) stalls System Events on a single call (see macCapture's native
- * walker). The script is killed at 6 s and the answer is NO apps at all, so the
- * picker showed a display and nothing else, and its browser tabs — which wait
- * for this list to know which browsers are open — never started.
- *
- * Here the list comes from NSWorkspace (the running applications, as the Dock
- * knows them) and the on-screen window list (CGWindowListCopyWindowInfo, the
- * same read lib/macWindowProbe.js makes). Neither sends an Apple Event or an
- * accessibility request to any app, so no app can hold it: one osascript, a
- * few hundred milliseconds, whatever is running.
- *
- * ── WHAT IT KEEPS FROM THE OLD LIST ─────────────────────────────────────────
- * The same rows, { appName, exePath, name, title }, and the same path text:
- * System Events gives an app's path as the POSIX path of its bundle, which
- * ends in "/". The picker's ids are built from that string
- * (focusTracker.macRegularId), and so are the ids of the chips the focus
- * tracker makes for the app in front (from System Events, unchanged), so a
- * path without the slash would make every picked app a stranger to its own
- * chip. pathOf() writes it the same way.
- *
- * Which apps: the Dock's apps (activation policy "regular") always; a menu-bar
- * app ("accessory") only when it has a normal window up, since without one
- * there is nothing of it to read or show; background-only processes never.
- * Titles are the front normal window's (the list is front to back; windows
- * under MIN_AREA, like a screen-share bar floating over Chrome, are skipped).
- * macOS gives window titles only with Screen Recording allowed; without it a
- * row is the app's name, as a row without a title always was.
- *
- * The pure part is one string run by the script and by Node, as in
- * macWindowProbe.js, so the tests run exactly the rules the Mac runs.
- */
 const { execFile } = require('child_process');
 const probe = require('./macWindowProbe');
 
-// kCGWindowListOptionOnScreenOnly (1) | kCGWindowListExcludeDesktopElements (16)
 const LIST_OPTS = 1 | 16;
 const TIMEOUT_MS = 3000;
 
@@ -113,7 +72,6 @@ function run(argv) {
 
 const pure = new Function(`${PURE_JS}; return { listOpen: listOpen, pathOf: pathOf };`)();
 
-/** The script's stdout as { how, running, apps }, or null when it is not one. Pure. */
 function parseAnswer(stdout) {
   let parsed = null;
   try { parsed = JSON.parse(String(stdout || '').trim() || 'null'); } catch { parsed = null; }
@@ -124,11 +82,6 @@ function parseAnswer(stdout) {
   return { how: String(parsed.how || ''), running: Number(parsed.running) || 0, apps };
 }
 
-/**
- * The open apps, or null when the read could not run (then the caller falls
- * back to System Events). Each: { name, path, title }.
- * @returns {Promise<{ how: string, running: number, apps: {name, path, title}[], ms: number }|null>}
- */
 function listOpenAppsMac({ exec = execFile, timeoutMs = TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
     if (process.platform !== 'darwin') { resolve(null); return; }

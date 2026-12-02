@@ -1,13 +1,3 @@
-/**
- * QuickMind Assistant's overlay page (ADR 0025), driven the way main drives
- * it: events in through window.qmAssistant.onEvent. Runs the real
- * assistant-overlay.html and .js.
- *
- * The page only draws the hand: where QuickMind is acting. The run's
- * questions, confirmations and outcome are in the conversation it came from
- * (assistant-run.test.js), and nothing on this page takes the mouse or the
- * keyboard.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +82,6 @@ describe('the overlay page draws the hand, and only the hand', () => {
   it('has no question, card, tab, toast or button: nothing to answer or click here', () => {
     expect(document.querySelectorAll('button, input, textarea, form, [role="dialog"]').length).toBe(0);
     for (const id of ['tab', 'ask', 'confirm', 'toast', 'stopBtn']) expect($(id), id).toBe(null);
-    // Questions and confirmations sent here by mistake draw nothing.
     emit({ type: 'ask', id: 1, question: 'Which Sam?', choices: [{ id: '0', text: 'Sam Lee' }] });
     emit({ type: 'confirm', id: 2, title: 'Send?', preview: 'hi', confirmLabel: 'Send' });
     expect(document.body.textContent).not.toMatch(/Which Sam|Send\?/);

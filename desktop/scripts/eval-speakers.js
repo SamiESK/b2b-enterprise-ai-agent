@@ -1,43 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * eval-speakers.js — who-said-what on REAL recordings, and what it costs.
- *
- *   node scripts/eval-speakers.js init   <bundleDir>                 truth.json skeleton from segments.json
- *   node scripts/eval-speakers.js run    <corpusDir|bundleDir> [--baseline <file>] [--models <dir>] [--sidecar <file>] [--out <file>]
- *   node scripts/eval-speakers.js replay <corpusDir|bundleDir> [--chunked] [--compare | --compare-provider <name>] [--provider <name>] [--models <dir>] [--sidecar <file>] [--out <file>]
- *   node scripts/eval-speakers.js bench  [--minutes 5,20,40] [--clip <wav|pcm>] [--models <dir>] [--sidecar <file>] [--baseline <file>] [--out <file>]
- *   node scripts/eval-speakers.js accept [--minutes 5,60,180] [--whole-max 20] [--clip <wav|pcm>] [--models <dir>] [--sidecar <file>] [--baseline <file>] [--strict] [--out <file>]
- *
- * A corpus is a folder of meeting diagnostic bundles (docs/runbooks/meeting-
- * diagnostics.md).
- *
- * run    — each bundle with a hand-checked truth.json: the app's diarizer
- *          sidecar on far-end.pcm, then the parent's screen repair, bounds and
- *          naming vote, scored against the truth with lib/speakerMetrics.js.
- * replay — each bundle, no truth needed: the app's REAL stop pipeline
- *          (LocalMeetingStream.replay: diarization, the screen's naming, the
- *          audit) on a copy of far-end.pcm, every saved line compared with what
- *          the pipeline says now. A line that had a name and now has another
- *          is printed: that is the check that a change does not cost names.
- *          --chunked runs the chunked path (docs/adr/0026) instead of the
- *          whole-file pass; --compare runs both and lists every line whose
- *          speaker the two disagree on. --provider runs the models on another
- *          provider (coreml: Apple's ML hardware, on trial), and
- *          --compare-provider runs the CPU and that provider side by side.
- * bench  — the sidecar on synthetic far-end audio of each length (a clip
- *          tiled): wall time, CPU time, peak memory, regions, speakers.
- * accept — the chunked path on synthetic meetings of each length, the way a
- *          meeting runs it (on the efficiency cores on a Mac), against its
- *          targets: a chunk's memory, End's time, the share of a core over the
- *          meeting, every chunk inside its stretch, the whole-file voice count.
- *
- * See docs/runbooks/speaker-eval.md. Runs under the system Node (the sidecar's
- * native addon is built for it), on a machine that has the models: the app
- * downloads them to <userData>/whisper-models on first meeting. No Electron.
- * The corpus is other people's voices: keep it out of the repo.
- */
 
 const fs = require('fs');
 const os = require('os');
@@ -54,10 +17,7 @@ const metrics = require(path.join(DESKTOP, 'lib', 'speakerMetrics.js'));
 const SEG_MODEL = 'sherpa-pyannote-segmentation-3-0.onnx';
 const EMB_MODEL = 'nemo_en_titanet_small.onnx';
 const SAMPLE_RATE = 16000;
-// The bench's default clip: four voices, 57 s, from the same sherpa-onnx
-// release the app's models come from. Tiled to each length.
 const BENCH_CLIP_URL = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/0-four-speakers-zh.wav';
-// A bench result this much worse than the baseline, on the same machine, is a regression.
 const BENCH_SLACK = 1.25;
 
 function die(msg) { console.error(`eval-speakers: ${msg}`); process.exit(2); }
@@ -87,7 +47,6 @@ function sidecarPath() {
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const isFar = (s) => s && s.speaker !== 'Me' && Number.isFinite(s.start) && Number.isFinite(s.end);
 
-/** The poller's NDJSON → { meta, participants:[{name,self}], samples:[{tMs, wallMs?, speaking:[names]|null, muted:[names]}] }. */
 function readObservations(file) {
   if (!fs.existsSync(file)) return null;
   const pidName = new Map(); const participants = []; const samples = []; let meta = null;
@@ -109,23 +68,18 @@ function readObservations(file) {
   return { meta, participants, samples };
 }
 
-/** The observations as the recorder held them: a log whose registry is the participant list. */
 function observationLog(obs) {
   const log = createObservationLog();
   for (const s of obs.samples) log.add({ ...s, participants: obs.participants });
   return log;
 }
 
-/** Run the sidecar on a PCM file, with the time budget the app gives it; resolve its regions message.
- *  `quiet` keeps its receipt (the trace line) in `receipt` instead of printing it. */
 function diarize(pcmPath, models, sidecar, { quiet = false, extra = null, taskpolicy = null } = {}) {
   let audioSec = fs.statSync(pcmPath).size / (SAMPLE_RATE * 2);
-  // A chunk's time limit is set by the audio it reads, as localMeetingStream._runDiarizeSidecar sets it.
   if (extra && extra.mode === 'chunk') audioSec = require(path.join(DESKTOP, 'lib', 'localMeetingStream.js')).chunkConfig.chunkAudioSec(extra, audioSec);
-  const budgetMs = Math.max(180000, Math.round(audioSec * 600) + 60000);   // as localMeetingStream._runDiarizeSidecar
+  const budgetMs = Math.max(180000, Math.round(audioSec * 600) + 60000);
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
-    // taskpolicy (macOS): background QoS, the efficiency cores, as the app runs a chunk that keeps up.
     const opts = { stdio: ['pipe', 'pipe', quiet ? 'pipe' : 'inherit'] };
     const child = taskpolicy ? spawn(taskpolicy, ['-b', process.execPath, sidecar], opts) : spawn(process.execPath, [sidecar], opts);
     let out = '', err = '';
@@ -147,7 +101,6 @@ function bundles(root) {
   return fs.readdirSync(root).map((n) => path.join(root, n)).filter((d) => fs.existsSync(path.join(d, 'far-end.pcm'))).sort();
 }
 
-// ── init ─────────────────────────────────────────────────────────────────────
 function cmdInit(dir) {
   const segFile = path.join(dir, 'segments.json');
   if (!fs.existsSync(segFile)) die(`${segFile} not found (the bundle predates segments.json, or the meeting saved no lines)`);
@@ -165,7 +118,6 @@ function cmdInit(dir) {
   console.log(`wrote ${out}: ${truth.turns.length} turn(s), roster ${roster.join(', ') || '(none observed)'}. Now correct the names.`);
 }
 
-// ── run ──────────────────────────────────────────────────────────────────────
 async function cmdRun(root) {
   const models = findModels(arg('--models'));
   if (!models) die(`models not found — run one meeting in the app first, or pass --models <dir> holding ${SEG_MODEL} and ${EMB_MODEL}`);
@@ -190,15 +142,11 @@ async function cmdRun(root) {
     catch (e) { console.log(`${name}: diarizer failed — ${e.message}`); continue; }
     const regions0 = (raw.regions || []).map((r) => ({ ...r, src: r.speaker }));
 
-    // Stage 1: the clusterer alone.
     const mRaw = metrics.evaluate(regions0, turns);
-    // Stage 2: screen repair (observations on the recording clock, tMs; the
-    // app has a capture anchor, this harness approximates with tMs) + bounds.
     const ivs = obs ? speakingIntervals(obs.samples, { selfNames: obs.participants.filter((p) => p.self).map((p) => p.name) }) : [];
     const repaired = ivs.length ? repairByScreen(regions0, ivs) : { regions: regions0, receipt: null };
     const bounded = boundSpeakers(repaired.regions, { centroids: repaired.receipt ? null : raw.centroids, maxSpeakers: roster });
     const mPipe = metrics.evaluate(bounded.regions, turns);
-    // Stage 3: names from the screen (the app's vote), on the region-shaped output.
     const labelled = bounded.regions.map((r) => ({ ...r, speaker: `Speaker ${r.speaker + 1}` }));
     const { names } = ivs.length ? nameSpeakers(labelled.map((r) => ({ speaker: r.speaker, start: r.start, end: r.end })), ivs) : { names: {} };
     const named = applySpeakerNames(labelled, names);
@@ -226,15 +174,7 @@ async function cmdRun(root) {
   }
 }
 
-// ── replay ───────────────────────────────────────────────────────────────────
 
-/**
- * Where a far-end PCM file's t=0 sits on the segment clock, for a mac-native
- * bundle older than clock.json (the helper reported it and nothing kept it):
- * the shift, in `stepSec` steps within ±maxShiftSec, that best lines the
- * audio's loud frames up with the far-end lines' spans.
- * → { offset, match, runnerUp } or null (no audio, no lines).
- */
 function estimatePcmOffset(pcmPath, farSegments, { rate = SAMPLE_RATE, maxShiftSec = 5, stepSec = 0.1 } = {}) {
   const segs = (farSegments || []).filter((s) => s && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start);
   if (!segs.length) return null;
@@ -242,7 +182,7 @@ function estimatePcmOffset(pcmPath, farSegments, { rate = SAMPLE_RATE, maxShiftS
   const db = [];
   const fd = fs.openSync(pcmPath, 'r');
   try {
-    const buf = Buffer.alloc(frame * 2 * 600);   // a minute at a time
+    const buf = Buffer.alloc(frame * 2 * 600);
     let pos = 0;
     for (;;) {
       const n = fs.readSync(fd, buf, 0, buf.length, pos);
@@ -271,18 +211,16 @@ function estimatePcmOffset(pcmPath, farSegments, { rate = SAMPLE_RATE, maxShiftS
   }
   scores.sort((a, b) => b.match - a.match);
   const best = scores[0];
-  const runnerUp = scores.find((s) => Math.abs(s.offset - best.offset) > 1) || null;   // the best shift that is not a neighbour
+  const runnerUp = scores.find((s) => Math.abs(s.offset - best.offset) > 1) || null;
   return { offset: best.offset, match: +best.match.toFixed(3), runnerUp: runnerUp ? { offset: runnerUp.offset, match: +runnerUp.match.toFixed(3) } : null };
 }
 
-/** The clock anchors a replay needs: clock.json, else meta.json's stats.clock, else rebuilt (and said so). */
 function replayClockFor({ meta = {}, clockJson = null, obs = null, pcmPath = null, saved = [] } = {}) {
   if (clockJson && clockJson.engine) return { ...clockJson, exact: true };
   const st = meta.stats && meta.stats.clock;
   if (st && st.engine) return { ...st, exact: true };
   const engine = (meta.stats && meta.stats.engine) || meta.engine || 'mac-native';
   const startedAtMs = obs && obs.meta && Number.isFinite(obs.meta.startedAtEpochMs) ? obs.meta.startedAtEpochMs : (Date.parse(meta.startedAt) || null);
-  // The helper's epoch was taken within milliseconds of the recorder's start.
   const out = { engine, startedAtMs, helperEpochWallMs: engine === 'mac-native' ? startedAtMs : null, pcmStartOffset: 0, exact: false };
   if (engine === 'mac-native' && pcmPath) {
     const est = estimatePcmOffset(pcmPath, saved.filter(isFar));
@@ -291,11 +229,6 @@ function replayClockFor({ meta = {}, clockJson = null, obs = null, pcmPath = nul
   return out;
 }
 
-/**
- * Each saved far-end line against the replay: the replay's speaker covering
- * most of the line. `change`: same | named (it had none, it has one now) |
- * unnamed (none either way) | changed (another name) | lost (a name, now none).
- */
 function compareLines(saved, replayed) {
   const isName = (s) => typeof s === 'string' && s.trim() && !/^(?:speaker\s+\d+|others|me)$/i.test(s.trim());
   const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -322,14 +255,12 @@ function captureConsole(sink) {
 
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** One replay of one bundle through the stop pipeline (whole-file or chunked), on a copy of its audio. */
 async function replayOnce(dir, LocalMeetingStream, { chunked = false, provider = null } = {}) {
   const saved = readJson(path.join(dir, 'segments.json'));
   const meta = fs.existsSync(path.join(dir, 'meta.json')) ? readJson(path.join(dir, 'meta.json')) : {};
   const clockJson = fs.existsSync(path.join(dir, 'clock.json')) ? readJson(path.join(dir, 'clock.json')) : null;
   const obs = readObservations(path.join(dir, 'observations.ndjson'));
   const clock = replayClockFor({ meta, clockJson, obs, pcmPath: path.join(dir, 'far-end.pcm'), saved });
-  // The bundle's own audio is never handed over: the pipeline deletes what it diarizes.
   const tmp = path.join(os.tmpdir(), `qm-replay-${process.pid}-${Date.now()}.pcm`);
   fs.copyFileSync(path.join(dir, 'far-end.pcm'), tmp);
   const input = saved.filter((s) => s && Number.isFinite(s.start) && Number.isFinite(s.end))
@@ -337,7 +268,6 @@ async function replayOnce(dir, LocalMeetingStream, { chunked = false, provider =
   const log = [];
   const restore = captureConsole(log);
   const t0 = Date.now();
-  // The sidecar reads its provider from its environment, which it inherits.
   const prevProvider = process.env.QM_DIARIZE_PROVIDER;
   if (provider) process.env.QM_DIARIZE_PROVIDER = provider;
   let res = null, err = null;
@@ -345,13 +275,12 @@ async function replayOnce(dir, LocalMeetingStream, { chunked = false, provider =
   catch (e) { err = e; }
   finally {
     restore();
-    try { fs.unlinkSync(tmp); } catch { /* the pipeline deleted it */ }
+    try { fs.unlinkSync(tmp); } catch { }
     if (provider) { if (prevProvider == null) delete process.env.QM_DIARIZE_PROVIDER; else process.env.QM_DIARIZE_PROVIDER = prevProvider; }
   }
   return { saved, clock, res, err, log, ms: Date.now() - t0 };
 }
 
-/** The lines of one replay, printed the way the runbook shows them. */
 function printReplay(name, r, label, chunked = false) {
   const cmp = compareLines(r.saved, r.res.segments);
   const runs = r.res.stats && r.res.stats.diarizationRuns;
@@ -360,12 +289,9 @@ function printReplay(name, r, label, chunked = false) {
   const c = cmp.counts;
   console.log(`${name}${label ? ` [${label}]` : ''}  clock: ${r.clock.exact ? 'as recorded' : `rebuilt${r.clock.offsetEstimate ? `, audio offset ≈ ${r.clock.pcmStartOffset}s (match ${r.clock.offsetEstimate.match})` : ''}`}`);
   console.log(`  diarization: ${diar ? `${diar.speakers} speaker(s) from ${diar.regions} regions` : 'NONE — every far-end line stays "others"'}${final ? ` in ${(final.ms / 1000).toFixed(1)}s (cpu ${final.cpuMs != null ? (final.cpuMs / 1000).toFixed(1) : '?'}s, peak ${final.maxRssMB != null ? final.maxRssMB : '?'} MB)` : ''}`);
-  // Chunked: what the meeting's chunks cost while it ran, so the line above is only what End did.
   if (runs && runs.live && runs.live.passes && chunked) console.log(`  during the meeting: ${runs.live.passes} chunk(s), the longest ${(runs.live.longestMs / 1000).toFixed(1)}s, peak ${runs.live.maxRssMB != null ? runs.live.maxRssMB : '?'} MB${runs.live.timedOut ? `, ${runs.live.timedOut} stopped at their time limit` : ''}`);
-  // The models' provider when it is not the CPU (or the CPU, when another was asked for and failed).
   const prov = final && final.stats && final.stats.provider;
   if (prov && (prov !== 'cpu' || process.env.QM_DIARIZE_PROVIDER)) console.log(`  models ran on: ${prov}`);
-  // Where the pass's memory went: its peak after each step (the step where it jumps set it).
   const peaks = final && final.stats && final.stats.peakMB;
   if (peaks && typeof peaks === 'object') console.log(`  memory, peak after each step: ${Object.entries(peaks).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => `${k} ${v} MB`).join(', ')}`);
   console.log(`  far-end lines: ${cmp.lines.length} — same ${c.same}, newly named ${c.named}, unnamed ${c.unnamed}, CHANGED ${c.changed}, LOST ${c.lost}`);
@@ -375,9 +301,6 @@ function printReplay(name, r, label, chunked = false) {
   return cmp;
 }
 
-/** Line by line, where two replays put different speakers: each saved far-end line, with the
- *  speaker each replay gives it (compareLines' mapping, so the two merging neighbouring lines
- *  differently does not matter). `a` and `b` name the two in the result. */
 function compareReplays(A, B, a = 'whole', b = 'chunked') {
   const la = compareLines(A.saved, A.res.segments).lines;
   const lb = compareLines(B.saved, B.res.segments).lines;
@@ -395,13 +318,11 @@ async function cmdReplay(root) {
   const compare = process.argv.includes('--compare'), chunked = process.argv.includes('--chunked');
   const provider = arg('--provider', null), compareProvider = arg('--compare-provider', null);
   const pathName = (ch) => (ch ? 'chunked' : 'whole-file');
-  // The runs per recording: one, or two side by side (whole-file vs chunked, or CPU vs a provider).
   const configs = compare
     ? [{ key: 'whole', label: 'whole-file', chunked: false, provider }, { key: 'chunked', label: 'chunked', chunked: true, provider }]
     : compareProvider
       ? [{ key: 'cpu', label: `${pathName(chunked)}, cpu`, chunked, provider: 'cpu' }, { key: compareProvider, label: `${pathName(chunked)}, ${compareProvider}`, chunked, provider: compareProvider }]
       : [{ key: null, label: [chunked ? 'chunked' : '', provider || ''].filter(Boolean).join(', '), chunked, provider }];
-  // The recorder finds its models, sidecar and node through these.
   process.env.QM_MODEL_DIR = models.dir;
   process.env.QM_DIARIZE_SCRIPT = sidecar;
   if (!process.env.QM_NODE_BIN) process.env.QM_NODE_BIN = process.execPath;
@@ -424,7 +345,6 @@ async function cmdReplay(root) {
         diarization: st.diarization, finalPass: st.diarizationRuns && st.diarizationRuns.final, during: st.diarizationRuns && st.diarizationRuns.live,
         timeline: st.timeline, counts: cmp.counts, lines: cmp.lines, ms: r.ms,
       };
-      // One run: its fields on the row, as they always were. Two: one object per run.
       if (cfg.key) row[cfg.key] = one;
       else Object.assign(row, one, cfg.chunked ? { path: 'chunked' } : {}, cfg.provider ? { provider: cfg.provider } : {});
     }
@@ -445,12 +365,10 @@ async function cmdReplay(root) {
   console.log(`wrote ${outFile}`);
 }
 
-// ── bench ────────────────────────────────────────────────────────────────────
 
-/** A 16 kHz mono 16-bit WAV (or raw .pcm) → its PCM bytes. */
 function readClipPcm(file) {
   const buf = fs.readFileSync(file);
-  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return buf;   // raw s16le
+  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return buf;
   let pos = 12, fmt = null;
   while (pos + 8 <= buf.length) {
     const id = buf.toString('ascii', pos, pos + 4), size = buf.readUInt32LE(pos + 4), body = pos + 8;
@@ -464,7 +382,6 @@ function readClipPcm(file) {
   throw new Error(`${file}: no data chunk`);
 }
 
-/** `pcm` repeated into `outPath` until it holds `seconds` of audio. */
 function tilePcm(pcm, seconds, outPath) {
   const need = Math.round(seconds * SAMPLE_RATE) * 2;
   const fd = fs.openSync(outPath, 'w');
@@ -502,7 +419,6 @@ function machine() {
   return { platform: process.platform, arch: process.arch, cpu: cpus[0] ? cpus[0].model : null, cores: cpus.length, memGB: +(os.totalmem() / 1073741824).toFixed(1), node: process.version };
 }
 
-/** Regressions of `rows` against a baseline's rows, length by length: the count must match, the cost stay within BENCH_SLACK. */
 function benchRegressions(rows, baseRows) {
   const out = [];
   for (const r of rows) {
@@ -540,7 +456,7 @@ async function cmdBench() {
         receipt: r.receipt,
       };
     } catch (e) { row = { minutes: min, error: e.message }; }
-    finally { try { fs.unlinkSync(tmp); } catch { /* already gone */ } }
+    finally { try { fs.unlinkSync(tmp); } catch { } }
     rows.push(row);
     if (row.error) console.log(`${String(min).padEnd(8)}  FAILED: ${row.error}`);
     else console.log(`${String(min).padEnd(8)}${`${row.wallSec}s`.padStart(7)}${`${row.cpuSec ?? '?'}s`.padStart(8)}${String(row.peakMB ?? '?').padStart(10)}${String(row.regions).padStart(9)}${(row.eligible > row.founders ? `${row.founders}/${row.eligible}` : String(row.founders ?? '?')).padStart(10)}${String(row.speakers).padStart(10)}${row.timedOut ? '  (count out of time)' : ''}`);
@@ -556,12 +472,9 @@ async function cmdBench() {
   }
 }
 
-// ── accept: the chunked path's targets (docs/adr/0026, Phase 5) ────────────────
 
-// What "out of the user's way" was agreed to mean, on the machine it runs on.
 const ACCEPT = { chunkPeakMB: 450, endSec: 20, coreShare: 0.15 };
 
-/** Share of A's speech time whose label B agrees with, each B label mapped to the A label it overlaps most. */
 function labelAgreement(A, B) {
   const ov = (x, y) => Math.max(0, Math.min(x.end, y.end) - Math.max(x.start, y.start));
   const m = new Map();
@@ -573,7 +486,6 @@ function labelAgreement(A, B) {
   return total ? +(agree / total).toFixed(4) : null;
 }
 
-/** One length through the chunked path, as a meeting runs it, and its numbers against ACCEPT. */
 async function acceptOne(min, clip, models, sidecar, { efficiency, wholeMax, cfg }) {
   const tmp = path.join(os.tmpdir(), `qm-accept-${process.pid}-${min}.pcm`), store = `${tmp}.units`, tmpWorst = `${tmp}.worst.pcm`;
   tilePcm(clip.pcm, min * 60, tmp);
@@ -581,8 +493,6 @@ async function acceptOne(min, clip, models, sidecar, { efficiency, wholeMax, cfg
     const audioSec = fs.statSync(tmp).size / (SAMPLE_RATE * 2);
     let frontier = 0, pending = null, last = null;
     const chunks = [];
-    // Where the chunks' time went, over the meeting: the boundary pass, the voiceprints of what each
-    // committed, the turn pieces, and the grouping over the whole store.
     const steps = { boundaries: 0, voiceprints: 0, pieces: 0, grouping: 0 };
     const addSteps = (s) => { if (!s) return; steps.boundaries += s.boundariesMs || 0; steps.voiceprints += s.embedMs || 0; steps.pieces += s.piecesMs || 0; steps.grouping += s.clusterMs || 0; };
     while (audioSec >= frontier + cfg.CHUNK_SEC + cfg.CHUNK_OVERLAP_SEC) {
@@ -595,14 +505,10 @@ async function acceptOne(min, clip, models, sidecar, { efficiency, wholeMax, cfg
     }
     const fin = await diarize(tmp, models, sidecar, { quiet: true, extra: cfg.chunkRequest({ storePath: store, frontier, pending }, { final: true }) });
     addSteps(fin.stats);
-    // End at its worst: End just as the last chunk was finishing. The recorder cancels it, and the
-    // final chunk reads its stretch again, with the overlap after it, the recorder's wait before
-    // starting it, and the audio that arrived while it ran. The store is the meeting's: the final
-    // chunk prunes what the cancelled one and the real final wrote, as a retry does.
     let worst = null;
     if (last) {
       const worstSec = last.frontier + cfg.CHUNK_SEC + cfg.CHUNK_OVERLAP_SEC + cfg.CHUNK_POLL_MS / 1000 + last.wallMs / 1000;
-      tilePcm(clip.pcm, worstSec, tmpWorst);   // the same audio, tiled from the same start, a little longer
+      tilePcm(clip.pcm, worstSec, tmpWorst);
       const w = await diarize(tmpWorst, models, sidecar, { quiet: true, extra: cfg.chunkRequest({ storePath: store, frontier: last.frontier, pending: last.pending }, { final: true }) });
       worst = { endSec: +(w.wallMs / 1000).toFixed(1), readSec: +(worstSec - last.frontier).toFixed(1), peakMB: (w.usage && w.usage.maxRssMB) || 0 };
     }
@@ -629,7 +535,7 @@ async function acceptOne(min, clip, models, sidecar, { efficiency, wholeMax, cfg
     };
     return row;
   } finally {
-    for (const f of [tmp, store, tmpWorst]) { try { fs.unlinkSync(f); } catch { /* already gone */ } }
+    for (const f of [tmp, store, tmpWorst]) { try { fs.unlinkSync(f); } catch { } }
   }
 }
 
@@ -656,7 +562,7 @@ async function cmdAccept() {
     rows.push(row);
     if (row.error) { console.log(`${String(min).padEnd(7)}  FAILED: ${row.error}`); continue; }
     const c = row.checks;
-    const endShown = Math.max(row.endSec, row.endWorstSec || 0);   // the target is End at its worst
+    const endShown = Math.max(row.endSec, row.endWorstSec || 0);
     console.log(`${String(min).padEnd(7)}${String(row.chunks).padStart(8)}${`${row.chunkMaxSec}s`.padStart(8)}${mark(c.keepsUp)}${String(row.chunkPeakMB).padStart(8)}${mark(c.memory)}${`${endShown}s`.padStart(7)}${mark(c.end)}${`${Math.round(row.coreShare * 100)}%`.padStart(6)}${mark(c.cpu)}${`${row.speakers}${row.wholeSpeakers != null ? `/${row.wholeSpeakers}` : ''}`.padStart(9)}${mark(c.count)}${row.agree != null ? `${(row.agree * 100).toFixed(1)}%`.padStart(8) : ''}`);
     if (row.endWorstSec != null) console.log(`         End: ${row.endSec}s as this meeting ended; ${row.endWorstSec}s at worst (End as a chunk was finishing: it is cancelled, ${row.endWorstReadSec}s read again)`);
     const s = row.stepsSec, total = s.boundaries + s.voiceprints + s.pieces + s.grouping;
@@ -696,6 +602,5 @@ if (require.main === module) {
 
 module.exports = {
   readObservations, observationLog, estimatePcmOffset, replayClockFor, compareLines, compareReplays, readClipPcm, tilePcm, benchRegressions, labelAgreement, ACCEPT,
-  // for reidentify-speakers.js, which replays a meeting the same way and writes the names back
   replayOnce, findModels, sidecarPath, userDataDir, SEG_MODEL, EMB_MODEL,
 };

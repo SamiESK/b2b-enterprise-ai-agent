@@ -4,11 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// "The app should be able to generate .md files" (2026-11-08). A Markdown file
-// is made like a PDF or a Word file: a [FILE] block the model writes (or the
-// route's forced retry), built by fileGenerator, with Download, Save to Drive,
-// OneDrive and an email attachment, on the desktop and the phone. A request for
-// an answer only FORMATTED in Markdown is not a file.
 const require_ = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.resolve(HERE, '..');
@@ -43,7 +38,6 @@ describe('a Markdown file', () => {
       '# Q3 recap', '', '## Wins', '', '- Shipped **drafts**', '- Faster updates', '', '## Numbers', '',
       '| Metric | Value |', '| --- | --- |', '| Signups | 1,200 |', '| Churn \\| net | 2% |', '| Only one |  |', '| Two lines | 3 |', '',
     ].join('\n'));
-    // An image has nowhere to go in a .md file: no placeholder, no failure.
     expect(f.text).not.toMatch(/image|chart/i);
   });
 
@@ -79,7 +73,6 @@ describe('its name ends in its type', () => {
     expect(await nameOf({ type: 'csv', filename: 'Report', headers: ['a'], rows: [] })).toBe('Report.csv');
     expect(await nameOf({ type: 'csv', filename: 'data.txt', headers: ['a'], rows: [] })).toBe('data.csv');
     expect(await nameOf({ type: 'csv', filename: 'Q3 numbers.csv', headers: ['a'], rows: [] })).toBe('Q3 numbers.csv');
-    // A type fileGenerator does not make keeps the name it was given.
     expect(await nameOf({ type: 'txt', filename: 'notes.log', content: 'x' })).toBe('notes.log');
   });
 });
@@ -122,7 +115,6 @@ describe('the model is told', () => {
       expect(p).toContain('- MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]');
       expect(p).toContain('every line break written \\n and every double quote \\"');
       expect(p).toContain('Asking for an answer written or formatted in Markdown is NOT a request for a file: answer in the chat.');
-      // A change to what is on screen is still no file of any kind.
       expect(p).toContain('never answer it with a file of any kind (CSV, Excel, PDF, Word, Markdown)');
     }
   });
@@ -160,8 +152,6 @@ describe('asking for a .md file is asking for a file; asking for Markdown is not
   });
 
   it('a note asked for as a .md file is a file: no note is forced in its place, even when the reply talks of their notes', () => {
-    // A reply that says it saved something to their notes is what forces a
-    // note, and what calls off a forced file, unless the request named a file.
     const reply = 'Done: I saved it to your notes as a Markdown file.';
     expect(N.claimsNote(reply)).toBe(true);
     for (const c of ['save my Acme note as a markdown file', 'put my Acme note in a .md']) {

@@ -21,22 +21,9 @@ const { createObservationLog } = req(path.join(D, 'lib/speakerObservations.js'))
 const { soleRemoteName } = req(path.join(D, 'lib/speakerNaming.js'));
 const diagnostics = req(path.join(D, 'lib/meetingDiagnostics.js'));
 
-/**
- * "I tried it in Windows in a meeting to see if it can capture names. It just
- * did speaker 1, speaker 2, speaker 3."
- *
- * Google Meet in Chrome on Windows, read 326 times: `0 participant(s)` every
- * time. The only rule for Meet on Windows was the list-item heuristic, which
- * sees the People panel and nothing else, and Meet's video tiles are not list
- * items. Pinned here: the tiles name their people ("More options for <name>"),
- * the People panel still counts beside them, the user's own tile is the user,
- * a speaking tile is named from its button, and a window that still names
- * nobody is kept so the rule can be fixed from what it really showed.
- */
 
 const MEET = DEFAULT_MARKERS.meet.win;
 
-// [controlType, name, children?, ia2Class?] → the helper's flat node list.
 function tree(spec) {
   const nodes = [];
   (function walk([controlType, name, kids = [], ia2Class], parent, depth) {
@@ -47,9 +34,6 @@ function tree(spec) {
   return nodes;
 }
 
-// The UIA view of a Meet call in Chrome: the browser's own controls, a tile per
-// person (name text + the per-person menu button), the call controls, and —
-// when it is open — the People panel.
 const tile = (name) => ['Group', '', [['Text', name], ['Button', `More options for ${name}`]]];
 const meetWindow = ({ panel = false } = {}) => tree(['Window', 'Meet - abc-defg-hij - Google Chrome', [
   ['Pane', 'Google Chrome', [
@@ -81,7 +65,7 @@ describe('who is on the call: Meet\'s tiles name their people', () => {
     expect(after.participants).toEqual([
       { name: 'Dana Ruiz', self: false }, { name: 'Priya Patel', self: false }, { name: 'Sami Eskirjeh', self: false },
     ]);
-    expect(after.speaking).toBeNull();   // no indicator configured: "cannot tell", not silence
+    expect(after.speaking).toBeNull();
   });
 
   it('the rule reads the name out of the label, and nothing else in the window', () => {
@@ -89,7 +73,6 @@ describe('who is on the call: Meet\'s tiles name their people', () => {
     const nameOf = (label) => { const m = re.exec(label); return m ? parse.nameFromMatch(label, m) : null; };
     expect(nameOf('More options for Dana Ruiz')).toBe('Dana Ruiz');
     expect(nameOf('more options for José Álvarez-Núñez')).toBe('José Álvarez-Núñez');
-    // a shared screen's tile is its presenter, not a newcomer
     expect(nameOf("More options for Dana Ruiz's presentation")).toBe('Dana Ruiz');
     expect(nameOf('More options for Dana Ruiz’s presentation')).toBe('Dana Ruiz');
     for (const label of ['More options', 'More options for', 'Turn off microphone (ctrl + d)', 'Leave call', 'Dana Ruiz', 'Show everyone']) {
@@ -99,14 +82,11 @@ describe('who is on the call: Meet\'s tiles name their people', () => {
 
   it('the People panel still counts beside the tiles: someone not on a tile is added, nobody twice', () => {
     expect(names(parse.sampleFromUiaNodes(meetWindow({ panel: true }), MEET))).toEqual(['Dana Ruiz', 'Priya Patel', 'Sami Eskirjeh', 'Bob Lee']);
-    // and the panel alone, the tiles out of the tree, still names people
     const panelOnly = tree(['Document', 'Meet', [['List', 'Participants', [['ListItem', 'Dana Ruiz'], ['ListItem', 'Bob Lee']]]]]);
     expect(names(parse.sampleFromUiaNodes(panelOnly, MEET))).toEqual(['Dana Ruiz', 'Bob Lee']);
   });
 
   it('a node the rule matched is not read again as a list item', () => {
-    // A list item labelled like a tile button would otherwise pass the
-    // name-shape test whole, as a person called "More options for Dana Ruiz".
     const odd = tree(['List', 'Participants', [['ListItem', 'More options for Dana Ruiz']]]);
     expect(parse.sampleFromUiaNodes(odd, MEET).participants).toEqual([{ name: 'Dana Ruiz', self: false }]);
   });
@@ -145,7 +125,6 @@ describe('the Windows driver hands Meet\'s rule to the helper and reads its answ
     expect(await d.poll()).toBeNull();
     const { command, args } = helper.state.spawns[0];
     expect(command).toBe('speakers-watch');
-    // [hwnd, interval, speakingRe, mutedRe, classes, participantRe, maxNodes, maxDepth, budgetMs, kinds]
     expect(args[5]).toBe(MEET.participantNameRegex);
     expect(args[9]).toBe('ListItem');
     helper.state.handles[0].onLine({
@@ -153,7 +132,6 @@ describe('the Windows driver hands Meet\'s rule to the helper and reads its answ
       participants: [{ name: 'Dana Ruiz', via: 'regex' }, { name: 'Sami Eskirjeh', via: 'regex' }],
       speaking: null, muted: [], matched: { byClass: 0, byRegex: 0, unnamed: 0 },
     });
-    // The wrapper is where the user's own name marks their tile (ipc/meeting.js passes it).
     const w = wrap(d, 'meet_win', { selfNames: ['Sami Eskirjeh'] });
     const s = await w.poll();
     expect(s.participants).toEqual([{ name: 'Dana Ruiz' }, { name: 'Sami Eskirjeh', self: true }]);
@@ -162,8 +140,6 @@ describe('the Windows driver hands Meet\'s rule to the helper and reads its answ
 });
 
 describe('a speaking tile is named from its button, once the indicator is known', () => {
-  // The IAccessible2 view: the same tiles, with their HTML classes. One tile
-  // carries the speaking class.
   const ia2Tile = (name, cls) => ['grouping', '', [['text', name], ['push button', `More options for ${name}`, [], 'VfPpkd-Bz112c']], cls];
   const ia2 = (speaker) => tree(['document', 'Meet - abc-defg-hij', [
     ['grouping', '', [
@@ -184,7 +160,7 @@ describe('a speaking tile is named from its button, once the indicator is known'
     const cfg = { ...MEET, speakingClasses: ['kssMZb'] };
     expect(parse.sampleFromUiaNodes(ia2('Dana Ruiz'), cfg).speaking).toEqual(['Dana Ruiz']);
     expect(parse.sampleFromUiaNodes(ia2('Priya Patel'), cfg).speaking).toEqual(['Priya Patel']);
-    expect(parse.sampleFromUiaNodes(ia2(null), cfg).speaking).toEqual([]);   // known indicator, nobody on: silence
+    expect(parse.sampleFromUiaNodes(ia2(null), cfg).speaking).toEqual([]);
   });
 
   it('a class found on a People-panel row is named by the row (no rule match there)', () => {
@@ -210,7 +186,6 @@ describe('a speaking tile is named from its button, once the indicator is known'
     const tileName = S.slice(S.indexOf('privatestaticstringTileName('), S.indexOf('privatestaticstringNameFromMatch('));
     expect(tileName).toContain('who=SubtreeMatch(nodes,kids,i,participant);if(who==null&&hasParent)who=SubtreeMatch(nodes,kids,parent,participant);if(who!=null)returnwho;');
     expect(tileName).toContain('who=SubtreeName(nodes,kids,i);if(who==null&&hasParent)who=SubtreeName(nodes,kids,parent);');
-    // SubtreeMatch tries every name — no control-kind filter in it.
     const match = S.slice(S.indexOf('privatestaticstringSubtreeMatch('), S.indexOf('privatestaticstringTileName('));
     expect(match).toContain('participant.Match(n.Name)');
     expect(match).not.toContain('ControlKinds');
@@ -253,7 +228,6 @@ describe('the user\'s own tile is the user, by the signed-in name', () => {
     const marked = createObservationLog();
     marked.add({ ...(await wrap(raw(people, []), 'meet_win', { selfNames: ['Sami Eskirjeh'] }).poll()), tMs: 0 });
     expect(soleRemoteName(marked)).toBe('Dana Ruiz');
-    // read as a stranger, the user made it two other people, and nobody was named
     const unmarked = createObservationLog();
     unmarked.add({ ...(await wrap(raw(people, []), 'meet_win').poll()), tMs: 0 });
     expect(soleRemoteName(unmarked)).toBeNull();
@@ -292,7 +266,7 @@ describe('a meeting window that names nobody is kept for the diagnostics, once',
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
-    try { rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+    try { rmSync(tmp, { recursive: true, force: true }); } catch { }
   });
   const logs = () => logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
   const TREE = { source: 'meet_win', counts: { uia: 415, ia2: 476 }, nodes: [{ name: 'More options' }] };
@@ -316,7 +290,7 @@ describe('a meeting window that names nobody is kept for the diagnostics, once',
     expect(p.log.size).toBe(AUTO_DUMP_AFTER - 1);
     expect(d.dumps).toBe(0);
     await vi.advanceTimersByTimeAsync(60000);
-    expect(d.dumps).toBe(1);   // once, however long the meeting runs on
+    expect(d.dumps).toBe(1);
     expect(logs()).toMatch(/meet_win: nobody found after 15 readings — kept a snapshot of the meeting window for the meeting's diagnostics \(ui-dump\.json\)/);
     const s = await p.stop();
     expect(s.participants).toEqual([]);
@@ -347,7 +321,6 @@ describe('a meeting window that names nobody is kept for the diagnostics, once',
     expect(m).toContain('if (s && s.uiDump) _lastUiDump = s.uiDump;');
     expect(m).toContain('if (_lastUiDump) { d.writeJson(UI_DUMP_FILE, _lastUiDump); _lastUiDump = null; }');
     expect(m).toMatch(/_lastObsArtifact = null;\n {4}_lastUiDump = null;/);
-    // and the bundle really takes it
     vi.useRealTimers();
     const bundle = diagnostics.createMeetingDiagnostics({ userDataDir: tmp, startedAt: new Date('2026-10-18T10:00:00Z'), console: { log() {}, warn() {}, error() {} } });
     expect(bundle.writeJson(diagnostics.UI_DUMP_FILE, TREE)).toBe(true);

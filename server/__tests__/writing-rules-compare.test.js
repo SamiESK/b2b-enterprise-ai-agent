@@ -4,11 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// scripts/writing-rules-compare.js (ADR 0033) is how a change to the writing
-// defaults is judged before it ships: its checks score each answer. A check
-// that passes a bad answer, or fails a good one, misleads that call, so each
-// check that judges something subtle runs here on a good and a bad answer.
-// Requiring the script loads only its pure parts; main() runs from the CLI.
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -85,7 +80,6 @@ describe('each check judges what it says it does', () => {
     expect(verdict('action-items', bad, 'no date made up for the venue')).toBe(false);
     expect(verdict('action-items', bad, 'no owner made up for the SOC 2 check')).toBe(false);
     expect(verdict('action-items', bad, 'the holiday freeze left out (not an action)')).toBe(false);
-    // Not applicable, rather than passed, when the line is missing altogether.
     expect(verdict('action-items', `${TASKS}- Dana: send the contract by Friday`, 'no date made up for the venue')).toBeNull();
   });
 

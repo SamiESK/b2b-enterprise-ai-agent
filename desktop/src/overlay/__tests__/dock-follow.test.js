@@ -4,16 +4,12 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// "When I go fullscreen on something, or the Dock is set to hide, the pill
-// stays where it is — it doesn't drop down. And when the Dock comes back it
-// should slide back up to make room." Bottom-left, bottom-center, bottom-right.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require_ = createRequire(import.meta.url);
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 const probe = require_(path.resolve(D, 'lib/macDockProbe.js'));
 const WM = read('lib', 'windowManager.js');
 
-// A 1512x982 MacBook screen: menu bar 38, Dock 72 tall when shown.
 const display = (waBottom) => ({ bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: waBottom - 38 } });
 
 describe('where the Dock is', () => {
@@ -28,9 +24,7 @@ describe('where the Dock is', () => {
   });
 
   it('auto-hidden Dock or a fullscreen app: the bottom edge is free', () => {
-    // hidden: the Dock's list sits off the bottom of the screen
     expect(probe.dockBottomInset(display(978), { x: 380, y: 982, w: 752, h: 72 })).toBe(0);
-    // fullscreen: the work area still reserves the Dock, but the Dock is not there
     expect(probe.dockBottomInset(display(904), { x: 380, y: 990, w: 752, h: 72 })).toBe(0);
   });
 
@@ -48,10 +42,9 @@ describe('where the Dock is', () => {
 describe('the pill and strip follow it', () => {
   it('every bottom placement uses the live Dock, not the work area', () => {
     expect(WM).toMatch(/function pillPositionFor\(display, w\) \{\n\s*const \{ x: dx, y: dy, width: dw, height: dh \} = _placementArea\(display\);/);
-    expect(WM).toMatch(/const wa = _placementArea\(_pillDisplay\(\)\);/);                 // open strip
-    expect(WM).toMatch(/const wa = _placementArea\(display, \{ h, v \}\);/);             // snap grid
-    expect(WM).toMatch(/workArea = _placementArea\(_pillDisplay\(\)\);/);                 // morph stage
-    // only for BOTTOM anchors, only on macOS, and the plain work area when unsure
+    expect(WM).toMatch(/const wa = _placementArea\(_pillDisplay\(\)\);/);
+    expect(WM).toMatch(/const wa = _placementArea\(display, \{ h, v \}\);/);
+    expect(WM).toMatch(/workArea = _placementArea\(_pillDisplay\(\)\);/);
     const fn = WM.slice(WM.indexOf('function _placementArea('), WM.indexOf('let _dockGlide'));
     expect(fn).toMatch(/process\.platform !== 'darwin' \|\| !a \|\| a\.v !== 'bottom'\) return wa;/);
     expect(fn).toMatch(/if \(inset == null\) return wa;/);
@@ -62,7 +55,6 @@ describe('the pill and strip follow it', () => {
     expect(fn).toMatch(/state\.stripMorphing \|\| state\.pillDragging \|\| state\._stripDragLive \|\| state\._stripResizing \|\| state\._budLifting/);
     expect(fn).toMatch(/setInterval\(/);
     expect(fn).toMatch(/1 - Math\.pow\(1 - i \/ steps, 3\)/);
-    // the open strip's clamp-and-persist handler stands down while it slides
     expect(WM).toMatch(/state\._budLifting \|\| state\._dockFollowing\) return;/);
   });
 
@@ -71,7 +63,6 @@ describe('the pill and strip follow it', () => {
     const src = read('lib', 'macDockProbe.js');
     expect(src).toMatch(/m\.systemEvents === 'granted'\) _start\(\)/);
     expect(src).toMatch(/if \(_stopped \|\| \+\+_restarts > 5\) return;/);
-    // …and it ends with the app instead of outliving it
     expect(WM).toMatch(/app\.on\('will-quit', \(\) => probe\.stop\(\)\)/);
   });
 });

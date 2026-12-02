@@ -1,14 +1,4 @@
 #!/bin/bash
-# Backup every 6 hours on a company's own server (qm-backup.timer, 01:30,
-# 07:30, 13:30, 19:30 UTC; ADR 0046): pg_dump to /data/quickmind/backups,
-# CHECKED before it counts, the newest 8 (two days) kept there, and each one
-# copied to the server's R2 bucket (db/<time>.dump) when R2 is set up. Without
-# R2 a lost disk loses the data with it: the log says so every time.
-#
-# Restore one with the host's restore-db.sh (s3://<bucket>/db/<time>.dump: its
-# `aws` is R2 here). If BACKUP_PING_URL is in the server's settings (a free
-# healthchecks.io check), it is pinged on success, so a backup that silently
-# stops running raises an alert.
 . "$(dirname "$0")/common.sh"
 
 [ -f "$DATA/db-restored" ] || { log "no database set up yet: nothing to back up"; exit 0; }
@@ -18,7 +8,6 @@ file="$DATA/backups/${stamp}.dump"
 trap 'rm -f "$file.part"' EXIT
 
 dc exec -T postgres pg_dump -U qm_admin -d quickmind -Fc > "$file.part"
-# A truncated or empty archive fails to list.
 dc exec -T postgres pg_restore -l < "$file.part" > /dev/null
 mv "$file.part" "$file"
 chmod 600 "$file"

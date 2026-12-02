@@ -1,48 +1,24 @@
 'use strict';
 
-/**
- * extensionBridge.js — desktop side of the QuickMind Connector extension.
- *
- * The sanctioned, zero-toggle path to full page text from Chromium browsers:
- *   desktop ⇄ (local socket) ⇄ qm-native-host broker ⇄ (native messaging) ⇄
- *   QuickMind Connector extension ⇄ active tab's document.body.innerText.
- *
- * Every profile and signed-in account works; no "Allow JavaScript from Apple
- * Events", no AppleScript, no accessibility-tree caps. When the extension
- * isn't installed (or its service worker is momentarily dead), requests time
- * out fast and callers fall back to the existing extraction ladder — this
- * bridge only ever ADDS a better first rung.
- *
- * init() is called once at app boot:
- *   1. Starts a local socket server (unix socket; named pipe on Windows).
- *   2. macOS: registers the native-messaging host with installed Chromium
- *      browsers — copies the broker script + a launcher into userData (the
- *      packaged app's scripts live inside asar, which plain node can't read)
- *      and writes each browser's NativeMessagingHosts manifest. Idempotent.
- *
- * getActiveTabText(timeoutMs) → { url, title, text } | null.
- */
 
 const fs = require('fs');
 const os = require('os');
 const net = require('net');
 const path = require('path');
 
-const EXT_ID = 'koeojbomcinnjheoaddnijidhlfdobna'; // pinned by "key" in extension/manifest.json
+const EXT_ID = 'koeojbomcinnjheoaddnijidhlfdobna';
 const HOST_NAME = 'com.quickmind.connector';
 
 let _server = null;
-let _hostConn = null;         // most recent live broker connection
+let _hostConn = null;
 let _reqId = 0;
-const _pending = new Map();   // id → { resolve, timer }
+const _pending = new Map();
 
 function _sockPath() {
   if (process.platform === 'win32') return '\\\\.\\pipe\\quickmind-ext-bridge';
-  // sun_path is capped (~104 bytes) — keep it short and per-user in tmpdir.
   return path.join(os.tmpdir(), `qm-ext-${process.getuid ? process.getuid() : 'u'}.sock`);
 }
 
-// ── Local socket server (broker connects here) ───────────────────────────────
 function _startServer() {
   const sock = _sockPath();
   if (process.platform !== 'win32') { try { fs.unlinkSync(sock); } catch {} }
@@ -73,14 +49,8 @@ function _startServer() {
   return sock;
 }
 
-// ── Native-messaging host registration (macOS) ───────────────────────────────
-// Copies the broker out of the (possibly asar-packed) app, writes a launcher
-// that runs it under the current runtime (ELECTRON_RUN_AS_NODE works for both
-// the packaged binary and dev Electron), and drops the host manifest into
-// every installed Chromium browser's NativeMessagingHosts dir. Idempotent —
-// rewrites only when content differs.
 function _registerHost(sockPath) {
-  if (process.platform !== 'darwin') return; // Windows needs registry keys — tracked separately
+  if (process.platform !== 'darwin') return;
   const { app } = require('electron');
   const dir = app.getPath('userData');
 
@@ -94,7 +64,7 @@ function _registerHost(sockPath) {
   };
 
   try {
-    const hostJs = fs.readFileSync(hostSrc, 'utf8'); // readable even inside asar from Electron
+    const hostJs = fs.readFileSync(hostSrc, 'utf8');
     _writeIfChanged(hostDst, hostJs);
     _writeIfChanged(launcher,
       `#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec "${process.execPath}" "${hostDst}" "${sockPath}"\n`,
@@ -116,7 +86,7 @@ function _registerHost(sockPath) {
     ];
     for (const b of browsers) {
       const base = path.join(home, 'Library', 'Application Support', b);
-      if (!fs.existsSync(base)) continue; // only registers with browsers actually installed
+      if (!fs.existsSync(base)) continue;
       const hostsDir = path.join(base, 'NativeMessagingHosts');
       try {
         fs.mkdirSync(hostsDir, { recursive: true });
@@ -129,11 +99,6 @@ function _registerHost(sockPath) {
   }
 }
 
-// ── Loadable extension copy ──────────────────────────────────────────────────
-// Chrome's "Load unpacked" needs a real folder — the app's own extension/
-// files live inside asar in packaged builds, which Chrome can't read. Deploy
-// a copy into userData at boot (idempotent) and point the install prompt at
-// it; works identically for dev runs.
 const EXT_FILES = ['manifest.json', 'background.js', 'README.md'];
 function _deployExtensionCopy() {
   const { app } = require('electron');
@@ -150,17 +115,13 @@ function _deployExtensionCopy() {
   return dst;
 }
 
-// ── Install prompt (JIT, permissionGuard-style) ──────────────────────────────
-// Shown when a Chrome extraction runs WITHOUT the extension attached: once
-// per boot, with a persistent opt-out (marker file — this module has no
-// settings store). force=true (the Settings "Fix" button) bypasses both.
 let _promptedThisBoot = false;
 function _optOutMarker() {
   const { app } = require('electron');
   return path.join(app.getPath('userData'), '.qm-ext-prompt-optout');
 }
 async function promptInstallOnce(force = false) {
-  if (process.platform !== 'darwin') return; // no host registration on Windows yet — a prompt would dead-end
+  if (process.platform !== 'darwin') return;
   if (!force) {
     if (_promptedThisBoot) return;
     try { if (fs.existsSync(_optOutMarker())) return; } catch {}
@@ -187,7 +148,6 @@ async function promptInstallOnce(force = false) {
   } catch (e) { console.warn('[QM ext] install prompt failed:', e.message); }
 }
 
-// ── Public API ───────────────────────────────────────────────────────────────
 function init() {
   if (_server) return;
   try {
@@ -199,8 +159,6 @@ function init() {
   }
 }
 
-/** Ask the extension for the active tab's full text. Resolves null when the
- *  extension isn't installed/awake in time — callers fall back. */
 function getActiveTabText(timeoutMs = 1200) {
   return new Promise((resolve) => {
     if (!_hostConn) return resolve(null);
@@ -212,7 +170,6 @@ function getActiveTabText(timeoutMs = 1200) {
   });
 }
 
-/** True when the extension's broker is currently attached. */
 function isConnected() { return !!_hostConn; }
 
 module.exports = { init, getActiveTabText, isConnected, promptInstallOnce };

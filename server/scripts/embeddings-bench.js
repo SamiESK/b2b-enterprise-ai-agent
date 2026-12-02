@@ -1,27 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * embeddings-bench.js — how fast, and how well, the TEI beside the API turns
- * text into vectors on THIS machine (ADR 0046). Run it to choose a company
- * server's embedding model before its people store anything:
- *
- *   docker compose -p quickmind exec api node server/scripts/embeddings-bench.js
- *
- * It uses the API's own settings (EMBEDDINGS_URL, _MODEL, _DIMS, the prompts)
- * and the API's own client (embeddings.js), so what it measures is what memory
- * search will do. Nothing is stored. It prints:
- *
- *   1. latency   a search as a command makes one (a request and the start of
- *                a screen), a remembered fact, a stored 1,500-character chunk,
- *                and 32 chunks at once (an attachment search does several)
- *   2. ranking   five remembered facts ranked against three questions: the
- *                right fact should come first for each
- *
- * A search slower than about a second is felt on every command; then try a
- * smaller model (EMBEDDINGS_MODEL with its EMBEDDINGS_DIMS, and TEI's
- * TEI_MODEL to match) and run this again.
- */
 
 const { embeddingSettings, teiEmbed } = require('../embeddings');
 
@@ -69,7 +48,6 @@ async function main() {
   }
   console.log(`${s.model} on TEI at ${s.url}: ${s.dims} numbers a text\n`);
 
-  // The first call can wait on the model loading; it is not counted.
   process.stdout.write('  warming up… ');
   await teiEmbed(['warm up'], { settings: s });
   console.log('ready\n');

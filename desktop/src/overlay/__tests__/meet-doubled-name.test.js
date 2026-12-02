@@ -12,17 +12,6 @@ const parse = req(path.join(D, 'lib/speakerDrivers/parse.js'));
 const { loadMarkers } = req(path.join(D, 'lib/speakerMarkers.js'));
 const { createVoiceProfiles, FILE } = req(path.join(D, 'lib/voiceProfiles.js'));
 
-/**
- * "It finally got the name right. But it said his name is Ibrahim Al-Esawy
- * twice."
- *
- * A Google Meet call on macOS. Meet's tiles carried no aria-label, so the
- * (since retired) page script fell back to the tile's visible text, and Meet
- * shows the name twice in a tile. The transcript, the participant list and the
- * voice profile all got "Ibrahim Al-Esawy Ibrahim Al-Esawy". Any reader that
- * takes a place's whole text can say a name twice, so the rule is in
- * normalizeName, which every reading goes through.
- */
 const NAME = 'Ibrahim Al-Esawy';
 
 describe('a name said twice is said once', () => {
@@ -45,8 +34,6 @@ describe('a name said twice is said once', () => {
   });
 
   it('reaches every name in a Meet reading: roster, speaking and tiles', () => {
-    // The page as the Mac reads it (Accessibility): a tile whose button names
-    // its person twice, lit by the speaking class.
     const s = parse.sampleFromAxNodes([
       { role: 'AXWebArea', title: 'Meet - abc-defg-hij', description: '', value: '', domClasses: [], depth: 0, parent: -1 },
       { role: 'AXGroup', title: '', description: '', value: '', domClasses: ['tile', 'lit'], depth: 1, parent: 0 },
@@ -93,6 +80,6 @@ describe('a voice profile saved under the doubled name is repaired', () => {
     const him = list.find((p) => p.name === NAME);
     expect(him.n).toBe(2);
     expect(him.seconds).toBe(120);
-    expect(him.lastSeen).toBe('2026-10-16T18:20:00Z');   // the later of the two
+    expect(him.lastSeen).toBe('2026-10-16T18:20:00Z');
   });
 });

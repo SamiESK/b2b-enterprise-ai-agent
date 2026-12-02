@@ -4,16 +4,6 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── THE DOT THAT WOULD NOT OPEN ON WINDOWS ───────────────────────────────────
-//
-// "when I hover over it, it doesn't expand it … There's like a certain point
-// or area at the quick dot where it does." Windows only; macOS is fine.
-//
-// The collapsed dot sits in a click-through window and opened on its page's
-// mouseenter, which Electron 43 cannot deliver reliably through a click-through
-// window on Windows (desktop/scripts/quickdot-hover-probe.js, run on a Windows
-// runner by .github/workflows/quickdot-hover-probe.yml, is the loop that showed
-// it). Main now answers the hover from the real cursor, as it does for the pill.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
@@ -129,12 +119,6 @@ describe('watching a dot window', () => {
   });
 });
 
-// ── The page (magic-dot.js), run for real against a stand-in for main ───────
-//
-// On the Windows runner the page's own mouseenter opened the dot only along its
-// bottom edge, and a mouseleave arrived the moment the window turned clickable
-// ("ELE" / "EL" in the probe's log). So on Windows the page takes the hover
-// from main (magic-dot:hover) and leaves its own events alone; macOS keeps them.
 
 const PAGE_HTML = read('magic-dot.html');
 const PAGE_BODY = PAGE_HTML.slice(PAGE_HTML.indexOf('<body>') + 6, PAGE_HTML.indexOf('</body>'))
@@ -156,7 +140,6 @@ function loadPage(platform) {
       return (...args) => { calls.push([name, ...args]); };
     },
   });
-  // A function of its own, so each load has its own state.
   new Function(PAGE_JS)();
   const dot = document.getElementById('dot');
   return {
@@ -186,9 +169,9 @@ describe('the page on Windows: the hover is main\'s', () => {
   it('the mouseleave that comes as the window turns clickable does not cancel it', () => {
     vi.useFakeTimers();
     const p = loadPage('Win32');
-    p.enter();                   // what forwarding delivers, where it delivers at all
+    p.enter();
     p.on.onHover(true);
-    p.leave();                   // Windows, the moment the window is clickable
+    p.leave();
     vi.advanceTimersByTime(150);
     expect(p.opened()).toBe(true);
     expect(p.interactive(), 'never put back to click-through on the way').toEqual([true]);
@@ -234,14 +217,9 @@ describe('the page on macOS keeps its own events', () => {
   });
 });
 
-// ── The rest is wiring: held by source shape ────────────────────────────────
 
 describe('the header\'s drag area is off while the picker is closed', () => {
   it('magic-dot.html: no drag area over the collapsed dot', () => {
-    // The header is a window-drag area (it moves the open picker). Closed, it
-    // is invisible, but its area spanned the window's top ~24px where the dot
-    // sits, and Windows took the mouse there for a title bar's: the probe's
-    // grid opened only along the dot's bottom edge.
     expect(squash(PAGE_HTML)).toContain('.picker:not(.open).picker-header{-webkit-app-region:no-drag;}');
   });
 });

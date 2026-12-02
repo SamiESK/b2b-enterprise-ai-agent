@@ -7,15 +7,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
 const { auditTranscript, LOW } = createRequire(import.meta.url)(path.join(DESKTOP, 'lib', 'transcriptAudit.js'));
 
-/**
- * EVERY LINE GETS A CONFIDENCE, AND THE EVIDENCE THAT LOWERED IT.
- *
- * Three witnesses — the screen, the shape of the conversation, the saved
- * voice profile — each either confirms a line's speaker, doubts it, or (the
- * screen alone, strongly) moves it. Pinned: the numbers, the flags, the
- * reassignment rule, that "Me" and unnamed lines are handled, and that the
- * input is never mutated.
- */
 
 const S = (rows) => rows.map(([speaker, start, end, text]) => ({ speaker, start, end, text }));
 const IV = (rows) => rows.map(([startSec, endSec, name, self]) => ({ startSec, endSec, name, self: !!self }));
@@ -31,12 +22,11 @@ describe('the screen', () => {
     expect(segments[2]).toMatchObject({ speaker: 'Martin', confidence: 0.95 });
     expect(summary).toMatchObject({ lines: 3, far: 3, low: 0, reassigned: 1 });
     expect(receipt).toContain('1 reassigned by the screen');
-    expect(segs[1].speaker).toBe('John');   // input untouched
+    expect(segs[1].speaker).toBe('John');
   });
 
   it('only doubts, never moves, on weak disagreement or a short lit stretch', () => {
     const segs = S([['John', 0, 10, 'A long line.'], ['John', 20, 21.5, 'Yes.']]);
-    // 4 s of 10 under Martin: 40 % — doubt, not a move. 1.5 s line lit under Martin: under the 2 s floor.
     const ivs = IV([[0, 4, 'Martin'], [20, 21.5, 'Martin']]);
     const { segments } = auditTranscript(segs, { intervals: ivs });
     expect(segments[0]).toMatchObject({ speaker: 'John', confidence: 0.6, flags: ['screen-disagrees:Martin'] });
@@ -64,7 +54,6 @@ describe('the shape of the conversation', () => {
     const { segments } = auditTranscript(segs);
     expect(segments[1]).toMatchObject({ confidence: 0.65, flags: ['answers-own-question'] });
     expect(segments[2].flags).toBeUndefined();
-    // a pause longer than 3 s is a monologue, not an exchange
     const later = auditTranscript(S([['John', 0, 5, 'Ready?'], ['John', 10, 12, 'Okay.']])).segments[1];
     expect(later.flags).toBeUndefined();
   });
@@ -77,7 +66,6 @@ describe('the profile', () => {
     expect(segments[0]).toMatchObject({ confidence: 0.6, flags: ['voice-differs-from-profile:0.62'] });
     expect(segments[1].flags).toEqual(['voice-differs-from-profile:0.62']);
     expect(segments[2].flags).toBeUndefined();
-    // a young profile (under 3 meetings) is not trusted enough to doubt the screen
     expect(auditTranscript(segs, { profileCheck: { John: { distance: 0.62, n: 2 } } }).segments[0].flags).toBeUndefined();
   });
 });
@@ -88,7 +76,7 @@ describe('confidence', () => {
     const { segments, summary } = auditTranscript(segs);
     expect(segments.map((s) => s.confidence)).toEqual([0.95, 0.85, 0.6, 0.5, 0.4]);
     expect(segments[4].flags).toEqual(['short']);
-    expect(summary.low).toBe(1);   // only the flagged one: an un-split "others" is not doubtful by itself
+    expect(summary.low).toBe(1);
     expect(LOW).toBe(0.5);
     expect(summary.far).toBe(4);
   });

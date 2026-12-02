@@ -5,35 +5,12 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
-// THE GLASS AT THE WINDOW'S OWN SCALE (Windows).
-//
-// A tester's GOFSCO app on Windows (2026-11-02, a screen recording): the pill's
-// resting sliver was drawn ~50 px ABOVE the pill, hovering it did nothing, and
-// hovering BELOW it opened the pill with the glass up where the sliver was and
-// the three buttons underneath with no glass behind them. Measured on the
-// video: the glass was exactly its designed size for a 100% display (52x11 at
-// rest, 132x46 open) and the page was 1.17x that, grown from the window's
-// top-left corner (buttons 44 px for 36, row 24 px right and 46 px down in the
-// 300x300 window). The display was at 100%.
-//
-// Chromium on Windows draws a window at the display's DPI scale TIMES the
-// Text size setting (Settings > Accessibility > Text size;
-// ui/display/win/screen_win.cc), and sizes the window in those pixels: at
-// Text size 117% the 300x300 pill window is 351 px square. The native glass
-// turned DIPs into pixels with the window's DPI alone (GetDpiForWindow / 96 =
-// 1), so it was drawn for a 300 px window inside a 351 px one.
-//
-// The facade now draws every DIP shape at the window's REAL pixels per DIP:
-// its client size in pixels over its content size in DIPs. This runs the real
-// facade as Windows with a stand-in for the .node.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const FACADE = path.join(DESKTOP, 'native', 'qm-backdrop', 'index.js');
 
-// A stand-in .node: records what the facade hands the native layer, and
-// answers metrics() with the window the test describes.
 const STUB = `
 const calls = () => (globalThis.__qmBackdropCalls = globalThis.__qmBackdropCalls || []);
 const win = () => globalThis.__qmBackdropWindow;
@@ -89,7 +66,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  try { backdrop.detachAll(); } catch { /* stub */ }
+  try { backdrop.detachAll(); } catch { }
   delete require_.cache[require_.resolve(FACADE)];
   Object.defineProperty(process, 'platform', origPlatform);
   delete process.env.QM_BACKDROP_BINARY;
@@ -98,8 +75,6 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-// The hover pill's glass in the 300x300 pill window: 132x46 bottom-centred,
-// 8 px up, inflated 1 px (windowManager _collapsedGlassShape).
 const HOVER_GLASS = { x: 83, y: 245, w: 134, h: 48, radius: 24 };
 
 describe('the glass is drawn at the scale the window really has', () => {
@@ -107,10 +82,7 @@ describe('the glass is drawn at the scale the window really has', () => {
     const win = fakeWindow({ clientW: 351, clientH: 351, dpi: 96 });
     backdrop.attach(win, { material: 'acrylic', shape: { x: 0, y: 0, radius: 16 } });
     backdrop.setShape(win, HOVER_GLASS);
-    // The native side multiplies by its own DPI scale (1 here), so the facade
-    // must hand it 1.17x the DIPs: the box where the page's pill really is.
     expect(round(last('setShape')[0])).toEqual({ x: 97.11, y: 286.65, w: 156.78, h: 56.16, radius: 28.08 });
-    // Still DIPs to the native side: the correction rides on top of its multiply.
     expect(last('setShape')[1]).toEqual({ units: 'logical' });
   });
 
@@ -189,10 +161,10 @@ describe('windowScale: the pure rule', () => {
     const { windowScale } = backdrop;
     expect(windowScale({ clientW: 351, clientH: 351, dpi: 96 }, { width: 300, height: 300 })).toBeCloseTo(1.17, 5);
     expect(windowScale({ clientW: 375, clientH: 375, dpi: 120 }, { width: 300, height: 300 })).toBe(1);
-    expect(windowScale({ clientW: 301, clientH: 301, dpi: 96 }, { width: 300, height: 300 })).toBe(1); // a pixel of rounding
+    expect(windowScale({ clientW: 301, clientH: 301, dpi: 96 }, { width: 300, height: 300 })).toBe(1);
     expect(windowScale(null, { width: 300, height: 300 })).toBe(1);
-    expect(windowScale({ clientW: 0, clientH: 0, dpi: 96 }, { width: 300, height: 300 })).toBe(1);   // minimised
+    expect(windowScale({ clientW: 0, clientH: 0, dpi: 96 }, { width: 300, height: 300 })).toBe(1);
     expect(windowScale({ clientW: 351, clientH: 351, dpi: 96 }, { width: 0, height: 0 })).toBe(1);
-    expect(windowScale({ clientW: 3000, clientH: 3000, dpi: 96 }, { width: 300, height: 300 })).toBe(1); // not a scale any setting makes
+    expect(windowScale({ clientW: 3000, clientH: 3000, dpi: 96 }, { width: 300, height: 300 })).toBe(1);
   });
 });

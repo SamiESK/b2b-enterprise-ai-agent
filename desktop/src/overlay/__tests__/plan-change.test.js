@@ -3,11 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 2026-10-22: Downgrade (Pro or Max to Free, or to Bring Your Own) opened a
-// Stripe page with nothing on it. The plan cards now ask the server
-// (billing:change), which picks the way (server/planChange.js), and a plan
-// nothing is billed for moves to Free only after the user agrees here. These
-// drive the real profile.js in the real Subscription and Billing markup.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const ROOT = path.resolve(DESKTOP, '..');
@@ -19,7 +14,6 @@ const PANELS = html.slice(html.indexOf('<!-- ── Subscription panel ── --
 vi.mock('../dialog.js', () => ({ qmConfirm: vi.fn(async () => true) }));
 vi.mock('../utils.js', async (orig) => ({ ...(await orig()), showOk: vi.fn(), showErr: vi.fn() }));
 
-// The plan table as config.js defaults it (plan-copy.test.js).
 const FREE = { name: 'Free', price: 0, period: 'day', dailyAiCommands: 15, dailyDictationMin: 10, meetingsPerDay: 1, meetingMaxMinutes: 10, connectedApps: 1, modelSelection: false, premiumModels: false, chatImport: false, memory: false, rules: false, monthlyPremiumCredits: 0, fairUseAiCommands: null, fairUseDictationMin: null, scheduledTasks: 0 };
 const PRO = { name: 'Pro', price: 20, period: 'month', dailyAiCommands: null, dailyDictationMin: null, meetingsPerDay: null, meetingMaxMinutes: null, connectedApps: null, modelSelection: true, premiumModels: true, chatImport: true, memory: true, rules: true, monthlyPremiumCredits: 2000, fairUseAiCommands: 500, fairUseDictationMin: 300, scheduledTasks: 10 };
 const MAX = { ...PRO, name: 'Max', price: 40, monthlyPremiumCredits: 4000, fairUseAiCommands: 1000, fairUseDictationMin: 600, scheduledTasks: 25 };
@@ -43,7 +37,7 @@ beforeAll(async () => {
   api = window.electronAPI = {};
   dialog = await import('../dialog.js');
   utils = await import('../utils.js');
-  profile = await import('../profile.js');   // once: it listens on the document
+  profile = await import('../profile.js');
 });
 
 beforeEach(() => {
@@ -169,10 +163,9 @@ describe('the wiring', () => {
     expect(auth).toMatch(/if \(!\/\^https:\\\/\\\/\/i\.test\(r\.url\)\) return \{ ok: false/);
     expect(auth).not.toMatch(/billing:checkout/);
     expect(noComments(src('server/apiClient.js'))).toMatch(/request\('POST', '\/api\/billing\/change', \{ plan, now: now === true \}, \{ noQueue: true \}\)/);
-    // The card no longer decides Checkout vs portal itself.
     const p = noComments(src('desktop/src/overlay/profile.js'));
     expect(p).not.toMatch(/startCheckout/);
     expect(p).toMatch(/await planButton\(\{ planCta: cta\.dataset\.planCta \}, cta\);/);
-    expect(p).toMatch(/await _changePlan\(planCta, cta\);/);   // one way, for the cards and the account menu
+    expect(p).toMatch(/await _changePlan\(planCta, cta\);/);
   });
 });

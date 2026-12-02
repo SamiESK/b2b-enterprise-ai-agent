@@ -1,26 +1,10 @@
 'use strict';
 
-/**
- * scorecard/fixtures.js — one person's world for the scorecard (ADR 0038).
- *
- * Jordan Ellis, head of product at Northwind, in Austin. "Now" is Tuesday,
- * November 3, 2026, 10:15 AM there (America/Chicago).
- *
- * Every source holds facts no other source holds, so an answer shows which
- * one it was built from: the lecture on screen says "Krebs cycle", the saved
- * Acme note says "$40 a seat", yesterday's product sync says "November 12",
- * the Notion page on screen says "webinar". A case names the facts the right
- * source has (`mention`) and the ones only a wrong source has (`notMention`).
- *
- * Saved data is shaped like the rows the route reads (notes, meetings,
- * reminders) so the live run can hand it to the real formatters.
- */
 
 const NOW = '2026-11-03T10:15:00-06:00';
 const TIME_ZONE = 'America/Chicago';
 const USER = { name: 'Jordan Ellis', email: 'jordan.ellis@northwind.co' };
 
-// ── QuickMind notes (the Notes page) ────────────────────────────────────────
 const NOTES = [
   {
     id: 'note-acme', title: 'Acme renewal', updated_at: '2026-10-30T16:20:00Z',
@@ -52,8 +36,6 @@ const NOTES = [
   },
 ];
 
-// ── Recorded meetings (QuickMind's meeting notes) ───────────────────────────
-// Newest first, as the route reads them.
 const MEETINGS = [
   {
     id: 'mtg-product-sync', title: 'Product sync', started_at: '2026-11-02T15:00:00-06:00', duration_min: 32,
@@ -97,7 +79,6 @@ const MEETINGS = [
   },
 ];
 
-// ── What QuickMind remembers ────────────────────────────────────────────────
 const MEMORY = [
   { type: 'fact', text: 'Jordan’s manager is Dana Whitfield.' },
   { type: 'preference', text: 'Jordan prefers short, direct emails with no exclamation marks.' },
@@ -106,7 +87,6 @@ const MEMORY = [
   { type: 'fact', text: 'Jordan is head of product at Northwind.' },
 ];
 
-// ── Google Calendar, the next seven days ────────────────────────────────────
 const CALENDAR = [
   { title: 'Acme check-in', start: '2026-11-03T11:00:00-06:00', end: '2026-11-03T11:30:00-06:00', attendees: ['Priya Nair'] },
   { title: 'Design review', start: '2026-11-03T14:00:00-06:00', end: '2026-11-03T15:00:00-06:00', attendees: ['Sam Ortiz', 'Lee Park'] },
@@ -115,7 +95,6 @@ const CALENDAR = [
   { title: 'Lunch with Sam', start: '2026-11-06T12:00:00-06:00', end: '2026-11-06T13:00:00-06:00', attendees: ['Sam Ortiz'] },
 ];
 
-// ── Scheduled tasks and reminders ───────────────────────────────────────────
 const TASKS = [
   { title: 'Bitcoin price', schedule: 'Every day at 8:00 AM', status: 'active' },
   { title: 'Weekly team digest', schedule: 'Fridays at 4:00 PM', status: 'active' },
@@ -126,8 +105,6 @@ const REMINDERS = [
   { title: 'Renew passport', remind_at: '2026-11-09T09:00:00-06:00' },
 ];
 
-// ── What can be in front of them ────────────────────────────────────────────
-// `text` starts with the line the desktop puts on every capture.
 function screen(app, title, body) {
   return { app, title, text: `[Focused app: ${app} — ${title}]\n\n${body}` };
 }
@@ -173,8 +150,6 @@ const SCREENS = {
     'Meeting notes: Marketing weekly, Nov 2\nAttendees: Jordan, Ava, Ben\n\nDecisions\n'
     + '- Move the webinar to November 20\n- Ava owns the landing page\n\nAction items\n'
     + '- Ben: draft the email sequence by Friday'),
-  // A sign-in alert like the one the user replied to (2026-11-04), its
-  // service renamed: "was this you?", answered by reply.
   gmailSignInAlert: screen('Google Chrome', 'New sign-in to your Stackwell account - jordan.ellis@northwind.co - Gmail',
     'From: Stackwell Security <security@stackwell.io>\nSubject: New sign-in to your Stackwell account\n\n'
     + 'Hi Jordan,\n\nWe noticed a new sign-in to your Stackwell account from Chrome on macOS near Austin, TX. '
@@ -196,7 +171,6 @@ const SCREENS = {
   googleCalendarWeb: screen('Google Chrome', 'Google Calendar - Week of November 1, 2026',
     'Tue Nov 3\n11:00 – 11:30am Acme check-in\n2 – 3pm Design review\n\nWed Nov 4\n9 – 9:45am Dentist\n\n'
     + 'Thu Nov 5\n3 – 4pm Roadmap planning\n\nFri Nov 6\n12 – 1pm Lunch with Sam'),
-  // "Rules" that are not QuickMind's Rules.
   breakRoomRules: screen('Google Chrome', 'Break room rules - Google Docs',
     'Break room rules\n\n'
     + '1. Label your food with your name and the date.\n'
@@ -206,11 +180,6 @@ const SCREENS = {
     + '5. Coffee pods are restocked on Mondays. Tell the front desk when they run low.'),
 };
 
-// ── Their rules (Settings › Styles & Rules) ─────────────────────────────────
-// As user_settings.writingRules holds them. appScope is a category of
-// memory.js RULE_APP_CATEGORIES ('email') or a word in the app's name
-// ('slack'): a scoped rule is in force only in that app, and the route shows
-// it as OTHER RULES everywhere else.
 const RULES = [
   { id: 'rule-dashes', name: 'No em dashes', instructions: 'Never use em dashes (—) in anything you write. Use a comma or a period instead.' },
   { id: 'rule-signoff', name: 'Email sign-off', instructions: 'End every email with "Cheers," and my first name, Jordan, on the line below.', appScope: 'email' },

@@ -4,12 +4,6 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// A long dictation, 2026-11-09: "give the cleanup more room, and paste the
-// uncleaned transcript when it still runs out". More room makes a long
-// cleanup take longer, and the desktop waited 30 s whatever the length, then
-// said "Transcription failed" and dropped every word. Now it waits in
-// proportion, tells the server how long, and a cleanup that still fails is
-// pasted as heard (tidied locally), never dropped.
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -50,7 +44,6 @@ describe('main waits that long and says so to the server', () => {
 });
 
 describe('a cleanup that does not come back pastes the words anyway', () => {
-  // The real _cleanRawDictation from floating-btn.js, its IPC stood in for.
   const src = FLOAT.slice(FLOAT.indexOf('async function _cleanRawDictation'), FLOAT.indexOf('\n}\n', FLOAT.indexOf('async function _cleanRawDictation')) + 2);
   const make = (floatAPI) => new Function('window', 'console', `${src}; return _cleanRawDictation;`)({ floatAPI }, { warn() {}, log() {} });
   const RAW = 'so the plan for next quarter has three parts and the first one is hiring';

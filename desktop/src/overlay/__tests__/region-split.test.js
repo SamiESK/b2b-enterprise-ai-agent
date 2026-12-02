@@ -10,23 +10,7 @@ const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
 const { splitRegions, contrastCurve, pickCuts, median } =
   require_(path.resolve(DESKTOP, 'native', 'whisper-transcriber', 'region-split.js'));
 
-/**
- * TURN RECOVERY (ADR 0009, addendum 6).
- *
- * The boundary pass can fold two close voices into one region: A asks, B
- * answers, A continues — one region, one blended embedding, and the second
- * voice is gone before clustering starts. region-split.js slides two adjacent
- * windows along every region and cuts where their distance jumps past the
- * recording's own same-voice scale (the median left/right distance) × LAMBDA.
- * These tests synthesise audio as a timeline of voices, hand the splitter an
- * `embed(a, b)` that averages the voices inside [a, b), and check the cuts.
- */
 
-// TitaNet's width. The dimension is load-bearing here, not cosmetic: the same-voice
-// left/right distance is a sum over the dimensions, so its spread relative to its
-// median falls as 1/sqrt(DIM). At 32 dims isotropic noise alone clears LAMBDA × median
-// a few times per hundred points and a pure region gets an (harmless, relabelled-back)
-// over-cut; at 192 the margin is many sigmas and a cut means a turn.
 const DIM = 192;
 const W = 1.5, H = 0.25, LAMBDA = 1.5;
 
@@ -37,12 +21,6 @@ function prng(seed) {
 function axisVec(axis) { const v = new Array(DIM).fill(0); v[axis % DIM] = 1; return v; }
 function l2(v) { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); }
 
-/**
- * An embedder over a timeline of `[start, end, voice]` turns: the unit vector
- * of the time-weighted mean voice inside [a, b), plus a little isotropic noise
- * seeded by the window position so the same window always embeds the same way
- * and no two windows share a noise vector. Outside every turn is silence (null).
- */
 function embedderFor(turns, spread = 0.05) {
   return (a, b) => {
     const v = new Array(DIM).fill(0); let covered = 0;
@@ -62,7 +40,6 @@ function embedderFor(turns, spread = 0.05) {
 
 describe('turn recovery cuts a region where the voice changes', () => {
   it('[A 5s][B 2.5s][A 4s] in one region comes out as three pieces cut at the turns', () => {
-    // Two more single-voice regions give the median a same-voice scale to work with.
     const regions = [
       { start: 0, end: 11.5, speaker: 0 },
       { start: 12, end: 18, speaker: 0 },
@@ -75,14 +52,12 @@ describe('turn recovery cuts a region where the voice changes', () => {
     expect(Math.abs(r.cuts[0].t - 5.0)).toBeLessThanOrEqual(H + 1e-9);
     expect(Math.abs(r.cuts[1].t - 7.5)).toBeLessThanOrEqual(H + 1e-9);
     expect(r.regions).toHaveLength(5);
-    // pieces keep the parent's label and tile the parent exactly, in order
     const pieces = r.regions.slice(0, 3);
     expect(pieces.every((p) => p.speaker === 0)).toBe(true);
     expect(pieces[0].start).toBe(0);
     expect(pieces[2].end).toBe(11.5);
     expect(pieces[0].end).toBe(pieces[1].start);
     expect(pieces[1].end).toBe(pieces[2].start);
-    // the untouched regions come through as they were
     expect(r.regions[3]).toEqual(regions[1]);
     expect(r.regions[4]).toEqual(regions[2]);
     expect(r.floor).toBeGreaterThan(0);
@@ -100,7 +75,6 @@ describe('turn recovery cuts a region where the voice changes', () => {
   });
 
   it('a region shorter than two windows is never cut — no piece could found a speaker', () => {
-    // A hard A→B turn inside a 2.9 s region: with W=1.5 there is no room for two pieces.
     const regions = [{ start: 0, end: 2.9, speaker: 0 }, { start: 3, end: 13, speaker: 0 }, { start: 13.5, end: 24, speaker: 1 }];
     const turns = [[0, 1.45, 0], [1.45, 2.9, 1], [3, 13, 0], [13.5, 24, 1]];
     const r = splitRegions(regions, embedderFor(turns), { W, H, lambda: LAMBDA });
@@ -129,7 +103,6 @@ describe('the pieces of the curve', () => {
       { t: 6.0, d: 0.90 },
     ];
     const cuts = pickCuts(pts, 0.5, 1.5);
-    // 0.90@6.0 first, then 0.80@2.0; 0.75@3.5 is exactly 1.5 from 2.0 (allowed), the rest are too close
     expect(cuts.map((c) => c.t)).toEqual([2.0, 3.5, 6.0]);
     expect(pickCuts(pts, 0.95, 1.5)).toEqual([]);
   });
@@ -140,7 +113,6 @@ describe('the pieces of the curve', () => {
     expect(pts[0].t).toBeCloseTo(W, 9);
     expect(pts[pts.length - 1].t).toBeCloseTo(10 - W, 9);
     expect(pts).toHaveLength(Math.round((10 - 2 * W) / H) + 1);
-    // same voice throughout: every point sits inside the margin of the median
     const ds = pts.map((p) => p.d), med = median(ds);
     expect(med).toBeGreaterThan(0);
     expect(Math.max(...ds)).toBeLessThan(LAMBDA * med);
@@ -170,8 +142,6 @@ describe('the sidecar runs turn recovery before it builds units', () => {
   });
 
   it('no embedding window is ever longer than the model\'s fixed mask', () => {
-    // The exported TitaNet takes at most 12288 frames (122.88 s); one frame more is a C++
-    // exception that kills the sidecar. A monologue without a 0.3 s pause is one region.
     const m = SIDE.match(/const MAX_EMBED_SEC = (\d+);/);
     expect(m).toBeTruthy();
     expect(Number(m[1])).toBeLessThanOrEqual(120);

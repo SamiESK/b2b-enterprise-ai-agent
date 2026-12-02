@@ -1,4 +1,3 @@
-/* ══ MINI STRIP SETTINGS ══ */
 import { State } from './state.js';
 import { $, showOk } from './utils.js';
 
@@ -69,12 +68,10 @@ export async function msRenderTab() {
   });
 }
 
-// Live slider feedback
 $('msDismissDelay').addEventListener('input', e => {
   $('msDismissDelayVal').textContent = e.target.value + 's';
 });
 
-// Size picker
 document.querySelectorAll('.ms-size-btn').forEach(b => {
   b.addEventListener('click', () => {
     document.querySelectorAll('.ms-size-btn').forEach(x => x.classList.remove('active'));
@@ -82,7 +79,6 @@ document.querySelectorAll('.ms-size-btn').forEach(b => {
   });
 });
 
-// Mini strip toggles
 ['msToggleAutoDismiss', 'msToggleAutoReplace', 'msToggleAutoCopy', 'msToggleAlwaysShow'].forEach(id => {
   $(id).addEventListener('click', e => {
     e.stopPropagation();
@@ -91,7 +87,6 @@ document.querySelectorAll('.ms-size-btn').forEach(b => {
   });
 });
 
-// Save
 $('saveMiniStripBtn').addEventListener('click', async () => {
   const cfg = msLoad();
   cfg.autoDismiss = $('msToggleAutoDismiss').classList.contains('on');
@@ -100,15 +95,11 @@ $('saveMiniStripBtn').addEventListener('click', async () => {
   cfg.alwaysShow = $('msToggleAlwaysShow').classList.contains('on');
   cfg.dismissDelay = parseInt($('msDismissDelay').value, 10);
   cfg.size = document.querySelector('.ms-size-btn.active')?.dataset.size || 'comfortable';
-  cfg.position = 'bottom-center';  // position picker removed — strip is always bottom-center
+  cfg.position = 'bottom-center';
   await msSave(cfg);
-  // saveStripSettings (above) already opens/closes the strip when alwaysShow
-  // actually changes. Don't also call setAlwaysShowStrip — it unconditionally
-  // re-shows the strip on every save, popping it open after any settings edit.
   showOk('Assistant settings saved');
 });
 
-// Global toggle handler for NON-mini-strip toggles only
 document.querySelectorAll('.toggle').forEach(t => {
   if (['msToggleAutoDismiss', 'msToggleAutoReplace', 'msToggleAutoCopy', 'msToggleAlwaysShow', 'toggleFloatingBtn', 'toggleMagicDot'].includes(t.id)) return;
   t.addEventListener('click', () => {

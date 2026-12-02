@@ -1,4 +1,3 @@
-/* ══ HOTKEY CAPTURE ══ */
 import { soloTokenForCode, isLeftModifierCode, soloKeysSentence } from '../shared/solo-keys.js';
 
 const _SC_CODE_MAP = (() => {
@@ -24,8 +23,6 @@ const _SC_CODE_MAP = (() => {
 const _MOUSE_LABELS = {1:'LClick',2:'RClick',3:'Middle',4:'Mouse 4',5:'Mouse 5',6:'Mouse 6',7:'Mouse 7'};
 const _MOD_CODES = new Set(['ControlLeft','ControlRight','ShiftLeft','ShiftRight','AltLeft','AltRight','MetaLeft','MetaRight']);
 
-// `solo`: this hotkey may be one right-side modifier on its own (lib/soloKey.js),
-// recorded when it is pressed and let go with nothing else held.
 function setupHotkeyCapture(inp, { solo = false } = {}) {
   let _captureMouse = false;
   const _isMac = window.stripAPI?.platform === 'darwin';
@@ -52,7 +49,6 @@ function setupHotkeyCapture(inp, { solo = false } = {}) {
       _soloCandidate = _MOD_CODES.has(e.code) && _held.size === 1 ? e.code : null;
     }
     if (e.code === 'Escape') { inp.value = ''; inp.blur(); return; }
-    // Backspace/Delete alone CLEARS the shortcut (Escape only cancels).
     if ((e.code === 'Backspace' || e.code === 'Delete') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
       inp.value = ''; inp.dataset.cleared = '1'; inp.blur(); return;
     }
@@ -75,9 +71,6 @@ function setupHotkeyCapture(inp, { solo = false } = {}) {
     inp.blur();
   });
 
-  // The Fn (🌐) key, a Mac's: no page sees it, so main watches it while a
-  // shortcut is recorded (lib/fnKey.js). Pressed and let go alone it is
-  // recorded as "Fn"; with another key it is the keyboard's own (Fn+Delete).
   let _fnAlone = false;
   inp.addEventListener('keydown', () => { _fnAlone = false; }, true);
   try {
@@ -89,17 +82,9 @@ function setupHotkeyCapture(inp, { solo = false } = {}) {
       inp.value = 'Fn';
       inp.blur();
     });
-  } catch { /* an older preload */ }
+  } catch { }
 }
 
-// Strip hotkey capture
-//
-// SAVING IT. The recorder writes `inp.value` from script, and a script write
-// never fires `change`, so the settings panel's change listener (the only
-// thing that saves) never ran: a recorded shortcut showed in the box and was
-// gone on the next open. The blur below dispatches `change` itself when the
-// value really changed. Clicking away or Escape restores the previous one
-// instead of saving an empty box; Backspace/Delete clears it on purpose.
 (function() {
   const inp = document.getElementById('setStripHotkey');
   if (!inp) return;
@@ -118,7 +103,7 @@ function setupHotkeyCapture(inp, { solo = false } = {}) {
   inp.addEventListener('blur', () => {
     const cleared = inp.dataset.cleared === '1';
     delete inp.dataset.cleared;
-    if (!inp.value && !cleared) inp.value = _before;   // nothing pressed: keep the old one
+    if (!inp.value && !cleared) inp.value = _before;
     inp.placeholder = inp.value ? '' : 'Click to record…';
     inp.style.borderColor = '';
     try { window.stripAPI.releaseFocus(); } catch {}
@@ -129,7 +114,6 @@ function setupHotkeyCapture(inp, { solo = false } = {}) {
   setupHotkeyCapture(inp, { solo: true });
 })();
 
-// Mode hotkey capture
 (function() {
   const inp = document.getElementById('setModeHotkey');
   if (!inp) return;

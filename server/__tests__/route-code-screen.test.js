@@ -4,18 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * An email on screen is not code (2026-11-04).
- *
- * Auto routing sends a request to the code model (GPT-4o) when the screen
- * "looks like code" (aiServices.js _looksLikeCode). It scored keywords as
- * words, so ordinary email read as code: "From: Stackwell Security
- * <security@stackwell.io>" was an HTML tag, "let us know" a declaration, "the
- * export launch" an export statement. The user's "always sign off my emails
- * with Regards and my full name, and fix this one" went to GPT-4o, which fixed
- * the email and never saved the rule: 4 runs of 4 in the live scorecard. The
- * check now reads code by its shape.
- */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require_ = createRequire(import.meta.url);
 const { __routing: R } = require_(path.join(ROOT, 'server/aiServices.js'));

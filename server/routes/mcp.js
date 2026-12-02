@@ -1,19 +1,5 @@
 'use strict';
 
-/**
- * routes/mcp.js — user-added MCP (Model Context Protocol) servers (ADR 0011).
- *
- * POST   /api/mcp/servers            — add a server, start its OAuth flow
- * POST   /api/mcp/servers/:id/complete — authenticated finalize (app-bound state)
- * GET    /api/mcp/servers            — list the user's servers + cached tools
- * DELETE /api/mcp/servers/:id        — remove a server
- * POST   /api/mcp/servers/:id/tools/refresh — re-run tools/list
- * POST   /api/mcp/servers/:id/tools/call    — confirm-first tool execution
- *
- * Desktop-only for v1 (ADR 0011) — always uses the app-bound loopback/deep-link
- * redirect, the same APP_REDIRECT_URIS the fixed-provider OAuth flow uses
- * (integrations/config.js), never a hosted web callback page.
- */
 
 const express = require('express');
 const { pool } = require('../db');
@@ -32,10 +18,6 @@ async function resolveUserId(req) {
   return upsertUser(req.user.sub, req.user.email, req.user.name);
 }
 
-// https only, and not an address on this machine or its network (SSRF, see
-// safeFetch.js). It used to allow http on localhost "for local dev MCP
-// servers", but this check runs on the API server: localhost there is the
-// API itself and GoTrue, not the user's machine.
 function isValidServerUrl(u) {
   if (typeof u !== 'string' || u.length > 2048) return false;
   try { checkUrl(u); return true; } catch { return false; }
@@ -56,7 +38,6 @@ function publicRow(r) {
   };
 }
 
-// ── POST /api/mcp/servers — add a server, start its OAuth flow ───────────────
 
 router.post('/servers', authenticate, async (req, res, next) => {
   try {
@@ -67,8 +48,6 @@ router.post('/servers', authenticate, async (req, res, next) => {
     if (!isValidServerUrl(server_url)) {
       return res.status(400).json({ error: 'Enter the server\'s public https address.' });
     }
-    // Same allowlist as the fixed-provider flow — never redirect an
-    // authorization request to a URI we didn't choose.
     const redirectUri = (redirect_uri && APP_REDIRECT_URIS.includes(redirect_uri))
       ? redirect_uri
       : APP_REDIRECT_URIS[0];
@@ -106,11 +85,6 @@ router.post('/servers', authenticate, async (req, res, next) => {
   }
 });
 
-// ── POST /api/mcp/servers/:id/complete — authenticated finalize ─────────────
-// The desktop loopback caught {code, state} after the browser redirect and
-// posts them here WITH its bearer token — same shape and same security
-// property as POST /api/integrations/complete/:provider: the code can only
-// ever be turned into stored tokens by the user who started this flow.
 
 router.post('/servers/:id/complete', authenticate, async (req, res, next) => {
   try {
@@ -119,7 +93,6 @@ router.post('/servers/:id/complete', authenticate, async (req, res, next) => {
     if (!state || !code) return res.status(400).json({ ok: false, error: 'Missing state or code' });
 
     const stateEntry = await consumeMcpState(state);
-    // An organization's server finishes at /api/enterprise/mcp-servers (ADR 0040).
     if (!stateEntry || stateEntry.serverId !== id || stateEntry.kind) {
       return res.status(400).json({ ok: false, error: 'Invalid or expired state' });
     }
@@ -160,7 +133,6 @@ router.post('/servers/:id/complete', authenticate, async (req, res, next) => {
   }
 });
 
-// ── GET /api/mcp/servers — list the user's servers ───────────────────────────
 
 router.get('/servers', authenticate, async (req, res, next) => {
   try {
@@ -175,7 +147,6 @@ router.get('/servers', authenticate, async (req, res, next) => {
   }
 });
 
-// ── DELETE /api/mcp/servers/:id ───────────────────────────────────────────────
 
 router.delete('/servers/:id', authenticate, async (req, res, next) => {
   try {
@@ -194,7 +165,6 @@ router.delete('/servers/:id', authenticate, async (req, res, next) => {
   }
 });
 
-// ── POST /api/mcp/servers/:id/tools/refresh ───────────────────────────────────
 
 router.post('/servers/:id/tools/refresh', authenticate, async (req, res, next) => {
   try {
@@ -209,11 +179,6 @@ router.post('/servers/:id/tools/refresh', authenticate, async (req, res, next) =
   }
 });
 
-// ── POST /api/mcp/servers/:id/tools/call — confirm-first execution ──────────
-// Only ever called from the desktop confirm card's "Send" action, mirroring
-// POST /api/integrations/actions/:provider/:action. Never auto-invoked from
-// the AI pipeline — see integrations/dataFetchers.js's prompt injection,
-// which only lists tools as PROPOSABLE actions, never executes them.
 
 router.post('/servers/:id/tools/call', authenticate, async (req, res, next) => {
   try {

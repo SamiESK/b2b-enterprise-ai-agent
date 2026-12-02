@@ -1,23 +1,14 @@
 'use strict';
 
-/**
- * urlFetch.js — Fetch a public web page and return its content as plain text.
- *
- * Used to give the AI full context when the user pastes a URL in their command.
- * Includes the same SSRF protection as pdfExtract.js (blocks RFC-1918 / loopback).
- */
 
 const https = require('https');
 const http  = require('http');
 
 const { SCREEN_TEXT_MAX, cutWithNote } = require('./contextBudget');
 
-// A page read from its address goes whole up to the screen-text budget, like
-// one read from its tab (lib/contextBudget.js); past it, cut with a note.
 const URL_CHAR_LIMIT = SCREEN_TEXT_MAX;
-const MAX_BYTES      = 5 * 1024 * 1024; // 5 MB raw HTML cap
+const MAX_BYTES      = 5 * 1024 * 1024;
 
-// Block requests to private/loopback/link-local addresses (SSRF protection)
 function _isSsrfUrl(urlStr) {
   try {
     const { hostname } = new URL(urlStr);
@@ -67,19 +58,15 @@ function _downloadHtml(url, _depth = 0) {
 
 function _htmlToText(html) {
   return html
-    // Drop entire script / style / nav / header / footer blocks
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, '')
     .replace(/<nav[\s\S]*?<\/nav>/gi, '')
     .replace(/<header[\s\S]*?<\/header>/gi, '')
     .replace(/<footer[\s\S]*?<\/footer>/gi, '')
-    // Block-level tags → newline
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/?(p|div|li|tr|h[1-6]|blockquote|pre|article|section|aside)[^>]*>/gi, '\n')
-    // Strip all remaining tags
     .replace(/<[^>]+>/g, '')
-    // Decode common entities
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -87,18 +74,12 @@ function _htmlToText(html) {
     .replace(/&#39;/g, "'")
     .replace(/&nbsp;/g, ' ')
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    // Collapse whitespace
     .replace(/[ \t]+/g, ' ')
     .replace(/\n[ \t]+/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
-/**
- * Fetch a URL and return its content as plain text, or null if it fails / is too short.
- * @param {string} url
- * @returns {Promise<string|null>}
- */
 async function fetchUrlAsText(url) {
   const html = await _downloadHtml(url);
   const text = _htmlToText(html);

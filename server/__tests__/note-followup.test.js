@@ -7,17 +7,6 @@ const require = createRequire(import.meta.url);
 const NI = require('../noteIntent');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-/**
- * The conversation (2026-10-04), verbatim:
- *   user: "update the note about father laws to also include more notes to be
- *          added about enterprise solutions"
- *   assistant: "I will update the note … Please provide the additional notes
- *          you'd like to add."                       ← asked instead of acting
- *   user: "just add test1, 2 and 3"
- *   assistant: "Here are the updated notes for your father-in-law's project …
- *          test1 test2 test3"                         ← claimed it, saved nothing
- *   user: "add it to the notes"                       ← only now saved
- */
 const ASKED = "I will update the note about your father-in-law's project to include more details on enterprise solutions. Please provide the additional notes you'd like to add.";
 const history = [
   { role: 'user', content: 'update the note about father laws to also include more notes to be added about enterprise solutions' },
@@ -31,7 +20,7 @@ describe('the answer to "what should I add to the note?" is saved', () => {
   });
 
   it('"just add test1, 2 and 3" never says "note" — it still needs a note', () => {
-    expect(NI.asksForNote('just add test1, 2 and 3')).toBe(false);          // why nothing caught it
+    expect(NI.asksForNote('just add test1, 2 and 3')).toBe(false);
     expect(NI.needsForcedNote('just add test1, 2 and 3', CLAIM, { history })).toBe(true);
   });
 
@@ -76,8 +65,6 @@ describe('the forced retry can ADD to the named note, not only create one', () =
 describe('the prompt: act, don\'t ask; one-line confirmation', () => {
   const ae = read('actionEngine.js');
   it('the live prompt carries the rules', () => {
-    // COMBINED_SYSTEM_PROMPT is the one system prompt (ADR 0033); the longer
-    // wording of these rules was in a second prompt that nothing sent.
     expect(ae).toContain('- ACT, DON\'T ASK: an add to a note is reversible (Undo)');
     expect(ae).toContain('If your previous reply asked what to add, the user\'s next message IS the content: emit the [NOTE_UPDATE] now.');
     expect(ae).toContain('NEVER claim a note was added/updated without the block in this reply');

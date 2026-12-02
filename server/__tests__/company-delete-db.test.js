@@ -1,22 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
-// Staff delete a company for good, from the License Manager (2026-11-12:
-// "delete the other companies and their licenses … delete those accounts").
-// On a REAL Postgres, built by the boot migrations: the company and everything
-// of it goes (license, members, invitations, policies, activity, the admin
-// log), the accounts staff chose go with all their data, and a member staff
-// kept stays as an ordinary account with theirs. A billing refusal keeps that
-// account and still deletes the company. Nothing happens on a wrong name or
-// for someone who is not the company's.
-//
-// CI has no database, so this runs when QM_TEST_DATABASE_URL names one with
-// pgvector (the deploy workflow's test job has one):
-//
-//   QM_TEST_DATABASE_URL=postgres://qm:qm@127.0.0.1:5432/qmtest npx vitest run --root server __tests__/company-delete-db.test.js
-//
-// It DROPS AND RECREATES the public schema of that database: never point it at
-// one that matters. The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -39,8 +23,6 @@ describe.skipIf(!URL_)('deleting a company, against a real database', () => {
   }
   const count = async (sql, params) => (await pool.query(sql, params)).rows[0].n;
 
-  // The account deletion staff's delete goes through, with no Redis, no auth
-  // server and Stripe answering as asked.
   const accountDeps = (stripe) => ({ redisClient: null, serviceKey: '', stripeModule: () => stripe });
   const noStripe = { stripe: {}, isConfigured: () => false };
 
@@ -59,7 +41,7 @@ describe.skipIf(!URL_)('deleting a company, against a real database', () => {
 
   afterAll(async () => {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    try { await pool.end(); } catch { /* closed */ }
+    try { await pool.end(); } catch { }
     if (endTurn) await endTurn();
   });
 
@@ -115,7 +97,7 @@ describe.skipIf(!URL_)('deleting a company, against a real database', () => {
     expect(await companyRows(co.id)).toEqual({ company: 0, members: 0, invites: 0, policies: 0, requests: 0, audit: 0 });
     expect(await accountRows(admin)).toEqual({ user: 0, chats: 0 });
     expect(await accountRows(member)).toEqual({ user: 0, chats: 0 });
-    expect(await accountRows(kept)).toEqual({ user: 1, chats: 1 });   // an ordinary account now
+    expect(await accountRows(kept)).toEqual({ user: 1, chats: 1 });
     expect(await count('SELECT count(*)::int AS n FROM company_members WHERE user_id = $1', [kept])).toBe(0);
   });
 

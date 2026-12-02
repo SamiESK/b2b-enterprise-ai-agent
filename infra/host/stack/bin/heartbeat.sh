@@ -1,18 +1,4 @@
 #!/bin/bash
-# Every 5 minutes (qm-heartbeat.timer): tell an outside dead-man's switch that
-# production is healthy. Nothing on AWS watches the site (CloudWatch bills by
-# usage), so this is how an outage at 3 a.m. reaches you: if the pings stop —
-# the host is down, unreachable, or wedged — or a ping reports a failure, the
-# free check (healthchecks.io: period 5 min, grace 10 min) emails you.
-#
-# Healthy means ALL of: the API and GoTrue answer locally; the public HTTPS
-# endpoint answers (DNS, Caddy and the certificate are fine); and neither the
-# root nor the data disk is past DISK_MAX_PCT. A failure pings <url>/fail with
-# the reason, so the alert says what broke.
-#
-# Off until you store the check's URL once:
-#   aws ssm put-parameter --name /quickmind/production/host/HEALTH_PING_URL \
-#     --type String --value 'https://hc-ping.com/<uuid>'
 . /opt/quickmind/stack/bin/common.sh
 set +e
 

@@ -1,18 +1,3 @@
-/* ══ SETTINGS → AI MODEL → YOUR OWN AI KEY ══ (ADR 0022)
- *
- * Add an OpenRouter, Anthropic or OpenAI key, see whether it works and what it
- * has spent, switch it on or off, replace or remove it. The server checks a key
- * with its provider before saving it and only ever sends back the last four
- * characters; this file never keeps the pasted key past the save call.
- *
- * `ownKeyView(model)` is pure (state → HTML) and tested directly; the rest wires
- * it to the main process (preload `aiKeys*`).
- *
- * Plans: Free sees a lock pointing at the plans. Pro and Max may switch a key on
- * or off (off = QuickMind's AI). Bring Your Own needs one: there is no
- * QuickMind AI to switch back to, so no off switch, and a missing or broken key
- * says AI is paused until it is fixed.
- */
 
 import { escHtml } from '../shared/action-cards.js';
 import { qmConfirm } from './dialog.js';
@@ -38,25 +23,16 @@ export function providerIcon(provider, cls = '') {
 
 function _label(p) { return (PROVIDER_META[p] && PROVIDER_META[p].label) || p; }
 
-/** "$1.84" for an estimate, or '' when there is nothing to say. */
 export function spendText(usd) {
   const n = Number(usd);
   if (!Number.isFinite(n) || n <= 0) return '';
   return n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`;
 }
 
-/**
- * Profile → Subscription, the period box: one row for AI on the user's own key.
- * `ownKey` is /api/subscription's { provider, estCostUsd, calls } (or null);
- * `required` is the Bring Your Own plan, where a missing key means no AI. Empty
- * string when there is nothing to say (no key on a plan that doesn't need one).
- * The spend is an estimate at list prices; the provider's bill is the real one.
- */
 export function ownKeyUsageRow(ownKey, { required = false } = {}) {
   const provider = ownKey && ownKey.provider;
   if (!provider) {
     if (!required) {
-      // A key used earlier this period and since switched off still cost money.
       const spent = spendText(ownKey && ownKey.estCostUsd);
       return spent
         ? `<div class="qm-ok-use"><span class="qm-ok-use__name">${providerIcon(null, 'qm-ok__icon--xs')}AI on your own key</span><span class="qm-ok-use__value">about ${spent} this period · now off</span></div>`
@@ -71,29 +47,15 @@ export function ownKeyUsageRow(ownKey, { required = false } = {}) {
     + `<span class="qm-ok-use__value">${spent ? `about ${spent} this period` : 'nothing spent yet this period'} · billed by ${label}</span></div>`;
 }
 
-/**
- * The section's HTML. `m`:
- *   snap   GET /api/ai-keys: { keys, active, providers, plan:{allowed,required}, runsAs }
- *   spend  this period's estimated spend on the key (Subscription ownKey.estCostUsd)
- *   ui     { mode: 'view'|'add', provider, error, busy, ackChecked }
- *   loadError  the snapshot could not be read
- */
 export function ownKeyView(m = {}) {
   const snap = m.snap || null;
   const ui = m.ui || { mode: 'view' };
-  // Bring Your Own has no QuickMind credits to stop counting, so it says what
-  // the plan is instead.
   const intro = snap && snap.plan && snap.plan.required
     ? 'Your plan runs QuickMind\'s AI on your own OpenRouter, Anthropic or OpenAI account. You pay them directly. Dictation and meetings are included.'
     : 'Run QuickMind\'s AI on your own OpenRouter, Anthropic or OpenAI account. You pay them directly, and your QuickMind credits stop counting. Dictation and meetings stay included.';
   const head = `<h3 class="qm-heading qm-heading--first">Your own AI key</h3><p class="qm-intro">${intro}</p>`;
 
   if (m.loadError || !snap) {
-    // Nothing here is about a key: the section's settings did not arrive. It
-    // used to say "Couldn't load your key settings", which read as "your key
-    // could not be loaded" to someone who had never added one. Say which side
-    // failed instead: no answer at all, a server without the feature (an older
-    // API), or a server error.
     const status = Number(m.loadError && m.loadError.status) || 0;
     const why = !status ? 'QuickMind couldn\'t be reached. Check your connection and try again.'
       : status === 404 ? 'This QuickMind server doesn\'t offer your own AI key yet.'
@@ -144,7 +106,6 @@ export function ownKeyView(m = {}) {
   return html;
 }
 
-/** wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ → wrkspc_01Jw…HKfFUJ: enough to tell two apart. */
 function _shortWorkspace(id) {
   const s = String(id || '');
   return s.length > 22 ? `${s.slice(0, 11)}…${s.slice(-6)}` : s;
@@ -199,10 +160,6 @@ function _addForm(snap, ui) {
   const meta = PROVIDER_META[sel] || { label: sel, placeholder: '', where: '' };
   const needsAck = !!((providers.find((p) => p.id === sel) || {}).needsTrainingAck);
   const canSave = !ui.busy && (!needsAck || ui.ackChecked);
-  // An Anthropic key made outside any workspace must name one on every request.
-  // Most keys are made inside one, so the field appears only once the server
-  // says this key needs it (key_needs_workspace), or when replacing a key that
-  // had one.
   const wsField = sel === 'anthropic' && !!ui.needsWorkspace;
   const errOn = wsField ? 'ws' : 'key';
   return '<div class="qm-ok qm-ok--form"><div class="qm-ok__title">Add your own key</div>' +
@@ -229,7 +186,6 @@ function _addForm(snap, ui) {
     `<button class="qm-btn-primary" data-ok-act="save"${canSave ? '' : ' disabled'}>Check and save</button></div></div>`;
 }
 
-/* ── Controller ───────────────────────────────────────────────────────────── */
 
 let _snap = null;
 let _spend = 0;
@@ -239,10 +195,6 @@ let _onRunsAs = null;
 
 const api = () => window.electronAPI || {};
 
-// The form's typed fields. What the user typed stays in its field across a
-// re-render (a refused save, the workspace field appearing, a provider tile),
-// so a missing workspace ID never means pasting the key again. The text moves
-// from the old field to the new one; nothing here holds on to it.
 const TYPED_FIELDS = ['qmOwnKeyInput', 'qmOwnKeyWorkspace'];
 
 function _render() {
@@ -259,8 +211,6 @@ async function _refresh() {
     Promise.resolve(api().aiKeysGet ? api().aiKeysGet() : null).catch(() => null),
     Promise.resolve(api().getSubscription ? api().getSubscription() : null).catch(() => null),
   ]);
-  // A failed refresh keeps a snapshot already on screen; with none, the
-  // section says why it is empty (the status picks the sentence).
   if (k && k.ok) { _snap = k.data; _loadError = false; } else { _loadError = _snap ? false : { status: (k && k.status) || null }; }
   const sub = s && (s.subscription || s);
   _spend = sub && sub.ownKey ? sub.ownKey.estCostUsd : 0;
@@ -273,7 +223,6 @@ async function _act(act, provider, host) {
   if (act === 'plans') { try { window._qm_switchView && window._qm_switchView('subscription'); } catch {} return; }
   if (act === 'add') { _ui = { mode: 'add', provider: null, ackChecked: false }; return _render(); }
   if (act === 'replace') {
-    // A key with a workspace is most likely replaced by one that needs it too.
     const had = ((_snap && _snap.keys) || []).find((k) => k.provider === provider);
     const ws = (had && had.workspaceId) || '';
     _ui = { mode: 'add', provider, ackChecked: false, needsWorkspace: !!ws, workspaceId: ws };
@@ -315,10 +264,8 @@ async function _act(act, provider, host) {
     const sel = _ui.provider || ((_snap.providers || [])[0] || {}).id;
     _ui = { ..._ui, provider: sel, busy: true, error: null, ackChecked: !!(ack && ack.checked) }; _render();
     const saved = await a.aiKeysSave(sel, key, workspaceId || undefined);
-    key = '';                                    // never kept past the call
+    key = '';
     if (saved && !saved.ok && saved.code === 'key_needs_workspace') {
-      // Open the workspace field (the key stays in its field). Its own hint
-      // says why; the server's sentence shows only if they save without one.
       _ui = { ..._ui, busy: false, error: _ui.needsWorkspace ? saved.error : null, needsWorkspace: true };
       return _render();
     }
@@ -330,10 +277,6 @@ async function _act(act, provider, host) {
   }
 }
 
-/**
- * Render the section into #qmOwnKey and keep it live. `onRunsAs(runsAs, active)`
- * lets the model list below say what each choice runs as on the key.
- */
 export function loadOwnKey({ onRunsAs } = {}) {
   _onRunsAs = onRunsAs || null;
   const host = document.getElementById('qmOwnKey');

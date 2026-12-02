@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 
-// ADR 0037: a company's license (seats, an end date, active or paused) and its
-// key. The key names the company to an app not built for it; it never lets
-// anyone in. Every gate that reads a license fails closed.
 
 const require = createRequire(import.meta.url);
 const L = require('../enterpriseLicense');
@@ -29,7 +26,6 @@ describe('license keys', () => {
     const k = '7KQ2M-9FXZ4-M4TPA-H8C3D';
     expect(L.hashLicenseKey(k)).toBe(L.hashLicenseKey('7kq2m9fxz4m4tpah8c3d'));
     expect(L.hashLicenseKey(k)).toBe(L.hashLicenseKey(' 7KQ2M 9FXZ4 M4TPA H8C3D '));
-    // O for 0, I or L for 1, as Crockford reads them
     expect(L.normalizeLicenseKey('1OOOO-OOOOO-OOOOO-OOOOI')).toBe('10000000000000000001');
     expect(L.normalizeLicenseKey('L0000-00000-00000-00000')).toBe('10000000000000000000');
   });

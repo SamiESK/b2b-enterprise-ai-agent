@@ -3,9 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" />
-  <!-- Reset + unified custom scrollbar (overlay tokens) -->
   <link rel="stylesheet" href="css/overlay/01-tokens.css" />
-  <!-- Tag the platform (data-platform / .platform-mac) before paint. -->
   <script src="platform-detect.js"></script>
   <style>
     html, body {
@@ -14,11 +12,6 @@
       font-family: 'DM Sans', sans-serif;
       -webkit-user-select: none; user-select: none; cursor: default;
     }
-    /* The account menu (src/overlay/account-menu.js): you, your plan at a
-       glance, two shortcuts, your account. Its natural height; the window
-       sizes itself to it (account-window.js). Translucent so the window's
-       material shows through, the same shade the bell's popup takes from the
-       tint slider (notif-window.html). */
     #acctRoot.acct-pop {
       box-sizing: border-box;
       width: 100%; height: auto;
@@ -27,15 +20,11 @@
       overflow: hidden;
       color: rgba(255,255,255,0.94);
     }
-    /* macOS: the window's material is the surface, rounded by the OS (and on
-       Liquid Glass given the app's ground, liquidGlass.popupCss). No CSS shade
-       and no CSS radius, or the corners show a second outline. */
     .platform-mac #acctRoot.acct-pop { background: transparent; border-radius: 0; }
 
     .acct-pop__sec { padding: 14px 16px; border-top: 1px solid rgba(255,255,255,0.08); }
     .acct-pop__sec:first-child { border-top: none; }
 
-    /* You */
     .acct-pop__who { display: flex; align-items: center; gap: 12px; }
     .acct-pop__photo {
       width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
@@ -53,7 +42,6 @@
     }
     .acct-pop__badge.is-free { color: rgba(255,255,255,0.82); background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.14); }
 
-    /* Your plan */
     .acct-pop__plan-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     .acct-pop__plan-h b { font-size: 13.5px; font-weight: 600; color: #fff; }
     .acct-pop__plan-h span { font-size: 12px; color: rgba(255,255,255,0.62); text-align: right; }
@@ -77,7 +65,6 @@
     .acct-pop__btn.is-primary { background: #2563EB; border-color: #2563EB; color: #fff; }
     .acct-pop__btn.is-primary:hover { background: #1d4ed8; }
 
-    /* A company's own app (ADR 0037): the company where the plan is. */
     .acct-pop__org { display: flex; align-items: center; gap: 11px; }
     .acct-pop__logo { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; flex-shrink: 0; }
     .acct-pop__org-id { flex: 1; min-width: 0; }
@@ -85,7 +72,6 @@
     .acct-pop__org-id span { display: block; margin-top: 2px; font-size: 12px; color: rgba(255,255,255,0.62); }
     .acct-pop__org-id span.is-warn { color: #fcd34d; }
 
-    /* Shortcuts and your account */
     .acct-pop__rows { padding: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
     .acct-pop__row {
       display: flex; align-items: center; gap: 11px; width: 100%; box-sizing: border-box;

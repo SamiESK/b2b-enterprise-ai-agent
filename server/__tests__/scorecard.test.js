@@ -15,10 +15,6 @@ const { decide, AI_JS, SCREEN_MATCH_STOP } = require('../scorecard/todayRouting'
 const { judgeToday, tally } = require('../scorecard/score');
 const { runToday, report } = require('../scripts/scorecard');
 
-// The scorecard (ADR 0038): everyday requests, what they mean, and where
-// today's word lists send them. "It's not just notes, it's just an example":
-// a casual word that is also a QuickMind feature ("notes", "meeting", "tasks",
-// "remind me", "latest") must not decide where the answer comes from.
 
 const byId = Object.fromEntries(CASES.map((c) => [c.id, c]));
 const today = (id) => {
@@ -42,7 +38,6 @@ describe('the cases are well formed', () => {
       for (const a of c.expect.forbid || []) expect(ACTIONS, `${c.id}: forbid ${a}`).toContain(a);
       for (const s of c.expect.avoid || []) expect(SOURCES, `${c.id}: avoid ${s}`).toContain(s);
       for (const k of Object.keys(c.expect)) expect(['sources', 'actions', 'forbid', 'avoid', 'mention', 'notMention', 'never', 'says', 'rules', 'code', 'paste', 'pasteHas', 'pasteNot', 'subject', 'fileType'], `${c.id}: ${k}`).toContain(k);
-      // A file's type is judged only where a file is asked for.
       for (const t of c.expect.fileType || []) expect(['md', 'pdf', 'docx', 'xlsx', 'csv'], `${c.id}: fileType ${t}`).toContain(t);
       if (c.expect.fileType) expect((c.expect.actions || []).flat(), `${c.id}: fileType without a file asked for`).toContain('file');
       if ('paste' in c.expect) expect(typeof c.expect.paste, `${c.id}: paste`).toBe('boolean');
@@ -73,7 +68,6 @@ describe('the cases are well formed', () => {
     for (const a of ['notes', 'meetings', 'tasks', 'reminders', 'calendar', 'memory', 'rules', 'dictionary', 'google', 'screen', 'web', 'files', 'paste']) {
       expect(areas.has(a), a).toBe(true);
     }
-    // The word meaning the feature, and the same word meaning what is on screen.
     expect(byId['notes-saved-acme'].expect.sources).toEqual(['notes']);
     expect(byId['notes-look-at-my-notes'].expect.sources).toEqual(['screen']);
     expect(byId['tasks-scheduled'].expect.sources).toEqual(['tasks']);
@@ -85,7 +79,6 @@ describe('the cases are well formed', () => {
   });
 
   it('every action QuickMind can take is asked for by some request, or forbidden by one', () => {
-    // An action no case names is one a prompt change can break unseen.
     for (const a of ACTIONS) {
       expect(CASES.some((c) => (c.expect.actions || []).flat().includes(a) || (c.expect.forbid || []).includes(a)), a).toBe(true);
     }
@@ -100,23 +93,16 @@ describe('the cases are well formed', () => {
   });
 
   it('every case judges whether the answer is pasted, but the few where that is a matter of taste', () => {
-    // A wrong paste types into the user's app uninvited. Until 2026-11-04 only
-    // the six paste requests judged it.
     for (const c of CASES) {
       if (PASTE_UNJUDGED[c.id]) expect('paste' in c.expect, c.id).toBe(false);
       else expect(typeof c.expect.paste, `${c.id}: set paste, or name it in PASTE_UNJUDGED with the reason`).toBe('boolean');
     }
     for (const id of Object.keys(PASTE_UNJUDGED)) expect(byId[id], id).toBeTruthy();
-    // A reply to what is open is pasted; a question about it, a lookup, an
-    // action or a web answer is read.
     for (const id of ['screen-reply', 'rules-slack-message', 'google-send-reply']) expect(byId[id].expect.paste, id).toBe(true);
     for (const id of ['screen-what-she-wants', 'calendar-tomorrow', 'reminder-create', 'web-weather', 'notes-save']) expect(byId[id].expect.paste, id).toBe(false);
   });
 
   it('a standing instruction for what one of their rules covers changes that rule, never adds a second', () => {
-    // 2026-11-04: "from now on, end every email with Regards, Jordan Ellis" was
-    // judged wrong on every side for making no NEW rule, while Jordan already
-    // has an email sign-off rule and the answers quoted from Gemini Flash
     // changed it. Two sign-off rules would contradict each other.
     const signoff = FX.RULES.find((r) => r.id === 'rule-signoff');
     expect(signoff && signoff.appScope).toBe('email');
@@ -132,8 +118,6 @@ describe('the cases are well formed', () => {
 describe('the copy of today\'s routing is the route', () => {
   const AI = read('server/routes/ai.js');
 
-  // When ADR 0038 takes a list out of the route, take it out of this list
-  // too: its copy in todayRouting.js stays as the record of "before".
   it('every word list copied from routes/ai.js is there, character for character', () => {
     for (const [name, re] of Object.entries(AI_JS)) {
       expect(AI.includes(String(re)), `${name}: ${String(re).slice(0, 60)}…`).toBe(true);
@@ -146,7 +130,6 @@ describe('the copy of today\'s routing is the route', () => {
   });
 
   it('the notes list shows the first NOTES.previewChars characters of each note', () => {
-    // One formatter for the route and the live scorecard (notesIndex.js).
     expect(AI).toMatch(/notesIndexContext\(userNotes, \{ previewChars: NOTES\.previewChars \}\)/);
     expect(read('server/notesIndex.js')).toMatch(/body\.slice\(0, max\)/);
   });
@@ -195,9 +178,6 @@ describe('where today\'s word lists send a request', () => {
     expect(today('notes-write-down-offsite').v.status).toBe('ok');
   });
 
-  // Markdown files (2026-11-08): "give me a markdown file" names a file, as
-  // "give me a PDF" does, so the route keeps the reply's .md file instead of
-  // reading the request as a change to the Google Doc in front.
   it('"fix the typos in this doc and give me a markdown file of it": the file is made', () => {
     const { d, v } = today('file-md-fix-and-file');
     expect(d.screenEdit).toBe(false);
@@ -219,9 +199,6 @@ describe('where today\'s word lists send a request', () => {
   });
 
   it('rules are matched to the app and the tab\'s site: Slack\'s rule in Slack, the email rule in Gmail in Chrome', () => {
-    // On a Mac the desktop sends the process ("Google Chrome"), never the tab;
-    // the tab's site comes from styleContext (memory.js tabSiteName). Before,
-    // a rule for email was not in force while they wrote one in Gmail.
     const slack = today('rules-slack-message');
     expect(slack.d.rulesInForce).toEqual(['rule-dashes', 'rule-howdy']);
     expect(slack.v.status).toBe('ok');
@@ -229,7 +206,6 @@ describe('where today\'s word lists send a request', () => {
     expect(gmail.d.appName).toBe('Google Chrome');
     expect(gmail.d.rulesInForce).toEqual(['rule-dashes', 'rule-signoff']);
     expect(gmail.v.status).toBe('ok');
-    // Rules ride every path, the screen-only shortcut and the web search too.
     expect(today('rules-list').d.reach.rules).toBe(true);
   });
 
@@ -277,7 +253,6 @@ describe('the judge', () => {
     const v = judgeToday(c({ sources: ['screen'], actions: ['file'] }), { ...base, screenEdit: true });
     expect(v.status).toBe('wrong');
     expect(v.wrong.join(' ')).toMatch(/the file they asked for is never made/);
-    // A file is one way of several there: not judged as missing.
     expect(judgeToday(c({ sources: ['screen'], actions: [['file', 'note_create']] }), { ...base, screenEdit: true }).status).toBe('ok');
     expect(judgeToday(c({ sources: ['screen'], actions: ['file'] }), { ...base, screenEdit: false }).status).toBe('ok');
   });

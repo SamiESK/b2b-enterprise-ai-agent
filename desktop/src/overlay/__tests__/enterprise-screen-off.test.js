@@ -5,23 +5,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// A COMPANY'S APP WITH SCREEN CONTEXT OFF (2026-11-07, ADR 0037 addendum).
-// The owner, on a company build where the admins turned screen context off:
-//   1. "the screen context should not be visible on the strip and on the
-//      overlay main chip";
-//   2. the pill's middle button "shouldn't be changing the middle icon that
-//      shows which app I'm focusing on … It should just be the open-to-strip
-//      option";
-//   3. "we shouldn't have any blue button behind the icon of the command mode
-//      on the pill. It should just be the icon of the app";
-//   4. "The context menu, I can't scroll. I can't do anything. It's, like,
-//      frozen." The open strip's window is click-through wherever the page
-//      says the mouse is not over the strip (strip-init.js), and the
-//      screen-context menu, added to <body> outside `.strip`, was not on that
-//      list: every click and every scroll over it went to the app behind.
-//
-// The real pages with the real mouse are scripts/company-policy-probe.js (each
-// of the four red on the old code). These pin the rules and their wiring.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
@@ -38,9 +21,7 @@ describe('1. the Screen Context chip', () => {
   it('the strip asks it for the chip and for the list of chips', () => {
     const s = read('src/strip/app-context.js');
     expect(s).toMatch(/function _screenChipShown\(\) \{\s*return showsScreenChip\(\{ active: !!_policy\.active, on: !_focusDismissed \}\);/);
-    // No chip: the app in front is not one of its own; a pin still shows.
     expect(s).toMatch(/export function getDisplayApps\(\) \{[^}]*if \(!_screenChipShown\(\)\) return appContextApps\.filter\(a => pinnedAppIds\.has\(a\.id\)\);/);
-    // Both renderers label the front app as the Screen Context chip only when it shows.
     expect(s.match(/const isFocused {2}= screenChip && a\.id === currentFocusedId;/g)).toHaveLength(2);
   });
 
@@ -64,8 +45,7 @@ describe('2. the pill\'s middle button', () => {
   });
 
   it('every paint goes through it: the app in front, the policy and the switch', () => {
-    // updateAppIcon is called from one place only, which asks the rule.
-    expect(FB.match(/updateAppIcon\(/g)).toHaveLength(2);   // its definition and _paintAppIcon
+    expect(FB.match(/updateAppIcon\(/g)).toHaveLength(2);
     expect(FB).toMatch(/function _paintAppIcon\(\) \{ updateAppIcon\(_pillShowsFocusedApp\(\) \? _pillFocusedApp : null\); \}/);
     expect(FB).toMatch(/_pillFocusedApp = focused;\s*_paintAppIcon\(\);/);
     for (const call of ['companyPolicyGet', 'onCompanyPolicyChanged', 'getScreenContext', 'onScreenContextChanged']) {
@@ -90,7 +70,6 @@ describe('3. the pill\'s command button in a company\'s app', () => {
     return STRIP.slice(at, STRIP.indexOf('</button>', at) + '</button>'.length);
   })();
 
-  /** The real company preload on the pill's markup, as Electron runs it. */
   function page(brand, pillClass) {
     const { window } = new JSDOM(`<!doctype html><html><head></head><body><div class="${pillClass}" id="pill">${CMD}</div></body></html>`);
     const electron = {
@@ -101,7 +80,6 @@ describe('3. the pill\'s command button in a company\'s app', () => {
       (n) => (n === 'electron' ? electron : null), window, window.document, window.MutationObserver);
     return window.document;
   }
-  /** Rules of the company's stylesheet that take the blue away. */
   const clearing = (doc) => {
     const el = doc.querySelector('style[data-qm-brand="style"]');
     if (!el) return [];
@@ -119,7 +97,6 @@ describe('3. the pill\'s command button in a company\'s app', () => {
     const doc = page({ enterprise: true, name: 'MODHS', logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=' }, 'pill');
     await flush();
     expect(applies(doc)).toBe(true);
-    // …hovered too: the blue's hover glow is cleared with it.
     const sels = clearing(doc).flatMap((r) => r.selectorText.split(',').map((s) => s.trim()));
     expect(sels).toContain('.pill:not(.mtg-controls) .btn-ai:hover');
   });
@@ -150,7 +127,7 @@ describe('4. the open strip keeps the mouse over its screen-context menu', () =>
   it('the menu, its words and its button take the mouse; the empty window does not', () => {
     menu.openScreenContextMenu({ anchor: document.getElementById('chip'), on: true, locked: false, company: 'MODHS', onSet: () => {} });
     const m = document.querySelector('.qm-scm');
-    expect(m.parentElement).toBe(document.body);   // outside .strip: why it has to be listed
+    expect(m.parentElement).toBe(document.body);
     for (const sel of ['.qm-scm', '.qm-scm__title', '.qm-scm__body', '.qm-scm__btn']) {
       expect(takesMouse(document.querySelector(sel)), sel).toBe(true);
     }

@@ -6,27 +6,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-/**
- * THE MAC MEETING READER, RUN — NOT JUST READ.
- *
- * lib/speakerDrivers/axCore.js walks a meeting window (or a browser's Meet
- * page) through the macOS Accessibility API with koffi, where a wrong
- * signature or a reference released twice is a crash, not an exception. None
- * of that API exists off a Mac, so the source-shape pins in
- * speaker-drivers.test.js were all there was. Here the walk RUNS: the C file
- * beside this test (fixtures/fakeax/fakeax.c) implements the same C functions
- * — CFString, CFArray, CFURL, AXUIElement, with real reference counting — and
- * aborts the process the way a Mac would crash on a use after release, an
- * over-release, a pointer that is not an object, or an array koffi did not
- * build right. axCore is pointed at it with configure({ libs }), and the same
- * walk runs on the main thread and on the reader's own worker thread
- * (axHost.js). Built with the system C compiler; skipped where there is none.
- *
- * The tree is a browser: a Gmail window, and a window showing a Meet call
- * whose page sits beside a side panel, with tiles named by their "More
- * options for <name>" buttons — the shape the Windows reader reads, which is
- * the same Chromium tree.
- */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
@@ -52,34 +31,33 @@ try {
 } catch (e) { build = `koffi: ${e.message}`; LIB = null; }
 const HAVE = !!LIB;
 
-// One element per line: id, parent, role, title, description, value, url, classes.
 function tree(rows) {
   return rows.map((r, i) => [i, ...r.map((v) => (v == null ? '' : v))].join('\t')).join('\n') + '\n';
 }
 const MEET = 'https://meet.google.com/abc-defg-hij?authuser=0';
 const BROWSER = [
-  [-1, 'AXApplication', 'Google Chrome'],                                                   // 0
-  [0, 'AXWindow', 'Inbox - Gmail'],                                                         // 1
-  [1, 'AXGroup'],                                                                           // 2
-  [2, 'AXWebArea', 'Inbox', '', '', 'https://mail.google.com/mail/u/0/'],                   // 3
-  [3, 'AXButton', '', 'More options for Not In The Call'],                                  // 4  never read
-  [0, 'AXWindow', 'Meet - abc-defg-hij - Camera and microphone recording'],                 // 5
-  [5, 'AXGroup'],                                                                           // 6
-  [6, 'AXTabGroup'],                                                                        // 7
-  [7, 'AXRadioButton', 'Meet - abc-defg-hij'],                                              // 8
-  [7, 'AXRadioButton', 'Project plan - Google Docs'],                                       // 9
-  [6, 'AXGroup'],                                                                           // 10
-  [10, 'AXWebArea', 'Side panel', '', '', 'chrome://read-later.top-chrome/'],               // 11
-  [10, 'AXWebArea', 'Meet - abc-defg-hij', '', '', MEET],                                   // 12
-  [12, 'AXGroup', '', '', '', '', 'tile-grid'],                                             // 13
-  [13, 'AXGroup', '', '', '', '', 'tile lit'],                                              // 14  Dana, speaking
-  [14, 'AXStaticText', '', '', 'Dana Ruiz'],                                                // 15
-  [14, 'AXButton', '', 'More options for Dana Ruiz', '', '', 'btn'],                        // 16
-  [13, 'AXGroup', '', '', '', '', 'tile'],                                                  // 17
-  [17, 'AXStaticText', '', '', '#num:3'],                                                   // 18  a number, not a string
-  [17, 'AXButton', '', 'More options for Sami Eskirjeh', '', '', 'btn'],                    // 19
-  [13, 'AXGroup', '', '', '', '', 'tile'],                                                  // 20
-  [20, 'AXButton', '', 'More options for Priya Patel’s presentation', '', '', 'btn'],       // 21
+  [-1, 'AXApplication', 'Google Chrome'],
+  [0, 'AXWindow', 'Inbox - Gmail'],
+  [1, 'AXGroup'],
+  [2, 'AXWebArea', 'Inbox', '', '', 'https://mail.google.com/mail/u/0/'],
+  [3, 'AXButton', '', 'More options for Not In The Call'],
+  [0, 'AXWindow', 'Meet - abc-defg-hij - Camera and microphone recording'],
+  [5, 'AXGroup'],
+  [6, 'AXTabGroup'],
+  [7, 'AXRadioButton', 'Meet - abc-defg-hij'],
+  [7, 'AXRadioButton', 'Project plan - Google Docs'],
+  [6, 'AXGroup'],
+  [10, 'AXWebArea', 'Side panel', '', '', 'chrome://read-later.top-chrome/'],
+  [10, 'AXWebArea', 'Meet - abc-defg-hij', '', '', MEET],
+  [12, 'AXGroup', '', '', '', '', 'tile-grid'],
+  [13, 'AXGroup', '', '', '', '', 'tile lit'],
+  [14, 'AXStaticText', '', '', 'Dana Ruiz'],
+  [14, 'AXButton', '', 'More options for Dana Ruiz', '', '', 'btn'],
+  [13, 'AXGroup', '', '', '', '', 'tile'],
+  [17, 'AXStaticText', '', '', '#num:3'],
+  [17, 'AXButton', '', 'More options for Sami Eskirjeh', '', '', 'btn'],
+  [13, 'AXGroup', '', '', '', '', 'tile'],
+  [20, 'AXButton', '', 'More options for Priya Patel’s presentation', '', '', 'btn'],
 ];
 
 let core, markers, parse;
@@ -109,7 +87,7 @@ beforeAll(() => {
   parse = req(path.join(D, 'lib/speakerDrivers/parse.js'));
   expect(core.init()).toBe(true);
 });
-afterAll(() => { if (tmp) try { rmSync(tmp, { recursive: true, force: true }); } catch { /* a temp dir */ } });
+afterAll(() => { if (tmp) try { rmSync(tmp, { recursive: true, force: true }); } catch { } });
 
 const meetCfg = () => ({ ...markers.meet.mac, speakingClasses: ['lit'] });
 
@@ -119,17 +97,16 @@ describe.skipIf(!HAVE)(`axCore through a stand-in for the macOS C API${HAVE ? ''
     const res = core.read(4242, meetCfg(), { sample: true }, 'meet_mac');
     expect(res).toMatchObject({ found: true, kind: 'page', url: MEET, partial: false });
     expect(res.title).toMatch(/^Meet - abc-defg-hij/);
-    expect(res.nodes).toBeUndefined();   // the thread hands back the sample, not the tree
+    expect(res.nodes).toBeUndefined();
     expect(res.sample.participants.map((p) => p.name)).toEqual(['Dana Ruiz', 'Sami Eskirjeh', 'Priya Patel']);
     expect(res.sample.speaking).toEqual(['Dana Ruiz']);
     expect(res.sample.participants.map((p) => p.name)).not.toContain('Not In The Call');
-    // Classes came through AXDOMClassList for the discovery of the indicator.
     expect(res.sample.tiles.find((t) => t.name === 'Sami Eskirjeh').classes).toContain('tile');
   });
 
   it('leaves nothing behind: every object a walk copies is released, nothing twice', () => {
     load(BROWSER);
-    core.read(4242, meetCfg(), { sample: true }, 'meet_mac');   // the attribute names and lists are made once, on the first read
+    core.read(4242, meetCfg(), { sample: true }, 'meet_mac');
     const before = fx.live();
     for (let i = 0; i < 5; i++) core.read(4242, meetCfg(), { sample: true }, 'meet_mac');
     core.read(4242, meetCfg(), { full: true, sample: true }, 'meet_mac');

@@ -1,23 +1,7 @@
-/* ══ PLAN CARD COPY — the feature lines, derived from the plan itself ══
- *
- * The cards in Profile → Subscription used to be hand-written HTML: "All AI
- * commands & unlimited meetings", "3× larger premium-model pool", "Heaviest
- * Opus / GPT / Gemini use". None of it was wrong exactly, and none of it said
- * what the plan actually grants, and every limit is an env var on the server
- * (config.js PLANS) that the HTML could not follow. Now /api/subscription
- * sends the plan table and each card's lines are computed from its numbers —
- * so what the card promises is what planGate enforces, by construction.
- *
- * Pure: the server's plan object in, an array of strings out.
- */
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
-/**
- * @param {object} p  one entry of the server's `plans` table
- * @returns {string[]} feature lines, top to bottom
- */
 export function planFeatures(p) {
   if (!p) return [];
   const lines = [];
@@ -46,7 +30,6 @@ export function planFeatures(p) {
     lines.push(s[0].toUpperCase() + s.slice(1));
   }
 
-  // Scheduled tasks (ADR 0023): paid plans only, so Free's card says nothing.
   if (p.scheduledTasks > 0) lines.push(`Up to ${plural(p.scheduledTasks, 'scheduled task', 'scheduled tasks')}`);
 
   if (p.connectedApps == null) lines.push('Unlimited connected apps');
@@ -55,11 +38,6 @@ export function planFeatures(p) {
   return lines;
 }
 
-/**
- * Bring Your Own is Pro with the AI on the user's own key (ADR 0022). Its card
- * says that, not Pro's list again: the credit line would be a promise it does
- * not make. Falls back to the full list without a base or without an own key.
- */
 export function planFeaturesOwnKey(p, base) {
   if (!p || !p.ownKeyRequired) return planFeatures(p);
   const lines = [];
@@ -70,10 +48,6 @@ export function planFeaturesOwnKey(p, base) {
   return lines;
 }
 
-/**
- * Max is Pro plus more; say only the "more". `base` is the plan it builds on.
- * Falls back to the full list if there is nothing to compare against.
- */
 export function planFeaturesRelativeTo(p, base) {
   if (!p || !base) return planFeatures(p);
   const lines = [`Everything in ${base.name || 'Pro'}`];

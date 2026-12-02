@@ -5,9 +5,6 @@ const require = createRequire(import.meta.url);
 const { checkKey, checkOpenRouter, checkOpenAI, checkAnthropic } = require('../llmKeyCheck');
 const logger = require('../logger');
 
-// ADR 0022 — a key is checked with its provider before it is saved. Each check
-// is one read on the provider's own fixed host. The Anthropic check runs the
-// real official SDK, driven through its own `fetch` option.
 
 const KEY = 'sk-test-' + 'k'.repeat(40);
 
@@ -83,8 +80,6 @@ describe('checkKey', () => {
   });
 });
 
-// "Couldn't be reached to check the key" in production, with nothing in the
-// log to say why: a retry now logs its reason, and never the key.
 describe('a check that gets no answer says why in the log', () => {
   afterEach(() => vi.restoreAllMocks());
   const logged = () => {
@@ -116,7 +111,7 @@ describe('a check that gets no answer says why in the log', () => {
     await checkOpenRouter(KEY, async () => { throw new Error(`bad header Bearer ${KEY}`); });
     await checkOpenAI(KEY, async () => { throw new Error(`refused for ${KEY}`); });
     expect(log()).not.toContain(KEY);
-    expect(log()).toMatch(/\[key\]|\[secret removed\]/);   // the scrubber, or the exact-key backstop
+    expect(log()).toMatch(/\[key\]|\[secret removed\]/);
   });
 
   it('a clear answer logs nothing', async () => {
@@ -127,9 +122,6 @@ describe('a check that gets no answer says why in the log', () => {
   });
 });
 
-// A real Anthropic key made outside any workspace: Anthropic answers 400 and
-// asks for an anthropic-workspace-id header. It said "couldn't be reached",
-// which sent the first user hunting for a network problem.
 describe('an Anthropic key not scoped to a workspace', () => {
   afterEach(() => vi.restoreAllMocks());
   const workspace400 = {

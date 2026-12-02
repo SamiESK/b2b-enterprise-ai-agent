@@ -1,6 +1,3 @@
-/* ── Finish setup (src/overlay/setup-checklist.js) ─────────────────────────
-   One quiet row above the account while setup left something off on this Mac,
-   and the small list it opens beside the sidebar. */
 .setup-chip-wrap { padding: 0 10px 6px; flex-shrink: 0; }
 .setup-chip-wrap[hidden] { display: none; }
 .setup-chip {
@@ -17,7 +14,6 @@
   flex-shrink: 0; padding: 1px 7px; border-radius: 999px;
   background: rgba(255,255,255,0.1); font-size: 11px; color: rgba(255,255,255,0.86);
 }
-/* The collapsed rail: just the ring, centred like the icons below it. */
 .sidebar.collapsed .setup-chip-wrap { padding: 0 6px 4px; }
 .sidebar.collapsed .setup-chip { justify-content: center; padding: 8px 0; }
 .sidebar.collapsed .setup-chip__text,

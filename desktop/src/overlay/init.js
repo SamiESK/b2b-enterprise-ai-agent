@@ -1,4 +1,3 @@
-/* ══ INIT ══ */
 import { applyTheme } from './theme.js';
 import { State } from './state.js';
 import { updateHome } from './home.js';
@@ -23,7 +22,6 @@ async function init() {
     if (ud._activeConvId) localStorage.setItem('qm_active_conv_id', ud._activeConvId);
   } catch (e) { console.warn('[init] loadUserData failed:', e); }
 
-  // Set platform data attribute for CSS
   if (navigator.platform.startsWith('Win')) {
     document.documentElement.setAttribute('data-platform', 'win32');
   }

@@ -1,66 +1,22 @@
 'use strict';
 
-// speakerPoller.js — runs a speaker driver for the length of a recording and
-// collects what the meeting app's window showed into an observation log
-// (speakerObservations.js), which the recorders vote over live and at stop
-// (speakerNaming.js). ADR 0012.
-//
-// It is the one impure piece of the feature: timers, the driver (accessibility
-// APIs, helper processes — desktop/lib/speakerDrivers), the artifact on disk.
-// Everything it touches can fail on a given machine — no helper, no permission,
-// a Zoom update that renamed the UI class — and none of that may reach the
-// recording. So: the drivers module is loaded lazily inside start() (a missing
-// or broken module is "no observations"), every poll is wrapped AND raced
-// against a timeout (a wedged driver is "no sample this tick"), the loop is a
-// self-scheduling setTimeout (polls never overlap; the timer is unref'd so it
-// never keeps the process alive), and the artifact write is best-effort.
-//
-// Receipts, not per-tick logs: the first sample (who was listed), the first
-// tick the speaking indicator was readable, and ONE line if it never is — that
-// one points at the runbook, because the fix is a marker on that machine.
-//
-// Clocks: each sample is stamped tMs = ms since the recorder started (the
-// recording clock, what the NDJSON artifact records) AND wallMs = Date.now(),
-// so a recorder that knows its own segment clock can re-stamp before the vote
-// (speakerNaming.restampSamples).
-//
-// The artifact, `<userData>/speaker-observations/<startedAt>.ndjson`, is the
-// same shape as the competitor's speakers.observations.ndjson so a bad
-// attribution can be diagnosed from the two files: one meta line, one
-// participant line per name (pids in first-seen order), one obs line per
-// sample with names replaced by pids. It holds the roster of the user's own
-// meeting and never leaves the machine.
 
 const fs = require('fs');
 const path = require('path');
 const { createObservationLog } = require('./speakerObservations');
 const { eyesFrom, sameEyes } = require('./meetingEyes');
 
-const POLL_TIMEOUT_MS = 1500;     // a poll slower than this is abandoned for the tick
+const POLL_TIMEOUT_MS = 1500;
 const CLOSE_TIMEOUT_MS = 1500;
-const DUMP_TIMEOUT_MS = 10000;    // a tree dump walks the whole window
-const UNREADABLE_TICKS = 30;      // this many ticks in a row without a readable indicator → one receipt
-const DUMP_DELAY_MS = 10000;      // QM_SPEAKER_DUMP=1: driver.dump() this long after start
-// THE WINDOW THAT NAMED NOBODY IS KEPT, ONCE. A Meet call on Windows was read
-// 326 times and named nobody, and nothing on the machine said why: the
-// observations hold what was FOUND, and the tree it was looked for in was
-// gone. After this many readings with nobody in them, the poller takes one
-// snapshot of the meeting window (driver.dump(), as QM_SPEAKER_DUMP=1 does)
-// and hands it to the meeting's diagnostics (ui-dump.json, meetingDiagnostics),
-// which stay on the machine. That snapshot is what the rules get fixed from.
+const DUMP_TIMEOUT_MS = 10000;
+const UNREADABLE_TICKS = 30;
+const DUMP_DELAY_MS = 10000;
 const AUTO_DUMP_AFTER = 15;
-// The live line (meetingEyes.js) leaves "watching" only after this many ticks
-// in a row without a reading: one slow walk is not the call going away, and a
-// line that flickers is worse than one a second late.
 const EYES_MISSES = 3;
 const TAG = '[speakerPoller]';
 const RUNBOOK = 'docs/runbooks/speaker-markers.md';
 const TIMEOUT = Symbol('timeout');
 
-// Call fn — it may throw synchronously, return a value, or return a promise
-// that rejects or never settles — and answer within ms whatever it does:
-// { value } | { error } | { timeout: true }. A promise that settles after the
-// race is already subscribed by Promise.race, so a late rejection is handled.
 async function callBounded(fn, ms) {
   let p;
   try { p = Promise.resolve(fn()); } catch (e) { return { error: e }; }
@@ -84,8 +40,8 @@ const errText = (e) => (e && e.message) ? e.message : String(e);
 function createSpeakerPoller({
   app, startedAtMs, userDataDir, intervalMs = 1000, driverFactory, driverModule = './speakerDrivers',
   markers, log, platform = process.platform, discovery = null,
-  selfNames = null,   // the signed-in user's display name(s): their own entry is marked self (speakerDrivers/index.js)
-  onEyes = null,      // (eyes) — what the driver can see, each time the page's line would change (meetingEyes.js)
+  selfNames = null,
+  onEyes = null,
 } = {}) {
   const obs = log || createObservationLog();
   const started = Number.isFinite(startedAtMs) ? startedAtMs : Date.now();
@@ -96,19 +52,16 @@ function createSpeakerPoller({
   let running = false;
   let timer = null;
   let dumpTimer = null;
-  let inflight = null;      // the poll in progress, so stop() can keep its sample
-  let summary = null;       // stop() is idempotent: the first answer is the answer
-  // Receipts, each printed at most once.
+  let inflight = null;
+  let summary = null;
   let sawSample = false, sawSpeaking = false, saidUnavailable = false, saidUnreadable = false, saidError = false;
-  let nullRun = 0;          // consecutive samples whose `speaking` was unreadable
-  let emptyRun = 0;         // consecutive ticks that produced no sample at all
-  let autoDumpTried = false; // the one snapshot of a window that named nobody (AUTO_DUMP_AFTER)
+  let nullRun = 0;
+  let emptyRun = 0;
+  let autoDumpTried = false;
   let autoDump = null;
-  let eyes = null;          // the last eyes state sent (meetingEyes.js)
-  let eyesMisses = 0;       // ticks in a row without a reading, while the line says "watching"
+  let eyes = null;
+  let eyesMisses = 0;
 
-  // Tell the page what the driver can see, when its line would change. Never
-  // throws: the line is a courtesy, the recording is not.
   function noteEyes(sample) {
     if (typeof onEyes !== 'function' || !driver) return;
     let st = null;
@@ -118,13 +71,11 @@ function createSpeakerPoller({
     else if (eyes && eyes.state === 'reading' && ++eyesMisses < EYES_MISSES) return;
     if (eyes && sameEyes(eyes, next)) return;
     eyes = next;
-    try { onEyes(next); } catch { /* the page is optional */ }
+    try { onEyes(next); } catch { }
   }
 
   function resolveFactory() {
     if (typeof driverFactory === 'function') return driverFactory;
-    // Lazy and guarded: the drivers module may be absent from a build, or throw
-    // on load on a platform it does not know — either is "no observations".
     const mod = require(driverModule);
     return mod && typeof mod.createSpeakerDriver === 'function' ? mod.createSpeakerDriver : null;
   }
@@ -150,10 +101,6 @@ function createSpeakerPoller({
     driver = d;
     source = typeof d.source === 'string' && d.source ? d.source : null;
     running = true;
-    // The speaking-indicator discovery (lib/speakerDiscovery.js) is fed from
-    // here and, when the recorder reaches a verdict, applied here: the driver
-    // switches to the found class for the rest of the meeting, and the class is
-    // saved as this machine's marker so the next meeting starts with it.
     if (discovery && typeof discovery.onFound === 'function') {
       discovery.onFound((res) => {
         const applied = typeof d.setSpeakingClasses === 'function' ? !!d.setSpeakingClasses([res.token]) : false;
@@ -180,9 +127,6 @@ function createSpeakerPoller({
     return true;
   }
 
-  // Self-scheduling: the next poll is armed only when this one has settled, so
-  // two can never run at once (a poll the timeout abandoned may still be
-  // inside the driver, but the loop has moved on and it is never awaited).
   function tick() {
     if (!running) return;
     timer = null;
@@ -198,8 +142,6 @@ function createSpeakerPoller({
     emptyRun++;
     if (emptyRun >= UNREADABLE_TICKS && !saidUnreadable) {
       saidUnreadable = true;
-      // Say what the driver could see: "no samples" alone was all a tester's
-      // log ever had to go on.
       let st = null;
       try { st = driver && typeof driver.status === 'function' ? driver.status() : null; } catch { st = null; }
       const why = st && st.why ? ` (${st.state}: ${st.why}${st.where ? ` in ${st.where}` : ''})` : '';
@@ -212,7 +154,6 @@ function createSpeakerPoller({
     const d = driver;
     if (!d) return;
     const t0 = Date.now();
-    // The driver's own budget when it declares one (meet_mac), else the default.
     const budget = Number(d.pollTimeoutMs) > 0 ? Number(d.pollTimeoutMs) + 250 : POLL_TIMEOUT_MS;
     const r = await callBounded(() => d.poll(), budget);
     if (r.error) {
@@ -221,13 +162,11 @@ function createSpeakerPoller({
     }
     if (r.timeout || !r.value || typeof r.value !== 'object') return noSample();
     const raw = r.value;
-    // The read happened somewhere inside the call; the midpoint bounds the
-    // error to half its duration, and is the instant itself for a fast driver.
     const wallMs = Math.round((t0 + Date.now()) / 2);
     if (!source && typeof raw.source === 'string' && raw.source) source = raw.source;
     const sample = { ...raw, tMs: wallMs - started, wallMs, source: typeof raw.source === 'string' ? raw.source : (source || '') };
     if (!obs.add(sample)) return noSample();
-    if (discovery && Array.isArray(raw.tiles) && raw.tiles.length) { try { discovery.add({ tMs: sample.tMs, wallMs, tiles: raw.tiles }); } catch { /* discovery is a bonus */ } }
+    if (discovery && Array.isArray(raw.tiles) && raw.tiles.length) { try { discovery.add({ tMs: sample.tMs, wallMs, tiles: raw.tiles }); } catch { } }
     emptyRun = 0;
     noteEyes(raw);
     if (!sawSample) {
@@ -237,12 +176,11 @@ function createSpeakerPoller({
     }
     if (!autoDumpTried && obs.size >= AUTO_DUMP_AFTER && obs.participants().length === 0) {
       autoDumpTried = true;
-      // In the background: a dump walks the whole window and can take seconds.
       dump().then((tree) => {
         if (!tree) return;
         autoDump = tree;
         console.log(`${TAG} ${source || 'driver'}: nobody found after ${AUTO_DUMP_AFTER} readings — kept a snapshot of the meeting window for the meeting's diagnostics (ui-dump.json)`);
-      }).catch(() => { /* a bonus: no snapshot is no snapshot */ });
+      }).catch(() => { });
     }
     if (Array.isArray(raw.speaking)) {
       nullRun = 0;
@@ -261,9 +199,6 @@ function createSpeakerPoller({
 
   function artifactDir() { return path.join(userDataDir, 'speaker-observations'); }
 
-  // The NDJSON body: meta, participants (pids in first-seen order — the log's
-  // registry order, then any name that only ever appeared in speaking/muted),
-  // then one obs row per sample with names replaced by pids.
   function toNdjson(participants) {
     const pid = new Map();
     const rows = [];
@@ -307,8 +242,6 @@ function createSpeakerPoller({
     return r.value && typeof r.value === 'object' ? r.value : null;
   }
 
-  // QM_SPEAKER_DUMP=1: the discovery artifact for filling in UI markers — a
-  // bounded snapshot of the meeting window's tree, written once, on purpose.
   async function writeDump() {
     if (!userDataDir) return;
     const tree = await dump();
@@ -330,9 +263,7 @@ function createSpeakerPoller({
     running = false;
     if (timer) { clearTimeout(timer); timer = null; }
     if (dumpTimer) { clearTimeout(dumpTimer); dumpTimer = null; }
-    // Keep the sample of a poll in progress; the wait is bounded by the poll's
-    // own timeout.
-    if (inflight) { try { await inflight; } catch { /* poll() never rejects */ } }
+    if (inflight) { try { await inflight; } catch { } }
     const d = driver;
     driver = null;
     if (d && typeof d.close === 'function') await callBounded(() => d.close(), CLOSE_TIMEOUT_MS);
@@ -348,7 +279,6 @@ function createSpeakerPoller({
     dump,
     log: obs,
     get running() { return running; },
-    /** The last eyes state sent (meetingEyes.js), for a page opened mid-meeting. */
     eyes: () => eyes,
   };
 }

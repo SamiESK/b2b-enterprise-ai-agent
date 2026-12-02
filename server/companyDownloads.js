@@ -1,35 +1,17 @@
 'use strict';
 
-/**
- * companyDownloads.js — where a company's own app is downloaded (ADR 0037).
- *
- * Every company build publishes its newest installers under fixed names in the
- * company's own folder of the update host (.github/workflows/apps.yml):
- *   <host>/companies/<id>/download/mac.dmg
- *   <host>/companies/<id>/download/windows.exe
- * The invitation used to link to the company's download only when QuickMind
- * staff had typed one into the License Manager, and said "Install the app your
- * organization gave you" otherwise (an enterprise tester, 2026-11-05: "does it
- * send a link for download to the person who is invited?"). Now it offers
- * these, each only once a build has put it there: a link to an installer that
- * does not exist yet is worse than none.
- *
- * The host is QuickMind's update host (desktop/package.json build.publish);
- * UPDATE_HOST_URL overrides it.
- */
 
 const DEFAULT_HOST = 'https://pub-5fe1f33ffd044f149f21750c66b3f161.r2.dev/';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CACHE_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 4000;
-const _cache = new Map();   // company id → { at, value }
+const _cache = new Map();
 
 function host(env = process.env) {
   const h = String((env && env.UPDATE_HOST_URL) || DEFAULT_HOST).trim();
   return h.endsWith('/') ? h : `${h}/`;
 }
 
-/** The two fixed addresses for a company, whether or not a build put them there. */
 function downloadUrls(companyId, env = process.env) {
   const id = String(companyId || '').toLowerCase();
   if (!UUID_RE.test(id)) return null;
@@ -50,11 +32,6 @@ async function _exists(url, fetchImpl) {
   }
 }
 
-/**
- * The installers a company has today: { mac?, windows? }, each present only
- * when the host answers for it. Remembered for ten minutes, so a batch of
- * invitations asks once.
- */
 async function availableDownloads(companyId, { fetchImpl = fetch, env = process.env, now = Date.now } = {}) {
   const urls = downloadUrls(companyId, env);
   if (!urls) return {};
@@ -68,13 +45,7 @@ async function availableDownloads(companyId, { fetchImpl = fetch, env = process.
 
 function _clearCache() { _latest.clear(); _cache.clear(); }
 
-/**
- * The newest version a company's builds have published (the higher of its
- * Windows and Mac feeds' latest.yml / latest-mac.yml), or null when neither
- * answers. Remembered ten minutes. The activity console compares each
- * person's app to it.
- */
-const _latest = new Map();   // company id → { at, value }
+const _latest = new Map();
 function _yamlVersion(text) {
   const m = /^version:\s*['"]?(\d+(?:\.\d+){1,3})['"]?\s*$/m.exec(String(text || ''));
   return m ? m[1] : null;

@@ -3,28 +3,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── Modifier-only "chord" hotkeys (Push to talk / Hands-free) ──────────────
-//
-// "i still cant make windows hotkey a option like win+alt also ctrl+alt
-// wont allow me either" ... "if wispr flow is able to do it, it is not a OS
-// limitation." — confirmed correct. globalShortcut/RegisterHotKey genuinely
-// cannot register a modifier-only combo (there is no OS-level way to ask for
-// "just hold these keys"), but that's a reason to skip that API for this
-// case, not a reason the FEATURE is impossible. Wispr does exactly that:
-// bypasses the OS hotkey registry and watches raw modifier state directly.
-//
-// lib/shortcuts.js already ran a uiohook keyboard hook and already tracked
-// live modifier state (_mods, updateModState) for other reasons (the
-// Ctrl+C/V coordination, the existing keycode-based hotkey dispatch). This
-// adds a SEPARATE watcher on top of that same state: a chord ENGAGES the
-// instant exactly the required modifiers become held and DISENGAGES the
-// moment any lift, independent of globalShortcut entirely. Scoped to
-// main/dict only (both push-to-talk and hands-free voice modes apply to
-// both) — 'strip' is a plain toggle hotkey with no engage/disengage handling
-// and would silently never fire a chord.
-//
-// Requires a live Electron main process + uiohook, like every other test on
-// this file (see escape-guard.test.js's own note) — source-shape assertions.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (...p) => readFileSync(path.resolve(DESKTOP, ...p), 'utf8');
@@ -41,7 +19,6 @@ describe('parseHotkeyStr accepts a modifier-only chord instead of rejecting it',
   });
 
   it('still returns null outright for a genuinely empty/unparseable string (zero mods too)', () => {
-    // The empty-string guard at the top, unchanged.
     expect(S).toContain("if(!str||typeofstr!=='string')returnnull;");
   });
 });
@@ -76,7 +53,6 @@ describe('validateHotkey: chords are scoped to main/dict and need at least two m
   it('skips the globalShortcut OS-availability probe for a chord — it was never going to be registered that way', () => {
     const anchor = "constparsed=parseHotkeyStr(normalizeShortcutTypo(candidateStr));";
     const fn = S.slice(S.lastIndexOf(anchor), S.lastIndexOf(anchor) + 400);
-    // …and for a solo key (one right-side modifier, lib/soloKey.js), watched the same way.
     expect(fn).toContain('if(parsed&&parsed.mouseButton===null&&!_isChordOnly&&!parsed.solo){');
   });
 });
@@ -111,15 +87,11 @@ describe('the chord watcher: engage on exact match, disengage the instant it bre
 
 describe('registerShortcut routes a chord-only main/dict combo to the chord watcher, not globalShortcut', () => {
   it('clears chord watchers on every registerShortcut call, alongside the uiohook dispatch table', () => {
-    // The REASSIGNMENT inside registerShortcut (not the `let _hotkeys = []`
-    // module-level declaration, which "_hotkeys=[];" is also a substring of).
     const idx = S.indexOf("registerShortcut(store,");
     const fn = S.slice(idx, idx + 450);
     expect(fn).toContain('_hotkeys=[];clearChordHotkeys();');
   });
 
-  // Both voice slots go through addVoiceHotkey, whose addHotkey routes a
-  // chord-only shape (keycode and mouseButton both null) to the chord watcher.
   it('the main and dictation slots register through addVoiceHotkey', () => {
     expect(S).toContain("addVoiceHotkey('command','main',rawShortcut,mainParsed);");
     expect(S).toContain("addVoiceHotkey('dictation','dictation',rawDict,dictParsed);");
@@ -131,7 +103,6 @@ describe('registerShortcut routes a chord-only main/dict combo to the chord watc
     const fn = S.slice(S.indexOf(head), S.indexOf(head) + 1400);
     expect(fn).toContain('if(parsed.mouseButton===null&&parsed.keycode===null){');
     expect(fn).toContain('registerChordHotkey(id,parsed.mods,()=>press(Date.now()),()=>release(Date.now()));');
-    // …and still refuses one for anything that is not a voice hotkey.
     expect(fn).toContain('returnnull;');
   });
 });

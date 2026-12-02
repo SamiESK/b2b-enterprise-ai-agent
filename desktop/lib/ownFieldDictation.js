@@ -1,49 +1,11 @@
 'use strict';
 
-/**
- * ownFieldDictation.js — dictation into QuickMind's OWN text fields.
- *
- * The dictation hotkey pastes into the app the user was in, and that app is
- * deliberately never QuickMind: focusTracker.captureLastFocusedApp skips it,
- * because clicking into the always-open pill or strip must not make QuickMind
- * the paste target. So with the caret in QuickMind's own Notes, its chat
- * composer or any other field, the words went to whatever app had been in
- * front before (2026-10-26: "if I wanna dictate into a note section or a chat
- * and I hit my hotkey, it pastes it into a different app"). The strip's note
- * editor already had its own route (ipc/pill.js _routeDictationToStripNote);
- * nothing else did.
- *
- * The rule is the caret, not the app. At every hotkey press,
- * captureLastFocusedApp also records which QuickMind window has keyboard focus
- * (captureOwnFocus). When the transcript is ready, and before anything is
- * pasted, that window is offered the text (insertIntoOwnField), provided it is
- * STILL the focused window. A short page script then looks at the focused
- * element: a text input, a textarea or a contenteditable takes the text at the
- * caret, the way typing would; anything else (a button, the sidebar, no
- * focus) answers "none", and the paste goes out to the other app exactly as
- * before. Nothing is lost: every way this can fail is a "no", and a "no" is the
- * old behaviour.
- *
- * Insertion is execCommand('insertText'), which Chromium supports in inputs,
- * textareas and contenteditables: it replaces the selection, joins the field's
- * own undo stack (so "scratch that", which sends ⌘Z / Ctrl+Z, takes it back) and
- * fires the `input` event the pages' autosave and send buttons listen for. When
- * it refuses, setRangeText (fields) or a range insert (contenteditables) does
- * the same job and dispatches the input event by hand.
- */
 
 const DEFAULT_TIMEOUT_MS = 600;
-// A dictation can run for minutes; a snapshot older than this belongs to some
-// earlier hotkey whose dictation never reached a transcript.
 const DEFAULT_MAX_AGE_MS = 15 * 60 * 1000;
 
-let _snap = null;   // { id, at } — the QuickMind window with keyboard focus at the last hotkey
+let _snap = null;
 
-/**
- * Record which QuickMind window has keyboard focus right now, or that none
- * does. Called at every hotkey press (focusTracker.captureLastFocusedApp).
- * Never throws.
- */
 function captureOwnFocus(BrowserWindow, now = Date.now) {
   try {
     const BW = BrowserWindow || require('electron').BrowserWindow;
@@ -53,12 +15,6 @@ function captureOwnFocus(BrowserWindow, now = Date.now) {
   return _snap;
 }
 
-/**
- * The page script: put `text` at the caret of the focused text field, if a
- * text field has it. Answers 'ok', 'none' (no text field has the caret),
- * 'readonly', or 'nofocus' (the page does not have focus). The text travels as
- * one JSON literal, never as code. Pure.
- */
 function insertScript(text) {
   return `(() => {
   const t = ${JSON.stringify(String(text))};
@@ -108,15 +64,6 @@ function insertScript(text) {
 })()`;
 }
 
-/**
- * Offer `text` to the QuickMind window that had keyboard focus at the hotkey.
- * Consumes the snapshot (one hotkey, one dictation). Resolves
- * { ok: true } when the text went in, else { ok: false, why } — and a "no" is
- * the caller's cue to paste out exactly as before. Never throws.
- *
- * @param {string} text
- * @param {{ BrowserWindow?: object, now?: () => number, timeoutMs?: number, maxAgeMs?: number }} [deps]
- */
 async function insertIntoOwnField(text, deps = {}) {
   const snap = _snap;
   _snap = null;
@@ -129,8 +76,6 @@ async function insertIntoOwnField(text, deps = {}) {
   let win = null;
   try { win = BW.fromId(snap.id); } catch { win = null; }
   if (!win || win.isDestroyed()) return { ok: false, why: 'window gone' };
-  // Still the window the user is in. Moving to another app (or another of our
-  // windows) during the dictation is moving away from this field.
   let focused = null;
   try { focused = BW.getFocusedWindow(); } catch { focused = null; }
   if (!focused || focused.id !== snap.id) return { ok: false, why: 'focus moved' };
@@ -145,7 +90,6 @@ async function insertIntoOwnField(text, deps = {}) {
   return answer === 'ok' ? { ok: true } : { ok: false, why: String(answer || 'no answer') };
 }
 
-/** Test seam: the current snapshot. */
 function _peek() { return _snap; }
 
 module.exports = { captureOwnFocus, insertIntoOwnField, insertScript, DEFAULT_TIMEOUT_MS, DEFAULT_MAX_AGE_MS, _peek };

@@ -7,20 +7,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require_ = createRequire(import.meta.url);
 const C = require_(path.resolve(__dirname, '..', 'citations.js'));
 
-// ── Web citations, one shape ─────────────────────────────────────────────────
-//
-// Two providers with incompatible contracts (Perplexity numbers its citations
-// and writes [N] markers; the OpenRouter web plugin gives character offsets and
-// writes no markers), and one client that understood only the first.
-//
-// The bug that mattered most, though, was arithmetic: sources were filtered and
-// the client resolved a marker with `list[n - 1]`. Filtering renumbers a list.
 
 describe('numbers are assigned once and never renumbered', () => {
   it('A FILTERED SOURCE LEAVES A HOLE — it does not shift the ones after it', () => {
-    // THE MISATTRIBUTION BUG. Three citations; the middle one is the user's own
-    // LinkedIn echoed back out of our context. Filtering it must not turn the
-    // model's [3] into the second surviving entry.
     const c = C.createCollector();
     c.addUrls([
       'https://coinmarketcap.com/currencies/bitcoin/',
@@ -30,8 +19,6 @@ describe('numbers are assigned once and never renumbered', () => {
     const out = c.resolve(null);
     expect(out.map((s) => s.n), 'the middle number is simply absent').toEqual([1, 3]);
     expect(out[1].domain).toBe('kraken.com');
-    // The old code returned a 2-long array and the client read `list[3 - 1]` —
-    // undefined at best, and the WRONG source whenever a 4th existed.
     expect(out.length).toBe(2);
   });
 
@@ -72,8 +59,6 @@ describe('both providers land in one shape', () => {
   });
 
   it('an annotation with no usable offsets is placed by marker instead', () => {
-    // A span is only a span if it is two finite numbers in the right order —
-    // otherwise the chip would be dropped at character NaN.
     const c = C.createCollector();
     c.addAnnotations([
       { type: 'url_citation', url_citation: { url: 'https://a.com/1' } },

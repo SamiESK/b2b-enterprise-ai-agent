@@ -4,21 +4,6 @@ import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import path from 'path';
 
-// Two asks from one look at the app (2026-10-22): the sidebar's last section
-// sat on its Settings/Help/profile footer, and the main window felt small.
-//
-//  · The footer was Settings and Help as full rows above a bordered profile
-//    card, about 150px. With twelve items above it the list scrolled at a
-//    laptop's window height. It became ONE row: the account, then Settings and
-//    Help as icons (option 1 on the design canvas). "Tweaks" became
-//    "Personalize" everywhere it is named.
-//  · 2026-10-23, the next day: the account's photo moved to the top bar beside
-//    the bell, as Wispr Flow has it, and Settings and Help went back to rows
-//    like the list above (two rows without the card, about 75px).
-//  · The main window took the sign-up window's bounds at the handoff (scaled
-//    down to fit the screen) and kept them, so it never grew past sign-up size.
-//    Then it grew after showing, which read as a second step after logging in;
-//    now it opens at its own size from the first frame.
 
 const require = createRequire(import.meta.url);
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -37,7 +22,6 @@ describe('the sidebar footer: Settings and Help as rows; the photo in the top ba
     expect(settings).toBeGreaterThan(-1);
     expect(help).toBeGreaterThan(settings);
     expect(footer.match(/<span class="nav-text">(Settings|Help)<\/span>/g)).toEqual(['<span class="nav-text">Settings</span>', '<span class="nav-text">Help</span>']);
-    // nothing of the account is left in the sidebar
     for (const gone of ['sidebarProfile', 'sidebarAvatar', 'sidebar-profile', 'sidebar-icon-btn', 'sidebarUpdate']) expect(html).not.toContain(gone);
     for (const gone of ['.sidebar-profile', '.sidebar-icon-btn', '.sidebar-update-wrap']) expect(css).not.toContain(gone);
   });
@@ -54,10 +38,8 @@ describe('the sidebar footer: Settings and Help as rows; the photo in the top ba
     expect(bell).toBeGreaterThan(-1);
     expect(photo).toBeGreaterThan(bell);
     expect(topbar).toContain('<span class="profile-avatar" id="profileAvatarSmall">?</span>');
-    expect(photo).toBeLessThan(topbar.indexOf('class="win-controls'));   // Windows' own buttons stay last
-    // account-menu.js owns its click now (account-menu.test.js); Profile is a row in it
+    expect(photo).toBeLessThan(topbar.indexOf('class="win-controls'));
     expect(read('src/overlay/ipc-handlers.js')).not.toMatch(/\$\('topbarProfile'\)\?\.addEventListener/);
-    // one set of rules for it (14-profile.css); 02-layout.css had a stale copy
     expect(read('css/overlay/14-profile.css')).toMatch(/\.profile-avatar \{\s*width: 30px; height: 30px;/);
     expect(read('css/overlay/02-layout.css')).not.toMatch(/^\.profile-(btn|avatar)\{/m);
   });
@@ -68,13 +50,10 @@ describe('the sidebar footer: Settings and Help as rows; the photo in the top ba
     expect(fill).toMatch(/const profileEl = \$\('topbarProfile'\);\s*if \(profileEl\) profileEl\.title = \[name, email\]\.filter\(Boolean\)\.join\('\\n'\);/);
     expect(read('src/overlay/profile.js')).toMatch(/topbarProfile\.title = \[name, currentUser\?\.email\]\.filter\(Boolean\)\.join\('\\n'\);/);
     for (const f of ['src/overlay/ipc-handlers.js', 'src/overlay/profile.js', 'src/overlay/home.js']) expect(read(f)).not.toMatch(/sidebarAvatar|sidebarProfile\b|populateSidebarProfile/);
-    // Home's greeting takes the name from State, not from the page.
     expect(read('src/overlay/home.js')).toMatch(/const firstName = \(State\.userName \|\| ''\)\.split\(' '\)\[0\];/);
   });
 
   it('section labels read at 0.5, and the second section is Personalize everywhere', () => {
-    // 18px above the name as before, 12 of them the section's margin since the
-    // names fold and move their sections (nav-sections.test.js).
     expect(css).toMatch(/\.nav-section-label\{[^}]*color:rgba\(255,255,255,0\.5\);padding:6px 10px;/);
     expect(html).toContain('<div class="nav-section-label">PERSONALIZE</div>');
     expect(html).not.toMatch(/>TWEAKS</);
@@ -92,7 +71,7 @@ describe('the main window opens bigger', () => {
   });
 
   it('a window at sign-up size grows about its centre and stays on screen', () => {
-    const signUp = { x: 215, y: 98, width: 1082, height: 754 };   // centred in the work area
+    const signUp = { x: 215, y: 98, width: 1082, height: 754 };
     const g = grownMainWindowBounds(signUp, macbook14);
     expect(g).toMatchObject({ width: 1330, height: 822 });
     expect(Math.abs((g.x + g.width / 2) - (signUp.x + signUp.width / 2))).toBeLessThanOrEqual(1);
@@ -106,7 +85,6 @@ describe('the main window opens bigger', () => {
   });
 
   it('a first sign-in opens at the default size, centred on the sign-in window, inside the screen', () => {
-    // What placeMainWindowAfterSignIn computes (windowManager.js).
     const signIn = { x: 215, y: 98, width: 1082, height: 754 };
     const b = centeredWithin(signIn, defaultMainWindowSize(macbook14), macbook14);
     expect(b).toMatchObject({ width: 1330, height: 822 });
@@ -121,13 +99,10 @@ describe('the main window opens bigger', () => {
     expect(fn).toMatch(/defaultMainWindowSize\(display\.workArea\)/);
     expect(fn).toMatch(/if \(!store\.get\('mainWindowGrown'\)\) \{[\s\S]*grownMainWindowBounds\(/);
     expect(fn).toMatch(/store\.set\('mainWindowGrown', true\);/);
-    // After sign-in the window opens at its own size from the first frame: it
-    // used to take the sign-in window's bounds, show, then grow (a visible
-    // second step). Placed while hidden, and a size it already had is kept.
     const place = wm.slice(wm.indexOf('function placeMainWindowAfterSignIn('), wm.indexOf('\n}\n', wm.indexOf('function placeMainWindowAfterSignIn(')));
     expect(place).toMatch(/if \(!win \|\| win\.isDestroyed\(\) \|\| hadSavedBounds \|\| !signInBounds\) return;/);
     expect(place).toMatch(/centeredWithin\(signInBounds, defaultMainWindowSize\(workArea\), workArea\)/);
-    expect(place).not.toMatch(/setBounds\([^)]*true\)|process\.platform === 'darwin'/);   // no animated grow
+    expect(place).not.toMatch(/setBounds\([^)]*true\)|process\.platform === 'darwin'/);
     const auth = read('ipc/auth.js');
     const start = auth.indexOf('const _obBounds = ');
     const handoff = auth.slice(start, auth.indexOf('windowManager.createTray(store);', start));

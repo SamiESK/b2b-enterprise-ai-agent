@@ -1,24 +1,5 @@
 'use strict';
 
-/**
- * /api/ai-apps — QuickMind's data, read by OTHER AI apps (ADR 0014).
- *
- * The desktop app runs a small MCP server that Claude Desktop, Cursor and the
- * like launch; its tools land here, through the desktop's own signed-in
- * session. Four things are reachable — memory, meeting notes, notes, and past
- * commands — and nothing here writes. Dictation is deliberately absent.
- *
- * ── PRO AND MAX ONLY, ENFORCED HERE ─────────────────────────────────────────
- * The desktop hides the feature on Free, but a client check is a suggestion
- * (CLAUDE.md invariant 4). Every route passes `requireAiApps`, which reads the
- * plan and DENIES when it cannot: `getUserPlan` answers 'free' on a read
- * failure, and anything thrown is a 503 — never a pass (invariant 1).
- *
- * ── WHAT LEAVES ─────────────────────────────────────────────────────────────
- * The user's own content, and only after aiAppsFormat has removed ours:
- * control blocks, internal markers. The caller is another company's model, so
- * nothing here carries instructions — it is data the user chose to share.
- */
 
 const express      = require('express');
 const authenticate = require('../middleware/authenticate');
@@ -31,8 +12,6 @@ const F            = require('../aiAppsFormat');
 const router = express.Router();
 router.use(authenticate);
 
-/** Per-user request budget. Claude may call several tools per answer; this is
- *  an abuse backstop, not a cost gate (the limiter fails open by design). */
 const RATE = { max: 120, windowSeconds: 60 };
 
 async function requireAiApps(req, res, next) {
@@ -52,22 +31,16 @@ async function requireAiApps(req, res, next) {
     req.qmPlan = planName;
     next();
   } catch (e) {
-    // Fail CLOSED: an unverifiable plan is not Pro.
     logger.warn('ai-apps', `gate failed — denying: ${e.message}`);
     res.status(503).json({ error: 'Could not verify your plan — try again shortly.', code: 'gate_unavailable' });
   }
 }
 router.use(requireAiApps);
 
-// GET /api/ai-apps/status — what the desktop shows before offering the tools.
 router.get('/status', (req, res) => {
   res.json({ allowed: true, plan: req.qmPlan });
 });
 
-// ── The reads ───────────────────────────────────────────────────────────────
-// The queries live in aiAppsService.js, shared with the hosted connector
-// (routes/connectorMcp.js). Each answer carries `text` — the exact words the
-// model gets — so the desktop bridge relays rather than re-formats.
 const S = require('../aiAppsService');
 const { formatToolResult } = F;
 

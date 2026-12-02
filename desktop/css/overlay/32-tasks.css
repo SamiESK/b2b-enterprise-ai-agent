@@ -1,14 +1,4 @@
-/* ══════════════════════════════════════════
-   SCHEDULED TASKS (ADR 0023)
-   The Tasks page, and a task's chat: the header with its controls, the line
-   above each update, and earlier updates folded away. The chat's tables live
-   here too: a task's update is usually one, and any answer can be.
-══════════════════════════════════════════ */
 
-/* ── Tables in a chat answer ──────────────────────────────────────────────
-   markdown.js has always made <table>; nothing styled it, so a table read as
-   loose words in a grid. The bubble is pre-wrap for prose; a table's own
-   whitespace is markup, not text. */
 .chat-msg-ai .chat-msg-bubble table{
   width:100%;border-collapse:separate;border-spacing:0;margin:10px 0 6px;
   font-size:14px;line-height:1.45;white-space:normal;
@@ -25,11 +15,8 @@
 }
 .chat-msg-ai .chat-msg-bubble tbody tr:last-child td{border-bottom:none;}
 .chat-msg-ai .chat-msg-bubble tbody tr:hover td{background:rgba(255,255,255,0.03);}
-/* The Source column holds only citation chips: keep it narrow. */
 .chat-msg-ai .chat-msg-bubble td:last-child .ichip{white-space:nowrap;}
 
-/* ── A task's chat ────────────────────────────────────────────────────── */
-/* The header stays at the top of the thread while the updates scroll. */
 .qt-head{
   position:sticky;top:0;z-index:3;
   display:flex;align-items:center;gap:12px;padding:12px 14px;margin:0 0 6px;
@@ -44,14 +31,12 @@
 .qt-head .qt-acts .qmac-btn{white-space:nowrap;}
 .qt-head.qt-stopped .qmac-tile{opacity:.5;}
 
-/* The line above each update: its day and time. */
 .qt-day{
   display:flex;align-items:center;gap:10px;margin:14px 0 2px 34px;
   font-size:12px;color:rgba(255,255,255,0.45);letter-spacing:.02em;
 }
 .qt-day::after{content:'';flex:1;height:1px;background:rgba(255,255,255,0.07);}
 
-/* Earlier updates, one line each until opened. */
 .qt-fold{margin:12px 0 0 34px;display:flex;flex-direction:column;gap:8px;}
 .qt-fold .qt-fl{font-size:11.5px;font-weight:600;color:rgba(255,255,255,0.42);letter-spacing:.06em;}
 .qt-fold .qt-f{
@@ -66,17 +51,12 @@
 .qt-fold .qt-f .qt-fs{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .qt-fold .qt-f .qt-fc{margin-left:auto;color:rgba(255,255,255,0.4);font-size:18px;line-height:1;flex:0 0 auto;}
 
-/* Nothing yet: the first update is on its way, or comes at the next run. */
 .qt-wait{
   display:flex;align-items:center;gap:10px;margin:16px 0 0 34px;
   font-size:13.5px;color:rgba(255,255,255,0.6);
 }
 .qt-wait .qmac-spin{flex:0 0 auto;}
 
-/* ── The Tasks page ───────────────────────────────────────────────────────
-   Header, tabs, search and the welcome banner are Snippets' (sn-*, qm-snip,
-   21-snippets.css / 04b-banner.css), so the pages read as one app. What is
-   the Tasks page's own: the banner's sky tint, the list, the ideas. */
 .qt-banner{
   background:linear-gradient(135deg, rgba(56,189,248,0.13) 0%, rgba(37,99,235,0.10) 50%, rgba(167,139,250,0.10) 100%);
 }
@@ -107,7 +87,6 @@
 .qt-row:hover .qt-change,.qt-row .qt-change:focus-visible{opacity:1;}
 .qt-row .qt-change:hover{background:rgba(255,255,255,0.08);color:#fff;}
 
-/* The pause switch: on = running. */
 .qt-tgl{
   position:relative;flex:0 0 auto;width:38px;height:22px;border-radius:11px;cursor:pointer;
   background:#2563EB;border:none;padding:0;transition:background .18s;
@@ -120,7 +99,6 @@
 .qt-tgl.off::after{left:3px;}
 .qt-tgl:disabled{opacity:.5;cursor:default;}
 
-/* Change when it runs, in place. */
 .qt-edit{
   display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;
   cursor:default;
@@ -137,7 +115,6 @@
   padding:12px 4px 0;font-size:12.5px;color:rgba(255,255,255,0.45);
 }
 .qt-foot[hidden]{display:none;}
-/* Ideas: a starting point for a task, one click opens New task filled in. */
 .qt-ideas-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:26px 0 12px;}
 .qt-ideas-h h3{margin:0;font-size:15px;font-weight:600;color:#fff;}
 .qt-ideas-h span{font-size:12.5px;color:rgba(255,255,255,0.45);}
@@ -157,9 +134,6 @@
 .qt-idea .qt-idea-w{font-size:12.5px;color:rgba(255,255,255,0.55);}
 .qt-idea .qt-idea-d{font-size:12.5px;color:rgba(255,255,255,0.42);line-height:1.45;}
 
-/* Free: tasks are a paid feature. The page keeps its title and its guide;
-   the rest gives way to Memory's paywall, in Tasks' words (memory.js
-   _renderMemoryLock). Only on the server's word: see renderTasksPage. */
 .qt-lock{display:none;max-width:440px;margin:56px auto 0;text-align:center;}
 #tasksView.qt-locked .qt-lock{display:block;}
 #tasksView.qt-locked #qtAddBtn,#tasksView.qt-locked .sn-tabs-row,#tasksView.qt-locked #qtBanner,
@@ -170,9 +144,6 @@
 }
 .qt-lock-k{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#60A5FA;margin-bottom:10px;}
 .qt-lock-h{font-size:24px;font-weight:800;color:#fff;margin:0 0 12px;letter-spacing:-.02em;}
-/* White at set alphas, as on Memory's lock: the page has no ground of its own,
-   so on the glass the wallpaper is right behind the words. 0.62 for the text
-   still read faint over a bright one (2026-10-22). */
 .qt-lock-p{font-size:14px;line-height:1.6;color:rgba(255,255,255,0.8);margin:0 auto 24px;max-width:390px;}
 .qt-lock-list{display:inline-flex;flex-direction:column;gap:12px;text-align:left;margin:0 auto 28px;padding:0;list-style:none;}
 .qt-lock-list li{display:flex;align-items:center;gap:11px;font-size:13px;color:rgba(255,255,255,0.9);}
@@ -187,7 +158,6 @@
 .qt-lock-btn:hover{background:#1D4ED8;}
 .qt-lock-note{margin-top:14px;font-size:12px;color:rgba(255,255,255,0.6);}
 
-/* New task (the modal is Snippets' sn-modal). */
 .qt-modal{width:540px;max-width:calc(100vw - 48px);}
 .qt-modal .qt-prompt{min-height:96px;}
 .qt-note{font-size:12.5px;color:rgba(255,255,255,0.45);margin:4px 0 12px;line-height:1.5;}
@@ -202,9 +172,6 @@
 .qt-row2{display:flex;gap:10px;align-items:flex-end;}
 .qt-row2 > div{flex:1;min-width:0;}
 .qt-row2 > .qt-row2-wide{flex:1.6;}
-/* One height for the three fields: a time input is taller than a text one
-   by its clock button. color-scheme gives the clock, and the day list, the
-   dark look. The arrow is QuickDot's (select.qd-input). */
 .qt-row2 .sn-modal-input{height:46px;color-scheme:dark;}
 .qt-row2 select.sn-modal-input{
   appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:36px;
@@ -217,7 +184,6 @@
 .qt-modal-err{margin:-2px 0 12px;padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.45;
   color:#FECACA;background:rgba(248,113,113,0.10);border:1px solid rgba(248,113,113,0.28);}
 
-/* A chat in History that a task belongs to. */
 .chats-history-task{
   display:inline-flex;align-items:center;gap:4px;margin-left:8px;vertical-align:1px;
   font-size:11px;font-weight:600;color:#7dd3fc;letter-spacing:.02em;

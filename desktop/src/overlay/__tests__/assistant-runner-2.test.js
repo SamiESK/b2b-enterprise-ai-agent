@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * QuickMind Assistant, slice 2 (ADR 0025): type into an app, edit the document
- * in front, and look and click — each run executed for real against fakes of
- * the overlay, the hands and the server's step endpoint.
- */
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -16,7 +11,6 @@ const { runAction, noteHtml, riskyKey, agentFailure } = require(path.join(DESKTO
 const { parseKeys } = require(path.join(DESKTOP, 'lib', 'assistant', 'keys.js'));
 const { editsDiff } = require(path.join(DESKTOP, 'lib', 'assistant', 'runner.js'));
 
-// ── fakes ───────────────────────────────────────────────────────────────────
 function fakeUi(answers = {}) {
   const log = [];
   const asks = [...(answers.asks || [])];
@@ -136,12 +130,6 @@ describe('type into an app (app_type)', () => {
 });
 
 describe('edit the document in front (document_edit): in place, never retyped', () => {
-  // 2026-10-12: asked to update a Google Doc, it selected all, deleted it and
-  // typed a simplified checklist in its place. A change is now made where it
-  // is, with the app's own Find, and nothing else in the document is touched.
-  //
-  // A stand-in app: a document, a Find bar, where the keyboard is, and the
-  // selection. It records anything that would have damaged the document.
   function docApp(text, { noFind = false, focus = 'doc', docRole = 'AXTextArea', title = 'Safari — ReelHunter — Phase 1', loseFind = false, noFindTimes = 0 } = {}) {
     const app = { doc: text, focus, find: '', sel: null, caret: null, html: [], harm: [], escapes: 0, title, noFindLeft: noFindTimes };
     const mac = fakeMac({
@@ -156,14 +144,13 @@ describe('edit the document in front (document_edit): in place, never retyped', 
           return;
         }
         if (k === 'escape') { app.escapes++; if (app.focus === 'find') app.focus = 'doc'; }
-        // Right arrow ends a selection where it ends; Return there starts a new line.
         if (k === 'right' && app.focus === 'doc' && app.sel) { app.caret = app.sel.end; app.sel = null; }
         if (k === 'return' && app.focus === 'doc' && app.caret != null) { app.doc = `${app.doc.slice(0, app.caret)}\n${app.doc.slice(app.caret)}`; app.caret++; }
       },
       typeText: async (t, o) => {
         mac.did.push(['type', t, (o && o.html) || null]);
         if (app.focus === 'find') { app.find = t; if (loseFind) app.focus = 'doc'; return; }
-        if (!app.sel && app.caret != null) {   // a paste at the caret: inserted, nothing typed over
+        if (!app.sel && app.caret != null) {
           app.doc = app.doc.slice(0, app.caret) + t + app.doc.slice(app.caret);
           app.caret += t.length;
           if (o && o.html) app.html.push(o.html);
@@ -180,9 +167,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     return { app, mac };
   }
 
-  // A checklist that draws its own boxes, as Google Docs does: the screen
-  // reader reads "☐ Fix login", but the box is not text, so Find cannot match
-  // it, and a line pasted into the list becomes another item with its box.
   function listApp(items) {
     const app = { items: items.map((i) => ({ ...i })), focus: 'doc', find: '', sel: null, harm: [] };
     const mac = fakeMac({
@@ -236,13 +220,10 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     const { quiet, d } = quietDeps(ui, mac);
     const r = await runAction('document_edit', { edits: TICK_BOTH, summary: 'Ticked 2' }, d);
     expect(r).toMatchObject({ status: 'done', message: 'Made all 2 changes to “Safari — ReelHunter — Phase 1”. Cmd+Z undoes them.', logNote: 'made 2 of 2' });
-    // What was made, for the card's list: what was there, what it became.
     expect(r.details).toEqual({ made: [{ from: '☐ Fix login', to: '☑ Fix login' }, { from: '☐ Add export', to: '☑ Add export' }], missed: [] });
     expect(app.doc).toBe('Bugs\n☑ Fix login\n☑ Add export\nThe notes under it stay as they are.');
     expect(app.harm).toEqual([]);
-    // Every Esc was QuickMind's own: it never stopped the run.
     expect(quiet.length).toBe(app.escapes);
-    // The card shows each change, what was there and what it becomes.
     const [, title, diff, preview] = ui.of('confirm')[0];
     expect(title).toBe('Make these 2 changes to “Safari — ReelHunter — Phase 1”?');
     expect(preview).toBe('Ticked 2');
@@ -264,7 +245,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     expect(app.doc).toBe('Bugs\n☐ Fix login\n☑ Add export\n☐ Fix login');
     expect(r.status).toBe('done');
     expect(r.message).toBe('Made 1 of 3 changes to “Safari — ReelHunter — Phase 1”. 2 couldn\'t be made; they\'re listed below.');
-    // Each one that was not made, and why: the summary lists them.
     expect(r.details.missed).toEqual([
       { text: '☐ Fix login', why: 'in the document more than once' },
       { text: 'Not in it', why: 'not in the document' },
@@ -282,8 +262,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
   });
 
   it('what Find selected must be exactly the text to change, or nothing is typed over it', async () => {
-    // An app's Find ignores case: "☐ fix login" is found for "☐ Fix login",
-    // but it is not what the change was written for.
     const { app, mac } = docApp('Bugs\n☐ fix login');
     const r = await runAction('document_edit', { edits: [{ find: '☐ Fix login', replace: '☑ Fix login' }], summary: 's' }, deps(fakeUi(), mac));
     expect(r.status).toBe('failed');
@@ -295,7 +273,7 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     const { app, mac } = docApp(DOC);
     expect((await runAction('document_edit', { edits: TICK_BOTH, summary: 's' }, deps(fakeUi({ confirms: [{ yes: false }] }), mac))).status).toBe('cancelled');
     expect(app.doc).toBe(DOC);
-    expect(mac.did.every((x) => x[0] === 'open')).toBe(true);   // brought forward to be read, and nothing else
+    expect(mac.did.every((x) => x[0] === 'open')).toBe(true);
   });
 
   it('stopped in the middle, it says what was made', async () => {
@@ -348,7 +326,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
       { text: 'Add import', box: '☐' },
     ]);
     expect(app.harm).toEqual([]);
-    // The first change found that the boxes are drawn; the second went straight to the words.
     expect(mac.did.filter((x) => x[0] === 'type').map((x) => x[1])).toEqual([
       '☐ Fix login', 'Fix login', 'Fix login (fixed in 1.2)',
       'Add export', 'Add export\nAdd import',
@@ -361,7 +338,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     expect(r.status).toBe('failed');
     expect(app.items).toEqual([{ text: 'Fix login', box: '☐' }]);
     expect(app.harm).toEqual([]);
-    // Searched for (once more on the second try), never typed over anything.
     expect(mac.did.filter((x) => x[0] === 'type').map((x) => x[1])).toEqual(['☐ Fix login', '☐ Fix login']);
   });
 
@@ -375,7 +351,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
   });
 
   it('a document that reads as a text field is never selected: nothing is typed, and the log says what had the keyboard', async () => {
-    // Cmd+F could not be told apart from the document, so Cmd+A could select all of it.
     const { app, mac } = docApp(DOC, { docRole: 'AXTextField' });
     const lines = [];
     const r = await runAction('document_edit', { edits: TICK_BOTH, summary: 's' }, deps(fakeUi(), mac, { log: (l) => lines.push(l) }));
@@ -387,8 +362,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
   });
 
   it('a change Find could not reach gets a second try, after the rest, with the document brought back first', async () => {
-    // The first Cmd+F goes nowhere (another app had the keyboard): nothing is
-    // typed, the rest wait, and the second pass makes them all.
     const { app, mac } = docApp(DOC, { noFindTimes: 1 });
     let front = 'Safari';
     mac.frontApp = async () => front;
@@ -397,12 +370,12 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     const lines = [];
     const ui = fakeUi();
     const confirm = ui.confirm;
-    ui.confirm = async (c) => { const a = await confirm(c); front = 'Claude'; return a; };   // the user went elsewhere
+    ui.confirm = async (c) => { const a = await confirm(c); front = 'Claude'; return a; };
     const r = await runAction('document_edit', { edits: TICK_BOTH, summary: 's' }, deps(ui, mac, { log: (l) => lines.push(l) }));
     expect(r).toMatchObject({ status: 'done', message: 'Made all 2 changes to “Safari — ReelHunter — Phase 1”. Cmd+Z undoes them.', logNote: 'made 2 of 2, 2 on a second try' });
     expect(app.doc).toBe('Bugs\n☑ Fix login\n☑ Add export\nThe notes under it stay as they are.');
     expect(app.harm).toEqual([]);
-    expect(opened.filter((a) => a === 'Safari').length).toBeGreaterThanOrEqual(2);   // brought back after the user went elsewhere
+    expect(opened.filter((a) => a === 'Safari').length).toBeGreaterThanOrEqual(2);
     expect(ui.of('status').map((x) => x[1])).toContain('Trying again (1 of 2)');
   });
 
@@ -420,7 +393,7 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     let busy = 0;
     const userActivity = { busySince: () => busy-- === 1, quietFor: () => 2000 };
     const ui = fakeUi();
-    ui.press = () => { ui.log.push(['press']); busy = 1; };   // the user grabs the mouse after the first change
+    ui.press = () => { ui.log.push(['press']); busy = 1; };
     const r = await runAction('document_edit', { edits: TICK_BOTH, summary: 's' }, deps(ui, mac, { userActivity }));
     expect(r.status).toBe('done');
     expect(app.doc).toBe('Bugs\n☑ Fix login\n☑ Add export\nThe notes under it stay as they are.');
@@ -428,8 +401,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
   });
 
   describe('new content after a line, in the document\'s own format (2026-10-12)', () => {
-    // "Using the same format, add a section": a change in place is plain text,
-    // so a heading or a checklist came out as one plain paragraph.
     const SECTION = '## 3. Problem: Screening videos\n\nThe code screens each video first.\n\n**Done when**\n- [ ] Videos that break the terms are flagged.';
 
     it('goes after the whole line, as headings, paragraphs and lists, with nothing typed over', async () => {
@@ -440,10 +411,8 @@ describe('edit the document in front (document_edit): in place, never retyped', 
       expect(app.doc).toBe(`${DOC}\n3. Problem: Screening videos\nThe code screens each video first.\nDone when\n☐ Videos that break the terms are flagged.`);
       expect(app.html).toEqual(['<h2>3. Problem: Screening videos</h2><p>The code screens each video first.</p><p><b>Done when</b></p><ul><li>☐ Videos that break the terms are flagged.</li></ul>']);
       expect(app.harm).toEqual([]);
-      // Found, then the caret to its end, then one new paragraph.
       const keys = mac.did.filter((x) => x[0] === 'key').map((x) => x[1]);
       expect(keys.slice(keys.indexOf('right'))).toEqual(['right', 'return']);
-      // The card shows where it goes and what it adds.
       expect(ui.of('confirm')[0][2].slice(0, 3)).toEqual([
         { op: '~', text: 'After “stay as they are.”' },
         { op: '+', text: '3. Problem: Screening videos' },
@@ -496,7 +465,6 @@ describe('edit the document in front (document_edit): in place, never retyped', 
     expect(r).toMatchObject({ status: 'done', message: 'Made 1 of 2 changes to “Safari — Budget - Google Sheets”. One couldn\'t be made; it\'s listed below.' });
     expect(r.details.missed).toEqual([{ text: 'Food', why: 'adds lines in a spreadsheet' }]);
     expect(ui.of('confirm')[0][4]).toBe('One more change adds lines, which the spreadsheet would paste over the cells below, so it is left out.');
-    // When every change adds lines, nothing is made. Numbers is known by its name.
     const only = docApp('Rent\nFood');
     const r2 = await runAction('document_edit', { app: 'Numbers', edits: [{ find: 'Food', replace: 'Food\nFuel' }], summary: 's' }, deps(fakeUi(), only.mac));
     expect(r2.status).toBe('failed');
@@ -514,7 +482,6 @@ describe('looking and clicking (computer_task)', () => {
   it('looks, clicks where the model points (mapped to the screen), and finishes', async () => {
     const ui = fakeUi();
     const mac = fakeMac();
-    // The look is 500×350 of a 1000×700 window at (100,50): ×2, then offset.
     const agent = agentOf([
       { run: 'r1', say: 'Ticking the boxes', actions: [{ type: 'click', x: 20, y: 40, label: 'Fix login' }, { type: 'click', x: 20, y: 60, label: 'Add export' }] },
       { run: 'r2', done: true, summary: 'Ticked both boxes.' },
@@ -528,10 +495,8 @@ describe('looking and clicking (computer_task)', () => {
     expect(agent.calls[0]).toMatchObject({ run: null, goal: 'Tick every box', app: 'Safari', answer: '' });
     expect(agent.calls[1].run).toBe('r1');
     expect(agent.calls[1].history).toEqual(['clicked "Fix login": ok', 'clicked "Add export": ok']);
-    // The hand gets there first, fast; the overlay lets the click through.
     expect(ui.of('point').some((p) => p[2] === 'Clicking “Fix login”' && p[3] === true)).toBe(true);
     expect(ui.of('acting').map((a) => a[1])).toEqual([true, false, true, false]);
-    // The user's pointer goes back where it was.
     expect(mac.did[mac.did.length - 1]).toEqual(['move', 5, 5]);
   });
 
@@ -557,8 +522,6 @@ describe('looking and clicking (computer_task)', () => {
   });
 
   it('moving the mouse pauses the run until the user is still, then it looks again and carries on', async () => {
-    // 2026-10-12: scrolling the document while Buddy worked stopped the run.
-    // Using the computer is not a stop (Esc and Stop are).
     let n = 0;
     const mac = fakeMac({ cursor: () => (n++ < 2 ? { x: 140, y: 130 } : { x: 600, y: 600 }) });
     const agent = agentOf([
@@ -590,7 +553,6 @@ describe('looking and clicking (computer_task)', () => {
     const lines = [];
     const r = await runAction('computer_task', { goal: 'g' }, deps(fakeUi(), mac, { agent, userActivity, log: (l) => lines.push(l) }));
     expect(r.status).toBe('done');
-    // A was clicked, then the user scrolled: B was planned for a screen that has changed.
     expect(mac.did.filter((d) => d[0] === 'click').map((d) => d[2])).toEqual([130, 210]);
     expect(agent.calls[1].history.join('\n')).toContain('paused while the user used the Mac');
     expect(lines.join('\n')).toContain('paused: the user is using the Mac');

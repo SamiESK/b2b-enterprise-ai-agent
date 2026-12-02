@@ -1,6 +1,3 @@
-/* ═══════════════════════════════════════
-   TRANSCRIPT SECTION
-═══════════════════════════════════════ */
 .transcript-section {
   padding:10px 12px 10px 14px;
   border-bottom:1px solid var(--bdr);
@@ -17,7 +14,6 @@
   display:flex; align-items:center; gap:4px;
 }
 
-/* Editable transcript textarea */
 .transcript-input {
   width:100%;
   background:var(--surf); border:1px solid var(--bdr);
@@ -32,9 +28,6 @@
 .transcript-input::placeholder { color:var(--t3); }
 .transcript-input:focus { border-color:var(--ac-bdr); box-shadow:0 0 0 3px rgba(123,110,246,0.08); }
 
-/* ═══════════════════════════════════════
-   COMMAND ROW
-═══════════════════════════════════════ */
 .command-section {
   padding:6px 12px 18px;
   margin-bottom:0;
@@ -48,7 +41,6 @@
 }
 .command-section.show { display:flex; }
 
-/* Hide the old "COMMAND" label — replaced by clean layout */
 .sec-label { display:none !important; }
 
 
@@ -75,7 +67,6 @@
   color:rgba(255,255,255,0.55); pointer-events:none;
   display:block;
 }
-/* Rich paste formatting — constrained to input size */
 .command-row [contenteditable] * { font-size:inherit !important; font-family:inherit !important; color:inherit !important; line-height:inherit !important; margin:0; padding:0; }
 .command-row [contenteditable] strong, .command-row [contenteditable] b { font-weight:700; }
 .command-row [contenteditable] em, .command-row [contenteditable] i { font-style:italic; }
@@ -117,14 +108,12 @@
 .cmd-send-btn:disabled { background:rgba(255,255,255,0.12); transform:none; }
 .cmd-send-btn svg { width:15px; height:15px; position:relative; z-index:1; }
 
-/* Has-text mode — send button turns command-blue when cmdInput is non-empty */
 .cmd-send-btn.has-text {
   background: #1d4ed8;
   color: #fff;
 }
 .cmd-send-btn.has-text:disabled { background: rgba(255,255,255,0.12); }
 
-/* Stop mode — send button becomes a red stop square */
 .cmd-send-btn.stop-mode {
   background:var(--red, #f87171); color:#fff;
   box-shadow:0 1px 8px rgba(248,113,113,0.25);
@@ -143,7 +132,6 @@
   50% { box-shadow:0 1px 14px rgba(248,113,113,0.45); }
 }
 
-/* ── Listening pill — matches command-row layout ── */
 .listening-pill {
   display: none;
   align-items: center;
@@ -154,7 +142,6 @@
   padding: 4px 4px 4px 6px;
 }
 
-/* Blue confirm/done button — left, same footprint as mic btn */
 .listen-cancel-btn {
   width: 38px; height: 38px;
   display: flex; align-items: center; justify-content: center;
@@ -167,11 +154,8 @@
 .listen-cancel-btn:hover { background: #2563eb; transform: scale(1.06); }
 .listen-cancel-btn svg { width: 15px; height: 15px; }
 
-/* Center: bars + label */
 .listen-center {
   flex: 1;
-  /* A flex item will not shrink below its content unless told to. Without this
-     a long label pushes the clock off the end instead of being clipped. */
   min-width: 0;
   display: flex;
   align-items: center;
@@ -185,19 +169,11 @@
   font-weight: 400;
   color: rgba(255,255,255,0.50);
   font-family: var(--font);
-  /* THE REAL BOUND. mic.js caps the app name too, but a cap is a guess about
-     how many characters fit and this is the guarantee: whatever lands here, it
-     is one line and it ends inside the capsule. */
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* ── "It is recording RIGHT NOW" ──
-   The bars answer "can it hear me?" (they are analyser-driven), but bars alone
-   read as decoration when the room is quiet. A pulsing red dot is the one
-   unambiguous recording signal, and it is the same dot the main app's chat
-   composer uses, so the two surfaces say the same thing the same way. */
 .listen-label::before {
   content: '';
   display: inline-block;
@@ -209,7 +185,6 @@
   animation: listen-live 1.4s ease-in-out infinite;
 }
 @keyframes listen-live { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-/* Transcribing: the mic is already off, so a red "live" dot would be a lie. */
 .listening-pill.processing .listen-label::before,
 .listening-pill.done .listen-label::before {
   background: rgba(255,255,255,0.35);
@@ -223,7 +198,6 @@
   color: rgba(255,255,255,0.42);
   font-family: var(--font);
 }
-/* Nothing to count once the recording has stopped. */
 .listening-pill.processing .listen-time,
 .listening-pill.done .listen-time { display: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -252,7 +226,6 @@
   50%       { transform: scaleY(1);   opacity: 1;   }
 }
 
-/* Processing state — pill stays visible while transcribing */
 .listening-pill.processing .listen-bars span {
   animation: listen-proc 1.2s ease-in-out infinite;
   opacity: 0.5;
@@ -265,7 +238,6 @@
   0%, 100% { transform: scaleY(0.3); opacity: 0.3; }
   50%      { transform: scaleY(0.8); opacity: 0.6; }
 }
-/* Confirm button becomes a spinner while processing */
 .listening-pill.processing .listen-cancel-btn {
   background: transparent;
   border: 1px solid rgba(255,255,255,0.10);
@@ -283,20 +255,12 @@
   border-radius: 50%;
   animation: listen-spin 0.7s linear infinite;
 }
-/* Cancel button disabled while processing */
 .listening-pill.processing .listen-stop-btn {
   opacity: 0.3;
   pointer-events: none;
 }
 @keyframes listen-spin { to { transform: rotate(360deg); } }
 
-/* ── Dictation variant — the same capsule, declared as DICTATION ──
-   Command's listening pill wears the brand blue (the command identity across
-   the app). Dictation's identity everywhere else is the neutral/dark pill, so
-   the confirm button swaps blue for white-on-dark and the label carries the
-   one load-bearing difference: WHERE the text will land ("Dictating into
-   Safari…"). Same bars, same ✓/× semantics — one vocabulary for "the mic is
-   live", two identities. */
 .listening-pill.dictation .listen-cancel-btn {
   background: rgba(255,255,255,0.92);
   color: #0a0a0b;
@@ -305,11 +269,6 @@
 .listening-pill.dictation .listen-cancel-btn:hover { background: #ffffff; }
 .listening-pill.dictation .listen-label { color: rgba(255,255,255,0.66); }
 
-/* ── Paste confirmation beat ──
-   The RESULT of a dictation is invisible from the strip — the text landed in
-   another window — so without this beat, finishing one looks like nothing
-   happened. ~1.5s ("Pasted into Safari"), green check, then the command row
-   returns. Both buttons retire: there is nothing left to confirm or cancel. */
 .listening-pill.done .listen-bars { display: none; }
 .listening-pill.done .listen-label { color: rgba(255,255,255,0.78); }
 .listening-pill.done .listen-cancel-btn {
@@ -322,7 +281,6 @@
 .listening-pill.done .listen-cancel-btn::after { display: none; }
 .listening-pill.done .listen-stop-btn { display: none; }
 
-/* Grey cancel/X button — right, same footprint as send btn */
 .listen-stop-btn {
   width: 38px; height: 38px;
   display: flex; align-items: center; justify-content: center;
@@ -335,7 +293,6 @@
 .listen-stop-btn:hover { background: rgba(255,255,255,0.18); color: #fff; transform: scale(1.06); }
 .listen-stop-btn svg { width: 15px; height: 15px; }
 
-/* ── File attachment ── */
 .cmd-attach-btn {
   width:28px; height:28px;
   display:flex; align-items:center; justify-content:center;
@@ -351,7 +308,6 @@
 }
 .cmd-attach-btn svg { width:13px; height:13px; }
 
-/* File preview card — shown below the input when a file is attached */
 .file-badge-row {
   display:flex; padding:0 2px;
   animation: fileBadgeIn 0.18s ease;

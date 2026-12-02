@@ -1,36 +1,10 @@
 'use strict';
 
-/**
- * meetingNotesDistill.js — the saved "Notes" section is a DISTILLATION, not the
- * live log.
- *
- * The live notes (routes/meetings.js LIVE_NOTES_PROMPT) are built to GROW while
- * a meeting runs — add, never delete, never return fewer sections — because a
- * live panel that rewrites itself every tick flickers and loses the reader's
- * place. That is the right contract for the live view and the wrong one for
- * the permanent record: saved as-is, a 40-minute meeting reads as sixty
- * bullets of play-by-play ("The workflow involves…", "The process aims to…")
- * and the two things that mattered are somewhere in the middle.
- *
- * So at save time the summary model also returns `notes` — the same topic
- * sections, rewritten from the FULL transcript with an explicit "only what
- * matters" rule — and this module turns that into what is stored: hard caps on
- * sections and bullets per section (the model is asked for few, the caps make
- * it a guarantee), near-duplicate bullets folded, and the live notes as the
- * fallback when the model gave nothing usable, capped the same way so a bad
- * pass can never make the page worse than the caps allow. Title, summary,
- * decisions and action items still come from the live notes — those were
- * never the problem.
- *
- * Pure: notes in, notes out. Tested directly.
- */
 
 const DEFAULTS = Object.freeze({ maxSections: 8, maxBullets: 5, maxBulletChars: 240, maxHeadingChars: 80 });
 
 const clean = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 
-// Two bullets say the same thing when, stripped of case, punctuation and
-// filler openers, one is the other or begins with it.
 function bulletKey(b) {
   return String(b).toLowerCase()
     .replace(/^(the |a |an |this |that |it |there )/, '')
@@ -68,12 +42,6 @@ function normalizeSections(raw, o) {
   return out;
 }
 
-/**
- * @param {Array|null} modelNotes  the summary model's `notes` sections (distilled from the full transcript)
- * @param {object|null} liveNotes  the sanitized live notes (routes/meetings.js _sanitizeLiveNotes) — fallback + metadata
- * @param {object} [opts]          caps (see DEFAULTS)
- * @returns {object|null} a live_notes-shaped object for storage, or null when there is nothing at all
- */
 function distillNotes(modelNotes, liveNotes, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   const live = liveNotes && typeof liveNotes === 'object' ? liveNotes : {};
@@ -89,7 +57,7 @@ function distillNotes(modelNotes, liveNotes, opts = {}) {
     sections,
     decisions,
     action_items: actionItems,
-    distilled: source,   // receipt for the log and for tests: which source the sections came from
+    distilled: source,
   };
 }
 

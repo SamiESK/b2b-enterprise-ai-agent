@@ -1,17 +1,3 @@
-/**
- * Keeping the session alive (apiClient.js, "Keeping the session alive").
- *
- * Field report, 2026-10-27: the strip answered a question with "Invalid or
- * expired token" — an hour into a session, the command stream sent the
- * expired token and showed the API's 401 as the answer. request() renewed on
- * a 401; the stream never did. And four separate code paths renewed on their
- * own with the same refresh token, which GoTrue rotates on every use.
- *
- * Here the real client talks to a stand-in API on localhost that behaves like
- * ours: it accepts only live access tokens, and its /api/auth/refresh rotates
- * the refresh token STRICTLY (a spent one is refused, as GoTrue does outside
- * its reuse window) — so any second renewal with the same token fails a test.
- */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -26,19 +12,17 @@ const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 let serial = 0;
-/** A JWT-shaped token expiring `inSec` from now (negative: already expired). */
 const jwt = (inSec) => `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(Date.now() / 1000) + inSec, n: ++serial })}.sig`;
 
-// ── The stand-in API ───────────────────────────────────────────────────────
 const api = {
-  live: new Set(),          // access tokens the API accepts
-  refresh: null,            // the one refresh token that may be used now
-  mode: 'ok',               // /api/auth/refresh: ok | refuse | down
-  mfa: false,               // /api/ai/command answers 401 mfa_required
-  dropNextWrite: false,     // the next POST /api/thing loses its connection
+  live: new Set(),
+  refresh: null,
+  mode: 'ok',
+  mfa: false,
+  dropNextWrite: false,
   calls: { refresh: 0, thing: 0, command: 0 },
-  seen: [],                 // bearer tokens seen by /api/thing and /api/ai/command
-  writes: [],               // bodies accepted by POST /api/thing
+  seen: [],
+  writes: [],
 };
 
 function resetApi() {
@@ -105,7 +89,6 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise((r) => server.close(r)));
 
-/** A fresh client (module state is per process), pointed at the stand-in. */
 function client() {
   process.env.API_BASE_URL = `http://127.0.0.1:${port}`;
   const p = require.resolve('../apiClient.js');
@@ -116,7 +99,6 @@ function client() {
   return require(p);
 }
 
-/** Signed in with an access token in the given state and a usable refresh token. */
 function signedIn(c, { expired = false, rejected = false } = {}) {
   const access = jwt(expired ? -30 : 3600);
   if (!expired && !rejected) api.live.add(access);
@@ -142,11 +124,11 @@ describe('request(): an hour in, the user never sees the hour', () => {
     const old = signedIn(c, { expired: true });
     expect(await c.request('GET', '/api/thing')).toEqual({ ok: true });
     expect(api.calls.refresh).toBe(1);
-    expect(api.calls.thing).toBe(1);                 // no 401 round trip first
+    expect(api.calls.thing).toBe(1);
     expect(api.seen[0]).not.toBe(old);
     expect(saved).toHaveBeenCalledTimes(1);
     expect(saved).toHaveBeenCalledWith(c.getAuthToken(), api.refresh);
-    expect(c.getRefreshToken()).toBe(api.refresh);    // the rotated one, kept
+    expect(c.getRefreshToken()).toBe(api.refresh);
   });
 
   it('a 401 for a token that looked fine renews and retries once', async () => {
@@ -192,7 +174,6 @@ describe('the command stream (the strip, the overlay, the pill)', () => {
     const reqs = evs.filter((e) => e.type === 'stream_req').map((e) => e.req);
     expect(reqs).toHaveLength(2);
     expect(reqs[1]).not.toBe(reqs[0]);
-    // The 401 is never shown: the answer is the second attempt's, and only it.
     expect(evs.filter((e) => e.type !== 'stream_req')).toEqual([{ type: 'chunk', text: 'hello' }, { type: 'done' }]);
     expect(api.calls.command).toBe(2);
     expect(api.calls.refresh).toBe(1);
@@ -222,9 +203,7 @@ describe('only the auth server REFUSING the refresh token ends a session', () =>
     const evs = await collect(c.streamAICommand({ command: 'x' }));
     expect(evs.find((e) => e.type === 'error')).toMatchObject({ code: 'auth_expired', status: 401 });
     expect(evs.find((e) => e.type === 'error').message).toMatch(/Sign in again/);
-    // One refusal heard; every later ask in the next minute is answered locally.
     expect(api.calls.refresh).toBe(1);
-    // Signing in again brings a new refresh token, which is tried at once.
     api.mode = 'ok';
     signedIn(c, { expired: true });
     expect(await c.request('GET', '/api/thing')).toEqual({ ok: true });
@@ -255,9 +234,8 @@ describe('a write made offline and replayed later', () => {
     const c = client();
     signedIn(c);
     api.dropNextWrite = true;
-    expect(await c.request('POST', '/api/thing', { note: 'written offline' })).toEqual({});   // queued
+    expect(await c.request('POST', '/api/thing', { note: 'written offline' })).toEqual({});
     expect(c.getQueueLength()).toBe(1);
-    // …and by the time the network is back, the hour has passed.
     c.setAuthToken(jwt(-30));
     await c.flushQueue();
     expect(c.getQueueLength()).toBe(0);
@@ -272,10 +250,8 @@ describe('one renewal for the whole app (source)', () => {
   it('desktop/ipc/auth.js renews only through apiClient', () => {
     expect(auth).not.toMatch(/refreshAccessToken\(/);
     expect(auth).toMatch(/return freshAccessToken\(60000\);/);
-    // The integration / MCP / delete-account calls ride apiClient's request.
     expect(auth).toMatch(/return apiRequest\(method, pathname, body, \{ noQueue: true, timeoutMs: 15000 \}\);/);
     expect(auth).not.toMatch(/function _rawApiRequest/);
-    // Rename and change-password start from a current token.
     const rename = auth.slice(auth.indexOf('ipcMain.handle("auth:update-profile"'), auth.indexOf('ipcMain.handle("auth:pick-avatar"'));
     expect(rename).toMatch(/let token = await _freshAccessToken\(\);/);
     expect(rename).toMatch(/if \(getAuthToken\(\) === token\) await refreshSession\(\);/);

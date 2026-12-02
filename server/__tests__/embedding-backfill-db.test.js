@@ -4,15 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Memory saved without an embedding gets one (embeddingBackfill.js), against a
-// REAL Postgres with pgvector: a GOFSCO tester found 0 of 26 memories and 0 of
-// 14 chunks embedded on the on-prem server (its image predated TEI), so memory
-// search ran on keywords only, and nothing ever went back for them. Runs when
-// QM_TEST_DATABASE_URL names a database (it DROPS the public schema of it):
-//
-//   QM_TEST_DATABASE_URL=postgres://qm@127.0.0.1:5432/qmtest npx vitest run __tests__/embedding-backfill-db.test.js
-//
-// The -db tests take turns (fixtures/realDbTurn.js).
 
 const URL_ = process.env.QM_TEST_DATABASE_URL;
 const require = createRequire(import.meta.url);
@@ -74,7 +65,6 @@ describe.skipIf(!URL_)('memory saved without an embedding, against a real databa
     expect(await embeddingOf('memory_chunks', c1)).not.toBe(null);
     expect(await embeddingOf('user_memory', kept)).toBe(before);
     expect(await embeddingOf('user_memory', old)).toBe(null);
-    // A second pass finds nothing left.
     const calls = [];
     expect(await B.backfillMissingEmbeddings({ embed: fake(calls), env: ENV })).toMatchObject({ user_memory: 0, memory_chunks: 0 });
     expect(calls).toEqual([]);

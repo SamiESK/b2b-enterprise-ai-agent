@@ -1,22 +1,5 @@
 'use strict';
 
-/**
- * analytics.js — desktop product analytics via PostHog's HTTP API. Zero deps.
- *
- * PRIVACY CONTRACT (absolute): events carry names, counts, durations, booleans,
- * and short enums ONLY — never dictation/transcript text, commands, filenames,
- * or screen content. The sanitizer enforces this mechanically. Identity is an
- * anonymous per-install UUID (no email, no name). Session replay is never used.
- *
- * ALWAYS ON. There used to be a Settings toggle ("Share anonymous usage stats",
- * persisted as `telemetryEnabled`); it was removed, and a stale `false` left in
- * an older install's store is deliberately not honoured. What makes this
- * acceptable is the privacy contract above, enforced by the sanitizer — not a
- * switch.
- *
- * No-op unless POSTHOG_API_KEY is present (dev: root .env; packaged: client.env
- * via make-client-env.js whitelist).
- */
 
 const https = require('https');
 const crypto = require('crypto');
@@ -35,12 +18,8 @@ function _getStore() {
   return _store;
 }
 
-// No opt-out switch — see the header. Kept as a function so the call sites
-// read as the policy check they are, and so re-adding one is a one-line change.
 function _optedOut() { return false; }
 
-// Anonymous, stable per-install id — random UUID minted once, never derived
-// from any personal data.
 let _deviceId = null;
 function _distinctId() {
   if (_deviceId) return _deviceId;
@@ -83,7 +62,7 @@ function _flush() {
     req.on('error', () => {});
     req.on('timeout', () => { try { req.destroy(); } catch {} });
     req.end(body);
-  } catch { /* analytics must never break the app */ }
+  } catch { }
 }
 
 function _schedule() {
@@ -92,14 +71,8 @@ function _schedule() {
   if (_timer.unref) _timer.unref();
 }
 
-/**
- * Track a product event (fire-and-forget, content-free, opt-out-aware).
- * @param {string} event  snake_case event name
- * @param {object} [props] numbers/booleans/short enums only
- */
 function track(event, props) {
   if (!ENABLED || !event || _optedOut()) return;
-  // $set = PostHog person properties — sanitized like everything else.
   const { $set, ...rest } = props || {};
   _queue.push({
     event,
@@ -116,13 +89,6 @@ function track(event, props) {
   if (_queue.length >= 20) _flush(); else _schedule();
 }
 
-/**
- * Link this install's anonymous device UUID to the signed-in user's server id,
- * so PostHog merges desktop + server events into ONE person (the per-user
- * journey view). Called once per sign-in; PostHog dedupes repeats. Respects
- * opt-out like everything else.
- * @param {string} userId the server-side user UUID
- */
 function alias(userId) {
   if (!ENABLED || !userId || _optedOut()) return;
   _queue.push({
@@ -131,17 +97,11 @@ function alias(userId) {
     properties: { alias: _distinctId(), source: 'desktop' },
     timestamp: new Date().toISOString(),
   });
-  _flush();  // identity linking should land promptly, not sit in the batch
+  _flush();
 }
 
 function flush() { _flush(); }
 
-// ── Feature flags ─────────────────────────────────────────────────────────────
-// Remote switches from PostHog's /decide API, evaluated for this install's
-// device id. prefetchFlags() runs at app launch and every 5 minutes, so
-// getFlag() answers instantly from cache at decision points (meeting start).
-// Any failure returns the caller's default — flags only degrade to shipped
-// behavior. Opt-out disables flag fetches along with telemetry.
 let _flags = null;
 let _flagsAt = 0;
 
@@ -168,14 +128,9 @@ function prefetchFlags() {
     req.end(body);
   } catch {}
 }
-// Refresh every 5 minutes so a flipped flag reaches running apps within minutes.
 const _flagTimer = setInterval(prefetchFlags, 5 * 60 * 1000);
 if (_flagTimer.unref) _flagTimer.unref();
 
-/**
- * Read a feature flag from the prefetched cache (sync, instant). Returns the
- * flag value (boolean or variant string) or `def` when unknown/unavailable.
- */
 function getFlag(name, def) {
   if (!ENABLED || !_flags) return def;
   const v = _flags[name];

@@ -1,4 +1,3 @@
-/* ══ STRIP THEME — dark only ══ */
 import { CFG, applyOpacity } from './state.js';
 
 export function applyStripTheme() {

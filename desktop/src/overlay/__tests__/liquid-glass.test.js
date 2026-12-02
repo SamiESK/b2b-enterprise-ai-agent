@@ -10,12 +10,6 @@ const D = path.resolve(__dirname, '../../..');
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 const LG_PATH = path.join(D, 'lib/liquidGlass.js');
 
-/**
- * LIQUID GLASS ON THE MAIN WINDOW — a macOS 26 trial behind an opt-in setting.
- * The window is created TRANSPARENT for it, so the one rule that must never
- * break: no glass, no transparency. A transparent window with nothing behind
- * the page is an invisible window.
- */
 const fresh = () => { delete require.cache[LG_PATH]; return require(LG_PATH); };
 const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
 const realGetSV = process.getSystemVersion;
@@ -40,14 +34,13 @@ describe('lib/liquidGlass.js decides', () => {
   });
 
   it('is never used off macOS, or when the user has switched it off', () => {
-    expect(fresh().shouldUse(store(true))).toBe(false);          // this test host is not a Mac
+    expect(fresh().shouldUse(store(true))).toBe(false);
     asMac('26.0'); expect(fresh().shouldUse(store(false))).toBe(false);
   });
 
   it('is NOT used when the native module fails to load, so the window stays opaque', () => {
     asMac('26.0');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // On this Linux host the darwin binary cannot be dlopen'd: the real failure path.
     const lg = fresh();
     expect(lg.shouldUse(store(true))).toBe(false);
     expect(lg.apply({ isDestroyed: () => false, getNativeWindowHandle: () => Buffer.alloc(8) })).toBe(-1);
@@ -90,7 +83,6 @@ describe('the main window is wired for it', () => {
     const fn = WM.slice(WM.indexOf('const _rebuildMainGlass = '), WM.indexOf('// ── macOS FULLSCREEN TRANSITION SHIELD'));
     expect(fn.indexOf('if (state.mainWindowLiquidGlass) {')).toBeLessThan(fn.indexOf('setVibrancy(null)'));
     expect(fn).toMatch(/liquidGlass\.apply\(w, \{ radius: _fillKind\(\) \? 0 : liquidGlass\.LIQUID_GLASS_RADIUS \}\);\s*return;/);
-    // The un-minimize rebuild and the deferred fullscreen rebuild both use it.
     const hr = WM.slice(WM.indexOf('const _hardResetVibrancy = '), WM.indexOf("state.mainWindow.on('restore', _hardResetVibrancy)"));
     expect(hr).toMatch(/_rebuildMainGlass\(win\);/);
     expect(hr).not.toMatch(/\.setVibrancy\(/);
@@ -109,7 +101,6 @@ describe('the page wears a lighter tint over it from the first frame', () => {
 
   it('the shade arrives finished from JS; CSS keeps only a first-launch fallback, and the corner matches the glass', () => {
     const T = read('css/overlay/01-tokens.css');
-    // No !important override any more: it would beat the inline, finished colour.
     expect(T).toMatch(/\[data-platform=darwin\]\.qm-liquid-glass\{\s*--bg-base: rgba\(18,18,18,0\);\s*\}/);
     expect(T).not.toMatch(/qm-liquid-glass\{\s*--bg-base:[^}]*!important/);
     expect(T).not.toMatch(/\.qm-liquid-glass\.qm-fullscreen\{/);
@@ -137,19 +128,11 @@ describe('setting and packaging', () => {
     const P = JSON.parse(read('package.json'));
     expect(P.optionalDependencies['electron-liquid-glass']).toBe('1.1.1');
     expect(P.dependencies?.['electron-liquid-glass']).toBeUndefined();
-    // Every dependency sits outside app.asar since ADR 0042 (node_modules/**),
-    // this binary included; before that, its prebuilds had an entry of their own.
     expect(P.build.asarUnpack.some((g) => g === 'node_modules/**' || g === 'node_modules/electron-liquid-glass/prebuilds/**'),
       'its native binary must sit outside app.asar').toBe(true);
   });
 });
 
-/**
- * STEP 1 ON THE STRIP: the same switch puts Liquid Glass in the pill, the
- * sliver and the expanded strip. That window's glass is qm-backdrop's own
- * native view under an animated mask, so the material swaps INSIDE that
- * machinery and every shape, morph and repair keeps working unchanged.
- */
 describe('the strip: qm-backdrop hosts NSGlassEffectView under the same mask', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
 
@@ -165,15 +148,12 @@ describe('the strip: qm-backdrop hosts NSGlassEffectView under the same mask', (
     expect(br.indexOf('b.vev = nil;')).toBeLessThan(br.indexOf('[[glassCls alloc] initWithFrame:GlassFrame(b)]'));
     expect(br).toMatch(/\[b\.container addSubview:b\.glass\];/);
     expect(br).toMatch(/BuildMask\(b, win, CGRectIsNull\(b\.shape\) \? b\.container\.bounds : b\.shape, b\.radius\);/);
-    // BuildMask masks the effect view when there is one, else the container.
     const bm = MM.slice(MM.indexOf('static void BuildMask('), MM.indexOf('static NSString* ApplyShapeNow('));
     expect(bm).toMatch(/if \(b\.vev\) \{[\s\S]*\} else if \(b\.container\) \{[\s\S]*b\.container\.layer\.mask = b\.mask;/);
-    // Going back to the effect view removes the glass first.
     expect(MM).toMatch(/\} else \{[\s\S]{0,200}if \(b\.glass\) \{ DropTint\(b\); \[b\.glass removeFromSuperview\]; b\.glass = nil; \}\n {8}\/\/ Never a DEPRECATED member/);
   });
 
   it('teardown, "none" and the repair pass all know about the glass view', () => {
-    // …and so does the edge drawn on the glass (setEdge), which lives in the same host.
     expect(MM).toMatch(/static void TeardownInternal\(Backdrop& b\) \{\n {2}DropTint\(b\);\n {2}DropRim\(b\);\n {2}b\.rimWanted = false;\n {2}if \(b\.glass\) \{ \[b\.glass removeFromSuperview\]; b\.glass = nil; \}/);
     expect(MM).toMatch(/if \(kind == "none"\) \{\n {8}if \(b\.glass\) \{ \[b\.glass removeFromSuperview\]; b\.glass = nil; \}/);
     expect(MM).toMatch(/\[repaired addObject:@"glassViewSuperview"\];/);
@@ -184,18 +164,11 @@ describe('the strip: qm-backdrop hosts NSGlassEffectView under the same mask', (
     const B = read('lib/backdrop.js');
     expect(B).toMatch(/if \(IS_MAC && o\.material === 'acrylic'\) o\.material = _macLiquidGlass \? 'liquidGlass' : MAC_MATERIAL;/);
     expect(B).toMatch(/setMacLiquidGlass,/);
-    // The strip follows the main window's decision, so the two always match.
     expect(read('lib/windowManager.js')).toMatch(/try \{ backdrop\.setMacLiquidGlass\(useLiquidGlass\); \} catch \{\}/);
-    // The native facade passes the name through instead of flattening it.
     expect(read('native/qm-backdrop/index.js')).toMatch(/entry\.materialOpts\.material = o\.material === 'none' \? 'none' : String\(o\.material\);/);
   });
 });
 
-/**
- * STEP 1b: the strip's Liquid Glass came out a milky grey beside the dark app.
- * The CSS shade was tuned over Apple's DARK popover material; Liquid Glass is
- * far lighter underneath. So the glass carries its own dark tint now.
- */
 describe('the strip glass is tinted dark, like the app', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
 
@@ -216,12 +189,6 @@ describe('the strip glass is tinted dark, like the app', () => {
   });
 });
 
-/**
- * STEP 1c: Liquid Glass flattens in a window that is not key, so clicking
- * between the app and the strip swapped their looks. A probe on focus vs blur
- * found the one difference: a CASDFLayer (the lens) goes 1 -> 0. pinGlassLook
- * holds it at one opacity for every glass view in a window, across focus.
- */
 describe('one look whatever has focus', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
 
@@ -232,7 +199,6 @@ describe('one look whatever has focus', () => {
       expect(MM).toContain(n);
     }
     expect(MM).toMatch(/exports\.Set\("pinGlassLook",\s+Napi::Function::New\(env, PinGlassLook\)\);/);
-    // The subdued pin did nothing and is gone.
     expect(MM).not.toMatch(/set_subduedState/);
   });
 
@@ -257,11 +223,6 @@ describe('glassProbe: a read-only diagnostic for the focus look', () => {
   });
 });
 
-/**
- * OPTION 2: the lens layer was one piece of ~20. macOS swaps the glass's
- * CABackdropLayer filter recipe on focus change; the focused recipe is
- * snapshotted while focused and written back (transition cancelled) when not.
- */
 describe('hold the focused recipe: snapshot and restore the backdrop filters', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
 
@@ -296,12 +257,6 @@ describe('a never-focused glass borrows the latest focused recipe (no switch at 
 });
 
 
-/**
- * NEVER GREY: the restore runs after macOS has switched to the unfocused
- * recipe, so the grey could still flash. The glass windows now tell AppKit
- * they always LOOK focused (appearance queries only, never isKeyWindow), and
- * their glass views skip the per-view key-change update.
- */
 describe('glass windows always look focused (appearance only)', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
   const hold = MM.slice(MM.indexOf('static void HoldActiveLook('), MM.indexOf('static void BuildMask('));
@@ -319,7 +274,6 @@ describe('glass windows always look focused (appearance only)', () => {
   it('every other window and view keeps the original implementation', () => {
     expect(MM).toMatch(/IMP orig = OrigImpFor\(self, sel\);\s*return orig \? \(\(BOOL \(\*\)\(id, SEL\)\)orig\)\(self, sel\) : NO;/);
     expect(MM).toMatch(/if \(!g_bypassKeySkip && InActiveLook\(w\) && !ReallyFocused\(w\)\)/);
-    // An inherited override is never wrapped twice (that would recurse).
     expect(MM).toMatch(/if \(cur == imp\) return;/);
   });
 
@@ -337,12 +291,6 @@ describe('glass windows always look focused (appearance only)', () => {
   });
 });
 
-/**
- * THE STRIP TOO: it is a non-activating panel that boots unfocused, so its
- * glass read "not focused" on the one refresh and then, with later updates
- * skipped, stayed grey. And the backstop restore wrote another size's (or the
- * main window's) recipe over a glass that was already holding its own.
- */
 describe('the strip holds the focused look too', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
   const hold = MM.slice(MM.indexOf('static void HoldActiveLook('), MM.indexOf('static void BuildMask('));
@@ -365,16 +313,10 @@ describe('the strip holds the focused look too', () => {
   });
 });
 
-/**
- * ONE SHADE: the strip, the silent pill and the expanded pill must carry the
- * main window's tint level exactly. The app's is CSS over the glass, the slider
- * alpha x 0.55, with no tint in the glass; the strip family now gets the same.
- */
 describe('Liquid Glass: the strip family carries the main window shade', () => {
   it('the CSS fallback is the shade at the default slider position', async () => {
     const g = (await import('../../../lib/glassShade.js')).default;
     const B = (await import('../../../lib/backdrop.js')).default;
-    // The default is 0 now: the first frame is the bare glass.
     expect(g.css(B.MAC_OVERLAY_ALPHA_USER_DEFAULT, { liquid: true })).toBe('rgba(18,18,18,0)');
     expect(read('css/overlay/01-tokens.css')).toMatch(/\[data-platform=darwin\]\.qm-liquid-glass\{\s*--bg-base: rgba\(18,18,18,0\);/);
   });
@@ -387,7 +329,6 @@ describe('Liquid Glass: the strip family carries the main window shade', () => {
       expect(backdrop.macStripAlpha(0.6)).toBeCloseTo(0.33, 6);
       expect(backdrop.macStripVars(0.6)['--qm-glass-shade']).toBe(backdrop.macTintCss(0.33));
       expect(backdrop.macStripVars(0.6)['--bg']).toBe(backdrop.macTintCss(0.33));
-      // Below 0 is bare glass now (the frost was removed), on the strip too.
       expect(backdrop.macStripVars(-0.2)['--qm-glass-shade']).toBe('rgba(18,18,18,0)');
     } finally {
       backdrop.setMacLiquidGlass(false);
@@ -395,9 +336,6 @@ describe('Liquid Glass: the strip family carries the main window shade', () => {
   });
 
   it('the strip-family shade is a native layer under Liquid Glass too, on the same curve as the app', () => {
-    // A flat colour over the glass composites the same from CSS or a layer, so
-    // the app (CSS) and the strip (layer) still match; the layer is cut by the
-    // glass's own mask, so mid-morph it cannot drift off the edge.
     const B = read('lib/backdrop.js');
     expect(B).not.toMatch(/if \(_macLiquidGlass\) \{ bd\.setTint\(win, \{ r, g, b, a: 0 \}\); return false; \}/);
     expect(B).toMatch(/require\('\.\/glassShade'\)\.shade\(_glassTint\.a, \{ liquid: _macLiquidGlass \}\)/);
@@ -408,18 +346,11 @@ describe('Liquid Glass: the strip family carries the main window shade', () => {
     const ensure = MM.slice(MM.indexOf('static void EnsureTintLayer('), MM.indexOf('static void ClearMasks('));
     expect(ensure).toMatch(/CALayer\* host = b\.vev \? b\.vev\.layer : \(\(b\.glass && b\.container\) \? b\.container\.layer : nil\);/);
     expect(ensure).toMatch(/\[host addSublayer:b\.tint\];/);
-    // grown with a new glass view, dropped when it goes
     expect(MM).toMatch(/BuildMask\(b, win, CGRectIsNull\(b\.shape\) \? b\.container\.bounds : b\.shape, b\.radius\);\n {8}EnsureTintLayer\(b\);/);
-    expect(MM).toMatch(/DropTint\(b\); {4}\/\/ re-grown on the container below, over the new glass/);
+    expect(MM).toMatch(/DropTint\(b\);\s*if \(b\.glass\) \{ \[b\.glass removeFromSuperview\]; b\.glass = nil; \}\s*b\.glass = \[\[glassCls alloc\] initWithFrame:GlassFrame\(b\)\];/);
   });
 });
 
-/**
- * "The old silhouette is there with the bad borders, then solidifies with the
- * new one." The bad one was NSGlassEffectView's own rim, drawn around the
- * window-sized glass and then cut by the pill/panel mask. The glass is laid
- * out past the window on every side so that rim is never inside the mask.
- */
 describe('the glass view\'s own rim is never on screen', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
   it('every place the glass is sized uses the bled frame, never the bare container bounds', () => {
@@ -427,16 +358,10 @@ describe('the glass view\'s own rim is never on screen', () => {
     expect(MM).toMatch(/\[\[glassCls alloc\] initWithFrame:GlassFrame\(b\)\]/);
     expect(MM).not.toMatch(/b\.glass\.frame = b\.container\.bounds;/);
     expect((MM.match(/b\.glass\.frame = GlassFrame\(b\);/g) || []).length).toBeGreaterThanOrEqual(2);
-    // …and every sizing ends in FitGlass, which is the bled frame unless the
-    // settled open strip asked for the exact fit (see the colour-bleed suite).
     expect((MM.match(/FitGlass\(b\);/g) || []).length).toBeGreaterThanOrEqual(4);
   });
 });
 
-/**
- * ON BY DEFAULT for every user on macOS 26 ("users should never need" a
- * terminal). Three states, safety nets for automatic mode only.
- */
 describe('Liquid Glass is automatic: on wherever it works, with safety nets', () => {
   const mem = (init = {}) => {
     const d = { ...init };
@@ -458,7 +383,6 @@ describe('Liquid Glass is automatic: on wherever it works, with safety nets', ()
   it('an explicit choice is always respected, both ways', () => {
     const lg = withAddon();
     expect(lg.decide(mem({ liquidGlass: false }), { reducedTransparency: false }).use).toBe(false);
-    // Explicit ON beats the safety nets: it is the user's call.
     expect(lg.decide(mem({ liquidGlass: true, liquidGlassAutoBlocked: 'x' }), { reducedTransparency: true }).use).toBe(true);
   });
 
@@ -510,14 +434,6 @@ describe('Liquid Glass is automatic: on wherever it works, with safety nets', ()
   });
 });
 
-/**
- * "When I click minimize the whole window goes black; when I open it from the
- * Dock it's all solid and black, then does the liquid glass." The Dock
- * animation is a SNAPSHOT of the window, and Liquid Glass (a live blur of what
- * is behind) comes out black in it. Hide the glass and back the window with a
- * translucent dark colour just before the snapshot; fade the glass back in
- * when the window lands.
- */
 describe('minimize / restore: the Dock animates a picture of the glass', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
   const w = MM.slice(MM.indexOf('static void WatchMiniaturize('), MM.indexOf('static void BuildMask('));
@@ -530,7 +446,6 @@ describe('minimize / restore: the Dock animates a picture of the glass', () => {
     expect(place).toMatch(/iv\.layer\.cornerRadius = kDockShotRadius;/);
     expect(place).toMatch(/\[host addSubview:iv positioned:NSWindowAbove relativeTo:nil\];/);
     expect(w).toMatch(/\[CATransaction flush\];/);
-    // The glass itself is not touched on this path: it is live underneath.
     const shotPath = w.slice(w.indexOf('if (shot) {'), w.indexOf('} else {', w.indexOf('if (shot) {')));
     expect(shotPath).not.toMatch(/hidden = YES/);
   });
@@ -538,7 +453,7 @@ describe('minimize / restore: the Dock animates a picture of the glass', () => {
   it('the capture reads the composited screen at the window rect, resolved at run time', () => {
     expect(MM).toMatch(/dlsym\(RTLD_DEFAULT, "CGWindowListCreateImage"\)/);
     expect(MM).toMatch(/fn\(r, kQMOnScreenBelowIncluding, \(uint32_t\)win\.windowNumber, kQMImageBestResolution\)/);
-    expect(MM).toMatch(/NSMaxY\(primary\.frame\) - NSMaxY\(f\)/);   // Quartz space is top-left
+    expect(MM).toMatch(/NSMaxY\(primary\.frame\) - NSMaxY\(f\)/);
     expect(MM).toMatch(/static const CGFloat kDockShotRadius = 16\.0;/);
   });
 
@@ -555,12 +470,6 @@ describe('minimize / restore: the Dock animates a picture of the glass', () => {
   });
 });
 
-/**
- * "Can't we keep the blue tint on the top and the green tint on the bottom
- * while we minimize?" The window-list capture has no colour bleed; a
- * ScreenCaptureKit capture of the display does, but it is asynchronous, so the
- * minimize waits for it (never more than 0.35s).
- */
 describe('the Dock picture keeps the colour bleed (ScreenCaptureKit, minimize held for it)', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
   const q = MM.slice(MM.indexOf('static void QMMiniaturize('), MM.indexOf('static void WatchMiniaturize('));
@@ -593,13 +502,6 @@ describe('the Dock picture keeps the colour bleed (ScreenCaptureKit, minimize he
   });
 });
 
-/**
- * "Why can't the mini strip have that blue tint on the top and the green tint
- * on the bottom just like the main app?" Liquid Glass draws its rim and colour
- * bleed at its OWN edges; the strip's glass was larger than the strip (the
- * bled frame), so they fell outside it. Settled open, the glass is fitted to
- * the panel exactly; during a morph it is bled again.
- */
 describe('the settled open strip gets the main window\'s rim and colour bleed', () => {
   const MM = read('native/qm-backdrop/src/vibrancy.mm');
   const fit = MM.slice(MM.indexOf('static void FitGlass('), MM.indexOf('// Apply b.glassTint to the glass view.'));
@@ -611,7 +513,7 @@ describe('the settled open strip gets the main window\'s rim and colour bleed', 
 
   it('a fitted glass follows every shape change, and reuse/repair keep the fit instead of resetting it', () => {
     expect(MM).toMatch(/b\.radius = rad;\s*FitGlass\(b\);/);
-    expect(MM).toMatch(/\/\/ bleed existed sits flush and moves out here\)\.\s*FitGlass\(b\);/);
+    expect(MM).toMatch(/b\.material = true;\s*ApplyGlassTint\(b\);\s*FitGlass\(b\);\s*\[CATransaction commit\];/);
     expect(MM).toMatch(/exports\.Set\("setGlassFit",\s+Napi::Function::New\(env, SetGlassFit\)\);/);
   });
 
@@ -621,7 +523,6 @@ describe('the settled open strip gets the main window\'s rim and colour bleed', 
     expect(morph.indexOf('backdrop.setGlassFit(win, false)')).toBeLessThan(morph.indexOf('_startMercuryStage(win, mercury)'));
     expect(morph).toMatch(/if \(expand\) \{[\s\S]{0,120}fitted = backdrop\.setGlassFit\(win, true\);[\s\S]{0,160}'--qm-panel-edge-on': fitted \? '0' : '1'/);
     const css = read('css/collapsed-pill.css');
-    // (× --qm-css-edge: 0 once the glass draws the edge itself — STRIP_EDGE.)
     expect(css).toMatch(/\.surface\.is-panel > \.bar-edge \{\s*opacity: calc\(var\(--qm-panel-edge-on, 1\) \* var\(--qm-css-edge, 1\)\);/);
     expect(css).toMatch(/to {3}\{ opacity: calc\(var\(--qm-panel-edge-on, 1\) \* var\(--qm-css-edge, 1\)\); \}/);
   });
@@ -654,7 +555,6 @@ describe('the sign-in and onboarding window wears it too', () => {
   it('records it for the crash breaker, and puts the card CSS in before the first show, glass or vibrancy', () => {
     expect(fn).toMatch(/store\.set\('liquidGlassInUse', useLiquidGlass\)/);
     const load = fn.slice(fn.indexOf('"did-finish-load"'));
-    // Every Mac, not only under Liquid Glass: the card follows the slider either way.
     expect(load).toMatch(/if \(isMac\) \{[\s\S]{0,200}let _t = backdrop\.MAC_OVERLAY_ALPHA_USER_DEFAULT;\s*if \(store\) \{ try \{ _t = require\('\.\.\/ipc\/settings'\)\.glassTintFor\(store\); \}/);
     const css = load.indexOf('insertCSS(liquidGlass.onboardingCardCss(_t, { liquid: useLiquidGlass }))');
     expect(css).toBeGreaterThan(-1);
@@ -667,7 +567,6 @@ describe('the sign-in and onboarding window wears it too', () => {
     expect(lg.onboardingCardCss(0.6)).toContain('rgba(18,18,18,0.33)');
     expect(lg.onboardingCardCss(0)).toContain('rgba(18,18,18,0)');
     expect(lg.onboardingCardCss(undefined)).toBe(lg.onboardingCardCss(0));
-    // Over the vibrancy: the plain curve, and the window keeps its own corner.
     expect(lg.onboardingCardCss(0.5, { liquid: false })).toBe('.is-mac .ob-window { background: rgba(18,18,18,0.5) !important; }');
     expect(lg.onboardingCardCss(undefined, { liquid: false })).toBe('.is-mac .ob-window { background: rgba(18,18,18,0) !important; }');
   });
@@ -696,14 +595,11 @@ describe('a calm surface where you read: the reading plate', () => {
   });
   it('the main window\'s CSS writes the same curve over the WHOLE window, so the sidebar and the content are one tint', () => {
     const css = read('css/overlay/02-layout.css');
-    // The plate is defined once on <html> (the in-window panels wear it too)
-    // and .app lays it over the shade.
     const m = /html\.qm-liquid-glass\{\s*--qm-plate:rgba\(18,18,18,min\(([\d.]+),calc\(var\(--bg-alpha,0\) \* ([\d.]+)\)\)\);\s*\}/.exec(css);
     expect(m, 'the plate').not.toBeNull();
     expect(css).toMatch(/html\.qm-liquid-glass \.app\{\s*background:linear-gradient\(var\(--qm-plate\),var\(--qm-plate\)\),var\(--bg-base\);/);
     expect(Number(m[1])).toBe(g.READ_PLATE_MAX);
     expect(Number(m[2])).toBe(g.READ_PLATE_SLOPE);
-    // Not on the content pane alone (two tints, side by side), and the sidebar paints none of its own.
     expect(css).not.toMatch(/qm-liquid-glass \.main\{[^}]*background/);
     expect(read('css/overlay/03-sidebar.css')).toMatch(/\.sidebar\{[^}]*background:transparent/);
   });
@@ -732,7 +628,6 @@ describe('grey, not blue-purple', () => {
     expect(read('css/overlay/02-layout.css')).toMatch(/html\.qm-liquid-glass \.orb\{display:none;\}/);
   });
   it('the Home hero keeps its design over Liquid Glass: its wash and both orbs', () => {
-    // Hiding them left the INSIGHT card flat ("you deleted the design that was in it")
     const css = read('css/overlay/04b-banner.css');
     expect(css).not.toMatch(/html\.qm-liquid-glass \.qm-hero/);
     expect(css).toMatch(/\.qm-hero \{[^}]*background: linear-gradient\(135deg,/);

@@ -9,19 +9,6 @@ const D = path.resolve(__dirname, '../../..');
 const require_ = createRequire(import.meta.url);
 const read = (rel) => readFileSync(path.join(D, rel), 'utf8');
 
-/**
- * ZOOM IS DETECTED, NOT CONNECTED.
- *
- * Speaker names come from observing the meeting app's own UI (ADR 0012), so the
- * "Connect Zoom" OAuth integration is gone from both clients: the desktop's
- * web-redirect branch and Marketplace-install handler in ipc/auth.js, the
- * `zoom:` entries in both INT_PROVIDERS maps, the onboarding chip and its icon.
- *
- * What must NOT go with it: Zoom as a meeting app. meetingCapture.js still has
- * to recognise a live Zoom call, or recording, auto-stop and the speaker
- * drivers all lose their trigger. The last block pins that so a later cleanup
- * pass cannot over-delete.
- */
 describe('the Zoom OAuth integration is gone from the desktop', () => {
   const AUTH = read('ipc/auth.js');
 
@@ -32,7 +19,6 @@ describe('the Zoom OAuth integration is gone from the desktop', () => {
     const fn = AUTH.slice(AUTH.indexOf('async function connectIntegrationAppBound('));
     expect(fn).toMatch(/const server = await _startLoopback\(\);/);
     expect(fn).toMatch(/http:\/\/127\.0\.0\.1:\$\{LOOPBACK_PORT\}\/oauth-callback/);
-    // The callback host check that guards the protocol flow is untouched.
     expect(AUTH).toMatch(/parsed\.hostname !== 'oauth-callback'/);
   });
 

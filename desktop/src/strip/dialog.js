@@ -1,8 +1,3 @@
-/* ══ DIALOG — styled replacement for native alert() in the mini strip ══
-   (design: alert modal; see css/strip/11-dialogs.css)
-
-   qmAlert({ title, body, checklist, tone }) → Promise<void>
-*/
 
 const DLG_ICONS = {
   triangle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
@@ -13,7 +8,6 @@ function _esc(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** Yes/no decision — Cancel is the safe default; danger uses the red commit. */
 export function qmConfirm({ title, body, confirmText = 'Confirm', cancelText = 'Cancel', danger = false }) {
   return new Promise((resolve) => {
     const backdrop = document.createElement('div');

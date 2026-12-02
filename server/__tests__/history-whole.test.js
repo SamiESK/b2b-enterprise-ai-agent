@@ -8,20 +8,11 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(path.join(HERE, '..', rel), 'utf8');
 
-// Follow-ups get the conversation whole (2026-11-09, "fix the follow up").
-// Every earlier message went back cut to its first 10,000 characters
-// (sanitizeHistory), and on the phone, whose follow-ups read the saved chat as
-// a CURRENT SESSION block, to 1,200, from the FIRST 200 messages of the chat;
-// none of it said so. After an answer listing 183 facilities, "now sort that
-// list by cluster" reached the model with the first dozen. Now every message
-// goes whole, sized only to what the answering model reads (historyFit.js),
-// the oldest left out first with a note.
 
 const H = require('../historyFit');
 const { sanitizeHistory, sanitizeContentArray } = require('../conversationHistory');
 const R = require('../answerRoom');
 
-// A 183-facility answer, about 850 characters a facility, as the tester's.
 const FACILITY = (i) => `${i}. Facility ${i}, ${'Main Street and Ridge Road, Central cluster, beds and services listed in full. '.repeat(10)}`;
 const LIST = Array.from({ length: 183 }, (_, i) => FACILITY(i + 1)).join('\n');
 
@@ -81,11 +72,11 @@ describe('fitted to the model that answers', () => {
       { role: 'user', content: 'list every facility' }, { role: 'assistant', content: LIST },
       { role: 'user', content: 'now sort that list by cluster' },
     ];
-    const small = H.fitHistory('sys', long, 'openai/gpt-4o');          // 128K tokens
+    const small = H.fitHistory('sys', long, 'openai/gpt-4o');
     expect(small.dropped).toBe(2);
     expect(small.messages[0]).toEqual({ role: 'user', content: H.leftOutNote(2) });
     expect(small.messages.slice(1).map((m) => m.content)).toEqual(['list every facility', LIST, 'now sort that list by cluster']);
-    const big = H.fitHistory('sys', long, 'anthropic/claude-opus-5.5'); // 1M tokens
+    const big = H.fitHistory('sys', long, 'anthropic/claude-opus-5.5');
     expect(big.dropped).toBe(0);
     expect(big.messages).toBe(long);
   });
@@ -146,7 +137,6 @@ describe('nothing cuts an earlier message any more', () => {
   });
 });
 
-// ── The gateway, on every key, against a stand-in network ─────────────────────
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const ANT_KEY = 'sk-ant-api03-' + 'a'.repeat(40);
 const dbPath = require.resolve('../db');
@@ -193,7 +183,7 @@ describe('on every key, the request carries the conversation as the model can re
   });
   beforeEach(() => { calls = []; });
 
-  const drain = async (gen) => { const it = gen[Symbol.asyncIterator](); while (!(await it.next()).done) { /* the answer is not the point */ } };
+  const drain = async (gen) => { const it = gen[Symbol.asyncIterator](); while (!(await it.next()).done) { } };
   const company = (fn) => A.runWithLlmAuth(A.userAuth({ userId: 'u', provider: 'anthropic', apiKey: ANT_KEY, companyId: 'c1', role: 'member' }), fn);
   const long = [
     { role: 'user', content: 'first' }, { role: 'assistant', content: 'A'.repeat(400000) },

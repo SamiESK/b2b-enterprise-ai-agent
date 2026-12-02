@@ -1,24 +1,7 @@
-/* ══ QUICKMIND ASSISTANT IN THE RUN CARD ══ (ADR 0025 · ADR 0018)
-
-   An Assistant run, shown where the conversation already is: the run card
-   under the answer that proposed it, in the strip and in the main window's
-   chat. Buddy and the step it is on take the head line, with Stop; its
-   questions and confirmations are rows that wait for the user, like an
-   email's Send; the outcome is the summary it ends on.
-
-     ┌──────────────────────────────────────────────────┐
-     │ (••) Writing to Sam Lee · mobile         6s  (■) │  Buddy · step · Stop
-     │ [◉] Text to Sam Lee · mobile       [Edit] [Send] │  waits for the user
-     │     Running 10 minutes late, save me a seat!     │
-     │     Enter sends · Esc stops                      │
-     └──────────────────────────────────────────────────┘
-
-   The overlay over the screen keeps only the hand: where it is acting. */
 
 import { createRunCard } from './run-card.js';
 import { actionCard, escHtml } from './action-cards.js';
 
-// ── Buddy (the same pebble and eyes as the hand's label) ────────────────────
 const PEBBLE = 'M32 8 C50 8 56 14 56 32 C56 50 50 56 32 56 C14 56 8 50 8 32 C8 14 14 8 32 8 Z';
 export const BUDDY_EYES = {
   work: '<rect x="20" y="22" width="9" height="17" rx="4.5" fill="#fff"/><rect x="35" y="22" width="9" height="17" rx="4.5" fill="#fff"/>',
@@ -28,7 +11,6 @@ export const BUDDY_EYES = {
   happy: '<path d="M19 35 Q24.5 24 30 35" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M34 35 Q39.5 24 45 35" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>',
   stopped: '<rect x="20" y="29" width="10" height="5" rx="2.5" fill="#fff"/><rect x="34" y="29" width="10" height="5" rx="2.5" fill="#fff"/>',
 };
-/** Buddy at `size` px with `face`'s eyes. */
 export function buddySvg(face = 'work', size = 16) {
   const eyes = BUDDY_EYES[face] || BUDDY_EYES.work;
   return `<svg class="qmbuddy qmbuddy--${escHtml(face)}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><path d="${PEBBLE}" fill="#3B82F6"/>${eyes}</svg>`;
@@ -42,17 +24,15 @@ const ICONS = {
   send: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
 };
 
-/** What a confirmation is about, from its button: Send, Replace, or a click. */
 function _confirmKind(c) {
   if (Array.isArray(c.diff) && c.diff.length) return 'doc';
   if (/^send$/i.test(c.confirmLabel || '')) return 'message';
   return 'click';
 }
 
-/** Call a caller's handler; its error never breaks the card. */
 function _call(fn, ...args) {
   if (typeof fn !== 'function') return;
-  try { fn(...args); } catch { /* the caller's problem, not the card's */ }
+  try { fn(...args); } catch { }
 }
 
 function _btn(label, variant, html = '') {
@@ -64,7 +44,6 @@ function _btn(label, variant, html = '') {
   return b;
 }
 
-/** A card whose first line is a row, with room under it (.qmac-col). */
 function _colCard(kind, icon, title, sub) {
   const card = actionCard({ kind, icon, title, sub: sub ? [sub] : [] });
   card.classList.add('qmac-col', 'qmrun-confirm', 'qmast-row');
@@ -78,7 +57,6 @@ function _colCard(kind, icon, title, sub) {
   return { card, crow, cact: crow.querySelector('.qmac-cact'), more };
 }
 
-/** A document_edit's changes, each as what was there (−) and what it becomes (+). */
 function _diffHtml(diff) {
   const rows = (Array.isArray(diff) ? diff : []).filter((l) => l && l.op !== ' ' && String(l.text || '').trim());
   if (!rows.length) return '';
@@ -89,13 +67,6 @@ function _diffHtml(diff) {
   }).join('') + '</div>';
 }
 
-/**
- * What a run changed and what it could not, under its outcome: a count line
- * that opens a list. 2026-10-12: a run that made 18 of 26 changes ended on
- * "done" alone, and the user could not tell which were missing. The list
- * opens by itself when something was not made.
- * `details` is `{ made: [{ from, to }], missed: [{ text, why }] }`.
- */
 function _summaryEl(details, resized) {
   const made = details && Array.isArray(details.made) ? details.made : [];
   const missed = details && Array.isArray(details.missed) ? details.missed : [];
@@ -126,14 +97,6 @@ function _summaryEl(details, resized) {
   return box;
 }
 
-/**
- * A run of QuickMind Assistant as a run card. Returns a controller; the
- * element is `ctl.el`. Answers go back through each prompt's `reply`.
- * @param {object} o
- * @param {string} [o.label]     the first head line
- * @param {Function} [o.onStop]  Stop was pressed
- * @param {Function} [o.onResize]
- */
 export function createAssistantRun({ label = 'Getting ready…', onStop = null, onResize = null } = {}) {
   const run = createRunCard({ label, onResize });
   const el = run.el;
@@ -149,7 +112,7 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
   stop.addEventListener('click', (e) => { e.stopPropagation(); _call(onStop); });
   el.querySelector('.qmrun-head').appendChild(stop);
 
-  const prompts = new Map();   // id → { card, primary, settle }
+  const prompts = new Map();
   const resized = () => _call(onResize);
 
   function status({ label: text, face = 'work' } = {}) {
@@ -159,12 +122,6 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     el.dataset.face = face;
   }
 
-  /**
-   * A question: choices as buttons, a field for any other answer, and a mic.
-   * `reply` gets what the controller reads: `{ choiceId, via }` or
-   * `{ text, via }`. Hooks: `q.onMic()` (the mic was pressed), `q.onActivity()`
-   * (the user is typing, so the question's wait starts over).
-   */
   function ask(q = {}, reply) {
     const id = 'a' + q.id;
     const { card, more } = _colCard('task', buddySvg('ask', 18), String(q.question || ''), 'QuickMind needs you');
@@ -217,7 +174,6 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
       more.appendChild(field);
     }
     more.appendChild(hint);
-    /** The spoken answer's state: 'listening' (with a level), 'heard', 'missed' or 'idle'. */
     function voice(state, { text = '', level = 0 } = {}) {
       if (answered) return;
       if (mic) {
@@ -247,23 +203,19 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     return id;
   }
 
-  /** Answer an open question from outside the card (a spoken answer). */
   function answerPrompt(promptId, value, shown) {
     const p = prompts.get(promptId);
     return !!(p && p.answer && p.answer(value, shown));
   }
 
-  /** Show a question's spoken-answer state (see ask's `voice`). */
   function voiceState(promptId, state, opts) {
     const p = prompts.get(promptId);
     if (p && p.voice) p.voice(state, opts);
   }
 
-  /** A confirmation: the exact message, change or click, and its button. */
   function confirm(c = {}, reply) {
     const id = 'c' + c.id;
     const kind = _confirmKind(c);
-    // A document change says what changed where the email row says "Waiting".
     const sub0 = kind === 'doc' && c.preview ? String(c.preview) : 'Waiting for you';
     const { card, cact, more } = _colCard(kind === 'message' ? 'mail' : kind === 'doc' ? 'file' : 'rule', ICONS[kind], String(c.title || ''), sub0);
     card.classList.add('qmast-confirm', 'qmast-' + kind);
@@ -283,7 +235,6 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     };
     draw();
     body.appendChild(shown);
-    // Under the message: changing it, or not doing it; and the keys.
     const foot = document.createElement('div');
     foot.className = 'qmast-foot';
     const dact = document.createElement('div');
@@ -322,7 +273,6 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     const yes = _btn(String(c.confirmLabel || 'OK'), 'pri');
     const primary = () => {
       if (editing) text = shown.querySelector('textarea')?.value ?? text;
-      // What the controller reads: the edited message travels as `body`.
       finish(c.editable ? { yes: true, body: text } : { yes: true }, 'yes');
     };
     yes.addEventListener('click', (e) => { e.stopPropagation(); primary(); });
@@ -345,12 +295,10 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     return id;
   }
 
-  /** The run stopped or timed out: every open prompt closes, unanswered. */
   function cancelPrompts() {
     for (const [, p] of [...prompts]) p.settle('none');
   }
 
-  /** The prompt Enter answers: the newest confirmation, if one waits. */
   function primary() {
     const open = [...prompts.values()].filter((p) => p.primary);
     const p = open[open.length - 1];
@@ -359,7 +307,6 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     return true;
   }
 
-  /** How it ended: `{ status, message }` (done | cancelled | stopped | failed). */
   function finish(res = {}) {
     if (run.finished) return;
     cancelPrompts();
@@ -372,7 +319,7 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     if (txt && res.message) txt.textContent = String(res.message);
     el.dataset.mode = ok ? 'done' : 'ended';
     el.dataset.status = String(res.status || '');
-    el.classList.add('qmast-over');   // the outcome is read in full: its line may wrap
+    el.classList.add('qmast-over');
     const sum = _summaryEl(res.details, resized);
     if (sum) el.appendChild(sum);
     resized();
@@ -383,7 +330,6 @@ export function createAssistantRun({ label = 'Getting ready…', onStop = null, 
     get finished() { return run.finished; },
     focusPrompt: () => { const p = [...prompts.values()].pop(); if (p) p.focus(); return !!p; },
     get waiting() { return prompts.size > 0; },
-    /** Is a confirmation (not a question) waiting? Enter answers that one. */
     get confirming() { return [...prompts.values()].some((p) => !!p.primary); },
   };
 }

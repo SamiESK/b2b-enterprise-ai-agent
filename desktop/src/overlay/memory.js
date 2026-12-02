@@ -1,20 +1,17 @@
-/* ══ MEMORY ATLAS ══ */
 import { $, esc, showOk, showErr, toastName } from './utils.js';
 import { qmConfirm } from './dialog.js';
 import { initAtlasCanvas } from './atlas-canvas.js';
 
-// ─── Module state ────────────────────────────────────────────────────────────
 let _memories      = [];
 let _searchQuery   = '';
-let _open          = null;  // the reading panel: a topic's key, 'new', or null (a search shows itself)
-let _editingId     = null;  // the memory being edited in the reading panel
+let _open          = null;
+let _editingId     = null;
 let _selectedId    = null;
 let _currentMood   = 'ink';
-let _canvasCtrl    = null; // atlas-canvas controller
-let _indexRendered = false; // has the List/index been built for the current data?
-let _renderToken   = 0;     // cancels a chunked index render when a newer one starts
+let _canvasCtrl    = null;
+let _indexRendered = false;
+let _renderToken   = 0;
 
-// ─── Topic config ─────────────────────────────────────────────────────────────
 const TOPICS = {
   rules:   { label: 'Rules',               var: '--t-rules',   blurb: 'Standing instructions you set — QuickMind follows these everywhere' },
   product: { label: 'Product & Design',    var: '--t-product', blurb: 'How QuickMind looks, feels and behaves' },
@@ -25,7 +22,6 @@ const TOPICS = {
   you:     { label: 'You',                 var: '--t-you',     blurb: 'Personal preferences and identity' },
 };
 
-// ─── §0 Data normalisation ────────────────────────────────────────────────────
 function deriveTopic(category, text) {
   const t = (text || '').toLowerCase();
   if (category === 'Narrative') return 'story';
@@ -38,9 +34,6 @@ function deriveTopic(category, text) {
   return 'you';
 }
 
-// Map the user's standing rules (from settings.writingRules) into memory-shaped
-// objects so they render in the map under the dedicated "Rules" topic. They're
-// authored by the user, so source is "You" and they carry no graph links.
 function _rulesToMemories(rules) {
   if (!Array.isArray(rules)) return [];
   return rules
@@ -59,8 +52,6 @@ function _rulesToMemories(rules) {
     }));
 }
 
-// Paint shimmer skeleton chips into the index while data loads + the (heavy)
-// real render runs, so entering the list shows motion instead of a frozen blank.
 function _renderSkeleton() {
   const el = $('atlasIndexInner');
   if (!el) return;
@@ -80,11 +71,6 @@ function _renderSkeleton() {
     ${section('200px')}${section('170px')}`;
 }
 
-// ─── Loading: a grey nebula until the memories arrive ────────────────────────
-// The map's own shape (one big cloud, three small) in faint dots, each pulsing
-// a little after the one nearer the middle so waves run outward (28-atlas.css),
-// with the topics shimmering where they will be. Only on a first load: a
-// reload (after a forget) keeps the map that is already there.
 function _nebulaHTML() {
   let s = 7;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -94,7 +80,7 @@ function _nebulaHTML() {
     for (let i = 0; i < n; i++) {
       const a = rnd() * Math.PI * 2, d = rad * Math.pow(rnd(), 0.7);
       const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.9;
-      const wave = (Math.hypot(x - 300, y - 320) / 260) * 1.8;   // seconds: later the further out
+      const wave = (Math.hypot(x - 300, y - 320) / 260) * 1.8;
       dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(1.6 + rnd() * 2.4).toFixed(1)}" style="--d:${wave.toFixed(2)}s"></circle>`);
     }
   }
@@ -122,17 +108,14 @@ function _showLoading() {
 function _hideLoading() {
   const el = $('atlasLoading');
   if (!el || el.hidden) return;
-  el.classList.add('is-done');   // fades out while the map draws in
+  el.classList.add('is-done');
   setTimeout(() => { if (el.classList.contains('is-done')) { el.hidden = true; el.classList.remove('is-done'); } }, 300);
 }
 
-// Resolve after a real paint (double rAF) so a skeleton or other DOM written just
-// before the call is visible before the next synchronous block runs.
 function _nextFrame() {
   return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
-// Single-frame yield — enough to unblock the thread between chunked appends.
 function _raf() {
   return new Promise(r => requestAnimationFrame(r));
 }
@@ -140,7 +123,6 @@ function _raf() {
 function normalizeMemories(memories, graphData) {
   const links = (graphData && graphData.links) ? graphData.links : [];
 
-  // Build a related-ids map from the links array
   const relatedMap = {};
   for (const l of links) {
     const src = typeof l.source === 'object' ? l.source.id : l.source;
@@ -169,7 +151,6 @@ function normalizeMemories(memories, graphData) {
   return out;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 function recencyStr(date) {
   const ms = Date.now() - date.getTime();
   const d  = ms / 86400000;
@@ -190,7 +171,6 @@ function topicColor(topicKey) {
   return `var(${(TOPICS[topicKey] || TOPICS.you).var})`;
 }
 
-// "New this week": learned in the last seven days (ringed on the map).
 const FRESH_MS = 7 * 86400000;
 function isFresh(m) {
   return m.date instanceof Date && !isNaN(m.date) && Date.now() - m.date.getTime() < FRESH_MS;
@@ -202,7 +182,6 @@ function shortDate(date) {
   return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-// The text, escaped, with the first place it contains `q` marked.
 function highlight(text, q) {
   const at = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
   if (at < 0) return esc(text);
@@ -222,13 +201,11 @@ function visibleMemories() {
   return list;
 }
 
-// ─── Canvas (3D graph) ──────────────────────────────────────────────────────
 function initCanvas(memories) {
   if (_canvasCtrl) { _canvasCtrl.destroy(); _canvasCtrl = null; }
   const canvas = document.getElementById('atlasCanvas');
   if (!canvas || !memories.length) return;
   _canvasCtrl = initAtlasCanvas(canvas, memories,
-    // onNodeClick
     (node) => {
       if (node) {
         _selectedId = node.id;
@@ -239,7 +216,6 @@ function initCanvas(memories) {
         _canvasCtrl.deselectNode();
       }
     },
-    // onNodeHover
     (node) => {
       const tip = document.getElementById('atlasTip');
       if (!node) { tip.style.display = 'none'; return; }
@@ -247,7 +223,6 @@ function initCanvas(memories) {
       document.getElementById('atlasTipEyebrow').textContent = topicCfg.label;
       document.getElementById('atlasTipEyebrow').style.color = `var(${topicCfg.var})`;
       document.getElementById('atlasTipText').textContent = node.text.slice(0, 200) + (node.text.length > 200 ? '...' : '');
-      // its connections are drawn on the map while it is pointed at: say how many
       const meta = document.getElementById('atlasTipMeta');
       if (meta) {
         const n = node.related.length;
@@ -262,11 +237,9 @@ function initCanvas(memories) {
   syncMap();
 }
 
-// ─── The map follows the page: what is lit, ringed, and given room ──────────
 function _panelMode() {
   return _searchQuery ? 'search' : _open === 'new' ? 'new' : _open ? 'topic' : null;
 }
-// What the map lights when no legend row is pointed at.
 function _mapFocus() {
   return _searchQuery ? null : _open;
 }
@@ -279,10 +252,6 @@ function syncMap() {
   _canvasCtrl.setPanelOpen(_panelMode() !== null && _currentView() === 'field');
 }
 
-// ─── Render: Legend ───────────────────────────────────────────────────────────
-// The topics, and New this week above them. The map draws no names: pointing
-// at a row lights that topic's memories where they are and dims the rest;
-// clicking it opens the topic in the reading panel (clicking again closes it).
 function renderLegend() {
   const el = $('atlasLegendList');
   if (!el) return;
@@ -317,7 +286,6 @@ function renderLegend() {
       </span>`, ` style="--tint: var(${cfg.var})"`);
   }).join('');
 
-  // One set of listeners on the list (it is redrawn, its element is not).
   if (el._qmWired) return;
   el._qmWired = true;
   el.addEventListener('mouseover', (e) => {
@@ -331,7 +299,6 @@ function renderLegend() {
   });
 }
 
-// ─── Reading panel: a topic, what is new, or what a search found ────────────
 const _ICON = {
   close:  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   edit:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
@@ -344,7 +311,6 @@ function _clearSearchField() {
   if (s) s.value = '';
 }
 
-/** Open a topic ('new' for New this week) in the reading panel; again closes it. */
 function toggleRead(key) {
   if (!_searchQuery && _open === key) { closeRead(); return; }
   if (_searchQuery) { _clearSearchField(); refreshIndex(visibleMemories()); }
@@ -450,7 +416,6 @@ function renderRead() {
   _wireRead(panel);
 }
 
-// One set of listeners on the panel (its content is redrawn, it is not).
 function _wireRead(panel) {
   if (panel._qmWired) return;
   panel._qmWired = true;
@@ -504,7 +469,6 @@ function _wireRead(panel) {
   });
 }
 
-/** Save a memory's new text: a server memory (ADR 0028), or a rule's instructions. */
 async function _saveEdit(mem, raw, saveBtn) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim();
   if (!text) { showErr('A memory cannot be empty. To remove it, use Forget.'); return; }
@@ -523,15 +487,13 @@ async function _saveEdit(mem, raw, saveBtn) {
     showErr(error || 'The change could not be saved.');
     return;
   }
-  mem.text = saved;   // the map's own copy: the canvas holds these same objects
+  mem.text = saved;
   _editingId = null;
   renderRead();
   refreshIndex(visibleMemories());
   showOk('Memory updated', toastName(saved));
 }
 
-// Rules aren't server memories: editing one rewrites its instructions in
-// settings.writingRules, as forgetting one removes it (_forgetMemory).
 async function _saveRuleText(memory, text) {
   try {
     const settings = await window.electronAPI.getSettings().catch(() => ({}));
@@ -553,7 +515,6 @@ async function _saveRuleText(memory, text) {
   }
 }
 
-// ─── Render: Index ────────────────────────────────────────────────────────────
 async function renderIndex(memories, selectedId, opts = {}) {
   const el = $('atlasIndexInner');
   if (!el) return;
@@ -568,7 +529,7 @@ async function renderIndex(memories, selectedId, opts = {}) {
 
   if (opts.skeleton) {
     _renderSkeleton();
-    await _nextFrame();              // let the shimmer actually paint
+    await _nextFrame();
     if (token !== _renderToken) return;
   }
 
@@ -605,25 +566,19 @@ async function renderIndex(memories, selectedId, opts = {}) {
       </div>
     </div>`);
 
-    // Yield between sections so the thread breathes (skip after the last one).
     if (i < topicKeys.length - 1) {
       await _raf();
-      if (token !== _renderToken) return;   // a newer render superseded this one
+      if (token !== _renderToken) return;
     }
   }
   _indexRendered = true;
-  // Card clicks are handled by a single delegated listener wired in wireEvents();
-  // no per-card binding here so re-renders stay cheap with large memory sets.
 }
 
-// Build the index on first open (or after data changed), with the skeleton.
 function renderIndexLazy() {
   if (_indexRendered) return;
   renderIndex(visibleMemories(), _selectedId, { skeleton: true });
 }
 
-// Re-render after a data change (search/filter). Render now if the List is the
-// visible view; otherwise just mark it stale so it rebuilds lazily on next open.
 function refreshIndex(vis) {
   if (_currentView() === 'index') {
     renderIndex(vis, _selectedId, { skeleton: false });
@@ -658,7 +613,6 @@ function renderCard(m, selectedId) {
   </div>`;
 }
 
-// ─── Detail panel ─────────────────────────────────────────────────────────────
 function openDetail(memory, allMemories) {
   _selectedId = memory.id;
 
@@ -720,8 +674,6 @@ function openDetail(memory, allMemories) {
   panel.innerHTML = innerHtml;
   panel.classList.add('is-open');
 
-  // In-page handlers (macOS / fallback; on Windows the panel is hidden and the
-  // native acrylic window relays these instead — see openNativeDetail).
   panel.querySelector('#atlasDetailCloseBtn')?.addEventListener('click', closeDetail);
   panel.querySelector('#atlasDetailForgetBtn')?.addEventListener('click', async () => {
     if (!await _confirmForget(memory)) return;
@@ -735,21 +687,17 @@ function openDetail(memory, allMemories) {
       const mem = allMemories.find(m => m.id === btn.dataset.memoryId);
       if (mem) openDetail(mem, allMemories);
     });
-    // Hovering a connected memory highlights its node in the map.
     btn.addEventListener('mouseenter', () => _canvasCtrl?.highlightNode(btn.dataset.memoryId));
     btn.addEventListener('mouseleave', () => _canvasCtrl?.clearHighlight());
   });
 
-  // Highlight selected card in index
   document.querySelectorAll('.atlas-card').forEach(card => {
     card.classList.toggle('is-selected', card.dataset.memoryId === memory.id);
   });
 
-  // Windows: float the panel as a native acrylic window over its (hidden) spot.
   openNativeDetail(innerHtml, tint);
 }
 
-/** Asked before a memory is forgotten: it cannot be brought back. */
 function _confirmForget(memory) {
   const text = toastName(memory && memory.text);
   return qmConfirm({
@@ -760,9 +708,6 @@ function _confirmForget(memory) {
   });
 }
 
-// "Forget" for both real memories and rule cards. Rules aren't server memories,
-// so deleting one means removing it from settings.writingRules and re-saving —
-// deleteMemory(id) would no-op on a synthetic "rule:" id.
 async function _forgetMemory(memory) {
   if (memory && memory.isRule) {
     try {
@@ -787,15 +732,12 @@ function closeDetail() {
   document.querySelectorAll('.atlas-card.is-selected').forEach(c => c.classList.remove('is-selected'));
 }
 
-// ─── Event wiring ─────────────────────────────────────────────────────────────
 function wireEvents() {
-  // View toggle: Field / Index
   const toggleBtns = document.querySelectorAll('#atlasViewToggle [data-atlas-view]');
   toggleBtns.forEach(btn => {
     btn.addEventListener('click', () => applyView(btn.dataset.atlasView));
   });
 
-  // Mood switcher
   const moodBtns = document.querySelectorAll('#atlasMoodSwitcher [data-mood]');
   moodBtns.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -811,9 +753,6 @@ function wireEvents() {
     });
   });
 
-  // Search — debounced so a full re-render doesn't fire on every keystroke.
-  // With a large memory set, rebuilding the whole index per character is what
-  // made typing feel laggy; coalesce rapid input into one render.
   const searchEl = $('atlasSearchInput');
   if (searchEl) {
     let _searchTimer = null;
@@ -823,9 +762,6 @@ function wireEvents() {
     });
   }
 
-  // Card clicks via a single delegated listener on the index container, instead
-  // of binding one listener per card on every render (which scaled with the
-  // number of memories and added cost to each re-render).
   const indexInner = $('atlasIndexInner');
   if (indexInner && !indexInner._qmDelegated) {
     indexInner._qmDelegated = true;
@@ -837,11 +773,9 @@ function wireEvents() {
     });
   }
 
-  // Detail close (static button, if present outside the panel)
   const detailCloseStatic = $('atlasDetailClose');
   if (detailCloseStatic) detailCloseStatic.addEventListener('click', closeDetail);
 
-  // Detail forget (static, if present outside panel)
   const forgetStatic = $('atlasDetailForget');
   if (forgetStatic) {
     forgetStatic.addEventListener('click', async () => {
@@ -857,9 +791,6 @@ function wireEvents() {
 
 }
 
-// ─── Main entry ───────────────────────────────────────────────────────────────
-// ─── Search / view-toggle (callable from the in-overlay dock AND the native
-//     acrylic dock window via the relays at the bottom of this file) ───────────
 function applyView(view) {
   const indexEl    = document.getElementById('atlasIndex');
   const canvasWrap = document.getElementById('atlasCanvasWrap');
@@ -872,11 +803,7 @@ function applyView(view) {
     if (hero) hero.style.display = 'none';
     if (legend) legend.style.display = 'none';
     if (hint) hint.style.display = 'none';
-    // List view is showing — stop the 3D render loop so it doesn't burn the main
-    // thread (a big lag source with many memories on software-rendered GPUs).
     if (_canvasCtrl && _canvasCtrl.pause) _canvasCtrl.pause();
-    // Build the list now (first open after entering Memory or after a data
-    // change) — shows the skeleton, then fills in section-by-section.
     renderIndexLazy();
   } else {
     if (indexEl) indexEl.classList.remove('is-active');
@@ -886,16 +813,12 @@ function applyView(view) {
     if (hint) hint.style.display = '';
     if (_canvasCtrl && _canvasCtrl.resume) _canvasCtrl.resume();
   }
-  // Keep the (hidden) in-overlay toggle buttons in sync for fallback.
   document.querySelectorAll('#atlasViewToggle [data-atlas-view]').forEach(b =>
     b.classList.toggle('is-active', b.dataset.atlasView === view));
-  // The reading panel belongs to the map: away while the List is up, back after.
   renderRead();
   syncMap();
 }
 
-// A search lists what it found in the reading panel and rings it on the map;
-// clearing it goes back to the topic that was open, if one was.
 function applySearch(q) {
   _searchQuery = (q || '').trim();
   _editingId = null;
@@ -906,15 +829,8 @@ function applySearch(q) {
   syncMap();
 }
 
-// ─── Native acrylic dock (Windows) ────────────────────────────────────────────
-// On Windows the dashboard page is transparent, so an in-page CSS backdrop-filter
-// can't blur the app content behind the dock (it reads as flat translucency). To
-// get true frosted glass we float a dedicated WCA-acrylic window over the dock's
-// spot (same approach as the mini strip / context menu) and relay its search +
-// view toggle back here. The in-page dock stays in the DOM as the layout anchor
-// (visibility:hidden) so we can read where the native window should sit.
 const _IS_WIN = !!(window.electronAPI && window.electronAPI.platform === 'win32');
-let _dockRelaysWired = false;     // IPC relays are registered once for the session
+let _dockRelaysWired = false;
 let _dockResizeHandler = null;
 
 function _elRect(el) {
@@ -930,11 +846,6 @@ function _currentView() {
   return (idx && idx.classList.contains('is-active')) ? 'index' : 'field';
 }
 
-// Continuously keep the main process's copy of a panel's rect fresh. The 'resize'
-// DOM event misses maximize/restore and the drag-to-restore gesture, which would
-// otherwise leave the native window sized for the OLD window (too tall → clipped
-// up off the app). Poll the live rect and push it only when it actually changes;
-// when the panel is closed getRect() returns null, so this idles cheaply.
 function _startRectSync(getRect, send) {
   let last = null;
   setInterval(() => {
@@ -947,11 +858,6 @@ function _startRectSync(getRect, send) {
   }, 60);
 }
 
-// The dock is rendered IN-PAGE (a normal frosted-glass element — backdrop-filter
-// blurs the map/cards behind it for the acrylic look, with no native window and
-// therefore no DWM shadow / stacked "layers"). These remain as no-ops so the
-// loadAtlas/destroyAtlas call sites stay simple, and we defensively close any
-// stale native dock window from an older build.
 function openNativeDock() {
   try { if (_IS_WIN && window.electronAPI.closeMemoryDock) window.electronAPI.closeMemoryDock(); } catch {}
   const dockEl = document.getElementById('atlasDock');
@@ -962,7 +868,6 @@ function closeNativeDock() {
   try { if (_IS_WIN && window.electronAPI.closeMemoryDock) window.electronAPI.closeMemoryDock(); } catch {}
 }
 
-// ─── Native acrylic detail panel (Windows) ────────────────────────────────────
 let _detailRelaysWired = false;
 let _detailResizeHandler = null;
 
@@ -971,7 +876,7 @@ function _detailRect() { return _elRect(document.getElementById('atlasDetail'));
 function openNativeDetail(html, tint) {
   if (!_IS_WIN || !window.electronAPI.openMemoryDetail) return;
   const panel = document.getElementById('atlasDetail');
-  if (panel) panel.classList.add('native-detailed');   // hide in-page panel, keep its box
+  if (panel) panel.classList.add('native-detailed');
   requestAnimationFrame(() => {
     window.electronAPI.openMemoryDetail({ rect: _detailRect(), html, tint });
   });
@@ -988,9 +893,8 @@ function openNativeDetail(html, tint) {
   });
   window.electronAPI.onMemoryDetailOpenRelated((id) => {
     const mem = _memories.find(m => m.id === id);
-    if (mem) openDetail(mem, _memories);   // re-renders into the same native window
+    if (mem) openDetail(mem, _memories);
   });
-  // Hovering a connected memory in the native panel highlights its node in the map.
   window.electronAPI.onMemoryDetailHoverRelated((id) => _canvasCtrl?.highlightNode(id));
   _detailResizeHandler = () => {
     const r = _detailRect();
@@ -1000,10 +904,6 @@ function openNativeDetail(html, tint) {
   _startRectSync(_detailRect, (r) => window.electronAPI.repositionMemoryDetail(r));
 }
 
-// Memory is a Pro feature — Free users see a paywall instead of the atlas (and
-// the server injects/extracts no memories for them either). We HIDE the whole
-// atlas UI (hero/dock/hints) rather than overlay it, so nothing bleeds through.
-// Fails OPEN: if the plan can't be read we show the atlas, not the lock.
 const _MEM_FEATURES = [
   'Remembers your preferences &amp; writing style',
   'Recalls facts from past chats &amp; meetings',
@@ -1013,7 +913,7 @@ function _renderMemoryLock() {
   const root = document.getElementById('memoryView');
   if (!root) return;
   const atlas = document.getElementById('atlasRoot');
-  if (atlas) atlas.style.display = 'none';   // hide the memory UI entirely
+  if (atlas) atlas.style.display = 'none';
   let lock = document.getElementById('memoryLockOverlay');
   if (!lock) {
     lock = document.createElement('div');
@@ -1021,16 +921,11 @@ function _renderMemoryLock() {
     lock.style.cssText = 'position:absolute;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:var(--bg-base,#0b0b0d);padding:32px;';
     lock.innerHTML =
       '<div style="max-width:440px;width:100%;text-align:center;">'
-        // Lock as a quiet emblem — a small key-ring outline over a faint blue wash,
-        // NOT a filled/shadowed badge (which read as a clickable button).
         + '<div style="width:52px;height:52px;margin:0 auto 22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(37,99,235,0.10);border:1px solid rgba(37,99,235,0.22);">'
           + '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
         + '</div>'
         + '<div style="font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#60A5FA;margin-bottom:10px;">Pro feature</div>'
         + '<h2 style="font-size:24px;font-weight:800;color:var(--t1);margin:0 0 12px;letter-spacing:-.02em;">Unlock Memory</h2>'
-        // White at set alphas, not --t3/--t2 (#464c68, #8a90aa): this page has
-        // no ground of its own, and on the glass those slates sank into the
-        // wallpaper. The same values as Tasks' lock (32-tasks.css .qt-lock-*).
         + '<p style="font-size:14px;line-height:1.6;color:rgba(255,255,255,0.8);margin:0 auto 24px;max-width:390px;">QuickMind builds a private memory from your conversations and meetings, then recalls it automatically so you never repeat yourself.</p>'
         + '<div style="display:inline-flex;flex-direction:column;gap:12px;text-align:left;margin:0 auto 28px;">'
           + _MEM_FEATURES.map(f =>
@@ -1050,7 +945,6 @@ function _renderMemoryLock() {
       btn.addEventListener('mouseenter', () => { btn.style.background = '#1D4ED8'; });
       btn.addEventListener('mouseleave', () => { btn.style.background = '#2563EB'; });
       btn.addEventListener('click', () => {
-        // Account → Subscription (views.js SUBVIEWS does the tab step).
         try { window._qm_switchView && window._qm_switchView('subscription'); } catch {}
       });
     }
@@ -1061,13 +955,10 @@ function _clearMemoryLock() {
   const lock = document.getElementById('memoryLockOverlay');
   if (lock) lock.style.display = 'none';
   const atlas = document.getElementById('atlasRoot');
-  if (atlas) atlas.style.display = '';   // restore the atlas for Pro/Max
+  if (atlas) atlas.style.display = '';
 }
 
 export async function loadAtlas() {
-  // Mark the Memory view active so views.js tears it down (canvas + native dock/
-  // detail windows) when you navigate away. Without this flag the teardown branch
-  // never fired, leaving the native windows floating over other sections.
   window._qm_3dMapInitialized = true;
   try {
     if (!window.__qmPlan) {
@@ -1085,22 +976,17 @@ export async function loadAtlas() {
       window.electronAPI.getSettings().catch(() => ({})),
     ]);
 
-    // User-authored rules aren't extracted memories, but they ARE a standing
-    // category the AI always follows — surface them in the map as their own
-    // "Rules" area alongside the extracted topics.
     _memories = [
       ..._rulesToMemories(settings && settings.writingRules),
       ...normalizeMemories(rawMemories || [], graphData || { nodes: [], links: [] }),
     ];
 
-    // Apply default mood
     const root = $('atlasRoot');
     if (root) {
       root.classList.remove('mood-ink', 'mood-amber', 'mood-bone');
       root.classList.add('mood-' + _currentMood);
     }
 
-    // Update hero subtitle with real counts
     const heroSub = document.getElementById('atlasHeroSub');
     if (heroSub) {
       const n = _memories.length;
@@ -1108,7 +994,6 @@ export async function loadAtlas() {
       heroSub.textContent = `${n} ${n === 1 ? 'memory' : 'memories'} across ${topicCount} ${topicCount === 1 ? 'topic' : 'topics'}`;
     }
 
-    // A topic opened before a reload (a forget reloads) stays open if it still exists.
     if (_open === 'new' && !_memories.some(isFresh)) _open = null;
     _editingId = null;
     renderLegend();
@@ -1116,13 +1001,9 @@ export async function loadAtlas() {
     _hideLoading();
     renderRead();
     wireEvents();
-    // The List/index builds lazily — only when that view is opened — so entering
-    // Memory (which defaults to the 3D map) doesn't pay the index build cost up
-    // front. Mark it unbuilt for this data set; build now only if List is active.
     _indexRendered = false;
     if (_currentView() === 'index') renderIndexLazy();
 
-    // Tooltip follows cursor on canvas
     const canvasWrap = document.getElementById('atlasCanvasWrap');
     if (canvasWrap) {
       canvasWrap.addEventListener('mousemove', (e) => {
@@ -1135,7 +1016,6 @@ export async function loadAtlas() {
       });
     }
 
-    // Float the native acrylic dock over the (hidden) in-page dock on Windows.
     openNativeDock();
 
   } catch (e) {
@@ -1164,14 +1044,12 @@ export function destroyAtlas() {
   if (read) read.hidden = true;
 }
 
-// ─── Legacy stubs (redirect to Atlas) ────────────────────────────────────────
 export async function loadMemoryView() { return loadAtlas(); }
 export async function loadMemoryMap()  { return loadAtlas(); }
 export function  destroyMemoryMap()    { return destroyAtlas(); }
 export function  showMemoryPanel()     { return loadAtlas(); }
 export let _3dMapInitialized = false;
 
-// Expose on window for views.js lazy calls
 window._qm_showMemoryPanel    = showMemoryPanel;
 window._qm_destroyMemoryMap   = destroyMemoryMap;
 window._qm_3dMapInitialized   = false;

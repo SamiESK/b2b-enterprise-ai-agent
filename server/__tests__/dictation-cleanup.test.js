@@ -35,7 +35,6 @@ describe('collapseRepeatedPhrases', () => {
   });
 
   it('handles a restart after fillers were already stripped', () => {
-    // removeFillers turns "...thinking um I was thinking..." into an adjacent repeat
     expect(collapseRepeatedPhrases(removeFillers('I was thinking um I was thinking of it')))
       .toBe('I was thinking of it');
   });
@@ -76,7 +75,7 @@ describe('collapseFillerClusters', () => {
 
   it('leaves single occurrences and non-filler repeats alone', () => {
     expect(collapseFillerClusters('I like it')).toBe('I like it');
-    expect(collapseFillerClusters('no no no')).toBe('no no no');       // emphatic, not a filler
+    expect(collapseFillerClusters('no no no')).toBe('no no no');
     expect(collapseFillerClusters('it was very very good')).toBe('it was very very good');
   });
 
@@ -98,7 +97,6 @@ describe('applyTermCasing', () => {
   });
 
   it('only touches words present in the dictionary — never ordinary prose', () => {
-    // "rest" is not in the dictionary, so it is left exactly as spoken.
     expect(applyTermCasing('take a rest and call the api', ['API'])).toBe('take a rest and call the API');
   });
 
@@ -162,9 +160,7 @@ describe('postProcessDictation — first-word capital (issue 5) & em dashes (iss
   const { postProcessDictation, _capitalizeFirstAlpha, _fieldStartsFresh } = __dictation;
 
   it('capitalises the opener when the field starts fresh', () => {
-    // Empty field = a new message/sentence.
     expect(postProcessDictation("bro, I think it's good", '')).toBe("Bro, I think it's good");
-    // Field that just finished a sentence = a new sentence.
     expect(postProcessDictation('bro, hello', 'All done.')).toBe('Bro, hello');
   });
 
@@ -186,9 +182,7 @@ describe('postProcessDictation — first-word capital (issue 5) & em dashes (iss
       .toBe("Don't mind what I'm sending, I'm just testing.");
     expect(postProcessDictation('it works for me — mostly', '')).toBe('It works for me, mostly');
     expect(postProcessDictation('good—but not great', '')).toBe('Good, but not great');
-    // A proper noun after the dash must NOT split the sentence (was "John. Mary").
     expect(postProcessDictation('I called John — Mary was out', '')).toBe('I called John, Mary was out');
-    // Paired parenthetical em dashes both become commas (was a fragment).
     expect(postProcessDictation('the report — Q3 numbers — is ready', ''))
       .toBe('The report, Q3 numbers, is ready');
   });
@@ -202,9 +196,7 @@ describe('postProcessDictation — first-word capital (issue 5) & em dashes (iss
   it('leaves hyphens, decimals and ellipses that have NO dash untouched', () => {
     expect(postProcessDictation('my co-worker helped', '')).toBe('My co-worker helped');
     expect(postProcessDictation('cost was 3.5 for it', '')).toBe('Cost was 3.5 for it');
-    // The dash-free ellipsis must not lose a dot (the collateral bug).
     expect(postProcessDictation('wait... let me think', '')).toBe('Wait... let me think');
-    // With a dash present, the comma the swap creates is dropped before the ellipsis.
     expect(postProcessDictation('wait — ... let me think', '')).toBe('Wait ... let me think');
   });
 });

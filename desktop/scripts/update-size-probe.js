@@ -1,32 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * update-size-probe.js — what an update from one version of the app to
- * another downloads, measured with the tools a build and the updater use
- * (ADR 0042): @electron/asar, 7za with electron-builder's arguments for the
- * Windows installer's package and the Mac update zip, app-builder's blockmap,
- * and electron-updater's own download plan. Run it before changing how the
- * app is packaged.
- *
- *   node scripts/update-size-probe.js <old desktop/> <new desktop/> [--layout current|before]
- *
- * Both folders need dist-renderer/ built and server/ staged (npm run
- * build:renderer, npm run stage:server); a second version is easiest as a
- * git worktree with this node_modules linked in. The dependencies are this
- * checkout's production ones (npm ls --omit=dev). It packages the app's own
- * part (app.asar and what sits beside it); the Electron runtime and the
- * speech models are the same bytes in both versions and are skipped by any
- * update that downloads only what changed.
- *
- * --layout current   this package.json's asarUnpack and one date per file
- *                    (lib/bundleTimes.js), as a build does today
- * --layout before    the dependencies inside app.asar and fresh dates (before ADR 0042)
- *
- * Measured on 1.0.16 → 1.0.17: before, Windows 35.9 MB and Mac 46.0 MB to
- * download; current, 6.7–6.9 MB and 6.4–9.4 MB (the Mac's share of the
- * one entry that changes, app.asar, varies from build to build).
- */
 
 const fs = require('fs');
 const os = require('os');
@@ -46,9 +20,7 @@ const BIN = process.platform === 'darwin'
   : { seven: 'node_modules/7zip-bin/linux/x64/7za', ab: 'node_modules/app-builder-bin/linux/x64/app-builder' };
 const SEVEN = path.join(D, BIN.seven);
 const AB = path.join(D, BIN.ab);
-// npm unpacks 7zip-bin's binaries without their executable bit; electron-builder
-// sets it on its own copy before it zips (builder-util getPath7za), and so does this.
-for (const bin of [SEVEN, AB]) { try { fs.chmodSync(bin, 0o755); } catch { /* the run says what is missing */ } }
+for (const bin of [SEVEN, AB]) { try { fs.chmodSync(bin, 0o755); } catch { } }
 const BEFORE = ['node_modules/koffi/**', 'node_modules/uiohook-napi/**', 'native/qm-backdrop/prebuilds/**', 'mcp/**', 'node_modules/electron-liquid-glass/prebuilds/**'];
 const MB = (n) => (n / 1048576).toFixed(1) + ' MB';
 
@@ -88,7 +60,6 @@ async function build(desktop, deps, layout, work) {
   const res = path.join(work, 'appdir', 'resources');
   fs.mkdirSync(res, { recursive: true });
   const dirs = (layout === 'before' ? BEFORE : PKG.build.asarUnpack).map((g) => g.replace(/\/\*\*$/, ''));
-  // electron-builder writes the app's own files first, then the dependencies.
   await asar.createPackageFromFiles(stage, path.join(res, 'app.asar'), [...app, ...deps].map((f) => path.join(stage, f)), undefined,
     { unpackDir: '{' + dirs.flatMap((d) => [d, d + '/**']).join(',') + '}' });
   fs.rmSync(stage, { recursive: true, force: true });
@@ -126,7 +97,6 @@ async function main() {
       console.log(`${archive === 'win.7z' ? 'Windows' : 'Mac    '}  the app's part ${MB(full).padStart(9)}   to download ${MB(down).padStart(9)} (${Math.round(down / full * 100)}%)`);
     }
   } finally {
-    // QM_KEEP_TMP=1 keeps both builds (appdir, archives, blockmaps) to look into.
     if (process.env.QM_KEEP_TMP) console.log(`kept: ${tmp}`);
     else fs.rmSync(tmp, { recursive: true, force: true });
   }

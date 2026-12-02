@@ -7,12 +7,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const D = path.resolve(__dirname, '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * The lifecycle audit found that nothing flushed a note on quit or sign-out,
- * that no window was told when the other saved, and that the two editors
- * rendered with different code. These pin the wiring; the behaviour is in
- * note-saver.test.js and notes-editor-lifecycle.test.js.
- */
 
 describe('both editors run the same code', () => {
   for (const f of ['src/overlay/notes.js', 'src/strip/notes-panel.js']) {
@@ -21,7 +15,6 @@ describe('both editors run the same code', () => {
       expect(src).toMatch(/from '\.\.\/shared\/notes-md\.js'/);
       expect(src).toMatch(/from '\.\.\/shared\/note-saver\.js'/);
       expect(src).toMatch(/createNoteSaver\(\{/);
-      // No private serializer left behind to drift.
       expect(src).not.toMatch(/function (htmlToMd|_htmlToMarkdown|mdToHtml|mdInline)\(/);
     });
   }
@@ -29,7 +22,6 @@ describe('both editors run the same code', () => {
   it('the strip editor never fills the contenteditable from the chat renderer', () => {
     const src = read('src/strip/notes-panel.js');
     expect(src).not.toMatch(/bodyEditor\.innerHTML = [^;]*_renderMarkdown/);
-    // The viewer still may — nothing serializes back from it.
     expect(src).toMatch(/note-viewer-content">\$\{_renderMarkdown/);
   });
 });

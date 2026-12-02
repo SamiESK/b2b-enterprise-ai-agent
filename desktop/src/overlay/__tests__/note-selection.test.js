@@ -2,13 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { selectionPiece } from '../note-selection.js';
 import { notesHtmlToMd, notesMdToHtml } from '../../shared/notes-md.js';
 
-/**
- * What a transform on a selection sends, and how its answer goes back
- * (src/overlay/note-selection.js). Found on the real page by
- * scripts/notes-page-probe.js: two bullets selected went to the model as two
- * plain lines (Range.cloneContents gives <li>s with no list), and the answer
- * came back as loose text inside the <ul>, its items gone.
- */
 
 function note(html) {
   document.body.innerHTML = `<div id="ed" contenteditable="true">${html}</div>`;
@@ -20,14 +13,14 @@ function rangeFrom(startNode, startOff, endNode, endOff) {
   r.setEnd(endNode, endOff);
   return r;
 }
-const text = (el) => el.firstChild;   // the element's text node
+const text = (el) => el.firstChild;
 const sent = (piece) => notesHtmlToMd(piece.holder);
 
 describe('inside one block: the characters selected, replaced in place', () => {
   it('part of a paragraph', () => {
     const ed = note('<p>The launch is on Friday morning.</p>');
     const t = text(ed.querySelector('p'));
-    const piece = selectionPiece(rangeFrom(t, 17, t, 23), ed);   // "Friday"
+    const piece = selectionPiece(rangeFrom(t, 17, t, 23), ed);
     expect(piece.kind).toBe('inline');
     expect(sent(piece)).toBe('Friday');
     piece.replace(notesMdToHtml('Thursday'));
@@ -118,7 +111,7 @@ describe('valid(): the nodes are still the note\'s', () => {
     expect(items.valid()).toBe(true);
     expect(blocks.valid()).toBe(true);
     const same = ed.innerHTML;
-    ed.innerHTML = same;           // the same text, new nodes
+    ed.innerHTML = same;
     expect(items.valid()).toBe(false);
     expect(blocks.valid()).toBe(false);
   });

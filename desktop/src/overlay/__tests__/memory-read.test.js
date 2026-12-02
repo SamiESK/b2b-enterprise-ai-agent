@@ -3,11 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The Memory page, 2026-10-22 ("build all five"): click a topic to read it
-// beside the map, search lists what it found, New this week, Edit and Forget
-// in the list, the topics under the title. These drive the real memory.js in
-// the real markup (overlay.html), with the map's controller stood in for: it
-// records what the page asks of it.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const html = readFileSync(path.join(DESKTOP, 'overlay.html'), 'utf8');
@@ -62,11 +57,11 @@ describe('the topics, under the title', () => {
   it('New this week first (the last 7 days), then every topic, as buttons; the title says how many', () => {
     const newRow = row('new');
     expect(newRow.tagName).toBe('BUTTON');
-    expect(newRow.textContent).toMatch(/New this week\s*2/);   // ids 1 and 4
+    expect(newRow.textContent).toMatch(/New this week\s*2/);
     expect(row('product').textContent).toMatch(/Product & Design\s*2/);
     expect(row('rules').textContent).toMatch(/Rules\s*1/);
     expect($('#atlasHeroSub').textContent).toBe('6 memories across 5 topics');
-    expect($('#atlasSide').contains($('#atlasLegend'))).toBe(true);   // one column: no gap
+    expect($('#atlasSide').contains($('#atlasLegend'))).toBe(true);
     expect(ctrl.setFresh).toHaveBeenCalledWith([id(1), id(4)]);
   });
 
@@ -91,7 +86,7 @@ describe('click a topic to read it', () => {
     expect(readRows().map((r) => r.querySelector('.atlas-read__text').textContent)).toEqual([
       'Wants every chart to say when things happened', 'Likes cards with 16 px corners',
     ]);
-    expect(readRows()[0].querySelector('.atlas-read__new')).not.toBeNull();   // learned yesterday
+    expect(readRows()[0].querySelector('.atlas-read__new')).not.toBeNull();
     expect(row('product').classList.contains('is-open')).toBe(true);
     expect(ctrl.focusTopic).toHaveBeenLastCalledWith('product');
     expect(ctrl.setPanelOpen).toHaveBeenLastCalledWith(true);
@@ -216,7 +211,7 @@ describe('while the memories load', () => {
     expect($('#atlasHeroSub .atlas-skel-line')).not.toBeNull();
     release();
     await loading;
-    expect($('#atlasLoading').classList.contains('is-done')).toBe(true);   // fading out
+    expect($('#atlasLoading').classList.contains('is-done')).toBe(true);
     expect(document.querySelectorAll('#atlasLegendList .atlas-legend__skel')).toHaveLength(0);
     expect($('#atlasHeroSub').textContent).toBe('6 memories across 5 topics');
     await new Promise((r) => setTimeout(r, 350));
@@ -224,10 +219,10 @@ describe('while the memories load', () => {
   });
 
   it('a reload (after a forget) keeps the map that is there: no nebula', async () => {
-    await new Promise((r) => setTimeout(r, 350));   // the first load's fade has run
+    await new Promise((r) => setTimeout(r, 350));
     expect($('#atlasLoading').hidden).toBe(true);
     const again = mod.loadAtlas();
-    expect($('#atlasLoading').hidden).toBe(true);   // not shown while it reloads
+    expect($('#atlasLoading').hidden).toBe(true);
     await again;
     expect($('#atlasLoading').hidden).toBe(true);
   });

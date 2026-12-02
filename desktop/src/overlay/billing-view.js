@@ -1,27 +1,9 @@
-/* ══ BILLING VIEW ══
- * What the Account → Billing page says, for every state a subscription can be
- * in. Pure: profile.js renders it once from GET /api/subscription, then again
- * when Stripe's own facts arrive (GET /api/billing/details: the card, the price
- * and next charge Stripe actually bills, the email receipts go to).
- *
- * The page used to know one state, a paying customer with a renewal date, and
- * said it of everyone (2026-10-29): a Pro plan nothing is billed for read
- * "Auto-renews monthly" beside a dash and pointed at a Manage billing button
- * that was hidden; a declined renewal showed Stripe's raw "past_due"; the price
- * was the plan table's, not what Stripe charges after a coupon; the email was
- * the account's, not the one receipts go to.
- *
- * A declined renewal keeps the paid plan while Stripe retries the card, until
- * billing.graceEndsAt (server/billingState.js), then Free until it is paid. The
- * page's one ask then is Update card, which opens Stripe on the card form.
- */
 
 const BRANDS = {
   visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express', discover: 'Discover',
   jcb: 'JCB', diners: 'Diners Club', unionpay: 'UnionPay', cartes_bancaires: 'Cartes Bancaires',
 };
 const KINDS = { link: 'Link', us_bank_account: 'Bank account', sepa_debit: 'SEPA Direct Debit', paypal: 'PayPal', cashapp: 'Cash App Pay' };
-// Stripe's subscription statuses, as a person would say them.
 const STATUS = {
   active: 'Active', trialing: 'Free trial', past_due: 'Payment failed', unpaid: 'Unpaid',
   incomplete: 'Waiting for the first payment', incomplete_expired: 'First payment never made',
@@ -29,7 +11,6 @@ const STATUS = {
 };
 export const statusWord = (status) => STATUS[status] || 'Active';
 
-/** Minor units → "$20" or "$16.50". */
 export function money(amount, currency = 'usd') {
   if (!Number.isFinite(amount)) return '';
   const whole = amount % 100 === 0;
@@ -55,7 +36,6 @@ function renews(price) {
   return { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' }[price.interval] || 'monthly';
 }
 
-/** "Visa •••• 4242 · expires 08/27", or the method's kind, or null. */
 export function paymentMethodLabel(pm) {
   if (!pm) return null;
   if (pm.kind === 'card') {
@@ -66,13 +46,6 @@ export function paymentMethodLabel(pm) {
   return KINDS[pm.kind] || pm.kind || null;
 }
 
-/**
- * @param sub      the subscription payload (plan, planName, price, plans, billing)
- * @param details  GET /api/billing/details, or null while it loads / when absent
- * @param opts     { accountEmail } — the account's email, until Stripe's arrives
- * @returns the texts and visibility of each part of the Billing page; `card` is
- *          null when the payment-method row has nothing to say (no subscription)
- */
 export function billingView(sub, details = null, { accountEmail = null } = {}) {
   const b = (sub && sub.billing) || {};
   const plans = (sub && sub.plans) || {};
@@ -86,10 +59,10 @@ export function billingView(sub, details = null, { accountEmail = null } = {}) {
   const name = (sub && (sub.planName || nameOf(sub.plan) || sub.plan)) || 'Free';
   const v = {
     plan: '', status: '', warn: false,
-    manage: hasSub,                                   // nothing to manage without a subscription
+    manage: hasSub,
     manageLabel: failed ? 'Update card' : 'Manage billing',
-    manageFlow: failed ? 'card' : '',                 // Stripe opens on the card form
-    footer: hasSub && !failed,                        // the note that points at Manage billing
+    manageFlow: failed ? 'card' : '',
+    footer: hasSub && !failed,
     renewLabel: 'Renews / next charge', renew: '—', renewSub: '',
     email: (d && d.email) || accountEmail || '—',
     emailSub: hasSub ? 'Receipts are sent here.' : 'Receipts go here once you subscribe.',
@@ -100,7 +73,6 @@ export function billingView(sub, details = null, { accountEmail = null } = {}) {
   if (isFree) {
     v.plan = 'QuickMind Free';
     if (failed) {
-      // The grace after a declined renewal is over (or Stripe marked it unpaid).
       const lost = (d && nameOf(d.plan)) || 'your plan';
       v.warn = true;
       v.status = `Your last payment didn’t go through, so you’re on Free. Update your card to get ${lost} back.`;
@@ -115,7 +87,6 @@ export function billingView(sub, details = null, { accountEmail = null } = {}) {
   }
 
   if (!hasSub) {
-    // A paid plan with nothing behind it in Stripe: given by hand, or the beta's.
     v.plan = `QuickMind ${name} · not billed`;
     v.status = 'No card on file. Nothing renews or charges.';
     v.renew = 'No charges';
@@ -142,7 +113,6 @@ export function billingView(sub, details = null, { accountEmail = null } = {}) {
     return v;
   }
   if (b.status && b.status !== 'active' && b.status !== 'trialing') {
-    // Not a state a paid plan is normally in (a plan pinned by hand over an old subscription).
     v.status = `${statusWord(b.status)}. Manage billing has the details.`;
     return v;
   }

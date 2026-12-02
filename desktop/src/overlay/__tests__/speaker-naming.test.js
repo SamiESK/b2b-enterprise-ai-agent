@@ -12,17 +12,6 @@ const { restampSamples, observationIntervals, nameFromObservations, describeEvid
   require_(path.join(DESKTOP, 'lib', 'speakerNaming.js'));
 const { createObservationLog } = require_(path.join(DESKTOP, 'lib', 'speakerObservations.js'));
 
-/**
- * ONE NAMING PASS FOR BOTH RECORDERS — AND ON THE RIGHT CLOCK.
- *
- * speakerNaming.js is what LocalMeetingStream and the cloud MeetingRecorder
- * both call at stop to put the observed names on their "Speaker N" labels. The
- * poller can only stamp samples on the wall clock; a recorder's segments are on
- * its own capture clock (whisper: audio consumed; mac-native: the helper's
- * process clock). restampSamples is the bridge; these tests pin that the
- * bridge is applied exactly when an anchor exists, that the vote sees the
- * user's own rows as such, and the receipt line a person reads afterwards.
- */
 
 const T0 = 1_700_000_000_000;
 const P = [{ name: 'Sami', self: true }, { name: 'Alice' }, { name: 'Bob' }];
@@ -35,7 +24,6 @@ describe('THRESHOLDS mirror the vote\'s own defaults (the receipt explains the s
     const m = /function nameSpeakers\(segments, intervals, \{ minSec = ([\d.]+), ratio = ([\d.]+), margin = ([\d.]+), padSec = [\d.]+ \} = \{\}\)/.exec(src);
     expect(m).toBeTruthy();
     expect(THRESHOLDS).toEqual({ minSec: Number(m[1]), ratio: Number(m[2]), margin: Number(m[3]) });
-    // and the vote is always called with those defaults — one policy, not two
     const naming = read('lib', 'speakerNaming.js');
     expect(naming).toMatch(/nameSpeakers\(segs, ivs\)/);
     expect(naming).not.toMatch(/nameSpeakers\([^)]*THRESHOLDS/);
@@ -45,12 +33,11 @@ describe('THRESHOLDS mirror the vote\'s own defaults (the receipt explains the s
 describe('restampSamples: wall clock → the recorder\'s segment clock', () => {
   const samples = [
     { tMs: 1000, wallMs: T0 + 1000, speaking: ['A'] },
-    { tMs: 2000, speaking: ['A'] },                     // no wall stamp: keeps its tMs
+    { tMs: 2000, speaking: ['A'] },
     { tMs: 3000, wallMs: T0 + 3000, speaking: ['A'] },
   ];
 
   it('re-stamps every sample that carries wallMs, and nothing else', () => {
-    // The engine's clock is 2.5 s ahead of the poller's guess (a slow start).
     const out = restampSamples(samples, (w) => (w - T0) / 1000 + 2.5);
     expect(out.map((s) => s.tMs)).toEqual([3500, 2000, 5500]);
     expect(out[1], 'untouched → the same object').toBe(samples[1]);
@@ -94,7 +81,6 @@ describe('observationIntervals: the log\'s samples, on the caller\'s clock, self
 });
 
 describe('nameFromObservations: the stop-time pass both recorders call', () => {
-  // Alice shown speaking 0–10 s, Bob for two ticks at 20–22 s, the user in between.
   const build = () => {
     const log = createObservationLog();
     for (let t = 0; t <= 24; t++) {
@@ -130,9 +116,6 @@ describe('nameFromObservations: the stop-time pass both recorders call', () => {
   });
 
   it('an empty log, or one with nothing that overlaps, says so — with the sample count and the anchor', () => {
-    // An EMPTY log is a poller that never produced a sample (no driver for the
-    // app, no helper, no permission) — the same as no poller: no receipt, so a
-    // Teams call does not log "no UI speaker evidence" on every stop.
     expect(nameFromObservations(segs(), createObservationLog()).receipt).toBeNull();
     expect(nameFromObservations(segs(), createObservationLog(), { anchor: 'far-pcm' })).toEqual({ segments: segs(), names: {}, evidence: {}, receipt: null });
     const r = nameFromObservations([seg('Speaker 1', 100, 110)], build(), { anchor: 'far-pcm' });
@@ -142,15 +125,12 @@ describe('nameFromObservations: the stop-time pass both recorders call', () => {
   });
 
   it('re-stamps through segSecFromWall when given one, and the answer changes with the clock', () => {
-    // The far-end clock runs 2 s ahead of the poller's guess. A segment at
-    // 9.5–12 s overlaps Alice only once the samples are on that clock.
     const s = [seg('Speaker 1', 9.5, 12)];
     const wrong = nameFromObservations(s, build());
     expect(wrong.names).toEqual({});
     const right = nameFromObservations(s, build(), { segSecFromWall: (w) => (w - T0) / 1000 + 2, anchor: 'far-pcm' });
     expect(right.names).toEqual({ 'Speaker 1': 'Alice' });
     expect(right.receipt).toMatch(/anchor=far-pcm\): Speaker 1→"Alice" \(2\.5s\/2\.5s\)/);
-    // pre-computed intervals win over the anchor (the local engine passes its own)
     const given = nameFromObservations(s, build(), { intervals: [iv('Bob', 9, 13)], segSecFromWall: () => 0 });
     expect(given.names).toEqual({ 'Speaker 1': 'Bob' });
   });
@@ -176,8 +156,6 @@ describe('describeEvidence: the reason a label stayed anonymous, in label order'
   });
 
   it('the margin backstop reads correctly when a caller loosens ratio', () => {
-    // Unreachable at the defaults (0.6 of two already is 1.5×) — the clause is
-    // for a caller that loosens ratio, and its text is pinned here.
     const evidence = { 'Speaker 1': { total: 9, byName: { Alice: 5, Bob: 4 }, winner: 'Alice', runnerUp: 'Bob' } };
     const saved = THRESHOLDS.ratio;
     THRESHOLDS.ratio = 0;
@@ -189,8 +167,6 @@ describe('describeEvidence: the reason a label stayed anonymous, in label order'
   it('a reserved winner is explained as such, before the threshold clauses, and never applied end to end', () => {
     const evidence = { 'Speaker 1': { total: 10, byName: { 'Speaker 2': 10 }, winner: 'Speaker 2', runnerUp: null, reserved: true } };
     expect(describeEvidence({}, evidence)).toBe('Speaker 1→unnamed ("Speaker 2" is a reserved label)');
-    // Through the stop-time pass: a Zoom roster where one entry is named "Me"
-    // (a self tag the driver could not strip) and another "Speaker 2".
     const log = createObservationLog();
     for (let t = 0; t <= 12; t++) {
       log.add({ tMs: t * 1000, participants: [{ name: 'Me' }, { name: 'Speaker 2' }, { name: 'Dana' }], speaking: t < 6 ? ['Speaker 2'] : ['Me'] });

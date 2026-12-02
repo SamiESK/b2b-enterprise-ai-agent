@@ -1,13 +1,3 @@
-/* ══ TOAST (design: ltoast — the window's glass, accent rail + icon tile) ══
-   A toast is a pane of the window, like the panels (04-glass.css): the app is
-   cut away under it (src/shared/glass-holes.js) and it wears the window's own
-   ground, so it is the same glass and tint and follows the Glass tint slider.
-
-   IT NO LONGER SLIDES UP. The cut is made where the toast is laid out, so a
-   toast in motion would carry the app's text across its face, then leave a
-   hole of bare glass behind as it went. It appears in place: the pane at
-   once, its content fading in; hiding fades the content out and THEN takes
-   the pane away (visibility, delayed), when the cut goes with it. */
 .error-toast,.success-toast{
   position:fixed;bottom:14px;left:50%;transform:translateX(-50%);
   display:flex;align-items:center;gap:11px;
@@ -36,5 +26,4 @@
 .lsub{font-size:11.5px;color:rgba(255,255,255,0.56);line-height:1.3;}
 .ltitle .q,.lsub .q{color:#f3f3f6;font-weight:700;}
 
-/* ── Meeting-detected prompt (bottom toast with a Record action) ── */
 .l-tile.mtg{background:rgba(99,102,241,0.16);color:#a5b4fc;}

@@ -1,37 +1,21 @@
 'use strict';
 
-/**
- * deepgramStream.js — Real-time streaming STT via Deepgram WebSocket.
- *
- * Connection pooling: a warm WebSocket is always pre-opened and waiting.
- * When a recording starts, it uses the warm connection instantly (~0ms).
- * While the recording finalizes, the next connection is pre-opened in the
- * background so it's ready before the user starts their next dictation.
- *
- * Kill switch: DEEPGRAM_POOLED_CONNECTION=false reverts to fresh-per-recording.
- */
 
 const WebSocket = require('ws');
 
 const POOLING_ENABLED = process.env.DEEPGRAM_POOLED_CONNECTION !== 'false';
-const KEEPALIVE_MS    = 8000;   // Deepgram drops idle connections after ~10s
+const KEEPALIVE_MS    = 8000;
 const CONNECT_TIMEOUT = 3000;
-const MAX_IDLE_MS     = 55000;  // re-open if warm connection has been idle >55s (server may drop at 60s)
-const FINAL_WAIT_MS   = 3000;   // the most a take waits for its last words after CloseStream (finish())
+const MAX_IDLE_MS     = 55000;
+const FINAL_WAIT_MS   = 3000;
 
-// ── Auth key resolution ────────────────────────────────────────────────────────
-// In production the desktop has no permanent Deepgram key — it fetches a
-// short-lived key from the server via this provider. In local dev a full
-// DEEPGRAM_API_KEY in the environment is used directly (no server round-trip).
 
 let _keyProvider = null;
 
-/** Register an async function that resolves to a (possibly ephemeral) Deepgram key. */
 function setKeyProvider(fn) {
   _keyProvider = typeof fn === 'function' ? fn : null;
 }
 
-/** True when a key can be obtained (dev env key or a registered provider). */
 function hasAuth() {
   return !!(process.env.DEEPGRAM_API_KEY || _keyProvider);
 }
@@ -45,7 +29,6 @@ async function _resolveKey() {
   return null;
 }
 
-// ── Shared helpers ────────────────────────────────────────────────────────────
 
 function _buildUrl(opts = {}) {
   const model = opts.model || process.env.DEEPGRAM_MODEL || 'nova-3';
@@ -57,18 +40,9 @@ function _buildUrl(opts = {}) {
     filler_words: 'false',
     numerals: 'true',
     endpointing: 'false',
-    // OFF. Interims existed ONLY to feed the strip's live caption, and that
-    // caption was removed by request. Nothing consumes them now, and asking
-    // for them would put a 5-10Hz message stream on the socket for no reader.
-    // The final transcript is unaffected either way: _finalSegments has always
-    // collected is_final messages exclusively.
     interim_results: 'false',
   });
   if (opts.keywords && opts.keywords.length > 0) {
-    // Nova-3's 'keyterm' takes PLAIN terms — the ':boost' suffix is Nova-2
-    // 'keywords' syntax. Sending "Waseem:2" as a keyterm makes Deepgram listen
-    // for the literal string "Waseem:2", silently breaking dictionary biasing.
-    // (Mirrors stripKeywordBoost in server/transcribeVocabulary.js.)
     const isKeyterm = model.startsWith('nova-3');
     opts.keywords.slice(0, 50).forEach(kw => {
       const term = isKeyterm ? String(kw).replace(/:\d+(\.\d+)?$/, '') : kw;
@@ -106,9 +80,6 @@ async function _openWebSocket(url) {
   });
 }
 
-// ── DeepgramStreamer (per-utterance) ──────────────────────────────────────────
-// Wraps a single WebSocket for one recording session.
-// Public API unchanged: sendAudio(), finish(), abort(), hasErrored.
 
 class DeepgramStreamer {
   constructor(ws) {
@@ -183,12 +154,6 @@ class DeepgramStreamer {
       }
     } catch {}
 
-    // THE LAST WORDS. After CloseStream, Deepgram transcribes what it still
-    // holds, sends those results, then closes the socket: the close is the
-    // sign they are all in. This gave up at 800 ms and returned what it had,
-    // so a slow final stretch lost its words at the very end of a take. It
-    // waits up to FINAL_WAIT_MS now (the close normally comes well before),
-    // and says how long it took.
     if (!this._closed) {
       const t0 = Date.now();
       this._closePromise = new Promise(resolve => {
@@ -226,26 +191,18 @@ class DeepgramStreamer {
   }
 }
 
-// ── DeepgramPool (singleton) ─────────────────────────────────────────────────
-// Maintains a warm, pre-opened WebSocket ready for the next recording.
-// After each recording finishes, immediately pre-opens the next connection
-// so it's warm before the user starts again.
 
 class DeepgramPool {
   constructor() {
-    this._warmWs = null;          // pre-opened WebSocket waiting for use
-    this._warmPromise = null;     // in-flight warm-up (Promise<WebSocket|null>)
-    this._warmOpenedAt = 0;       // timestamp when warm connection was established
-    this._warmKeepAlive = null;   // keepalive interval for the warm connection
-    this._lastOpts = {};          // opts from last start() — used for pre-opening next
-    this._state = 'idle';         // idle | recording | reconnecting | failed
+    this._warmWs = null;
+    this._warmPromise = null;
+    this._warmOpenedAt = 0;
+    this._warmKeepAlive = null;
+    this._lastOpts = {};
+    this._state = 'idle';
     this._failCount = 0;
   }
 
-  /**
-   * Pre-warm a connection in the background.
-   * Call on app launch so the first recording is instant.
-   */
   prewarm(opts = {}) {
     if (!POOLING_ENABLED) return;
     if (!hasAuth()) return;
@@ -254,11 +211,6 @@ class DeepgramPool {
     console.log('[deepgram-pool] Pre-warming connection');
   }
 
-  /**
-   * Start a new recording. Returns a DeepgramStreamer using the warm connection,
-   * or opens a fresh one if the pool is empty.
-   * @returns {Promise<DeepgramStreamer|null>} null if connection failed
-   */
   async start(opts = {}) {
     this._lastOpts = opts;
     const url = _buildUrl(opts);
@@ -266,10 +218,8 @@ class DeepgramPool {
     let ws = null;
 
     if (POOLING_ENABLED) {
-      // Try to use the warm connection
       ws = await this._takeWarm();
 
-      // Check if warm connection is still alive
       if (ws && ws.readyState !== WebSocket.OPEN) {
         console.log('[deepgram-pool] Warm connection was dead, opening fresh');
         try { ws.close(); } catch {}
@@ -277,7 +227,6 @@ class DeepgramPool {
       }
     }
 
-    // No warm connection available — open fresh (rapid-fire or first recording)
     if (!ws) {
       console.log(`[deepgram-pool] ${POOLING_ENABLED ? 'Pool empty — opening fresh' : 'Opening fresh (pooling disabled)'}`);
       ws = await _openWebSocket(url);
@@ -298,10 +247,6 @@ class DeepgramPool {
     return streamer;
   }
 
-  /**
-   * Called after a recording finishes. Pre-opens the next connection
-   * so it's warm for the next recording.
-   */
   onRecordingDone() {
     this._state = 'idle';
     if (POOLING_ENABLED) {
@@ -309,19 +254,13 @@ class DeepgramPool {
     }
   }
 
-  /**
-   * Shut down — close warm connection, clean up.
-   */
   destroy() {
     this._killWarm();
     this._state = 'idle';
   }
 
-  // ── Internal ──────────────────────────────────────────────────────────────
 
   async _takeWarm() {
-    // If a warm-up is in progress, wait for it (covers rapid-fire case where
-    // pre-open hasn't finished yet)
     if (this._warmPromise && !this._warmWs) {
       console.log('[deepgram-pool] Waiting for in-flight warm-up...');
       await this._warmPromise;
@@ -330,22 +269,18 @@ class DeepgramPool {
     const ws = this._warmWs;
     const age = Date.now() - this._warmOpenedAt;
 
-    // Clear warm state — connection is now owned by the streamer
     this._warmWs = null;
     this._warmPromise = null;
     this._stopWarmKeepAlive();
 
     if (!ws) return null;
 
-    // If the warm connection has been idle too long, Deepgram may have dropped it
     if (age > MAX_IDLE_MS) {
       console.log(`[deepgram-pool] Warm connection too old (${(age / 1000).toFixed(1)}s) — discarding`);
       try { ws.close(); } catch {}
       return null;
     }
 
-    // Strip all pool-era listeners so the streamer's listeners are the only ones.
-    // Prevents the pool's close/error/message handlers from interfering with the recording.
     ws.removeAllListeners('close');
     ws.removeAllListeners('error');
     ws.removeAllListeners('message');
@@ -355,7 +290,6 @@ class DeepgramPool {
   }
 
   _preopen(opts) {
-    // Don't pre-open if one is already warming or ready
     if (this._warmPromise || this._warmWs) return;
 
     const url = _buildUrl(opts);
@@ -366,13 +300,11 @@ class DeepgramPool {
         this._startWarmKeepAlive(ws);
         console.log('[deepgram-pool] Warm connection ready');
 
-        // If WebSocket drops while idle, clear it so next start() opens fresh
         ws.on('close', () => {
           if (this._warmWs === ws) {
             console.log('[deepgram-pool] Warm connection dropped by server');
             this._warmWs = null;
             this._stopWarmKeepAlive();
-            // Auto-reopen after a brief delay
             setTimeout(() => this._preopen(this._lastOpts), 1000);
           }
         });
@@ -382,8 +314,6 @@ class DeepgramPool {
             this._stopWarmKeepAlive();
           }
         });
-        // Suppress unhandled message events on the warm connection
-        // (Deepgram shouldn't send anything before audio, but just in case)
         ws.on('message', () => {});
       } else {
         this._warmWs = null;
@@ -422,7 +352,6 @@ class DeepgramPool {
   }
 }
 
-// Singleton
 const pool = new DeepgramPool();
 
 module.exports = { DeepgramStreamer, DeepgramPool, pool, setKeyProvider, hasAuth, resolveKey: _resolveKey };

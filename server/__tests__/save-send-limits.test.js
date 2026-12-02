@@ -1,21 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createRequire } from 'node:module';
 
-// "Raise the save and send limits to what Drive, Gmail, OneDrive and Outlook
-// actually allow" (2026-11-08). They were QuickMind's own: 15 MB to Drive,
-// 20 MB to Gmail (26.7 MB sent, over Gmail's own 25 MB), 3 MB to Outlook and
-// 25 MB to OneDrive. Now each service's: Drive's resumable upload past 5 MB;
-// a Gmail message of 25 MB, through its upload endpoint past 5 MB; Outlook
-// from 3 to 150 MB through an upload session on a draft; OneDrive past 250 MB
-// through an upload session. And the file sent or saved is the one that was
-// made, photos included (generatedFiles.js), not one rebuilt from its spec.
-// The real executors, against a stand-in network that records every request.
 const require = createRequire(import.meta.url);
 const gfPath = require.resolve('../generatedFiles');
 let savedGf;
 let A;
 let D;
-let kept = null;          // what generatedFiles answers for a spec
+let kept = null;
 let calls = [];
 let answer;
 const realFetch = globalThis.fetch;
@@ -23,7 +14,6 @@ const realFetch = globalThis.fetch;
 beforeAll(() => {
   savedGf = require.cache[gfPath];
   require.cache[gfPath] = { id: gfPath, filename: gfPath, loaded: true, exports: {
-    // As the real store: the kept file only for its owner ('u1'), else the spec rebuilt.
     fileFor: async (userId, spec) => (kept && userId === 'u1' ? { ...kept, kept: true } : { filename: spec.filename, mime: 'application/pdf', buffer: Buffer.from('%PDF rebuilt'), kept: false }),
   } };
   A = require('../integrations/actions');
@@ -56,7 +46,7 @@ describe('the file sent or saved is the one that was made', () => {
     expect(r.ok).toBe(true);
     const sent = Buffer.from(JSON.parse(calls[0].body).raw, 'base64url').toString();
     expect(sent).toContain('filename="Trip.pdf"');
-    expect(sent.length).toBeGreaterThan(2 * MB);   // the 2 MB file, not the 12-byte rebuild
+    expect(sent.length).toBeGreaterThan(2 * MB);
   });
 
   it('the execute route hands the executor who is asking', () => {

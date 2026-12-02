@@ -32,8 +32,6 @@ describe('dictionarySync.reconcile', () => {
     expect(r.words[0].id).toBe('u1');
   });
 
-  // The bug this module exists for: a word the user deleted whose server DELETE
-  // never landed used to reappear on the next sync, silently.
   it('suppresses a tombstoned word the server still returns, and asks for a retry', () => {
     const r = reconcile({
       serverWords: [srv('u1', 'Essawy'), srv('u2', 'Sami')],
@@ -67,8 +65,6 @@ describe('dictionarySync.reconcile', () => {
     expect(r.words.map((w) => w.word)).toEqual(['Essawy']);
   });
 
-  // The second data loss: `from` and `autoLearned` have no server column, so a
-  // plain overwrite erased every substitution rule on every startup.
   it('carries local-only fields across a server row, matched by id', () => {
     const r = reconcile({
       serverWords: [srv('u1', 'Trye')],
@@ -109,9 +105,6 @@ describe('dictionarySync tombstones', () => {
     expect(t).toEqual([{ id: 'u1', word: 'Essawy', at: 2 }]);
   });
 
-  // Re-adding cancels the pending delete: the server dedupes case-insensitively
-  // and returns the row it never deleted, so a stale tombstone would bury the
-  // word again and it would appear to add itself and then vanish.
   it('clears a tombstone by word, case-insensitively', () => {
     const t = addTombstone([], { id: 'u1', word: 'Essawy' });
     expect(clearTombstone(t, { id: null, word: 'essawy' })).toEqual([]);
@@ -123,14 +116,9 @@ describe('dictionarySync tombstones', () => {
   });
 });
 
-// Source-shape assertions for the IPC wiring, which needs a live electron
-// ipcMain and an authenticated apiClient at call time (see CLAUDE.md).
 describe('ipc/dictionary wiring', () => {
   const src = readFileSync(path.join(desktopRoot, 'ipc/dictionary.js'), 'utf8');
 
-  // The delete body is a named function now, not an inline handler: the
-  // settings page reaches it over IPC and the auto-learn Undo calls it directly
-  // in main, and a second copy would be a second copy of the tombstone rule.
   it('tombstones before awaiting the server delete', () => {
     const del = src.slice(src.indexOf('async function deleteEntry(id)'));
     expect(del.indexOf('addTombstone')).toBeGreaterThan(-1);
@@ -162,22 +150,9 @@ describe('ipc/dictionary wiring', () => {
   });
 });
 
-// ── The delete → re-learn → vanish loop ─────────────────────────────────────
-//
-// Reported as "auto-added words don't show up in the app". Sequence:
-//   1. the user deletes a word in Settings — a tombstone is written for its id
-//   2. they dictate it again and correct it — auto-learn re-adds it
-//   3. the server dedupes case-insensitively and returns THE SAME ROW, because
-//      the DELETE was queued or refused rather than applied
-//   4. the local entry now carries a tombstoned id
-//   5. the next sync buries it — it is dropped from the list AND from the local
-//      store, and another DELETE is fired at it
-//
-// The word can never come back, and nothing says why.
 describe('a word re-added after being deleted', () => {
   it('is buried forever if the tombstone is not cleared', () => {
     const tombstones = addTombstone([], { id: 'u1', word: 'Alissa' });
-    // The server handed the same id back to the re-add.
     const r = reconcile({
       serverWords: [srv('u1', 'Alissa')],
       localWords: [{ ...srv('u1', 'Alissa'), autoLearned: true }],
@@ -189,8 +164,6 @@ describe('a word re-added after being deleted', () => {
 
   it('survives once the add clears the tombstone', () => {
     let t = addTombstone([], { id: 'u1', word: 'Alissa' });
-    // What every add path must now do, by id AND by word — the id is only
-    // known after the server answers, and the word is known before it.
     t = clearTombstone(t, { id: null, word: 'alissa' });
     const r = reconcile({
       serverWords: [srv('u1', 'Alissa')],
@@ -211,8 +184,6 @@ describe('every add path clears the tombstone', () => {
     expect(dictSrc).toMatch(/clearTombstone\(tombstones\(\), \{ id: null, word: trimmed \}\)/);
   });
 
-  // Auto-learn calls the raw apiClient, NOT the `dictionary:add` handler, so it
-  // skipped the clearing entirely. That is the whole defect.
   it('auto-learn clears it too', () => {
     expect(dictSrc).toMatch(/function noteAdded\(/);
     expect(dictSrc).toMatch(/return \{ addEntry, deleteEntry, noteAdded, noteServerAdded \}/);
@@ -220,11 +191,6 @@ describe('every add path clears the tombstone', () => {
   });
 
   it('an accepted suggestion clears by word BEFORE the server answers, and by id after', () => {
-    // The write moved into _commitAdd when corrections became suggestions
-    // rather than automatic edits — and the tombstone dance had to move with
-    // it. `c.corrected` became `word` there; the ORDER is what this pins, and
-    // it is the whole point: the id is not known until the server replies, and
-    // a word re-added before then must not stay buried in the meantime.
     const add = corrSrc.slice(corrSrc.indexOf('async function _commitAdd('));
     const byWord = add.indexOf('_noteAdded({ word })');
     const byId = add.indexOf('_noteAdded({ id: serverEntry.id, word })');
@@ -235,9 +201,6 @@ describe('every add path clears the tombstone', () => {
 });
 
 describe('the spelling rule (sounds like) follows the account', () => {
-  // "Sounds like" used to save the misspelling as a second dictionary word,
-  // and auto-learned rules lived only on one computer. The server now keeps
-  // the rule as `sounds_like`, and it becomes the local `from`.
   it('a server rule becomes the local `from`, and wins over a stale local one', () => {
     const r = reconcile({
       serverWords: [{ ...srv('u1', 'Priya'), sounds_like: 'pria' }, { ...srv('u2', 'Kubernetes'), sounds_like: 'cubernetes' }],

@@ -6,13 +6,6 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
-/**
- * The daily cost ceiling behind "unlimited" was ONE global number for every
- * plan — QUOTA_DAILY_COST_USD, default $10 — which is a $300/month worst case
- * on a $20 plan. The costs doc had claimed $2/day Pro and $4/day Max for a
- * quarter without the code agreeing. Now the cap is a plan field and
- * checkQuota compares against the caller's plan.
- */
 describe('daily cost cap is per plan', () => {
   const { PLANS, QUOTA, dailyCostCapUsd } = require('../config');
 
@@ -27,7 +20,6 @@ describe('daily cost cap is per plan', () => {
     expect(dailyCostCapUsd('MAX')).toBe(4);
     expect(dailyCostCapUsd('free')).toBe(1);
     expect(dailyCostCapUsd('platinum')).toBe(1);
-    // 'enterprise' is a real plan now, never listed or sold (ADR 0037): Max's ceiling.
     expect(dailyCostCapUsd('enterprise')).toBe(4);
     expect(dailyCostCapUsd(undefined)).toBe(1);
   });
@@ -47,13 +39,6 @@ describe('daily cost cap is per plan', () => {
   });
 });
 
-/**
- * The monthly ceiling bounds a bad MONTH the way the daily cap bounds a bad
- * day. It has to clear a typical month PLUS the whole premium pool the plan
- * card promises (Pro ~$6.45 + $5, Max ~$11 + $10), or ordinary paying users
- * would be cut off in the last week — so $12 / $22, guaranteeing ≥ $7 / $16.50
- * kept per account after Stripe. Free has none: its daily caps already bound it.
- */
 describe('monthly cost ceiling is per plan', () => {
   const { PLANS, CREDITS, monthlyCostCapUsd } = require('../config');
 
@@ -93,8 +78,6 @@ describe('wiring — checkQuota gates on the plan caps, not the global', () => {
   it('resolves the plan through planGate and derives both caps from it', () => {
     expect(fn).toMatch(/const \{ getUserPlan, premiumAllowance, currentPeriodStart \} = require\('\.\/planGate'\);/);
     expect(fn).toMatch(/const planName = await getUserPlan\(userId\);/);
-    // ADR 0022: on the user's own AI key the cost caps do not apply (their key,
-    // their spend); anywhere else both come from the plan.
     expect(fn).toMatch(/const userPaid = paidByUser\(\);/);
     expect(fn).toMatch(/const costCap = userPaid \? 0 : dailyCostCapUsd\(planName\);/);
     expect(fn).toMatch(/let monthCap = userPaid \? 0 : monthlyCostCapUsd\(planName\);/);
@@ -109,8 +92,6 @@ describe('wiring — checkQuota gates on the plan caps, not the global', () => {
     expect(fn).toMatch(/COALESCE\(SUM\(est_cost_usd\), 0\)\s+AS month_cost_usd/);
     expect(fn).toMatch(/const periodStart = await currentPeriodStart\(userId\);/);
     expect(fn).toMatch(/date >= \$2::date`,\s*\n\s*\[userId, periodStart\]/);
-    // Both resets share the SAME function, not two copies that can drift —
-    // see billing-period-reset.test.js for currentPeriodStart's own coverage.
     const pg = readFileSync(path.join(ROOT, 'planGate.js'), 'utf8');
     expect(pg).toMatch(/async function currentPeriodStart\(userId\)/);
     expect(pg).toMatch(/module\.exports = \{[\s\S]*currentPeriodStart/);

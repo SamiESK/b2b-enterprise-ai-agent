@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * QuickMind Assistant's hands (ADR 0025): the clipboard it types through, the
- * looks it takes, the document it reads, and the osascript it runs for apps,
- * clicks and keys — each against fakes of Electron and child_process.
- */
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -195,16 +190,12 @@ describe('the Mac scripts the hands run', () => {
   });
 
   it('TextEdit\'s own blank document takes the text: no second window beside it', () => {
-    // 2026-10-11: "open textedit and type test" left "Untitled" empty and typed
-    // into "Untitled 2". Launching (or reopening) TextEdit makes a blank
-    // document of its own; a fresh, unsaved, empty one is used instead.
     const s = scripts.TEXTEDIT_NEW;
     expect(s).toContain('if application "TextEdit" is running then');
     expect(s).toContain('set before to count of documents');
     expect(s).toContain('if (count of documents) is (before + 1) then');
     expect(s).toContain('if (path of d is missing value) and (text of d is "") then set blank to d');
     expect(s).toContain('set text of blank to theText');
-    // A document that already has a path or text is never written over.
     expect(s.indexOf('if blank is missing value then')).toBeLessThan(s.indexOf('make new document with properties {text:theText}'));
   });
 

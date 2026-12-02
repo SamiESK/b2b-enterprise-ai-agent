@@ -9,24 +9,6 @@ const require_ = createRequire(import.meta.url);
 const { commandReferencesScreen } = require_(path.join(ROOT, 'desktop/lib/screenRef.js'));
 const ENGINE = readFileSync(path.join(ROOT, 'server/actionEngine.js'), 'utf8');
 
-/**
- * IT ANSWERED ABOUT A SCREEN THAT HAD MOVED ON.
- *
- * Asked "how many total tables do you see?" over a database client showing two
- * dozen, it answered "4" — the number it had given several turns earlier, about
- * a different view. Two independent faults produced that.
- *
- * FIRST, the capture gate. Follow-ups only re-photograph the screen for an
- * explicit reference, and the list held `(can|do) you see` — which catches
- * "do you see X?" and misses "tell me more of what you see". So the middle of
- * the conversation never re-captured, and a description of one early snapshot
- * became the thread's idea of the screen.
- *
- * SECOND, precedence. The prompt made screen context authoritative over the
- * model's own KNOWLEDGE, but said nothing about it outranking earlier turns —
- * so even once a fresh capture did arrive, agreeing with its own previous answer
- * was the path of least resistance.
- */
 describe('screen references that people actually type', () => {
   const keeps = (c) => commandReferencesScreen(c, { isFollowUp: true });
 
@@ -66,8 +48,6 @@ describe('the prompt says which screen context wins', () => {
 
   it('tells it to say it cannot see rather than reuse the old one', () => {
     expect(ENGINE).toMatch(/say you cannot see the screen right now rather than answering from the earlier one/);
-    // …but only when the ask needs the screen: "I cannot see your screen right
-    // now" opened a reply to "create me an outline in my notes".
     expect(ENGINE).toMatch(/AND the request is about what is on the screen/);
     expect(ENGINE).toMatch(/When the request does not need the screen \(drafting, notes, reminders, questions\), do not mention the screen at all\./);
   });

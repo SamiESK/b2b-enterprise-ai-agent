@@ -4,11 +4,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const P = require('../companyPolicies');
 
-// What a company's admins decide for everyone (ADR 0037, addendum
-// 2026-11-06): screen context, MagicDot and the running apps in the + menu,
-// each one of four choices. The owner: "screen context and magicdot should be
-// turned off by default. for people who already use it, and new installs" and
-// "admins should be able to lock these three settings for everyone".
 
 describe('the choices', () => {
   it('are four, and the defaults are screen context and MagicDot off, running apps on, none locked', () => {
@@ -108,9 +103,7 @@ describe('the store', () => {
     await P.set(CO, { runningApps: 'off-locked' }, { by: 'admin-1', db });
     const [sql, params] = db.calls[0];
     expect(sql).toMatch(/INSERT INTO company_policies/);
-    // the company, the three new choices (NULL = keep), the three defaults, the admin
     expect(params).toEqual([CO, null, null, 'off-locked', 'off', 'off', 'on', 'admin-1']);
-    // only a choice that CHANGED gets a new `since`
     expect(sql).toMatch(/running_apps_at\s+=\s+CASE WHEN \$4::text IS NOT NULL AND \$4::text <> p\.running_apps THEN NOW\(\) ELSE p\.running_apps_at END/);
   });
 

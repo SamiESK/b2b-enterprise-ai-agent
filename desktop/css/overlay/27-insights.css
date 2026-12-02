@@ -1,9 +1,4 @@
-/* ─────────────────────────────────────────────────────────────
-   QuickMind — Insights view  (27-insights.css)
-   Covers: shell, tab bar, and the cards insights-view.js draws
-   ───────────────────────────────────────────────────────────── */
 
-/* ── Shell ── */
 .qm-ins { display: flex; flex-direction: column; }
 
 .qm-ins__head {
@@ -29,7 +24,6 @@
 }
 .qm-ins__share:hover { background: rgba(255,255,255,0.07); }
 
-/* ── Tab bar ── */
 .qm-ins__tabs {
   display: flex; gap: 0;
   border-bottom: 1px solid rgba(255,255,255,0.08);
@@ -49,16 +43,10 @@
   background: rgba(255,255,255,0.9);
 }
 
-/* ── Panel ── */
 .qm-ins__panel { display: none; }
 .qm-ins__panel.is-active { display: block; }
 
 
-/* ─────────────────────────────────────────────────────────────
-   The cards insights-view.js draws. White at set alphas, not the slate
-   tokens: the page has no ground of its own, so the glass (and the wallpaper
-   through it) is right behind every word.
-   ───────────────────────────────────────────────────────────── */
 .qi { display: flex; flex-direction: column; gap: 14px; }
 .qi-row { display: grid; gap: 14px; }
 .qi-row--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -88,7 +76,6 @@
 .qi-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
 .qi-dot--amber { background: #F59E0B; }
 
-/* meters and bars */
 .qi-meter { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .qi-meter > i { display: block; height: 100%; border-radius: 999px; background: #34D399; }
 .qi-meter--big { height: 10px; }
@@ -107,12 +94,10 @@
 .qi-legend span { display: flex; align-items: center; gap: 7px; }
 .qi-legend i { width: 8px; height: 8px; border-radius: 2px; }
 
-/* a card not unlocked yet: what unlocks it, and how close */
 .qi-lock { gap: 10px; border-style: dashed; border-color: rgba(255,255,255,0.14); background: rgba(255,255,255,0.02); }
 .qi-lock__title { font-size: 15px; font-weight: 600; color: #fff; }
 .qi-lock__sub { font-size: 12.5px; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums; }
 
-/* day one */
 .qi-dayone { display: flex; flex-direction: column; gap: 14px; }
 .qi-dayone__hero { display: flex; flex-direction: column; gap: 8px; padding: 26px 28px; border-radius: 18px; border: 1px solid rgba(96,165,250,0.26); background: rgba(37,99,235,0.08); }
 .qi-dayone__day { font-size: 44px; font-weight: 600; letter-spacing: -1.5px; line-height: 1.05; color: #fff; }
@@ -130,7 +115,6 @@
 .qi-first__tag { font-size: 11.5px; font-weight: 600; color: #93C5FD; padding: 4px 10px; border-radius: 999px; background: rgba(96,165,250,0.12); white-space: nowrap; }
 .qi-first.is-done .qi-first__tag { color: #6EE7B7; background: rgba(52,211,153,0.12); }
 
-/* time back */
 .qi-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 36px; align-items: center; padding: 28px 32px; border-radius: 18px; border: 1px solid rgba(52,211,153,0.24); background: rgba(52,211,153,0.07); }
 .qi-hero__main { display: flex; flex-direction: column; gap: 10px; }
 .qi-hero__num { display: flex; align-items: baseline; gap: 10px; }
@@ -140,7 +124,6 @@
 .qi-hero p strong { color: #fff; font-weight: 600; }
 .qi-hero__bars { display: flex; flex-direction: column; gap: 16px; }
 
-/* totals */
 .qi-kpi { gap: 8px; padding: 18px 18px 14px; }
 .qi-kpi__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .qi-kpi__delta { font-size: 12px; font-weight: 600; color: #6EE7B7; font-variant-numeric: tabular-nums; }
@@ -148,15 +131,12 @@
 .qi-kpi__note { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.72); }
 .qi-kpi__num { font-size: 30px; font-weight: 600; letter-spacing: -1px; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
 .qi-spark { display: block; width: 100%; height: 40px; }
-/* One hover column per week, centred on its point: a guide line, the week's dot
-   on the line, and its date and amount in the app's tooltip. */
 .qi-spark__wrap { position: relative; }
 .qi-spark__hits { position: absolute; inset: 0; }
 .qi-spark__hit { position: absolute; top: -4px; bottom: -4px; width: 9.1%; transform: translateX(-50%); cursor: default; }
 .qi-spark__hit::before { content: ''; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 1px; background: rgba(255,255,255,0.18); opacity: 0; }
 .qi-spark__hit i { position: absolute; left: 50%; width: 7px; height: 7px; margin: 0 0 -3.5px -3.5px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(15,17,22,0.9); opacity: 0; }
 .qi-spark__hit:hover::before, .qi-spark__hit:hover i, .qi-spark__hit.is-peak i { opacity: 1; }
-/* months along a line or a row of bars: a short tick where each one begins */
 .qi-ticks { position: relative; height: 15px; margin-top: 5px; font-size: 11px; line-height: 15px; color: rgba(255,255,255,0.55); }
 .qi-ticks span { position: absolute; top: 0; padding-left: 5px; white-space: nowrap; }
 .qi-ticks span::before { content: ''; position: absolute; left: 0; top: 3px; width: 1px; height: 9px; background: rgba(255,255,255,0.22); }
@@ -164,7 +144,6 @@
 .qi-ticks span.is-end::before { left: auto; right: 0; }
 .qi-kpi__delta[data-tip], .qi-pill[data-tip] { cursor: help; }
 
-/* conversations, by week */
 .qi-conv__num { display: flex; align-items: baseline; gap: 10px; }
 .qi-conv__num span { font-size: 40px; font-weight: 600; letter-spacing: -1.4px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
 .qi-conv__num small { font-size: 13.5px; color: rgba(255,255,255,0.68); }
@@ -175,7 +154,6 @@
 .qi-conv__foot b { color: #fff; font-weight: 600; }
 .qi-conv--empty { border-style: dashed; border-color: rgba(255,255,255,0.14); }
 
-/* your time as a clock: the ring on the left, what it says on the right */
 .qi-clock { display: grid; grid-template-columns: minmax(0, 470px) minmax(0, 1fr); gap: 32px; align-items: center; padding: 24px 28px; }
 .qi-clock__ring { position: relative; width: 100%; aspect-ratio: 1; }
 .qi-clock__ring svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; font-family: inherit; }
@@ -195,7 +173,6 @@
 .qi-clock__legend i { width: 16px; height: 4px; border-radius: 2px; }
 @media (max-width: 900px) { .qi-clock { grid-template-columns: 1fr; } .qi-clock__ring { max-width: 470px; margin: 0 auto; } }
 
-/* how your mix has changed: the weeks stacked by kind, the bands named beside them */
 .qi-mix { gap: 16px; padding: 22px 26px; }
 .qi-mix__head { display: flex; flex-direction: column; gap: 6px; }
 .qi-mix__plot { display: grid; grid-template-columns: 34px minmax(0, 1fr) 150px; column-gap: 10px; }
@@ -209,7 +186,6 @@
 .qi-mix__tags i { width: 9px; height: 9px; border-radius: 3px; }
 .qi-mix__tags b { font-weight: 600; color: #fff; }
 
-/* activity, the year */
 .qi-cal__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .qi-cal__head > div:first-child { display: flex; flex-direction: column; gap: 4px; }
 .qi-cal__stats { display: flex; gap: 26px; flex-wrap: wrap; }
@@ -237,7 +213,6 @@
 .qi-cal__scale { display: flex; align-items: center; gap: 5px; }
 .qi-cal__scale .qi-cal__d { width: 11px; height: 11px; }
 
-/* when in the week */
 .qi-rhythm__grid { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; }
 .qi-rhythm__row { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); align-items: center; height: 20px; }
 .qi-rhythm__row > span:first-child { font-size: 11px; color: rgba(255,255,255,0.58); }
@@ -245,13 +220,9 @@
 .qi-rhythm__c i { display: block; border-radius: 50%; background: #34D399; }
 .qi-rhythm__axis { display: grid; grid-template-columns: 34px repeat(4, minmax(0, 1fr)); margin-top: 6px; font-size: 10.5px; color: rgba(255,255,255,0.55); }
 
-/* apps */
 .qi-apps__rows { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 .qi-app { display: grid; grid-template-columns: 32px minmax(0, 1fr) 64px; gap: 12px; align-items: center; }
 .qi-app__tile { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.85); }
-/* With the icon main has for the app (insights.js _fillAppIcons): the tile
-   steps aside and the icon sits where the monogram sat. Rounded for the square
-   ones (a site's favicon); a macOS app icon brings its own shape. */
 .qi-app__tile--icon { background: transparent; }
 .qi-app__tile--icon img { display: block; width: 28px; height: 28px; border-radius: 7px; object-fit: contain; }
 .qi-app__mid { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -259,19 +230,16 @@
 .qi-app__mid .qi-bar > i { background: #93C5FD; }
 .qi-app > b { text-align: right; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.88); font-variant-numeric: tabular-nums; }
 
-/* facts */
 .qi-fact { gap: 8px; }
 .qi-fact__num { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; color: #fff; font-variant-numeric: tabular-nums; }
 .qi-fact b { font-size: 15px; font-weight: 600; color: #fff; }
 .qi-said { font-size: 14.5px; line-height: 1.5; color: rgba(255,255,255,0.88); }
 
-/* voice: milestones, the profile and its research */
 .qi-milestone { gap: 10px; }
 .qi-milestone__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .qi-milestone__head b { color: #fff; }
 .qi-milestone__marks { display: flex; justify-content: flex-end; gap: 18px; font-size: 11.5px; color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
 .qi-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 32px; padding: 26px 28px; }
-/* the profile sits in the middle of its half, however tall the research beside it */
 .qi-profile__main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 10px 8px; text-align: center; }
 .qi-profile__mark { position: relative; display: flex; align-items: center; justify-content: center; width: 108px; height: 108px; margin-bottom: 8px; }
 .qi-profile__ring { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -308,7 +276,6 @@
 .qi-word span { font-weight: 500; color: rgba(255,255,255,0.9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qi-word b { text-align: right; font-weight: 600; color: rgba(255,255,255,0.85); font-variant-numeric: tabular-nums; }
 
-/* commands */
 .qi-count { gap: 10px; }
 .qi-count__num { font-size: 50px; font-weight: 600; letter-spacing: -2px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
 .qi-count .qi-split { margin-top: auto; }
@@ -329,9 +296,7 @@
 .qi-topic small { font-size: 12px; font-weight: 600; }
 .qi-topic b { font-size: 22px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
 
-/* ── Share (insights-share.js): the card beside what you can do with it ── */
 .qm-dlg.qi-share { width: 800px; flex-direction: row; gap: 24px; padding: 22px; }
-/* the receipt as it will be shared: the slip alone, nothing behind it */
 .qi-share__card { flex: 0 0 auto; display: flex; justify-content: center; align-items: flex-start; width: min(340px, 40vw); }
 .qi-share__card canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(560px, calc(100vh - 150px)); }
 .qi-share__side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }

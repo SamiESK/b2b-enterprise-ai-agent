@@ -1,16 +1,7 @@
-/* Native acrylic Transforms menu renderer — a thin surface.
- * The overlay (src/overlay/notes.js) draws the menu and owns what a choice
- * means: the built-ins, the user's own transforms (their QuickDot prompts), an
- * edit pencil on each of those, and "New transform". This shows what it sent,
- * sizes the window to it, and relays the chosen row back. The three built-in
- * rows in transforms-window.html are what shows if no menu was sent. */
 (() => {
   const API = window.transformsAPI;
   const root = document.getElementById('xformRoot');
 
-  // Size the window to the menu's NATURAL height. scrollHeight, not the box:
-  // the root is capped at the window's height so a long list scrolls, and the
-  // box would then report the window's own height back, so it could never grow.
   function autosize() {
     requestAnimationFrame(() => {
       const h = Math.ceil(root.scrollHeight);
@@ -18,7 +9,6 @@
     });
   }
   autosize();
-  // Fonts arrive after first paint and change row height by a pixel or two.
   try { document.fonts?.ready?.then(autosize); } catch {}
 
   try {

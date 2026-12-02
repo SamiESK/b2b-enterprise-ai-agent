@@ -10,14 +10,6 @@ const noComments = (s) => s.replace(/^\s*\/\/.*$/gm, '');
 
 const { hasSelfCorrectionCue } = require('../dictationCues');
 
-/**
- * Spoken self-corrections were applied "sometimes": the cleanup skips the
- * model for short, confident dictations unless a cue regex matched literal
- * phrases on the filler-stripped text — so "Actually, no." with Deepgram's
- * comma slipped through and shipped both sandwiches, while "scratch that"
- * was caught. The gate now runs on the raw transcript, ignores punctuation,
- * and treats a repeated slot value with no cue at all as a correction.
- */
 describe('dictation: self-correction cues route to the model', () => {
   it('the two sentences that behaved differently both route to the model now', () => {
     expect(hasSelfCorrectionCue('I had a turkey sandwich for dinner. Actually, no. A peanut butter sandwich for dinner.')).toBe(true);
@@ -56,7 +48,6 @@ describe('dictation: self-correction cues route to the model', () => {
   });
 });
 
-// The three sentences from the report, and what the user expects pasted.
 const REPORTED = [
   ["let's have a meeting on Sunday, I mean Monday.", "Let's have a meeting on Monday."],
   ['I had peanut butter and jelly for lunch, I mean dinner.', 'I had peanut butter and jelly for dinner.'],
@@ -70,9 +61,6 @@ describe('the reported sentences', () => {
   });
 
   it("the desktop fast path asks the same detector, so they can't reach the paste untouched", () => {
-    // The local path in ipc/pill.js runs BEFORE the server ever sees the text.
-    // Its own regex did not know "I mean", so the first two sentences were
-    // pasted with both values without any model being asked.
     const pill = noComments(readFileSync(path.join(ROOT, '..', 'desktop', 'ipc', 'pill.js'), 'utf8'));
     expect(pill).toMatch(/_sharedServerModule\('dictationCues'\)/);
     expect(pill).toMatch(/const needsSelfCorrection = _hasSelfCorrectionCue\(rawText\);/);
@@ -100,7 +88,6 @@ describe('the safety check lets a correction delete what it retracts', () => {
 
   it('what the speaker ended up saying must survive', () => {
     const [raw] = REPORTED[2];
-    // Keeping the retracted version and dropping the correction is wrong.
     const r = checkCleanup(raw, 'I had like two or three eggs today.', { ...opts, correction: true });
     expect(r.ok).toBe(false);
     expect(r.reason).toBe('correction_lost');
@@ -127,8 +114,6 @@ describe('the safety check lets a correction delete what it retracts', () => {
   });
 
   it('every example the model is TAUGHT passes the check it is judged by', () => {
-    // An example the safety check would reject teaches the model an answer the
-    // server then throws away. That is exactly what the eggs sentence was.
     const { __dictation: { DICTATION_FEW_SHOT } } = require('../aiServices');
     const bad = [];
     for (let i = 0; i < DICTATION_FEW_SHOT.length; i += 2) {
@@ -151,8 +136,6 @@ describe('wiring', () => {
     const ai = noComments(src('aiServices.js'));
     expect(ai).toMatch(/const \{ checkCleanup \} = require\('\.\/dictationSafety'\);/);
     expect(ai).toMatch(/correction: hasDisfluencyCues/);
-    // `result === fallbackText` never held (the fallback is post-processed on
-    // the way out), so rejections were logged as llm_haiku successes.
     expect(ai).not.toMatch(/result === fallbackText/);
     expect(ai).toMatch(/const \{ text: result, rejected: safetyRejected \} = parseCleanupResponse\(raw, fallbackText\);/);
   });

@@ -3,12 +3,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-// ── lib/speakerDrivers/parse.js — the speaker-observation matching rules ─────
-//
-// Every driver ends in one of these pure functions, so the rules that decide
-// what a participant is, which accessible name means "speaking", and how
-// "Sami Eskirjeh (Host, me)" becomes a name plus a self flag are tested here,
-// against fixtures, rather than against a live Zoom. No process, no FFI.
 
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const require_ = createRequire(import.meta.url);
@@ -24,7 +18,6 @@ describe('normalizeName — meeting-app suffixes come off, the person stays', ()
     ['Priya | muted', 'Priya', false],
     ['Bob Lee (Co-host), Screen sharing', 'Bob Lee', false],
     ['  Conference   Room 4 ', 'Conference Room 4', false],
-    // A parenthetical that is NOT a known tag is part of the name.
     ['Ana (Sales)', 'Ana (Sales)', false],
     ['Ana (Sales) (me)', 'Ana (Sales)', true],
   ];
@@ -58,7 +51,6 @@ describe('looksLikeName — the control-type heuristic needs a person-shaped nam
     }
   });
   it('rejects labels, times and sentences', () => {
-    // (six words is the ceiling — long room names exist; a seventh word is a sentence)
     for (const n of ['12:30', 'Chat: hi', 'a b c d e f g h', 'x', '', 'Mute all participants now please ok thanks']) {
       expect(parse.looksLikeName(n), n).toBe(false);
     }
@@ -113,8 +105,6 @@ describe('isControlKind', () => {
   });
 });
 
-// A Zoom-like window: a tile (class marker) holding a Mute button and the
-// participant's name text, plus a participants list.
 const TILE_NODES = [
   { name: 'Zoom Meeting', controlType: 'Window', depth: 0, parent: -1 },
   { name: '', controlType: 'Group', depth: 1, parent: 0, ia2Class: 'tile kssMZb' },
@@ -159,7 +149,6 @@ describe('sampleFromUiaNodes — class markers, regexes and the list heuristic',
     expect(s.speaking).toEqual(['Priya Patel']);
     expect(s.muted).toEqual(['Bob Lee']);
     expect(s.matched.byRegex).toBe(2);
-    // tree order: Priya's node comes first, Bob's second
     expect(s.participants.map((p) => p.name)).toEqual(['Priya Patel', 'Bob Lee']);
   });
 
@@ -181,12 +170,9 @@ describe('sampleFromUiaNodes — class markers, regexes and the list heuristic',
   });
 
   it('a participant regex and the control-type heuristic both count (tiles, and a people panel)', () => {
-    // It used to be one or the other, so a pattern for Meet's tiles switched
-    // off the People panel's list items.
     const nodes = [
       { name: 'Participant: Priya Patel', controlType: 'Text', depth: 0, parent: -1 },
       { name: 'Bob Lee', controlType: 'ListItem', depth: 0, parent: -1 },
-      // A list item the pattern matches is read once, by the pattern.
       { name: 'Participant: Ana Ruiz', controlType: 'ListItem', depth: 0, parent: -1 },
     ];
     const s = parse.sampleFromUiaNodes(nodes, { participantNameRegex: '^Participant: (.+)$', participantControlTypes: ['ListItem'] });
@@ -197,7 +183,7 @@ describe('sampleFromUiaNodes — class markers, regexes and the list heuristic',
 
   it('accepts the helper envelope, an invalid regex, and nodes without parent links', () => {
     const s = parse.sampleFromUiaNodes({ nodes: TILE_NODES }, { speakingNameRegex: '(', participantControlTypes: ['ListItem'] });
-    expect(s.speaking).toBeNull();   // the bad regex is ignored, not fatal
+    expect(s.speaking).toBeNull();
     expect(s.participants.length).toBe(2);
     const noParents = TILE_NODES.map(({ parent, ...n }) => n);
     const s2 = parse.sampleFromUiaNodes(noParents, { speakingClasses: ['kssMZb'] });

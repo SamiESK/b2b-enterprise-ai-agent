@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 
-// "As an admin, he was not able to see the admin section … only after he
-// killed the app and restarted it did it begin to show up" (a tester,
-// 2026-11-09). Who is an admin was asked once, when the window loaded, and an
-// ask that failed counted as "not an admin"; the window outlives that answer
-// (a sign-in reuses it, a launch at sign-in to the computer can open it before
-// the network is up, a role can change while it is open). The real module,
-// its server answers stood in for, step by step on one open window.
 
 const NAV = ['navAdminLabel', 'navAdminActivity', 'navAdminKeys', 'navAdminSources', 'navAdminPeople', 'navAdminPolicies'];
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -37,7 +30,6 @@ beforeAll(async () => {
     },
     onClearUserData: (cb) => { clearUserData = cb; },
   };
-  // The launch: the network is not up yet.
   answers.push(new Error('getaddrinfo ENOTFOUND api.tryquickmind.com'));
   org = await import('../organization.js');
   await flush();
@@ -66,7 +58,6 @@ describe('the Admin group keeps up while the window stays open', () => {
     await focus();
     expect(asks).toBe(3);
     expect(shown()).toBe(true);
-    // …and that failure is asked about again soon: still an admin.
     answers.push(ADMIN);
     await vi.advanceTimersByTimeAsync(5000);
     await flush();
@@ -111,29 +102,23 @@ describe('the Admin group keeps up while the window stays open', () => {
   });
 
   it('back at the app after asks that failed (the app restarted itself while they were away): asked at once, not at the next retry', async () => {
-    // A silent restart (an update installed while idle) or a login launch
-    // loads the page with the network down: each ask fails, and the retries
-    // spread out to every 2 minutes.
     await vi.advanceTimersByTimeAsync(21_000);
     answers.push(new Error('net::ERR_INTERNET_DISCONNECTED'));
-    await focus(); // asks 8: fails; retry in 5 s
+    await focus();
     for (const ms of [5000, 15_000, 45_000]) {
       answers.push(new Error('net::ERR_INTERNET_DISCONNECTED'));
-      await vi.advanceTimersByTimeAsync(ms); await flush(); // asks 9, 10, 11; the next retry is 2 minutes off
+      await vi.advanceTimersByTimeAsync(ms); await flush();
     }
     expect(asks).toBe(11);
     expect(hidden()).toBe(true);
-    // A moment after a failed ask, coming back does not ask again yet...
     await vi.advanceTimersByTimeAsync(1000);
     await focus();
     expect(asks).toBe(11);
-    // ...a few seconds after it does, at once: the person is looking for the group now.
     await vi.advanceTimersByTimeAsync(3000);
     answers.push(ADMIN);
     await focus();
     expect(asks).toBe(12);
     expect(shown()).toBe(true);
-    // and the waiting retry is gone: nothing more is asked of its own accord
     await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
     await flush();
     expect(asks).toBe(12);
@@ -143,8 +128,8 @@ describe('the Admin group keeps up while the window stays open', () => {
     window.qmBrand = { get: () => ({ enterprise: false }) };
     await vi.advanceTimersByTimeAsync(21_000);
     await focus();
-    expect(shown()).toBe(true); // what the company app last showed...
-    expect(await org.revealAdminNav()).toBe(false); // ...goes, without a question to the server
+    expect(shown()).toBe(true);
+    expect(await org.revealAdminNav()).toBe(false);
     expect(asks).toBe(12);
     expect(hidden()).toBe(true);
   });

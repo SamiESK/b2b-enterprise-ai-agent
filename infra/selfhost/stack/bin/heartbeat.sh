@@ -1,12 +1,4 @@
 #!/bin/bash
-# Every 5 minutes (qm-heartbeat.timer): tell an outside dead-man's switch that
-# a company's own server is healthy (ADR 0046), as QuickMind's host does: the
-# API and GoTrue answer on the machine, the public HTTPS address answers once
-# the edge is on, memory search's TEI answers, and the disk is not past
-# DISK_MAX_PCT. A failure pings <url>/fail with the reason.
-#
-# Off until HEALTH_PING_URL is in the server's settings (SERVER_SETTINGS),
-# e.g. a free healthchecks.io check: period 5 min, grace 10 min.
 . "$(dirname "$0")/common.sh"
 set +e
 

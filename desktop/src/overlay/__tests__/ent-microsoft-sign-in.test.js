@@ -4,15 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// "Continue with Microsoft" in a company's app (ADR 0043, addendum
-// 2026-11-08), the main process's side: the real lib/entMicrosoftSignIn.js
-// with the server, the loopback and the browser stood in for, then the wiring
-// in ipc/auth.js, the preload and the sign-in screen. What it must keep:
-//   - only this app's loopback (no URL scheme to fall back on in a company's
-//     app), only Microsoft's sign-in page opened;
-//   - the answer taken by its own state, the session kept as the code's is;
-//   - every way it ends is a sentence, the emailed code named where it helps;
-//   - a second press gives the first one up; a sign-in nobody finishes ends.
 
 const require_ = createRequire(import.meta.url);
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -21,7 +12,6 @@ const S = require_('../../../lib/entMicrosoftSignIn.js');
 const MC = require_('../../../lib/microsoftConnect.js');
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
-// The one address a company's IT registers on its own Microsoft app (ADR 0043 addendum 2026-11-08).
 const LOOPBACK = 'http://localhost:43110/oauth-callback';
 const PAGE = `https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=c&redirect_uri=${encodeURIComponent(LOOPBACK)}&state=${'a'.repeat(48)}`;
 

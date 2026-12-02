@@ -4,19 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// An organization's data sources in a company's own app (ADR 0040). An
-// enterprise tester, 2026-11-05: "how do we add MCPs from an admin panel …
-// the Custom MCPs are centralized so all users of that organization can call
-// it through the agent", and "I can't find the connections … is this an add
-// on we need to activate?"
-//
-// This runs the real module on the real Organization panel and a stand-in
-// Connect tab, with the main process stood in for, and pins: an admin adds one
-// (who signs in is theirs to choose, each person by default), turns its tools
-// on and off, signs in again and removes it; everyone else sees whether it
-// works for them and connects their own account when it asks; what a server
-// or an admin wrote is text, never markup; and the words name the company,
-// never QuickMind.
 
 const confirmSpy = vi.fn(async () => true);
 vi.mock('../dialog.js', () => ({ qmConfirm: (...a) => confirmSpy(...a) }));
@@ -29,8 +16,6 @@ vi.mock('../utils.js', async (orig) => {
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(path.join(D, p), 'utf8');
 const html = read('overlay.html');
-// The Admin pages (the sidebar's Admin group; Settings › Organization until
-// 2026-11-06): one block in overlay.html between two markers.
 const start = html.indexOf('<!-- ADMIN VIEWS START');
 const PANEL = html.slice(start, html.indexOf('<!-- ADMIN VIEWS END -->'));
 const CONNECT = '<div class="qm-settings__panel is-active" id="qmPanelConnect"><div id="qmConnectList"></div></div>';
@@ -53,8 +38,6 @@ let M, calls, answers, events;
 const box = () => document.getElementById('qmOrgSources');
 const conn = () => document.getElementById('orgSourcesConnect');
 const row = (root, id) => root.querySelector(`[data-source-id="${id}"]`);
-// A row's own actions: an admin row's action buttons, else every button but a
-// tool's switch.
 const buttons = (el) => [...el.querySelectorAll(el.querySelector('.qm-src__actions') ? '.qm-src__actions button' : 'button:not([role="switch"])')].map((b) => b.textContent);
 const press = async (el, label) => {
   const b = [...el.querySelectorAll('button')].find((x) => x.textContent === label);
@@ -130,7 +113,6 @@ describe('an admin adds one', () => {
 
   it('everyone uses the admin\'s sign-in unless the admin chooses each person', async () => {
     await M.loadOrgSourcesAdmin();
-    // The default is listed first and chosen.
     const choices = [...box().querySelectorAll('input[name="qmSrcSignIn"]')];
     expect(choices.map((c) => [c.value, c.checked])).toEqual([['shared', true], ['each', false]]);
     document.getElementById('qmSrcName').value = ' Compass ';
@@ -163,8 +145,6 @@ describe('an admin adds one', () => {
   });
 
   it('a sign-in that could not start shows the source it left, with the reason, and keeps what was typed', async () => {
-    // A tester's Compass, 2026-11-05: the form said "Check the address" and the
-    // list kept saying "None yet" while the server held the source, marked.
     await M.loadOrgSourcesAdmin();
     const reason = 'Could not start signing in to compass.ewpdc.com: it answered 403 (forbidden). A firewall in front of it, such as Cloudflare, may be blocking this app’s server: its team can allow it.';
     answers.add = { ok: false, error: reason };
@@ -191,7 +171,7 @@ describe('an admin\'s list', () => {
     expect(c.textContent).toContain('compass.ewpdc.com · 4 of 4 tools on');
     expect(c.textContent).toContain('MODHS facilities');
     expect(c.textContent).toContain('Connected');
-    expect(buttons(c)).toEqual(['Tools', 'Remove']);   // people connect it themselves, in Connect
+    expect(buttons(c)).toEqual(['Tools', 'Remove']);
     const t = row(box(), ID2);
     expect(t.textContent).toContain('Shared sign-in');
     expect(t.textContent).toContain('1 of 4 tools on · signed in as jordan@modhs.org');
@@ -212,15 +192,15 @@ describe('an admin\'s list', () => {
     expect(list.hidden).toBe(false);
     const sw = [...list.querySelectorAll('[role="switch"]')];
     expect(sw.map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false', 'false']);
-    expect(sw.map((s) => s.classList.contains('is-on'))).toEqual([false, true, false, false]);   // what it looks like
+    expect(sw.map((s) => s.classList.contains('is-on'))).toEqual([false, true, false, false]);
     expect(list.textContent).toContain('read-only');
-    sw[3].click(); await flush();   // count on
+    sw[3].click(); await flush();
     expect(calls.at(-1)).toEqual(['update', ID2, { enabledTools: ['find', 'count'] }]);
     expect(sw[3].getAttribute('aria-checked')).toBe('true');
     expect(sw[3].classList.contains('is-on')).toBe(true);
     expect(t.querySelector('.qm-app-row__desc').textContent).toContain('2 of 4 tools on');
     answers.update = { ok: false, error: 'Only an admin can change this.' };
-    sw[1].click(); await flush();   // find off, refused
+    sw[1].click(); await flush();
     expect(sw[1].getAttribute('aria-checked')).toBe('true');
     expect(sw[1].classList.contains('is-on')).toBe(true);
     expect(document.getElementById('qmOrgSourcesMsg').textContent).toBe('Only an admin can change this.');

@@ -4,17 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * 2026-10-11, the strip: "open textedit and type in the word "test"" was
- * answered "I've opened TextEdit and typed "test" for you." Nothing opened.
- * Auto had sent the short command to Flash-Lite (shown as "Gemini Flash"),
- * which ignored the Assistant block, wrote no ACTION_JSON and claimed the work.
- *
- * Now: a command that reads like an offered Assistant action goes to a model
- * that keeps to the action format, with a reminder next to it; a reply that
- * still has no action gets one retry before its done; and a reply that claims
- * work nothing did says so in the same reply.
- */
 const require_ = createRequire(import.meta.url);
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(SERVER, f), 'utf8');
@@ -60,10 +49,9 @@ describe('askedFor: does the command ask for an Assistant action?', () => {
   });
 
   it('a go-ahead for it ("okay add it"), when the whole document came with the request (2026-10-12)', () => {
-    // It was read as no request at all: the section was pasted at the cursor instead.
     for (const c of ['okay add it', 'yes, put it in', 'go ahead and insert the new section', 'apply the changes']) {
       expect(A.askedFor(c, ALL), c).toBe('document_edit');
-      expect(A.askedFor(c, NO_EDIT), c).toBe(null);   // no whole document, no edit
+      expect(A.askedFor(c, NO_EDIT), c).toBe(null);
     }
     expect(A.askedFor('make it shorter', ALL)).toBe(null);
   });
@@ -135,7 +123,7 @@ describe('afterAnswer: the retry, then the correction', () => {
     const reply = 'Ticking it now.\nACTION_JSON:{"type":"document_edit","provider":"assistant","summary":"s","edits":[{"find":"☐ Clicking Preview plays a preview.","replace":"☑ Clicking Preview plays a preview."}]}';
     const complete = says(LINE);
     const r = await A.afterAnswer({ ...base, command: 'in this document mark it done', reply, offered: ALL, asked: 'document_edit', screenText: doc, complete });
-    expect(complete.calls).toBe(0);   // usable as it is: no retry
+    expect(complete.calls).toBe(0);
     expect(r).toEqual({ action: null, correction: null, why: null, log: null });
   });
 
@@ -213,7 +201,7 @@ describe('Auto routes an Assistant request to a model that keeps the format', ()
   afterEach(() => { if (saved === undefined) delete process.env.OPENROUTER_ASSISTANT_MODEL_KEY; else process.env.OPENROUTER_ASSISTANT_MODEL_KEY = saved; });
 
   it('Claude Haiku, a base model, ahead of every other rule', () => {
-    expect(_routeAuto(TEXTEDIT, 0, '', false, {})).toBe('gemini-flash-lite');   // the miss
+    expect(_routeAuto(TEXTEDIT, 0, '', false, {})).toBe('gemini-flash-lite');
     expect(_routeAuto(TEXTEDIT, 0, '', false, { assistantAsked: true })).toBe('claude-haiku');
     expect(_routeAuto('text Sam and let him know I am late', 0, '', false, { assistantAsked: true })).toBe('claude-haiku');
     const { isPremiumModel, OPENROUTER } = require_(path.join(SERVER, 'config.js'));
@@ -244,7 +232,6 @@ describe('wiring in /command (source assertions: the route needs a live DB)', ()
 
   it('the retry and the correction run before the answer\'s done goes out', () => {
     const loop = AI.slice(AI.indexOf('for await (const event of stream) {', AI.indexOf('let _assistantChecked = false;')));
-    // (not for a continuation, whose request is the server's own: answer-continue.test.js)
     const hook = loop.indexOf("if (event.type === 'done' && !_assistantChecked && !_continuing) {");
     expect(hook).toBeGreaterThan(-1);
     expect(loop.indexOf('await _assistantBeforeDone();', hook)).toBeGreaterThan(hook);
@@ -276,7 +263,6 @@ describe('wiring in /command (source assertions: the route needs a live DB)', ()
 
   it('the model is told never to claim what it did not do', () => {
     const E = read('actionEngine.js');
-    // Once: COMBINED_SYSTEM_PROMPT is the one system prompt (ADR 0033).
     expect((E.match(/NEVER CLAIM WHAT YOU DID NOT DO/g) || []).length).toBe(1);
   });
 });

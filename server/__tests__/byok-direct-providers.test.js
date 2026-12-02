@@ -3,13 +3,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// ADR 0022, phase 2 — a user's own Anthropic or OpenAI key. These run the real
-// gateway, both adapters (the Anthropic one through the official SDK) and the
-// callers above them against a stand-in network that records every request,
-// and pin: the key goes only to its own provider; the answer comes back in
-// QuickMind's stream protocol (text, sources, usage); a refusal about the key
-// is its BYOK code; nothing falls back to OpenRouter, QuickMind's key or
-// another model; and an answer nobody is reading is stopped.
 
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
 const OR_USER_KEY = 'sk-or-v1-user-' + 'u'.repeat(30);
@@ -32,14 +25,12 @@ let calls = [];
 let replies = [];
 let A, G, AI, LLM, TL;
 
-// ── The stand-in network ──────────────────────────────────────────────────────
 function sse(events) {
   return events.map((e) => (e === '[DONE]' ? 'data: [DONE]\n\n' : `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)).join('');
 }
 const sseResponse = (events) => () => new Response(sse(events), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 const jsonResponse = (status, body, headers = {}) => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
-// Anthropic: a plain answer, as the Messages API streams it.
 const antText = (parts, { stop = 'end_turn', usage = { input_tokens: 12, output_tokens: 1, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 } } = {}) => [
   { type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-x', content: [], stop_reason: null, stop_sequence: null, usage } },
   { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
@@ -49,7 +40,6 @@ const antText = (parts, { stop = 'end_turn', usage = { input_tokens: 12, output_
   { type: 'message_stop' },
 ];
 
-// Anthropic with web search: a search, then a cited block.
 const antWeb = [
   { type: 'message_start', message: { id: 'msg_2', type: 'message', role: 'assistant', model: 'claude-x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 40, output_tokens: 1 } } },
   { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
@@ -71,14 +61,12 @@ const antWeb = [
 
 const antError = (status, type) => jsonResponse(status, { type: 'error', error: { type, message: type } }, { 'retry-after-ms': '1' });
 
-// OpenAI Chat Completions stream.
 const oaiChat = (parts) => sseResponse([
   ...parts.map((t) => ({ choices: [{ index: 0, delta: { content: t } }] })),
   { choices: [], usage: { prompt_tokens: 20, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 8 } } },
   '[DONE]',
 ].map((e) => (e === '[DONE]' ? e : { type: 'chunk', ...e })));
 
-// OpenAI Responses API stream with web search.
 const oaiWeb = sseResponse([
   { type: 'response.created', response: { id: 'resp_1' } },
   { type: 'response.output_text.delta', output_index: 1, content_index: 0, item_id: 'msg_1', delta: 'Gold is ' },
@@ -152,7 +140,6 @@ describe('the gateway sends each key only to its own provider', () => {
     expect(calls[2].headers.get('x-api-key')).toBe(ANT_KEY);
     expect(calls[2].headers.get('authorization')).toBeNull();
     expect(calls[3].headers.get('authorization')).toBe(`Bearer ${OAI_KEY}`);
-    // QuickMind's own key never leaves for a direct provider.
     for (const c of calls.slice(2)) expect(JSON.stringify([...c.headers])).not.toContain(PLATFORM_KEY);
   });
 
@@ -181,9 +168,6 @@ describe('Anthropic, through the official SDK', () => {
   });
 
   it('Claude Haiku 5.x is asked not to think (QuickDot\'s model); no other Claude is sent a thinking setting', async () => {
-    // Haiku 5.x thinks before answering when `thinking` is left out; on a
-    // person's own key QuickDot runs on it, and the thinking is only delay.
-    // Opus 5.5 and Sonnet 5.5 refuse { type: 'disabled' } with a 400.
     replies = [sseResponse(antText(['ok']))];
     await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'anthropic/claude-haiku-5.5')));
     expect(calls[0].body).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'disabled' } });
@@ -202,7 +186,7 @@ describe('Anthropic, through the official SDK', () => {
     expect(calls[0].body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }]);
     const sources = out.sentinels.find((s) => s.__annotations).__annotations;
     expect(sources.map((s) => s.url)).toEqual(['https://gold.example/price']);
-    expect(sources[0].span).toEqual({ start: 16, end: 31 });   // the cited block's place in the answer
+    expect(sources[0].span).toEqual({ start: 16, end: 31 });
   });
 
   it('a refusal about the key is its code, recorded on the key; a missing model does not switch models', async () => {
@@ -319,7 +303,6 @@ describe('OpenAI', () => {
       { type: 'response.failed', response: { error: { code: 'server_error', message: 'boom' } } },
     ])];
     await expect(onOpenAI(() => collect(G.llmStream('s', 'gold?', 'perplexity/sonar', { web: true })))).rejects.toMatchObject({ status: 502 });
-    // Chat Completions reports it as an error chunk; an empty account that way is still the key's code.
     replies = [sseResponse([{ type: 'chunk', choices: [{ index: 0, delta: { content: 'Half' } }] }, { type: 'chunk', error: { message: 'boom', type: 'server_error' } }])];
     await expect(onOpenAI(() => collect(G.llmStream('s', 'hi', 'google/gemini-2.5-flash')))).rejects.toMatchObject({ status: 502 });
     replies = [sseResponse([{ type: 'chunk', error: { message: 'quota', code: 'insufficient_quota' } }])];

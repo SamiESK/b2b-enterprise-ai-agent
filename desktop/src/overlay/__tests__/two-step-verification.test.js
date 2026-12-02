@@ -8,14 +8,6 @@ const D = path.resolve(__dirname, '../../..');
 const ROOT = path.resolve(D, '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
-/**
- * Two-step verification on the desktop (ADR 0010). The rule — an enrolled
- * account's aal1 session is not a sign-in — lives in server/mfa.js and is
- * tested there; these pin that every sign-in path on this surface runs
- * through it, that the parked session can only be completed by a code, and
- * that the Security row is a real feature rather than a button bound to
- * nothing (which it was).
- */
 
 describe('every sign-in path runs through the gate before anything is persisted', () => {
   const src = read('desktop/ipc/auth.js');
@@ -23,7 +15,6 @@ describe('every sign-in path runs through the gate before anything is persisted'
   it('password and Google both finish via _completeSignIn', () => {
     expect(src).toMatch(/const tokens = await loginWithEmail\(email, password\);\s*return await _completeSignIn\(tokens, email, remember\);/);
     expect(src).toMatch(/state\._pkceResolve = async \(tokens\) => \{\s*try \{ resolve\(await _completeSignIn\(tokens, null, remember\)\); \}/);
-    // Neither path persists on its own any more — the pasted blocks are gone.
     const login = src.slice(src.indexOf('ipcMain.handle("auth:login"'), src.indexOf('ipcMain.handle("auth:social"'));
     const social = src.slice(src.indexOf('ipcMain.handle("auth:social"'), src.indexOf('ipcMain.handle("complete-onboarding"'));
     expect(login).not.toMatch(/secureSet|store\.set\("authUser"/);
@@ -35,7 +26,6 @@ describe('every sign-in path runs through the gate before anything is persisted'
     const fn = src.slice(src.indexOf('async function _completeSignIn'), src.indexOf('ipcMain.handle("auth:mfa-pending"'));
     expect(fn).toMatch(/catch \(e\) \{[\s\S]*throw new Error\(`Could not verify the account/);
     expect(fn).toMatch(/if \(mfaRequired\(\{ aal: sessionAal\(tokens\.access_token\), enrolled \}\)\) \{[\s\S]*_mfaPending = \{ tokens/);
-    // Parked, not persisted: no store write before the return.
     const gate = fn.slice(fn.indexOf('if (mfaRequired'), fn.indexOf('return { success: false, mfaRequired: true'));
     expect(gate).not.toMatch(/secureSet|_persistSession/);
   });
@@ -43,7 +33,6 @@ describe('every sign-in path runs through the gate before anything is persisted'
   it('a code or a recovery code is the only way out of the parked state', () => {
     expect(src).toMatch(/ipcMain\.handle\("auth:mfa-verify"[\s\S]*challengeFactor\(p\.tokens\.access_token, p\.factorId\)[\s\S]*verifyFactor\([\s\S]*_mfaPending = null;\s*const u = _persistSession\(session, p\.email, p\.remember\)/);
     expect(src).toMatch(/ipcMain\.handle\("auth:mfa-recover"[\s\S]*await recoverMfa\(code\);\s*_mfaPending = null;\s*const u = _persistSession\(p\.tokens, p\.email, p\.remember\)/);
-    // A failed recovery does not leave the parked token installed as the client's bearer.
     expect(src).toMatch(/await recoverMfa\(code\);[\s\S]*?catch \(e\) \{\s*setAuthToken\(null\);/);
   });
 
@@ -53,7 +42,6 @@ describe('every sign-in path runs through the gate before anything is persisted'
     expect(src).toMatch(/setOnMfaRequired\(\(\) => \{[\s\S]*checkExistingSessionMfa\(\)\.then/);
     const main = read('desktop/main.js');
     expect(main).toMatch(/else if \(hasAuthUser && await authApi\.checkExistingSessionMfa\(\)\) \{[\s\S]*?createOnboardingWindow\(store\);/);
-    // …and that branch comes BEFORE the plain "existing user → overlay" one.
     expect(main.indexOf('await authApi.checkExistingSessionMfa()')).toBeLessThan(main.indexOf('if (!store.get("onboardingComplete")) store.set("onboardingComplete", true);'));
   });
 
@@ -68,18 +56,12 @@ describe('every sign-in path runs through the gate before anything is persisted'
 });
 
 describe('the Security-row handlers use a CURRENT token', () => {
-  // Field report: "Couldn't start two-step verification — token is expired",
-  // an hour into every session. The handlers read the sign-in token from the
-  // store, which nothing updated; apiClient had refreshed its own copy.
   const src = read('desktop/ipc/auth.js');
   const block = src.slice(src.indexOf('async function _freshAccessToken'), src.indexOf('ipcMain.handle("auth:mfa-regenerate-codes"'));
 
   it('asks apiClient for a token with a minute left, through the app\'s one renewal', () => {
-    // apiClient's freshAccessToken renews through refreshSession, the renewal
-    // every caller shares; main.js persists what it brings (all three keys).
     expect(block).toMatch(/return freshAccessToken\(60000\);/);
     expect(block).not.toMatch(/refreshAccessToken\(/);
-    // Its own renewal is gone from the whole file — it was one of four.
     expect(src).not.toMatch(/refreshAccessToken\(/);
   });
 
@@ -135,9 +117,7 @@ describe('Profile → Security is a real feature now', () => {
     expect(profile).toMatch(/\$\('qmEnable2FA'\)\?\.addEventListener\('click', \(\) => \(_mfaEnabled \? disableMfa\(\) : enableMfa\(\)\)\)/);
     expect(profile).toMatch(/mfaEnrollVerify\(e\.factorId, v\)/);
     expect(profile).toMatch(/await showRecoveryCodes\(codes, \{ fresh: true \}\)/);
-    // Cancelling drops the half-made factor.
     expect(profile).toMatch(/if \(!result\) \{ try \{ await window\.electronAPI\.mfaEnrollCancel\(e\.factorId\); \}/);
-    // Turning off asks for a current code.
     expect(profile).toMatch(/mfaDisable\(v\)/);
     expect(profile).toContain('refreshMfaRow();');
   });
@@ -150,8 +130,6 @@ describe('Profile → Security is a real feature now', () => {
   });
 
   it('the QR is drawn from the otpauth URI; the auth server\'s picture is only a fallback', () => {
-    // GoTrue's qr_code field has had three shapes across versions and the
-    // first build guessed wrong — the dialog opened with no QR at all.
     expect(profile).toContain("import QRCode from 'qrcode';");
     const fn = profile.slice(profile.indexOf('async function enableMfa'), profile.indexOf('async function disableMfa'));
     expect(fn).toMatch(/qr\.innerHTML = await QRCode\.toString\(e\.uri, \{ type: 'svg'/);

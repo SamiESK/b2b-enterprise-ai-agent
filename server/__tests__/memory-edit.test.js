@@ -3,9 +3,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Editing a memory by hand (ADR 0028). The rules are pure (memoryEdit.js) and
-// tested directly; memory.js and the route need a database, so their wiring is
-// pinned by its shape, as the other memory tests do.
 
 const { cleanMemoryText, isMemoryId, cosineDistance, isCorrection, MAX_MEMORY_TEXT } = await import('../memoryEdit.js');
 
@@ -41,7 +38,7 @@ describe('a correction, or only a rewording', () => {
   it('a rewording (still close in meaning) leaves the old context alone; a correction quiets it', () => {
     expect(isCorrection([1, 0, 0], [0.99, 0.05, 0], 0.2)).toBe(false);
     expect(isCorrection([1, 0, 0], [0.2, 0.9, 0.1], 0.2)).toBe(true);
-    expect(isCorrection(null, [1, 0], 0.2)).toBe(true);   // cannot tell: treat it as a correction
+    expect(isCorrection(null, [1, 0], 0.2)).toBe(true);
   });
 });
 

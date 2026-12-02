@@ -4,9 +4,6 @@
 <meta charset="utf-8">
 <title>qm-backdrop target</title>
 <style>
-  /* Deliberately mostly transparent. The backdrop lives BEHIND this document,
-     so anything opaque here hides the very thing under test. The label and the
-     grid exist only to prove the web content still renders ON TOP. */
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
                font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: #fff; }
   .label { position: absolute; top: 14px; left: 18px; padding: 6px 10px;
@@ -20,8 +17,6 @@
 </head>
 <body>
   <div class="grid"></div>
-  <!-- The dashed border marks the WINDOW rect. If the morph is working, this
-       never moves while the acrylic shape inside it does. -->
   <div class="edge"></div>
   <div class="label" id="label"></div>
 <script>

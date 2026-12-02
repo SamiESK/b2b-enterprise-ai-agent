@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * iconExtractor.js — Extract window icons via HWND using koffi (Win32 FFI).
- *
- * Replaces the PowerShell-based UWP icon extractor that was flagged by
- * enterprise security tools (CrowdStrike Falcon, etc.) as malicious.
- *
- * Uses Win32 APIs directly: SendMessage(WM_GETICON), GetClassLongPtr,
- * GetIconInfo, GetDIBits — same APIs the Windows taskbar uses.
- *
- * No child processes, no PowerShell, no compilation needed.
- */
 
 const { nativeImage } = require('electron');
 
@@ -38,7 +27,6 @@ function _init() {
   _user32 = _koffi.load('user32.dll');
   _gdi32  = _koffi.load('gdi32.dll');
 
-  // Structs
   _ICONINFO = _koffi.struct('ICONINFO', {
     fIcon:    'int',
     xHotspot: 'uint32',
@@ -71,7 +59,6 @@ function _init() {
     biClrImportant:  'uint32',
   });
 
-  // Functions
   _SendMessage     = _user32.func('__stdcall', 'SendMessageW', 'intptr', ['intptr', 'uint32', 'intptr', 'intptr']);
   _GetClassLongPtr = _user32.func('__stdcall', 'GetClassLongPtrW', 'intptr', ['intptr', 'int']);
   _GetIconInfo     = _user32.func('__stdcall', 'GetIconInfo', 'int', ['intptr', _koffi.out(_koffi.pointer(_ICONINFO))]);
@@ -87,12 +74,8 @@ function _init() {
   return true;
 }
 
-/**
- * Get HICON from a window handle, trying multiple strategies.
- */
 function _getHIcon(hwndInt) {
   let h;
-  // Try large icon first for best resolution, then fall back to smaller variants
   h = _SendMessage(hwndInt, WM_GETICON, ICON_BIG, 0);
   if (h) return h;
   h = _GetClassLongPtr(hwndInt, GCL_HICON);
@@ -106,9 +89,6 @@ function _getHIcon(hwndInt) {
   return 0;
 }
 
-/**
- * Convert HICON → raw RGBA pixel buffer.
- */
 function _hIconToPixels(hIcon) {
   const iconInfo = {};
   if (!_GetIconInfo(hIcon, iconInfo)) return null;
@@ -127,10 +107,10 @@ function _hIconToPixels(hIcon) {
     const bih = {
       biSize:          _koffi.sizeof(_BITMAPINFOHEADER),
       biWidth:         w,
-      biHeight:        -h,  // negative = top-down (no flip needed)
+      biHeight:        -h,
       biPlanes:        1,
       biBitCount:      32,
-      biCompression:   0,   // BI_RGB
+      biCompression:   0,
       biSizeImage:     0,
       biXPelsPerMeter: 0,
       biYPelsPerMeter: 0,
@@ -148,14 +128,7 @@ function _hIconToPixels(hIcon) {
       const lines = _GetDIBits(hdc, hbm, 0, h, pixels, bih, 0);
       if (lines === 0) return null;
 
-      // Keep the pixels as BGRA — Electron's nativeImage.createFromBuffer expects
-      // raw bitmaps in the platform-native format (same as toBitmap() returns:
-      // BGRA on Windows). The old manual BGRA→RGBA swap here got RE-interpreted
-      // as BGRA by Electron, net-swapping red↔blue in the final PNG — which is
-      // why blue icons (Word, new Outlook) rendered ORANGE while green ones
-      // (Excel, Spotify) looked fine.
 
-      // If all alpha is 0 (some legacy icons), set to 255
       let allZeroAlpha = true;
       for (let i = 3; i < bufSize; i += 4) {
         if (pixels[i] !== 0) { allZeroAlpha = false; break; }
@@ -174,10 +147,6 @@ function _hIconToPixels(hIcon) {
   }
 }
 
-/**
- * Given a window handle (integer), return a PNG data URL.
- * Returns null if icon cannot be extracted.
- */
 function getWindowIconAsDataUrl(hwnd) {
   const hwndInt = typeof hwnd === 'string' ? parseInt(hwnd, 10) : Number(hwnd);
   if (!hwndInt || isNaN(hwndInt)) return null;
@@ -188,17 +157,12 @@ function getWindowIconAsDataUrl(hwnd) {
   const px = _hIconToPixels(hIcon);
   if (!px) return null;
 
-  // Use Electron's nativeImage to encode RGBA → PNG
   const img = nativeImage.createFromBuffer(px.buffer, { width: px.width, height: px.height });
   if (img.isEmpty()) return null;
 
   return img.toDataURL();
 }
 
-/**
- * Batch version: apps = [{ name, hwnd, ... }]
- * Returns { name: dataUrl } — same shape as the old _getUwpIconsViaShell.
- */
 function getWindowIcons(apps) {
   if (process.platform !== 'win32') return {};
   if (!_init()) return {};
@@ -215,19 +179,13 @@ function getWindowIcons(apps) {
   return result;
 }
 
-/**
- * Is an icon (data URL) effectively monochrome/white? Some UWP apps set a
- * white taskbar window icon (e.g. Spotify) while others set the real colour
- * icon (e.g. Outlook). Samples opaque pixels and checks colour saturation:
- * <5% saturated → monochrome. Lets callers prefer the colour-bearing source.
- */
 function iconIsMonochrome(dataUrl) {
   try {
     if (!dataUrl) return false;
     const img = nativeImage.createFromDataURL(dataUrl);
     const { width, height } = img.getSize();
     if (!width || !height) return false;
-    const bmp = img.toBitmap(); // BGRA
+    const bmp = img.toBitmap();
     const stride = 4 * Math.max(1, Math.floor((width * height) / 1600));
     let opaque = 0, colourful = 0;
     for (let i = 0; i + 3 < bmp.length; i += stride) {

@@ -4,12 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { topbarUpdateView, paintTopbarUpdate } from '../update-button.js';
 
-// An update, beside the account's photo (2026-10-23): the Settings footer's
-// button, shown only while a newer version exists — found, downloading, ready
-// to restart, or a restart waiting on a meeting — and gone otherwise. Settings
-// keeps its own button, with "Up to date" and the rest. It sat over the photo
-// in the sidebar until the photo moved to the top bar, as Wispr Flow has it;
-// it moved with the photo, as a pill left of the bell.
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
@@ -57,7 +51,6 @@ describe('the pill beside the photo', () => {
     expect(btn.disabled).toBe(false);
     expect(btn.getAttribute('aria-label')).toBe('Update available');
 
-    // The same fill as Settings (update-button-fills.test.js), nothing to press
     paintTopbarUpdate(wrap, btn, { state: 'downloading', percent: 42 }, ICONS);
     expect(btn.className).toBe('qm-update-btn is-downloading');
     expect(btn.querySelector('.qm-update-btn__fill').style.width).toBe('42%');
@@ -89,7 +82,7 @@ describe('wired into the top bar and the updater', () => {
   it('Settings paints it from the same state, first, and both buttons press the same way', () => {
     const s = read('src/overlay/settings.js');
     const render = s.slice(s.indexOf('function _renderUpdate() {'), s.indexOf("const btn = $('qmUpdateBtn');"));
-    expect(render).toContain('_renderTopbarUpdate();');   // before Settings' own early return
+    expect(render).toContain('_renderTopbarUpdate();');
     expect(s).toMatch(/if \(wrap && btn\) paintTopbarUpdate\(wrap, btn, _upd, _UPD_ICON\);/);
     expect(s).toContain("$('qmUpdateBtn')?.addEventListener('click', _onUpdatePress);");
     expect(s).toContain("$('topbarUpdateBtn')?.addEventListener('click', _onUpdatePress);");

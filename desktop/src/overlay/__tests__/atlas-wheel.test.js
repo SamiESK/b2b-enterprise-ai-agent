@@ -1,20 +1,3 @@
-/**
- * The memory map and the wheel. 2026-10-22: "moving two fingers around
- * rotates it, two fingers apart and together zooms in". 2026-10-24: "if I
- * have a mouse and I use the mouse wheel, it won't zoom".
- *
- * Three clicks of a mouse wheel on a Mac zoomed it 1.4%: the zoom went by
- * the pixel, and Chrome on a Mac sends a click as 4 px against Windows' 100.
- * In a zoomed window (the app zooms its UI on large displays) a click was not
- * a whole 120 any more, so a mouse wheel turned the map instead, on a Mac
- * and on Windows; a smooth (high-resolution) Windows wheel always did.
- *
- * The events below are built the way Chromium builds them:
- * web_input_event_builders_mac.mm and _win.cc, the ui ScrollEvent of a
- * Windows precision touchpad, touchpad_pinch_event_queue.cc; blink's
- * wheel_event.cc divides deltaY and wheelDeltaY by the window's zoom and
- * truncates wheelDeltaY to a whole number. Scrolling down; z = the zoom.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +5,7 @@ import path from 'node:path';
 import { wheelGesture, wheelNotches, createWheelReader, wheelStep } from '../atlas-canvas.js';
 
 const trunc = Math.trunc;
-const SLOW_CLICK = 0.100006103515625;   // macOS: a slow click is 0.1 line, in 16.16 fixed point
+const SLOW_CLICK = 0.100006103515625;
 const macClick = (z = 1, lines = SLOW_CLICK) => ({ deltaY: 40 * lines / z, wheelDeltaY: -trunc(120 / z) });
 const macPad = (px, z = 1) => ({ deltaY: px / z, wheelDeltaY: -trunc(3 * px / z) });
 const winWheel = (units = 120, z = 1, lines = 3) => ({ deltaY: (units / 120) * lines * (100 / 3) / z, wheelDeltaY: -trunc(units / z) });
@@ -32,10 +15,9 @@ const pinch = (scale, z = 1) => ({ ctrlKey: true, deltaY: -100 * Math.log(scale)
 const every = (ms, list, t0 = 1000) => list.map((ev, i) => ({ ...ev, t: t0 + i * ms }));
 const times = (n, make) => Array.from({ length: n }, make);
 const SWIPE = [1, 2, 3, 5, 7, 9, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 36, 30, 24, 18, 12, 8, 5, 3, 1];
-const FLICK = [10, 16, 24, 30, 30, 24, 16, 10, 6, 3];   // starts fast
+const FLICK = [10, 16, 24, 30, 30, 24, 16, 10, 6, 3];
 const SPIN = [0.1, 0.1, 0.3, 0.7, 1.0, 1.6, 2.4, 1.2, 0.5].map((l) => l * 1.00006103515625);
 
-/** The map's onWheel without the DOM: the reader, its 40 ms flush, wheelStep. */
 function play(events, { mac }) {
   const reader = createWheelReader({ mac });
   let view = { yaw: 0, pitch: 0, zoom: 1 };
@@ -49,7 +31,7 @@ function play(events, { mac }) {
   return view;
 }
 
-const CLICKS_3 = Math.exp(-0.36);   // three clicks out, about 11% each
+const CLICKS_3 = Math.exp(-0.36);
 
 describe('a mouse wheel zooms the map', () => {
   it('about 11% a click, on a Mac as on Windows', () => {
@@ -73,18 +55,17 @@ describe('a mouse wheel zooms the map', () => {
   it('a Mac wheel spun fast zooms all the way, never turning it', () => {
     for (const z of [1, 1.2]) {
       const v = play(every(25, SPIN.map((l) => macClick(z, l))), { mac: true });
-      expect(v.zoom).toBeLessThan(0.4 + 0.11);   // nine clicks: down to the floor
+      expect(v.zoom).toBeLessThan(0.4 + 0.11);
       expect(v.pitch).toBe(0);
     }
   });
 
   it('a smooth (high-resolution) Windows wheel zooms by its parts of a click', () => {
     for (const [ms, z] of [[16, 1], [7, 1], [16, 1.25]]) {
-      const v = play(every(ms, times(8, () => winWheel(15, z))), { mac: false });   // one click in 8 parts
+      const v = play(every(ms, times(8, () => winWheel(15, z))), { mac: false });
       expect(v.zoom).toBeLessThan(0.93);
       expect(v.pitch).toBe(0);
     }
-    // one part alone zooms at once: its ratio is a wheel's
     expect(createWheelReader({ mac: false }).read(winWheel(15), 1000).map((m) => m.kind)).toEqual(['zoom']);
   });
 
@@ -110,7 +91,7 @@ describe('a mouse wheel zooms the map', () => {
 
   it('a wheel right after a trackpad zooms at once', () => {
     const momentum = every(16, [20, 16, 12, 8, 5, 3, 2, 1].map((px) => macPad(px)));
-    const clicks = every(150, times(3, () => macClick()), 1212);   // within the trackpad's 400 ms
+    const clicks = every(150, times(3, () => macClick()), 1212);
     const v = play([...momentum, ...clicks], { mac: true });
     expect(v.zoom).toBeCloseTo(CLICKS_3, 3);
   });
@@ -141,17 +122,17 @@ describe('one event at a time', () => {
     const mac = { mac: true }, win = { mac: false };
     expect(wheelGesture(macClick(), mac)).toBe('zoom');
     expect(wheelGesture(macClick(1.2), mac)).toBe('zoom');
-    expect(wheelGesture(macClick(1, 2.4), mac)).toBe('zoom');   // a click sped up: deltaY grows, wheelDeltaY stays one click
+    expect(wheelGesture(macClick(1, 2.4), mac)).toBe('zoom');
     expect(wheelGesture(macPad(6), mac)).toBe('turn');
     expect(wheelGesture(macPad(2, 1.2), mac)).toBe('turn');
-    expect(wheelGesture(macPad(30), mac)).toBe(null);           // as big as a click: the gesture decides
+    expect(wheelGesture(macPad(30), mac)).toBe(null);
     expect(wheelGesture({ deltaX: -4, deltaY: 0.5, wheelDeltaY: -1 }, mac)).toBe('turn');
     expect(wheelGesture(winWheel(), win)).toBe('zoom');
     expect(wheelGesture(winWheel(120, 1.25), win)).toBe('zoom');
     expect(wheelGesture(winWheel(15), win)).toBe('zoom');
     expect(wheelGesture(winWheel(120, 1.25, 5), win)).toBe('zoom');
     expect(wheelGesture(winPad(7), win)).toBe('turn');
-    expect(wheelGesture(winPad(120), win)).toBe('turn');        // a whole 120 px step is still fingers
+    expect(wheelGesture(winPad(120), win)).toBe('turn');
     expect(wheelGesture(pinch(1.04), win)).toBe('zoom');
     expect(wheelGesture({ deltaY: 3, deltaMode: 1 }, win)).toBe('zoom');
   });
@@ -176,7 +157,7 @@ describe('the map wires it in', () => {
   it('reads each event with the platform, holds an unclear one 40 ms, and stops the timer on teardown', () => {
     expect(js).toMatch(/const wheel = createWheelReader\(\{ mac: window\.electronAPI\?\.platform === 'darwin' \}\);/);
     expect(js).toMatch(/\(\{ yaw, pitch, zoom \} = wheelStep\(\{ yaw, pitch, zoom \}, moves\)\);/);
-    expect(onWheel).toMatch(/e\.preventDefault\(\);/);   // never the page's own zoom or scroll
+    expect(onWheel).toMatch(/e\.preventDefault\(\);/);
     expect(onWheel).toMatch(/applyWheel\(wheel\.read\(e, e\.timeStamp \|\| performance\.now\(\)\)\);/);
     expect(onWheel).toMatch(/wheelHold = setTimeout\(\(\) => applyWheel\(wheel\.flush\(\)\), 40\);/);
     expect(js).toMatch(/canvasEl\.removeEventListener\('wheel', onWheel\);\s*clearTimeout\(wheelHold\);/);

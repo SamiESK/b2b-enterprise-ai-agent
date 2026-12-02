@@ -1,29 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * admin-ai-probe.js — Admin › AI models & keys in a company's own app (ADR
- * 0037 addendum 2026-11-06, phase 2), on the real page:
- *
- *   - a row per provider: Anthropic connected (its last four, who added it),
- *     OpenAI and OpenRouter not connected, each saying what a key unlocks;
- *   - adding the OpenRouter key: the form under its row, the key sent once
- *     for OpenRouter, then gone from the page;
- *   - models: Automatic lists what it can use; per task starts from what the
- *     keys reach, offers nothing they don't, and saves with one Save;
- *   - the monthly budget: spent of the limit, the meter, when it resets, and
- *     a new limit saved with the same Save;
- *   - nothing on the page says QuickMind, and nothing runs off its side at a
- *     narrow window.
- *
- *   npm run build:renderer && node scripts/admin-ai-probe.js [outDir]
- *
- * The page is the real HTML, CSS and scripts, served from desktop/, with
- * brand-preload.js as a company's app runs it. Only the Electron side is a
- * stand-in that records what the page asks main for (window.__calls) and
- * answers from window.__answers. Prints one line per check; exits 1 if any
- * failed. Screenshots go to outDir (default: a temp folder).
- */
 
 /* global window, document, getComputedStyle */
 
@@ -54,7 +31,6 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 }
 
-// What the server answers (server/companyModels.js choicesFor, routes/enterprise.js aiView).
 const CHOICE = {
   'claude-opus': { label: 'Claude Opus 5.5', cost: 3, family: 'anthropic' },
   'claude-sonnet': { label: 'Claude Sonnet 4.6', cost: 2, family: 'anthropic' },
@@ -127,7 +103,7 @@ async function overflow(page) {
     const tooWide = [];
     const limit = scroller.getBoundingClientRect().right + 1;
     for (const el of body.querySelectorAll('*')) {
-      if (el.closest('.qm-ai-tasks-wrap')) continue;            // the task table scrolls inside its own frame
+      if (el.closest('.qm-ai-tasks-wrap')) continue;
       const r = el.getBoundingClientRect();
       if (r.width && r.right > limit) tooWide.push(`${el.className || el.tagName} ${Math.round(r.right - limit)}px`);
     }
@@ -157,7 +133,6 @@ async function main() {
     await page.evaluate(() => document.getElementById('navAdminKeys').click());
     await page.waitForTimeout(600);
 
-    // ── The page as it opens: one key, Automatic, a budget ──────────────────
     const first = await page.evaluate(() => {
       const row = (p) => (document.querySelector(`#qmOrgAi .qm-ai-key[data-provider="${p}"]`) || {}).innerText || '';
       return {
@@ -179,7 +154,6 @@ async function main() {
     check('nothing on the page says QuickMind', !leaks.length, leaks.slice(0, 4).join(' | '));
     await page.screenshot({ path: path.join(OUT, '1-ai-models-keys.png') });
 
-    // ── Choose per task ─────────────────────────────────────────────────────
     await page.evaluate(() => document.querySelector('#qmOrgAi [data-mode="per_task"]').click());
     await page.waitForTimeout(200);
     const per = await page.evaluate(() => {
@@ -199,7 +173,6 @@ async function main() {
     await page.waitForTimeout(150);
     await page.screenshot({ path: path.join(OUT, '2-models-per-task.png') });
 
-    // ── Add the OpenRouter key ──────────────────────────────────────────────
     await page.evaluate(() => document.querySelector('#qmOrgAi [data-ai-act="add"][data-provider="openrouter"]').click());
     await page.waitForTimeout(150);
     const form = await page.evaluate(() => {
@@ -225,7 +198,6 @@ async function main() {
     check('OpenRouter now connected; Gemini can be picked; the unsaved choices stayed', /CONNECTED/i.test(added.row) && !/NOT CONNECTED/i.test(added.row) && added.gem === false
       && JSON.stringify(added.picks) === JSON.stringify(['claude-sonnet', 'claude-haiku', 'claude-opus', 'claude-sonnet']), JSON.stringify(added.picks));
 
-    // ── One Save: a model for web answers, and a new limit ──────────────────
     await page.selectOption('#qmOrgAi select[data-ai-task="web"]', 'gemini');
     await page.fill('#qmAiLimit', '1,500');
     await page.selectOption('#qmAiWarn', '50');
@@ -251,7 +223,6 @@ async function main() {
     await page.waitForTimeout(150);
     await page.screenshot({ path: path.join(OUT, '4-saved-budget.png') });
 
-    // ── A key that stopped working ──────────────────────────────────────────
     await page.evaluate((d) => { window.__answers.entAi = d; }, pageData({ keys: [keyRow('openrouter', { status: 'no_credit' }), keyRow('anthropic', { status: 'invalid' })], budget: { spentUsd: 1012.4, warned: true, reached: true } }));
     await page.evaluate(() => { document.querySelector('[data-view="newChat"], [data-view="homeView"]')?.click(); });
     await page.waitForTimeout(200);
@@ -270,7 +241,6 @@ async function main() {
     await page.waitForTimeout(150);
     await page.screenshot({ path: path.join(OUT, '5-key-problems.png') });
 
-    // ── A narrow window: nothing runs off the side ──────────────────────────
     for (const width of [1320, 980, 860]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(250);

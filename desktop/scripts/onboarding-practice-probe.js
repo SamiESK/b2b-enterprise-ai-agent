@@ -1,21 +1,6 @@
 #!/usr/bin/env node
 'use strict';
 
-/**
- * onboarding-practice-probe.js — the setup tour's two practice screens
- * (onboarding.js CmdAI / DictDemo), driven in a real Chromium with a fake
- * microphone: hold to talk, double-tap for hands-free, one tap does nothing,
- * and no microphone left on by a key let go before the mic opened. Also the
- * hold / double-tap cards lighting with the take, Fn (whose press and release
- * main forwards), and changing the key in place ("Change key", "No Fn key?").
- *
- *   node scripts/onboarding-practice-probe.js
- *
- * The page is the real onboarding.html with its real scripts; only
- * window.electronAPI is a stand-in (main forwards the hotkey's press through
- * onOnboardingHotkey; this window sees the release as a keyup). Prints one
- * line per check and exits 1 if any failed.
- */
 
 /* global window, document, KeyboardEvent, goToStep, step, shortcuts, session */
 
@@ -49,7 +34,6 @@ async function main() {
       onShortcutFnCapture: (cb) => { window.__fnCapture = cb; },
       beginShortcutCapture: () => { window.__capturing = true; },
       endShortcutCapture: () => { window.__capturing = false; },
-      // main's check: one combination is taken by another app
       validateShortcut: async (t, v) => (v === 'Alt+Q' ? { ok: false, message: 'That combination is taken.' } : { ok: true }),
       saveSettings: async (x) => { window.__saved.push(x); return true; },
       transcribeAudio: async () => ({ transcript: window.__transcript }),
@@ -67,14 +51,12 @@ async function main() {
   const letGo = () => page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', code: 'AltLeft' })));
   const liveMics = () => page.evaluate(() => window.__streams.filter((s) => s.getTracks().some((t) => t.readyState === 'live')).length);
   const fresh = async (s) => { await page.evaluate((x) => { goToStep('final'); goToStep(x); window.__micDelayMs = 0; }, s); await sleep(50); };
-  // which of the two cards is lit ('hold' | 'hands-free' | null)
   const lit = (which) => page.evaluate((w) => { const c = document.querySelector(`[data-gestures="${w}"] .ob-gesture.is-lit`); return c ? c.getAttribute('data-gesture') : null; }, which);
 
   let failed = 0;
   const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
   const waitText = async (re, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (re.test(await text())) return true; await sleep(50); } return false; };
 
-  // ── Dictation ──────────────────────────────────────────────────────────────
   await fresh('dict-intro');
   check('dictation intro teaches the hold', /Hold your Dictation hotkey/.test(await text()));
   await press('dictation');
@@ -106,7 +88,6 @@ async function main() {
   check('…and the next press finishes it', await waitText(/Your words, dictated instantly/, 5000));
   check('…and no mic is left on', (await liveMics()) === 0);
 
-  // Any words, not the quote, are typed out (a mic test)
   await page.evaluate(() => { window.__transcript = 'just checking my microphone'; });
   await fresh('dict-intro');
   check('dictation asks for anything', /say anything/.test(await text()));
@@ -114,7 +95,6 @@ async function main() {
   check('…and types out whatever was said', await waitText(/Your words, dictated instantly/, 5000) && await waitText(/just checking my microphone/, 3000));
   await page.evaluate(() => { window.__transcript = 'Most people overcomplicate things'; });
 
-  // A key let go before the mic opened (a slow first getUserMedia)
   await fresh('dict-intro');
   await page.evaluate(() => { window.__micDelayMs = 600; });
   await press('dictation'); await sleep(100); await letGo();
@@ -126,7 +106,6 @@ async function main() {
   check('a short hold while the mic is still opening finishes', await waitText(/Your words, dictated instantly|QuickMind can hear you|Didn’t hear anything/, 5000));
   check('…and no mic is left on', (await liveMics()) === 0);
 
-  // ── Command ────────────────────────────────────────────────────────────────
   await page.evaluate(() => { window.__transcript = 'Write a thank you note to my team.'; });
   await fresh('cmd-press');
   check('command intro teaches the hold', /Hold your AI hotkey/.test(await text()));
@@ -139,7 +118,6 @@ async function main() {
   check('…and the panel answers it: a note, signed by them', await waitText(/Here’s a note you can send:[\s\S]*Hi team,[\s\S]*Best,\s*Sam/, 4000));
   check('…and no mic is left on', (await liveMics()) === 0);
 
-  // A mic test, not a reading test (2026-11-05): whatever they say passes.
   await page.evaluate(() => { window.__transcript = 'hello hello, testing one two'; });
   await fresh('cmd-ai');
   check('the practice asks for anything, the line only an idea', /Say anything/.test(await text()) && /Need an idea\?/.test(await text()) && !/Say this out loud/.test(await text()));
@@ -154,7 +132,6 @@ async function main() {
   check('one tap: back to the hint, nothing heard', /Hold ⌥ Z to talk · double-tap for hands-free/.test(await text()) && !/Heard you/.test(await text()));
   check('…and no mic is left on', (await liveMics()) === 0);
 
-  // ── Fn: main forwards its press and its release ───────────────────────────
   await page.evaluate(() => { shortcuts.dictation = 'Fn'; window.__transcript = 'Most people overcomplicate things'; });
   await fresh('dict-intro');
   check('Fn is shown as the Dictation key', /Hold Fn — or click the dark side/.test(await text()));
@@ -165,7 +142,6 @@ async function main() {
   check('Fn let go (main\'s forward): the words come back', await waitText(/Your words, dictated instantly/, 5000));
   check('…and no mic is left on', (await liveMics()) === 0);
 
-  // ── Change the key in place ────────────────────────────────────────────────
   await page.evaluate(() => { shortcuts.command = 'RightCommand'; shortcuts.dictation = 'Fn'; });
   await fresh('cmd-ai');
   await page.click('[data-keyctl="command"] button:has-text("Change key")');
@@ -192,9 +168,6 @@ async function main() {
     || await page.evaluate(() => shortcuts.dictation === 'Alt+Space'));
   check('…saved', await page.evaluate(() => window.__saved.some((x) => x.dictationShortcut === 'Alt+Space')));
 
-  // ── One key, or a combination like ⌥ 1 or ⌘ 1 ─────────────────────────────
-  // "allow the ability to either add single hotkeys, or double combos like
-  // alt+1 or cmd+1" (2026-11-05): the recorder always took both; now it says so.
   await fresh('cmd-ai');
   await page.click('[data-keyctl="command"] button:has-text("Change key")');
   check('Change key names a combination', /Press a combination like ⌥ 1, or hold one key on its own and let go\./.test(await text()));

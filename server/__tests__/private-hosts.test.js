@@ -1,10 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
 
-// ── A SELF-HOSTED SERVER REACHES ITS OWN NETWORK, AND ONLY WHAT IS LISTED ─────
-// GOFSCO's data sources are inside their network; that is why the server goes
-// there (ADR 0047). safeFetch refuses private addresses (SSRF), which would
-// refuse them all. QM_PRIVATE_HOSTS lists what that one server may reach.
 
 const require_ = createRequire(import.meta.url);
 const S = require_('../safeFetch');

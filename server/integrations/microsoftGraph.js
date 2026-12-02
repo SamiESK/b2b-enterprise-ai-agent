@@ -1,31 +1,9 @@
 'use strict';
 
-/**
- * integrations/microsoftGraph.js — the Microsoft Graph plumbing every
- * Microsoft 365 read and write shares (ADR 0043).
- *
- *   graphFetch(token, path, opts)   one Graph request; never throws
- *   graphError(res, what)           the Error a tool throws for a failed one
- *   parseRecipients(list)           "Dana <d@acme.com>, s@acme.com" → Graph recipients
- *   accountFromIdToken(idToken)     who connected: { email, name, tenantId }
- *   whenLabel / zonedIso / wallToUtc   the user's clock, never the server's
- *
- * Graph answers event times in UTC unless asked otherwise, and the server
- * runs in UTC: every time shown to the model is converted to the user's own
- * zone here (two clocks, CLAUDE.md), and an event the user asks for "at 2pm"
- * is created at that wall-clock time in their zone, sent to Graph as the exact
- * UTC instant, so no time-zone name has to be one Graph knows.
- */
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const DEFAULT_TIMEOUT_MS = 4000;
 
-/**
- * One Graph request. `path` is relative to v1.0 ("/me/messages?…") or a full
- * https://graph.microsoft.com URL. JSON bodies are sent as JSON, a Buffer as
- * bytes. Resolves { status, data, headers, buffer? } — status 0 when the
- * request never got an answer (timeout, network). Never throws.
- */
 async function graphFetch(token, path, { method = 'GET', body, headers = {}, timeout = DEFAULT_TIMEOUT_MS, binary = false, fetchImpl = globalThis.fetch } = {}) {
   const url = /^https:\/\/graph\.microsoft\.com\//.test(path) ? path : `${GRAPH}${path}`;
   const ctrl = new AbortController();
@@ -51,16 +29,11 @@ async function graphFetch(token, path, { method = 'GET', body, headers = {}, tim
   }
 }
 
-/** Graph's own error code and message from a failed answer, when it gave one. */
 function graphErrorInfo(res) {
   const e = res && res.data && res.data.error;
   return { code: (e && e.code) || '', message: (e && e.message) || '' };
 }
 
-/**
- * The Error a read tool throws for a failed request, in words the tool model
- * and the step trail can use. `.status` and `.code` say what kind it was.
- */
 function graphError(res, what) {
   const { code, message } = graphErrorInfo(res);
   let msg;
@@ -78,13 +51,7 @@ function graphError(res, what) {
   return err;
 }
 
-// ── Recipients ───────────────────────────────────────────────────────────────
 
-/**
- * "Dana Lee <dana@acme.com>, sam@acme.com; Lee <lee@x.io>" → Graph recipients.
- * Header-breaking characters are dropped from names; an address is taken as
- * written (actions.js checks addresses before anything is sent).
- */
 function parseRecipients(list) {
   if (list == null) return [];
   const parts = Array.isArray(list) ? list : String(list).split(/[,;]/);
@@ -101,13 +68,7 @@ function parseRecipients(list) {
   return out;
 }
 
-// ── Who connected ────────────────────────────────────────────────────────────
 
-/**
- * The account behind a token response, from its id_token. The token came
- * straight from Microsoft's token endpoint over TLS to this server, so its
- * claims are read, not verified. Null when there is none or it is unreadable.
- */
 function accountFromIdToken(idToken) {
   if (!idToken || typeof idToken !== 'string') return null;
   const part = idToken.split('.')[1];
@@ -125,7 +86,6 @@ function accountFromIdToken(idToken) {
   }
 }
 
-// ── The user's clock ─────────────────────────────────────────────────────────
 
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -135,7 +95,6 @@ function _validZone(tz) {
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { return null; }
 }
 
-/** The wall-clock parts of an instant in a zone (UTC when the zone is unknown). */
 function _parts(date, tz) {
   const zone = _validZone(tz) || 'UTC';
   const f = new Intl.DateTimeFormat('en-US', {
@@ -150,18 +109,12 @@ function _parts(date, tz) {
   };
 }
 
-/** Minutes the zone is ahead of UTC at this instant (-300 for New York in winter). */
 function _offsetMinutes(date, tz) {
   const p = _parts(date, tz);
   const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
   return Math.round((asUtc - Math.floor(date.getTime() / 1000) * 1000) / 60000);
 }
 
-/**
- * A Graph dateTimeTimeZone ({ dateTime: "2026-11-09T15:00:00.0000000",
- * timeZone: "UTC" }) as a Date. Graph answers in UTC unless asked otherwise;
- * a string that carries its own offset is taken as written.
- */
 function dateFromGraph(dt) {
   if (!dt) return null;
   const s = String(typeof dt === 'object' ? dt.dateTime || '' : dt).trim();
@@ -177,7 +130,6 @@ function dateFromGraph(dt) {
   return wallToUtc(clean, zone);
 }
 
-/** An instant as ISO 8601 in the user's zone, with its offset: "2026-11-09T10:00:00-05:00". */
 function zonedIso(date, tz) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const p = _parts(date, tz);
@@ -188,7 +140,6 @@ function zonedIso(date, tz) {
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}${sign}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
 }
 
-/** "Mon Nov 9 10:00 AM" (or "Mon Nov 9" with dateOnly) in the user's zone. */
 function whenLabel(date, tz, { dateOnly = false } = {}) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const p = _parts(date, tz);
@@ -199,12 +150,6 @@ function whenLabel(date, tz, { dateOnly = false } = {}) {
   return `${day} ${h12}:${String(p.minute).padStart(2, '0')} ${p.hour >= 12 ? 'PM' : 'AM'}`;
 }
 
-/**
- * A wall-clock time the user said, in their zone, as the UTC instant it is.
- * "2026-11-09T14:00:00" in America/New_York → 2026-11-09T19:00:00Z. A string
- * that already carries an offset (or Z) is taken as written. Null when it is
- * not a time.
- */
 function wallToUtc(wall, tz) {
   const s = String(wall || '').trim();
   if (!s) return null;
@@ -215,14 +160,11 @@ function wallToUtc(wall, tz) {
   const asUtc = Date.UTC(+y, +mo - 1, +d, +h, +mi, +se);
   const zone = _validZone(tz);
   if (!zone) return new Date(asUtc);
-  // The offset depends on the instant, so settle it in two passes (a DST
-  // change between the guess and the answer moves it once more at most).
   let guess = asUtc - _offsetMinutes(new Date(asUtc), zone) * 60000;
   guess = asUtc - _offsetMinutes(new Date(guess), zone) * 60000;
   return new Date(guess);
 }
 
-/** A Graph dateTimeTimeZone in UTC for an instant: what writes send. */
 function graphUtc(date) {
   return { dateTime: date.toISOString().replace(/\.\d{3}Z$/, '').replace(/Z$/, ''), timeZone: 'UTC' };
 }

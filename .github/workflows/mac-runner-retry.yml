@@ -1,29 +1,5 @@
 name: Mac runner retry
 
-# GitHub's hosted Mac machines sometimes never come online. The Mac job shows
-# "Waiting for a runner to pick up this job" (at times "Job is about to start
-# running on the hosted runner"), never runs a step, and GitHub cancels it after
-# 15 minutes. On 2026-11-04 that happened to every Mac job from 15:11 UTC on,
-# macos-15 and macos-26 alike (auto-update #1081-#1085, the company build #7),
-# while the same jobs had run at 00:48 UTC; actions/runner#4833 reports the same
-# from another account. Nothing in the job is at fault, and the fix each time
-# was to run it again. This does that, so nobody has to watch for it.
-#
-# It re-runs a Mac job only when GitHub cancelled it before it ran a step, and
-# only when nobody cancelled the run: a run someone cancels, or a newer run
-# replaces through `concurrency`, ends "cancelled", while one GitHub gave up on
-# ends "failure". It re-runs that job alone, so a finished Windows half is not
-# built again, and the run keeps its number, so the version (1.0.<run number>)
-# does not change; the re-run takes the other Mac image (the Mac jobs' runs-on).
-# A job that started and then failed is a real failure and is never re-run here.
-#
-# One re-run per finished attempt, up to the 4th attempt (3 re-runs): each
-# attempt's own finish brings this back, including the attempts this started.
-# It used to re-run and then watch the attempt itself for 20 minutes, and
-# GitHub's lag on 2026-11-04 broke both halves of that: a job cancelled at
-# 17:32:36 belonged to a run that read finished only at 17:43:41, and when this
-# looked at 17:43:50 the job list still called the job "queued", so it re-ran
-# nothing. Now it waits until the list agrees, then decides.
 
 on:
   workflow_run:
@@ -55,12 +31,10 @@ jobs:
       - name: Re-run a Mac job GitHub cancelled before it ran a step
         run: |
           set -euo pipefail
-          # This attempt's Mac jobs, one line each: id status conclusion steps.
           mac_jobs() {
             gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" --jq \
               '.jobs[] | select((.labels // []) | any(startswith("macos"))) | "\(.id) \(.status) \(.conclusion // "none") \((.steps // []) | length)"'
           }
-          # Wait (up to 8 minutes) until every Mac job reads finished.
           jobs=""
           for i in $(seq 1 32); do
             jobs=$(mac_jobs) || jobs=""

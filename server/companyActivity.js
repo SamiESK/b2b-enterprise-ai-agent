@@ -1,39 +1,5 @@
 'use strict';
 
-/**
- * companyActivity.js — what a company's people did with its AI, for its
- * admins (ADR 0037, addendum 2026-11-06, phase 3: the activity console).
- *
- * WRITING. `track(feature)` goes in front of every route a person's AI work
- * comes through (a command, chat, MagicDot, dictation, a meeting's notes). For
- * a company's member (req.company, set by companyGate) it records ONE row when
- * the response ends, failures included, stamped with the company then and
- * there (company_requests). It never touches a request from QuickMind's own
- * app: no req.company, no row.
- *
- * What a row holds is details, never content: the feature, the model and the
- * key it ran on, tokens, what the company's keys spent (usageMeter.meterLLM
- * adds each call, addUsage), how long it took and when the first words
- * came, how it ended, the app's version, and the organization's data sources
- * it asked (companyMcp, addSource: name, tool, time, ok). How it ended is read
- * from what the route sent, so no error path needs to remember it:
- *   - an HTTP status of 400 or more, or an SSE `error` event before any
- *     answer text: 'error';
- *   - an `error` event after the answer began, a data source that failed, a
- *     meeting saved without its notes: 'warn';
- *   - the person closed it before the end: 'stopped';
- *   - otherwise 'ok'.
- * An error's text is our server's sentence (cut to 200 characters), never
- * the request's words.
- *
- * READING (routes/enterprise.js, admins only, always their own company):
- * overview, people, requests, changes (companyAudit.js) and CSV, over a range
- * (today, 7 days, this month, 90 days) in the admin's time zone.
- *
- * Also `seen(req)`: each member's app version, platform and update state, and
- * when they were last seen, from the x-qm-app / x-qm-update headers the app
- * sends on every request (at most once every 5 minutes per person).
- */
 
 const { AsyncLocalStorage } = require('async_hooks');
 const { pool } = require('./db');
@@ -41,13 +7,9 @@ const logger = require('./logger');
 
 const _als = new AsyncLocalStorage();
 
-// A feature's id → what an admin reads. The company's own app calls QuickDot
-// MagicDot (ADR 0037), and only a company's admins ever read these.
 const FEATURES = Object.freeze({
   command: 'Commands',
   chat: 'Chat',
-  // The lean /quickdot endpoint: in a company's app, only a note's transforms
-  // (it has no MagicDot since 2026-11-08, ADR 0037 addendum).
   quickdot: 'Note transforms',
   dictation: 'Dictation',
   dictation_cleanup: 'Dictation clean-up',
@@ -67,12 +29,6 @@ const short = (s, n = 200) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 
-/**
- * The app's own description of itself, from its headers:
- *   x-qm-app     "1.0.15 darwin"
- *   x-qm-update  "none" | "checking" | "downloading:1.0.16" | "downloaded:1.0.16" | "failed:1.0.16"
- * Anything else is nothing (an older app sends neither).
- */
 function parseApp(req) {
   const get = (h) => String((req && typeof req.get === 'function' && req.get(h)) || '').trim();
   const m = /^(\d+(?:\.\d+){1,3})(?:[ /]([a-z0-9]+))?$/i.exec(get('x-qm-app').slice(0, 64));
@@ -82,10 +38,7 @@ function parseApp(req) {
   return { version: m ? m[1] : null, platform, update: u ? u[1] : null, updateVersion: u && u[2] ? u[2] : null };
 }
 
-/* ── Writing ──────────────────────────────────────────────────────────────── */
 
-// What the route sent, read as it goes. SSE: an answer's text is a `chunk`
-// event; a refusal or a failure an `error` event.
 function _sniffSse(ctx, chunk) {
   const s = typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : '';
   if (!s || s.indexOf('"type":"') < 0) return;
@@ -113,8 +66,6 @@ function _sniffJson(ctx, statusCode, body) {
     ctx.errorText = short(b.error || b.message || '');
     return;
   }
-  // A meeting saved without its notes (routes/meetings.js summary_failed):
-  // the work was done, the AI's part failed.
   if ((b.summary_failed === true || b.summary_error_code) && ctx.status === 'ok') {
     ctx.status = 'warn';
     ctx.errorCode = short(b.summary_error_code || 'summary_failed', 60);
@@ -122,12 +73,6 @@ function _sniffJson(ctx, statusCode, body) {
   }
 }
 
-/**
- * Express middleware: record this request for the member's company. `feature`
- * is an id of FEATURES, or (req) → one. Place it after authentication (which
- * sets req.company) and before anything that can refuse the request
- * (withLlmAuth), so refusals are recorded too.
- */
 function track(feature, { db = pool } = {}) {
   return function companyActivity(req, res, next) {
     const company = req.company;
@@ -141,12 +86,12 @@ function track(feature, { db = pool } = {}) {
     };
     const write = res.write;
     res.write = function (chunk, ...rest) {
-      try { _sniffSse(ctx, chunk); } catch { /* reading never breaks the answer */ }
+      try { _sniffSse(ctx, chunk); } catch { }
       return write.call(this, chunk, ...rest);
     };
     const json = res.json;
     res.json = function (body) {
-      try { _sniffJson(ctx, res.statusCode, body); } catch { /* as above */ }
+      try { _sniffJson(ctx, res.statusCode, body); } catch { }
       return json.call(this, body);
     };
     const end = (how) => {
@@ -166,17 +111,11 @@ function track(feature, { db = pool } = {}) {
   };
 }
 
-/** The request being recorded, if any (for tests and the few callers that add to it). */
 function current() {
   const ctx = _als.getStore();
   return ctx && !ctx.done ? ctx : null;
 }
 
-/**
- * One AI call made for the request (usageMeter.meterLLM). `paidBy` 'company'
- * calls count toward the company's spend; the key is the one its model ran on
- * (companyModels.pickProvider over the company's keys).
- */
 function addUsage({ model, inputTokens = 0, outputTokens = 0, userCostUsd = 0, paidBy = 'quickmind' } = {}) {
   const ctx = current();
   if (!ctx || !model) return;
@@ -192,12 +131,11 @@ function addUsage({ model, inputTokens = 0, outputTokens = 0, userCostUsd = 0, p
       c.provider = auth && auth._keys && auth._keys.size
         ? require('./companyModels').pickProvider(model, new Set(auth._keys.keys()))
         : (auth && auth.provider) || null;
-    } catch { /* the key it ran on is a detail */ }
+    } catch { }
   }
   ctx.calls.set(model, c);
 }
 
-/** One of the organization's data sources asked for the request (companyMcp). */
 function addSource({ name, tool, ms, ok, error } = {}) {
   const ctx = current();
   if (!ctx || ctx.sources.length >= 20) return;
@@ -211,13 +149,11 @@ function addSource({ name, tool, ms, ok, error } = {}) {
   }
 }
 
-/** The row a finished request leaves (pure: tested directly). */
 function rowOf(ctx) {
   let model = null; let best = -1; let input = 0; let output = 0; let companyUsd = 0; let provider = null; let paidBy = 'quickmind';
   for (const [m, c] of ctx.calls) {
     input += c.in; output += c.out; companyUsd += c.companyUsd;
     if (c.paidBy === 'company') paidBy = 'company';
-    // The answer's model: the call that wrote the most.
     if (c.out > best) { best = c.out; model = m; provider = c.provider; }
   }
   const ended = ctx.endedAt || Date.now();
@@ -243,9 +179,8 @@ async function write_(ctx, db = pool) {
   );
 }
 
-const _seen = new Map();   // `${companyId}|${sub}` → { at, sig }
+const _seen = new Map();
 
-/** A member's app and last moment seen (companyGate, every request; at most every 5 minutes each). */
 function seen(req, { db = pool, now = Date.now() } = {}) {
   const c = req && req.company;
   const sub = req && req.user && req.user.sub;
@@ -257,7 +192,6 @@ function seen(req, { db = pool, now = Date.now() } = {}) {
   if (prev && now - prev.at < SEEN_EVERY_MS && prev.sig === sig) return;
   _seen.set(k, { at: now, sig });
   if (_seen.size > 20000) _seen.delete(_seen.keys().next().value);
-  // Returned so a caller (a test) can wait for it; requests never do.
   return db.query(
     `UPDATE company_members SET last_seen_at = NOW(),
             app_version = COALESCE($3, app_version), app_platform = COALESCE($4, app_platform),
@@ -268,13 +202,11 @@ function seen(req, { db = pool, now = Date.now() } = {}) {
   ).catch((e) => logger.warn('activity', `last seen not recorded: ${e.message}`));
 }
 
-/** The daily sweep: rows older than KEEP_DAYS go (jobs.js). */
 async function prune({ db = pool } = {}) {
   const { rowCount } = await db.query(`DELETE FROM company_requests WHERE created_at < NOW() - make_interval(days => $1)`, [KEEP_DAYS]);
   return rowCount || 0;
 }
 
-/* ── Reading ──────────────────────────────────────────────────────────────── */
 
 const TZ_RE = /^[A-Za-z]+(?:[/_+-][A-Za-z0-9_+-]+)*$/;
 function cleanTz(tz) { const s = String(tz || '').trim(); return s && s.length <= 64 && TZ_RE.test(s) ? s : 'UTC'; }
@@ -294,10 +226,6 @@ const FROM_SQL = {
   '90d': `(date_trunc('day', now() AT TIME ZONE $1) - interval '89 days') AT TIME ZONE $1`,
 };
 
-// What a range is compared with: the same stretch one step back, on the
-// admin's clock, so a part day or month meets a part one (yesterday by this
-// time, last month so far, the 7 or 90 days before), never a window that
-// slides across a different number of working days.
 const PREV_SQL = {
   today: [`(date_trunc('day', now() AT TIME ZONE $1) - interval '1 day') AT TIME ZONE $1`, `((now() AT TIME ZONE $1) - interval '1 day') AT TIME ZONE $1`],
   '7d': [`(date_trunc('day', now() AT TIME ZONE $1) - interval '13 days') AT TIME ZONE $1`, `((now() AT TIME ZONE $1) - interval '7 days') AT TIME ZONE $1`],
@@ -305,18 +233,10 @@ const PREV_SQL = {
   '90d': [`(date_trunc('day', now() AT TIME ZONE $1) - interval '179 days') AT TIME ZONE $1`, `((now() AT TIME ZONE $1) - interval '90 days') AT TIME ZONE $1`],
 };
 
-/** Where a range starts and ends, and the stretch it is compared with, in the admin's time zone (a zone Postgres does not know is UTC). */
 async function bounds(range, tz, db = pool) {
   const r = cleanRange(range);
   const z = cleanTz(tz);
   try {
-    // Each bound twice: as a timestamptz (pg hands back a JS Date, for what is
-    // shown) and as text, for the SQL. A JS Date keeps milliseconds only, and
-    // Postgres keeps microseconds: the end of the window (now(), e.g. .123900)
-    // went back to the query as .123000, so a request recorded in that same
-    // millisecond (.123400) fell outside it and was not counted — the 'By person'
-    // test's intermittent 0 instead of 1 on a fast CI runner. The text keeps
-    // the exact instant. now() is the same for every column of one statement.
     const { rows } = await db.query(
       `SELECT ${FROM_SQL[r]} AS from_ts, now() AS to_ts, ${PREV_SQL[r][0]} AS prev_from, ${PREV_SQL[r][1]} AS prev_to,
               (${FROM_SQL[r]})::text AS from_x, now()::text AS to_x, (${PREV_SQL[r][0]})::text AS prev_from_x, (${PREV_SQL[r][1]})::text AS prev_to_x`, [z]);
@@ -340,7 +260,6 @@ function labelOf(model) {
   try { return require('./companyModels').labelFor(model); } catch { return model; }
 }
 
-/** -1, 0, 1 for two "1.0.15"-style versions. */
 function cmpVersion(a, b) {
   const pa = String(a || '').split('.').map((x) => parseInt(x, 10) || 0);
   const pb = String(b || '').split('.').map((x) => parseInt(x, 10) || 0);
@@ -351,7 +270,6 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-/** How a person's app stands: up to date, behind, an update waiting, an update that keeps failing. */
 function appStatus({ version, update } = {}, latest = null) {
   if (!version) return 'unknown';
   if (update === 'failed') return 'cant_update';
@@ -360,7 +278,6 @@ function appStatus({ version, update } = {}, latest = null) {
   return latest ? 'up_to_date' : 'unknown';
 }
 
-/** The whole Overview tab in one answer. */
 async function overview(companyId, { range, tz, db = pool, latestVersion = null } = {}) {
   const id = _id(companyId);
   const b = await bounds(range, tz, db);
@@ -382,7 +299,6 @@ async function overview(companyId, { range, tz, db = pool, latestVersion = null 
          LEFT JOIN (SELECT date_trunc('day', created_at AT TIME ZONE $4) AS day, COUNT(*) AS requests, COUNT(*) FILTER (WHERE status = 'error') AS errors
                       FROM company_requests WHERE ${W} GROUP BY 1) r ON r.day = d.day
         ORDER BY d.day`, [...args, b.tz]),
-    // Today is one day: its chart is by the hour, up to this one.
     b.range !== 'today' ? { rows: [] } : db.query(
       `SELECT to_char(h.hour, 'HH24')::int AS hour, COALESCE(r.requests, 0)::int AS requests, COALESCE(r.errors, 0)::int AS errors
          FROM generate_series(date_trunc('hour', $2::timestamptz AT TIME ZONE $4), date_trunc('hour', $3::timestamptz AT TIME ZONE $4), interval '1 hour') AS h(hour)
@@ -429,7 +345,6 @@ async function overview(companyId, { range, tz, db = pool, latestVersion = null 
     out.attention.push({
       kind: 'source', tone: 'bad', page: 'sources',
       title: `The ${s.name} data source failed ${num(s.failures)} time${num(s.failures) === 1 ? '' : 's'} today`,
-      // The app says when, on the admin's clock, from `at`.
       detail: `${s.error ? `${short(s.error, 120).replace(/\.$/, '')}. ` : ''}Check it under Data sources.`,
       at: new Date(s.last_at).toISOString(),
     });
@@ -475,7 +390,6 @@ async function overview(companyId, { range, tz, db = pool, latestVersion = null 
   return out;
 }
 
-/** The By person tab: every member (and open invitation), with their range's numbers and their app. */
 async function people(companyId, { range, tz, db = pool, latestVersion = null } = {}) {
   const id = _id(companyId);
   const b = await bounds(range, tz, db);
@@ -523,7 +437,6 @@ async function people(companyId, { range, tz, db = pool, latestVersion = null } 
 
 function _like(q) { return `%${String(q).replace(/[\\%_]/g, (c) => `\\${c}`)}%`; }
 
-/** The Request log tab, newest first, 50 at a time. `before` is the last row's cursor. */
 async function requests(companyId, { range, tz, status, feature, model, userId, q, before, limit = PAGE, db = pool } = {}) {
   const id = _id(companyId);
   const b = await bounds(range, tz, db);
@@ -539,7 +452,6 @@ async function requests(companyId, { range, tz, status, feature, model, userId, 
     const text = String(q).trim().slice(0, 80);
     args.push(_like(text));
     const like = `$${args.length}`;
-    // A request's id (from the detail panel or a CSV), or its first characters.
     if (/^[0-9a-f-]{6,36}$/i.test(text)) {
       args.push(`${text.toLowerCase()}%`);
       where.push(`(u.name ILIKE ${like} OR u.email ILIKE ${like} OR r.id::text LIKE $${args.length})`);
@@ -547,8 +459,6 @@ async function requests(companyId, { range, tz, status, feature, model, userId, 
       where.push(`(u.name ILIKE ${like} OR u.email ILIKE ${like})`);
     }
   }
-  // The cursor keeps the row's time to the microsecond (cursor_ts below): rows
-  // in the same millisecond are never skipped between pages.
   const cur = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|([0-9a-f-]{36})$/i.exec(String(before || ''));
   if (cur) { args.push(cur[1], cur[2].toLowerCase()); where.push(`(r.created_at, r.id) < ($${args.length - 1}::timestamptz, $${args.length}::uuid)`); }
   const n = Math.max(1, Math.min(Number(limit) || PAGE, CSV_MAX_ROWS));
@@ -577,10 +487,7 @@ function publicRequest(r) {
   };
 }
 
-/* ── CSV ──────────────────────────────────────────────────────────────────── */
 
-// A cell a spreadsheet would read as a formula (=, +, -, @, tab, return) is
-// written as text.
 function csvCell(v) {
   if (v == null) return '';
   let s = String(v);
@@ -593,7 +500,6 @@ const PROVIDER_LABEL = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: '
 const PLATFORM_LABEL = { mac: 'Mac', windows: 'Windows', linux: 'Linux' };
 const RESULT_LABEL = { ok: 'OK', warn: 'Warning', error: 'Error', stopped: 'Stopped' };
 
-/** The request log as CSV, every row of the range that matches (details only). */
 async function requestsCsv(companyId, opts = {}) {
   const { requests: list } = await requests(companyId, { ...opts, before: null, limit: CSV_MAX_ROWS });
   const head = ['Time (UTC)', 'Person', 'Email', 'Feature', 'Model', 'Key', 'Tokens in', 'Tokens out', 'Spend on your keys (USD)', 'Took (ms)', 'First words (ms)', 'Result', 'Error', 'App version', 'Platform', 'Data sources', 'Request id'];
@@ -607,7 +513,6 @@ async function requestsCsv(companyId, opts = {}) {
 
 const APP_STATUS_LABEL = { up_to_date: 'Up to date', behind: 'Behind', update_ready: 'Update ready', cant_update: "Can't update", unknown: '' };
 
-/** The people view as CSV. */
 async function peopleCsv(companyId, opts = {}) {
   const p = await people(companyId, opts);
   const head = ['Person', 'Email', 'Role', 'Joined', 'Last active', 'Requests', 'Spend on your keys (USD)', 'Errors', 'Median response (ms)', 'App version', 'Platform', 'App status'];

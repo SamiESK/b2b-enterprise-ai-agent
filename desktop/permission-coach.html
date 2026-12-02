@@ -3,8 +3,6 @@
 <head>
 <meta charset="utf-8">
 <style>
-  /* Transparent window; the card paints itself + its own shadow. Anchored to
-     the bottom so the shorter success toast shrinks upward naturally. */
   * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
   html, body { background: transparent; overflow: hidden; height: 100%; }
   body {
@@ -46,7 +44,6 @@
   }
   #closeBtn:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
 
-  /* The draggable app chip — THE control. Everything else is caption. */
   #dragChip {
     margin-top: 16px;
     display: flex; align-items: center; gap: 12px;
@@ -61,9 +58,6 @@
   #dragChip img { width: 34px; height: 34px; border-radius: 8px; pointer-events: none; }
   #dragChip .name { font-size: 15px; font-weight: 600; color: #fff; }
 
-  /* The restart affordance. Only Screen Recording and Full Disk Access get it:
-     macOS binds those at process start, so this process can never observe its
-     own new grant and the drop looks like it did nothing. */
   #relaunchRow {
     display: none;
     margin-top: 14px; padding-top: 14px;
@@ -128,22 +122,11 @@
   </div>
 
 <script>
-  // Main drives everything via perm-coach-state; this page only renders and
-  // hands the drag gesture back (native file drag of the app bundle).
   window.permCoach.onState((s) => {
     document.getElementById('dragSub').textContent = 'to allow ' + s.label;
     document.getElementById('chipName').textContent = s.appName;
     document.getElementById('doneTitle').textContent = s.label + ' enabled';
-    // The chip wears the TARGET app's icon. When the target is QuickMind
-    // itself (always, in a packaged build) main sends the SAME bundled asset
-    // this <img> already points at, so there is no swap and no flicker; the
-    // LaunchServices lookup only runs for a dev grant that lands on another
-    // app. Never let an empty/missing value blank out the fallback.
     if (s.icon) document.getElementById('chipIcon').src = s.icon;
-    // Screen Recording / Full Disk Access can't be seen by the process that
-    // asked for them, so the drop looks like it did nothing and the user drags
-    // again, and again. Offer the restart up front rather than waiting for a
-    // poll that is never going to flip.
     document.getElementById('relaunchHint').textContent =
       'Already dropped it in? macOS only applies ' + s.label + ' after a restart.';
     document.body.classList.toggle('needs-relaunch', !!s.relaunch);
@@ -152,8 +135,8 @@
   });
   document.getElementById('relaunchBtn').addEventListener('click', () => window.permCoach.restart());
   document.getElementById('dragChip').addEventListener('dragstart', (e) => {
-    e.preventDefault();               // cancel the HTML5 drag…
-    window.permCoach.startDrag();     // …and start the NATIVE app-bundle drag
+    e.preventDefault();
+    window.permCoach.startDrag();
   });
   document.getElementById('closeBtn').addEventListener('click', () => window.permCoach.close());
 </script>

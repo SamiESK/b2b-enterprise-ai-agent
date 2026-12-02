@@ -1,17 +1,3 @@
-/**
- * Which app a dictation is pasted into, on macOS, through the REAL capture
- * (lib/focusTracker.js captureLastFocusedApp) and the REAL paste
- * (lib/clipboard.js pasteTextAndRestoreClipboard), with only child_process,
- * Electron and the native reader faked (2026-10-24: "I clicked on the email
- * body and dictated a reply. When I pressed enter, the text pasted into
- * another app instead of Gmail").
- *
- * The capture was an osascript with a 600 ms limit, and nothing else. When it
- * ran over or failed, state.lastFocusedApp still held the app of an EARLIER
- * dictation, and the paste brought that app to the front. Now it is read
- * natively first, and a capture that cannot answer leaves the app unknown —
- * the paste then goes into the app in front — never an earlier hotkey's.
- */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -27,7 +13,6 @@ const activated = [];
 let plat;
 
 beforeAll(() => {
-  // Stubbed BEFORE the modules load: both take exec/execFile at require time.
   const cp = require('child_process');
   cp.exec = (cmd, opts, cb) => {
     if (typeof opts === 'function') { cb = opts; opts = {}; }
@@ -64,7 +49,6 @@ afterAll(() => { vi.useRealTimers(); Object.defineProperty(process, 'platform', 
 
 const slow = (cb) => setTimeout(() => cb(Object.assign(new Error('Command failed'), { killed: true }), '', ''), 700);
 
-/** Messages had an earlier dictation; the user clicks into Gmail (Chrome) and dictates. */
 async function dictateIntoGmail({ nativeAnswer, systemEvents }) {
   state.lastFocusedApp = { platform: 'darwin', app: 'Messages', at: Date.now() - 5 * 60 * 1000 };
   activated.length = 0;
@@ -72,8 +56,8 @@ async function dictateIntoGmail({ nativeAnswer, systemEvents }) {
   answer = systemEvents;
   const log = console.log; console.log = () => {};
   try {
-    capture();                                   // the hotkey
-    await vi.advanceTimersByTimeAsync(900);      // the user speaks; the transcript lands
+    capture();
+    await vi.advanceTimersByTimeAsync(900);
     paste('Thanks for sending this over.', '', undefined);
     await vi.advanceTimersByTimeAsync(10);
   } finally { console.log = log; }

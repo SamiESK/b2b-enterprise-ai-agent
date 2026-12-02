@@ -6,14 +6,6 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-// ── One key each: the defaults, the keyboards they cannot be, and Fn off a Mac ──
-//
-// 2026-11-02: "implement this and make them default". New installs get Fn and
-// Right ⌘ on a Mac, Right Alt and Right Ctrl on Windows, and Right Ctrl with
-// Ctrl+Win on a Windows layout where Right Alt is AltGr (lib/keyboardLayout.js).
-// Hotkeys follow an account to every computer it signs in on, so a Mac's Fn
-// reaches Windows, where nothing can see Fn: usableHotkey puts Windows' own
-// default in its place there, without touching what is stored.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESK = path.resolve(HERE, '..', '..', '..');
@@ -22,8 +14,6 @@ const read = (rel) => readFileSync(path.join(DESK, rel), 'utf8');
 
 describe('lib/keyboardLayout.js: does Right Alt type characters here (AltGr)?', () => {
   const { scanSaysAltGr, usesAltGr } = require_(path.join(DESK, 'lib', 'keyboardLayout.js'));
-  // VkKeyScanExW's answers, as Windows gives them: low byte the key, high byte
-  // the shift state (1 Shift, 2 Ctrl, 4 Alt; Ctrl+Alt is AltGr), -1 for none.
   const layout = (map) => (ch) => (ch in map ? map[ch] : -1);
   const US = layout({ '@': 0x0132, '{': 0x01DB, '}': 0x01DD, '[': 0x00DB, '\\': 0x00DC, '|': 0x01DC, '~': 0x01C0, '#': 0x0133, '$': 0x0134 });
   const GERMAN = layout({ '@': 0x0651, '€': 0x0645, '{': 0x0637, '\\': 0x06DB, '#': 0x00BF, '$': 0x0134 });
@@ -37,9 +27,9 @@ describe('lib/keyboardLayout.js: does Right Alt type characters here (AltGr)?', 
 
   it('German, UK, US-International and French type with AltGr', () => {
     expect(scanSaysAltGr(GERMAN)).toBe(true);
-    expect(scanSaysAltGr(UK)).toBe(true);        // € is AltGr+4
-    expect(scanSaysAltGr(US_INTL)).toBe(true);   // é is AltGr+E
-    expect(scanSaysAltGr(FRENCH)).toBe(true);    // @ is AltGr+0
+    expect(scanSaysAltGr(UK)).toBe(true);
+    expect(scanSaysAltGr(US_INTL)).toBe(true);
+    expect(scanSaysAltGr(FRENCH)).toBe(true);
   });
 
   it('Ctrl alone or Alt alone is not AltGr; Shift+AltGr is', () => {
@@ -88,7 +78,6 @@ describe('a hotkey this computer cannot watch (Fn off a Mac)', () => {
       './focusTracker': { captureLastFocusedApp() {} },
       './pasteOrigin': { recordOriginTab() {} },
       './dictationState': { setDictationRecording() {} },
-      // Windows: nothing watches Fn
       './fnKey': { available: () => false, want: (r, on) => { fnWants[r] = !!on; }, onChange: () => () => {} },
     };
     origLoad = Module._load;
@@ -133,7 +122,7 @@ describe('a hotkey this computer cannot watch (Fn off a Mac)', () => {
       get(k, d) { return k in this.data ? this.data[k] : d; }, set(k, v) { this.data[k] = v; },
     };
     sc.registerShortcut(store, { getSelectedText: async () => '', captureScreenContextFromActiveWindow: async () => '' });
-    expect(fnWants.hotkey).toBe(false);   // nothing to watch here
+    expect(fnWants.hotkey).toBe(false);
     const ev = (keycode) => ({ keycode, button: 0, ctrlKey: false, altKey: keycode === 3640, shiftKey: false, metaKey: false });
     for (const fn of hooks.keydown || []) fn(ev(3640));
     await new Promise((r) => setTimeout(r, 400));
@@ -164,7 +153,6 @@ describe('the wiring', () => {
     const done = AUTH.slice(AUTH.indexOf('ipcMain.handle("permissions:done"'), AUTH.indexOf('ipcMain.handle("relaunch-app"'));
     expect(done).toMatch(/if \(!\(state\.isOnboarding && state\.isOnboarding\(\)\)\) \{/);
     expect(done).toMatch(/isTrustedAccessibilityClient\(false\)\) \{\s*state\.startInputHook\?\.\(\);\s*shortcuts\.registerShortcut\(store, deps\.clipboardAndCapture\);/);
-    // …and starting it twice is a no-op
     expect(read('main.js')).toMatch(/const _startInputHook = \(\) => \{[\s\S]{0,200}if \(state\.uiohookStarted\) return;/);
   });
 });

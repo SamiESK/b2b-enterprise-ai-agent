@@ -9,13 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../../..');
 const src = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 
-/**
- * The credits card used to show three pack buttons to every paying user, at
- * 21% used as much as at 99%. Now (the approved option A): nothing under 80%,
- * a one-line notice with an "Add credits" link from 80%, packs open at 100%.
- * And option D: running out on a model the user PICKED puts a card under the
- * answer, which still comes, on Auto.
- */
 describe('creditState: when the card offers packs', () => {
   it('stays quiet under 80%', () => {
     expect(creditState({ used: 431, available: 2000 })).toEqual({ state: 'ok', frac: 431 / 2000 });
@@ -30,7 +23,7 @@ describe('creditState: when the card offers packs', () => {
 
   it('is out at the allowance, bought credits included', () => {
     expect(creditState({ used: 2000, available: 2000 })).toEqual({ state: 'out', frac: 1 });
-    expect(creditState({ used: 2100, available: 3500 }).state).toBe('ok');   // a pack made room
+    expect(creditState({ used: 2100, available: 3500 }).state).toBe('ok');
   });
 
   it('never divides by zero', () => {

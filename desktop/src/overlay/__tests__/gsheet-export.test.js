@@ -1,19 +1,4 @@
 // @vitest-environment node
-/**
- * A GOOGLE SHEET IS READ AS ITS CELLS, NOT AS THE PAGE AROUND THEM.
- *
- * "read the emails listed in the clips engine tabs" (2026-10-27) got the sheet
- * tab names and no cell: Sheets draws its cells on a canvas, so a text read of
- * the page returns its menus, toolbar and tab bar — long enough to pass as a
- * real read, so no picture went either. Now:
- *   · the tab asks the sheet for its cells (Google's own CSV query export,
- *     every tab in the tab bar, same origin, the user's own session);
- *   · when it cannot, the read says it is the page around the cells and the
- *     caller takes a picture — for Docs, Sheets and Slides alike
- *     (lib/canvasEditor.js), on macOS and Windows;
- *   · an editor's address is never fetched: a private one answers with
- *     Google's sign-in page.
- */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -37,7 +22,7 @@ describe('what a Google editor is (lib/canvasEditor.js)', () => {
 
   it('its note says what was read and is descriptive, never an order (it rides in capture text)', () => {
     for (const k of ['doc', 'sheet', 'slides']) {
-      expect(pageOnlyNote(k)).toMatch(/not the document itself/);   // the server's whole-document check
+      expect(pageOnlyNote(k)).toMatch(/not the document itself/);
       expect(pageOnlyNote(k)).not.toMatch(/\byou (?:must|should)\b|\bdo not\b|\balways\b/i);
     }
     expect(pageOnlyNote('sheet')).toMatch(/no cell was read/);
@@ -47,7 +32,6 @@ describe('what a Google editor is (lib/canvasEditor.js)', () => {
 describe('the cells, asked for from inside the tab (GSHEET_EXPORT_JS)', () => {
   const mac = require(path.join(D, 'lib', 'macCapture.js'));
 
-  /** Run the page script against a fake Sheets page. */
   function inPage(href, { tabs = [], answer = (u) => ({ status: 200, text: `cells of ${u}` }) } = {}) {
     const u = new URL(href);
     const asked = [];
@@ -85,7 +69,7 @@ describe('the cells, asked for from inside the tab (GSHEET_EXPORT_JS)', () => {
     const wrapped = inPage('https://docs.google.com/spreadsheets/d/1AbC/edit', {
       tabs: ['A'], answer: () => ({ status: 200, text: '/*O_o*/\ngoogle.visualization.Query.setResponse({"status":"error"});' }),
     });
-    expect(wrapped.out).toBe('');                         // and then the gid fallback was tried too
+    expect(wrapped.out).toBe('');
     expect(inPage('https://docs.google.com/spreadsheets/d/1AbC/edit', { answer: () => ({ status: 403, text: 'denied' }) }).out).toBe('');
   });
 
@@ -104,7 +88,6 @@ describe('the cells, asked for from inside the tab (GSHEET_EXPORT_JS)', () => {
     expect(r.body).toMatch(/^\(The cells of this Google Sheet, from its own CSV export, one block per sheet tab\./);
     expect(r.body).toContain('Abby,abby@x.com');
     expect(mac.docsText('QMGSHEET>>>', 100)).toEqual({ body: '(This Google Sheet is empty.)', whole: true });
-    // Whole up to the screen-text budget (200,000; was 24,000), then cut with a note.
     const whole = mac.docsText('QMGSHEET>>>' + 'x'.repeat(30000), 12000);
     expect(whole.body.endsWith('x'.repeat(30000))).toBe(true);
     const long = mac.docsText('QMGSHEET>>>' + 'x'.repeat(210000), 12000);
@@ -115,7 +98,7 @@ describe('the cells, asked for from inside the tab (GSHEET_EXPORT_JS)', () => {
 describe('the readers (source)', () => {
   const MC = readFileSync(path.join(D, 'lib/macCapture.js'), 'utf8');
   const byTitle = MC.slice(MC.indexOf('async function _extractTabByTitleMac'), MC.indexOf('async function _extractBrowserTextMac'));
-  const ladder = MC.slice(MC.indexOf('async function _extractBrowserTextMac'), MC.indexOf('* Extract page text from one or more macOS browser tabs'));
+  const ladder = MC.slice(MC.indexOf('async function _extractBrowserTextMac'), MC.indexOf('async function extractTextMac('));
 
   it('a Sheet tab read by its title asks for its cells first, in Chrome and Safari', () => {
     expect(byTitle).toMatch(/if u starts with "https:\/\/docs\.google\.com\/spreadsheets\/" then/);
@@ -135,14 +118,12 @@ describe('a Sheet whose cells were not read gets its note and a picture (extract
   let mac, plat, fetched;
 
   beforeAll(() => {
-    // osascript: the tab is found by its title; its script answers with the menus only
-    // (JavaScript from Apple Events off, or the export refused).
     const cp = require('child_process');
     cp.exec = (cmd, opts, cb) => {
       if (typeof opts === 'function') { cb = opts; opts = {}; }
       const file = (cmd.match(/"([^"]+)"$/) || [])[1];
       let script = '';
-      try { script = readFileSync(file, 'utf8'); } catch { /* none */ }
+      try { script = readFileSync(file, 'utf8'); } catch { }
       const out = script.includes('<<<QMBODY>>>')
         ? `https://docs.google.com/spreadsheets/d/1AbC/edit#gid=0<<<QMBODY>>>${MENUS}`
         : '';
@@ -166,7 +147,7 @@ describe('a Sheet whose cells were not read gets its note and a picture (extract
     const r = await mac.extractTextMac([spec]);
     expect(r.text).toMatch(/no cell was read/);
     expect(r.text).toContain(mac.GSHEET_NOT_READ_NOTE);
-    expect(r.failedSpecs).toEqual([spec]);        // the caller screenshots it
+    expect(r.failedSpecs).toEqual([spec]);
     expect(fetched).toEqual([]);
   });
 });

@@ -5,7 +5,6 @@ import path from 'node:path';
 import { addDriveButton, drivePayload, driveErrorText, BYTES_IN_REQUEST_MAX } from '../../shared/drive-save.js';
 import { actionCard } from '../../shared/action-cards.js';
 
-// Save to Google Drive on every generated file's card — strip and main window.
 const D = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (...p) => readFileSync(path.resolve(D, ...p), 'utf8');
 
@@ -17,9 +16,6 @@ describe('what gets saved', () => {
     expect(drivePayload(null)).toBeNull();
   });
 
-  // A request can carry 25 MB (2026-11-08): a file too big to send as bytes
-  // goes as its spec, and the server saves the copy it kept when the file was
-  // made, photos included (server/generatedFiles.js).
   it('a file too big for one request goes as its spec; without a spec, as bytes', () => {
     expect(BYTES_IN_REQUEST_MAX).toBe(24 * 1024 * 1024);
     const big = 'A'.repeat(BYTES_IN_REQUEST_MAX + 4);
@@ -44,7 +40,6 @@ describe('the button', () => {
     card._driveFile = { spec: { type: 'pdf' } };
     const api = { saveToDrive: vi.fn(async () => ({ ok: true, link: 'https://drive.google.com/file/d/x/view' })), openExternalUrl: vi.fn() };
     const btn = addDriveButton(card, api, () => {});
-    // bytes arrive later (file_ready) — the click must use them
     card._driveFile = { filename: 'Q3.pdf', mime: 'application/pdf', base64: 'QUJD' };
     btn.click();
     await new Promise((r) => setTimeout(r, 0));
@@ -88,7 +83,6 @@ describe('the button', () => {
 describe('the file card sits under the reply, not above it (main window)', () => {
   const o = read('src/overlay/ipc-handlers.js');
   it('the "Generating file" card and the finished card go after the text', () => {
-    // The file being made is a row of the run card (ADR 0018), not a card in the answer.
     expect(o).toMatch(/r\.action\('w3', \{ state: 'run', kind: 'file'/);
     expect(o).toMatch(/_bub\.parentElement\.insertBefore\(card, _bub\.nextSibling\)/);
   });
@@ -115,7 +109,6 @@ describe('wiring', () => {
 
   it('"save that to my Drive" gets a confirm card in both windows', () => {
     expect(read('src/strip/ipc-handlers.js')).toMatch(/save_to_drive:\s+\{ icon: '📁', title: 'Save to Google Drive\?' \}/);
-    // OneDrive's save shares the card (Microsoft 365, ADR 0043).
     expect(read('src/overlay/ipc-handlers.js')).toMatch(/action\.type === 'save_to_drive' \|\| action\.type === 'save_to_onedrive'\) \{\n\s*card = buildDriveSaveCard\(action\);/);
   });
 

@@ -1,8 +1,5 @@
 'use strict';
 
-// Preload for point-coach.html — the card that points at one control in
-// another app's window (lib/pointCoach.js). Three calls, nothing else: state
-// pushed from main, the card's measured height back to main, dismiss.
 
 const { contextBridge, ipcRenderer } = require('electron');
 

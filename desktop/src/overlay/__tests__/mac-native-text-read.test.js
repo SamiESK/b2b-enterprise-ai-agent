@@ -1,21 +1,3 @@
-/**
- * Reading a native window whose accessibility tree System Events cannot read
- * in time — WhatsApp, Messages, any Mac Catalyst app (2026-10-25: "seems like
- * quickmind is unable to read whatsapp"; "it should be able to answer things
- * like how many unread messages do i have, what is this about").
- *
- * In the user's log both System Events passes died at their caps — 3.5 s and
- * 3.0 s to the millisecond — with a blank "Command failed": the whole tree in
- * one call never returns, and the node-by-node walk blocked on ONE call. So
- * after entireContents() the raw accessibility walker runs in native mode:
- * every request to the app bounded by AXUIElementSetMessagingTimeout, element
- * labels harvested (a Catalyst chat row's "3 unread messages" lives in its
- * label, never in a text inside it), visible rows preferred, both ends kept.
- * An app that timed entireContents() out skips it next time. The System
- * Events DFS stays only for a bridge that could not start. The walker's
- * scripts are built here from the real builder and parsed; the order of the
- * readers is pinned by source.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
