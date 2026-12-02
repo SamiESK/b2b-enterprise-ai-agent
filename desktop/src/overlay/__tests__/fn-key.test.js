@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createRequire } from 'module';
 import { EventEmitter } from 'events';

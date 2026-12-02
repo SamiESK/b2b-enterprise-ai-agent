@@ -326,7 +326,6 @@ static Napi::Value UseVibrancy(const Napi::CallbackInfo& info) {
       std::string stateS = opts.Has("state") ? opts.Get("state").ToString().Utf8Value() : "active";
       std::string appS = opts.Has("appearance") ? opts.Get("appearance").ToString().Utf8Value() : "dark";
 
-      // Never a DEPRECATED member. .dark / .light / .appearanceBased still
       NSVisualEffectMaterial mat = NSVisualEffectMaterialHUDWindow;
       if (matS == "underWindowBackground") mat = NSVisualEffectMaterialUnderWindowBackground;
       else if (matS == "sidebar")          mat = NSVisualEffectMaterialSidebar;
@@ -751,7 +750,6 @@ static Napi::Value AnimateShape(const Napi::CallbackInfo& info) {
   }
 }
 
-// ── reassert() — the highest-value diagnostic in the module ────────────────
 static Napi::Value Reassert(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (![NSThread isMainThread]) return Fail(env, "thread", @"not on the macOS main thread");

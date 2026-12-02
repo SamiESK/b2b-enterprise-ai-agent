@@ -103,7 +103,6 @@ describe('the cases are well formed', () => {
   });
 
   it('a standing instruction for what one of their rules covers changes that rule, never adds a second', () => {
-    // changed it. Two sign-off rules would contradict each other.
     const signoff = FX.RULES.find((r) => r.id === 'rule-signoff');
     expect(signoff && signoff.appScope).toBe('email');
     for (const id of ['rules-signoff-every-email', 'paste-fix-signoff']) {

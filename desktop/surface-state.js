@@ -159,7 +159,6 @@
     } catch { return false; }
   }
 
-  /** Subscribe to rung changes. Returns an unsubscribe. */
   function onState(fn) {
     if (typeof fn !== 'function') return () => {};
     watchers.push(fn);
@@ -230,7 +229,6 @@
   }
 
 
-  /** Re-render the current phase into the visible shell (set by floating-btn). */
   let _repaint = null;
   function onRepaint(fn) { _repaint = fn; }
   function paintBusy() { try { _repaint && _repaint(); } catch {} }

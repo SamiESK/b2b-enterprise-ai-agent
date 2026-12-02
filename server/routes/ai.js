@@ -62,14 +62,7 @@ function _slowCtxStashPut(key, value) {
   _slowCtxStash.set(key, { value, ts: Date.now() });
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
-/**
- * Resolve (or create) the internal DB user record for the authenticated caller.
- * Cached in Redis for 5 minutes — eliminates the DB upsert on every single request.
- * @param {object} req  Express request with req.user populated by authenticate middleware
- * @returns {Promise<string>} Internal user UUID
- */
 const USER_ID_CACHE_TTL_S = 300;
 
 async function resolveUserId(req) {
@@ -989,7 +982,6 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       else if (/calendar_event$/.test(_actT || '')) _wsSend('event', _SL.pendingStep('event'));
     }
 
-    // Parse [REMINDER] blocks from the response and create reminders.
     const reminderMatch = fullResponse.match(/\[REMINDER\]([\s\S]*?)\[\/REMINDER\]/);
     if (reminderMatch) {
       try {
@@ -1018,7 +1010,6 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       }
     }
 
-    // Parse [TASK] / [TASK_STOP] blocks (ADR 0023): standing tasks the user
     if (/\[TASK(?:_STOP|_UPDATE)?\]/.test(fullResponse)) {
       const _ST = require('../scheduledTasks');
       const { creates, stops, updates } = require('../scheduledTaskRules').parseTaskBlocks(fullResponse);
@@ -1063,7 +1054,6 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       }
     }
 
-    // Parse ACTION_JSON from the response and emit as a structured event.
     const _actionJsonText = require('../actionJson').extractActionJson(fullResponse);
     const actionMatch = _actionJsonText ? [null, _actionJsonText] : null;
     if (actionMatch) {
@@ -1377,7 +1367,6 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
       } catch (e) { logger.warn('ai', `Email action retry failed: ${e.message}`); _wsSend('email', _SL.writeFailed('email')); }
     }
 
-    // ── Image showcase ─────────────────────────────────────────────────────────
     if (!_continuing) {
       let imgQuery = null;
       let imgMode = 'gallery';

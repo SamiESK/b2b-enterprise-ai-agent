@@ -397,7 +397,6 @@ const QUICKDOT = {
     + 'Write every character as itself (an apostrophe as \', an ampersand as &), never as an HTML entity or with a backslash, unless the instruction asks for HTML or code.',
 };
 
-// ── Image showcase (AI-driven) ────────────────────────────────────────────────
 const IMAGES = {
   provider:  (process.env.IMAGE_PROVIDER || 'pexels').toLowerCase(),
   pexelsKey: process.env.PEXELS_API_KEY || '',

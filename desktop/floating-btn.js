@@ -848,16 +848,6 @@ function setState(state, opts = {}) {
   }
 }
 
-/* ── Dictation relay: the strip shows the recording the pill can't ─────────
-   With the strip EXPANDED, a dictation runs in this (hidden) pill layer and
-   used to be INVISIBLE — mic live, no indicator anywhere, and the result
-   pastes into another app. Command mode already solved this (strip-cmd-
-   listening → the strip's listening pill); dictation now uses the SAME
-   capsule via the strip module's window._qmStripDict hook (one document, no
-   IPC). The strip's ✓/× already route to this recording (strip:pill-stop →
-   hands-free-stop, strip:pill-cancel → pill-cancel-via-escape). The paste
-   confirmation comes from MAIN ('strip-dict-done', sent after the actual
-   paste) — except snippet expansions, which confirm optimistically here. */
 let _dictStripRelay = false;
 function _dictStripHide()   { if (!_dictStripRelay) return; _dictStripRelay = false; try { window._qmStripDict?.hide(); } catch {} }
 function _dictStripPasted() { if (!_dictStripRelay) return; _dictStripRelay = false; try { window._qmStripDict?.pasted(window._appName || ''); } catch {} }

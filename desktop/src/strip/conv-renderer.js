@@ -1792,7 +1792,6 @@ for (const ev of ['wheel', 'touchstart', 'mousedown', 'keydown']) {
   convThread.addEventListener(ev, () => { _userScrollAt = performance.now(); }, { passive: true, capture: true });
 }
 
-// Scroll to the last exchange at viewport top — used after history is rendered.
 export function _scrollToLast() {
   const exchanges = convThread.querySelectorAll('.conv-exchange');
   const last = exchanges[exchanges.length - 1];

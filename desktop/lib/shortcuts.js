@@ -152,14 +152,6 @@ function _maybeWarmSound(keycode) {
 
 const MOD_NAMES = new Set(['ctrl','control','alt','option','shift','cmd','command','meta','win','super','commandorcontrol','cmdorctrl']);
 
-/**
- * Parse a hotkey string into a structured object.
- * Examples:
- *   "Ctrl+Space"     → { mods: Set{'ctrl'}, keycode: 57, mouseButton: null }
- *   "Alt+`"          → { mods: Set{'alt'},  keycode: 41, mouseButton: null }
- *   "Mouse4"         → { mods: Set{},       keycode: null, mouseButton: 4 }
- *   "Ctrl+Mouse5"    → { mods: Set{'ctrl'}, keycode: null, mouseButton: 5 }
- */
 function parseHotkeyStr(str) {
   if (!str || typeof str !== 'string') return null;
   const parts = str.trim().split('+').map(p => p.trim());
@@ -187,14 +179,6 @@ function parseHotkeyStr(str) {
   return { mods, keycode, mouseButton };
 }
 
-/**
- * Resolve a parsed hotkey's raw mod-name Set (which may hold any of several
- * synonyms — 'ctrl'/'control', 'meta'/'cmd'/'command', 'commandorcontrol', …)
- * down to the four booleans every consumer actually needs. One place for this
- * synonym resolution — modsMatch, _canonicalHotkey, and the chord watcher
- * below all shared their own copy of it before this.
- * CommandOrControl = Ctrl on Windows/Linux, Meta on macOS.
- */
 function _normalizeModRequirement(m) {
   const isMac = process.platform === 'darwin';
   return {
@@ -205,9 +189,6 @@ function _normalizeModRequirement(m) {
   };
 }
 
-/**
- * Check if current modifier state matches what the parsed hotkey requires.
- */
 function modsMatch(parsed, ev) {
   const need = _normalizeModRequirement(parsed.mods);
 
@@ -442,7 +423,6 @@ function ensureDispatch() {
   });
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function normalizeShortcutTypo(str) {
   if (typeof str !== 'string') return str;
@@ -694,7 +674,6 @@ function cancelViaEscape(source) {
   if (source !== 'uiohook') console.log(`[esc-guard] cancel via ${source}`);
 }
 
-/** Claim Escape for the duration of a recording. Idempotent. */
 function armEscapeGuard() {
   if (_escGuardArmed) return true;
   let ok = false;
@@ -769,7 +748,6 @@ function triggerFloatingPill(config) {
   return true;
 }
 
-// ── Registration ──────────────────────────────────────────────────────────────
 
 const MAC_DEFAULT_MAIN_SHORTCUT = 'RightCommand';
 const MAC_DEFAULT_DICTATION_SHORTCUT = 'Fn';
@@ -784,12 +762,6 @@ function defaultHotkeys(platform, { altGr = false } = {}) {
   return { main: WIN_DEFAULT_MAIN_SHORTCUT, dictation: WIN_DEFAULT_DICTATION_SHORTCUT };
 }
 
-/**
- * A keyboard without the default's key (an external keyboard on a Mac has no
- * 🌐 key that macOS sees; some Windows laptops have a Copilot key where Right
- * Ctrl was): what setup offers instead, in order. The first that is not the
- * other hotkey's is taken. Pure.
- */
 function hotkeyAlternatives(platform) {
   return platform === 'darwin'
     ? { main: ['RightControl', 'Alt+Z'], dictation: ['RightOption', 'Alt+Space'] }
@@ -970,7 +942,6 @@ function registerShortcut(store, { getSelectedText, captureScreenContextFromActi
     console.error('[shortcuts] Could not parse main hotkey:', rawShortcut);
   }
 
-  // ─ 2) Dictation shortcut ──────────────────────────────────────────────────
   const _rawDictStored = usableHotkey(store.get('dictationShortcut'), 'dictation');
   let rawDict = _rawDictStored;
   let dictParsed = parseHotkeyStr(rawDict);
@@ -1100,7 +1071,6 @@ function validateHotkey(store, targetId, candidateStr) {
     }
   }
 
-  // System-reserved combos. On macOS these REGISTER "successfully" but the OS
   const RESERVED = process.platform === 'darwin'
     ? {
         'Command+Space':   'macOS Spotlight',

@@ -51,7 +51,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /api/tasks/runs/pending — updates not yet shown in any app.
 router.get('/runs/pending', async (req, res) => {
   try {
     const userId = await resolveUserId(req);

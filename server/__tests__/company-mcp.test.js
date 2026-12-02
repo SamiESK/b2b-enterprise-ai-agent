@@ -170,7 +170,9 @@ describe('wiring', () => {
     for (const [method, p] of [['get', "'/mcp-servers'"], ['post', "'/mcp-servers/:id/sign-in'"], ['post', "'/mcp-servers/:id/complete'"], ['delete', "'/mcp-servers/:id/connection'"]]) {
       expect(routes).toContain(`router.${method}(${p}, authenticate, requireMember,`);
     }
-    expect(routes.slice(routes.indexOf('// ── The organization\'s data sources'))).not.toMatch(/req\.(body|params|query)\.company/);
+    const sources = routes.indexOf("const companyMcp = require('../companyMcp');");
+    expect(sources).toBeGreaterThan(-1);
+    expect(routes.slice(sources)).not.toMatch(/req\.(body|params|query)\.company/);
   });
 
   it('the command route lists them for the answer and hands their tools to both lookup passes', () => {

@@ -32,7 +32,6 @@ if [ ! -f "$DATA/db-restored" ]; then
 fi
 
 wait_pg
-# shellcheck disable=SC1091
 . "$DATA/env/db.env"
 dc exec -T postgres psql -U qm_admin -d postgres -v ON_ERROR_STOP=1 -q \
   <<< "ALTER ROLE quickmind_app WITH BYPASSRLS PASSWORD '${APP_DB_PASSWORD}';" >/dev/null

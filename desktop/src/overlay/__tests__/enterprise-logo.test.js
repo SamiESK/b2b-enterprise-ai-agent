@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, it, expect, afterEach } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';

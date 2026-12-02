@@ -47,7 +47,6 @@ function secureGet(store, key) {
       return safeStorage.decryptString(Buffer.from(val, 'base64'));
     }
   } catch { }
-  // Fallback: decode base64 (from obfuscated storage or migration from old plaintext)
   try {
     const decoded = Buffer.from(val, 'base64').toString('utf-8');
     if (decoded && !decoded.includes('\ufffd')) return decoded;
@@ -928,7 +927,6 @@ function register(deps) {
     return { email: mail, name };
   }
 
-  // ── Two-step verification (ADR 0010) ────────────────────────────────────
   let _mfaPending = null;
 
   function _verifiedTotpFactor(user) {
@@ -1220,7 +1218,6 @@ function register(deps) {
     if (_hotkeysChanged) store.set("_settingsModifiedAt", Date.now());
     if (!_hotkeysChanged) console.log('[ONBOARDING] hotkeys untouched (all defaults) — keeping existing/cloud values');
 
-    // Push the onboarding-chosen settings (hotkeys, strip hotkey, …) to the cloud
     let _synced = null;
     try {
       const uid = store.get("dbUserId");

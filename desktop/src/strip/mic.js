@@ -51,18 +51,6 @@ export function _showListeningPill() {
     _armProcessingWatchdog();
   }
 }
-/* THE SPINNER HAD NO OWNER.
-   `strip-show-processing` is an explicit push from main; there was no matching
-   explicit hide. The capsule came down only as a SIDE EFFECT of the
-   `strip-user-message` bubble, which main queues conditionally and windowManager
-   delivers on expand — three subsystems, in order, for a spinner to stop. Any
-   gap (empty transcript, a stream that errored before its terminal reveal, a
-   window still loading) left "Processing…" up forever with no way out but
-   restarting the app.
-   Every one of those gaps is closed below, but this watchdog is the part that
-   makes the class of bug non-fatal: whatever anyone forgets to wire up later,
-   the capsule cannot outlive a request. It is a backstop, not the mechanism —
-   if it ever fires, something upstream is broken and says so in the console. */
 const PROCESSING_MAX_MS = 90_000;
 let _processingWatchdog = null;
 function _armProcessingWatchdog() {
@@ -96,19 +84,6 @@ export function _hideListeningPill() {
 }
 
 
-/* ── Dictation relay: the ONE surface that says the mic is live ─────────────
-   With the strip expanded, a dictation records in the (hidden) pill layer of
-   this same document and used to show NOTHING here — mic live, no indicator,
-   and the result pastes into another app. Same capsule as command relay, in a
-   dictation variant: the label says WHERE the text will land ("Dictating →
-   Safari"), the confirm button drops command's blue for the neutral
-   dictation identity, and the paste gets a visible confirmation beat —
-   without it, finishing a dictation looks like nothing happened (the text
-   landed in another window). The pill calls these hooks directly
-   (floating-btn's _dictStripRelay — one document, no IPC); only the paste
-   confirmation arrives from main ('strip-dict-done', after the real paste).
-   ✓/× need no new wiring: their existing non-cmdRecording fallbacks already
-   route to the pill recording (pillStop/pillCancel). */
 const APP_NAME_MAX = 16;
 function _shortApp(app) {
   const name = String(app || '').trim().replace(/\s+/g, ' ');

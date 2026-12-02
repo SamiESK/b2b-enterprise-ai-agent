@@ -12,7 +12,6 @@ class FixError extends Error { constructor(msg) { super(msg); this.name = 'FixEr
 function cleanName(v) {
   const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   if (!s || s.length > MAX_NAME) throw new FixError(`speaker name must be 1–${MAX_NAME} characters`);
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(s)) throw new FixError('speaker name has control characters');
   if (isReserved(s)) throw new FixError(`"${s}" is a reserved label, not a name`);
   return s;

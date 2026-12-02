@@ -202,6 +202,5 @@ describe('postProcessDictation — first-word capital (issue 5) & em dashes (iss
 });
 
 function require_aiServices() {
-  // eslint-disable-next-line global-require
   return require('../aiServices.js');
 }

@@ -20,10 +20,8 @@ on:
         description: Which client's server
         type: choice
         options:
-          # clients-dropdown-start (scripts/clients.js check: the clients with a server)
           - modhs
           - all
-          # clients-dropdown-end
         default: modhs
 
 permissions:
@@ -40,7 +38,7 @@ jobs:
       list: ${{ steps.pick.outputs.list }}
       any: ${{ steps.pick.outputs.any }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Pick the servers
         id: pick
@@ -67,9 +65,9 @@ jobs:
           --health-cmd "pg_isready -U qm -d qmtest"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
@@ -106,7 +104,7 @@ jobs:
       SERVER_DOMAIN: ${{ vars.SERVER_DOMAIN }}
       SSH_USER: ${{ vars.SERVER_SSH_USER || 'root' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Is the server's environment filled in?
         env:
@@ -212,7 +210,6 @@ jobs:
           ssh server 'bash /opt/quickmind/stack/bin/install.sh'
           echo "$GH_TOKEN" | ssh server "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
           rc=0
-          # shellcheck disable=SC2029 # the tag is this run's, expanded here on purpose
           ssh server "bash /opt/quickmind/stack/bin/deploy.sh '${TAG}'" || rc=$?
           ssh server 'docker logout ghcr.io >/dev/null' || true
           exit "$rc"

@@ -7,7 +7,6 @@ contextBridge.exposeInMainWorld('acctAPI', {
   dismiss:   () => ipcRenderer.send('acctw:dismiss'),
 });
 
-/* global document */
 ipcRenderer.on('glass:tint-css', (_e, payload) => {
   const vars = payload && payload.vars;
   if (!vars) return;

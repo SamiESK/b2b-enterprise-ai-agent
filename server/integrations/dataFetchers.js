@@ -290,7 +290,6 @@ async function fetchGoogleContext(token, _metadata = {}, command = '') {
     results.push('Google Calendar: could NOT be read right now (temporary error — tell the user you could not reach their calendar; do not guess what is in it).');
   }
 
-  // Gmail: if command mentions email/search intent, do a targeted search with full body;
   if (GOOGLE_RESTRICTED_READS) try {
     const isEmailSearch = EMAIL_INTENT_RE.test(command);
     let gmailQuery, maxResults;
@@ -805,7 +804,6 @@ function formatIntegrationContext(lines, connectedProviders = [], mcpServers = [
     result += MICROSOFT_ACCESS_CONTEXT + (connectedProviders.includes('google') ? MICROSOFT_AND_GOOGLE : '') + '\n\n';
   }
 
-  // Inject action instructions only when the user has providers that support write actions
   const { ACTION_CAPABILITIES } = require('./actions');
   const actionLines = [];
   for (const provider of connectedProviders) {

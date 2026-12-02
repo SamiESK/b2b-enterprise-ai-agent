@@ -197,7 +197,6 @@ async function updateUserProfile(accessToken, updates) {
   });
 }
 
-// ── Two-step verification (ADR 0010) — GoTrue's MFA endpoints ───────────────
 
 function authRequest(method, pathname, body, { bearer } = {}) {
   const { anonKey } = authConfig();

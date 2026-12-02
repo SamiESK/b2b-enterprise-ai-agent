@@ -9,7 +9,6 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// ── Helper: resolve DB user UUID from JWT sub ─────────────────────────────────
 
 async function resolveUserId(sub) {
   const res = await pool.query('SELECT id FROM users WHERE supabase_id = $1 LIMIT 1', [sub]);

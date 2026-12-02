@@ -3,7 +3,6 @@
 
 [ -f "$DATA/db-restored" ] && exit 0
 
-# shellcheck disable=SC1091
 . "$DATA/env/db.env"
 psql_() { dc exec -T postgres psql -U qm_admin -v ON_ERROR_STOP=1 -q "$@"; }
 

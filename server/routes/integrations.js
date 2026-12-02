@@ -21,7 +21,6 @@ function _gmailReadsOff(res) {
 
 const router = express.Router();
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function resolveUserId(req) {
   const { upsertUser } = require('../conversationSync');
@@ -407,7 +406,6 @@ router.post('/google/drive/save', authenticate, async (req, res, next) => {
   }
 });
 
-// ── GET /api/integrations/gmail/thread/:threadId — full thread via Gmail API ──
 
 function _htmlToText(html) {
   return String(html)
@@ -550,7 +548,6 @@ router.get('/gmail/thread/:threadId', authenticate, async (req, res, next) => {
   }
 });
 
-// ── GET /api/integrations/gmail/thread-by-subject — search + fetch by subject ─
 
 router.get('/gmail/thread-by-subject', authenticate, async (req, res, next) => {
   try {

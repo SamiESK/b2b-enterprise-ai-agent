@@ -501,7 +501,6 @@ router.put('/ai-budget', authenticate, requireAdmin, async (req, res) => {
   } catch (e) { sendError(res, e, 'ai-budget'); }
 });
 
-// ── The organization's data sources (MCP servers, ADR 0040) ─────────────────
 const companyMcp = require('../companyMcp');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

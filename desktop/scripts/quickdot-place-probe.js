@@ -144,7 +144,6 @@ async function probes(text, g) {
     if (g.source !== 'ctrla' && g.gesture) args.push(String(Math.round(g.gesture.x)), String(Math.round(g.gesture.y)));
     find = parseRect(await uia.run('findtext-rect', args, { timeout: 2500, maxBuffer: 256 }));
   }
-  // caret-rect, each only if the gesture vouches for it (in physical px, as the
   let displays = null;
   try { displays = screen.getAllDisplays().map((d) => screen.dipToScreenRect(null, d.bounds)); } catch {}
   const ctx = { source: g.source, bounds: g.bounds, gesture: g.gesture, displays, window: null };

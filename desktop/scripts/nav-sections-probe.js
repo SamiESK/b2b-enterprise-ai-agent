@@ -2,7 +2,6 @@
 'use strict';
 
 
-/* global document, localStorage, getComputedStyle */
 
 const fs = require('fs');
 const os = require('os');

@@ -70,7 +70,7 @@ describe.skipIf(!URL_)('a company\'s policies against a real database', () => {
     await P.set(co, { magicDot: 'on', runningApps: 'off-locked' }, { by: admin });
     const after = await since(co);
     expect(after.running_apps_at.getTime()).toBe(before.running_apps_at.getTime());
-    expect(after.magic_dot_at).not.toBeNull();                                        // changed: moved
+    expect(after.magic_dot_at).not.toBeNull();
     expect(after.screen_context_at).toBeNull();
   });
 

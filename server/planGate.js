@@ -170,19 +170,6 @@ async function currentPeriodStart(userId) {
   return _calendarMonthStart();
 }
 
-/**
- * Overflow (usage beyond the pool) from every PAST period, combining two
- * sources so nothing before a user's first real billing_periods row is lost:
- *   - periods we have exact boundaries + the plan active then for (JOINed
- *     against usage_events directly, correct even across a plan change), and
- *   - anything OLDER than that (a user's whole history, if they have no
- *     billing_periods rows at all), bucketed by calendar month against their
- *     CURRENT plan's pool — the same approximation this replaces, now scoped
- *     to only the sliver of history real boundaries don't cover. Top-ups
- *     require an existing paid plan (routes/billing.js), so this sliver is
- *     only ever populated during the rollout transition for a subscriber who
- *     predates billing_periods, not an ongoing case for new users.
- */
 async function _pastPeriodOverflow(userId, periodStart) {
   let overflow = 0;
   let earliestReal = null;

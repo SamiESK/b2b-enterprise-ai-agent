@@ -65,7 +65,6 @@ function _avatarHtml(name, color, cssClass = 'mtg-avatar') {
   return `<div class="${cssClass}" style="background:${color};" title="${_esc(name)}">${_initials(name)}</div>`;
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 function _esc(s) {
   return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
@@ -516,7 +515,6 @@ $('mtgDetailBody')?.addEventListener('click', (e) => {
   _openFixMenu(btn, Number(row.dataset.idx), row.dataset.speaker);
 });
 
-// ── Share meeting notes ──────────────────────────────────────────────────────
 function _shareText(m) {
   if (!m) return '';
   const names = m.speaker_names || {};
@@ -1242,7 +1240,6 @@ function _applyLiveRelabel(payload) {
   if (!wrap || !payload) return;
   withFollow(wrap, () => applyLiveRelabel(wrap, payload.labels, payload.splits, payload.removes));
 }
-// ── Typewriter caret ─────────────────────────────────────────────────────────
 let _lmTypeQueue = [];
 let _lmTypeTimer = null;
 function _lmCaret() {
@@ -1451,7 +1448,6 @@ async function _lmSendChat() {
   _lmStreamedAny = false;
   try {
     const res = await window.electronAPI.meetingLiveChat?.(q);
-    // Fallback: if no stream events arrived (older main proc), show the final answer.
     if (!_lmStreamedAny && _lmActiveMsg) {
       const answer = (res && (res.answer || res.text)) || "I couldn't get that — try again in a moment.";
       if (_lmActiveMsg._text) _lmFinishMsg(_lmActiveMsg, answer);

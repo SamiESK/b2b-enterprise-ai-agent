@@ -346,7 +346,6 @@ router.get('/users', async (req, res) => {
   } catch (e) { logger.warn('admin', `users: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
 
-// ── Newcomers: who signed up, and what they have DONE ────────────────────────
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

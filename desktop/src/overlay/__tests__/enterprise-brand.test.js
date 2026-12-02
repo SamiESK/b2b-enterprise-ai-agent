@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -105,7 +104,6 @@ describe('brand-preload.js: every window of a company\'s app', () => {
       ipcRenderer: { sendSync: () => brand, on: () => {} },
       contextBridge: { exposeInMainWorld: (k, v) => { window[k] = v; } },
     };
-    // eslint-disable-next-line no-new-func
     new Function('require', SRC)((m) => (m === 'electron' ? fakeElectron : null));
     return sent;
   }

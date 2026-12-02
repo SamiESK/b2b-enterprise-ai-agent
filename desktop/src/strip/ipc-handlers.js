@@ -81,7 +81,6 @@ try {
   });
 } catch {}
 
-/* ── Strip mode ── */
 let stripMode = 'command';
 try {
   window.stripAPI.onStripMode(mode => {

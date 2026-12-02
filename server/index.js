@@ -395,8 +395,6 @@ if (process.env.SENTRY_DSN) {
   app.use(Sentry.expressErrorHandler());
 }
 
-// ── Global error handler ──────────────────────────────────────────────────────
-// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, _next) => {
   if (err && err.byok) {
     logger.warn('server', `[${req.id}] ${req.method} ${req.path} → 409: ${err.code}`);

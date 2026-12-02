@@ -13,7 +13,6 @@ mv "$file.part" "$file"
 chmod 600 "$file"
 log "backed up $(du -h "$file" | cut -f1) to ${file}"
 
-# shellcheck disable=SC2012 # names are timestamps we wrote
 ls -1t "$DATA"/backups/*.dump 2>/dev/null | tail -n +9 | xargs -r rm -f
 
 if r2_ready; then

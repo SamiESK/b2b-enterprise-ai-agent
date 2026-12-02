@@ -8,7 +8,14 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'integrations', 'dataFetc
 
 
 describe('the calendar fetch never returns silence', () => {
-  const fn = SRC.slice(SRC.indexOf('async function fetchGoogleContext'), SRC.indexOf('// Gmail:'));
+  const start = SRC.indexOf('async function fetchGoogleContext');
+  const end = SRC.indexOf('if (GOOGLE_RESTRICTED_READS) try {', start);
+  const fn = SRC.slice(start, end);
+
+  it('finds the calendar part of the fetch', () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+  });
 
   it('a successfully-read EMPTY calendar says so explicitly', () => {
     expect(fn).toMatch(/if \(!items\.length\)/);
@@ -32,7 +39,14 @@ describe('the calendar fetch never returns silence', () => {
 });
 
 describe('the CONNECTED APPS block tells the model the list is the whole truth', () => {
-  const fn = SRC.slice(SRC.indexOf('function formatIntegrationContext'), SRC.indexOf('// Inject action instructions'));
+  const start = SRC.indexOf('function formatIntegrationContext');
+  const end = SRC.indexOf('const actionLines = [];', start);
+  const fn = SRC.slice(start, end);
+
+  it('finds the block', () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+  });
 
   it('declares itself complete and authoritative', () => {
     expect(fn).toMatch(/COMPLETE and AUTHORITATIVE/);

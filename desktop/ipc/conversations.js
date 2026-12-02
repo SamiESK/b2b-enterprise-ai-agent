@@ -310,7 +310,6 @@ function register(deps) {
     return true;
   });
 
-  // ── Active Conversation IPC ───────────────────────────────────────────────────
 
   ipcMain.handle("conversation:get-active", async () => {
     try {
@@ -754,7 +753,6 @@ function register(deps) {
       const parsed = await ipcMain.handlers?.get?.('parse-file')?.(null, { filePath });
       return parsed;
     } catch {
-      // Fallback: emit as IPC invoke
       const { ipcMain: _ipc } = require('electron');
       const fs = require('fs');
       const pathMod = require('path');

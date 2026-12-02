@@ -75,7 +75,6 @@ Return ONLY valid JSON in this exact shape (no markdown fencing, no prose):
   "action_items": [ { "task": "...", "owner": "name / Speaker N / null", "deadline": "or null" } ]
 }`;
 
-// ── Resolve user ID ───────────────────────────────────────────────────────────
 
 async function resolveUserId(req) {
   const { upsertUser } = require('../conversationSync');
@@ -657,7 +656,6 @@ router.patch('/:id/segments', async (req, res) => {
   }
 });
 
-// ── Helper ────────────────────────────────────────────────────────────────────
 
 function _formatTime(seconds) {
   const m = Math.floor(seconds / 60);

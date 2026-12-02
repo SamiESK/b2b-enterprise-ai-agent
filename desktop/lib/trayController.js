@@ -167,7 +167,6 @@ function updateDockMenu() {
   }
 }
 
-// ── The text beside the icon (macOS) ─────────────────────────────────────────
 
 function updateTitle() {
   updateDockMenu();

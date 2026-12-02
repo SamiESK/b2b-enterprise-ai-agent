@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';

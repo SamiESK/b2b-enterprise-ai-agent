@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = readFileSync(path.resolve(SERVER, 'routes/admin.js'), 'utf8');
-const block = SRC.slice(SRC.indexOf('// ── Newcomers:'), SRC.indexOf('module.exports'));
+const BLOCK_START = SRC.indexOf('const UUID_RE =');
+const block = SRC.slice(BLOCK_START, SRC.indexOf('module.exports'));
 const code = block.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
 
 describe('admin newcomers endpoints', () => {
   it('exist behind the same admin-token router', () => {
+    expect(BLOCK_START).toBeGreaterThan(-1);
     expect(block).toMatch(/router\.get\('\/newcomers'/);
     expect(block).toMatch(/router\.get\('\/user\/:id\/activity'/);
     expect(SRC.indexOf("req.get('x-admin-token')")).toBeLessThan(SRC.indexOf("router.get('/newcomers'"));

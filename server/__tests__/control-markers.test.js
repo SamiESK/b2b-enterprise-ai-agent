@@ -71,9 +71,15 @@ describe('normalizeControlMarkers', () => {
     const ai = readFileSync(path.join(ROOT, 'server/routes/ai.js'), 'utf8');
     const at = ai.indexOf("fullResponse = require('../controlMarkers').normalizeControlMarkers(fullResponse);");
     expect(at).toBeGreaterThan(-1);
-    expect(at).toBeLessThan(ai.indexOf('// Parse [REMINDER] blocks'));
-    expect(at).toBeLessThan(ai.indexOf('// Parse ACTION_JSON from the response'));
-    expect(at).toBeLessThan(ai.indexOf('// Parse [TASK] / [TASK_STOP] blocks'));
+    for (const parse of [
+      'const reminderMatch = fullResponse.match(/\\[REMINDER\\]',
+      "const _actionJsonText = require('../actionJson').extractActionJson(fullResponse);",
+      'if (/\\[TASK(?:_STOP|_UPDATE)?\\]/.test(fullResponse)) {',
+    ]) {
+      const p = ai.indexOf(parse);
+      expect(p, parse).toBeGreaterThan(-1);
+      expect(at).toBeLessThan(p);
+    }
   });
 
   it('every display strip goes through it', () => {

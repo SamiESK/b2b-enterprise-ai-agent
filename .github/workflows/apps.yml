@@ -9,11 +9,9 @@ on:
         required: true
         type: choice
         options:
-          # clients-dropdown-start (scripts/clients.js check holds this equal to clients/)
           - gofsco
           - modhs
           - all
-          # clients-dropdown-end
       platform:
         description: Which app to build
         type: choice
@@ -50,7 +48,7 @@ jobs:
     outputs:
       list: ${{ steps.pick.outputs.list }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Pick the clients
         id: pick
@@ -84,14 +82,14 @@ jobs:
       CLIENT_LOGO: ${{ matrix.client.logo }}
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: The on-prem certificate, from the client's folder
         if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
         shell: bash
         run: echo "SERVER_CERT_PEM=$(base64 < "$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -183,7 +181,7 @@ jobs:
           Write-Host "Installer: $($exe.Name), signed by $($isig.SignerCertificate.Subject)"
 
       - name: Keep the installer with this run
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ steps.company.outputs.name }} (Windows)
           path: desktop/dist-company/*-Setup-*.exe
@@ -263,14 +261,14 @@ jobs:
       CLIENT_LOGO: ${{ matrix.client.logo }}
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: The on-prem certificate, from the client's folder
         if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
         shell: bash
         run: echo "SERVER_CERT_PEM=$(base64 < "$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -307,7 +305,7 @@ jobs:
 
       - name: Select Xcode ${{ vars.XCODE_VERSION }}
         if: vars.XCODE_VERSION != ''
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
         with:
           xcode-version: ${{ vars.XCODE_VERSION }}
 
@@ -363,7 +361,7 @@ jobs:
           xcrun stapler validate "$APP" || echo "::warning::the notarization ticket is NOT stapled (it opens online; offline first launch needs the ticket)"
 
       - name: Keep the app with this run
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ steps.company.outputs.name }} (Mac)
           path: desktop/dist-company/*.dmg

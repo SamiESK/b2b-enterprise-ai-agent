@@ -256,7 +256,6 @@ function _makeChip(label, iconSrc, onRemove, imageData) {
   return chip;
 }
 
-// ── Picker open/close ──
 export function togglePicker() {
   const addBtn = $('chatsAttachBtn');
   let anchorRel = { x: 0, y: 0, width: 0, height: 0 };

@@ -314,7 +314,6 @@ async function request(method, pathname, body, { timeoutMs, noQueue = false, asT
   }
 }
 
-// ── Two-step verification (ADR 0010) ──────────────────────────────────────────
 
 let _onMfaRequired = null;
 function setOnMfaRequired(cb) { _onMfaRequired = cb; }
@@ -859,7 +858,6 @@ async function deleteReminder(id) {
   await request('DELETE', `/api/reminders/${encodeURIComponent(id)}`);
 }
 
-// ── Scheduled tasks API (ADR 0023) ───────────────────────────────────────────
 
 async function getTasks({ includeStopped = false } = {}) {
   const data = await request('GET', `/api/tasks${includeStopped ? '?include=stopped' : ''}`);
@@ -916,7 +914,6 @@ async function getMeetingCount() {
   return data && typeof data.total === 'number' ? data.total : null;
 }
 
-// ── Snippets API ──────────────────────────────────────────────────────────────
 
 async function getSnippets() {
   const data = await request('GET', '/api/snippets');

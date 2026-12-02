@@ -194,7 +194,6 @@ describe('the pages: every way in is marked, and brand-preload.js hides it', () 
     const boot = (brand) => {
       document.documentElement.innerHTML = '<head></head><body></body>';
       const fake = { ipcRenderer: { sendSync: () => brand, on: () => {} }, contextBridge: { exposeInMainWorld: (k, v) => { window[k] = v; } } };
-      // eslint-disable-next-line no-new-func
       new Function('require', SRC)((m) => (m === 'electron' ? fake : null));
       const st = document.querySelector('style[data-qm-brand="style"]');
       return st ? st.textContent : '';

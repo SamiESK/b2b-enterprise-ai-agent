@@ -36,12 +36,9 @@ module.exports = [
       'desktop/dist-renderer/**',
       'desktop/build/**',
       'desktop/assets/**',
-      // runs tsc). The root config here has no JSX parser, so `eslint .` choked on
       'mobile/**',
       'website/**',
-      // inside it. Gitignored, so nothing here is ever committed — but `eslint .`
       '.claude/**',
-      // them (it cannot reach outside the app root). Gitignored — but `eslint .`
       'desktop/server/**',
       '**/*.min.js',
     ],
@@ -66,6 +63,13 @@ module.exports = [
       globals: { ...globals.node },
     },
     rules: softened,
+  },
+
+  {
+    files: ['desktop/preload*.js', 'desktop/brand-preload.js', 'desktop/scripts/*-probe.js'],
+    languageOptions: {
+      globals: { ...globals.browser, goToStep: 'readonly', step: 'readonly', session: 'readonly', shortcuts: 'readonly', flow: 'readonly' },
+    },
   },
 
   {

@@ -529,7 +529,6 @@ namespace QuickMind
             return true;
         }
 
-        // The currently focused accessible LEAF (no cursor) via MSAA: the foreground
         private static Accessibility.IAccessible _focusedLeaf()
         {
             try
@@ -586,7 +585,6 @@ namespace QuickMind
 
                 string how = "endglyph";
                 System.Windows.Rect? r = _endGlyphRect(sel[0]);
-                // Fallback: last solid rect of the whole-range rectangles (one per visual
                 if (r == null) { r = _lastSolidRect(sel[0].GetBoundingRectangles()); how = "lastline"; }
                 if (r == null) return null;
                 try { Console.Error.WriteLine("selrect-dbg how=" + how + " top=" + (int)r.Value.Top + " left=" + (int)r.Value.Left); } catch { }
@@ -597,7 +595,6 @@ namespace QuickMind
             catch { return null; }
         }
 
-        // caret-rect — the focused window's caret rectangle in physical screen pixels:
         private static int CaretRect(System.IO.TextWriter o)
         {
             try
@@ -705,7 +702,6 @@ namespace QuickMind
             return null;
         }
 
-        // tabs <hwnd> — list browser tab titles, one per line. Matches the
         private static int Tabs(string[] args, System.IO.TextWriter o)
         {
             if (args.Length < 2) return 0;
@@ -2343,7 +2339,6 @@ namespace QuickMind
         [PreserveSig] int get_hyperlinkIndex(int charIndex, out int hyperlinkIndex);
     }
 
-    // IAccessible2 — used by the speaker-observation commands for ONE member,
     [ComImport, Guid("E89F726E-C4F4-4C19-BB19-B647D7FA8478"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
     internal interface IAccessible2Attrs
     {
