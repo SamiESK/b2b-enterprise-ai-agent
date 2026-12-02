@@ -44,6 +44,10 @@ tests/             client tests (npm test runs them with the server's)
 Work on a short-lived branch (e.g. `gofsco/data-classification`), open a pull
 request into `dev`, then merge `dev` into `prod`.
 
+Every pull request adds an entry to [CHANGELOG.md](CHANGELOG.md): what changed,
+which client asked for it, and what it needs (a server update, an app update,
+a setting).
+
 ## A client
 
 `clients/<slug>/client.json`:
