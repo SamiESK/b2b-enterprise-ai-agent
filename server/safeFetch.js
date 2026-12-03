@@ -71,9 +71,11 @@ function isBlockedAddress(ip) {
   return true;
 }
 
-function _privateAllow() {
-  const raw = process.env.QM_PRIVATE_HOSTS || '';
-  if (raw === _allowCache.raw) return _allowCache.v;
+const _allowCache = new Map();
+function _privateAllow(envName = 'QM_PRIVATE_HOSTS') {
+  const raw = process.env[envName] || '';
+  const hit = _allowCache.get(envName);
+  if (hit && hit.raw === raw) return hit.v;
   const hosts = new Set(), cidrs = [];
   for (const item of raw.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) {
     const m = /^(\d+\.\d+\.\d+\.\d+)\/(\d{1,2})$/.exec(item);
@@ -81,89 +83,103 @@ function _privateAllow() {
     else if (net.isIP(item) === 4) cidrs.push([_v4ToInt(item), 32]);
     else if (/^[a-z0-9.-]+$/.test(item)) hosts.add(item);
   }
-  _allowCache.raw = raw; _allowCache.v = { hosts, cidrs };
-  return _allowCache.v;
+  const v = { hosts, cidrs };
+  _allowCache.set(envName, { raw, v });
+  return v;
 }
-const _allowCache = { raw: null, v: null };
 const _NEVER_V4 = [['0.0.0.0', 8], ['127.0.0.0', 8], ['169.254.0.0', 16]].map(([b, n]) => [_v4ToInt(b), n]);
 const _inV4 = (ip, list) => { const n = _v4ToInt(ip); return list.some(([base, bits]) => n >= base && n < base + 2 ** (32 - bits)); };
 
-function allowedPrivate(hostname, ip) {
-  const { hosts, cidrs } = _privateAllow();
-  if (!hosts.size && !cidrs.length) return false;
-  let a = String(ip || '');
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(a);
-  if (mapped) a = mapped[1];
-  if (net.isIP(a) !== 4) return false;
-  if (_inV4(a, _NEVER_V4)) return false;
-  return hosts.has(String(hostname || '').toLowerCase()) || _inV4(a, cidrs);
-}
+function _makeGuard(envName, maxRedirects = MAX_REDIRECTS) {
+  function allowedPrivate(hostname, ip) {
+    const { hosts, cidrs } = _privateAllow(envName);
+    if (!hosts.size && !cidrs.length) return false;
+    let a = String(ip || '');
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(a);
+    if (mapped) a = mapped[1];
+    if (net.isIP(a) !== 4) return false;
+    if (_inV4(a, _NEVER_V4)) return false;
+    return hosts.has(String(hostname || '').toLowerCase()) || _inV4(a, cidrs);
+  }
 
-function _listedHost(host) {
-  const { hosts, cidrs } = _privateAllow();
-  if (hosts.has(host.toLowerCase())) return true;
-  return net.isIP(host) === 4 && _inV4(host, cidrs) && !_inV4(host, _NEVER_V4);
-}
+  function _listedHost(host) {
+    const { hosts, cidrs } = _privateAllow(envName);
+    if (hosts.has(host.toLowerCase())) return true;
+    return net.isIP(host) === 4 && _inV4(host, cidrs) && !_inV4(host, _NEVER_V4);
+  }
 
-function checkUrl(input) {
-  let u;
-  try { u = new URL(String(input)); } catch { throw new BlockedUrlError('not a valid URL'); }
-  const host = u.hostname.replace(/^\[|\]$/g, '');
-  const listed = _listedHost(host);
-  if (u.protocol !== 'https:' && !(listed && u.protocol === 'http:')) throw new BlockedUrlError('only https URLs are allowed');
-  if (u.username || u.password) throw new BlockedUrlError('URLs with credentials are not allowed');
-  if (net.isIP(host) && isBlockedAddress(host) && !listed) throw new BlockedUrlError('that address is not reachable from QuickMind');
-  if (/^(localhost|.*\.localhost|.*\.local|.*\.internal)$/i.test(host) && !listed) throw new BlockedUrlError('that address is not reachable from QuickMind');
-  return u;
-}
+  function checkUrl(input) {
+    let u;
+    try { u = new URL(String(input)); } catch { throw new BlockedUrlError('not a valid URL'); }
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    const listed = _listedHost(host);
+    if (u.protocol !== 'https:' && !(listed && u.protocol === 'http:')) throw new BlockedUrlError('only https URLs are allowed');
+    if (u.username || u.password) throw new BlockedUrlError('URLs with credentials are not allowed');
+    if (net.isIP(host) && isBlockedAddress(host) && !listed) throw new BlockedUrlError('that address is not reachable from QuickMind');
+    if (/^(localhost|.*\.localhost|.*\.local|.*\.internal)$/i.test(host) && !listed) throw new BlockedUrlError('that address is not reachable from QuickMind');
+    return u;
+  }
 
-function _guardedLookup(hostname, options, callback) {
-  dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
-    if (err) return callback(err);
-    const list = Array.isArray(addresses) ? addresses : [{ address: addresses, family: options.family }];
-    const bad = list.find((a) => isBlockedAddress(a.address) && !allowedPrivate(hostname, a.address));
-    if (bad || !list.length) {
-      return callback(new BlockedUrlError(`${hostname} resolves to an address QuickMind may not reach`));
-    }
-    if (options.all) return callback(null, list);
-    return callback(null, list[0].address, list[0].family);
-  });
+  function guardedLookup(hostname, options, callback) {
+    dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+      if (err) return callback(err);
+      const list = Array.isArray(addresses) ? addresses : [{ address: addresses, family: options.family }];
+      const bad = list.find((a) => isBlockedAddress(a.address) && !allowedPrivate(hostname, a.address));
+      if (bad || !list.length) {
+        return callback(new BlockedUrlError(`${hostname} resolves to an address QuickMind may not reach`));
+      }
+      if (options.all) return callback(null, list);
+      return callback(null, list[0].address, list[0].family);
+    });
+  }
+
+  function makeSafeFetch(fetchImpl) {
+    return async function safeFetch(input, init = {}) {
+      let url = checkUrl(input instanceof URL ? input.href : (input && input.url) || input);
+      let opts = { ...init, redirect: 'manual' };
+      for (let hop = 0; ; hop++) {
+        const res = await fetchImpl(url.href, opts);
+        if (![301, 302, 303, 307, 308].includes(res.status)) return _toWebResponse(res, url.href);
+        const loc = res.headers.get('location');
+        if (!loc) return _toWebResponse(res, url.href);
+        if (hop >= maxRedirects) throw new BlockedUrlError('too many redirects');
+        try { await res.body?.cancel(); } catch { }
+        url = checkUrl(new URL(loc, url));
+        const method = String(opts.method || 'GET').toUpperCase();
+        if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
+          opts = { ...opts, method: 'GET', body: undefined };
+        }
+      }
+    };
+  }
+
+  const dispatcher = new Agent({ connect: { lookup: guardedLookup } });
+  const guardedFetch = (url, opts) => undiciFetch(url, { ...opts, dispatcher });
+  return { allowedPrivate, checkUrl, guardedLookup, makeSafeFetch, safeFetch: makeSafeFetch(guardedFetch) };
 }
 
 const _NULL_BODY = new Set([101, 103, 204, 205, 304]);
-function _toWebResponse(res) {
-  if (!res || res instanceof Response) return res;
+function _toWebResponse(res, finalUrl) {
+  if (!res || res instanceof Response) return _withUrl(res, finalUrl);
   if (!res.headers || typeof res.headers[Symbol.iterator] !== 'function' || typeof res.arrayBuffer !== 'function') return res;
-  return new Response(_NULL_BODY.has(res.status) ? null : res.body, {
+  return _withUrl(new Response(_NULL_BODY.has(res.status) ? null : res.body, {
     status: res.status,
     statusText: res.statusText,
     headers: [...res.headers],
-  });
+  }), finalUrl);
+}
+function _withUrl(res, finalUrl) {
+  if (res && finalUrl && !res.url) { try { Object.defineProperty(res, 'url', { value: finalUrl }); } catch { } }
+  return res;
 }
 
-const _dispatcher = new Agent({ connect: { lookup: _guardedLookup } });
-const _guardedFetch = (url, opts) => undiciFetch(url, { ...opts, dispatcher: _dispatcher });
+const _main = _makeGuard('QM_PRIVATE_HOSTS');
+const WEB_PAGE_HOSTS_ENV = 'QM_WEB_PAGE_HOSTS';
+const WEB_PAGE_MAX_REDIRECTS = 3;
+const webPages = _makeGuard(WEB_PAGE_HOSTS_ENV, WEB_PAGE_MAX_REDIRECTS);
+const { allowedPrivate, checkUrl } = _main;
+const _guardedLookup = _main.guardedLookup;
+const _makeSafeFetch = _main.makeSafeFetch;
+const safeFetch = _main.safeFetch;
 
-function _makeSafeFetch(fetchImpl) {
-  return async function safeFetch(input, init = {}) {
-    let url = checkUrl(input instanceof URL ? input.href : (input && input.url) || input);
-    let opts = { ...init, redirect: 'manual' };
-    for (let hop = 0; ; hop++) {
-      const res = await fetchImpl(url.href, opts);
-      if (![301, 302, 303, 307, 308].includes(res.status)) return _toWebResponse(res);
-      const loc = res.headers.get('location');
-      if (!loc) return _toWebResponse(res);
-      if (hop >= MAX_REDIRECTS) throw new BlockedUrlError('too many redirects');
-      try { await res.body?.cancel(); } catch { }
-      url = checkUrl(new URL(loc, url));
-      const method = String(opts.method || 'GET').toUpperCase();
-      if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
-        opts = { ...opts, method: 'GET', body: undefined };
-      }
-    }
-  };
-}
-
-const safeFetch = _makeSafeFetch(_guardedFetch);
-
-module.exports = { safeFetch, checkUrl, isBlockedAddress, allowedPrivate, BlockedUrlError, _guardedLookup, _makeSafeFetch, MAX_REDIRECTS };
+module.exports = { safeFetch, checkUrl, isBlockedAddress, allowedPrivate, BlockedUrlError, _guardedLookup, _makeSafeFetch, MAX_REDIRECTS, webPages, WEB_PAGE_HOSTS_ENV, WEB_PAGE_MAX_REDIRECTS };

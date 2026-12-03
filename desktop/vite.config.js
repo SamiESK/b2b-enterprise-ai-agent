@@ -54,6 +54,7 @@ export default defineConfig({
       ['overlay/__tests__/screen-names-content.test.js', 'node'],
       ['overlay/__tests__/server-trust.test.js', 'node'],
       ['overlay/__tests__/solo-key.test.js', 'node'],
+      ['overlay/__tests__/url-fetch-guard.test.js', 'node'],
       ['overlay/__tests__/voice-gesture.test.js', 'node'],
       ['overlay/__tests__/voice-keys-shortcut.test.js', 'node'],
       ['overlay/__tests__/whatsapp-store.test.js', 'node'],

@@ -45,6 +45,9 @@ else
   echo "    · QM_PRIVATE_HOSTS left blank (add the data sources later)"
 fi
 
+echo "# QM_WEB_PAGE_HOSTS=intranet.example.local,10.30.0.0/16   # internal sites the agent may read from links (blank: public pages only)" >> "$OUT"
+echo "    · QM_WEB_PAGE_HOSTS left blank (public web pages only)"
+
 echo "==> written to ${OUT} (only you can read it)"
 echo "    Copy it to the server:"
 echo "      scp ${OUT} <user>@<server>:/tmp/settings.env"

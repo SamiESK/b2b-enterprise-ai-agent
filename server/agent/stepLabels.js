@@ -6,6 +6,8 @@ const clip = (s, n = MAX_LABEL) => { const t = String(s || '').replace(/\s+/g, '
 const quote = (q) => `“${clip(q, 40)}”`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 
+const _host = (u) => { try { return new URL(String(u || '')).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
 const DAY = 86400000;
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -46,6 +48,7 @@ function stepLabel(name, args = {}, ctx = {}) {
     case 'findPeople':         return clip(a.query ? `Looking up ${quote(a.query)}` : 'Looking someone up');
     case 'searchMicrosoftFiles': return clip(a.query ? `Searching OneDrive and SharePoint for ${quote(a.query)}` : 'Searching your files');
     case 'readMicrosoftFile':  return 'Reading a file';
+    case 'readWebPage':        return clip(_host(a.url) ? `Reading ${_host(a.url)}` : 'Reading a web page');
     default:                   return ctx.extra && ctx.extra[name] ? clip(`Looking in ${ctx.extra[name]}`) : 'Looking something up';
   }
 }
@@ -71,6 +74,10 @@ function stepDone(name, args = {}, data = {}, ctx = {}) {
     case 'readMicrosoftFile': {
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
       return { label: clip(`Reading ${d.name ? quote(d.name) : 'a file'}`), result: words ? plural(words, 'word') : 'can’t read it' };
+    }
+    case 'readWebPage': {
+      const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
+      return { label: clip(d.title ? `Reading ${quote(d.title)}` : stepLabel(name, args, ctx)), result: words ? plural(words, 'word') : 'read' };
     }
     default: return { label: stepLabel(name, args, ctx), result: ctx.extra && ctx.extra[name] ? (d.isError ? 'no answer' : 'found') : 'done' };
   }
