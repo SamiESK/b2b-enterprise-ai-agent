@@ -1,5 +1,7 @@
 # b2b-enterprise-ai-agent
 
+Last updated: 2026-12-03 06:15 UTC
+
 The enterprise AI agent: the server, the desktop app each client's people use
 (white-labelled with the client's name and logo), the client folders, the
 company servers we run, and the on-prem install a client runs itself.
@@ -23,6 +25,7 @@ infra/
   selfhost/        laid over it for a company server we run (adds TEI, monitoring)
   onprem/          laid over that for a client's own machine: qm-onprem, self-signed cert
 docs/              ADRs, runbooks, product-notes.md (the background to the code)
+daily-work/        how the two teams work together; the log of installs and releases
 scripts/clients.js the one reader of clients/
 tests/             client tests (npm test runs them with the server's)
 .github/workflows/
@@ -47,6 +50,12 @@ request into `dev`, then merge `dev` into `prod`.
 Every pull request adds an entry to [CHANGELOG.md](CHANGELOG.md): what changed,
 which client asked for it, and what it needs (a server update, an app update,
 a setting).
+
+The steps from a reported problem to production, with the GitHub tool used at
+each step, are in [daily-work/change-workflow.md](daily-work/change-workflow.md).
+Every install and release is recorded in
+[daily-work/actions-log.md](daily-work/actions-log.md). A pull request that
+changes a README sets its **Last updated** line.
 
 ## A client
 
