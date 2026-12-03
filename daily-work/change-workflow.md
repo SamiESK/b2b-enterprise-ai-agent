@@ -1,6 +1,6 @@
 # Change workflow: from a problem to production
 
-Last updated: 2026-12-03 06:23 UTC
+Last updated: 2026-12-03 06:31 UTC
 
 One problem is one issue. Everything done about it links back to that issue,
 so either team can follow the story without asking the other.
@@ -53,5 +53,9 @@ so either team can follow the story without asking the other.
   the signing certificate and the update feed are his. EWP writes desktop
   changes and opens the pull request; for the retest, Sami runs Company app
   from `dev` and EWP installs that installer by hand on a test PC.
+- Batching: each issue keeps its own pull request into `dev`, but one build
+  and one release can carry several. A desktop update is built when a set of
+  fixes is ready, not after every fix; the release pull request lists every
+  issue it contains, and one row in the actions log names them all.
 - A server does not follow a branch. It changes only when a build is installed
   on it.
