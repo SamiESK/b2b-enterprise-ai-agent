@@ -8,9 +8,10 @@ change means for the clients.
 
 - Every pull request into `dev` adds one entry under **Unreleased**, in the
   same pull request as the change.
-- When `dev` is merged into `prod`, rename **Unreleased** to the release date
-  and the commit (for example `## 2026-12-10  a1b2c3d`) and start a new, empty
-  **Unreleased** above it.
+- For a release, rename **Unreleased** to the version and date (for example
+  `## v1.9.0, 2026-12-10`) in its own pull request, start a new, empty
+  **Unreleased** above it, then tag that commit `v1.9.0`; the GitHub release
+  takes its notes from this section.
 - Dates are UTC. Keep an entry to a few lines.
 
 An entry:
@@ -25,6 +26,19 @@ An entry:
 ```
 
 ## Unreleased
+
+### 2026-12-03  Releases are versions; clients run the version they name
+- Requested by: internal
+- Area: infra, docs
+- Needs: nothing yet; the first release (`v1.1.0`) and the four environments
+  are set up after this merges
+- Effect: a release is a version tag on `dev` (Release builds the images and
+  the GitHub release); each client runs the version in its `client.json`, in
+  a test stage and a live stage (GitHub Environments `gofsco-test`, `gofsco`,
+  `modhs-test`, `modhs`). Changing it deploys a cloud server and builds the
+  app (published only for live, only after test). `prod`, the client
+  dropdowns and the `latest` image are gone; `qm-onprem update` installs only
+  a named version. Steps: docs/runbooks/release-workflow.md
 
 ### 2026-12-03  Claude 5.5: thinking level, paused web search, refusals
 - Requested by: GOFSCO

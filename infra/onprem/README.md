@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-03 09:40 UTC
+Last updated: 2026-12-03 15:52 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -87,7 +87,7 @@ QM_WEB_PAGE_HOSTS=intranet.example.local,10.30.0.0/16
 Names and/or IPv4 CIDRs, comma-separated; `http` is allowed for these hosts.
 Leave it out for public pages only. It is separate from `QM_PRIVATE_HOSTS`: a
 data source listed there is not readable as a web page, and the other way
-round. Apply a change with `sudo qm-onprem update`.
+round. Apply a change with `sudo qm-onprem update $(sudo qm-onprem version)`.
 
 ### PowerPoint theme
 
@@ -145,7 +145,7 @@ defaults.
 ## 4. Install
 
 ```bash
-sudo qm-onprem install
+sudo qm-onprem install v1.9.0      # the version the client's file names
 ```
 
 It installs Docker (first time), makes the self-signed certificate for
@@ -161,10 +161,11 @@ The app must trust that one certificate. Get the certificate (public):
 ssh <user>@<server> 'sudo cat /data/quickmind/onprem/cert.pem' | base64 -w0   # the value for the build
 ```
 
-Run the **Company app (enterprise build)** workflow with:
-- **company:** the company
-- **api_url:** `https://<server IP>` (what the app connects to)
-- **server_cert_b64:** the base64 from above
+Save it (the PEM itself, not the base64) as `clients/<client>/server-cert.pem`
+by pull request into `dev`, with `api` in `clients/<client>/client.json` set to
+`https://<server IP>`. The app built at the client's next promotion trusts it.
+For a one-off test build, the **Company app** workflow takes the base64 as
+`server_cert_b64`.
 
 The app then connects to the server, encrypted, with no warning, and trusts
 nothing else for that host.
@@ -172,7 +173,8 @@ nothing else for that host.
 ## Later
 
 ```bash
-sudo qm-onprem update          # pull the newest on-prem image and restart
+sudo qm-onprem update v1.9.0   # install that version (the one the client's file names) and restart
+sudo qm-onprem version         # the version installed now
 sudo qm-onprem status          # /health, the license, the certificate fingerprint
 sudo qm-onprem logs api        # live logs
 ```
@@ -209,7 +211,7 @@ is using it.
 
 A change to the stack files (a new service, a setting in a compose file)
 reaches a server by laying the bundle again (`bootstrap.sh` from
-`scripts/pack-stack.sh`), then `sudo qm-onprem update`. `update` alone only
+`scripts/pack-stack.sh`), then `sudo qm-onprem update <version>`. `update` alone only
 changes the API image.
 
 ## Watching the server

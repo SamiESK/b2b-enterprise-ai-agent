@@ -1,6 +1,6 @@
 # b2b-enterprise-ai-agent
 
-Last updated: 2026-12-03 06:15 UTC
+Last updated: 2026-12-03 15:52 UTC
 
 The enterprise AI agent: the server, the desktop app each client's people use
 (white-labelled with the client's name and logo), the client folders, the
@@ -30,22 +30,36 @@ scripts/clients.js the one reader of clients/
 tests/             client tests (npm test runs them with the server's)
 .github/workflows/
   ci.yml           lint, server + client tests, desktop tests (every push)
-  apps.yml         Company app: a client's Windows/Mac app
-  image.yml        On-prem image: the server as bytecode, for a client's machine
-  deploy.yml       Deploy company server: servers we run (MODHS)
+  release.yml      Release: on a version tag, tests, server + on-prem images, GitHub release
+  promote.yml      Promote: a client's version changed → deploy (cloud) and build its app
+  apps.yml         Company app: a client's Windows/Mac app (called by promote; by hand = test build)
+  image.yml        On-prem test image: a dev commit as bytecode, for a retest on a server
   mac-runner-retry.yml, *-probe.yml   Mac job retries, desktop checks on real machines
 ```
 
-## Branches
+## Branches, versions and environments
 
-- **`dev`**: changes land here first. Deploys to the test servers. Never
-  reaches a live client: a dev build of a client's app stays on the run's page,
-  and a dev on-prem image is tagged `dev`, not `latest`.
-- **`prod`**: what clients run. Merge `dev` into `prod` to release. Publishes
-  apps to the clients' update feeds, and tags the on-prem image `latest`.
+- **`dev`**: the only permanent branch; all code lands here by pull request.
+  Merging into `dev` deploys nothing to any client.
+- **Version tags** (`v1.9.0`, or `v1.9.0-rc.1` for a release candidate): a
+  release, cut from `dev`. A tag builds the server image, the on-prem image and
+  a GitHub release, once (`release.yml`). A tag never moves.
+- **`release/1.8`**: only while a client on an older version needs a fix;
+  deleted when no client runs it.
+- **GitHub Environments**, two per client: `<client>-test` and `<client>`
+  (live), each with that client's secrets and settings; the live one has an
+  approval rule. GitHub's Environments page shows what each one runs.
+
+A client runs the versions its `clients/<client>/client.json` names. Changing
+one by pull request is a promotion (`promote.yml`): a cloud client's server is
+deployed, and the client's app is built from that tag (published to its update
+feed only for `live`). `live` only takes a final version that was that client's
+`test` version first. An on-prem client's operator installs the version with
+`sudo qm-onprem update <version>`.
 
 Work on a short-lived branch (e.g. `gofsco/data-classification`), open a pull
-request into `dev`, then merge `dev` into `prod`.
+request into `dev`. The full workflow, with hotfixes and on-prem staging, is
+[docs/runbooks/release-workflow.md](docs/runbooks/release-workflow.md).
 
 Every pull request adds an entry to [CHANGELOG.md](CHANGELOG.md): what changed,
 which client asked for it, and what it needs (a server update, an app update,
@@ -67,8 +81,8 @@ changes a README sets its **Last updated** line.
 | `companyId` | The company's id on its server (License Manager → the company) |
 | `edition` | `cloud` (we run its server) or `onprem` (its own machine) |
 | `api` | The server its app talks to |
-| `feed` | Branches whose app builds go to its update feed (default `["prod"]`) |
-| `servers` | GitHub environment each branch deploys to (cloud clients only) |
+| `versions.test` | The version its test stage runs (a tag, `-rc` allowed; `null` = none yet) |
+| `versions.live` | The version its people run (a final tag; `null` = none yet) |
 
 Optional: `logo.png` (baked into the app; required on-prem) and
 `server-cert.pem` (the on-prem server's self-signed certificate, which the app
@@ -77,8 +91,9 @@ pins; public, safe to commit).
 **A change only one client asked for:** settings and branding go in its
 folder. A new feature is built here behind a switch, on for that client.
 
-**A new client:** add its folder, add its slug to the `client` dropdown in
-`apps.yml` (and `deploy.yml` if we run its server), run `npm run check`.
+**A new client:** add its folder (versions `null`), run `npm run check`, and
+create its two environments (`<client>-test`, `<client>`) in Settings →
+Environments. Then promote a version to its test stage.
 
 ## Setup (once)
 

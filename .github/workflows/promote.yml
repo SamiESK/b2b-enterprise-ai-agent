@@ -1,103 +1,89 @@
-
-name: Deploy company server
+name: Promote
 
 on:
   push:
-    branches: [dev, prod]
+    branches: [dev]
     paths:
-      - 'server/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.npmrc'
-      - 'Dockerfile'
-      - 'infra/host/stack/**'
-      - 'infra/selfhost/**'
-      - 'clients/**'
-      - '.github/workflows/deploy.yml'
+      - 'clients/*/client.json'
   workflow_dispatch:
     inputs:
       client:
-        description: Which client's server
+        description: Client to run again (a folder under clients/, e.g. modhs)
+        required: true
+        type: string
+      stage:
+        description: Which stage to run again, at the version its client.json names
         type: choice
         options:
-          - modhs
-          - all
-        default: modhs
+          - test
+          - live
+        default: test
 
 permissions:
   contents: read
 
-env:
-  BRANCH: ${{ github.ref_name }}
-
 jobs:
-  targets:
-    name: Which servers
+  plan:
+    name: What changed
     runs-on: ubuntu-latest
     outputs:
-      list: ${{ steps.pick.outputs.list }}
-      any: ${{ steps.pick.outputs.any }}
+      list: ${{ steps.plan.outputs.list }}
+      cloud: ${{ steps.plan.outputs.cloud }}
+      any: ${{ steps.plan.outputs.any }}
+      anycloud: ${{ steps.plan.outputs.anycloud }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
 
-      - name: Pick the servers
-        id: pick
+      - name: Versions that changed, checked
+        id: plan
         env:
+          BEFORE: ${{ github.event.before }}
           CLIENT: ${{ inputs.client }}
+          STAGE: ${{ inputs.stage }}
         run: |
-          node scripts/clients.js deploys >> "$GITHUB_OUTPUT"
+          git fetch -q --tags origin
+          node scripts/clients.js plan >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
-  test:
-    name: Server tests (with a real database, built from nothing)
-    needs: targets
-    if: needs.targets.outputs.any == 'true'
+  onprem:
+    name: On-prem install (${{ matrix.item.name }}, ${{ matrix.item.stage }})
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:0.8.7-pg16-bookworm
-        env:
-          POSTGRES_USER: qm
-          POSTGRES_PASSWORD: qm
-          POSTGRES_DB: qmtest
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U qm -d qmtest"
-          --health-interval 5s --health-timeout 5s --health-retries 20
+    strategy:
+      matrix:
+        item: ${{ fromJSON(needs.plan.outputs.list) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install root dependencies
-        run: npm install --no-audit --no-fund
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Run server tests
+      - name: What the operator runs
+        if: matrix.item.edition == 'onprem'
         env:
-          QM_TEST_DATABASE_URL: postgres://qm:qm@127.0.0.1:5432/qmtest
-        run: npm test
+          NAME: ${{ matrix.item.name }}
+          STAGE: ${{ matrix.item.stage }}
+          VERSION: ${{ matrix.item.version }}
+        run: |
+          {
+            echo "### ${NAME}: ${STAGE} is now ${VERSION}"
+            echo "On the server: \`sudo qm-onprem update ${VERSION}\`, then record it in daily-work/actions-log.md."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    name: Deploy ${{ matrix.target.name }} to ${{ matrix.target.environment }}
-    needs: [targets, test]
+    name: Deploy ${{ matrix.target.name }} ${{ matrix.target.version }} to ${{ matrix.target.environment }}
+    needs: plan
+    if: needs.plan.outputs.anycloud == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.targets.outputs.list) }}
+        target: ${{ fromJSON(needs.plan.outputs.cloud) }}
     environment: ${{ matrix.target.environment }}
     concurrency:
       group: deploy-${{ matrix.target.environment }}
       cancel-in-progress: false
     permissions:
       contents: read
-      packages: write
+      packages: read
     env:
       IMAGE_REPO: ghcr.io/samiesk/quickmind-api
       SERVER_HOST: ${{ vars.SERVER_HOST }}
@@ -105,6 +91,8 @@ jobs:
       SSH_USER: ${{ vars.SERVER_SSH_USER || 'root' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.target.version }}
 
       - name: Is the server's environment filled in?
         env:
@@ -121,27 +109,6 @@ jobs:
             echo "::error::The ${{ matrix.target.environment }} environment is missing ${list%, }. See docs/runbooks/company-server.md."
             exit 1
           fi
-
-      - name: Resolve the image tag
-        id: tag
-        run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Build and push the image
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
-          build() { docker build --platform linux/amd64 --build-arg "GIT_COMMIT=${TAG}" "$@" \
-                      --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-                      -t "${IMAGE_REPO}:${TAG}" .; }
-          if ! build; then
-            echo "build failed; trying the base image from Google's mirror"
-            build --build-arg "NODE_IMAGE=mirror.gcr.io/library/node:22-bookworm-slim"
-          fi
-          docker push "${IMAGE_REPO}:${TAG}"
-          docker logout ghcr.io >/dev/null
 
       - name: Set up SSH
         env:
@@ -203,7 +170,7 @@ jobs:
 
       - name: Deploy
         env:
-          TAG: ${{ steps.tag.outputs.tag }}
+          TAG: ${{ matrix.target.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
@@ -216,7 +183,7 @@ jobs:
 
       - name: Check the public address
         env:
-          EXPECTED: ${{ steps.tag.outputs.tag }}
+          EXPECTED: ${{ matrix.target.version }}
         run: |
           for _ in $(seq 1 12); do
             got="$(curl -fsS --max-time 10 "https://${SERVER_DOMAIN}/health" 2>/dev/null | jq -r '.commit // empty' || true)"
@@ -224,3 +191,19 @@ jobs:
             sleep 10
           done
           echo "::warning::https://${SERVER_DOMAIN}/health did not answer with ${EXPECTED}. If the DNS record is new, the certificate may still be on its way; the server itself is serving it (see Deploy)."
+
+  app:
+    name: App (${{ matrix.item.name }}, ${{ matrix.item.stage }})
+    needs: [plan, deploy]
+    if: always() && needs.plan.outputs.any == 'true' && needs.plan.result == 'success' && needs.deploy.result != 'failure' && needs.deploy.result != 'cancelled'
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJSON(needs.plan.outputs.list) }}
+    uses: ./.github/workflows/apps.yml
+    with:
+      client: ${{ matrix.item.slug }}
+      tag: ${{ matrix.item.version }}
+      publish: ${{ matrix.item.publish }}
+      environment: ${{ matrix.item.edition == 'onprem' && matrix.item.environment || '' }}
+    secrets: inherit

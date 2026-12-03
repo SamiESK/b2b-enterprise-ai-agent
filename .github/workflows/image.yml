@@ -1,10 +1,10 @@
-name: On-prem image
+name: On-prem test image
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Extra tag to publish besides the commit sha and latest (optional)
+        description: Extra tag to publish besides the commit sha and dev (optional). Test builds only; releases come from a version tag (release.yml).
         required: false
         type: string
 
@@ -32,7 +32,7 @@ jobs:
 
       - name: Build (bytecode)
         env:
-          CHANNEL: ${{ github.ref_name == 'prod' && 'latest' || 'dev' }}
+          CHANNEL: dev
           TAG: ${{ steps.tag.outputs.tag }}
           EXTRA: ${{ inputs.tag }}
         run: |
@@ -76,8 +76,8 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
-          docker tag "${IMAGE_REPO}:${TAG}" "${IMAGE_REPO}:latest"
-          docker save "${IMAGE_REPO}:${TAG}" "${IMAGE_REPO}:latest" | gzip > quickmind-onprem-image.tar.gz
+          docker save "${IMAGE_REPO}:${TAG}" | gzip > quickmind-onprem-image.tar.gz
+          echo "Install on the server with: sudo qm-onprem update ${TAG}"
           ls -lh quickmind-onprem-image.tar.gz
 
       - name: Upload the image

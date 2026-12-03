@@ -250,8 +250,12 @@ describe('the build, and the app around it', () => {
   it('the workflow prepares the company, builds with its config, keeps the files with the run and publishes to its own feed only', () => {
     const wf = read(ROOT, '.github', 'workflows', 'apps.yml');
     expect(wf).toMatch(/workflow_dispatch:/);
-    expect(wf).toMatch(/client:\n\s*description:[^\n]*\n\s*required: true\n\s*type: choice/);
-    expect((wf.match(/--name "\$CLIENT_NAME" --logo "\$GITHUB_WORKSPACE\/\$CLIENT_LOGO"/g) || []).length).toBe(2);
+    expect(wf).toMatch(/client:\n\s*description:[^\n]*\n\s*required: true\n\s*type: string/);
+    expect(wf).toMatch(/workflow_call:/);
+    expect((wf.match(/--name "\$CLIENT_NAME" --logo "\$GITHUB_WORKSPACE\/_client\/\$CLIENT_LOGO"/g) || []).length).toBe(2);
+    expect((wf.match(/ref: \$\{\{ inputs\.tag \|\| github\.sha \}\}/g) || []).length).toBe(2);
+    expect((wf.match(/VER="\$\{TAG#v\}"/g) || []).length).toBe(2);
+    expect((wf.match(/name: Publish to the company's update feed\n\s*if: inputs\.publish\n/g) || []).length).toBe(2);
     expect((wf.match(/node scripts\/company-build\.js --company "\$COMPANY_ID" --api "\$API_BASE_URL"/g) || []).length).toBe(2);
     expect(wf).toMatch(/npm run build:win:company -- --config build\/company\/electron-builder\.json/);
     expect(wf).toMatch(/npm run build:mac:company -- --config build\/company\/electron-builder\.json/);

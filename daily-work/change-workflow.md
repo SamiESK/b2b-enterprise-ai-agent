@@ -1,6 +1,6 @@
 # Change workflow: from a problem to production
 
-Last updated: 2026-12-03 06:31 UTC
+Last updated: 2026-12-03 15:52 UTC
 
 One problem is one issue. Everything done about it links back to that issue,
 so either team can follow the story without asking the other.
@@ -16,12 +16,12 @@ so either team can follow the story without asking the other.
 | 5 | Ask to bring it into `dev` | The team working on it | Pull request into `dev`, linked to the issue | The exact code change |
 | 6 | Automatic checks | GitHub | Actions: CI | Pass or fail on the pull request |
 | 7 | Merge into `dev` | The team working on it | Pull request merge | Label `in dev` |
-| 8 | Build | Server: the team working on it. Desktop: Sami | Actions: On-prem image (server) or Company app (desktop) | A server image or an installer |
-| 9 | Install for testing | The team working on it | None; on the server or the PC. Recorded in [actions-log.md](actions-log.md) | Label `testing on GOFSCO` (or the client it is tested on) |
+| 8 | Build for the retest | Server: the team working on it. Desktop: Sami | Actions: On-prem test image (a `dev` commit) or Company app (a test installer); or a release candidate tag `v1.9.0-rc.1` promoted to the client's test stage | A test server image or a test installer |
+| 9 | Install for testing | The team working on it | None; on the server (`sudo qm-onprem update <commit or version>`) or the PC. Recorded in [actions-log.md](actions-log.md) | Label `testing on GOFSCO` (or the client it is tested on) |
 | 10 | Retest | The person who reported it | Issue comment with the result | Pass, or roll back and return to step 4 |
-| 11 | Ask for release | The team working on it | Pull request from `dev` into `prod`, Sami as reviewer | Label `ready for prod` |
-| 12 | Check and release | Sami | Review, then merge | The change is in `prod` |
-| 13 | Release build | Server: Sami, or the team working on it. Desktop: Sami | Actions, from `prod`. Recorded in [actions-log.md](actions-log.md) | The official image; apps update from their feeds |
+| 11 | Ask for release | The team working on it | Pull request that names the version in the CHANGELOG (**Unreleased** → `## v1.9.0, <date>`), Sami as reviewer | Label `ready for release` |
+| 12 | Check and release | Sami | Review, merge, then tag `v1.9.0` on `dev` (Actions: Release builds the images and the GitHub release) | A version |
+| 13 | Give it to the client | Sami, or the team working on it | Pull request setting the client's `versions.test`, then `versions.live`, in `clients/<client>/client.json`; the live stage waits for Sami's approval (Actions: Promote). On-prem: `sudo qm-onprem update v1.9.0`. Recorded in [actions-log.md](actions-log.md) | The client runs the version; apps update from their feeds |
 | 14 | Close | The team working on it | Issue closed | Label `released`, with the fixed versions |
 
 ## Status labels on an issue
@@ -31,16 +31,21 @@ so either team can follow the story without asking the other.
 | `in progress` | Being worked on |
 | `in dev` | Merged into `dev`, not installed anywhere yet |
 | `testing on GOFSCO` | Installed on that client's server or a test PC, retest under way |
-| `ready for prod` | Retest passed, waiting for the release |
-| `released` | In `prod` |
+| `ready for release` | Retest passed, waiting for a version |
+| `released` | In a version that the client runs (name it on the issue) |
 
 ## What each tool is for
 
 - **Issues:** the story of a problem, from report to close.
-- **Pull requests:** the code. Into `dev` for the work, from `dev` into
-  `prod` for a release.
+- **Pull requests:** the code, into `dev`; and a client's version, in its
+  `clients/<client>/client.json`.
 - **Reviews:** the check on a release pull request.
-- **Actions:** the automatic checks and the builds.
+- **Actions:** the automatic checks, the release build on a tag, and the
+  promotion to a client.
+- **Environments:** each client's test and live stages, with what each runs
+  and who approved it.
+
+The whole release workflow: [docs/runbooks/release-workflow.md](../docs/runbooks/release-workflow.md).
 
 ## Notes
 

@@ -17,18 +17,20 @@ has the build mechanics.
    holds everything about a client; `scripts/clients.js` is the one reader of
    it. A feature one client asked for is built in the product behind a switch
    and turned on for that client.
-2. **`dev` never reaches a live client.** A dev app build is published to a
-   feed only if the client's `feed` lists `dev` (test clients only); a dev
-   on-prem image is tagged `dev`, never `latest` (what `qm-onprem update`
-   pulls). `tests/clients.test.js` holds this; don't loosen it.
+2. **Only a promoted version reaches a client.** All code lands on `dev`;
+   a release is a version tag; a client runs what its `client.json`
+   `versions` name. `live` takes only a final tag that was the client's `test`
+   version first, and only `live` publishes an app to a client's feed
+   (`scripts/clients.js plan`, held by `tests/clients.test.js`; don't loosen
+   it). No client branches, no `latest` image.
 3. **No secrets in the repo.** Keys, passwords, license keys and server
    settings are GitHub secrets, per environment. A client's logo and its
    server's certificate (public) may be committed.
-4. **App versions** are `1.0.<run number + VERSION_OFFSET>` (apps.yml). Never
-   lower the offset: installed apps update only to a higher version.
-5. **The dropdowns** in `apps.yml` and `deploy.yml` (the `client` input's
-   options) must list the client slugs and `all`; `npm run check` reads the
-   YAML and holds them equal to `clients/`.
+4. **App versions are the release tag** (`v1.9.0` → 1.9.0). Installed apps
+   update only to a higher version, so a tag is never reused or moved, and
+   versions only go up.
+5. **Workflow inputs never go into a script** (`run:`); pass them through
+   `env:`. `company-build.test.js` holds this for `apps.yml`.
 6. **Servers are a stack in layers:** `infra/host/stack`, then
    `infra/selfhost/stack`, then (on-prem) `infra/onprem/stack`. Anything run
    on a server is tested twice: the second deploy fails in ways the first does

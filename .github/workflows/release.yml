@@ -1,0 +1,211 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: A release tag on dev or a release branch
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      - name: The tag
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'; then
+            echo "::error::$TAG is not a release tag (v1.2.0 or v1.2.0-rc.1)."; exit 1
+          fi
+          on=""
+          for b in $(git branch -r --contains "$TAG" --format='%(refname:short)'); do
+            case "$b" in origin/dev|origin/release/*) on="$b" ;; esac
+          done
+          if [ -z "$on" ]; then
+            echo "::error::$TAG is not on dev or a release/* branch. Tag a commit that is."; exit 1
+          fi
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          case "$TAG" in *-rc.*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+          echo "$TAG is on $on"
+
+  test:
+    name: Server tests (with a real database, built from nothing)
+    needs: check
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg16-bookworm
+        env:
+          POSTGRES_USER: qm
+          POSTGRES_PASSWORD: qm
+          POSTGRES_DB: qmtest
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qm -d qmtest"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install root dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run server tests
+        env:
+          QM_TEST_DATABASE_URL: postgres://qm:qm@127.0.0.1:5432/qmtest
+        run: npm test
+
+  server-image:
+    name: Server image (cloud servers)
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_REPO: ghcr.io/samiesk/quickmind-api
+      TAG: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          build() { docker build --platform linux/amd64 --build-arg "GIT_COMMIT=${TAG}" "$@" \
+                      --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+                      -t "${IMAGE_REPO}:${TAG}" .; }
+          if ! build; then
+            echo "build failed; trying the base image from Google's mirror"
+            build --build-arg "NODE_IMAGE=mirror.gcr.io/library/node:22-bookworm-slim"
+          fi
+          docker push "${IMAGE_REPO}:${TAG}"
+          docker logout ghcr.io >/dev/null
+
+  onprem-image:
+    name: On-prem image (bytecode)
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_REPO: ghcr.io/samiesk/quickmind-onprem
+      TAG: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Build (bytecode)
+        run: |
+          set -euo pipefail
+          build() { docker build --platform linux/amd64 --provenance=false --sbom=false \
+                      --build-arg PROTECT_CODE=1 --build-arg "GIT_COMMIT=${TAG}" "$@" \
+                      --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+                      -t "${IMAGE_REPO}:${TAG}" .; }
+          if ! build; then
+            echo "build failed; trying the base image from Google's mirror"
+            build --build-arg "NODE_IMAGE=mirror.gcr.io/library/node:22-bookworm-slim"
+          fi
+
+      - name: Confirm the image ships no readable server source
+        run: |
+          set -euo pipefail
+          cid="$(docker create "${IMAGE_REPO}:${TAG}")"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          for f in server/index.js server/routes/ai.js; do
+            if docker cp "$cid:/app/$f" - 2>/dev/null | tar -xO 2>/dev/null | grep -qE 'require\("\.\.?/[^"]*qm-bytecode'; then
+              echo "ok: /app/$f is a bytecode stub"
+            else
+              echo "::error::/app/$f is not a bytecode stub — PROTECT_CODE did not run"; exit 1
+            fi
+          done
+          docker cp "$cid:/app/server/routes/ai.jsc" /tmp/ai.jsc && test -s /tmp/ai.jsc && echo "ok: server/routes/ai.jsc present"
+
+      - name: Push to the registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          docker push "${IMAGE_REPO}:${TAG}"
+          docker logout ghcr.io >/dev/null
+
+      - name: Save the image as a downloadable file
+        run: |
+          set -euo pipefail
+          docker save "${IMAGE_REPO}:${TAG}" | gzip > "quickmind-onprem-${TAG}.tar.gz"
+          ls -lh "quickmind-onprem-${TAG}.tar.gz"
+
+      - name: Upload the image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: quickmind-onprem-${{ env.TAG }}
+          path: quickmind-onprem-${{ env.TAG }}.tar.gz
+          retention-days: 90
+
+  release:
+    name: GitHub release
+    needs: [check, server-image, onprem-image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Notes from the CHANGELOG
+        run: |
+          set -euo pipefail
+          awk -v tag="$TAG" '
+            $0 ~ "^## " tag "([ ,]|$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::warning::CHANGELOG.md has no '## $TAG' section; the release has a short note instead."
+            printf 'Release %s. See CHANGELOG.md.\n' "$TAG" > notes.md
+          fi
+          {
+            echo
+            echo "**Images**"
+            echo "- Cloud servers: \`ghcr.io/samiesk/quickmind-api:$TAG\`"
+            echo "- On-prem: \`ghcr.io/samiesk/quickmind-onprem:$TAG\` (install: \`sudo qm-onprem update $TAG\`)"
+            echo
+            echo "To give this version to a client, set its \`versions.test\` (then \`versions.live\`) in \`clients/<client>/client.json\` by pull request."
+          } >> notes.md
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=(release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag)
+          if [ "$PRE" = true ]; then args+=(--prerelease); fi
+          gh "${args[@]}"

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const CLIENTS = path.join(ROOT, 'clients');
@@ -11,8 +11,17 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAME_RE = /^[\p{L}\p{N} &'.,()-]{1,60}$/u;
 const API_RE = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i;
-const BRANCHES = ['dev', 'prod'];
-const ALL = 'all';
+const VERSION_RE = /^v\d+\.\d+\.\d+(-rc\.\d+)?$/;
+const FINAL_RE = /^v\d+\.\d+\.\d+$/;
+const STAGES = ['test', 'live'];
+
+const environmentOf = (slug, stage) => (stage === 'live' ? slug : `${slug}-test`);
+
+function read(file) {
+  let c;
+  try { c = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return { problem: `client.json: ${e.message}` }; }
+  return c;
+}
 
 function load(dir = CLIENTS) {
   return fs.readdirSync(dir, { withFileTypes: true })
@@ -21,11 +30,9 @@ function load(dir = CLIENTS) {
       const folder = path.join(dir, d.name);
       const file = path.join(folder, 'client.json');
       if (!fs.existsSync(file)) return { slug: d.name, problem: 'no client.json' };
-      let c;
-      try { c = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return { slug: d.name, problem: `client.json: ${e.message}` }; }
       return {
         slug: d.name,
-        ...c,
+        ...read(file),
         logo: fs.existsSync(path.join(folder, 'logo.png')) ? `clients/${d.name}/logo.png` : '',
         cert: fs.existsSync(path.join(folder, 'server-cert.pem')) ? `clients/${d.name}/server-cert.pem` : '',
       };
@@ -41,52 +48,73 @@ function problems(c) {
   if (!ID_RE.test(c.companyId || '')) out.push('companyId: the company\'s id (License Manager → the company)');
   if (!['cloud', 'onprem'].includes(c.edition)) out.push('edition: "cloud" or "onprem"');
   if (!API_RE.test(c.api || '')) out.push('api: an https origin, nothing after it');
-  if (c.feed !== undefined && (!Array.isArray(c.feed) || c.feed.some((b) => !BRANCHES.includes(b)))) out.push(`feed: a list of ${BRANCHES.join(' / ')}`);
-  for (const [b, env] of Object.entries(c.servers || {})) {
-    if (!BRANCHES.includes(b)) out.push(`servers.${b}: only ${BRANCHES.join(' or ')}`);
-    if (!/^[a-z0-9-]{1,60}$/.test(env)) out.push(`servers.${b}: a GitHub environment name`);
+  const v = c.versions;
+  if (!v || typeof v !== 'object') out.push('versions: { "test": <version or null>, "live": <version or null> }');
+  else {
+    for (const k of Object.keys(v)) if (!STAGES.includes(k)) out.push(`versions.${k}: only "test" and "live"`);
+    if (v.test != null && !VERSION_RE.test(v.test)) out.push('versions.test: a release tag such as v1.2.0 or v1.2.0-rc.1, or null');
+    if (v.live != null && !FINAL_RE.test(v.live)) out.push('versions.live: a final release tag such as v1.2.0 (no -rc), or null');
   }
-  if (c.edition === 'onprem' && Object.keys(c.servers || {}).length) out.push('an on-prem client has no servers we deploy to (its IT runs qm-onprem)');
+  for (const old of ['servers', 'feed']) if (c[old] !== undefined) out.push(`${old}: no longer used (versions and environments replace it)`);
   if (c.edition === 'onprem' && !c.logo) out.push('an on-prem client needs logo.png: the build cannot reach its server for the brand');
   return out;
 }
 
-const branchOf = (b) => (String(b || '').replace(/^refs\/heads\//, '') === 'prod' ? 'prod' : 'dev');
+function appVersion(tag) {
+  if (!VERSION_RE.test(tag || '')) throw new Error(`"${tag}" is not a release tag such as v1.2.0`);
+  return tag.slice(1);
+}
 
-const entry = (c, branch) => ({
-  slug: c.slug, name: c.name, id: c.companyId, api: c.api, edition: c.edition,
-  logo: c.logo, cert: c.cert,
-  publish: (c.feed || ['prod']).includes(branchOf(branch)),
+const entry = (c) => ({
+  slug: c.slug, name: c.name, id: c.companyId, api: c.api, edition: c.edition, logo: c.logo, cert: c.cert,
 });
 
-function pick(all, { client, branch }) {
-  const bad = all.filter((c) => problems(c).length);
-  if (bad.length) throw new Error(`fix these clients first (node scripts/clients.js check): ${bad.map((c) => c.slug).join(', ')}`);
-  const which = String(client || '').trim();
-  if (which === ALL) return all.map((c) => entry(c, branch));
-  const one = all.find((c) => c.slug === which);
-  if (!one) throw new Error(`no client "${which}" (there are ${all.map((c) => c.slug).join(', ')})`);
-  return [entry(one, branch)];
+function pick(all, { client }) {
+  const one = all.find((c) => c.slug === String(client || '').trim());
+  if (!one) throw new Error(`no client "${client}" (there are ${all.map((c) => c.slug).join(', ')})`);
+  const p = problems(one);
+  if (p.length) throw new Error(`clients/${one.slug}: ${p.join('; ')}`);
+  return entry(one);
 }
 
-function deploys(all, { branch, client }) {
-  const b = branchOf(branch);
-  let list = all.filter((c) => !problems(c).length && (c.servers || {})[b]);
-  if (client && client !== ALL) list = list.filter((c) => c.slug === client);
-  return list.map((c) => ({ ...entry(c, b), environment: c.servers[b] }));
+function plan(all, { before, tagExists, wasTested, only }) {
+  const out = [];
+  const errors = [];
+  for (const c of all) {
+    if (only && only.client && c.slug !== only.client) continue;
+    const p = problems(c);
+    if (p.length) { errors.push(`clients/${c.slug}: ${p.join('; ')}`); continue; }
+    const prev = (before(c.slug) || {}).versions || {};
+    for (const stage of STAGES) {
+      if (only && only.stage && stage !== only.stage) continue;
+      const version = c.versions[stage];
+      const changed = only ? true : version !== (prev[stage] ?? null);
+      if (!changed || version == null) continue;
+      if (!tagExists(version)) { errors.push(`clients/${c.slug}: ${stage} names ${version}, which is not a release tag yet (tag it first)`); continue; }
+      if (stage === 'live' && !wasTested(c.slug, version)) { errors.push(`clients/${c.slug}: live names ${version}, which has never been its test version (promote it to test first)`); continue; }
+      out.push({ ...entry(c), stage, version, appVersion: appVersion(version), environment: environmentOf(c.slug, stage), publish: stage === 'live' });
+    }
+  }
+  return { list: out, errors };
 }
 
-function dropdownProblems(all, workflowFile) {
-  const yaml = require('js-yaml');
-  const wf = yaml.load(fs.readFileSync(workflowFile, 'utf8'));
-  const on = wf.on || wf.true || {};
-  const input = (((on.workflow_dispatch || {}).inputs) || {}).client;
-  if (!input || !Array.isArray(input.options)) return [`${path.basename(workflowFile)}: no "client" choice input`];
-  const offered = input.options.map(String);
-  const want = [...all.map((c) => c.slug), ALL];
-  return JSON.stringify(offered) === JSON.stringify(want)
-    ? []
-    : [`${path.basename(workflowFile)} offers ${offered.join(', ')}; the clients folder has ${want.join(', ')}. Make the dropdown match.`];
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+
+function gitBefore(sha) {
+  return (slug) => {
+    if (!sha || /^0+$/.test(sha)) return null;
+    try { return JSON.parse(git('show', `${sha}:clients/${slug}/client.json`)); } catch { return null; }
+  };
+}
+const gitTagExists = (tag) => { try { git('rev-parse', '-q', '--verify', `refs/tags/${tag}`); return true; } catch { return false; } };
+function gitWasTested(slug, version) {
+  const file = `clients/${slug}/client.json`;
+  let shas = [];
+  try { shas = git('log', '--format=%H', '--', file).trim().split('\n').filter(Boolean); } catch { return false; }
+  for (const sha of shas) {
+    try { if ((JSON.parse(git('show', `${sha}:${file}`)).versions || {}).test === version) return true; } catch { /* skip */ }
+  }
+  return false;
 }
 
 function main() {
@@ -94,22 +122,25 @@ function main() {
   const all = load();
   const env = process.env;
   if (cmd === 'pick') {
-    console.log(`list=${JSON.stringify(pick(all, { client: env.CLIENT, branch: env.BRANCH }))}`);
-  } else if (cmd === 'deploys') {
-    const list = deploys(all, { branch: env.BRANCH, client: env.CLIENT });
-    console.log(`list=${JSON.stringify(list)}`);
-    console.log(`any=${list.length ? 'true' : 'false'}`);
+    console.log(`list=${JSON.stringify([pick(all, { client: env.CLIENT })])}`);
+  } else if (cmd === 'plan') {
+    const only = env.CLIENT ? { client: env.CLIENT, stage: env.STAGE || '' } : null;
+    const r = plan(all, { before: gitBefore(env.BEFORE), tagExists: gitTagExists, wasTested: gitWasTested, only });
+    for (const e of r.errors) console.error(`::error::${e}`);
+    console.log(`list=${JSON.stringify(r.list)}`);
+    console.log(`cloud=${JSON.stringify(r.list.filter((x) => x.edition === 'cloud'))}`);
+    console.log(`any=${r.list.length ? 'true' : 'false'}`);
+    console.log(`anycloud=${r.list.some((x) => x.edition === 'cloud') ? 'true' : 'false'}`);
+    if (r.errors.length) process.exit(1);
+  } else if (cmd === 'app-version') {
+    console.log(`version=${appVersion(env.TAG)}`);
   } else if (cmd === 'check') {
     const out = [];
     for (const c of all) for (const p of problems(c)) out.push(`clients/${c.slug}: ${p}`);
-    for (const wf of ['apps.yml', 'deploy.yml']) {
-      const f = path.join(ROOT, '.github', 'workflows', wf);
-      if (fs.existsSync(f)) out.push(...dropdownProblems(wf === 'deploy.yml' ? all.filter((c) => Object.keys(c.servers || {}).length) : all, f));
-    }
     if (out.length) { for (const p of out) console.error(`✗ ${p}`); process.exit(1); }
-    console.log(`✓ ${all.length} client(s): ${all.map((c) => `${c.slug} (${c.edition})`).join(', ')}`);
+    console.log(`✓ ${all.length} client(s): ${all.map((c) => `${c.slug} (${c.edition}, test ${c.versions.test || '-'}, live ${c.versions.live || '-'})`).join(', ')}`);
   } else {
-    console.error('usage: node scripts/clients.js pick|deploys|check');
+    console.error('usage: node scripts/clients.js check|pick|plan|app-version');
     process.exit(2);
   }
 }
@@ -118,4 +149,4 @@ if (require.main === module) {
   try { main(); } catch (e) { console.error(`::error::${e.message}`); process.exit(1); }
 }
 
-module.exports = { load, problems, pick, deploys, dropdownProblems, branchOf };
+module.exports = { load, problems, pick, plan, appVersion, environmentOf, VERSION_RE, FINAL_RE };
