@@ -41,7 +41,7 @@ An entry:
   (`/data/quickmind/onprem/pptx-themes`, see infra/onprem/README.md). Uses
   the `pptxgenjs` 4.0.1 library (MIT)
 - Issue: #25
-- Pull request: #PR
+- Pull request: #28
 
 ### 2026-12-03  The agent reads a web page from a link the user gives
 - Requested by: GOFSCO
