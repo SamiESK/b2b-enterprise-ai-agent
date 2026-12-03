@@ -9,7 +9,7 @@ const ONPREM = read('infra/onprem/stack/compose.onprem.yaml');
 
 describe('an on-prem server has Redis', () => {
   it('the on-prem layer runs it at a pinned version', () => {
-    expect(ONPREM).toMatch(/^  redis:\n    image: redis:\d+\.\d+\.\d+-alpine$/m);
+    expect(ONPREM).toMatch(/^ {2}redis:\n {4}image: redis:\d+\.\d+\.\d+-alpine$/m);
   });
 
   it('the API is pointed at it', () => {
