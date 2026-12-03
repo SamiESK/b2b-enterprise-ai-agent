@@ -35,7 +35,7 @@ An entry:
   output room, window), and a test checks the names against a dated copy of
   OpenRouter's list and the Claude API IDs against the current ones
 - Issue: #11
-- Pull request: #PRNUM
+- Pull request: #16
 
 ### 2026-12-03  Main window chat: up to 5 attachments, errors shown, no repeated pastes
 - Requested by: GOFSCO
