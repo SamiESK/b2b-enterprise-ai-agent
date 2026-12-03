@@ -40,7 +40,7 @@ An entry:
   web search that filters results. When Claude declines a request, the user
   is told so in one plain sentence. Haiku and OpenRouter are unchanged
 - Issue: #21
-- Pull request: #PR
+- Pull request: #22
 
 ### 2026-12-03  The agent makes PowerPoint decks
 - Requested by: GOFSCO
