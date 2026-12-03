@@ -1,6 +1,6 @@
 # Change workflow: from a problem to production
 
-Last updated: 2026-12-03 06:15 UTC
+Last updated: 2026-12-03 06:23 UTC
 
 One problem is one issue. Everything done about it links back to that issue,
 so either team can follow the story without asking the other.
@@ -16,12 +16,12 @@ so either team can follow the story without asking the other.
 | 5 | Ask to bring it into `dev` | The team working on it | Pull request into `dev`, linked to the issue | The exact code change |
 | 6 | Automatic checks | GitHub | Actions: CI | Pass or fail on the pull request |
 | 7 | Merge into `dev` | The team working on it | Pull request merge | Label `in dev` |
-| 8 | Build | The team working on it | Actions: On-prem image (server) or Company app (desktop) | A server image or an installer |
+| 8 | Build | Server: the team working on it. Desktop: Sami | Actions: On-prem image (server) or Company app (desktop) | A server image or an installer |
 | 9 | Install for testing | The team working on it | None; on the server or the PC. Recorded in [actions-log.md](actions-log.md) | Label `testing on GOFSCO` (or the client it is tested on) |
 | 10 | Retest | The person who reported it | Issue comment with the result | Pass, or roll back and return to step 4 |
 | 11 | Ask for release | The team working on it | Pull request from `dev` into `prod`, Sami as reviewer | Label `ready for prod` |
 | 12 | Check and release | Sami | Review, then merge | The change is in `prod` |
-| 13 | Release build | Sami, or the team working on it | Actions, from `prod`. Recorded in [actions-log.md](actions-log.md) | The official image; apps update from their feeds |
+| 13 | Release build | Server: Sami, or the team working on it. Desktop: Sami | Actions, from `prod`. Recorded in [actions-log.md](actions-log.md) | The official image; apps update from their feeds |
 | 14 | Close | The team working on it | Issue closed | Label `released`, with the fixed versions |
 
 ## Status labels on an issue
@@ -49,5 +49,9 @@ so either team can follow the story without asking the other.
   previous image stays on the machine for rolling back. See CLAUDE.md rule 2:
   this is done by loading the image file by hand, never by tagging a `dev`
   image `latest`.
+- The desktop app is built, signed and published by Sami (agreed 2026-12-03):
+  the signing certificate and the update feed are his. EWP writes desktop
+  changes and opens the pull request; for the retest, Sami runs Company app
+  from `dev` and EWP installs that installer by hand on a test PC.
 - A server does not follow a branch. It changes only when a build is installed
   on it.
