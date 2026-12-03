@@ -38,7 +38,7 @@ An entry:
   refuses internal addresses in every form (IPv6, decimal and hex forms,
   names that resolve inside the network, redirects there)
 - Issue: #24
-- Pull request: #PR
+- Pull request: #27
 
 ### 2026-12-03  Company Claude models: Opus 5.5, Sonnet 5.5, Haiku 5.5
 - Requested by: GOFSCO
