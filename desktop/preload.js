@@ -284,8 +284,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onAccountMenuAction: (cb)      => ipcRenderer.on("acct:action", (_, p) => cb(p)),
   onAccountMenuClosed: (cb)      => ipcRenderer.on("acct:closed", () => cb()),
 
-  overlayChatSend:   (text, fileContext, selectedApps, meetingContext, screenCtx) => ipcRenderer.send('overlay-chat:send', { text, fileContext, selectedApps, meetingContext, screenCtx }),
-  overlayChatAttach: () => ipcRenderer.invoke('overlay-chat:attach'),
+  overlayChatSend:   (text, attachments, selectedApps, meetingContext, screenCtx) => ipcRenderer.send('overlay-chat:send', { text, attachments, selectedApps, meetingContext, screenCtx }),
   overlayChatCancel: ()     => ipcRenderer.send('overlay-chat:cancel'),
   overlayChatContinue: ()   => ipcRenderer.send('overlay-chat:continue'),
   overlayChatNew:    ()     => ipcRenderer.send('overlay-chat:new'),
@@ -294,7 +293,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getRecentApps:  () => ipcRenderer.invoke('app-context:get-recent-apps'),
   getOpenApps:    () => ipcRenderer.invoke('app-context:get-open-apps'),
   getBrowserTabs: (appName, hwnd, exePath) => ipcRenderer.invoke('app-context:get-browser-tabs', { appName, hwnd, exePath }),
-  openFilePicker:  () => ipcRenderer.invoke('open-file-picker'),
+  openFilePicker:  (opts) => ipcRenderer.invoke('open-file-picker', opts && opts.multiple ? { multiple: true } : undefined),
+  attachLog:       (event, detail) => ipcRenderer.send('attach:log', { event, detail }),
   parseFile:       (filePath) => ipcRenderer.invoke('parse-file', { filePath }),
   downloadFile:    (filename, base64, opts) => ipcRenderer.invoke('file:download', { filename, base64, silent: !!(opts && opts.silent) }),
 

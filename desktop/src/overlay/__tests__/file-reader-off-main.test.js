@@ -136,8 +136,8 @@ describe('wired: nothing reads a file on the main thread', () => {
   it('ipc/files.js loads no parsing library, and parse-file hands over after its checks', () => {
     expect(files).not.toMatch(/pdfjs-dist|@napi-rs\/canvas|require\(["']mammoth["']\)|require\(["']exceljs["']\)|require\(["']pdf-parse["']\)/);
     const handler = files.slice(files.indexOf('ipcMain.handle("parse-file"'), files.indexOf('ipcMain.on("strip-file-attached"'));
-    const checks = ['fs.realpathSync(filePath)', '_allowedPaths.has(resolved)', 'stat.size > ATTACH_MAX_BYTES'].map((c) => handler.indexOf(c));
-    const handed = handler.indexOf('return fileParseHost.parse(filePath, resolved);');
+    const checks = ['fs.realpathSync(filePath)', '_allowedPaths.has(pathKey(resolved))', 'stat.size > ATTACH_MAX_BYTES'].map((c) => handler.indexOf(c));
+    const handed = handler.indexOf('return fileParseHost.parse(filePath, resolved)');
     for (const c of checks) { expect(c).toBeGreaterThan(-1); expect(handed).toBeGreaterThan(c); }
   });
 

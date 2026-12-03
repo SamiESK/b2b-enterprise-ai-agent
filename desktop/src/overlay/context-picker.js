@@ -1,5 +1,6 @@
 
-import { $ } from './utils.js';
+import { $, showErr } from './utils.js';
+import { createAttachmentList, chipsFor, forSending, refusalMessage, readErrorMessage } from '../shared/attachment-list.js';
 import { openImageLightbox } from '../shared/image-lightbox.js';
 import { openScreenContextMenu, chipLabel as companyChipLabel, showsScreenChip } from '../shared/screen-context-menu.js';
 
@@ -29,10 +30,30 @@ function _renderSkeletonRows(container, count = 5) {
 let pickerOpen = false;
 let pinnedApps = [];
 let pinnedMeetings = [];
-let attachedFile = null;
 let _meetingsCache = null;
 
-export function getAttachedFile() { return attachedFile; }
+const _attachments = createAttachmentList({ onChange: () => renderChips() });
+
+function _attachLog(event, detail) {
+  try { window.electronAPI.attachLog?.(event, detail); } catch {}
+}
+
+export function getAttachments() { return _attachments.items(); }
+
+export function addAttachment(item, { source = 'picker' } = {}) {
+  const r = _attachments.add(item);
+  if (r.ok) {
+    _attachLog('added', { name: item.name, type: item.type, reason: source, count: _attachments.count() });
+  } else {
+    _attachLog('rejected', { name: item && item.name, type: item && item.type, reason: r.reason, count: _attachments.count() });
+    showErr(refusalMessage(r.reason, (item && item.name) || 'This file'));
+  }
+  return r;
+}
+
+export function removeAttachment(key) {
+  if (_attachments.remove(key)) _attachLog('removed', { count: _attachments.count() });
+}
 let screenCtxEnabled = true;
 export function isScreenCtxEnabled() { return screenCtxEnabled; }
 
@@ -58,11 +79,10 @@ const _companyName = () => { try { return (window.qmBrand && window.qmBrand.get 
 try { window.electronAPI.getScreenContext().then(v => { screenCtxEnabled = v !== false; renderChips(); }).catch(() => {}); } catch {}
 try { window.electronAPI.onScreenContextChanged(v => { screenCtxEnabled = v !== false; renderChips(); }); } catch {}
 
-export function setAttachedFile(file) { attachedFile = file; renderChips(); }
 export function getContextPayload() {
   const ctx = {};
-  if (attachedFile) {
-    ctx.file = attachedFile;
+  if (_attachments.count()) {
+    ctx.attachments = forSending(_attachments.items());
   }
   const allApps = [...pinnedApps];
   if (allApps.length) ctx.selectedApps = allApps;
@@ -89,11 +109,8 @@ export function getContextChipsForMessage() {
   pinnedMeetings.forEach(m => {
     chips.push({ label: (m.app_context || 'Meeting') + (m.summary ? ' · ' + m.summary.slice(0, 20) : ''), icon: null });
   });
-  if (attachedFile) {
-    const _imgData = attachedFile.type === 'image' && attachedFile.base64
-      ? `data:${attachedFile.mimeType};base64,${attachedFile.base64}`
-      : null;
-    chips.push({ label: attachedFile.name || 'File', icon: _imgData, imageData: _imgData });
+  for (const c of chipsFor(_attachments.items())) {
+    chips.push({ label: c.label, icon: c.icon, imageData: c.imageData });
   }
   return chips;
 }
@@ -106,7 +123,8 @@ export function pinMeeting(m) {
 export function clearAllContext() {
   pinnedApps = [];
   pinnedMeetings = [];
-  attachedFile = null;
+  if (_attachments.count()) _attachLog('cleared', { count: _attachments.count() });
+  _attachments.clear();
   renderChips();
 }
 
@@ -147,16 +165,10 @@ export function renderChips() {
     chipsBar.appendChild(chip);
   }
 
-  if (attachedFile) {
-    const _imgData = attachedFile.type === 'image' && attachedFile.base64
-      ? `data:${attachedFile.mimeType};base64,${attachedFile.base64}`
-      : null;
-    chipsBar.appendChild(_makeChip(
-      attachedFile.name || 'File',
-      _imgData,
-      () => { attachedFile = null; renderChips(); },
-      _imgData
-    ));
+  for (const c of chipsFor(_attachments.items())) {
+    const chip = _makeChip(c.label, c.icon, () => removeAttachment(c.key), c.imageData);
+    chip.classList.add('ctx-chip--attachment');
+    chipsBar.appendChild(chip);
   }
 
   pinnedApps.forEach(app => {
@@ -276,15 +288,36 @@ export function togglePicker() {
   }
 }
 
+function _baseName(p) { return String(p || '').split(/[\\/]/).pop() || 'the file'; }
+
 export async function uploadFileFlow() {
+  let picked;
   try {
-    const fp = await window.electronAPI.openFilePicker();
-    if (!fp) return;
-    const p = Array.isArray(fp) ? fp[0] : fp;
-    if (!p) return;
-    const parsed = await window.electronAPI.parseFile(p);
-    if (parsed) { attachedFile = parsed; renderChips(); }
-  } catch (err) { console.warn('[ctx-picker] file upload failed:', err); }
+    picked = await window.electronAPI.openFilePicker({ multiple: true });
+  } catch (err) {
+    _attachLog('refused', { reason: `picker: ${(err && err.message) || err}` });
+    showErr("Couldn't open the file picker");
+    return;
+  }
+  const paths = (Array.isArray(picked) ? picked : [picked]).filter(Boolean);
+  for (const p of paths) {
+    const name = _baseName(p);
+    let parsed;
+    try {
+      parsed = await window.electronAPI.parseFile(p);
+    } catch (err) {
+      _attachLog('refused', { name, reason: (err && err.message) || String(err) });
+      showErr(readErrorMessage(err, name));
+      continue;
+    }
+    if (!parsed) {
+      _attachLog('refused', { name, reason: 'empty result' });
+      showErr(readErrorMessage(null, name));
+      continue;
+    }
+    const r = addAttachment({ ...parsed, path: p }, { source: 'picker' });
+    if (!r.ok && r.reason === 'limit') break;
+  }
 }
 
 function _applyExternalSelection(payload) {
@@ -366,18 +399,8 @@ async function openPicker() {
     'Upload File', false
   );
   fileBtn.addEventListener('click', async () => {
-    try {
-      const filePath = await window.electronAPI.openFilePicker();
-      if (!filePath) return;
-      const path = Array.isArray(filePath) ? filePath[0] : filePath;
-      if (!path) return;
-      const parsed = await window.electronAPI.parseFile(path);
-      if (parsed) {
-        attachedFile = parsed;
-        renderChips();
-        closePicker();
-      }
-    } catch (err) { console.warn('[ctx-picker] file upload failed:', err); }
+    await uploadFileFlow();
+    closePicker();
   });
   footer.appendChild(fileBtn);
 

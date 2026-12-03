@@ -428,9 +428,11 @@ function register(deps) {
   let _overlayChatConvId = null;
   let _overlayStreamReq = null;
 
-  ipcMain.on('overlay-chat:send', async (_, { text, fileContext, selectedApps, meetingContext, screenCtx }) => {
+  ipcMain.on('overlay-chat:send', async (_, { text, attachments, fileContext, selectedApps, meetingContext, screenCtx }) => {
     const win = state.mainWindow;
     if (!win || win.isDestroyed() || !text?.trim()) return;
+    const _attach = require('../lib/attachPayload').build({ attachments, fileContext });
+    if (_attach.count) console.log(`[attach] sent ${require('../lib/attachPayload').summary(_attach)}`);
 
     _overlayChatAborted = false;
     _overlayStreamReq = null;
@@ -454,13 +456,13 @@ function register(deps) {
         targetHwnd: _targetHwnd,
         bareCapture: screenCtx !== false && state.screenContextEnabled !== false,
         surface: 'overlay',
-        attachedImage: !!(fileContext && fileContext.type === 'image'),
-        attachedDocument: !!(fileContext && fileContext.type !== 'image'),
+        attachedImage: _attach.hasImage,
+        attachedDocument: _attach.hasDoc,
       });
       capturedScreenContext = typeof resolved.sc === 'string' ? resolved.sc : '';
       const _toImg = (v) => (v && v.imageBuffer) ? { data: v.imageBuffer.toString('base64'), mimeType: v.mimeType || 'image/jpeg' } : null;
       const _imgs = require('../lib/contextRules').screenImagesToSend({
-        hasAttachment: !!(fileContext && fileContext.type === 'image'),
+        hasAttachment: _attach.hasImage,
         selected: [_toImg(resolved.mixedVisualCapture)].filter(Boolean),
         bare: _toImg(resolved.hotkeyVisualCapture),
       });
@@ -493,14 +495,15 @@ function register(deps) {
       }
     }
 
-    const _imgThumb = _imageThumbDataUrl(fileContext);
-    const _fileMeta = (fileContext && fileContext.type !== 'image' && fileContext.name)
-      ? { name: fileContext.name, type: fileContext.type || 'file' }
-      : null;
+    const _thumbs = _attach.imageItems.map(_imageThumbDataUrl).filter(Boolean);
+    const _imgThumb = _thumbs[0] || null;
+    const _fileMeta = _attach.fileMetas[0] || null;
     _overlayChatHistory.push({
       role: 'user', content: command, ts: Date.now(),
       ...(_imgThumb ? { image: _imgThumb } : {}),
+      ...(_thumbs.length > 1 ? { images: _thumbs } : {}),
       ...(_fileMeta ? { attachedFile: _fileMeta } : {}),
+      ...(_attach.fileMetas.length > 1 ? { attachedFiles: _attach.fileMetas } : {}),
       ...(contextChips.length ? { ctxChips: contextChips } : {}),
     });
 
@@ -513,21 +516,13 @@ function register(deps) {
       appName: require('../lib/focusTracker').getFocusedAppName(),
       styleSettings: store.get('styleSettings') || undefined,
       styleContext: require('../lib/focusTracker').focusedStyleContext(),
-      conversationHistory: _overlayChatHistory.length > 2 ? _overlayChatHistory.slice(0, -1) : [],
+      conversationHistory: _overlayChatHistory.length > 2 ? _overlayChatHistory.slice(0, -1).map(({ images, attachedFiles, ...m }) => m) : [],
       conversationId: _sendConvId,
       preferredModel: store.get('preferredModel') || 'auto',
       ...require('./assistant').requestFields(),
     };
 
-    if (fileContext) {
-      if (fileContext.type === 'image') {
-        const allImages = fileContext._allImages || [fileContext];
-        payload.attachImages = allImages.map(img => ({ data: img.base64, mimeType: img.mimeType }));
-      } else {
-        payload.fileText = fileContext.content;
-        payload.fileName = fileContext.name;
-      }
-    }
+    require('../lib/attachPayload').applyToPayload(payload, _attach);
 
     if (meetingContext) {
       payload.meetingTranscript = meetingContext;
@@ -733,39 +728,6 @@ function register(deps) {
     _overlayChatHistory = [...msgs];
     if (arg && !Array.isArray(arg) && typeof arg.conversationId === 'string' && /^qm_[\w-]{1,120}$/.test(arg.conversationId)) {
       _overlayChatConvId = arg.conversationId;
-    }
-  });
-
-  const { dialog } = require('electron');
-  ipcMain.handle('overlay-chat:attach', async () => {
-    const win = state.mainWindow;
-    const result = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [
-        { name: 'All Supported', extensions: ['png','jpg','jpeg','gif','webp','bmp','pdf','docx','xlsx','xls','csv','txt','md','json'] },
-        { name: 'Images', extensions: ['png','jpg','jpeg','gif','webp','bmp'] },
-        { name: 'Documents', extensions: ['pdf','docx','xlsx','xls','csv','txt','md','json'] },
-      ],
-    });
-    if (result.canceled || !result.filePaths?.length) return null;
-    const filePath = result.filePaths[0];
-    try {
-      const parsed = await ipcMain.handlers?.get?.('parse-file')?.(null, { filePath });
-      return parsed;
-    } catch {
-      const { ipcMain: _ipc } = require('electron');
-      const fs = require('fs');
-      const pathMod = require('path');
-      const ext = pathMod.extname(filePath).toLowerCase();
-      const name = pathMod.basename(filePath);
-      const isImage = ['.png','.jpg','.jpeg','.gif','.webp','.bmp'].includes(ext);
-      if (isImage) {
-        const data = fs.readFileSync(filePath);
-        const mimeMap = {'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.bmp':'image/bmp'};
-        return { type: 'image', name, base64: data.toString('base64'), mimeType: mimeMap[ext] || 'image/png' };
-      }
-      const content = fs.readFileSync(filePath, 'utf-8').slice(0, 100000);
-      return { type: 'text', name, content };
     }
   });
 

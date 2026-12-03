@@ -405,7 +405,7 @@ describe('ipc wiring — each gate together with its effect', () => {
 
 describe('third QA round — wiring', () => {
   it('the overlay applies the attachment image rule', () => {
-    expect(code(CONV)).toMatch(/screenImagesToSend\(\{\s*hasAttachment: !!\(fileContext && fileContext\.type === 'image'\),\s*selected: \[_toImg\(resolved\.mixedVisualCapture\)\]\.filter\(Boolean\),\s*bare: _toImg\(resolved\.hotkeyVisualCapture\),/);
+    expect(code(CONV)).toMatch(/screenImagesToSend\(\{\s*hasAttachment: _attach\.hasImage,\s*selected: \[_toImg\(resolved\.mixedVisualCapture\)\]\.filter\(Boolean\),\s*bare: _toImg\(resolved\.hotkeyVisualCapture\),/);
   });
   it('macOS: a minimised / hidden / other-Space window gives no picture (on-screen-only listing)', () => {
     expect(read('lib/macWindowProbe.js')).toMatch(/const LIST_OPTS = 1 \| 16;/);
@@ -431,7 +431,7 @@ describe('fourth QA round — wiring', () => {
   it('typed + overlay pass the attachment as subject; voice skips the off notice with a document', () => {
     expect(code(STRIP)).toMatch(/attachedImage: \(Array\.isArray\(attachImages\) && attachImages\.length > 0\)/);
     expect(code(STRIP)).toMatch(/attachedDocument: _docs\.length > 0/);
-    expect(code(CONV)).toMatch(/attachedImage: !!\(fileContext && fileContext\.type === 'image'\),\s*\n\s*attachedDocument:/);
+    expect(code(CONV)).toMatch(/attachedImage: _attach\.hasImage,\s*\n\s*attachedDocument: _attach\.hasDoc,/);
     expect(code(PILL)).toMatch(/state\.screenContextEnabled === false && !_voiceHasExplicit && !aiScreenContext && !fileCtxForStream/);
   });
   it('voice: a URL is no longer a screen signal (it is fetched instead)', () => {
