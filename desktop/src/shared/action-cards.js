@@ -60,7 +60,7 @@ export function busyCard({ kind = 'file', icon = '', title = '', sub = [], bar =
   return card;
 }
 
-const _FILE_FORMATS = { pdf: 'PDF', csv: 'CSV', xlsx: 'XLSX', docx: 'DOCX', txt: 'TXT', md: 'MD', markdown: 'MD' };
+const _FILE_FORMATS = { pdf: 'PDF', csv: 'CSV', xlsx: 'XLSX', docx: 'DOCX', txt: 'TXT', md: 'MD', markdown: 'MD', pptx: 'PPTX', ppt: 'PPTX', powerpoint: 'PPTX' };
 
 export function parseFileMeta(text = '') {
   const i = String(text).indexOf('[FILE]');

@@ -4,8 +4,10 @@ services:
       redis: { condition: service_started }
     volumes:
       - /data/quickmind/onprem/cert.pem:/etc/quickmind/server-cert.pem:ro
+      - /data/quickmind/onprem/pptx-themes:/etc/quickmind/pptx-themes:ro
     environment:
       NODE_EXTRA_CA_CERTS: /etc/quickmind/server-cert.pem
+      QM_PPTX_THEME_DIR: /etc/quickmind/pptx-themes
       REDIS_URL: redis://redis:6379
 
   redis:

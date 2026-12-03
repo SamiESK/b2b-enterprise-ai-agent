@@ -1,5 +1,7 @@
 'use strict';
 
+const { NAMES_DECK } = require('./screenEditIntent');
+
 
 const NOTE_WORD = String.raw`notes?(?:\s+(?:section|tab|app|page))?`;
 
@@ -16,7 +18,7 @@ const CLAIMS_NOTE = new RegExp(
   'i'
 );
 
-const NAMES_FILE_FORMAT = /\b(?:pdf|docx|word\s+(?:doc|document|file)|spreadsheet|excel|xlsx|csv|markdown\s+(?:file|doc(?:ument)?)|md\s+file|(?<=\.)md|\.docx|\.pdf|download(?:able)?|export)\b/i;
+const NAMES_FILE_FORMAT = new RegExp(String.raw`\b(?:pdf|docx|word\s+(?:doc|document|file)|spreadsheet|excel|xlsx|csv|markdown\s+(?:file|doc(?:ument)?)|md\s+file|(?<=\.)md|\.docx|\.pdf|download(?:able)?|export|${NAMES_DECK})\b`, 'i');
 
 const NOTE_BLOCK = /\[NOTE_(?:CREATE|UPDATE|DELETE)\]/;
 

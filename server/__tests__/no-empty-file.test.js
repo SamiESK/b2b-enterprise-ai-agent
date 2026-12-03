@@ -91,7 +91,7 @@ describe('the route applies both', () => {
   it('the plan is checked after the images are gathered and before the file is generated', () => {
     const gathered = AI.indexOf('const _attachedImages = await (async () => {');
     const check = AI.indexOf('fileSpecGuard.emptyFileReason(spec, _attachedImages.length)');
-    const build = AI.indexOf('await generateFile(spec, _attachedImages)');
+    const build = AI.indexOf('await generateFile(spec, _attachedImages, ');
     expect(gathered).toBeGreaterThan(-1);
     expect(check).toBeGreaterThan(gathered);
     expect(build).toBeGreaterThan(check);
