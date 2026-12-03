@@ -2,6 +2,7 @@
 
 
 const { TOKENS } = require('./config');
+const MODEL_TABLE = require('./modelTable');
 
 const PREVIOUS_ROOM = TOKENS.sonnetStream;
 
@@ -45,15 +46,18 @@ function _brake() {
 }
 
 function windowFor(model) {
+  const row = MODEL_TABLE.find(model);
+  if (row && row.window) return row.window;
   const bare = _bare(model);
   const hit = MODEL_WINDOW.find(([re]) => re.test(bare));
   return hit ? hit[1] : UNLISTED_WINDOW;
 }
 
 function roomFor(model) {
+  const row = MODEL_TABLE.find(model);
   const bare = _bare(model);
-  const hit = MODEL_ROOM.find(([re]) => re.test(bare));
-  const own = hit ? hit[1] : UNLISTED_ROOM;
+  const hit = row && row.room ? null : MODEL_ROOM.find(([re]) => re.test(bare));
+  const own = row && row.room ? row.room : (hit ? hit[1] : UNLISTED_ROOM);
   const brake = _brake();
   return brake ? Math.min(own, brake) : own;
 }

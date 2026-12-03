@@ -2,15 +2,11 @@
 
 
 const { OPENROUTER } = require('./config');
+const MODEL_TABLE = require('./modelTable');
 
 const M = OPENROUTER.models;
 
-const TIER_OF_KEY = {
-  'gemini-flash-lite': 'fast', 'gemini-flash': 'fast', 'fast-reply': 'fast', 'gemini': 'fast',
-  'claude-haiku': 'fast', 'gpt-mini': 'fast', 'dictation': 'fast', 'quickdot': 'fast',
-  'claude-sonnet': 'smart', 'gemini-pro': 'smart', 'gpt-4o': 'smart', 'gpt': 'smart',
-  'claude-opus': 'top',
-};
+const TIER_OF_KEY = Object.freeze(MODEL_TABLE.tierOfKey());
 
 const _TIER_BY_ID = new Map();
 for (const [key, tier] of Object.entries(TIER_OF_KEY)) if (M[key]) _TIER_BY_ID.set(M[key], tier);
@@ -41,7 +37,8 @@ function tierOf(id) {
 
 function nativeId(provider, id) {
   const bare = String(id || '').replace(/^[^/]+\//, '');
-  return provider === 'anthropic' ? bare.replace(/\./g, '-') : bare;
+  if (provider !== 'anthropic') return bare;
+  return MODEL_TABLE.anthropicId(id) || bare.replace(/\./g, '-');
 }
 
 function _qualified(provider, id) {

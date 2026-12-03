@@ -350,24 +350,12 @@ Return ONLY the prefix + cleaned text. No explanations, no formatting, no quotes
 };
 
 
+const MODEL_TABLE = require('./modelTable');
+
 const OPENROUTER = {
   providerSort: process.env.OPENROUTER_PROVIDER_SORT ?? 'throughput',
-  models: {
-    'claude-haiku':  process.env.OPENROUTER_HAIKU_MODEL  || 'anthropic/claude-haiku-4.5',
-    'claude-sonnet': process.env.OPENROUTER_SONNET_MODEL || 'anthropic/claude-sonnet-4.6',
-    'dictation':     process.env.OPENROUTER_DICTATION_MODEL || 'anthropic/claude-haiku-5.5',
-    'quickdot':      process.env.OPENROUTER_QUICKDOT_MODEL || 'anthropic/claude-haiku-5.5',
-    'claude-opus':   process.env.OPENROUTER_OPUS_MODEL   || 'anthropic/claude-opus-5.5',
-    'gpt':           process.env.OPENROUTER_GPT_MODEL    || 'openai/gpt-6.1-terra',
-    'gemini':        process.env.OPENROUTER_GEMINI_MODEL || 'google/gemini-3.8-flash',
-    'gpt-mini':      process.env.OPENROUTER_GPT_MINI_MODEL || 'openai/gpt-6-luna',
-    'gpt-4o':        process.env.OPENROUTER_GPT4O_MODEL  || 'openai/gpt-4o',
-    'gemini-flash':  process.env.OPENROUTER_GEMINI_FLASH || 'google/gemini-3.8-flash',
-    'fast-reply':    process.env.OPENROUTER_FAST_REPLY_MODEL || 'openai/gpt-oss-120b',
-    'gemini-flash-lite': process.env.OPENROUTER_GEMINI_FLASH_LITE || 'google/gemini-2.5-flash-lite',
-    'gemini-pro':    process.env.OPENROUTER_GEMINI_PRO   || 'google/gemini-3.1-pro-preview',
-  },
-  webModel: process.env.OPENROUTER_WEB_MODEL || 'perplexity/sonar',
+  models: MODEL_TABLE.routedModels(process.env),
+  webModel: MODEL_TABLE.webModel(process.env),
   bigContextChars: parseInt(process.env.ROUTE_BIG_CONTEXT_CHARS, 10) || 20000,
 };
 
@@ -419,22 +407,7 @@ const NOTES = {
 };
 
 const PRICING = {
-  tokensPerMillionUsd: {
-    [OPENROUTER.models['quickdot']]:    { input: parseFloat(process.env.PRICE_QUICKDOT_IN)  || 0.10, output: parseFloat(process.env.PRICE_QUICKDOT_OUT)  ||  0.50 },
-    [OPENROUTER.models['claude-sonnet']]: { input: parseFloat(process.env.PRICE_SONNET_IN) || 3.00, output: parseFloat(process.env.PRICE_SONNET_OUT) || 15.00 },
-    [OPENROUTER.models['claude-haiku']]:  { input: parseFloat(process.env.PRICE_HAIKU_IN)  || 1.00, output: parseFloat(process.env.PRICE_HAIKU_OUT)  ||  5.00 },
-    [OPENROUTER.models['dictation']]:   { input: parseFloat(process.env.PRICE_DICTATION_IN) || 0.10, output: parseFloat(process.env.PRICE_DICTATION_OUT) ||  0.50 },
-    [OPENROUTER.models['gemini-flash']]: { input: parseFloat(process.env.PRICE_GFLASH_IN)  || 0.825, output: parseFloat(process.env.PRICE_GFLASH_OUT)  ||  4.125 },
-    [OPENROUTER.models['fast-reply']]:  { input: parseFloat(process.env.PRICE_FASTREPLY_IN) || 0.15, output: parseFloat(process.env.PRICE_FASTREPLY_OUT) || 0.60 },
-    [OPENROUTER.models['gemini-flash-lite']]: { input: parseFloat(process.env.PRICE_GFLASHLITE_IN) || 0.10, output: parseFloat(process.env.PRICE_GFLASHLITE_OUT) || 0.40 },
-    [OPENROUTER.models['gemini-pro']]:  { input: parseFloat(process.env.PRICE_GPRO_IN)     || 2.00, output: parseFloat(process.env.PRICE_GPRO_OUT)    || 12.00 },
-    [OPENROUTER.models['gpt']]:         { input: parseFloat(process.env.PRICE_GPT_IN)      || 1.00, output: parseFloat(process.env.PRICE_GPT_OUT)     ||  5.00 },
-    [OPENROUTER.models['gpt-mini']]:    { input: parseFloat(process.env.PRICE_GPT_MINI_IN) || 0.10, output: parseFloat(process.env.PRICE_GPT_MINI_OUT) ||  0.50 },
-    [OPENROUTER.models['gpt-4o']]:      { input: parseFloat(process.env.PRICE_GPT4O_IN)    || 2.50, output: parseFloat(process.env.PRICE_GPT4O_OUT)   || 10.00 },
-    [OPENROUTER.models['gemini']]:      { input: parseFloat(process.env.PRICE_GEMINI_IN)   || 0.75, output: parseFloat(process.env.PRICE_GEMINI_OUT)  ||  3.75 },
-    [OPENROUTER.models['claude-opus']]: { input: parseFloat(process.env.PRICE_OPUS_IN)     || 4.00, output: parseFloat(process.env.PRICE_OPUS_OUT)    || 20.00 },
-    [OPENROUTER.webModel]:              { input: parseFloat(process.env.PRICE_SONAR_IN)     || 1.00, output: parseFloat(process.env.PRICE_SONAR_OUT)    ||  1.00 },
-  },
+  tokensPerMillionUsd: MODEL_TABLE.pricesPerMillion(OPENROUTER.models, OPENROUTER.webModel, process.env),
   defaultTokensPerMillionUsd: { input: parseFloat(process.env.PRICE_DEFAULT_IN) || 3.00, output: parseFloat(process.env.PRICE_DEFAULT_OUT) || 15.00 },
   sttStreamPerMinuteUsd: parseFloat(process.env.PRICE_DEEPGRAM_STREAM_PER_MIN) || 0.0048,
   sttBatchPerMinuteUsd:  parseFloat(process.env.PRICE_DEEPGRAM_BATCH_PER_MIN)  || 0.0043,
@@ -552,7 +525,7 @@ function getTopupPack(key) { return TOPUP_PACKS[String(key || '').toLowerCase()]
 const PLAN_KEYS = Object.keys(PLANS);
 
 const ASSISTANT = {
-  visionModel: process.env.ASSISTANT_VISION_MODEL || 'anthropic/claude-sonnet-4.6',
+  visionModel: process.env.ASSISTANT_VISION_MODEL || MODEL_TABLE.DEFAULTS.assistantVision,
   visionStepsPerDay: _envNum('ASSISTANT_VISION_STEPS_PER_DAY', 300),
 };
 
