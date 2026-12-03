@@ -36,7 +36,7 @@ An entry:
   headline and other quick chores move from the withdrawn Gemini 2.5 Flash to
   Gemini 3.8 Flash; long-context answers from Gemini 2.5 Pro to Gemini 3.1 Pro
 - Issue: #11
-- Pull request: #PRNUM
+- Pull request: #14
 
 ### 2026-12-03  Anthropic SDK 1.16.0 (API version 2026-10-21)
 - Requested by: GOFSCO
