@@ -158,7 +158,7 @@ describe('keys, one per provider', () => {
     expect(r.body.keys.map((k) => k.provider)).toEqual(['openrouter', 'anthropic']);
     expect(r.body.spend).toEqual({ costUsd: 12.5, calls: 40 });
     expect(r.body.budget.spentUsd).toBe(12.5);
-    expect(r.body.models.autoUses).toEqual(['Claude Opus 5.5', 'Claude Sonnet 4.6', 'Claude Haiku 5.5', 'GPT-6.1 Terra', 'GPT-6 Luna', 'Gemini 3.8 Flash']);
+    expect(r.body.models.autoUses).toEqual(['Claude Opus 5.5', 'Claude Sonnet 5.5', 'Claude Haiku 5.5', 'GPT-6.1 Terra', 'GPT-6 Luna', 'Gemini 3.8 Flash']);
   });
 
   it('checking one again records what its provider says, on that key only', async () => {

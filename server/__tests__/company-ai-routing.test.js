@@ -133,7 +133,7 @@ describe('each call runs on the company key for its model, with that key', () =>
     });
     expect(calls.map((c) => c.host)).toEqual(['api.anthropic.com', 'api.openai.com', 'openrouter.ai', 'openrouter.ai']);
     expect(calls[0].headers.get('authorization')).toBe(`Bearer ${CO_ANT}`);
-    expect(calls[0].body.model).toBe('claude-sonnet-4-6');
+    expect(calls[0].body.model).toBe('claude-sonnet-5-5');
     expect(calls[0].headers.get('anthropic-version')).toBe('2026-10-21');
     for (const f of ['temperature', 'top_p', 'top_k']) expect(calls[0].body, f).not.toHaveProperty(f);
     expect(calls[1].headers.get('authorization')).toBe(`Bearer ${CO_OAI}`);

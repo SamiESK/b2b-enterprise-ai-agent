@@ -105,3 +105,50 @@ describe('every model lookup reads it', () => {
     }
   });
 });
+
+describe('the models a company runs on its own key', () => {
+  const CM = require_(path.resolve(SERVER, 'companyModels.js'));
+  const { directModel } = require_(path.resolve(SERVER, 'llmModels.js'));
+
+  it('the admin chooses among Opus 5.5, Sonnet 5.5 and Haiku 5.5 for Claude, and not Fable', () => {
+    const claude = CM.CHOICES.filter((c) => c.family === 'anthropic');
+    expect(claude.map((c) => [c.id, c.model])).toEqual([
+      ['claude-opus', 'anthropic/claude-opus-5.5'],
+      ['claude-sonnet', 'anthropic/claude-sonnet-5.5'],
+      ['claude-haiku', 'anthropic/claude-haiku-5.5'],
+    ]);
+    expect(CM.CHOICES.some((c) => /fable|mythos/.test(c.model))).toBe(false);
+  });
+
+  it('a choice saved before this change is stored by its name, so it now runs on the current model', () => {
+    const saved = { mode: 'per_task', commands: 'claude-sonnet', quick: 'claude-haiku', long: 'claude-opus', web: 'claude-sonnet' };
+    expect(CM.modelForTask(saved, 'commands')).toBe('anthropic/claude-sonnet-5.5');
+    expect(CM.modelForTask(saved, 'quick')).toBe('anthropic/claude-haiku-5.5');
+    expect(CM.modelForTask(saved, 'long')).toBe('anthropic/claude-opus-5.5');
+    expect(CM.cleanModels(saved, new Set(['anthropic']))).toEqual(saved);
+  });
+
+  it('on an Anthropic key, background work and the older Claude models run on their successors', () => {
+    expect(directModel('anthropic', OPENROUTER.models['claude-haiku']).native).toBe('claude-haiku-5-5');
+    expect(directModel('anthropic', OPENROUTER.models['claude-sonnet']).native).toBe('claude-sonnet-5-5');
+    expect(directModel('anthropic', OPENROUTER.models.dictation).native).toBe('claude-haiku-5-5');
+    expect(directModel('anthropic', OPENROUTER.models['gemini-flash']).native).toBe('claude-haiku-5-5');
+    expect(directModel('anthropic', OPENROUTER.models['gemini-pro']).native).toBe('claude-sonnet-5-5');
+    expect(directModel('anthropic', OPENROUTER.models['claude-opus']).native).toBe('claude-opus-5-5');
+  });
+
+  it('every successor is a row of its own, with no successor of its own', () => {
+    for (const m of T.MODELS.filter((x) => x.successor)) {
+      const next = T.find(m.successor);
+      expect(next, m.id).not.toBeNull();
+      expect(next.successor, m.successor).toBeUndefined();
+    }
+  });
+
+  it('each company model is priced at its own rate, not the default', () => {
+    for (const id of [T.DEFAULTS.companyFast, T.DEFAULTS.companySmart, T.DEFAULTS.companyTop]) {
+      expect(PRICING.tokensPerMillionUsd[id], id).toBeDefined();
+    }
+    expect(PRICING.tokensPerMillionUsd['anthropic/claude-sonnet-5.5']).toEqual({ input: 2, output: 10 });
+  });
+});

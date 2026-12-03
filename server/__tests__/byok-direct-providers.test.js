@@ -159,10 +159,10 @@ describe('Anthropic, through the official SDK', () => {
     replies = [sseResponse(antText(['Hello', ' there']))];
     const out = await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'google/gemini-2.5-flash')));
     expect(out.text).toBe('Hello there');
-    expect(out.sentinels).toEqual([{ __usage: { prompt_tokens: 112, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 100 } }, __usageModel: 'anthropic/claude-haiku-4.5' }]);
+    expect(out.sentinels).toEqual([{ __usage: { prompt_tokens: 112, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 100 } }, __usageModel: 'anthropic/claude-haiku-5.5' }]);
     const c = calls[0];
     expect(c.url).toBe('https://api.anthropic.com/v1/messages');
-    expect(c.body).toMatchObject({ model: 'claude-haiku-4-5', stream: true, stop_sequences: ['\nUSER:', '\nASSISTANT:'] });
+    expect(c.body).toMatchObject({ model: 'claude-haiku-5-5', stream: true, stop_sequences: ['\nUSER:', '\nASSISTANT:'] });
     expect(c.body.system).toEqual([{ type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral' } }]);
     expect(c.body).not.toHaveProperty('tools');
   });
@@ -171,7 +171,7 @@ describe('Anthropic, through the official SDK', () => {
     replies = [sseResponse(antText(['ok']))];
     await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'anthropic/claude-haiku-5.5')));
     expect(calls[0].body).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'disabled' } });
-    for (const id of ['anthropic/claude-opus-5.5', 'anthropic/claude-haiku-4-5', 'google/gemini-2.5-flash']) {
+    for (const id of ['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.6']) {
       calls = [];
       replies = [sseResponse(antText(['ok']))];
       await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', id)));
@@ -215,7 +215,7 @@ describe('Anthropic, through the official SDK', () => {
     const text = await onAnthropic(() => G.llmCompletion('sys', 'hi', 'google/gemini-2.5-flash-lite', 40, { onUsage: (u) => { usage = u; } }));
     expect(text).toBe('Title of the chat');
     expect(usage).toMatchObject({ completion_tokens: 5 });
-    expect(calls[0].body).toMatchObject({ model: 'claude-haiku-4-5', max_tokens: 40 });
+    expect(calls[0].body).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 40 });
     expect(calls[0].body).not.toHaveProperty('stop_sequences');
   });
 
@@ -248,7 +248,7 @@ describe('Anthropic, through the official SDK', () => {
       { role: 'system', content: 'Gather.' }, { role: 'user', content: 'Friday?' },
     ], 3000, tools, { max_tokens: 4096, reasoning: { effort: 'low' } }));
     expect(calls[0].url).toBe('https://api.anthropic.com/v1/messages');
-    expect(calls[0].body).toMatchObject({ model: 'claude-haiku-4-5', max_tokens: 4096, tools: [{ name: 'listCalendarEvents', description: 'd', input_schema: { type: 'object', properties: {} } }] });
+    expect(calls[0].body).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 4096, tools: [{ name: 'listCalendarEvents', description: 'd', input_schema: { type: 'object', properties: {} } }] });
     expect(calls[0].body).not.toHaveProperty('reasoning');
     expect(data.choices[0].message.tool_calls).toEqual([{ id: 'toolu_1', type: 'function', function: { name: 'listCalendarEvents', arguments: '{"timeMin":"a","timeMax":"b"}' } }]);
     expect(data.choices[0].finish_reason).toBe('tool_calls');
@@ -340,7 +340,7 @@ describe('what the app is told', () => {
       for await (const p of AI.fastChatCompletionStream('sys', 'hi', { preferredModel: 'gemini-flash' })) return p;
       return null;
     });
-    expect(first).toEqual({ __modelUsed: 'Claude Haiku', __modelId: 'anthropic/claude-haiku-4.5', __clamped: false });
+    expect(first).toEqual({ __modelUsed: 'Claude Haiku', __modelId: 'anthropic/claude-haiku-5.5', __clamped: false });
 
     replies = [oaiChat(['ok'])];
     const own = await onOpenAI(async () => {

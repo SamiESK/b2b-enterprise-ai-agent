@@ -14,9 +14,9 @@ if (OPENROUTER.webModel) _TIER_BY_ID.set(OPENROUTER.webModel, 'fast');
 
 const TARGETS = {
   anthropic: {
-    fast: process.env.ANTHROPIC_FAST_MODEL || M['claude-haiku'],
-    smart: process.env.ANTHROPIC_SMART_MODEL || M['claude-sonnet'],
-    top: process.env.ANTHROPIC_TOP_MODEL || M['claude-opus'],
+    fast: process.env.ANTHROPIC_FAST_MODEL || MODEL_TABLE.DEFAULTS.companyFast,
+    smart: process.env.ANTHROPIC_SMART_MODEL || MODEL_TABLE.DEFAULTS.companySmart,
+    top: process.env.ANTHROPIC_TOP_MODEL || MODEL_TABLE.DEFAULTS.companyTop,
   },
   openai: {
     fast: process.env.OPENAI_FAST_MODEL || M['gpt-mini'],
@@ -54,7 +54,8 @@ function ownModel(provider, id) {
 
 function directModel(provider, id) {
   if (!TARGETS[provider]) throw new Error(`no direct models for ${provider}`);
-  const chosen = ownModel(provider, id) ? String(id) : _qualified(provider, TARGETS[provider][tierOf(id)]);
+  const own = ownModel(provider, id) ? (provider === 'anthropic' && MODEL_TABLE.successorOf(id)) || String(id) : null;
+  const chosen = own || _qualified(provider, TARGETS[provider][tierOf(id)]);
   return { id: chosen, native: nativeId(provider, chosen) };
 }
 
