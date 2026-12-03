@@ -56,12 +56,13 @@ describe('Anthropic: models.list through the official SDK', () => {
   const ok = { data: [{ id: 'claude-x', type: 'model', display_name: 'X', created_at: '2026-01-01T00:00:00Z' }], has_more: false, first_id: 'claude-x', last_id: 'claude-x' };
   const err = (type) => ({ type: 'error', error: { type, message: type } });
 
-  it('asks Anthropic itself, with the key in x-api-key and never an Authorization header', async () => {
+  it('asks Anthropic itself, with the key as a bearer token and never in x-api-key', async () => {
     const seen = [];
     expect(await checkAnthropic(KEY, { fetch: fakeFetch(200, ok, seen) })).toEqual({ outcome: 'ok' });
     expect(seen[0].url).toMatch(/^https:\/\/api\.anthropic\.com\/v1\/models/);
-    expect(seen[0].headers.get('x-api-key')).toBe(KEY);
-    expect(seen[0].headers.get('authorization')).toBeNull();
+    expect(seen[0].headers.get('authorization')).toBe(`Bearer ${KEY}`);
+    expect(seen[0].headers.get('x-api-key')).toBeNull();
+    expect(seen[0].headers.get('anthropic-version')).toBe('2026-10-21');
   });
 
   it('maps the SDK\'s typed errors: rejected, no credit, retry', async () => {

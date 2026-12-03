@@ -137,8 +137,8 @@ describe('the gateway sends each key only to its own provider', () => {
     expect(calls.map((c) => new URL(c.url).host)).toEqual(['openrouter.ai', 'openrouter.ai', 'api.anthropic.com', 'api.openai.com']);
     expect(calls[0].headers.get('authorization')).toBe(`Bearer ${PLATFORM_KEY}`);
     expect(calls[1].headers.get('authorization')).toBe(`Bearer ${OR_USER_KEY}`);
-    expect(calls[2].headers.get('x-api-key')).toBe(ANT_KEY);
-    expect(calls[2].headers.get('authorization')).toBeNull();
+    expect(calls[2].headers.get('authorization')).toBe(`Bearer ${ANT_KEY}`);
+    expect(calls[2].headers.get('x-api-key')).toBeNull();
     expect(calls[3].headers.get('authorization')).toBe(`Bearer ${OAI_KEY}`);
     for (const c of calls.slice(2)) expect(JSON.stringify([...c.headers])).not.toContain(PLATFORM_KEY);
   });
