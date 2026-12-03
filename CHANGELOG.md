@@ -35,7 +35,7 @@ An entry:
   cannot be attached says why; a pasted image is sent once, not again with
   every later paste; each attach step is written to the app's log
 - Issue: #4
-- Pull request: #PRNUM
+- Pull request: #17
 
 ### 2026-12-03  Company feature switches: voice and the daily brief (server)
 - Requested by: GOFSCO
