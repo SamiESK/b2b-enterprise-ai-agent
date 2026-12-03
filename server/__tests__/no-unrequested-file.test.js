@@ -66,7 +66,7 @@ describe('the route makes no file for it', () => {
   it('the model is told so, in the live prompt', () => {
     expect((ENGINE.match(/A FILE ONLY WHEN ONE IS ASKED FOR/g) || []).length).toBe(1);
     expect(ENGINE).toMatch(/OPEN ON THEIR SCREEN \(a Google Doc or Sheet, a page, an email, any app\) is NOT a request for a file/);
-    expect(ENGINE).toMatch(/never answer it with a file of any kind \(CSV, Excel, PDF, Word, Markdown\)/);
+    expect(ENGINE).toMatch(/never answer it with a file of any kind \(CSV, Excel, PDF, Word, Markdown, PowerPoint\)/);
     expect(ENGINE).toMatch(/When the user ATTACHES a file to edit \(not one open on their screen\)/);
   });
 });

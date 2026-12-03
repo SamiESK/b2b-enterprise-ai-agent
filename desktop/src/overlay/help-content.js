@@ -100,7 +100,7 @@ export const DOCS = [
     steps: [
       { t: 'Ask about what you see', d: 'It reads the active window. Select text first to ask about just that part.' },
       { t: 'Point it somewhere else', d: 'Use the + in the strip to pick another app or browser tab, or attach a file.' },
-      { t: 'Let it do the work', d: 'Ask for a reply, a rewrite, a summary, a file (PDF, Word, Excel, CSV or Markdown), a reminder, or an email. One card shows each thing it made, with its own buttons.' },
+      { t: 'Let it do the work', d: 'Ask for a reply, a rewrite, a summary, a file (PDF, Word, Excel, CSV, Markdown or PowerPoint), a reminder, or an email. One card shows each thing it made, with its own buttons.' },
     ],
     tryIt: ['Reply to this and say yes to Thursday', 'Summarise this page in three bullets', 'Make this a PDF and email it to Dana', 'What did we decide in yesterday’s meeting?'],
     without: { meetings: { tryIt: ['Reply to this and say yes to Thursday', 'Summarise this page in three bullets', 'Make this a PDF and email it to Dana'] } },

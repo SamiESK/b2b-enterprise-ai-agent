@@ -6,7 +6,7 @@ const path = require('path');
 
 const SRC_DIR  = path.join(__dirname, '..', '..', 'server');
 const DEST_DIR = path.join(__dirname, '..', 'server');
-const FILES    = ['apiClient.js', 'auth.js', 'authConfig.js', 'authIssuers.js', 'mfa.js', 'fileGenerator.js', 'styleContext.js', 'dictationCues.js', 'dictationCase.js', 'aboutYou.js'];
+const FILES    = ['apiClient.js', 'auth.js', 'authConfig.js', 'authIssuers.js', 'mfa.js', 'fileGenerator.js', 'pptxTheme.js', 'styleContext.js', 'dictationCues.js', 'dictationCase.js', 'aboutYou.js'];
 
 fs.mkdirSync(DEST_DIR, { recursive: true });
 for (const f of FILES) {

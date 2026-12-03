@@ -101,8 +101,8 @@ describe('it goes wherever a file goes', () => {
   it('save to Drive and to OneDrive say it is one of the files they save', () => {
     const { ACTION_CAPABILITIES } = require_(path.resolve(SERVER, 'integrations/actions.js'));
     const all = JSON.stringify(ACTION_CAPABILITIES);
-    expect(all).toContain('the most recent PDF, Word, Excel, CSV or Markdown file) to the user\'s Google Drive');
-    expect(all).toContain('the most recent PDF, Word, Excel, CSV or Markdown file) to the user\'s OneDrive');
+    expect(all).toContain('the most recent PDF, Word, Excel, CSV, Markdown or PowerPoint file) to the user\'s Google Drive');
+    expect(all).toContain('the most recent PDF, Word, Excel, CSV, Markdown or PowerPoint file) to the user\'s OneDrive');
   });
 });
 
@@ -111,11 +111,11 @@ describe('the model is told', () => {
 
   it('how to write one, with its line breaks and quotes escaped, and that Markdown FORMATTING is not a file', () => {
     for (const p of [__prompt.COMBINED_SYSTEM_PROMPT, __prompt.COMBINED_SYSTEM_PROMPT_LOOKUPS]) {
-      expect(p).toContain('(CSV, PDF, Word document, Excel spreadsheet, Markdown .md file)');
+      expect(p).toContain('(CSV, PDF, Word document, Excel spreadsheet, Markdown .md file, PowerPoint deck)');
       expect(p).toContain('- MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]');
       expect(p).toContain('every line break written \\n and every double quote \\"');
       expect(p).toContain('Asking for an answer written or formatted in Markdown is NOT a request for a file: answer in the chat.');
-      expect(p).toContain('never answer it with a file of any kind (CSV, Excel, PDF, Word, Markdown)');
+      expect(p).toContain('never answer it with a file of any kind (CSV, Excel, PDF, Word, Markdown, PowerPoint)');
     }
   });
 
@@ -123,13 +123,13 @@ describe('the model is told', () => {
     const ai = read('routes/ai.js');
     const spec = ai.slice(ai.indexOf('const _specSys = `'), ai.indexOf('`;', ai.indexOf('const _specSys = `')));
     expect(spec).toContain('- MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\\\n\\\\nThe whole document, in Markdown"}[/FILE]');
-    expect(spec).toContain('Pick the format the user asked for (default PDF; a markdown or .md file is MD).');
+    expect(spec).toContain('Pick the format the user asked for (default PDF; a markdown or .md file is MD;');
   });
 
   it('and so is anyone who asks what QuickMind can make', () => {
     const guide = read('productGuide.js');
-    expect(guide).toContain('files (PDF, Word, Excel, CSV, Markdown) with Download and Save to Drive');
-    expect(guide).toContain('- Files: PDF, Word, Excel (several sheets), CSV and Markdown (.md).');
+    expect(guide).toContain('files (PDF, Word, Excel, CSV, Markdown, PowerPoint) with Download and Save to Drive');
+    expect(guide).toContain('- Files: PDF, Word, Excel (several sheets), CSV, Markdown (.md) and PowerPoint (.pptx).');
   });
 });
 

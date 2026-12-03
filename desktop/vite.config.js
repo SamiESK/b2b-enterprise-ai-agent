@@ -49,6 +49,7 @@ export default defineConfig({
       ['overlay/__tests__/open-app-icons.test.js', 'node'],
       ['overlay/__tests__/own-escape.test.js', 'node'],
       ['overlay/__tests__/pinned-tab-on-screen.test.js', 'node'],
+      ['overlay/__tests__/pptx-file-card.test.js', 'node'],
       ['overlay/__tests__/screen-context-behaviour.test.js', 'node'],
       ['overlay/__tests__/screen-context-parity.test.js', 'node'],
       ['overlay/__tests__/screen-names-content.test.js', 'node'],

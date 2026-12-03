@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-03 09:21 UTC
+Last updated: 2026-12-03 09:40 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -88,6 +88,53 @@ Names and/or IPv4 CIDRs, comma-separated; `http` is allowed for these hosts.
 Leave it out for public pages only. It is separate from `QM_PRIVATE_HOSTS`: a
 data source listed there is not readable as a web page, and the other way
 round. Apply a change with `sudo qm-onprem update`.
+
+### PowerPoint theme
+
+The agent makes PowerPoint decks (`.pptx`) with a clean neutral look by
+default. A company theme is data, not code: a folder with a `theme.json` and,
+optionally, a logo image, placed on the server under
+`/data/quickmind/onprem/pptx-themes/` (mounted read-only into the API
+container as `/etc/quickmind/pptx-themes`, set by `QM_PPTX_THEME_DIR`).
+
+```
+/data/quickmind/onprem/pptx-themes/
+  default/theme.json        every company on this server
+  default/logo.png
+  <company id>/theme.json   one company only (wins over default)
+  <company id>/logo.png
+```
+
+`QM_PPTX_THEME=<folder>` in `/etc/quickmind/settings.env` picks a folder other
+than `default`. Every key is optional; anything missing or invalid keeps the
+neutral value:
+
+```json
+{
+  "id": "example",
+  "layout": "LAYOUT_WIDE",
+  "fonts": { "heading": "Calibri", "body": "Calibri" },
+  "colors": {
+    "background": "FFFFFF", "text": "1F2937", "muted": "6B7280", "accent": "2F5D8A",
+    "titleBackground": "1F2937", "titleText": "FFFFFF",
+    "sectionBackground": "2F5D8A", "sectionText": "FFFFFF",
+    "tableHeader": "2F5D8A", "tableHeaderText": "FFFFFF", "tableBorder": "D1D5DB", "tableStripe": "F3F4F6",
+    "chart": ["2F5D8A", "E07A3F", "3C9D6B"]
+  },
+  "sizes": { "title": 40, "subtitle": 20, "heading": 28, "body": 18, "footer": 10 },
+  "footer": { "text": "Internal", "slideNumber": true },
+  "logo": { "file": "logo.png", "w": 1.4, "h": 0.6, "place": "top-right", "on": ["title", "section", "content", "closing"] }
+}
+```
+
+`layout` is `LAYOUT_WIDE` (16:9, 13.33 x 7.5 in), `LAYOUT_16x9` (10 x 5.63 in)
+or `LAYOUT_4x3`. Colours are 6-digit hex. Fonts must be installed on the PCs
+that open the deck. The logo is a PNG or JPEG of at most 2 MB in the same
+folder; `w` and `h` are inches; `place` is a corner (`top-right`, `top-left`,
+`bottom-right`, `bottom-left`); `on` lists the slide kinds that show it. A
+theme is read for each new deck, so no restart is needed. A deck downloaded
+again from history in the desktop app is rebuilt on the PC with the neutral
+look.
 
 ## 3. Fill in onprem.conf
 

@@ -209,7 +209,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
   if (_hasMeeting) status('meeting', 'Reviewing the meeting…');
 
   const _asksEdit = /\b(edit|chang|modif|revis|updat|upda|remov|delet|replac|rewrit|amend|adjust|rephras|reword|tweak|correct|\bfix|apply|includ|incluid|embed|insert|append|\badd\b|\bput\b|regenerat|recreat|redo|make (the|these|those) change)/i.test(command || '');
-  const _namesDoc = /\b(pdf|docx?|word|spreadsheet|xlsx?|excel|\bcsv\b|document|documnet|\bdoc\b|file|contract|agreement|letter|report|resume|cv|image|photo|picture)\b/i.test(command || '');
+  const _namesDoc = /\b(pdf|docx?|word|spreadsheet|xlsx?|excel|\bcsv\b|document|documnet|\bdoc\b|file|contract|agreement|letter|report|resume|cv|image|photo|picture|pptx|power ?point|slides|deck|presentation)\b/i.test(command || '');
   const _isQuestion = require('../questionIntent').isQuestion(command);
   const _editDocMode = !!(!_continuing && _hasFile && _filesIn.length < 2 && !_isQuestion && (_asksEdit || _namesDoc));
   const _DOC_EDIT_MAX = 48000;
@@ -1219,11 +1219,11 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     if (!_fileSpec && !_screenEdit && !_continuing) {
       const _priorFileInHistory = Array.isArray(conversationHistory)
         && conversationHistory.some(m => m && m.role === 'assistant' && typeof m.content === 'string' && m.content.includes('[FILE]'));
-      const _promiseNouns = 'pdf|docx?|word|spreadsheet|excel|sheet|workbook|xlsx?|csv|document|report|resume|letter|file'
+      const _promiseNouns = 'pdf|docx?|word|spreadsheet|excel|sheet|workbook|xlsx?|csv|document|report|resume|letter|file|pptx|power ?point|slides|deck|presentation'
         + (_priorFileInHistory ? '|it|this|that' : '');
       const _modelPromisedFile =
         new RegExp(`\\bi(?:'m| am|'ll| will|'ve| have)\\b[^.?!\\n]{0,60}\\b(?:re-?generat|regenerat|recreat|re-?creat|generat|creat|rebuild|re-?build|remak|re-?mak|updat|produc|export|add)\\w*[^.?!\\n]{0,40}\\b(?:${_promiseNouns})\\b`, 'i').test(fullResponse || '')
-        || /\b(?:re-?generating|regenerating|recreating|re-?creating|creating|generating|rebuilding|re-?building|updating|producing|exporting)\b[^.?!\n]{0,50}\b(?:pdf|docx?|word|spreadsheet|excel|sheet|workbook|xlsx?|csv|document|report|resume|letter|file)\b/i.test(fullResponse || '');
+        || /\b(?:re-?generating|regenerating|recreating|re-?creating|creating|generating|rebuilding|re-?building|updating|producing|exporting)\b[^.?!\n]{0,50}\b(?:pdf|docx?|word|spreadsheet|excel|sheet|workbook|xlsx?|csv|document|report|resume|letter|file|pptx|power ?point|slides|deck|presentation)\b/i.test(fullResponse || '');
       const _cmdEditsPriorFile = _priorFileInHistory && !_isQuestion &&
         /\b(add|chang|updat|edit|color|colour|recolor|fix|adjust|extend|expand|remov|delet|renam|reorganiz|reorder|sort|merg|split|resiz|highlight|format|make (it|the|them)|turn (it|the)|also\b)/i.test(command || '');
       const _aboutNotes = require('../noteIntent').suppressForcedFile(command, fullResponse);
@@ -1232,7 +1232,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         !_isQuestion &&
         /\b(pdf|docx?|word doc|spreadsheet|xlsx?|excel|sheet|workbook|\bcsv\b|document|report|resume|letter|file)\b/i.test(command || '') &&
         /\b(creat|generat|\bmake\b|export|\bwrit|draft|produc|save|download|send|give me|turn (this|it|that|the \w+) into|convert|updat|revis|edit|rewrit|regenerat|\bput\b|insert|embed|place|attach|\badd\b|include)/i.test(command || '')
-      );
+      ) || (!_aboutNotes && !_isQuestion && require('../screenEditIntent').asksForDeck(command));
       if (_modelPromisedFile) logger.info('ai', 'Model promised a file without emitting one — forcing generation');
       if (_cmdEditsPriorFile && !_modelPromisedFile) logger.info('ai', 'Edit-shaped follow-up to a previously generated file — forcing generation');
       const _nothingYet = !_editDocMode && !_priorFileInHistory && !attachList.length
@@ -1252,7 +1252,8 @@ Formats (JSON must be valid; escape any quotes/newlines inside string values):
 - CSV:  [FILE]{"type":"csv","filename":"name.csv","headers":["A","B"],"rows":[["1","2"]]}[/FILE]
 - XLSX: [FILE]{"type":"xlsx","filename":"name.xlsx","sheets":[{"name":"Sheet1","headers":["A"],"rows":[["1"]]}]}[/FILE]
 - MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]
-Pick the format the user asked for (default PDF; a markdown or .md file is MD). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
+- PPTX: [FILE]{"type":"pptx","filename":"name.pptx","title":"Deck title","subtitle":"optional","slides":[{"title":"Slide title","bullets":["point","point"],"notes":"speaker notes","chart":{"type":"bar","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]},"table":{"headers":["A","B"],"rows":[["1","2"]]},"image":{"index":0}}]}[/FILE]
+Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
           const _screenCtxText = (_screenOnly && typeof _screenOnly === 'string') ? _screenOnly.trim() : '';
           const _histText = Array.isArray(conversationHistory)
             ? conversationHistory.filter(m => typeof m.content === 'string' && m.content.trim())
@@ -1305,8 +1306,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD). 
           const _refersPriorImage = /\b(that|the|my|this|it|prior|previous|same|attached|uploaded)\b[^.?!]{0,40}\b(image|photo|picture|pic|screenshot|attachment|logo|diagram)\b/i.test(command || '')
             || /\b(image|photo|picture|pic)\b[^.?!]{0,25}\b(i|you|we)\b[^.?!]{0,25}\b(uploaded|sent|attached|shared|provided|gave)\b/i.test(command || '');
           const _asksToEmbed = /\b(add|put|include|insert|embed|attach|place|with)\b[^.?!]{0,30}\b(image|photo|picture|pic|screenshot|logo|diagram|graphic|figure)\b/i.test(command || '');
-          const _specWantsImage = !!(spec && (spec.image != null
-            || (Array.isArray(spec.sections) && spec.sections.some(s => s && s.image != null))));
+          const _specWantsImage = fileSpecGuard.specWantsImages(spec);
           const _wantsImageInDoc = _refersPriorImage || _asksToEmbed || _specWantsImage;
           if (!_wantsImageInDoc) return [];
 
@@ -1335,7 +1335,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD). 
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer, mime, filename } = await generateFile(spec, _attachedImages);
+        const { buffer, mime, filename } = await generateFile(spec, _attachedImages, { companyId: req.company ? req.company.id : null });
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;

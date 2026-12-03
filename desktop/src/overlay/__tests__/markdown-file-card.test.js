@@ -23,6 +23,6 @@ describe('a Markdown file on the desktop', () => {
   });
 
   it('Help says it can make one', () => {
-    expect(read('src/overlay/help-content.js')).toContain('a file (PDF, Word, Excel, CSV or Markdown)');
+    expect(read('src/overlay/help-content.js')).toContain('a file (PDF, Word, Excel, CSV, Markdown or PowerPoint)');
   });
 });

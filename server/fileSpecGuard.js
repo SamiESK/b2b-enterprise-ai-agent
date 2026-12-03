@@ -18,12 +18,13 @@ function _len(v) {
 function specWantsImages(spec) {
   if (!spec || typeof spec !== 'object') return false;
   if (spec.image != null) return true;
-  return Array.isArray(spec.sections) && spec.sections.some((s) => s && s.image != null);
+  return ['sections', 'slides'].some((k) => Array.isArray(spec[k]) && spec[k].some((s) => s && s.image != null));
 }
 
 function contentSize(spec) {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return 0;
-  return _len(spec);
+  const slideTitles = Array.isArray(spec.slides) ? spec.slides.reduce((n, s) => n + (s && typeof s === 'object' ? _len(s.title) : 0), 0) : 0;
+  return _len(spec) + slideTitles;
 }
 
 function emptyFileReason(spec, imageCount = 0) {

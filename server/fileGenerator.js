@@ -124,7 +124,7 @@ function _resolveImage(imageField, images) {
 
 function _specHasExplicitImage(spec) {
   if (spec && spec.image != null) return true;
-  return Array.isArray(spec && spec.sections) && spec.sections.some(s => s && s.image != null);
+  return ['sections', 'slides'].some(k => Array.isArray(spec && spec[k]) && spec[k].some(s => s && s.image != null));
 }
 
 function _sectionRefsImage(section) {
@@ -583,20 +583,314 @@ function generateMarkdown(spec) {
 }
 
 
+const PPTX_LIMITS = { slides: 60, bullets: 14, text: 1500, tableRows: 12, tableCols: 10, cell: 300, series: 8, points: 60 };
+const _PPT_CHARTS = { bar: 'bar', column: 'bar', col: 'bar', hbar: 'bar', line: 'line', area: 'area', pie: 'pie', doughnut: 'doughnut', donut: 'doughnut' };
+
+function _pptText(v, max = PPTX_LIMITS.text) {
+  if (v == null) return '';
+  return String(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max);
+}
+
+function _pptRuns(line, opts) {
+  const out = [];
+  const parts = String(line).split(/\*\*(.+?)\*\*/);
+  parts.forEach((p, i) => { if (p) out.push({ text: p, options: { ...opts, ...(i % 2 ? { bold: true } : {}) } }); });
+  if (!out.length) out.push({ text: '', options: { ...opts } });
+  return out;
+}
+
+function _pptParagraphs(slide) {
+  const paras = [];
+  const bullets = Array.isArray(slide.bullets) ? slide.bullets : (typeof slide.bullets === 'string' ? slide.bullets.split('\n') : []);
+  for (const b of bullets.slice(0, PPTX_LIMITS.bullets)) {
+    const text = _pptText(b && typeof b === 'object' ? b.text : b, 400).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '');
+    if (!text) continue;
+    const level = b && typeof b === 'object' ? Math.min(3, Math.max(0, Number(b.level) || 0)) : 0;
+    paras.push({ text, bullet: true, level });
+  }
+  for (const raw of _pptText(slide.body).split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = line.match(/^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$/);
+    if (m) paras.push({ text: m[2], bullet: true, level: raw.match(/^\s{2,}/) ? 1 : 0 });
+    else paras.push({ text: line.replace(/^#+\s*/, ''), bullet: false, level: 0 });
+  }
+  return paras.slice(0, PPTX_LIMITS.bullets + 6);
+}
+
+function _pptFitSize(paras, w, h, base) {
+  let size = base;
+  while (size > 11) {
+    const perLine = Math.max(8, Math.floor((w * 72) / (size * 0.52)));
+    const lines = paras.reduce((n, p) => n + Math.max(1, Math.ceil((p.text.length + (p.bullet ? 3 : 0)) / perLine)), 0);
+    if (lines * size * 1.35 <= h * 72) break;
+    size -= 1;
+  }
+  return size;
+}
+
+function _pptNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.eE+-]/g, ''));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function _pptChartData(chart) {
+  if (!chart || typeof chart !== 'object') return null;
+  const kind = _PPT_CHARTS[String(chart.type || 'bar').toLowerCase()] ? String(chart.type || 'bar').toLowerCase() : 'bar';
+  let labels = Array.isArray(chart.labels) ? chart.labels.slice(0, PPTX_LIMITS.points).map((l) => _pptText(l, 60)) : [];
+  let series = Array.isArray(chart.series) ? chart.series : [];
+  if (!series.length && Array.isArray(chart.values)) series = [{ name: chart.title || 'Series 1', values: chart.values }];
+  series = series.filter((s) => s && Array.isArray(s.values) && s.values.length).slice(0, PPTX_LIMITS.series);
+  if (!series.length) return null;
+  const n = Math.min(PPTX_LIMITS.points, Math.max(labels.length, ...series.map((s) => s.values.length)));
+  if (labels.length < n) labels = labels.concat(Array.from({ length: n - labels.length }, (_, i) => String(labels.length + i + 1)));
+  const round = kind === 'pie' || kind === 'doughnut';
+  const data = (round ? series.slice(0, 1) : series).map((s, i) => ({
+    name: _pptText(s.name, 60) || `Series ${i + 1}`,
+    labels,
+    values: Array.from({ length: n }, (_, j) => _pptNumber(s.values[j])),
+  }));
+  return { kind, type: _PPT_CHARTS[kind], horizontal: kind === 'hbar' || chart.horizontal === true, round, data, title: _pptText(chart.title, 120) };
+}
+
+function _pptTableRows(table) {
+  if (!table || typeof table !== 'object') return null;
+  const headers = (Array.isArray(table.headers) ? table.headers : []).slice(0, PPTX_LIMITS.tableCols).map((c) => _pptText(c, PPTX_LIMITS.cell));
+  const rows = (Array.isArray(table.rows) ? table.rows : []).map((r) => (Array.isArray(r) ? r : [r]).slice(0, PPTX_LIMITS.tableCols).map((c) => _pptText(c, PPTX_LIMITS.cell)));
+  const width = Math.max(headers.length, ...rows.map((r) => r.length), 0);
+  if (!width) return null;
+  const pad = (r) => r.concat(Array(Math.max(0, width - r.length)).fill(''));
+  return { headers: headers.length ? pad(headers) : null, rows: rows.map(pad), width };
+}
+
+function _pptSlidesOf(spec) {
+  if (Array.isArray(spec.slides) && spec.slides.length) return spec.slides.filter((s) => s && typeof s === 'object');
+  if (Array.isArray(spec.sections) && spec.sections.length) {
+    return spec.sections.filter((s) => s && typeof s === 'object').map((s) => ({ title: s.heading, body: s.body, bullets: s.bullets, table: s.table, chart: s.chart, image: s.image, notes: s.notes }));
+  }
+  if (typeof spec.content === 'string' && spec.content.trim()) return [{ title: '', body: spec.content }];
+  return [];
+}
+
+function _pptBox(theme) {
+  const L = require('./pptxTheme').LAYOUTS[theme.layout];
+  const m = L.w > 11 ? 0.6 : 0.45;
+  return { W: L.w, H: L.h, m, top: 1.45, bottom: L.h - 0.65 };
+}
+
+function _pptLogoObject(theme, box, kind) {
+  const lg = theme.logo;
+  if (!lg || !lg.on.includes(kind)) return [];
+  const x = lg.place.endsWith('left') ? box.m : box.W - box.m - lg.w;
+  const y = lg.place.startsWith('top') ? 0.3 : box.H - 0.3 - lg.h;
+  return [{ image: { x, y, w: lg.w, h: lg.h, data: lg.data } }];
+}
+
+function _pptMasters(pptx, theme, box) {
+  const C = theme.colors, F = theme.fonts, S = theme.sizes;
+  const footer = [];
+  if (theme.footer.text) footer.push({ text: { text: theme.footer.text, options: { x: box.m, y: box.H - 0.5, w: box.W * 0.6, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted } } });
+  const num = theme.footer.slideNumber ? { x: box.W - box.m - 0.8, y: box.H - 0.5, w: 0.8, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted, align: 'right' } : undefined;
+  pptx.defineSlideMaster({ title: 'QM_TITLE', background: { color: C.titleBackground }, objects: _pptLogoObject(theme, box, 'title') });
+  pptx.defineSlideMaster({ title: 'QM_SECTION', background: { color: C.sectionBackground }, objects: [..._pptLogoObject(theme, box, 'section'), ...footer.map((o) => ({ text: { ...o.text, options: { ...o.text.options, color: C.sectionText } } }))], ...(num ? { slideNumber: { ...num, color: C.sectionText } } : {}) });
+  pptx.defineSlideMaster({
+    title: 'QM_CONTENT',
+    background: { color: C.background },
+    objects: [
+      { rect: { x: box.m, y: 1.22, w: 1.2, h: 0.06, fill: { color: C.accent }, line: { color: C.accent, width: 0 } } },
+      ..._pptLogoObject(theme, box, 'content'),
+      ...footer,
+    ],
+    ...(num ? { slideNumber: num } : {}),
+  });
+  pptx.defineSlideMaster({ title: 'QM_CLOSING', background: { color: C.titleBackground }, objects: _pptLogoObject(theme, box, 'closing') });
+}
+
+function _pptCoverSlide(pptx, theme, box, master, title, subtitle) {
+  const C = theme.colors, F = theme.fonts, S = theme.sizes;
+  const s = pptx.addSlide({ masterName: master });
+  const color = master === 'QM_SECTION' ? C.sectionText : C.titleText;
+  const size = master === 'QM_SECTION' ? S.heading + 4 : S.title;
+  s.addText(title || ' ', { x: box.m, y: box.H * 0.3, w: box.W - box.m * 2, h: box.H * 0.25, fontFace: F.heading, fontSize: title && title.length > 60 ? Math.round(size * 0.75) : size, bold: true, color, valign: 'bottom', fit: 'shrink' });
+  if (subtitle) s.addText(subtitle, { x: box.m, y: box.H * 0.57, w: box.W - box.m * 2, h: box.H * 0.18, fontFace: F.body, fontSize: S.subtitle, color, valign: 'top', fit: 'shrink' });
+  return s;
+}
+
+function _pptAddText(slide, paras, theme, area) {
+  if (!paras.length) return;
+  const C = theme.colors, F = theme.fonts;
+  const size = _pptFitSize(paras, area.w, area.h, theme.sizes.body);
+  const runs = [];
+  paras.forEach((p, i) => {
+    const opts = { breakLine: i < paras.length - 1, ...(p.bullet ? { bullet: { indent: Math.round(size * 0.9) }, indentLevel: p.level } : {}), paraSpaceAfter: Math.round(size * 0.35) };
+    const r = _pptRuns(p.text, opts);
+    r.forEach((x, j) => { if (j < r.length - 1) x.options = { ...x.options, breakLine: false }; });
+    runs.push(...r);
+  });
+  slide.addText(runs, { x: area.x, y: area.y, w: area.w, h: area.h, fontFace: F.body, fontSize: size, color: C.text, valign: 'top', fit: 'shrink' });
+}
+
+function _pptAddTable(slide, t, theme, area) {
+  const C = theme.colors, F = theme.fonts;
+  const rows = [];
+  const cell = (text, head) => ({ text, options: head ? { bold: true, color: C.tableHeaderText, fill: { color: C.tableHeader } } : {} });
+  if (t.headers) rows.push(t.headers.map((h) => cell(h, true)));
+  t.rows.forEach((r, i) => rows.push(r.map((v) => ({ text: v, options: i % 2 ? { fill: { color: C.tableStripe } } : {} }))));
+  const fontSize = Math.max(9, Math.min(theme.sizes.body - 4, Math.floor((area.h * 72) / (rows.length * 2.1))));
+  slide.addTable(rows, { x: area.x, y: area.y, w: area.w, colW: Array(t.width).fill(area.w / t.width), fontFace: F.body, fontSize, color: C.text, border: { type: 'solid', pt: 0.75, color: C.tableBorder }, valign: 'middle', margin: 0.05 });
+}
+
+function _pptAddChart(pptx, slide, ch, theme, area) {
+  const C = theme.colors, F = theme.fonts;
+  const opts = {
+    x: area.x, y: area.y, w: area.w, h: area.h,
+    chartColors: Array.from({ length: ch.round ? ch.data[0].values.length : ch.data.length }, (_, i) => C.chart[i % C.chart.length]),
+    showLegend: ch.round || ch.data.length > 1,
+    legendPos: 'b',
+    legendFontFace: F.body,
+    legendColor: C.text,
+    showTitle: !!ch.title,
+    title: ch.title || undefined,
+    titleFontFace: F.heading,
+    titleColor: C.text,
+    titleFontSize: 14,
+  };
+  if (ch.round) {
+    Object.assign(opts, { showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontFace: F.body });
+    if (ch.type === 'doughnut') opts.holeSize = 55;
+  } else {
+    Object.assign(opts, {
+      catAxisLabelColor: C.muted, valAxisLabelColor: C.muted, catAxisLabelFontFace: F.body, valAxisLabelFontFace: F.body,
+      valGridLine: { color: C.tableBorder, size: 0.5 }, catGridLine: { style: 'none' },
+    });
+    if (ch.type === 'bar') opts.barDir = ch.horizontal ? 'bar' : 'col';
+    if (ch.type === 'line') opts.lineSize = 2;
+  }
+  slide.addChart(pptx.ChartType[ch.type], ch.data, opts);
+}
+
+function _pptAddImage(slide, img, theme, area) {
+  const fmt = _imageFormat(img.buffer);
+  if (fmt !== 'png' && fmt !== 'jpeg') return;
+  const d = _imageDims(img.buffer);
+  const capH = img.caption ? 0.4 : 0;
+  const boxH = Math.max(0.5, area.h - capH);
+  const ratio = d && d.width && d.height ? d.width / d.height : 1.5;
+  let w = area.w, h = w / ratio;
+  if (h > boxH) { h = boxH; w = h * ratio; }
+  const x = area.x + (area.w - w) / 2;
+  const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+  slide.addImage({ data: `${mime};base64,${img.buffer.toString('base64')}`, x, y: area.y, w, h });
+  if (img.caption) slide.addText(_pptText(img.caption, 200), { x: area.x, y: area.y + h + 0.05, w: area.w, h: 0.35, fontFace: theme.fonts.body, fontSize: 12, italic: true, color: theme.colors.muted, align: 'center' });
+}
+
+function _pptContentSlide(pptx, theme, box, s) {
+  const C = theme.colors, F = theme.fonts, S = theme.sizes;
+  const slide = pptx.addSlide({ masterName: 'QM_CONTENT' });
+  const titleW = box.W - box.m * 2 - (theme.logo && theme.logo.on.includes('content') && theme.logo.place === 'top-right' ? theme.logo.w + 0.2 : 0);
+  if (s.title) slide.addText(s.title, { x: box.m, y: 0.3, w: titleW, h: 0.85, fontFace: F.heading, fontSize: s.title.length > 55 ? Math.round(S.heading * 0.78) : S.heading, bold: true, color: C.text, valign: 'bottom', fit: 'shrink' });
+  const area = { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top };
+  const visuals = [];
+  if (s.chart) visuals.push((a) => _pptAddChart(pptx, slide, s.chart, theme, a));
+  if (s.table) visuals.push((a) => _pptAddTable(slide, s.table, theme, a));
+  if (s.image) visuals.push((a) => _pptAddImage(slide, s.image, theme, a));
+  const gap = 0.3;
+  let vArea = area;
+  if (s.paras.length && visuals.length) {
+    const tw = area.w * 0.42;
+    _pptAddText(slide, s.paras, theme, { x: area.x, y: area.y, w: tw, h: area.h });
+    vArea = { x: area.x + tw + gap, y: area.y, w: area.w - tw - gap, h: area.h };
+  } else if (s.paras.length) {
+    _pptAddText(slide, s.paras, theme, area);
+  }
+  if (visuals.length) {
+    const each = (vArea.h - gap * (visuals.length - 1)) / visuals.length;
+    visuals.forEach((draw, i) => draw({ x: vArea.x, y: vArea.y + i * (each + gap), w: vArea.w, h: each }));
+  }
+  if (s.notes) slide.addNotes(s.notes);
+  return slide;
+}
+
+async function generatePptx(spec, images = [], { theme } = {}) {
+  const PptxGenJS = require('pptxgenjs');
+  const th = theme || require('./pptxTheme').loadTheme();
+  const pptx = new PptxGenJS();
+  pptx.layout = th.layout;
+  pptx.author = 'QuickMind';
+  pptx.title = _pptText(spec.title, 200) || 'Presentation';
+  pptx.theme = { headFontFace: th.fonts.heading, bodyFontFace: th.fonts.body };
+  const box = _pptBox(th);
+  _pptMasters(pptx, th, box);
+
+  const usedImages = new Set();
+  const explicit = _specHasExplicitImage(spec);
+  const nextImage = _makeImageCursor(images, usedImages);
+  let count = 0;
+  const room = () => count < PPTX_LIMITS.slides;
+
+  const title = _pptText(spec.title, 200);
+  if (title) { _pptCoverSlide(pptx, th, box, 'QM_TITLE', title, _pptText(spec.subtitle, 300)); count++; }
+
+  for (const raw of _pptSlidesOf(spec)) {
+    if (!room()) break;
+    const layout = String(raw.layout || '').toLowerCase();
+    const sTitle = _pptText(raw.title || raw.heading, 200);
+    if (layout === 'title' || layout === 'section' || layout === 'closing') {
+      const s = _pptCoverSlide(pptx, th, box, layout === 'section' ? 'QM_SECTION' : layout === 'closing' ? 'QM_CLOSING' : 'QM_TITLE', sTitle, _pptText(raw.subtitle || raw.body, 300));
+      if (raw.notes) s.addNotes(_pptText(raw.notes, 4000));
+      count++;
+      continue;
+    }
+    let img = _resolveImage(raw.image, images);
+    if (img) usedImages.add(img.index);
+    else if (!explicit && _sectionRefsImage({ heading: sTitle, body: raw.body })) {
+      const i = nextImage();
+      if (i >= 0) { img = { buffer: images[i].buffer, caption: '', index: i }; usedImages.add(i); }
+    }
+    const table = _pptTableRows(raw.table);
+    const base = { title: sTitle, paras: _pptParagraphs(raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000) };
+    if (table && table.rows.length > PPTX_LIMITS.tableRows) {
+      for (let at = 0; at < table.rows.length && room(); at += PPTX_LIMITS.tableRows) {
+        const part = { ...table, rows: table.rows.slice(at, at + PPTX_LIMITS.tableRows) };
+        const first = at === 0;
+        _pptContentSlide(pptx, th, box, first ? { ...base, table: part } : { title: sTitle ? `${sTitle} (continued)` : '', paras: [], table: part });
+        count++;
+      }
+    } else {
+      _pptContentSlide(pptx, th, box, { ...base, table });
+      count++;
+    }
+  }
+
+  images.forEach((img, i) => {
+    if (img && img.buffer && !usedImages.has(i) && room()) {
+      _pptContentSlide(pptx, th, box, { title: '', paras: [], image: { buffer: img.buffer, caption: '' } });
+      count++;
+    }
+  });
+
+  if (!count) _pptCoverSlide(pptx, th, box, 'QM_TITLE', 'Presentation', '');
+  return pptx.write({ outputType: 'nodebuffer', compression: true });
+}
+
+
 const MIME = {
   csv:  'text/csv',
   pdf:  'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   md:   'text/markdown',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 
-const EXTS = { csv: ['csv'], pdf: ['pdf'], docx: ['docx'], xlsx: ['xlsx'], md: ['md', 'markdown'] };
-const _KNOWN_EXT = new Set(['csv', 'pdf', 'docx', 'doc', 'xlsx', 'xls', 'md', 'markdown', 'txt']);
+const EXTS = { csv: ['csv'], pdf: ['pdf'], docx: ['docx'], xlsx: ['xlsx'], md: ['md', 'markdown'], pptx: ['pptx'] };
+const _KNOWN_EXT = new Set(['csv', 'pdf', 'docx', 'doc', 'xlsx', 'xls', 'md', 'markdown', 'txt', 'pptx', 'ppt']);
+const _TYPE_ALIAS = { markdown: 'md', ppt: 'pptx', powerpoint: 'pptx', slides: 'pptx', deck: 'pptx', presentation: 'pptx' };
 
 function _typeOf(spec) {
   const t = String((spec && spec.type) || 'txt').trim().toLowerCase().replace(/^\./, '');
-  return t === 'markdown' ? 'md' : t;
+  return _TYPE_ALIAS[t] || t;
 }
 
 function _filenameFor(spec, type) {
@@ -611,7 +905,7 @@ function _filenameFor(spec, type) {
   return `${base || 'file'}.${exts[0]}`;
 }
 
-async function generateFile(spec, images = []) {
+async function generateFile(spec, images = [], opts = {}) {
   const type = _typeOf(spec);
   if (Array.isArray(images) && images.length) {
     let _normOk = 0;
@@ -632,10 +926,11 @@ async function generateFile(spec, images = []) {
     case 'docx': buffer = await generateDocx(spec, images); break;
     case 'xlsx': buffer = await generateXlsx(spec);        break;
     case 'md':   buffer = generateMarkdown(spec);          break;
+    case 'pptx': buffer = await generatePptx(spec, images || [], { theme: opts.theme || require('./pptxTheme').loadTheme({ companyId: opts.companyId }) }); break;
     default:     buffer = Buffer.from(spec.content || '', 'utf8'); break;
   }
   const filename = _filenameFor(spec, type);
   return { buffer, mime: MIME[type] || 'application/octet-stream', filename };
 }
 
-module.exports = { generateFile, generateMarkdown };
+module.exports = { generateFile, generateMarkdown, generatePptx, PPTX_LIMITS };

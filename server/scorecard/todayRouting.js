@@ -7,7 +7,7 @@ const { asksAboutOwnData } = require('../ownDataIntent');
 const noteIntent = require('../noteIntent');
 const { isQuestion } = require('../questionIntent');
 const { withoutClockPhrases } = require('../clockIntent');
-const { editsWhatsOnScreen } = require('../screenEditIntent');
+const { editsWhatsOnScreen, asksForDeck } = require('../screenEditIntent');
 const { planTaskLimit, looksLikeStandingTask } = require('../scheduledTaskRules');
 const { PLANS, NOTES: NOTES_CFG } = require('../config');
 const fixtures = require('./fixtures');
@@ -132,7 +132,7 @@ function decide(c, fx = fixtures) {
   const question = isQuestion(say);
   const screenEdit = editsWhatsOnScreen(say);
   const aboutNotes = noteIntent.suppressForcedFile(say, '');
-  const forcedFile = !screenEdit && !aboutNotes && !question && R.FILE_NOUN_RE.test(say) && R.FILE_VERB_RE.test(say);
+  const forcedFile = !screenEdit && !aboutNotes && !question && ((R.FILE_NOUN_RE.test(say) && R.FILE_VERB_RE.test(say)) || asksForDeck(say));
   const forcedNote = noteIntent.needsForcedNote(say, '', { isQuestion: question, history });
 
   const model = routeAuto(say, history.length, screenText, false, { payloadChars: screenText.length, allowPremium: true });

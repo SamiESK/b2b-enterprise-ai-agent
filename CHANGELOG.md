@@ -26,6 +26,23 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  The agent makes PowerPoint decks
+- Requested by: GOFSCO
+- Area: server, desktop, infra
+- Needs: server update (`qm-onprem update` also adds the theme folder
+  mount); app update so a deck downloaded again from history is rebuilt on
+  the PC (next desktop build)
+- Effect: "make a PowerPoint", "a 6-slide deck", "turn this into slides"
+  give a .pptx file, with any model: a title slide, one slide per point,
+  speaker notes, tables, attached images, and native charts PowerPoint can
+  edit, drawn from numbers the user gave. Editing a slide open on screen is
+  still not a file. Decks use a neutral look until a company theme (colours,
+  fonts, logo, footer) is placed on the server as data
+  (`/data/quickmind/onprem/pptx-themes`, see infra/onprem/README.md). Uses
+  the `pptxgenjs` 4.0.1 library (MIT)
+- Issue: #25
+- Pull request: #28
+
 ### 2026-12-03  The agent reads a web page from a link the user gives
 - Requested by: GOFSCO
 - Area: server, desktop, infra
