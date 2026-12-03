@@ -99,6 +99,9 @@ describe('the keep-alive', () => {
 describe('the server sends it', () => {
   it('every 15 s on the command stream, from the start until the response closes', () => {
     const src = read('server/routes/ai.js');
-    expect(src).toMatch(/const _heartbeat = setInterval\(\(\) => \{ try \{ res\.write\(':hb\\n\\n'\); \} catch \{\} \}, 15000\);/);
+    expect(src).toMatch(/const _heartbeat = keepAlive\(res\);/);
+    const helper = read('server/sseKeepAlive.js');
+    expect(helper).toMatch(/ms = 15000/);
+    expect(helper).toMatch(/res\.write\(':hb\\n\\n'\)/);
   });
 });

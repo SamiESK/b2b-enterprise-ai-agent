@@ -34,6 +34,8 @@ const { checkPlanLimit, getUserPlan, checkResourceLimit, allowPremium, currentPe
 const { buildTranscribeVocabulary } = require('../transcribeVocabulary');
 const logger = require('../logger');
 const { client: redisClient } = require('../redis');
+const { keepAlive } = require('../sseKeepAlive');
+const fileSpecGuard = require('../fileSpecGuard');
 const { retrieveRelevantChunks, retrieveMeetingChunks } = require('../rag');
 
 
@@ -194,7 +196,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
   const _sse    = (obj) => { try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {} };
   const status  = (phase, label) => _sse({ type: 'status', phase, label });
 
-  const _heartbeat = setInterval(() => { try { res.write(':hb\n\n'); } catch {} }, 15000);
+  const _heartbeat = keepAlive(res);
 
   let clientGone = false;
   req.on('close', () => { clientGone = true; clearInterval(_heartbeat); });
@@ -1224,7 +1226,12 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       );
       if (_modelPromisedFile) logger.info('ai', 'Model promised a file without emitting one — forcing generation');
       if (_cmdEditsPriorFile && !_modelPromisedFile) logger.info('ai', 'Edit-shaped follow-up to a previously generated file — forcing generation');
-      if (_cmdWantsFile) {
+      const _nothingYet = !_editDocMode && !_priorFileInHistory && !attachList.length
+        && !(fileText && String(fileText).trim())
+        && !(typeof _screenOnly === 'string' && _screenOnly.trim().length > 1000)
+        && fileSpecGuard.contentComesLater(command);
+      if (_cmdWantsFile && _nothingYet) logger.info('ai', 'Content for the file is still to come — not forcing a file');
+      if (_cmdWantsFile && !_nothingYet) {
         try {
           status('file_gen', 'Creating your file…');
           _wsSend('file', _SL.pendingStep('file', {}, 'run'));
@@ -1311,6 +1318,14 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD). 
           }
           return [];
         })();
+        const _emptyWhy = fileSpecGuard.emptyFileReason(spec, _attachedImages.length);
+        if (_emptyWhy) {
+          const _note = `\n\n${fileSpecGuard.noteFor(_emptyWhy)}`;
+          logger.info('ai', `File not generated (${_emptyWhy}): wantsImages=${fileSpecGuard.specWantsImages(spec)} images=${_attachedImages.length} content=${fileSpecGuard.contentSize(spec)}ch`);
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _note })}\n\n`);
+          fullResponse += _note;
+          throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
+        }
         const { buffer, mime, filename } = await generateFile(spec, _attachedImages);
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
@@ -1775,6 +1790,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
     res.write(`data: ${JSON.stringify(_evt)}\n\n`);
   }
 
+  clearInterval(_heartbeat);
   res.end();
   flushTxn(_costTxn).catch(() => {});
 });
@@ -1790,7 +1806,7 @@ router.post('/quickdot', activity.track('quickdot'), withLlmAuth, async (req, re
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
 
-  const _heartbeat = setInterval(() => { try { res.write(':hb\n\n'); } catch {} }, 15000);
+  const _heartbeat = keepAlive(res);
 
   let clientGone = false;
   req.on('close', () => { clientGone = true; clearInterval(_heartbeat); });
@@ -1868,6 +1884,7 @@ router.post('/quickdot', activity.track('quickdot'), withLlmAuth, async (req, re
     const fullResponse = sanitizeOutput(_fixed.text);
     if (fullResponse) res.write(`data: ${JSON.stringify({ type: 'chunk', content: fullResponse })}\n\n`);
     res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+    clearInterval(_heartbeat);
     res.end();
     logger.info('ai', `[TIMING] quickdot answered in ${Date.now() - _t0}ms on ${modelId || 'unknown'} (${fullResponse.length} chars)`);
     _userIdPromise.then(uid => {
@@ -1892,6 +1909,7 @@ router.post('/quickdot', activity.track('quickdot'), withLlmAuth, async (req, re
     if (!res.headersSent) res.status(_byok ? 409 : 500).json(_byok ? { error: err.message, code: err.code } : { error: 'QuickDot failed' });
     else {
       const _evt = _byok ? { type: 'error', code: err.code, error: err.message, message: err.message } : { type: 'error', message: 'QuickDot failed' };
+      clearInterval(_heartbeat);
       try { res.write(`data: ${JSON.stringify(_evt)}\n\n`); res.end(); } catch {}
     }
   }
