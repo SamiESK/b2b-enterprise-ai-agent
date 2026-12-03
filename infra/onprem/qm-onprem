@@ -123,11 +123,55 @@ cmd_status() {
   dc ps
 }
 
+admin_call() {
+  local method="$1" path="$2" body="${3:-}" tok hdr out code rc=0
+  tok="$(setting "$SETTINGS" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || tok="$(setting "$GENERATED" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || die "no ADMIN_API_TOKEN in $SETTINGS or $GENERATED"
+  hdr="$(mktemp)"; out="$(mktemp)"
+  chmod 600 "$hdr"
+  printf 'x-admin-token: %s\n' "$tok" > "$hdr"
+  local args=(-sS --max-time 10 -o "$out" -w '%{http_code}' -X "$method" -H "@$hdr")
+  if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data "$body"); fi
+  code="$(curl "${args[@]}" "http://127.0.0.1:5000/api/admin${path}")" || rc=$?
+  rm -f "$hdr"
+  if [ "$rc" != 0 ]; then rm -f "$out"; die "the API did not answer"; fi
+  case "$code" in
+    2??) cat "$out"; rm -f "$out" ;;
+    *) local msg; msg="$(jq -r '.error // empty' "$out" 2>/dev/null || true)"; rm -f "$out"; die "the API answered $code: $msg" ;;
+  esac
+}
+
+cmd_feature() {
+  load_stack
+  local company="${QM_COMPANY:-}" name="${1:-}" value="${2:-}" n on
+  if [ -z "$company" ]; then
+    n="$(admin_call GET /companies | jq -r '.count')"
+    [ "$n" = 1 ] || die "this server has $n companies; set QM_COMPANY=<company id>"
+    company="$(admin_call GET /companies | jq -r '.rows[0].id')"
+  fi
+  [[ "$company" =~ ^[0-9a-fA-F-]{36}$ ]] || die "bad company id"
+  if [ -z "$name" ]; then
+    admin_call GET "/companies/${company}/features" | jq -r '.features | to_entries[] | "\(.key)\t\(if .value.on then "on" else "off" end)\t\(.value.since // "default")"'
+    return 0
+  fi
+  [[ "$name" =~ ^[a-zA-Z][a-zA-Z0-9]{0,39}$ ]] || die "bad feature name: $name"
+  case "$value" in
+    on) on=true ;;
+    off) on=false ;;
+    *) die "usage: qm-onprem feature <name> on|off" ;;
+  esac
+  admin_call PUT "/companies/${company}/features" "{\"${name}\": ${on}}" \
+    | jq -r --arg n "$name" '"\($n): \(if .features[$n].on then "on" else "off" end)\(if (.changed | index($n)) then " (changed)" else " (unchanged)" end)"'
+  log "the server applies it within 30 seconds; apps follow within about 10 minutes"
+}
+
 case "${1:-}" in
   install)     cmd_install ;;
   update)      shift; cmd_update "${1:-}" ;;
   status)      cmd_status ;;
   fingerprint) "${QM_STACK:-/opt/quickmind/stack}/bin/onprem-cert.sh" --fingerprint ;;
   logs)        load_stack; shift; dc logs -f --tail 200 "$@" ;;
-  *) echo "usage: qm-onprem {install|update [tag]|status|fingerprint|logs [service]}" >&2; exit 1 ;;
+  feature)     shift; cmd_feature "$@" ;;
+  *) echo "usage: qm-onprem {install|update [tag]|status|fingerprint|logs [service]|feature [name on|off]}" >&2; exit 1 ;;
 esac

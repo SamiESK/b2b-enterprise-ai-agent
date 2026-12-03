@@ -26,6 +26,18 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  Company feature switches: voice and the daily brief (server)
+- Requested by: GOFSCO
+- Area: server | infra
+- Needs: server update; then the switch set per company by the provider
+  (`qm-onprem feature voice off` on an on-prem server, or the staff API)
+- Effect: the provider can turn voice (dictation, spoken commands, read
+  aloud, AI Voice) and the daily brief off for one company; the server then
+  refuses the speech routes and answers the brief with nothing. Every other
+  company is unchanged. Stored dictations and briefs are kept.
+- Issue: #12
+- Pull request: #15
+
 ### 2026-12-03  OpenRouter model names that OpenRouter lists
 - Requested by: GOFSCO
 - Area: server

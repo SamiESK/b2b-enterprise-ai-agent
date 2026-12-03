@@ -722,4 +722,33 @@ router.get('/companies/:id/ai-key', async (req, res) => {
   } catch (e) { companyError(res, e, 'ai-key'); }
 });
 
+const companyFeatures = require('../companyFeatures');
+const companyAudit = require('../companyAudit');
+
+router.get('/companies/:id/features', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    res.json({ features: await companyFeatures.forCompany(company.id), known: companyFeatures.FEATURES });
+  } catch (e) { companyError(res, e, 'features'); }
+});
+
+router.put('/companies/:id/features', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    const r = await companyFeatures.set(company.id, req.body);
+    for (const k of r.changed) {
+      const on = r.features[k].on;
+      const title = companyFeatures.FEATURES[k].title;
+      logger.warn('admin', `feature ${k} turned ${on ? 'on' : 'off'} for company ${company.id}`);
+      await companyAudit.record({
+        companyId: company.id, sub: null, action: 'feature.set',
+        summary: `${title}: turned ${on ? 'on' : 'off'} by your provider`, meta: { feature: k, on, by: 'provider' },
+      });
+    }
+    res.json({ features: r.features, changed: r.changed });
+  } catch (e) { companyError(res, e, 'features/set'); }
+});
+
 module.exports = router;

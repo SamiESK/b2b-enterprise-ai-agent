@@ -1,0 +1,148 @@
+'use strict';
+
+const { pool } = require('./db');
+const logger = require('./logger');
+
+const FEATURES = Object.freeze({
+  voice: Object.freeze({ title: 'Voice', detail: 'Dictation, spoken commands, read aloud and AI Voice' }),
+  dailyBrief: Object.freeze({ title: 'Daily brief', detail: 'The Home card and the morning notification' }),
+});
+const KEYS = Object.freeze(Object.keys(FEATURES));
+
+const TTL_MS = 30_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const MESSAGES = {
+  not_found: 'No such organization.',
+  bad_feature: `Pick a feature: ${KEYS.join(', ')}.`,
+  bad_value: 'Send true (on) or false (off) for each feature.',
+  nothing_to_change: 'Name a feature to change.',
+};
+
+const OFF_MESSAGES = {
+  voice: 'Voice is turned off for your organization.',
+  dailyBrief: 'The daily brief is turned off for your organization.',
+};
+
+function httpError(status, code) {
+  return Object.assign(new Error(MESSAGES[code]), { status, code });
+}
+
+function _id(companyId) {
+  const id = String(companyId == null ? '' : companyId).trim();
+  if (!UUID_RE.test(id)) throw httpError(404, 'not_found');
+  return id.toLowerCase();
+}
+
+const _iso = (t) => (t == null ? null : new Date(t).toISOString());
+
+function view(rows) {
+  const byKey = new Map((Array.isArray(rows) ? rows : []).map((r) => [r.feature, r]));
+  const out = {};
+  for (const k of KEYS) {
+    const r = byKey.get(k);
+    out[k] = { on: r ? r.enabled !== false : true, since: r ? _iso(r.updated_at) : null };
+  }
+  return out;
+}
+
+function cleanPatch(body) {
+  const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const patch = {};
+  for (const [k, v] of Object.entries(b)) {
+    if (!KEYS.includes(k)) throw httpError(400, 'bad_feature');
+    if (typeof v !== 'boolean') throw httpError(400, 'bad_value');
+    patch[k] = v;
+  }
+  if (!Object.keys(patch).length) throw httpError(400, 'nothing_to_change');
+  return patch;
+}
+
+const _cache = new Map();
+
+function bust(companyId) {
+  if (companyId) _cache.delete(String(companyId).toLowerCase()); else _cache.clear();
+}
+
+async function _read(id, db) {
+  const { rows } = await db.query(
+    'SELECT feature, enabled, updated_at FROM company_features WHERE company_id = $1',
+    [id]
+  );
+  return view(rows);
+}
+
+async function forCompany(companyId, { db = pool } = {}) {
+  return _read(_id(companyId), db);
+}
+
+async function current(companyId, { db = pool, now = Date.now() } = {}) {
+  const id = _id(companyId);
+  const c = _cache.get(id);
+  if (c && now - c.at < TTL_MS) return c.v;
+  try {
+    const v = await _read(id, db);
+    if (_cache.size > 10_000) _cache.clear();
+    _cache.set(id, { at: now, v });
+    return v;
+  } catch (e) {
+    if (c) {
+      logger.warn('features', `company ${id}: read failed, using the last known switches: ${e && e.message}`);
+      return c.v;
+    }
+    throw Object.assign(new Error('Could not check your organization\'s settings right now. Try again.'), { status: 503, code: 'feature_unverified' });
+  }
+}
+
+async function isOn(companyId, feature, opts) {
+  if (!KEYS.includes(feature)) throw new Error(`unknown feature: ${feature}`);
+  const v = await current(companyId, opts);
+  return v[feature].on;
+}
+
+async function set(companyId, body, { db = pool } = {}) {
+  const id = _id(companyId);
+  const patch = cleanPatch(body);
+  const before = await _read(id, db);
+  for (const [k, on] of Object.entries(patch)) {
+    await db.query(
+      `INSERT INTO company_features AS f (company_id, feature, enabled, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (company_id, feature) DO UPDATE SET
+         enabled = EXCLUDED.enabled,
+         updated_at = CASE WHEN f.enabled = EXCLUDED.enabled THEN f.updated_at ELSE NOW() END`,
+      [id, k, on]
+    );
+  }
+  bust(id);
+  const after = await _read(id, db);
+  const changed = KEYS.filter((k) => before[k].on !== after[k].on);
+  return { features: after, changed };
+}
+
+function offBody(feature) {
+  return { error: OFF_MESSAGES[feature] || 'This feature is turned off for your organization.', code: 'feature_off', feature };
+}
+
+function requireFeature(feature, { whenOff } = {}) {
+  if (!KEYS.includes(feature)) throw new Error(`unknown feature: ${feature}`);
+  return async function featureGate(req, res, next) {
+    const companyId = req.company && req.company.id;
+    if (!companyId) return next();
+    let on;
+    try {
+      on = await isOn(companyId, feature);
+    } catch (e) {
+      const status = (e && e.status) || 503;
+      return res.status(status).json({ error: e.message, code: (e && e.code) || 'feature_unverified' });
+    }
+    if (on) return next();
+    if (typeof whenOff === 'function') return whenOff(req, res);
+    return res.status(403).json(offBody(feature));
+  };
+}
+
+module.exports = {
+  FEATURES, KEYS, TTL_MS, MESSAGES, OFF_MESSAGES,
+  view, cleanPatch, forCompany, current, isOn, set, bust, offBody, requireFeature,
+};

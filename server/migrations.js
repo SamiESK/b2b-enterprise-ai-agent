@@ -1001,6 +1001,14 @@ const STATEMENTS = [
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `ALTER TABLE onprem_license_state ENABLE ROW LEVEL SECURITY`,
+  `CREATE TABLE IF NOT EXISTS company_features (
+    company_id  UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    feature     TEXT NOT NULL CHECK (feature ~ '^[a-zA-Z][a-zA-Z0-9]{0,39}$'),
+    enabled     BOOLEAN NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (company_id, feature)
+  )`,
+  `ALTER TABLE company_features ENABLE ROW LEVEL SECURITY`,
 ];
 
 async function runMigrations() {

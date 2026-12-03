@@ -5,6 +5,7 @@ const express = require('express');
 const authenticate = require('../middleware/authenticate');
 const { pool } = require('../db');
 const logger = require('../logger');
+const { requireFeature } = require('../companyFeatures');
 
 const router = express.Router();
 router.use(authenticate);
@@ -16,7 +17,7 @@ async function resolveUserId(req) {
 
 const _itemText = (a) => (typeof a === 'string' ? a : (a && a.task) || '');
 
-router.get('/', async (req, res) => {
+router.get('/', requireFeature('dailyBrief', { whenOff: (_req, res) => res.json({ brief: null, off: true }) }), async (req, res) => {
   try {
     const userId = await resolveUserId(req);
     const dateStr = String(req.query.date || '');
@@ -113,7 +114,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.get('/history', async (req, res) => {
+router.get('/history', requireFeature('dailyBrief', { whenOff: (_req, res) => res.json({ briefs: [], off: true }) }), async (req, res) => {
   try {
     const userId = await resolveUserId(req);
     const limit = Math.max(1, Math.min(60, parseInt(req.query.limit, 10) || 14));
