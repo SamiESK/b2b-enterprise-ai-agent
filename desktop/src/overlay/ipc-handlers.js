@@ -34,7 +34,7 @@ import { renderImportedConvs } from './import.js';
 import { renderReply } from '../shared/markdown.js';
 import { renderCitations } from '../shared/citations.js';
 import { taskBlockCards } from './tasks.js';
-import { togglePicker, getAttachedFile, setAttachedFile, getContextPayload, getContextChipsForMessage, clearAllContext, renderChips, isScreenCtxEnabled } from './context-picker.js';
+import { togglePicker, addAttachment, getContextPayload, getContextChipsForMessage, clearAllContext, renderChips, isScreenCtxEnabled } from './context-picker.js';
 import { openImageLightbox } from '../shared/image-lightbox.js';
 import { appendAssistantNote } from '../shared/assistant-note.js';
 import { createAssistantSurface } from '../shared/assistant-surface.js';
@@ -1045,31 +1045,24 @@ try {
     _followRaf = requestAnimationFrame(step);
   }
 
-  let _pastedImages = [];
+  let _pasteCount = 0;
   inputField.addEventListener('paste', e => {
     const items = e.clipboardData?.items;
     if (!items) return;
     const imageItems = [...items].filter(i => i.type.startsWith('image/'));
     if (imageItems.length === 0) return;
     e.preventDefault();
-    let pending = imageItems.length;
     imageItems.forEach(item => {
       const blob = item.getAsFile();
-      if (!blob) { pending--; return; }
+      if (!blob) return;
       const reader = new FileReader();
       reader.onload = () => {
-        const base64 = reader.result.split(',')[1];
+        const base64 = String(reader.result || '').split(',')[1];
+        if (!base64) return;
         const ext = blob.type.split('/')[1] || 'png';
-        const imgNum = _pastedImages.length + 1;
-        const name = `pasted-image-${imgNum}.${ext}`;
-        _pastedImages.push({ type: 'image', name, mimeType: blob.type, base64, content: null, preview: null });
-        pending--;
-        if (pending <= 0) {
-          const combined = _pastedImages.length === 1
-            ? _pastedImages[0]
-            : { ..._pastedImages[0], name: `${_pastedImages.length} images`, _allImages: _pastedImages };
-          setAttachedFile(combined);
-        }
+        _pasteCount += 1;
+        const name = `pasted-image-${_pasteCount}.${ext}`;
+        addAttachment({ type: 'image', name, mimeType: blob.type, base64, content: null, preview: null }, { source: 'paste' });
       };
       reader.readAsDataURL(blob);
     });
@@ -1188,7 +1181,7 @@ try {
 
     const msgChips = getContextChipsForMessage();
     const ctxPayload = getContextPayload();
-    const fileContext = ctxPayload?.file || undefined;
+    const attachments = ctxPayload?.attachments || undefined;
 
     const userDiv = document.createElement('div');
     userDiv.className = 'chat-msg chat-msg-user';
@@ -1243,7 +1236,7 @@ try {
 
     const meetingCtx = ctxPayload?.meetingContext || _silentMeetingCtx || undefined;
     _silentMeetingCtx = null;
-    window.electronAPI.overlayChatSend(msg, fileContext, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled());
+    window.electronAPI.overlayChatSend(msg, attachments, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled());
     clearAllContext();
   }
 
@@ -2116,26 +2109,33 @@ try {
             _chips = [{ label: 'Screen Context', title: _snippet || 'Screen context' }];
           }
         }
-        if (m.attachedFile && m.attachedFile.name) {
+        const _files = Array.isArray(m.attachedFiles) && m.attachedFiles.length
+          ? m.attachedFiles
+          : (m.attachedFile && m.attachedFile.name ? [m.attachedFile] : []);
+        for (const _f of _files) {
+          if (!_f || !_f.name) continue;
           const fchip = document.createElement('div');
           fchip.className = 'conv-uploaded-file';
-          fchip.title = m.attachedFile.name;
+          fchip.title = _f.name;
           fchip.innerHTML =
             `<span class="conv-uploaded-file__icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>` +
             `<span class="conv-uploaded-file__name"></span>`;
-          fchip.querySelector('.conv-uploaded-file__name').textContent = m.attachedFile.name;
+          fchip.querySelector('.conv-uploaded-file__name').textContent = _f.name;
           bubble.appendChild(fchip);
           _text = _text.replace(/^\[File:[^\]]+\]\s*/i, '');
         }
         if (m.image) {
           const imgRow = document.createElement('div');
           imgRow.className = 'chat-msg-images';
-          const img = document.createElement('img');
-          img.className = 'chat-msg-image';
-          img.src = m.image;
-          img.title = 'Click to expand';
-          img.addEventListener('click', () => openImageLightbox(m.image));
-          imgRow.appendChild(img);
+          const _srcs = Array.isArray(m.images) && m.images.length ? m.images : [m.image];
+          for (const _src of _srcs) {
+            const img = document.createElement('img');
+            img.className = 'chat-msg-image';
+            img.src = _src;
+            img.title = 'Click to expand';
+            img.addEventListener('click', () => openImageLightbox(_src));
+            imgRow.appendChild(img);
+          }
           bubble.appendChild(imgRow);
           _text = _text.replace(/^\[File:[^\]]+\]\s*/i, '');
         }

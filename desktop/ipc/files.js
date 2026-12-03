@@ -6,6 +6,7 @@ const pathMod = require('path');
 const state = require('../lib/appState');
 
 const fileParseHost = require('../lib/fileParseHost');
+const { pathKey, attachLogLine } = require('../lib/pickedPath');
 
 function register(deps) {
   const _allowedPaths = new Set();
@@ -22,7 +23,7 @@ function register(deps) {
       throw new Error("File not found.");
     }
 
-    if (!_allowedPaths.has(resolved)) {
+    if (!_allowedPaths.has(pathKey(resolved))) {
       const home = require('os').homedir();
       let resolvedHome = home;
       try { resolvedHome = fs.realpathSync(home); } catch {}
@@ -34,6 +35,7 @@ function register(deps) {
       ];
       const inAllowedDir = allowed.some(dir => resolved.startsWith(dir + pathMod.sep));
       if (!inAllowedDir) {
+        console.warn(`[attach] refused name=${pathMod.basename(filePath)} reason=outside-allowed-folders picked=${_allowedPaths.size} path=${resolved}`);
         throw new Error("Access denied: file is outside allowed directories.");
       }
     }
@@ -43,10 +45,22 @@ function register(deps) {
     const { ATTACH_MAX_BYTES, megabytes } = require('../lib/attachLimits');
 
     if (stat.size > ATTACH_MAX_BYTES) {
+      console.warn(`[attach] refused name=${name} reason=too-large size=${stat.size}`);
       throw new Error(`File too large (max ${megabytes(ATTACH_MAX_BYTES)}): ${name}`);
     }
 
-    return fileParseHost.parse(filePath, resolved);
+    return fileParseHost.parse(filePath, resolved).then((parsed) => {
+      console.log(`[attach] parsed name=${name} type=${parsed && parsed.type} size=${stat.size}${parsed && Array.isArray(parsed._allImages) ? ` pages=${parsed._allImages.length}` : ''}`);
+      return parsed;
+    }, (err) => {
+      console.warn(`[attach] refused name=${name} reason=unreadable ${(err && err.message) || ''}`.trim());
+      throw err;
+    });
+  });
+
+  ipcMain.on("attach:log", (_, payload) => {
+    const line = attachLogLine(payload && payload.event, payload && payload.detail);
+    if (line) console.log(line);
   });
 
   ipcMain.on("strip-file-attached", (_, fileData) => {
@@ -71,13 +85,14 @@ function register(deps) {
     app.on('did-resign-active', () => { _appActive = false; });
   }
 
-  ipcMain.handle("open-file-picker", async () => {
+  ipcMain.handle("open-file-picker", async (_, opts) => {
+    const multiple = !!(opts && opts.multiple);
     if (process.platform === 'darwin' && !_appActive) {
       try { app.focus({ steal: true }); } catch {}
     }
     fileParseHost.warm();
     const { canceled, filePaths } = await dialog.showOpenDialog({
-      properties: ["openFile"],
+      properties: multiple ? ["openFile", "multiSelections"] : ["openFile"],
       filters: [
         { name: "All Supported", extensions: ["png","jpg","jpeg","gif","webp","bmp","pdf","docx","xlsx","csv","txt","md","json","log","yaml","yml","xml","html","htm"] },
         { name: "Images", extensions: ["png","jpg","jpeg","gif","webp","bmp"] },
@@ -85,8 +100,12 @@ function register(deps) {
       ],
     });
     if (canceled || filePaths.length === 0) return null;
-    _allowedPaths.add(pathMod.resolve(filePaths[0]));
-    return filePaths[0];
+    for (const fp of filePaths) {
+      const key = pathKey(fp);
+      if (key) _allowedPaths.add(key);
+    }
+    console.log(`[attach] picked count=${filePaths.length} names=${filePaths.map((fp) => pathMod.basename(fp)).join(', ').slice(0, 300)}`);
+    return multiple ? filePaths.slice() : filePaths[0];
   });
 
   ipcMain.handle('file:regen-from-spec', async (_, spec) => {
