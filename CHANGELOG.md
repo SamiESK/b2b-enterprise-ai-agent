@@ -37,7 +37,7 @@ An entry:
   routed to Sonnet 4.6 runs on Sonnet 5.5. Sonnet 5.5 is metered at its own
   price ($2 / $10 per million tokens)
 - Issue: #11
-- Pull request: #PRNUM
+- Pull request: #19
 
 ### 2026-12-03  Company feature switches: voice and the daily brief (desktop)
 - Requested by: GOFSCO
