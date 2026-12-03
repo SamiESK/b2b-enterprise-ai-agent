@@ -4,7 +4,7 @@
   "edition": "cloud",
   "api": "https://modhs-staging.tryquickmind.com",
   "versions": {
-    "test": "v1.1.0",
+    "test": null,
     "live": null
   }
 }
