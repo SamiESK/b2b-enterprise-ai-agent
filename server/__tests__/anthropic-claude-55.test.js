@@ -130,8 +130,14 @@ describe('thinking level on Claude 5.5', () => {
     }
   });
 
-  it('Haiku 5.5 keeps thinking off and is sent no level; Sonnet 4.6 is sent neither', async () => {
-    for (const [id, thinking] of [['anthropic/claude-haiku-5.5', { type: 'disabled' }], ['anthropic/claude-sonnet-4.6', undefined]]) {
+  it('Sonnet 4.6 runs on its successor on an Anthropic key, so it thinks like Sonnet 5.5', async () => {
+    replies = [sseResponse(antText(['ok']))];
+    await onAnthropic(() => collect(G.llmStream('s', 'hi', 'anthropic/claude-sonnet-4.6')));
+    expect(calls[0].body).toMatchObject({ model: 'claude-sonnet-5-5', output_config: { effort: 'medium' }, thinking: { type: 'adaptive', display: 'summarized' } });
+  });
+
+  it('Haiku 5.5 keeps thinking off and is sent no level; an older Claude (Sonnet 4.5) is sent neither', async () => {
+    for (const [id, thinking] of [['anthropic/claude-haiku-5.5', { type: 'disabled' }], ['anthropic/claude-sonnet-4.5', undefined]]) {
       calls = [];
       replies = [sseResponse(antText(['ok']))];
       await onAnthropic(() => collect(G.llmStream('s', 'hi', id)));
@@ -139,6 +145,7 @@ describe('thinking level on Claude 5.5', () => {
       await onAnthropic(() => G.llmCompletion('s', 'hi', id, 40));
       replies = [toolReply('end_turn', [{ type: 'text', text: 'ok' }])];
       await onAnthropic(() => TL._internal._toolCompletion(id, [{ role: 'user', content: 'Friday?' }], 3000, tools, {}));
+      expect(new Set(calls.map((c) => c.body.model)), id).toEqual(new Set([id.replace('anthropic/', '').replace(/\./g, '-')]));
       for (const c of calls) {
         expect(c.body, id).not.toHaveProperty('output_config');
         expect(c.body.thinking, id).toEqual(thinking);

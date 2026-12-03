@@ -180,7 +180,8 @@ describe('Anthropic, through the official SDK', () => {
     }
     calls = [];
     replies = [sseResponse(antText(['ok']))];
-    await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'anthropic/claude-sonnet-4.6')));
+    await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'anthropic/claude-sonnet-4.5')));
+    expect(calls[0].body.model).toBe('claude-sonnet-4-5');
     expect(calls[0].body).not.toHaveProperty('thinking');
     expect(calls[0].body).not.toHaveProperty('output_config');
   });
