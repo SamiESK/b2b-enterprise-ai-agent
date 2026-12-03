@@ -132,8 +132,10 @@ describe('each call runs on the company key for its model, with that key', () =>
       await G.llmCompletion('sys', 'hi', M['fast-reply'], 50);
     });
     expect(calls.map((c) => c.host)).toEqual(['api.anthropic.com', 'api.openai.com', 'openrouter.ai', 'openrouter.ai']);
-    expect(calls[0].headers.get('x-api-key')).toBe(CO_ANT);
+    expect(calls[0].headers.get('authorization')).toBe(`Bearer ${CO_ANT}`);
     expect(calls[0].body.model).toBe('claude-sonnet-4-6');
+    expect(calls[0].headers.get('anthropic-version')).toBe('2026-10-21');
+    for (const f of ['temperature', 'top_p', 'top_k']) expect(calls[0].body, f).not.toHaveProperty(f);
     expect(calls[1].headers.get('authorization')).toBe(`Bearer ${CO_OAI}`);
     expect(calls[2].headers.get('authorization')).toBe(`Bearer ${CO_OR}`);
     expect(calls[2].body.model).toBe(M.gemini);
@@ -146,8 +148,8 @@ describe('each call runs on the company key for its model, with that key', () =>
       await drain(G.llmStream('sys', 'hi', M['claude-opus']));
       await drain(G.llmStreamWithHistory('sys', [{ role: 'user', content: 'hi' }], M.gemini));
     });
-    expect(calls.map((c) => [c.host, c.headers.get('x-api-key') || c.headers.get('authorization')])).toEqual([
-      ['api.anthropic.com', CO_ANT],
+    expect(calls.map((c) => [c.host, c.headers.get('authorization')])).toEqual([
+      ['api.anthropic.com', `Bearer ${CO_ANT}`],
       ['openrouter.ai', `Bearer ${CO_OR}`],
     ]);
   });
@@ -156,7 +158,7 @@ describe('each call runs on the company key for its model, with that key', () =>
     await onCompany({ have: ['anthropic', 'openai'] })(() => G.llmCompletion('sys', 'hi', M.gemini, 50));
     await onCompany({ have: ['openai'] })(() => G.llmCompletion('sys', 'hi', M.gemini, 50));
     expect(calls.map((c) => c.host)).toEqual(['api.anthropic.com', 'api.openai.com']);
-    expect(calls[0].headers.get('x-api-key')).toBe(CO_ANT);
+    expect(calls[0].headers.get('authorization')).toBe(`Bearer ${CO_ANT}`);
     expect(calls[0].body.model).toMatch(/^claude-/);
     expect(calls[1].body.model).toMatch(/^gpt-/);
   });

@@ -26,6 +26,17 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  Anthropic SDK 1.16.0 (API version 2026-10-21)
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: no change people notice. Claude calls on a company Anthropic key go
+  through the current SDK and API version; the key is sent as
+  `Authorization: Bearer` instead of `X-Api-Key` (the API accepts both). The
+  SDK's licence is now Apache 2.0
+- Issue: #11
+- Pull request: #PRNUM
+
 ### 2026-12-03  Server no longer stops while sending a large file; no empty files; Redis on on-prem servers
 - Requested by: GOFSCO
 - Area: server | infra

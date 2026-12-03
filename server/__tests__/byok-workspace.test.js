@@ -53,7 +53,8 @@ describe('the key check sends it', () => {
     const seen = [];
     expect(await checkAnthropic(KEY, { workspaceId: WS, fetch: fakeFetch(200, ok, seen) })).toEqual({ outcome: 'ok' });
     expect(seen[0].headers.get('anthropic-workspace-id')).toBe(WS);
-    expect(seen[0].headers.get('x-api-key')).toBe(KEY);
+    expect(seen[0].headers.get('authorization')).toBe(`Bearer ${KEY}`);
+    expect(seen[0].headers.get('x-api-key')).toBeNull();
   });
 
   it('and never when there is none', async () => {
