@@ -26,6 +26,22 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  Claude 5.5: thinking level, paused web search, refusals
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: on a company Anthropic key, chat answers on Claude Sonnet 5.5 and
+  Opus 5.5 think at a medium level and background work at a low level, so
+  fewer output tokens are billed (settable per model with
+  `ANTHROPIC_SONNET_CHAT_EFFORT` and similar). Background work on these
+  models has room to think and still answer. A long think no longer trips
+  the 90 s stall check. A web answer whose search was paused is continued
+  instead of stopping half way, and Sonnet 5.5 and Opus 5.5 use the newer
+  web search that filters results. When Claude declines a request, the user
+  is told so in one plain sentence. Haiku and OpenRouter are unchanged
+- Issue: #21
+- Pull request: #PR
+
 ### 2026-12-03  The agent makes PowerPoint decks
 - Requested by: GOFSCO
 - Area: server, desktop, infra

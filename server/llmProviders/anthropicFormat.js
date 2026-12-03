@@ -4,6 +4,12 @@
 const EPHEMERAL = Object.freeze({ type: 'ephemeral' });
 
 const WEB_SEARCH_TOOL = Object.freeze({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
+const WEB_SEARCH_TOOL_FILTERED = Object.freeze({ type: 'web_search_20260209', name: 'web_search', max_uses: 3 });
+const FILTERED_SEARCH_MODELS = /^claude-(?:(?:fable|mythos)-.+|opus-(?:5-5|5|4-[6-8])|sonnet-(?:5-5|5|4-6))(?:-\d{8})?$/;
+
+function webSearchTool(native) {
+  return FILTERED_SEARCH_MODELS.test(String(native || '')) ? WEB_SEARCH_TOOL_FILTERED : WEB_SEARCH_TOOL;
+}
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 
@@ -135,6 +141,16 @@ function normalizeUsage(u) {
   };
 }
 
+const USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+
+function addUsage(total, u) {
+  if (!u) return total;
+  if (!total) return { ...u };
+  const out = { ...total };
+  for (const k of USAGE_FIELDS) if (u[k] != null || out[k] != null) out[k] = (Number(out[k]) || 0) + (Number(u[k]) || 0);
+  return out;
+}
+
 function textOf(message) {
   return ((message && message.content) || []).filter((b) => b && b.type === 'text').map((b) => b.text).join('');
 }
@@ -166,6 +182,6 @@ function citationAnnotations(citations, start, end) {
 }
 
 module.exports = {
-  WEB_SEARCH_TOOL, imageBlock, contentBlocks, systemBlocks, toAnthropic, toAnthropicTools,
+  WEB_SEARCH_TOOL, WEB_SEARCH_TOOL_FILTERED, webSearchTool, addUsage, imageBlock, contentBlocks, systemBlocks, toAnthropic, toAnthropicTools,
   normalizeUsage, textOf, toOpenAiCompletion, citationAnnotations,
 };

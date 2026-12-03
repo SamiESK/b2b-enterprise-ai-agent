@@ -167,16 +167,22 @@ describe('Anthropic, through the official SDK', () => {
     expect(c.body).not.toHaveProperty('tools');
   });
 
-  it('Claude Haiku 5.x is asked not to think (QuickDot\'s model); no other Claude is sent a thinking setting', async () => {
+  it('Claude Haiku 5.x is asked not to think (QuickDot\'s model); Opus and Sonnet 5.5 think at a set level; older Claude is sent no thinking setting', async () => {
     replies = [sseResponse(antText(['ok']))];
     await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'anthropic/claude-haiku-5.5')));
     expect(calls[0].body).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'disabled' } });
-    for (const id of ['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.6']) {
+    expect(calls[0].body).not.toHaveProperty('output_config');
+    for (const id of ['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5']) {
       calls = [];
       replies = [sseResponse(antText(['ok']))];
       await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', id)));
-      expect(calls[0].body, id).not.toHaveProperty('thinking');
+      expect(calls[0].body, id).toMatchObject({ thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'medium' } });
     }
+    calls = [];
+    replies = [sseResponse(antText(['ok']))];
+    await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'anthropic/claude-sonnet-4.6')));
+    expect(calls[0].body).not.toHaveProperty('thinking');
+    expect(calls[0].body).not.toHaveProperty('output_config');
   });
 
   it('web questions use Anthropic\'s own search; its citations come back as sources, minus our own context echoed back', async () => {
