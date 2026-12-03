@@ -6,6 +6,7 @@ const https        = require('https');
 const authenticate = require('../middleware/authenticate');
 const logger       = require('../logger');
 const { TRANSCRIBE } = require('../config');
+const { requireFeature } = require('../companyFeatures');
 
 const router = express.Router();
 router.use(authenticate);
@@ -32,7 +33,7 @@ function postJson(hostname, path, headers, body) {
   });
 }
 
-router.get('/token', async (req, res) => {
+router.get('/token', requireFeature('voice'), async (req, res) => {
   const projectId = process.env.DEEPGRAM_PROJECT_ID;
   const mgmtKey   = process.env.DEEPGRAM_MANAGEMENT_KEY || process.env.DEEPGRAM_API_KEY;
 

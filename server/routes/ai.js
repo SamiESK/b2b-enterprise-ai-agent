@@ -35,6 +35,7 @@ const { buildTranscribeVocabulary } = require('../transcribeVocabulary');
 const logger = require('../logger');
 const { client: redisClient } = require('../redis');
 const { keepAlive } = require('../sseKeepAlive');
+const { requireFeature } = require('../companyFeatures');
 const fileSpecGuard = require('../fileSpecGuard');
 const { retrieveRelevantChunks, retrieveMeetingChunks } = require('../rag');
 
@@ -1915,7 +1916,7 @@ router.post('/quickdot', activity.track('quickdot'), withLlmAuth, async (req, re
   }
 });
 
-router.post('/tts', async (req, res) => {
+router.post('/tts', requireFeature('voice'), async (req, res) => {
   const { text } = req.body || {};
   if (!text || typeof text !== 'string' || !text.trim()) {
     return res.status(400).json({ error: 'text is required' });
@@ -1982,7 +1983,7 @@ router.post('/chat', activity.track('chat'), withLlmAuth, async (req, res) => {
 });
 
 
-router.post('/transcribe', activity.track('dictation_cleanup'), async (req, res) => {
+router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('voice'), async (req, res) => {
   let _slow = null;
   let _heard = '';
   try {
@@ -2166,7 +2167,7 @@ router.post('/transcribe', activity.track('dictation_cleanup'), async (req, res)
 });
 
 
-router.post('/log-dictation', activity.track('dictation'), async (req, res) => {
+router.post('/log-dictation', activity.track('dictation'), requireFeature('voice'), async (req, res) => {
   try {
     const { rawText, cleanedText, appContext, fieldContext, confidence, wordCount, path: cleanupPath, durationSeconds } = req.body || {};
     if (!rawText) return res.status(400).json({ error: 'rawText required' });
@@ -2193,7 +2194,7 @@ router.post('/log-dictation', activity.track('dictation'), async (req, res) => {
   }
 });
 
-router.post('/dictation-warm', (req, res) => {
+router.post('/dictation-warm', requireFeature('voice'), (req, res) => {
   res.status(202).json({ ok: true });
   primeDictationCache().catch(() => {});
 });

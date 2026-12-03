@@ -13,6 +13,7 @@ const { upsertUser } = require('../db/users');
 const { hit } = require('../rateLimit');
 const { licenseState } = require('../enterpriseLicense');
 const companyPolicies = require('../companyPolicies');
+const companyFeatures = require('../companyFeatures');
 const companyAudit = require('../companyAudit');
 const { pool } = require('../db');
 const logger = require('../logger');
@@ -263,6 +264,10 @@ router.get('/me', authenticate.allowInactiveLicense, authenticate, async (req, r
       license: { ok: st.ok, reason: st.reason },
       policies: await companyPolicies.forCompany(req.company.id).catch((e) => {
         logger.warn('enterprise', `me: policies unreadable: ${e && e.message}`);
+        return null;
+      }),
+      features: await companyFeatures.current(req.company.id).catch((e) => {
+        logger.warn('enterprise', `me: features unreadable: ${e && e.message}`);
         return null;
       }),
     };
@@ -620,7 +625,11 @@ const POLICY_WORDS = { 'on-locked': 'On for everyone', on: 'On, each person can 
 router.get('/policies', authenticate, requireMember, async (req, res) => {
   try {
     const admin = req.company.role === 'admin';
-    res.json({ policies: admin ? await companyPolicies.forAdmin(req.company.id) : await companyPolicies.forCompany(req.company.id), admin });
+    const [policies, features] = await Promise.all([
+      admin ? companyPolicies.forAdmin(req.company.id) : companyPolicies.forCompany(req.company.id),
+      companyFeatures.current(req.company.id).catch(() => null),
+    ]);
+    res.json({ policies, features, featuresSetBy: 'provider', admin });
   } catch (e) { sendError(res, e, 'policies'); }
 });
 

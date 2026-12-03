@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-03 06:47 UTC
+Last updated: 2026-12-03 07:12 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -108,6 +108,23 @@ sudo qm-onprem update          # pull the newest on-prem image and restart
 sudo qm-onprem status          # /health, the license, the certificate fingerprint
 sudo qm-onprem logs api        # live logs
 ```
+
+### Company features
+
+Some features can be turned off for the company on this server. Only the
+server's operator can do it, with the server's own admin token (read from its
+settings, never printed); company admins see the result, read-only, in the
+app's Policies page.
+
+```bash
+sudo qm-onprem feature                 # each feature: on or off, and since when
+sudo qm-onprem feature voice off       # dictation, spoken commands, read aloud, AI Voice
+sudo qm-onprem feature dailyBrief off  # the Home card and the morning notification
+```
+
+The server applies a change within 30 seconds; apps follow within about 10
+minutes. Nothing stored is deleted: turning a feature back on shows it again.
+With more than one company on the server, set `QM_COMPANY=<company id>`.
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).
