@@ -1,10 +1,28 @@
-
 services:
   api:
+    depends_on:
+      redis: { condition: service_started }
     volumes:
       - /data/quickmind/onprem/cert.pem:/etc/quickmind/server-cert.pem:ro
     environment:
       NODE_EXTRA_CA_CERTS: /etc/quickmind/server-cert.pem
+      REDIS_URL: redis://redis:6379
+
+  redis:
+    image: redis:8.2.11-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "2gb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    stop_grace_period: 10s
+    logging:
+      driver: local
+      options:
+        max-size: 20m
+        max-file: "5"
 
   caddy:
     profiles: []

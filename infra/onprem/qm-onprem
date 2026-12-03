@@ -74,8 +74,8 @@ cmd_install() {
   dc exec -T postgres psql -U qm_admin -d postgres -v ON_ERROR_STOP=1 -q \
     <<< 'DO $$ BEGIN CREATE ROLE postgres NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;' >/dev/null
 
-  log "start tei + gotrue + api + the edge"
-  dc up -d --quiet-pull tei gotrue api caddy
+  log "start redis + tei + gotrue + api + the edge"
+  dc up -d --quiet-pull redis tei gotrue api caddy
   dc up -d --quiet-pull netdata dozzle
   wait_health "$API_TAG"
 }

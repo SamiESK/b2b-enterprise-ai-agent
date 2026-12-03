@@ -26,6 +26,18 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  Server no longer stops while sending a large file; no empty files; Redis on on-prem servers
+- Requested by: GOFSCO
+- Area: server | infra
+- Needs: server update; on an on-prem server also the stack files laid again
+  (the on-prem layer gains a Redis service)
+- Effect: a large generated file no longer stops the server; a file with
+  nothing in it is not produced (the answer says what is missing); images and
+  documents attached in one message are available to later messages on an
+  on-prem server
+- Issue: #4
+- Pull request: #8
+
 ### 2026-12-03  Daily work folder: workflow and actions log
 - Requested by: GOFSCO
 - Area: docs

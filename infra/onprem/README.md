@@ -1,5 +1,7 @@
 # A fully on-prem server
 
+Last updated: 2026-12-03 06:47 UTC
+
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
 by us over their VPN, with their data sources inside the network.
@@ -109,6 +111,21 @@ sudo qm-onprem logs api        # live logs
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).
+
+## Redis
+
+The on-prem stack runs its own Redis (`redis`, on the stack's network only, no
+port published, nothing written to disk, 2 GB ceiling). The API uses it for
+what it uses Redis for everywhere: the attachments a conversation carries
+into its later messages (2 hours), rate-limit counters, one-time codes and job
+locks. Without it, an image or document attached in one message is not
+available to the next. `qm-onprem status` shows `redis: shared` when the API
+is using it.
+
+A change to the stack files (a new service, a setting in a compose file)
+reaches a server by laying the bundle again (`bootstrap.sh` from
+`scripts/pack-stack.sh`), then `sudo qm-onprem update`. `update` alone only
+changes the API image.
 
 ## Watching the server
 
