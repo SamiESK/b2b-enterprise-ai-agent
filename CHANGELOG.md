@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+## v1.1.0, 2026-12-03
+
 ### 2026-12-03  Releases are versions; clients run the version they name
 - Requested by: internal
 - Area: infra, docs
