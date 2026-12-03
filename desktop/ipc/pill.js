@@ -67,6 +67,10 @@ const _notifyHandlers = new Map();
 const NOTIFY_HANDLER_MAX = 32;
 
 let _store = null;
+
+function _voiceOff() {
+  try { return !require('../lib/companyFeatures').has('voice'); } catch { return false; }
+}
 function _notifySoundOff() {
   try { return _store && _store.get('notificationSound') === false; } catch { return false; }
 }
@@ -1228,6 +1232,7 @@ function register(deps) {
   });
 
   ipcMain.on("pill-trigger-dictation", () => {
+    if (_voiceOff()) return;
     if (deps.isAnyPillRecording()) return;
     if (state.magicDotWindow && !state.magicDotWindow.isDestroyed()) {
       state.magicDotWindow.close();
@@ -1249,6 +1254,10 @@ function register(deps) {
   });
 
   ipcMain.on("pill-trigger-command", async () => {
+    if (_voiceOff()) {
+      try { windowManager.togglePill(store); } catch (e) { console.warn('[pill] open strip for typing:', e.message); }
+      return;
+    }
     if (deps.isAnyPillRecording()) return;
     captureLastFocusedApp();
     state.currentPillMode = "command";

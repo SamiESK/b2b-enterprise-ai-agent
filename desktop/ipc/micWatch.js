@@ -18,6 +18,7 @@ function register() {
 
   ipcMain.on('mic:connected', (_e, p) => {
     if (!p || typeof p.id !== 'string' || !p.id) return;
+    try { if (!require('../lib/companyFeatures').has('voice')) return; } catch {}
     if (_busy()) { console.log('[mic-watch] a microphone connected mid-recording — not interrupting'); return; }
     const name = _name(p.name);
     let pill;

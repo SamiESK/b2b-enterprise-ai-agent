@@ -26,6 +26,20 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  Company feature switches: voice and the daily brief (desktop)
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update (needs the server change from #15 first)
+- Effect: when the provider turns voice off for a company, its app shows no
+  microphone, dictation, read aloud or AI Voice control anywhere, the
+  dictation hotkey does nothing, and the command hotkey opens the strip for
+  typing; Dictations, Dictionary and Snippets pages are hidden. With the daily
+  brief off, the Home card, its settings row and the morning notification are
+  gone. Admins see both switches read-only on the Policies page. Nothing
+  stored is deleted
+- Issue: #12
+- Pull request: #PRNUM
+
 ### 2026-12-03  One model table
 - Requested by: GOFSCO
 - Area: server

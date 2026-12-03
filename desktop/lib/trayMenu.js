@@ -204,14 +204,16 @@ function buildTrayTemplate(s, act = {}) {
 
   out.push({ label: 'Check for updates…', click: fn('checkUpdates') });
   out.push(SEP);
-  out.push({ label: 'Paste last dictation', enabled: !!snap.lastDictation, click: fn('pasteLast') });
-  out.push(SEP);
+  if (snap.voice !== false) {
+    out.push({ label: 'Paste last dictation', enabled: !!snap.lastDictation, click: fn('pasteLast') });
+    out.push(SEP);
+  }
 
   out.push({ label: 'Shortcuts…', click: fn('shortcuts') });
   const mics = snap.mics || { devices: [], selected: '', defaultLabel: '', builtIn: '' };
   const known = (mics.devices || []).some((d) => d.id === mics.selected);
   const autoDetect = { label: mics.defaultLabel ? `Auto-detect (${mics.defaultLabel})` : 'Auto-detect', type: 'radio' };
-  out.push({
+  if (snap.voice !== false) out.push({
     label: 'Microphone',
     submenu: [
       ...(mics.builtIn

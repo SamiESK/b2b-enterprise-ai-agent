@@ -86,6 +86,13 @@ function setUpdates(on) {
   _brand = _compute();
 }
 
+function featuresChanged() {
+  if (!_edition || !_edition.enterprise) return _brand;
+  _brand = _compute();
+  _broadcast();
+  return _brand;
+}
+
 function logoFile() {
   if (!_brand.enterprise) return null;
   const dir = _cacheDir();
@@ -188,4 +195,4 @@ function _reset({ app = null, edition = null, updates = false } = {}) {
   _app = app; _edition = edition; _updates = !!updates; _brand = edition ? _compute() : DEFAULT; _listeners = [];
 }
 
-module.exports = { init, get, edition, setUpdates, isEnterprise, text, logoFile, appImage, appIco, onChange, refresh, activate, registerIpc, DEFAULT, _reset };
+module.exports = { init, get, edition, setUpdates, featuresChanged, isEnterprise, text, logoFile, appImage, appIco, onChange, refresh, activate, registerIpc, DEFAULT, _reset };

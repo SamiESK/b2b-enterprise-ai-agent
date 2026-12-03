@@ -116,7 +116,9 @@ function featureCss(b) {
   const off = Array.isArray(b && b.off) ? b.off.filter((f) => /^[a-zA-Z]+$/.test(f)) : [];
   if (!off.length) return '';
   let out = `${off.map((f) => `[data-qm-feature~="${f}"]`).join(',')}{display:none !important;}\n`;
-  if (off.includes('meetings')) out += '.home-stats{grid-template-columns:repeat(3,1fr) !important;}\n';
+  const tiles = 4 - (off.includes('meetings') ? 1 : 0) - (off.includes('voice') ? 2 : 0);
+  if (tiles < 4) out += `.home-stats{grid-template-columns:repeat(${tiles},1fr) !important;}\n`;
+  if (off.includes('voice')) out += '.home-columns{grid-template-columns:1fr !important;}\n';
   return out;
 }
 

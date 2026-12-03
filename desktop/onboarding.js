@@ -663,6 +663,13 @@ const FLOWS = {
 const BRAND = { ...((window.qmBrand && window.qmBrand.get && window.qmBrand.get()) || { enterprise: false, name: 'QuickMind' }) };
 const OFF = new Set(BRAND.enterprise && Array.isArray(BRAND.off) ? BRAND.off : []);
 const NO_MEETINGS = OFF.has('meetings');
+const VOICE_TOUR = new Set(['meet-pill', 'cmd-press', 'cmd-ai', 'dict-intro', 'dict-demo']);
+function voiceOff() {
+  try {
+    const b = window.qmBrand && window.qmBrand.get && window.qmBrand.get();
+    return !!(b && b.enterprise && Array.isArray(b.off) && b.off.includes('voice'));
+  } catch { return false; }
+}
 const ENT_NEEDS_KEY = !!BRAND.needsActivation;
 const KEY_MATCH = {
   'cmd-press': (e) => matchAccel(e, shortcuts.command),
@@ -686,7 +693,9 @@ root.appendChild(stage);
 
 function flow() {
   if (mode !== 'enterprise') return FLOWS[mode];
-  return FLOWS.enterprise.filter((s) => (s !== 'ent-key' || ENT_NEEDS_KEY) && (s !== 'ent-team' || session.role === 'admin'));
+  const noVoice = voiceOff();
+  return FLOWS.enterprise.filter((s) => (s !== 'ent-key' || ENT_NEEDS_KEY) && (s !== 'ent-team' || session.role === 'admin')
+    && !(noVoice && VOICE_TOUR.has(s)) && !(noVoice && !IS_MAC && s === 'permissions'));
 }
 function step() { return flow()[index]; }
 const TOUR_STEPS = new Set(['spin-intro', 'meet-pill', 'cmd-press', 'cmd-ai', 'dict-intro', 'dict-demo', 'hotkeys']);
@@ -1651,7 +1660,7 @@ const PERM_ICON = {
 };
 
 function PermissionsScreen() {
-  const steps = IS_MAC ? ['mic', 'access', 'screen'] : ['mic'];
+  const steps = IS_MAC ? (voiceOff() ? ['access', 'screen'] : ['mic', 'access', 'screen']) : ['mic'];
   const on = { mic: false, access: false, screen: false };
   let screenOnReopen = false;
   let cur = 0;

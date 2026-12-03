@@ -6,7 +6,10 @@ export function featureOff(name) {
   } catch { return false; }
 }
 
-export const FEATURE_VIEWS = Object.freeze({ meetingsView: 'meetings', quickDotView: 'quickDot' });
+export const FEATURE_VIEWS = Object.freeze({
+  meetingsView: 'meetings', quickDotView: 'quickDot',
+  dictationsView: 'voice', dictionaryView: 'voice', snippetsView: 'voice',
+});
 
 export function viewOff(viewId) {
   const f = FEATURE_VIEWS[viewId];

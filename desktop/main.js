@@ -196,6 +196,15 @@ authRemember.init(store);
 const companyPolicy = require('./lib/companyPolicy');
 companyPolicy.init({ store, isEnterprise: () => brand.isEnterprise(), signedIn: () => !!store.get('authUser') });
 companyPolicy.setFetcher(() => require(path.join(serverPath, 'apiClient')).enterprisePolicies());
+const serverFeatures = require('./lib/serverFeatures');
+if (serverFeatures.init({ store }).length) brand.featuresChanged();
+serverFeatures.onChange(({ changed }) => {
+  brand.featuresChanged();
+  if (changed.includes('voice')) {
+    try { if (state.mainWindow && !state.mainWindow.isDestroyed()) shortcuts.registerShortcut(store, clipboardAndCapture); } catch (e) { console.warn('[company-features] hotkeys:', e.message); }
+    try { require('./lib/trayController').refresh('all'); } catch {}
+  }
+});
 
 conversationMatcher.init({ chatCompletionWithMessages: chatViaAPI, store });
 
@@ -399,6 +408,7 @@ ipcPill.register({
 });
 
 ipcMain.handle('synthesize-speech', async (_e, { text } = {}) => {
+  try { if (!require('./lib/companyFeatures').has('voice')) return { error: 'voice_off' }; } catch {}
   const t = String(text || '').trim();
   console.log(`[synthesize-speech] request: ${t.length} chars`);
   try {

@@ -1,3 +1,4 @@
+import { featureOff } from '../shared/company-features.js';
 
 let _audio = null;
 let _activeBtn = null;
@@ -45,6 +46,7 @@ async function _fetchAudioUrl(text) {
 }
 
 export async function speak(text, btn = null) {
+  if (featureOff('voice')) return;
   const clean = (text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return;
   if (_activeBtn === btn && btn && _audio) { stopSpeaking(); return; }
@@ -69,12 +71,14 @@ export async function speak(text, btn = null) {
 export function makeSpeakBtn(getTextFn) {
   const btn = document.createElement('button');
   btn.className = 'chat-msg-speak tts-btn';
+  btn.setAttribute('data-qm-feature', 'voice');
   _setBtn(btn, 'idle');
   btn.addEventListener('click', (e) => { e.stopPropagation(); speak(getTextFn(), btn); });
   return btn;
 }
 
 export async function isAiVoiceMode() {
+  if (featureOff('voice')) return false;
   try { const ss = await window.electronAPI.getStripSettings(); return !!(ss && ss.aiVoiceMode); }
   catch { return false; }
 }
