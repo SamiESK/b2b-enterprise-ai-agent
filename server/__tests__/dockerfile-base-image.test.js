@@ -13,7 +13,7 @@ describe('the API image', () => {
   });
 
   it('a refused pull is tried once more from Google\'s mirror of the same image (2026-10-12)', () => {
-    for (const wf of ['deploy.yml', 'image.yml']) {
+    for (const wf of ['release.yml', 'image.yml']) {
       const deploy = readFileSync(resolve(__dirname, '../../.github/workflows', wf), 'utf8');
       expect(deploy, wf).toMatch(/if ! build; then[\s\S]*?build --build-arg "NODE_IMAGE=mirror\.gcr\.io\/library\/node:22-bookworm-slim"/);
       expect(deploy, wf).not.toMatch(/NODE_IMAGE=(docker\.io\/)?(library\/)?node:/);

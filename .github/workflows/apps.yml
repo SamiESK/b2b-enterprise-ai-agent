@@ -5,13 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       client:
-        description: Which client's app (a folder under clients/)
+        description: Which client's app (a folder under clients/, e.g. gofsco). A manual run is a test build only; it is never published.
         required: true
-        type: choice
-        options:
-          - gofsco
-          - modhs
-          - all
+        type: string
+      tag:
+        description: Release tag to build (e.g. v1.2.0); blank = this branch as it is now
+        required: false
+        type: string
+        default: ''
       platform:
         description: Which app to build
         type: choice
@@ -30,6 +31,34 @@ on:
         required: false
         type: string
         default: ''
+  workflow_call:
+    inputs:
+      client:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      publish:
+        required: false
+        type: boolean
+        default: false
+      environment:
+        required: false
+        type: string
+        default: ''
+      platform:
+        required: false
+        type: string
+        default: both
+      api_url:
+        required: false
+        type: string
+        default: ''
+      server_cert_b64:
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: apps-${{ inputs.client }}
@@ -42,19 +71,30 @@ env:
   VERSION_OFFSET: '100'
 
 jobs:
+  gate:
+    name: Approval for ${{ inputs.environment }}
+    if: inputs.environment != ''
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: echo "Approved for $ENVIRONMENT"
+
   clients:
-    name: Which clients
+    name: Which client
+    needs: gate
+    if: always() && (needs.gate.result == 'success' || needs.gate.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       list: ${{ steps.pick.outputs.list }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - name: Pick the clients
+      - name: Pick the client
         id: pick
         env:
           CLIENT: ${{ inputs.client }}
-          BRANCH: ${{ github.ref_name }}
         run: node scripts/clients.js pick >> "$GITHUB_OUTPUT"
 
   windows:
@@ -83,11 +123,19 @@ jobs:
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+
+      - name: The client's folder, as it is on this branch now
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: _client
+          sparse-checkout: clients
 
       - name: The on-prem certificate, from the client's folder
         if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
         shell: bash
-        run: echo "SERVER_CERT_PEM=$(base64 < "$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
+        run: echo "SERVER_CERT_PEM=$(base64 < "_client/$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -107,9 +155,15 @@ jobs:
       - name: Set version
         shell: bash
         working-directory: desktop
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
-          VER="${BASE}.$(( ${{ github.run_number }} + VERSION_OFFSET ))"
+          if [ -n "$TAG" ]; then
+            VER="${TAG#v}"
+          else
+            BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+            VER="${BASE}.$(( ${{ github.run_number }} + VERSION_OFFSET ))"
+          fi
           echo "Building version $VER"
           echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
           npm version "$VER" --no-git-tag-version --allow-same-version
@@ -138,7 +192,7 @@ jobs:
         run: |
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/$CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/_client/$CLIENT_LOGO"
           elif [ -n "$SERVER_CERT_PEM" ]; then
             echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1
@@ -188,7 +242,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to the company's update feed
-        if: matrix.client.publish
+        if: inputs.publish
         shell: bash
         working-directory: desktop/dist-company
         env:
@@ -262,11 +316,19 @@ jobs:
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+
+      - name: The client's folder, as it is on this branch now
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: _client
+          sparse-checkout: clients
 
       - name: The on-prem certificate, from the client's folder
         if: env.SERVER_CERT_PEM == '' && env.CLIENT_CERT != ''
         shell: bash
-        run: echo "SERVER_CERT_PEM=$(base64 < "$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
+        run: echo "SERVER_CERT_PEM=$(base64 < "_client/$CLIENT_CERT" | tr -d '\n')" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -289,9 +351,15 @@ jobs:
 
       - name: Set version
         working-directory: desktop
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
-          VER="${BASE}.$(( ${{ github.run_number }} + VERSION_OFFSET ))"
+          if [ -n "$TAG" ]; then
+            VER="${TAG#v}"
+          else
+            BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+            VER="${BASE}.$(( ${{ github.run_number }} + VERSION_OFFSET ))"
+          fi
           echo "Building version $VER"
           echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
           npm version "$VER" --no-git-tag-version --allow-same-version
@@ -315,7 +383,7 @@ jobs:
         run: |
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/$CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/_client/$CLIENT_LOGO"
           elif [ -n "$SERVER_CERT_PEM" ]; then
             echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1
@@ -368,7 +436,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to the company's update feed
-        if: matrix.client.publish
+        if: inputs.publish
         working-directory: desktop/dist-company
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

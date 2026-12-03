@@ -3,5 +3,8 @@
   "companyId": "3540a5c3-74a6-4b12-ba40-f828b8b540a4",
   "edition": "onprem",
   "api": "https://192.168.0.101",
-  "servers": {}
+  "versions": {
+    "test": null,
+    "live": null
+  }
 }

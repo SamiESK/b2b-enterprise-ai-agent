@@ -13,7 +13,8 @@ die() { echo "qm-onprem: $*" >&2; exit 1; }
 . "$ONPREM_CONF"
 : "${ADDRESSES:?set ADDRESSES in onprem.conf (the server IP, and a hostname if any)}"
 API_IMAGE_REPO="${API_IMAGE_REPO:-ghcr.io/samiesk/quickmind-onprem}"
-API_TAG="${API_TAG:-latest}"
+API_TAG="${API_TAG:-}"
+INSTALLED_TAG="$( [ -f "$DATA/image.env" ] && sed -n "s/^API_TAG=//p" "$DATA/image.env" || true)"
 TEI_MODEL="${TEI_MODEL:-Qwen/Qwen3-Embedding-0.6B}"
 EMBEDDINGS_DIMS="${EMBEDDINGS_DIMS:-1024}"
 PRIMARY="${ADDRESSES%% *}"
@@ -54,6 +55,9 @@ cmd_install() {
   "$STACK/bin/render-env.sh"
   write_compose_env
 
+  API_TAG="${1:-${API_TAG:-$INSTALLED_TAG}}"
+  [ -n "$API_TAG" ] || die "name the version to install: sudo qm-onprem install v1.2.0 (the client's version is in its release notes)"
+  [[ "$API_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "bad version: $API_TAG"
   log "pull ${API_IMAGE_REPO}:${API_TAG} (QuickMind's on-prem image; no GitHub sign-in)"
   if ! docker pull --quiet "${API_IMAGE_REPO}:${API_TAG}" >/dev/null 2>&1; then
     if docker image inspect "${API_IMAGE_REPO}:${API_TAG}" >/dev/null 2>&1; then
@@ -81,13 +85,18 @@ cmd_install() {
 }
 
 cmd_update() {
-  local tag="${1:-$API_TAG}"
-  [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || die "bad tag: $tag"
+  local tag="${1:-}"
+  [ -n "$tag" ] || die "name the version to install: sudo qm-onprem update v1.2.0 (installed now: ${INSTALLED_TAG:-none}). The client's version is in its release notes."
+  [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || die "bad version: $tag"
   write_host_conf
   load_stack
   take_lock
   log "pull ${API_IMAGE_REPO}:${tag}"
-  docker pull --quiet "${API_IMAGE_REPO}:${tag}" >/dev/null || die "could not pull ${API_IMAGE_REPO}:${tag}"
+  if ! docker pull --quiet "${API_IMAGE_REPO}:${tag}" >/dev/null 2>&1; then
+    docker image inspect "${API_IMAGE_REPO}:${tag}" >/dev/null 2>&1 \
+      || die "could not pull ${API_IMAGE_REPO}:${tag}, and it is not loaded here. 'docker load' its file from the release first."
+    log "could not reach the registry; using the image already loaded on this machine"
+  fi
   printf 'API_TAG=%s\n' "$tag" > "$DATA/image.env"
   write_compose_env
   "$STACK/bin/render-env.sh"
@@ -167,11 +176,12 @@ cmd_feature() {
 }
 
 case "${1:-}" in
-  install)     cmd_install ;;
+  install)     shift; cmd_install "${1:-}" ;;
   update)      shift; cmd_update "${1:-}" ;;
   status)      cmd_status ;;
+  version)     echo "${INSTALLED_TAG:-none installed}" ;;
   fingerprint) "${QM_STACK:-/opt/quickmind/stack}/bin/onprem-cert.sh" --fingerprint ;;
   logs)        load_stack; shift; dc logs -f --tail 200 "$@" ;;
   feature)     shift; cmd_feature "$@" ;;
-  *) echo "usage: qm-onprem {install|update [tag]|status|fingerprint|logs [service]|feature [name on|off]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]}" >&2; exit 1 ;;
 esac

@@ -157,7 +157,7 @@ describe('the deploy\'s settings step, on every deploy after the first (put.sh)'
   let dir, etc, bin;
   const STEP = "Write the server's settings";
   const stepScript = () => {
-    const wf = yaml.load(read('.github/workflows/deploy.yml'));
+    const wf = yaml.load(read('.github/workflows/promote.yml'));
     for (const job of Object.values(wf.jobs)) {
       const step = (job.steps || []).find((s) => s.name === STEP);
       if (step) return step.run;
@@ -232,7 +232,7 @@ describe('the deploy\'s settings step, on every deploy after the first (put.sh)'
 
   it('nothing the deploy runs reads /dev/stdin as a file', () => {
     const code = (rel) => read(rel).split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
-    const files = ['.github/workflows/deploy.yml',
+    const files = ['.github/workflows/promote.yml',
       ...['infra/selfhost/stack/bin', 'infra/host/stack/bin'].flatMap((d) =>
         spawnSync('ls', [path.join(ROOT, d)], { encoding: 'utf8' }).stdout.trim().split('\n')
           .filter((f) => f.endsWith('.sh')).map((f) => `${d}/${f}`))];
