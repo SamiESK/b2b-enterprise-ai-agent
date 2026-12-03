@@ -35,7 +35,7 @@ An entry:
   `Authorization: Bearer` instead of `X-Api-Key` (the API accepts both). The
   SDK's licence is now Apache 2.0
 - Issue: #11
-- Pull request: #PRNUM
+- Pull request: #13
 
 ### 2026-12-03  Server no longer stops while sending a large file; no empty files; Redis on on-prem servers
 - Requested by: GOFSCO
