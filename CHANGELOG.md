@@ -26,6 +26,17 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  One model table
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: no change people notice. Every model the server can route to is
+  one row in `server/modelTable.js` (OpenRouter name, Claude API ID, label,
+  output room, window), and a test checks the names against a dated copy of
+  OpenRouter's list and the Claude API IDs against the current ones
+- Issue: #11
+- Pull request: #16
+
 ### 2026-12-03  Main window chat: up to 5 attachments, errors shown, no repeated pastes
 - Requested by: GOFSCO
 - Area: desktop

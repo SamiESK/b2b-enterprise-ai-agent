@@ -53,7 +53,7 @@ function isRetryable(status) {
   return status === 429 || status === 529 || status === 503;
 }
 
-const FALLBACK_MODEL = 'anthropic/claude-sonnet-4.6';
+const FALLBACK_MODEL = require('./modelTable').DEFAULTS.openrouterFallback;
 
 function _reasoningFor(model) {
   const m = String(model || '');

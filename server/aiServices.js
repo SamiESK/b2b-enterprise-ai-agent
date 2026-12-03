@@ -881,23 +881,9 @@ function _selectModel({ preferredModel = 'auto', command = '', historyLength = 0
   return { id: OPENROUTER.models[pick] };
 }
 
-const _OR_DISPLAY_NAMES = {
-  'anthropic/claude-haiku-4.5':   'Claude Haiku',
-  'anthropic/claude-haiku-5.5':   'Claude Haiku',
-  'anthropic/claude-sonnet-4.6':  'Claude Sonnet',
-  'anthropic/claude-opus-5.5':    'Claude Opus',
-  'openai/gpt-6.1-terra':         'GPT-6.1 Terra',
-  'openai/gpt-6-luna':            'GPT-6 Luna',
-  'openai/gpt-4o':                'GPT-4o',
-  'google/gemini-3.8-flash':      'Gemini 3.8 Flash',
-  'google/gemini-2.5-flash-lite': 'Gemini Flash',
-  'google/gemini-3.1-pro-preview': 'Gemini Pro',
-  'openai/gpt-oss-120b':          'Fast Reply',
-  'perplexity/sonar':             'Web Search',
-};
 
 function _modelDisplayName(model) {
-  return _OR_DISPLAY_NAMES[model.id] || model.id.split('/').pop() || 'AI';
+  return require('./modelTable').labelOf(model.id) || model.id.split('/').pop() || 'AI';
 }
 function modelDisplayName(id) { return id ? _modelDisplayName({ id }) : 'AI'; }
 

@@ -75,8 +75,9 @@ describe('the other rows read and write what main actually uses', () => {
     const html = read('mini-strip.html');
     const sel = html.slice(html.indexOf('id="setPreferredModel"'), html.indexOf('</select>', html.indexOf('id="setPreferredModel"')));
     const values = [...sel.matchAll(/value="([^"]+)"/g)].map((m) => m[1]).filter((v) => v !== 'auto');
-    const cfg = readFileSync(path.join(D, '..', 'server', 'config.js'), 'utf8');
-    const models = cfg.slice(cfg.indexOf('models: {'));
-    for (const v of values) expect(models, v).toMatch(new RegExp(`['"]?${v.replace(/[.-]/g, '\\$&')}['"]?\\s*:`));
+    const table = readFileSync(path.join(D, '..', 'server', 'modelTable.js'), 'utf8');
+    const keys = table.slice(table.indexOf('const KEYS'), table.indexOf('const WEB'));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const v of values) expect(keys, v).toMatch(new RegExp(`key: '${v.replace(/[.-]/g, '\\$&')}'`));
   });
 });
