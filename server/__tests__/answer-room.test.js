@@ -203,7 +203,7 @@ describe('on a company\'s own keys (and a person\'s): Anthropic and OpenAI direc
     calls = [];
     replies = [antStream(['ok'])];
     await ownKey('anthropic', ANT_KEY)(() => collect(G.llmStream('s', 'hi', 'google/gemini-2.5-flash')));
-    expect(calls[0].body).toMatchObject({ model: 'claude-haiku-4-5', max_tokens: 64000 });
+    expect(calls[0].body).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 128000 });
   });
 
   it('an Anthropic account whose per-minute output limit counts the whole maximum: at once, once more at the old room', async () => {

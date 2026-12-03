@@ -26,6 +26,19 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  Company Claude models: Opus 5.5, Sonnet 5.5, Haiku 5.5
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: a company admin chooses Claude Opus 5.5, Claude Sonnet 5.5 or
+  Claude Haiku 5.5 per task (Sonnet 4.6 is no longer offered). A saved
+  choice of "Claude Sonnet" now runs on Sonnet 5.5. On a company Anthropic
+  key, background work runs on Haiku 5.5 instead of Haiku 4.5, and any call
+  routed to Sonnet 4.6 runs on Sonnet 5.5. Sonnet 5.5 is metered at its own
+  price ($2 / $10 per million tokens)
+- Issue: #11
+- Pull request: #19
+
 ### 2026-12-03  Company feature switches: voice and the daily brief (desktop)
 - Requested by: GOFSCO
 - Area: desktop

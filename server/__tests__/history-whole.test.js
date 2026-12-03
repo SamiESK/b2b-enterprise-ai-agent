@@ -145,6 +145,7 @@ const RELOAD = ['../config', '../answerRoom', '../historyFit', '../llmAuth', '..
 const saved = {};
 let prevFetch;
 let prevKey;
+let prevFast;
 let calls = [];
 let A;
 let G;
@@ -163,6 +164,8 @@ describe('on every key, the request carries the conversation as the model can re
   beforeAll(() => {
     prevKey = process.env.OPENROUTER_API_KEY;
     process.env.OPENROUTER_API_KEY = PLATFORM_KEY;
+    prevFast = process.env.ANTHROPIC_FAST_MODEL;
+    process.env.ANTHROPIC_FAST_MODEL = 'claude-haiku-4-5';
     prevFetch = globalThis.fetch;
     globalThis.fetch = async (url, init = {}) => {
       calls.push({ url: String(url), body: JSON.parse(init.body) });
@@ -178,6 +181,7 @@ describe('on every key, the request carries the conversation as the model can re
   afterAll(() => {
     globalThis.fetch = prevFetch;
     if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = prevKey;
+    if (prevFast === undefined) delete process.env.ANTHROPIC_FAST_MODEL; else process.env.ANTHROPIC_FAST_MODEL = prevFast;
     for (const [p, mod] of Object.entries(saved)) { if (mod) require.cache[p] = mod; else delete require.cache[p]; }
     for (const m of RELOAD) delete require.cache[require.resolve(m)];
   });
@@ -198,7 +202,7 @@ describe('on every key, the request carries the conversation as the model can re
     expect(sent.some((c) => c.length === 400000)).toBe(true);
   });
 
-  it('a company\'s Anthropic key on Haiku 4.5 (200K): the oldest left out with a note, the list whole', async () => {
+  it('a company\'s Anthropic key on a 200K model (Haiku 4.5, set as the fast model): the oldest left out with a note, the list whole', async () => {
     await company(() => drain(G.llmStreamWithHistory('sys', long, 'google/gemini-2.5-flash')));
     const body = calls[0].body;
     expect(body.model).toBe('claude-haiku-4-5');

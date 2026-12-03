@@ -2,9 +2,10 @@
 
 const MODELS = Object.freeze([
   { id: 'anthropic/claude-opus-5.5', anthropic: 'claude-opus-5-5', label: 'Claude Opus', room: 128000, window: 1000000 },
-  { id: 'anthropic/claude-sonnet-4.6', anthropic: 'claude-sonnet-4-6', label: 'Claude Sonnet', room: 128000, window: 1000000 },
+  { id: 'anthropic/claude-sonnet-5.5', anthropic: 'claude-sonnet-5-5', label: 'Claude Sonnet', room: 128000, window: 1000000, price: { input: 2.00, output: 10.00 } },
+  { id: 'anthropic/claude-sonnet-4.6', anthropic: 'claude-sonnet-4-6', label: 'Claude Sonnet', room: 128000, window: 1000000, successor: 'anthropic/claude-sonnet-5.5' },
   { id: 'anthropic/claude-haiku-5.5', anthropic: 'claude-haiku-5-5', label: 'Claude Haiku', room: 128000, window: 1000000 },
-  { id: 'anthropic/claude-haiku-4.5', anthropic: 'claude-haiku-4-5', label: 'Claude Haiku', room: 64000, window: 200000 },
+  { id: 'anthropic/claude-haiku-4.5', anthropic: 'claude-haiku-4-5', label: 'Claude Haiku', room: 64000, window: 200000, successor: 'anthropic/claude-haiku-5.5' },
   { id: 'openai/gpt-6.1-terra', label: 'GPT-6.1 Terra', room: 128000, window: 922000 },
   { id: 'openai/gpt-6-luna', label: 'GPT-6 Luna', room: 128000, window: 922000 },
   { id: 'openai/gpt-4o', label: 'GPT-4o', room: 16384, window: 128000 },
@@ -36,6 +37,9 @@ const WEB = Object.freeze({ env: 'OPENROUTER_WEB_MODEL', model: 'perplexity/sona
 const DEFAULTS = Object.freeze({
   assistantVision: 'anthropic/claude-sonnet-4.6',
   openrouterFallback: 'anthropic/claude-sonnet-4.6',
+  companyFast: 'anthropic/claude-haiku-5.5',
+  companySmart: 'anthropic/claude-sonnet-5.5',
+  companyTop: 'anthropic/claude-opus-5.5',
 });
 
 const PRICES = Object.freeze([
@@ -84,6 +88,11 @@ function anthropicId(id) {
   return m && m.anthropic ? m.anthropic : null;
 }
 
+function successorOf(id) {
+  const m = find(id);
+  return m && m.successor ? m.successor : null;
+}
+
 function labelOf(id) {
   const m = find(id);
   return m ? m.label : null;
@@ -102,7 +111,8 @@ function pricesPerMillion(models, web, env = process.env) {
     if (!id) continue;
     out[id] = { input: parseFloat(env[p.inEnv]) || p.input, output: parseFloat(env[p.outEnv]) || p.output };
   }
+  for (const m of MODELS) if (m.price && !out[m.id]) out[m.id] = { input: m.price.input, output: m.price.output };
   return out;
 }
 
-module.exports = { MODELS, KEYS, WEB, DEFAULTS, PRICES, routedModels, webModel, find, anthropicId, labelOf, tierOfKey, pricesPerMillion };
+module.exports = { MODELS, KEYS, WEB, DEFAULTS, PRICES, routedModels, webModel, find, anthropicId, successorOf, labelOf, tierOfKey, pricesPerMillion };

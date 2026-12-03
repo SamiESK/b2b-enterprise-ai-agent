@@ -38,10 +38,10 @@ describe('tiers', () => {
 });
 
 describe('directModel', () => {
-  it('maps each tier to the models QuickMind already uses for it', () => {
+  it('maps each tier to the company models: Haiku 5.5, Sonnet 5.5, Opus 5.5 on Anthropic', () => {
     const { directModel } = fresh();
-    expect(directModel('anthropic', M['gemini-flash']).id).toBe(M['claude-haiku']);
-    expect(directModel('anthropic', M['gemini-pro']).id).toBe(M['claude-sonnet']);
+    expect(directModel('anthropic', M['gemini-flash']).id).toBe('anthropic/claude-haiku-5.5');
+    expect(directModel('anthropic', M['gemini-pro']).id).toBe('anthropic/claude-sonnet-5.5');
     expect(directModel('openai', M['gemini-flash']).id).toBe(M['gpt-mini']);
     expect(directModel('openai', M['claude-sonnet']).id).toBe(M['gpt']);
     expect(directModel('openai', M['claude-opus']).id).toBe(M['gpt']);
@@ -52,12 +52,15 @@ describe('directModel', () => {
     expect(directModel('anthropic', M['claude-opus'])).toEqual({ id: 'anthropic/claude-opus-5.5', native: 'claude-opus-5-5' });
     expect(directModel('openai', M['gpt'])).toEqual({ id: 'openai/gpt-6.1-terra', native: 'gpt-6.1-terra' });
     expect(directModel('openai', M['gemini']).id).toBe(M['gpt-mini']);
-    expect(directModel('anthropic', M['gemini']).id).toBe(M['claude-haiku']);
+    expect(directModel('anthropic', M['gemini']).id).toBe('anthropic/claude-haiku-5.5');
   });
 
-  it('a model that is already the provider\'s own runs as itself', () => {
+  it('a model that is already the provider\'s own runs as itself, or as its successor when the table names one', () => {
     const { directModel } = fresh();
-    expect(directModel('anthropic', M['claude-sonnet']).id).toBe(M['claude-sonnet']);
+    expect(directModel('anthropic', 'anthropic/claude-opus-5.5').id).toBe('anthropic/claude-opus-5.5');
+    expect(directModel('anthropic', 'anthropic/claude-sonnet-5.5').id).toBe('anthropic/claude-sonnet-5.5');
+    expect(directModel('anthropic', M['claude-sonnet'])).toEqual({ id: 'anthropic/claude-sonnet-5.5', native: 'claude-sonnet-5-5' });
+    expect(directModel('anthropic', M['claude-haiku'])).toEqual({ id: 'anthropic/claude-haiku-5.5', native: 'claude-haiku-5-5' });
     expect(directModel('openai', M['gpt-4o']).id).toBe(M['gpt-4o']);
   });
 
@@ -71,7 +74,7 @@ describe('directModel', () => {
     expect(nativeId('anthropic', 'anthropic/claude-opus-5.5')).toBe('claude-opus-5-5');
     expect(nativeId('openai', 'openai/gpt-4.1')).toBe('gpt-4.1');
     const d = directModel('anthropic', M['gemini-flash']);
-    expect(d.native).toBe(M['claude-haiku'].replace(/^anthropic\//, '').replace(/\./g, '-'));
+    expect(d.native).toBe('claude-haiku-5-5');
   });
 
   it('each tier can be pointed elsewhere on its own, in either id form', () => {

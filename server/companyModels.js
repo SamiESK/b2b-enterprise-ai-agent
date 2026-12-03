@@ -4,6 +4,7 @@
 const { pool } = require('./db');
 const { OPENROUTER } = require('./config');
 const { ownModel } = require('./llmModels');
+const { DEFAULTS } = require('./modelTable');
 
 const M = OPENROUTER.models;
 const PROVIDERS = Object.freeze(['anthropic', 'openai', 'openrouter']);
@@ -11,9 +12,9 @@ const TASKS = Object.freeze(['commands', 'quick', 'long', 'web']);
 const COLUMNS = Object.freeze({ commands: 'model_commands', quick: 'model_quick', long: 'model_long', web: 'model_web' });
 
 const CHOICES = Object.freeze([
-  { id: 'claude-opus', model: M['claude-opus'], family: 'anthropic', cost: 3 },
-  { id: 'claude-sonnet', model: M['claude-sonnet'], family: 'anthropic', cost: 2 },
-  { id: 'claude-haiku', model: M.quickdot, family: 'anthropic', cost: 1 },
+  { id: 'claude-opus', model: DEFAULTS.companyTop, family: 'anthropic', cost: 3 },
+  { id: 'claude-sonnet', model: DEFAULTS.companySmart, family: 'anthropic', cost: 2 },
+  { id: 'claude-haiku', model: DEFAULTS.companyFast, family: 'anthropic', cost: 1 },
   { id: 'gpt', model: M.gpt, family: 'openai', cost: 2 },
   { id: 'gpt-mini', model: M['gpt-mini'], family: 'openai', cost: 1 },
   { id: 'gemini', model: M.gemini, family: 'google', cost: 1 },

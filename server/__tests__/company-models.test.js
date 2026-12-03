@@ -24,8 +24,8 @@ describe('the models an admin can choose', () => {
     expect(CM.labelFor('google/gemini-3.8-flash')).toBe('Gemini 3.8 Flash');
   });
 
-  it('every choice is a model the configuration knows', () => {
-    const known = new Set(Object.values(M));
+  it('every choice is a model the model table knows', () => {
+    const known = new Set(require('../modelTable').MODELS.map((m) => m.id));
     for (const c of CM.CHOICES) expect(known.has(c.model), c.id).toBe(true);
   });
 });
