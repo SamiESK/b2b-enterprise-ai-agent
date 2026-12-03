@@ -26,6 +26,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  Daily work folder: workflow and actions log
+- Requested by: GOFSCO
+- Area: docs
+- Needs: nothing
+- Effect: `daily-work/` holds the agreed steps from a problem to production
+  and a dated log of installs and releases; READMEs carry a Last updated line
+- Pull request: #5
+
 ### 2026-12-02  The last comments removed
 - Requested by: internal
 - Area: server | desktop | admin | infra | clients
