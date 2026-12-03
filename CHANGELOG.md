@@ -38,7 +38,7 @@ An entry:
   gone. Admins see both switches read-only on the Policies page. Nothing
   stored is deleted
 - Issue: #12
-- Pull request: #PRNUM
+- Pull request: #18
 
 ### 2026-12-03  One model table
 - Requested by: GOFSCO
