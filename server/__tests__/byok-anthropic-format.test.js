@@ -161,4 +161,21 @@ describe('answers back in QuickMind\'s shapes', () => {
   it('the web search tool is the basic version, capped', () => {
     expect(F.WEB_SEARCH_TOOL).toEqual({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
   });
+
+  it('models that support it get the web search version that filters results; Haiku and older models keep the basic one', () => {
+    for (const id of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet-4-6', 'claude-opus-4-8', 'claude-opus-4-6', 'claude-opus-5', 'claude-sonnet-5', 'claude-fable-5-2', 'claude-sonnet-4-6-20260101']) {
+      expect(F.webSearchTool(id), id).toEqual({ type: 'web_search_20260209', name: 'web_search', max_uses: 3 });
+    }
+    for (const id of ['claude-haiku-5-5', 'claude-haiku-4-5', 'claude-opus-4-5', 'claude-sonnet-4-5', 'claude-sonnet-5-1', '', undefined]) {
+      expect(F.webSearchTool(id), String(id)).toEqual(F.WEB_SEARCH_TOOL);
+    }
+  });
+
+  it('usage adds up across the turns of a resumed answer', () => {
+    expect(F.addUsage(null, null)).toBeNull();
+    const one = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 };
+    expect(F.addUsage(null, one)).toEqual(one);
+    expect(F.addUsage(one, { input_tokens: 20, output_tokens: 7, cache_read_input_tokens: 50 })).toEqual({ input_tokens: 30, output_tokens: 12, cache_read_input_tokens: 150, cache_creation_input_tokens: 0 });
+    expect(F.addUsage(one, null)).toEqual(one);
+  });
 });

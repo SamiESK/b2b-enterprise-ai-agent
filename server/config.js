@@ -35,6 +35,26 @@ const TIMEOUTS = {
   bgLlmMaxWaitMs:   Math.max(1_000, parseInt(process.env.BACKGROUND_LLM_MAX_WAIT_MS) || 60_000),
 };
 
+const _EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const _effort = (v, fallback) => (_EFFORTS.includes(String(v || '').toLowerCase()) ? String(v).toLowerCase() : fallback);
+
+const ANTHROPIC = {
+  thinking: {
+    'claude-opus-5-5': {
+      chat: _effort(process.env.ANTHROPIC_OPUS_CHAT_EFFORT, 'medium'),
+      background: _effort(process.env.ANTHROPIC_OPUS_BACKGROUND_EFFORT, 'low'),
+    },
+    'claude-sonnet-5-5': {
+      chat: _effort(process.env.ANTHROPIC_SONNET_CHAT_EFFORT, 'medium'),
+      background: _effort(process.env.ANTHROPIC_SONNET_BACKGROUND_EFFORT, 'low'),
+    },
+  },
+  thinkingRoom:     parseInt(process.env.ANTHROPIC_THINKING_ROOM)      || 16384,
+  toolThinkingRoom: parseInt(process.env.ANTHROPIC_TOOL_THINKING_ROOM) || 8192,
+  toolRoomCap:      20000,
+  pauseTurns:       Math.max(0, parseInt(process.env.ANTHROPIC_PAUSE_TURNS) || 3),
+};
+
 const QUOTA = {
   dailyRequests: (() => { const v = parseInt(process.env.QUOTA_DAILY_REQUESTS);  return Number.isFinite(v) ? v : 1_000; })(),
   dailyCostUsd:  (() => { const v = parseFloat(process.env.QUOTA_DAILY_COST_USD); return Number.isFinite(v) ? v : 10; })(),
@@ -568,4 +588,4 @@ function monthlyCostCapUsd(planNameOrObj) {
   return Number.isFinite(own) ? own : 0;
 }
 
-module.exports = { MODELS, TOKENS, TIMEOUTS, MEMORY, AI, DB, SERVER, LOGGING, PROMPTS, TRANSCRIBE, COMMAND_CORRECTION, OPENROUTER, MODEL_PICKS, RETIRED_PICKS, modelPick, QUICKDOT, NOTES, IMAGES, PRICING, QUOTA, TEXT_POLICY, sanitizeOutput, CREDITS, costToCredits, isPremiumModel, PLANS, PLAN_KEYS, getPlan, ENTERPRISE_PLAN, dailyCostCapUsd, monthlyCostCapUsd, TOPUP_PACKS, getTopupPack, ASSISTANT, BILLING };
+module.exports = { MODELS, TOKENS, TIMEOUTS, ANTHROPIC, MEMORY, AI, DB, SERVER, LOGGING, PROMPTS, TRANSCRIBE, COMMAND_CORRECTION, OPENROUTER, MODEL_PICKS, RETIRED_PICKS, modelPick, QUICKDOT, NOTES, IMAGES, PRICING, QUOTA, TEXT_POLICY, sanitizeOutput, CREDITS, costToCredits, isPremiumModel, PLANS, PLAN_KEYS, getPlan, ENTERPRISE_PLAN, dailyCostCapUsd, monthlyCostCapUsd, TOPUP_PACKS, getTopupPack, ASSISTANT, BILLING };

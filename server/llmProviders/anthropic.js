@@ -4,7 +4,7 @@
 const sdk = require('@anthropic-ai/sdk');
 const Anthropic = sdk.default || sdk;
 const logger = require('../logger');
-const { TOKENS, TIMEOUTS } = require('../config');
+const { TOKENS, TIMEOUTS, ANTHROPIC } = require('../config');
 const { roomFor, roomAfterRefusal, PREVIOUS_ROOM } = require('../answerRoom');
 const { providerKey, userKeyFailure, noteUserKeyOk } = require('../llmAuth');
 const { createCollector, extractPromptUrls } = require('../citations');
@@ -44,38 +44,81 @@ function _failure(auth, err, model) {
   return Object.assign(new Error('Anthropic could not be reached. Please try again.'), { status: 503 });
 }
 
-function _thinkingFor(native) {
-  return /^claude-haiku-5/.test(String(native || '')) ? { thinking: { type: 'disabled' } } : {};
+const REFUSAL_TEXT = 'The AI declined to answer this request. Try asking in a different way.';
+
+function _thinks(native) {
+  const id = String(native || '');
+  return Object.keys(ANTHROPIC.thinking).find((k) => id === k || id.startsWith(`${k}-`)) || null;
 }
 
-function _params({ system, messages, model, maxTokens, cacheAt }) {
-  const { system: sys, messages: msgs } = F.toAnthropic({ system, messages, cacheAt });
-  return { model: model.native, max_tokens: maxTokens || TOKENS.sonnetStream, ...(sys ? { system: sys } : {}), messages: msgs, ..._thinkingFor(model.native) };
+function _thinkingFor(native, kind) {
+  if (/^claude-haiku-5/.test(String(native || ''))) return { thinking: { type: 'disabled' } };
+  const row = _thinks(native);
+  if (!row) return {};
+  const out = { output_config: { effort: ANTHROPIC.thinking[row][kind === 'chat' ? 'chat' : 'background'] } };
+  if (kind === 'chat') out.thinking = { type: 'adaptive', display: 'summarized' };
+  return out;
 }
+
+function _params({ system, messages, model, maxTokens, cacheAt, kind }) {
+  const { system: sys, messages: msgs } = F.toAnthropic({ system, messages, cacheAt });
+  return { model: model.native, max_tokens: maxTokens || TOKENS.sonnetStream, ...(sys ? { system: sys } : {}), messages: msgs, ..._thinkingFor(model.native, kind) };
+}
+
+function _backgroundRoom(model, asked) {
+  if (!_thinks(model.native)) return asked;
+  return Math.min(roomFor(model.native), (asked || TOKENS.sonnetStream) + ANTHROPIC.thinkingRoom);
+}
+
+function _toolRoom(model, asked) {
+  const base = asked || 1024;
+  if (!_thinks(model.native)) return base;
+  return Math.max(base, Math.min(ANTHROPIC.toolRoomCap, base + ANTHROPIC.toolThinkingRoom));
+}
+
+const _resume = (params, final) => ({ ...params, messages: [...params.messages, { role: 'assistant', content: final.content }] });
 
 const _transient = (status) => status === undefined || status === 408 || status === 409 || status === 429 || status >= 500;
 const _errorText = (err) => `${(err && err.message) || ''} ${JSON.stringify((err && err.error) || '')}`;
 
 async function* stream({ auth, system, messages, model, web = false, maxTokens, cacheAt, reportCut = false }) {
   const client = _client(auth);
-  const params = { ..._params({ system, messages, model, maxTokens: maxTokens || roomFor(model.native), cacheAt }), stop_sequences: STOP_TURN_MARKERS };
-  if (web) params.tools = [F.WEB_SEARCH_TOOL];
+  let params = { ..._params({ system, messages, model, maxTokens: maxTokens || roomFor(model.native), cacheAt, kind: 'chat' }), stop_sequences: STOP_TURN_MARKERS };
+  if (web) params.tools = [F.webSearchTool(model.native)];
   const promptUrls = web ? extractPromptUrls([{ content: system }, ...(messages || [])]) : null;
 
+  const run = { cites: createCollector(), length: 0 };
+  let usage = null;
+  let final;
+  for (let turn = 0; ; turn++) {
+    final = yield* _attempt(client, params, run, { auth, model });
+    usage = F.addUsage(usage, final.usage);
+    if (final.stop_reason !== 'pause_turn' || turn >= ANTHROPIC.pauseTurns) break;
+    params = _resume(params, final);
+  }
+
+  if (final.stop_reason === 'pause_turn' || final.stop_reason === 'refusal') {
+    logger.warn('anthropic', `${model.native} stopped: ${final.stop_reason}`);
+  }
+  if (final.stop_reason === 'refusal') yield run.length ? `\n\n${REFUSAL_TEXT}` : REFUSAL_TEXT;
+  if (reportCut && final.stop_reason === 'max_tokens') yield { __cut: true };
+  const sources = run.cites.resolve(promptUrls);
+  if (sources.length) yield { __annotations: sources };
+  const normalized = F.normalizeUsage(usage);
+  if (normalized) yield { __usage: normalized, __usageModel: model.id };
+}
+
+async function* _attempt(client, params, run, { auth, model }) {
   let retried = false;
   for (;;) {
     const first = !retried && params.max_tokens > PREVIOUS_ROOM;
     const maxRetries = first ? 0 : (retried ? Math.max(0, TIMEOUTS.retryMaxAttempts - 1) : undefined);
-    let said = false;
+    const progress = { said: false };
     try {
-      for await (const piece of _streamOnce(client, params, { auth, model, promptUrls, reportCut, maxRetries })) {
-        said = true;
-        yield piece;
-      }
-      return;
+      return yield* _streamOnce(client, params, run, progress, { auth, maxRetries });
     } catch (err) {
       if (err && err.qmStalled) throw err;
-      if (!said && !retried && err instanceof Anthropic.APIError) {
+      if (!progress.said && !retried && err instanceof Anthropic.APIError) {
         retried = true;
         const less = roomAfterRefusal({ status: err.status, body: _errorText(err), asked: params.max_tokens, rateLimit: true });
         if (less) {
@@ -90,7 +133,7 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
   }
 }
 
-async function* _streamOnce(client, params, { auth, model, promptUrls, reportCut, maxRetries }) {
+async function* _streamOnce(client, params, run, progress, { auth, maxRetries }) {
   const controller = new AbortController();
   let stalled = false;
   let stallTimer = null;
@@ -100,9 +143,8 @@ async function* _streamOnce(client, params, { auth, model, promptUrls, reportCut
   };
   let finished = false;
 
-  const cites = createCollector();
   const blocks = new Map();
-  let text = '';
+  const found = [];
   try {
     arm();
     const s = client.messages.stream(params, { signal: controller.signal, ...(Number.isInteger(maxRetries) ? { maxRetries } : {}) });
@@ -111,27 +153,21 @@ async function* _streamOnce(client, params, { auth, model, promptUrls, reportCut
       if (ev.type === 'message_start') {
         noteUserKeyOk(auth);
       } else if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'text') {
-        blocks.set(ev.index, { start: text.length, citations: [...(ev.content_block.citations || [])] });
-        if (ev.content_block.text) { text += ev.content_block.text; yield ev.content_block.text; }
+        blocks.set(ev.index, { start: run.length, citations: [...(ev.content_block.citations || [])] });
+        if (ev.content_block.text) { run.length += ev.content_block.text.length; progress.said = true; yield ev.content_block.text; }
       } else if (ev.type === 'content_block_delta') {
-        if (ev.delta.type === 'text_delta' && ev.delta.text) { text += ev.delta.text; yield ev.delta.text; }
+        if (ev.delta.type === 'text_delta' && ev.delta.text) { run.length += ev.delta.text.length; progress.said = true; yield ev.delta.text; }
         else if (ev.delta.type === 'citations_delta') { const b = blocks.get(ev.index); if (b) b.citations.push(ev.delta.citation); }
       } else if (ev.type === 'content_block_stop') {
         const b = blocks.get(ev.index);
-        if (b && b.citations.length) cites.addAnnotations(F.citationAnnotations(b.citations, b.start, text.length));
+        if (b && b.citations.length) found.push(...F.citationAnnotations(b.citations, b.start, run.length));
         blocks.delete(ev.index);
       }
     }
     const final = await s.finalMessage();
     finished = true;
-    if (final.stop_reason === 'pause_turn' || final.stop_reason === 'refusal') {
-      logger.warn('anthropic', `${model.native} stopped: ${final.stop_reason}`);
-    }
-    if (reportCut && final.stop_reason === 'max_tokens') yield { __cut: true };
-    const sources = cites.resolve(promptUrls);
-    if (sources.length) yield { __annotations: sources };
-    const usage = F.normalizeUsage(final.usage);
-    if (usage) yield { __usage: usage, __usageModel: model.id };
+    if (found.length) run.cites.addAnnotations(found);
+    return final;
   } catch (err) {
     if (stalled) throw Object.assign(new Error(`AI response stalled — no data for ${STREAM_TIMEOUT_MS / 1000}s. Please try again.`), { qmStalled: true });
     throw err;
@@ -143,23 +179,36 @@ async function* _streamOnce(client, params, { auth, model, promptUrls, reportCut
 
 async function complete({ auth, system, messages, model, maxTokens, cacheAt, onUsage, onFinish }) {
   const client = _client(auth);
+  let params = _params({ system, messages, model, maxTokens: _backgroundRoom(model, maxTokens), cacheAt, kind: 'background' });
+  const content = [];
+  let usage = null;
   let final;
   try {
-    final = await client.messages.stream(_params({ system, messages, model, maxTokens, cacheAt })).finalMessage();
+    for (let turn = 0; ; turn++) {
+      final = await client.messages.stream(params).finalMessage();
+      content.push(...(final.content || []));
+      usage = F.addUsage(usage, final.usage);
+      if (final.stop_reason !== 'pause_turn' || turn >= ANTHROPIC.pauseTurns) break;
+      params = _resume(params, final);
+    }
   } catch (err) {
     throw _failure(auth, err, model);
   }
   noteUserKeyOk(auth);
-  const text = F.textOf(final);
-  if (!text) throw Object.assign(new Error('Empty response from Anthropic'), { status: 503, emptyResponse: true });
-  if (typeof onUsage === 'function' && final.usage) { try { onUsage(F.normalizeUsage(final.usage)); } catch { } }
+  if (typeof onUsage === 'function' && usage) { try { onUsage(F.normalizeUsage(usage)); } catch { } }
   if (typeof onFinish === 'function') { try { onFinish(final.stop_reason === 'max_tokens' ? 'length' : (final.stop_reason || null)); } catch { } }
+  if (final.stop_reason === 'pause_turn' || final.stop_reason === 'refusal') {
+    logger.warn('anthropic', `${model.native} stopped: ${final.stop_reason}`);
+  }
+  if (final.stop_reason === 'refusal') throw Object.assign(new Error(REFUSAL_TEXT), { status: 422, refusal: true });
+  const text = F.textOf({ content });
+  if (!text) throw Object.assign(new Error('Empty response from Anthropic'), { status: 503, emptyResponse: true });
   return text;
 }
 
 async function toolCompletion({ auth, messages, model, tools, maxTokens, timeoutMs }) {
   const client = _client(auth);
-  const params = { ..._params({ messages, model, maxTokens: maxTokens || 1024 }), tools: F.toAnthropicTools(tools) };
+  const params = { ..._params({ messages, model, maxTokens: _toolRoom(model, maxTokens), kind: 'background' }), tools: F.toAnthropicTools(tools) };
   if (!params.tools.length) delete params.tools;
   let final;
   try {
@@ -168,7 +217,13 @@ async function toolCompletion({ auth, messages, model, tools, maxTokens, timeout
     throw _failure(auth, err, model);
   }
   noteUserKeyOk(auth);
-  return F.toOpenAiCompletion(final, model.id);
+  const out = F.toOpenAiCompletion(final, model.id);
+  if (final.stop_reason === 'refusal') {
+    logger.warn('anthropic', `${model.native} stopped: refusal`);
+    const msg = out.choices[0].message;
+    if (!msg.content && !msg.tool_calls) msg.content = REFUSAL_TEXT;
+  }
+  return out;
 }
 
-module.exports = { stream, complete, toolCompletion, BASE_URL };
+module.exports = { stream, complete, toolCompletion, BASE_URL, REFUSAL_TEXT };
