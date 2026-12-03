@@ -38,8 +38,9 @@ turned on for that client. Code never names a client.
 
 1. A pull request that renames **Unreleased** in the CHANGELOG to
    `## v1.9.0, 2026-12-10` and starts a new, empty **Unreleased**.
-2. Tag the merged commit: GitHub → Releases → Draft a new release → tag
-   `v1.9.0` on `dev`, or `git tag v1.9.0 && git push origin v1.9.0`.
+2. Tag the merged commit: GitHub → Releases → Draft a new release → "Choose a
+   tag" → type `v1.9.0` → target `dev` → Publish (the workflow fills in the
+   notes), or `git tag v1.9.0 && git push origin v1.9.0`.
 3. `release.yml` runs the tests (with a real database), builds
    `ghcr.io/samiesk/quickmind-api:v1.9.0` and
    `ghcr.io/samiesk/quickmind-onprem:v1.9.0` (also as a downloadable file),

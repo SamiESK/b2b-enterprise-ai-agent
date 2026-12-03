@@ -206,6 +206,10 @@ jobs:
           PRE: ${{ needs.check.outputs.prerelease }}
         run: |
           set -euo pipefail
-          args=(release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            args=(release edit "$TAG" --title "$TAG" --notes-file notes.md)
+          else
+            args=(release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag)
+          fi
           if [ "$PRE" = true ]; then args+=(--prerelease); fi
           gh "${args[@]}"
