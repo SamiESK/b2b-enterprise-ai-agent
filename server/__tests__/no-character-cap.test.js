@@ -251,8 +251,8 @@ describe('on QuickMind\'s key it goes once more on the long-context model; on a 
   const drain = async (gen) => { let t = ''; for await (const x of gen) if (typeof x === 'string') t += x; return t; };
   const onUserKey = (fn) => A.runWithLlmAuth(A.userAuth({ userId: 'u1', provider: 'openrouter', status: 'ok', apiKey: USER_KEY }), fn);
 
-  it('the long-context model is Gemini 2.5 Pro', () => {
-    expect(LONG).toBe('google/gemini-2.5-pro');
+  it('the long-context model is Gemini 3.1 Pro', () => {
+    expect(LONG).toBe('google/gemini-3.1-pro-preview');
   });
 
   it('a streamed answer: refused for its length, then answered by the long-context model', async () => {

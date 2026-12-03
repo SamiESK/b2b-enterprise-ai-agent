@@ -353,8 +353,8 @@ Return ONLY the prefix + cleaned text. No explanations, no formatting, no quotes
 const OPENROUTER = {
   providerSort: process.env.OPENROUTER_PROVIDER_SORT ?? 'throughput',
   models: {
-    'claude-haiku':  process.env.OPENROUTER_HAIKU_MODEL  || 'anthropic/claude-haiku-4-5',
-    'claude-sonnet': process.env.OPENROUTER_SONNET_MODEL || 'anthropic/claude-sonnet-4-6',
+    'claude-haiku':  process.env.OPENROUTER_HAIKU_MODEL  || 'anthropic/claude-haiku-4.5',
+    'claude-sonnet': process.env.OPENROUTER_SONNET_MODEL || 'anthropic/claude-sonnet-4.6',
     'dictation':     process.env.OPENROUTER_DICTATION_MODEL || 'anthropic/claude-haiku-5.5',
     'quickdot':      process.env.OPENROUTER_QUICKDOT_MODEL || 'anthropic/claude-haiku-5.5',
     'claude-opus':   process.env.OPENROUTER_OPUS_MODEL   || 'anthropic/claude-opus-5.5',
@@ -362,10 +362,10 @@ const OPENROUTER = {
     'gemini':        process.env.OPENROUTER_GEMINI_MODEL || 'google/gemini-3.8-flash',
     'gpt-mini':      process.env.OPENROUTER_GPT_MINI_MODEL || 'openai/gpt-6-luna',
     'gpt-4o':        process.env.OPENROUTER_GPT4O_MODEL  || 'openai/gpt-4o',
-    'gemini-flash':  process.env.OPENROUTER_GEMINI_FLASH || 'google/gemini-2.5-flash',
+    'gemini-flash':  process.env.OPENROUTER_GEMINI_FLASH || 'google/gemini-3.8-flash',
     'fast-reply':    process.env.OPENROUTER_FAST_REPLY_MODEL || 'openai/gpt-oss-120b',
     'gemini-flash-lite': process.env.OPENROUTER_GEMINI_FLASH_LITE || 'google/gemini-2.5-flash-lite',
-    'gemini-pro':    process.env.OPENROUTER_GEMINI_PRO   || 'google/gemini-2.5-pro',
+    'gemini-pro':    process.env.OPENROUTER_GEMINI_PRO   || 'google/gemini-3.1-pro-preview',
   },
   webModel: process.env.OPENROUTER_WEB_MODEL || 'perplexity/sonar',
   bigContextChars: parseInt(process.env.ROUTE_BIG_CONTEXT_CHARS, 10) || 20000,
@@ -424,10 +424,10 @@ const PRICING = {
     [OPENROUTER.models['claude-sonnet']]: { input: parseFloat(process.env.PRICE_SONNET_IN) || 3.00, output: parseFloat(process.env.PRICE_SONNET_OUT) || 15.00 },
     [OPENROUTER.models['claude-haiku']]:  { input: parseFloat(process.env.PRICE_HAIKU_IN)  || 1.00, output: parseFloat(process.env.PRICE_HAIKU_OUT)  ||  5.00 },
     [OPENROUTER.models['dictation']]:   { input: parseFloat(process.env.PRICE_DICTATION_IN) || 0.10, output: parseFloat(process.env.PRICE_DICTATION_OUT) ||  0.50 },
-    [OPENROUTER.models['gemini-flash']]: { input: parseFloat(process.env.PRICE_GFLASH_IN)  || 0.30, output: parseFloat(process.env.PRICE_GFLASH_OUT)  ||  2.50 },
+    [OPENROUTER.models['gemini-flash']]: { input: parseFloat(process.env.PRICE_GFLASH_IN)  || 0.825, output: parseFloat(process.env.PRICE_GFLASH_OUT)  ||  4.125 },
     [OPENROUTER.models['fast-reply']]:  { input: parseFloat(process.env.PRICE_FASTREPLY_IN) || 0.15, output: parseFloat(process.env.PRICE_FASTREPLY_OUT) || 0.60 },
     [OPENROUTER.models['gemini-flash-lite']]: { input: parseFloat(process.env.PRICE_GFLASHLITE_IN) || 0.10, output: parseFloat(process.env.PRICE_GFLASHLITE_OUT) || 0.40 },
-    [OPENROUTER.models['gemini-pro']]:  { input: parseFloat(process.env.PRICE_GPRO_IN)     || 1.25, output: parseFloat(process.env.PRICE_GPRO_OUT)    || 10.00 },
+    [OPENROUTER.models['gemini-pro']]:  { input: parseFloat(process.env.PRICE_GPRO_IN)     || 2.00, output: parseFloat(process.env.PRICE_GPRO_OUT)    || 12.00 },
     [OPENROUTER.models['gpt']]:         { input: parseFloat(process.env.PRICE_GPT_IN)      || 1.00, output: parseFloat(process.env.PRICE_GPT_OUT)     ||  5.00 },
     [OPENROUTER.models['gpt-mini']]:    { input: parseFloat(process.env.PRICE_GPT_MINI_IN) || 0.10, output: parseFloat(process.env.PRICE_GPT_MINI_OUT) ||  0.50 },
     [OPENROUTER.models['gpt-4o']]:      { input: parseFloat(process.env.PRICE_GPT4O_IN)    || 2.50, output: parseFloat(process.env.PRICE_GPT4O_OUT)   || 10.00 },
@@ -552,7 +552,7 @@ function getTopupPack(key) { return TOPUP_PACKS[String(key || '').toLowerCase()]
 const PLAN_KEYS = Object.keys(PLANS);
 
 const ASSISTANT = {
-  visionModel: process.env.ASSISTANT_VISION_MODEL || 'anthropic/claude-sonnet-4-6',
+  visionModel: process.env.ASSISTANT_VISION_MODEL || 'anthropic/claude-sonnet-4.6',
   visionStepsPerDay: _envNum('ASSISTANT_VISION_STEPS_PER_DAY', 300),
 };
 

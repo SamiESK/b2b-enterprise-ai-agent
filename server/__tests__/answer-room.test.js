@@ -98,10 +98,10 @@ describe('each model\'s own maximum', () => {
   it('every model QuickMind routes to asks for its own, and none for the old 8,192', () => {
     const { OPENROUTER } = require('../config');
     const expected = {
-      'anthropic/claude-haiku-4-5': 64000, 'anthropic/claude-sonnet-4-6': 128000, 'anthropic/claude-haiku-5.5': 128000,
+      'anthropic/claude-haiku-4.5': 64000, 'anthropic/claude-sonnet-4.6': 128000, 'anthropic/claude-haiku-5.5': 128000,
       'anthropic/claude-opus-5.5': 128000, 'openai/gpt-6.1-terra': 128000, 'openai/gpt-6-luna': 128000,
-      'openai/gpt-4o': 16384, 'openai/gpt-oss-120b': 32768, 'google/gemini-2.5-flash': 65535,
-      'google/gemini-2.5-flash-lite': 65535, 'google/gemini-2.5-pro': 65535, 'google/gemini-3.8-flash': 65536,
+      'openai/gpt-4o': 16384, 'openai/gpt-oss-120b': 32768,
+      'google/gemini-2.5-flash-lite': 65535, 'google/gemini-3.1-pro-preview': 65536, 'google/gemini-3.8-flash': 65536,
       'perplexity/sonar': 128000,
     };
     const routed = new Set([...Object.values(OPENROUTER.models), OPENROUTER.webModel]);

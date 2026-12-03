@@ -882,17 +882,16 @@ function _selectModel({ preferredModel = 'auto', command = '', historyLength = 0
 }
 
 const _OR_DISPLAY_NAMES = {
-  'anthropic/claude-haiku-4-5':   'Claude Haiku',
+  'anthropic/claude-haiku-4.5':   'Claude Haiku',
   'anthropic/claude-haiku-5.5':   'Claude Haiku',
-  'anthropic/claude-sonnet-4-6':  'Claude Sonnet',
+  'anthropic/claude-sonnet-4.6':  'Claude Sonnet',
   'anthropic/claude-opus-5.5':    'Claude Opus',
   'openai/gpt-6.1-terra':         'GPT-6.1 Terra',
   'openai/gpt-6-luna':            'GPT-6 Luna',
   'openai/gpt-4o':                'GPT-4o',
   'google/gemini-3.8-flash':      'Gemini 3.8 Flash',
-  'google/gemini-2.5-flash':      'Gemini Flash',
   'google/gemini-2.5-flash-lite': 'Gemini Flash',
-  'google/gemini-2.5-pro':        'Gemini Pro',
+  'google/gemini-3.1-pro-preview': 'Gemini Pro',
   'openai/gpt-oss-120b':          'Fast Reply',
   'perplexity/sonar':             'Web Search',
 };
