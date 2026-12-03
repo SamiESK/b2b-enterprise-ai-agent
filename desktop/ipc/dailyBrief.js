@@ -21,9 +21,14 @@ async function _fetchBrief() {
   return await _getFn(date, tzOffset);
 }
 
+function _briefOff() {
+  try { return !require('../lib/companyFeatures').has('dailyBrief'); } catch { return false; }
+}
+
 async function _maybeNotify() {
   try {
     if (!_store || !_getFn) return;
+    if (_briefOff()) return;
     if (_store.get('dailyBriefNotify', true) === false) return;
     if (!_store.get('authUser')) return;
     const now = new Date();
@@ -73,6 +78,7 @@ function register(deps) {
   _store = deps.store || null;
 
   ipcMain.handle('daily-brief:get', async () => {
+    if (_briefOff()) return { brief: null, off: true };
     try { return await _fetchBrief(); }
     catch (e) { console.warn(`[daily-brief] fetch failed: ${e.message}`); return { brief: null, error: e.message }; }
   });

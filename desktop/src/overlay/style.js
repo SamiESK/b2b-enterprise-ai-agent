@@ -1,6 +1,7 @@
 import { $, showOk, toastName } from './utils.js';
 import { setNavCount } from './nav-counts.js';
 import { guideBannerHtml, guideChipHtml, openDocs, wireGuideLinks } from './help-resources.js';
+import { featureOff } from '../shared/company-features.js';
 
 function _rulesLocked() {
   return !!(window.__qmPlan && window.__qmPlan.rules === false);
@@ -297,10 +298,11 @@ function _render() {
 }
 
 function _renderStylesTab(panel) {
-  const ctx = CONTEXTS.find(c => c.id === _activeCtx) || CONTEXTS[0];
+  const shown = featureOff('voice') ? CONTEXTS.filter(c => c.id !== 'cleanup') : CONTEXTS;
+  const ctx = shown.find(c => c.id === _activeCtx) || shown[0];
 
   let railHtml = '<div class="style-rail__group">';
-  for (const c of CONTEXTS) {
+  for (const c of shown) {
     if (c.id === 'cleanup') railHtml += '</div><div class="style-rail__divider"></div>';
     const active = c.id === _activeCtx ? ' is-active' : '';
     railHtml += `

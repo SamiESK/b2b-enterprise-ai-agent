@@ -1,3 +1,4 @@
+import { featureOff } from '../shared/company-features.js';
 
 let _audio = null;
 let _activeBtn = null;
@@ -71,6 +72,7 @@ function _forTts(s) {
 }
 
 export async function speak(text, btn = null) {
+  if (featureOff('voice')) return;
   const clean = _forTts(text);
   if (!clean) return;
   console.log(`[tts] speak() len=${clean.length} hasBtn=${!!btn}`);
@@ -97,6 +99,7 @@ export async function speak(text, btn = null) {
 export function makeSpeakBtn(getTextFn) {
   const btn = document.createElement('button');
   btn.className = 'conv-action-btn tts-btn';
+  btn.setAttribute('data-qm-feature', 'voice');
   _setBtn(btn, 'idle');
   btn.addEventListener('click', (e) => { e.stopPropagation(); speak(getTextFn(), btn); });
   return btn;
@@ -112,6 +115,7 @@ export function ttsStreamReset() {
 }
 
 export function ttsStreamFeed(fullText) {
+  if (featureOff('voice')) return;
   const t = fullText || '';
   if (t.length <= _consumed) return;
   const pending = t.slice(_consumed);
@@ -127,6 +131,7 @@ export function ttsStreamFeed(fullText) {
 }
 
 export function ttsStreamFlush(fullText) {
+  if (featureOff('voice')) return;
   ttsStreamFeed(fullText);
   const rem = _forTts((fullText || '').slice(_consumed));
   if (rem.length >= 2) _enqueue(rem);

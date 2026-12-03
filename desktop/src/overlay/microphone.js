@@ -1,5 +1,6 @@
 import { $, esc, escA, showErr, showOk } from './utils.js';
 import { realInputs, decide, cleanMicLabel, isHeadsetMic, ownMic, AUTO_MIC } from '../shared/mic-watch.js';
+import { featureOff } from '../shared/company-features.js';
 
 let _micTestStream = null, _micTestCtx = null, _micTestAnalyser = null, _micTestRAF = null;
 
@@ -71,6 +72,7 @@ async function _micLook() {
   for (const id of ids) _micSeen.add(id);
   try { window.electronAPI?.micDevicesChanged?.(); } catch {}
   if (!fresh.length) return;
+  if (featureOff('voice')) return;
   let selected = '';
   try { selected = localStorage.getItem('qm_mic_device') || ''; } catch {}
   const device = fresh[fresh.length - 1];

@@ -14,7 +14,7 @@
 
 <div class="collapsed-view" id="collapsedView">
 
-  <div class="hotkey-badge badge-left"   id="hotkeyBadgeDict"></div>
+  <div class="hotkey-badge badge-left"   id="hotkeyBadgeDict" data-qm-feature="voice"></div>
   <div class="hotkey-badge badge-center" id="hotkeyBadgeApp"></div>
   <div class="hotkey-badge badge-right"  id="hotkeyBadgeCmd"></div>
 
@@ -29,7 +29,7 @@
 
       <div class="region" id="regionIdle">
 
-        <button class="circle-btn btn-mic" id="btnDictation">
+        <button class="circle-btn btn-mic" id="btnDictation" data-qm-feature="voice">
           <img src="assets/icons/li_mic.svg" alt="Dictation">
           <span class="mtg-wave" id="mtgWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
         </button>
@@ -60,7 +60,7 @@
             <polyline points="20 6 9 17 4 12"/>
           </svg>
         </button>
-        <div class="waveform">
+        <div class="waveform" data-qm-feature="voice">
           <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
           <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
           <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
@@ -179,7 +179,7 @@
 
   <div class="command-section" id="commandSection">
     <div class="command-row">
-      <button class="cmd-mic-btn" id="micBtn" title="Click to dictate">
+      <button class="cmd-mic-btn" id="micBtn" data-qm-feature="voice" title="Click to dictate">
         <img src="assets/icons/li_mic.svg" alt="Mic" style="width:24px;height:24px;">
       </button>
       <button class="cmd-attach-btn" id="attachBtn" title="Attach file or image" style="display:none;"></button>
@@ -331,7 +331,7 @@
         <img src="assets/icons/go back icon.svg" alt="" style="width:18px;height:18px;">
         Back
       </button>
-      <span class="notes-dictation" id="noteDictation" hidden aria-label="Dictating">
+      <span class="notes-dictation" id="noteDictation" data-qm-feature="voice" hidden aria-label="Dictating">
         <span class="notes-dictation-bars" id="noteDictationBars" aria-hidden="true">
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </span>
@@ -464,7 +464,7 @@
           </label>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row" data-qm-feature="voice">
           <div class="setting-row-label">
             <span>AI Voice mode</span>
             <small>Read every response aloud automatically</small>

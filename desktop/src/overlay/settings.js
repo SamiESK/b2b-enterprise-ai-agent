@@ -300,6 +300,7 @@ async function renderPermissions() {
   const tri = (v) => v === 'granted' ? 'granted' : v === 'not-determined' ? 'ask' : 'denied';
 
   if (p && p.platform === 'win32') {
+    if (featureOff('voice')) { section.style.display = 'none'; list.replaceChildren(); return; }
     section.style.display = '';
     list.replaceChildren(_permRow({
       label: 'Microphone (Windows privacy)',
@@ -313,7 +314,7 @@ async function renderPermissions() {
   section.style.display = '';
   const rows = [];
 
-  rows.push(_permRow({
+  if (!featureOff('voice')) rows.push(_permRow({
     label: 'Microphone', sub: featureOff('meetings') ? 'Voice commands and dictation.' : 'Voice commands, dictation, and meeting capture.',
     state: tri(p.mic),
     onFix: () => p.mic === 'not-determined' ? api.requestMicPermission() : api.openPrivacyPane('Privacy_Microphone'),

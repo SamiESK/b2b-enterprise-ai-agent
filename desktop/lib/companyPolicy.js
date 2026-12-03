@@ -208,6 +208,7 @@ async function refresh({ fetchPolicies = _fetch, force = false, reason = 'refres
       const r = await fetchPolicies();
       const p = r && r.policies;
       if (p) apply(p, { reason });
+      if (r && r.features) { try { require('./serverFeatures').apply(r.features, { reason }); } catch (e) { console.warn('[company-features] could not apply:', e.message); } }
       return p || null;
     } catch (e) {
       console.warn(`[company-policy] ${reason}: could not read the policy (${e && e.message}); keeping the one this app has`);

@@ -542,6 +542,10 @@ function _accessibilityOn() {
   try { return require('./permissionGuard').status('accessibility') === 'granted'; } catch { return true; }
 }
 
+function _voiceOff() {
+  try { return !require('./companyFeatures').has('voice'); } catch { return false; }
+}
+
 function _voiceSeesRelease(which) {
   if (_voiceShape[which] !== 'accel' || process.platform !== 'darwin') return true;
   return _accessibilityOn();
@@ -849,6 +853,11 @@ function registerShortcut(store, { getSelectedText, captureScreenContextFromActi
   const mainParsed = parseHotkeyStr(rawShortcut);
   if (mainParsed) {
     _voiceStarts.command = ({ downAt, takeId } = {}) => {
+        if (_voiceOff()) {
+          console.log('[shortcuts] command hotkey: voice is off for this organization, so it opens the strip for typing');
+          togglePill(store);
+          return false;
+        }
         const t0 = downAt || Date.now();
         if (_pillStillAnswering('command')) return false;
         if (state._selectionLock) return false;
@@ -951,8 +960,12 @@ function registerShortcut(store, { getSelectedText, captureScreenContextFromActi
     dictParsed = parseHotkeyStr(rawDict);
     store.set('dictationShortcut', rawDict);
   }
-  if (dictParsed) {
+  if (dictParsed && _voiceOff()) {
+    console.log('[shortcuts] dictation hotkey not registered: voice is off for this organization');
+    _voiceStarts.dictation = () => false;
+  } else if (dictParsed) {
     _voiceStarts.dictation = ({ downAt, takeId } = {}) => {
+        if (_voiceOff()) return false;
         const t0 = downAt || Date.now();
         if (_pillStillAnswering('dictation')) return false;
         if (!_voicePressAllowed('start', 'dictation')) return false;

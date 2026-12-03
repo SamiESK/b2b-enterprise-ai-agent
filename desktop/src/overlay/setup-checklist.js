@@ -11,7 +11,8 @@ const ITEMS = [
 
 export function setupState(p, { reopen = false, meetings = !featureOff('meetings') } = {}) {
   if (!p || p.platform !== 'darwin') return { show: false, rows: [], left: 0 };
-  const rows = ITEMS.map(({ withoutMeetings, ...item }) => (meetings || !withoutMeetings ? item : { ...item, what: withoutMeetings })).map((it) => {
+  const items = featureOff('voice') ? ITEMS.filter((it) => it.key !== 'mic') : ITEMS;
+  const rows = items.map(({ withoutMeetings, ...item }) => (meetings || !withoutMeetings ? item : { ...item, what: withoutMeetings })).map((it) => {
     let state = 'off';
     if (it.key === 'mic') state = p.mic === 'granted' ? 'on' : 'off';
     else if (it.key === 'access') state = p.accessibility ? 'on' : 'off';

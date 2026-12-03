@@ -65,6 +65,7 @@ function snapshot(now = new Date()) {
     pastNotes: _data.pastNotes,
     tasks: _data.tasks,
     lastDictation: !!(state._lastDictationPaste && state._lastDictationPaste.text),
+    voice: (() => { try { return require('./companyFeatures').has('voice'); } catch { return true; } })(),
     mics: _data.mics,
     screenContext: state.screenContextEnabled !== false,
     screenContextLocked: (() => { try { return require('./companyPolicy').stateOf('screenContext').locked === true; } catch { return false; } })(),
