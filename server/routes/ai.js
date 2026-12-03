@@ -842,13 +842,21 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           if (_modelLookups && !_lookupDone && event.query) {
             _lookupDone = true;
             fullResponse = '';
-            status('search', 'Looking through your QuickMind…');
+            const _WP = require('../webPage');
+            const _pageText = _WP.userText({
+              command,
+              screenText: typeof screenContext === 'string' ? screenContext : (screenContext && typeof screenContext.text === 'string' ? screenContext.text : ''),
+              fileText: typeof fileText === 'string' ? fileText : '',
+              history: conversationHistory,
+            });
+            status('search', _WP.linksIn(event.query).length ? 'Reading the page…' : 'Looking through your QuickMind…');
             logger.info('ai', `[lookup] the model asked for "${String(event.query).slice(0, 120)}"`);
             const _tl = Date.now();
             let _found = null;
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
+                webPages: { allowedText: _pageText },
                 userNowStr: _userNowStr || `${new Date().toISOString().slice(0, 16).replace('T', ' ')} (UTC)`,
                 today: _userToday,
                 timeZone: clientTz,

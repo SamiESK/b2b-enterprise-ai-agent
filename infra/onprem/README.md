@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-03 07:12 UTC
+Last updated: 2026-12-03 09:21 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -16,6 +16,7 @@ machine like that changes:
 | Who may serve | the company license in its own database | QuickMind's **signed** license, checked in hourly (the kill switch) |
 | Certificate | Let's Encrypt (public DNS) | a self-signed one for the server's address; the app trusts exactly it |
 | Reaching data sources | public hosts | the customer's internal hosts (`QM_PRIVATE_HOSTS`) |
+| Reading web pages users link | public pages | public pages, plus the internal sites listed in `QM_WEB_PAGE_HOSTS` |
 
 Nothing here reaches GitHub, and the server only ever receives the bytecode
 image — never the repository.
@@ -67,6 +68,26 @@ ssh <user>@<server> 'sudo install -m600 -o root -g root /tmp/settings.env /etc/q
 
 Keep its `ADMIN_API_TOKEN` line in your password manager, then delete the local
 file.
+
+### Web pages the agent may read
+
+The agent can read a web page from a link the user gave it: in their message,
+an attached file or the text on their screen. It never opens a link it made up
+itself. By default it reads public `https` pages only; it refuses internal,
+loopback and link-local addresses in any form (IPv6, decimal, octal or hex),
+names that resolve to one, and redirects to one. Each page: 10 seconds, 5 MB,
+HTML or plain text, at most 3 a request.
+
+To let it read internal sites too, list them in `/etc/quickmind/settings.env`:
+
+```
+QM_WEB_PAGE_HOSTS=intranet.example.local,10.30.0.0/16
+```
+
+Names and/or IPv4 CIDRs, comma-separated; `http` is allowed for these hosts.
+Leave it out for public pages only. It is separate from `QM_PRIVATE_HOSTS`: a
+data source listed there is not readable as a web page, and the other way
+round. Apply a change with `sudo qm-onprem update`.
 
 ## 3. Fill in onprem.conf
 

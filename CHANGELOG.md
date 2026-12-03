@@ -26,6 +26,20 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  The agent reads a web page from a link the user gives
+- Requested by: GOFSCO
+- Area: server, desktop, infra
+- Needs: server update; app update for the desktop part (next desktop build)
+- Effect: when a request needs a page the user linked (in the message, an
+  attached file or the screen) and its text is not already there, the agent
+  reads it on the server, with any model. Only links the user supplied are
+  opened. Public pages only, unless the server lists internal sites in the
+  new setting `QM_WEB_PAGE_HOSTS`. The desktop app's own link reader now also
+  refuses internal addresses in every form (IPv6, decimal and hex forms,
+  names that resolve inside the network, redirects there)
+- Issue: #24
+- Pull request: #PR
+
 ### 2026-12-03  Company Claude models: Opus 5.5, Sonnet 5.5, Haiku 5.5
 - Requested by: GOFSCO
 - Area: server
