@@ -26,6 +26,18 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-03  OpenRouter model names that OpenRouter lists
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: background work, the daily brief headline and long-context answers
+  no longer ask OpenRouter for names it does not list. Haiku 4.5 and Sonnet
+  4.6 keep the same models under OpenRouter's spelling; the daily brief
+  headline and other quick chores move from the withdrawn Gemini 2.5 Flash to
+  Gemini 3.8 Flash; long-context answers from Gemini 2.5 Pro to Gemini 3.1 Pro
+- Issue: #11
+- Pull request: #PRNUM
+
 ### 2026-12-03  Anthropic SDK 1.16.0 (API version 2026-10-21)
 - Requested by: GOFSCO
 - Area: server

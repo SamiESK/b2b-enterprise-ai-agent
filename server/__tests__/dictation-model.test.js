@@ -15,7 +15,7 @@ const M = C.OPENROUTER.models;
 describe('the cleanup model', () => {
   it('is Claude Haiku 5.5, a setting of its own; the other Haiku work stays on Haiku 4.5', () => {
     expect(M.dictation).toBe('anthropic/claude-haiku-5.5');
-    expect(M['claude-haiku']).toBe('anthropic/claude-haiku-4-5');
+    expect(M['claude-haiku']).toBe('anthropic/claude-haiku-4.5');
   });
 
   it('never draws premium credits, and is priced as itself', () => {

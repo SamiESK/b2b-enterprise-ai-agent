@@ -159,7 +159,7 @@ describe('Anthropic, through the official SDK', () => {
     replies = [sseResponse(antText(['Hello', ' there']))];
     const out = await onAnthropic(() => collect(G.llmStream('Be brief.', 'hi', 'google/gemini-2.5-flash')));
     expect(out.text).toBe('Hello there');
-    expect(out.sentinels).toEqual([{ __usage: { prompt_tokens: 112, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 100 } }, __usageModel: 'anthropic/claude-haiku-4-5' }]);
+    expect(out.sentinels).toEqual([{ __usage: { prompt_tokens: 112, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 100 } }, __usageModel: 'anthropic/claude-haiku-4.5' }]);
     const c = calls[0];
     expect(c.url).toBe('https://api.anthropic.com/v1/messages');
     expect(c.body).toMatchObject({ model: 'claude-haiku-4-5', stream: true, stop_sequences: ['\nUSER:', '\nASSISTANT:'] });
@@ -340,7 +340,7 @@ describe('what the app is told', () => {
       for await (const p of AI.fastChatCompletionStream('sys', 'hi', { preferredModel: 'gemini-flash' })) return p;
       return null;
     });
-    expect(first).toEqual({ __modelUsed: 'Claude Haiku', __modelId: 'anthropic/claude-haiku-4-5', __clamped: false });
+    expect(first).toEqual({ __modelUsed: 'Claude Haiku', __modelId: 'anthropic/claude-haiku-4.5', __clamped: false });
 
     replies = [oaiChat(['ok'])];
     const own = await onOpenAI(async () => {
