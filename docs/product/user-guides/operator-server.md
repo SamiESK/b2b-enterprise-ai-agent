@@ -1,6 +1,6 @@
 # Running the on-prem server
 
-Last updated: 2026-12-04 09:35 UTC
+Last updated: 2026-12-04 16:21 UTC
 Owner: EWP
 Status: draft
 For: operator
@@ -254,7 +254,7 @@ Notes:
 
 ## Trust an internal data source
 
-When a data source on your network (for example the Data Fabric MCP server) uses
+When a data source on your network (for example a company MCP server) uses
 its own certificate:
 
 1. Get its certificate file from the data source's owner (or read it from the server) and compare its SHA-256 fingerprint with the one they give you.

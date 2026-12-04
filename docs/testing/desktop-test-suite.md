@@ -2,6 +2,10 @@
 
 Version 1, 2026-12-04. Used with the run sheet of each run (see "Desktop test workflow"). Test ids never change meaning.
 
+Last updated: 2026-12-04 16:21 UTC
+
+Results, screenshots and app log lines stay on the test PC and the client's server, as the [workflow](desktop-test-workflow.md) says. Do not upload or send them to any outside service.
+
 ## Before you start
 
 1. Open the GOFSCO desktop app. In Settings, write down the app version.

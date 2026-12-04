@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 16:21 UTC
 Owner: EWP
 Status: draft
 
@@ -30,7 +30,7 @@ questions about company data.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On in code; none connected | Before 2026-12-03 | GOFSCO's data platform team is looking at connecting a read-only data source (Data Fabric). Nothing approved. |
+| GOFSCO | On in code; none connected | Before 2026-12-03 | |
 | MODHS | On hold | | |
 
 ## Limits and known issues

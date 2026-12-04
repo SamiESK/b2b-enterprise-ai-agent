@@ -1,6 +1,6 @@
 # Standard desktop test workflow
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 16:21 UTC
 Owner: EWP
 Status: agreed
 
@@ -24,7 +24,9 @@ repeatable.
 ## Proposed answer
 
 A standard suite run in the desktop app by Claude Cowork on a test PC, with
-results stored centrally and analysed against the server log.
+results kept on the test PC and the client's server and analysed against the
+server log. They are not sent to any outside service until Sami and GOFSCO
+agree where client test data may be stored.
 
 | Step | Who | What |
 |---|---|---|

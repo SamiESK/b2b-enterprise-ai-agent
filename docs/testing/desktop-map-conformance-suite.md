@@ -2,6 +2,10 @@
 
 Version 1, 2026-12-04. Checks that the GOFSCO desktop app behaves the way the "Desktop agent map" (built from the source code on 2026-12-04) says it does: every feature that should be on works, every feature that should be off or hidden is off or hidden, and the outside contacts are what the map shows. Used with a run sheet, like the standard suite (see "Desktop test workflow"). Test ids start with M and never change meaning.
 
+Last updated: 2026-12-04 16:21 UTC
+
+Results, screenshots and app log lines stay on the test PC and the client's server, as the [workflow](desktop-test-workflow.md) says. Do not upload or send them to any outside service.
+
 ## Safety rules for this suite (in addition to the workflow rules)
 
 - Look, do not change: in Admin and Settings, open pages and read them. Do not add, replace or remove keys, invite or remove people, change policies, roles, budgets, models or switches, connect or disconnect accounts, or press Clear / Wipe / Delete all.

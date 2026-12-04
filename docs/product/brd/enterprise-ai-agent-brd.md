@@ -1,6 +1,6 @@
 # BRD: Enterprise AI agent
 
-Last updated: 2026-12-04 15:00 UTC
+Last updated: 2026-12-04 16:21 UTC
 Owner: EWP
 Status: draft
 
@@ -74,7 +74,7 @@ Current clients:
 - The License Manager (EWP staff page) and the on-prem licence check.
 - Company admin console: people and invites, AI models and keys, budget,
   policies, data sources, activity.
-- Company switches set by EWP per company (voice, daily brief, data analysis).
+- Company switches set per company (voice, daily brief, data analysis).
 - The features listed as "on" for GOFSCO in the [SRS](../prd/srs.md), and the
   data analysis sandbox now being built (issue #23).
 
@@ -97,14 +97,14 @@ Priority: Must, Should, Could.
 | # | Requirement | Priority | How we know it is met |
 |---|---|---|---|
 | BR-01 | Company data (chats, memory, files, notes, settings) is stored only on the client's server | Must | Database, files and embeddings run in the client's stack; no content table outside it; data handling page lists every outside contact |
-| BR-02 | The AI runs on the client's own AI key; the vendor key is never used for a company's people | Must | Admin console shows the company key; with no company key, AI requests fail closed. Not met yet: a vendor key is still set on the GOFSCO server and used silently (see Risks) |
+| BR-02 | The AI runs on the client's own AI key; the vendor key is never used for a company's people | Must | Admin console shows the company key; with no company key, AI requests fail closed |
 | BR-03 | The product is model-neutral: it works with any supported provider the client chooses, and new harness features run on the client's server | Must | Anthropic, OpenAI and OpenRouter keys accepted; tools run as standard function tools on the server; provider-only tools are a fallback only |
 | BR-04 | Every person proves a work email before they get in, and only members of the company can use its app | Must | Email code sign-in; non-members refused; removed members lose access on the next request |
 | BR-05 | The app carries the client's name and logo and names no vendor or model | Must | Client build shows client name and logo in windows, installer and OS prompts; no model names in the UI |
 | BR-06 | Company admins manage people, roles, invites and email-domain join | Must | Admin console People & invites works for an admin; non-admins do not see it |
 | BR-07 | Company admins add, check and remove the company AI key, choose models per task, and set a monthly budget with alerts | Must | Admin console AI models & keys; budget emails at 50, 80 or 100% |
 | BR-08 | Company admins set policies for screen context and listing open apps, and can lock them | Must | Admin console Policies; locked settings cannot be changed by staff |
-| BR-09 | EWP can switch features on or off per company (voice, daily brief, data analysis) | Must | `qm-onprem feature` changes the switch; the app hides the feature; admins see it read-only |
+| BR-09 | Features can be switched on or off per company (voice, daily brief, data analysis) | Must | `qm-onprem feature` changes the switch; the app hides the feature; admins see it read-only |
 | BR-10 | The on-prem server serves only while its licence is valid; seats are enforced | Must | Hourly signed check-in; 7 days grace offline; paused licence blocks every request; invites stop at the seat count |
 | BR-11 | Staff can chat with the agent, keep and search history, and continue long answers | Must | Chat and history feature pages; retest suite passes |
 | BR-12 | Staff can attach files and get new files back (PDF, Word, Excel, CSV, Markdown, PowerPoint with editable charts) | Must | Files feature page; retest suite |
@@ -135,7 +135,7 @@ Kept from the QuickMind BRD where they still apply, updated for companies.
   server; AI keys live on the server, encrypted.
 - **R-5 Integration tokens are encrypted at rest** (AES-256-GCM).
 - **R-6 Signed distribution.** Windows apps are code-signed; Mac apps use a
-  hardened runtime. Sami's team builds and signs each client app.
+  hardened runtime.
 - **R-7 No made-up context.** If the agent could not read the screen, a file or
   a page, it says so and does not invent it.
 - **R-8 Actions need a click.** Sending email, changing a calendar or calling a
@@ -149,14 +149,14 @@ Kept from the QuickMind BRD where they still apply, updated for companies.
 |---|---|
 | Data | Company data stays on the client's server. Any outside contact must be known, listed and agreed |
 | AI provider | Model-neutral. The client's own AI key. The vendor key is not used for company people. Code today supports Anthropic, OpenAI and OpenRouter at fixed addresses; a local model needs an OpenAI-compatible endpoint (planned) |
-| Hosting | On-prem: the client's server, often with no public address, reached over VPN; self-signed certificate pinned in the app. Cloud: a server EWP runs per client |
+| Hosting | On-prem: the client's server, often with no public address, reached over VPN; self-signed certificate pinned in the app. Cloud: a server run for one client |
 | Hardware | GOFSCO: 32 CPU cores, 256 GB RAM, no GPU. Local models must run on CPU |
 | Security | Fail closed on licence, cost and sign-in; untrusted content stays untrusted; sandbox code runs isolated with no network |
 | Licensing | Signed on-prem licence with seats, hourly check-in, 7 days grace, remote pause |
 | White label | Client name and logo; no vendor name, no model names; licence invoiced outside the app |
 | Desktop | Windows first (GOFSCO staff use Windows); Mac built from the same code |
 | Release | One `dev` branch; a client gets only a version promoted through its test stage; GOFSCO has one server for test and live, no staging |
-| Team | EWP writes and installs server changes; Sami's team reviews, builds and signs the desktop app; requests to Sami go through GitHub issues |
+| Team | To be agreed with Sami |
 
 ## 9. Stakeholders
 
@@ -166,8 +166,7 @@ Kept from the QuickMind BRD where they still apply, updated for companies.
 | Client admins | Manage their company in the admin console | People, keys, models, budget, policies, data sources, activity |
 | Client operator / IT | Runs the server and network | Install, update, health, monitoring, backups, VPN, certificate |
 | Client security / data protection | Approves use | Data residency, outside contacts, audit |
-| EWP (Everyware Pro) | Product owner, delivery and support | Requirements, server work, installs, licences, client relations |
-| Sami's team (sister company) | Repository owner, desktop build and signing | Code review, desktop builds, update feed, release workflow |
+| Product and repository roles | To be agreed with Sami | To be agreed with Sami |
 | AI providers (Anthropic today) | Process requests on the client's key | Terms of use under the client's account |
 | Outside services | Email code delivery, licence server, web search | Each listed in the SRS interfaces section |
 
@@ -201,7 +200,6 @@ What the repository states, nothing more:
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Vendor OpenRouter key on the GOFSCO server is used silently if the company has no key | Company data leaves under the vendor account | Owner decided 2026-12-04 to remove it and fail closed; not done yet |
 | Memory writing calls the outside AI provider; it stops silently if the provider is down | Data leaves for memory; gaps in memory | Move to a local model on the server; queue and retry; never fall back outside (owner decision, not started) |
 | Cost meter misses cache rates, long Haiku 5.5 prompts and web search fees | Budgets slightly under-count | Usage ledger (#75) prices them; the earlier "10x too low" note was wrong |
 | Text on screen or in email can become a lasting memory preference | Agent steered by planted text | Memory quality fixes (owner decision) |
@@ -219,22 +217,21 @@ What the repository states, nothing more:
 - [SRS](../prd/srs.md): software requirements for the current system.
 - Briefs: [data analysis sandbox](../briefs/2026-12-04-data-analysis-sandbox.md),
   [local memory model](../briefs/2026-12-04-local-memory-model.md),
-  [remove the vendor key](../briefs/2026-12-04-remove-vendor-key.md),
-  [Data Fabric MCP](../briefs/2026-12-04-data-fabric-mcp.md),
   [desktop test workflow](../briefs/2026-12-04-desktop-test-workflow.md).
 - Feature pages in [`../features/`](../features/README.md).
 - Issues: #6 central logging, #9 supporting services, #20 desktop build, #23
   data analysis sandbox, #26 Windows agent actions, #40 glass tint slider.
 - ADRs: 0037 enterprise companies, licences and white label; 0040 organisation
   data sources; 0043 Microsoft 365 connector; 0046 a company's own server;
-  0047 self-hosted licence and kill switch.
+  0047 self-hosted licence and kill switch; proposed: 0048 data analysis
+  sandbox under gVisor, 0049 client admin page, 0050 usage ledger.
 - Background: `docs/DATA-HANDLING.md` and `docs/SECURITY-PRACTICES.md`
   (QuickMind cloud versions, not yet reviewed for this product).
 
 ## 14. Changes from the QuickMind BRD
 
-The old BRD (`docs/BRD.md` before 2026-12-04) described QuickMind, a personal
-product for individual users. What changed:
+The old BRD ([`docs/BRD.md`](../../BRD.md), kept for reference) described
+QuickMind, a personal product for individual users. What changed:
 
 | QuickMind BRD | This BRD |
 |---|---|
@@ -245,7 +242,6 @@ product for individual users. What changed:
 | Voice, dictation, meeting capture, QuickDot as core | Typing first; voice, meetings, QuickDot and assistant actions off in company apps |
 | Many OAuth integrations | Google, Microsoft 365 and company MCP data sources |
 | No admin controls, SSO on the roadmap | Admin console, policies, company switches, email-code sign-in (Microsoft sign-in in code) |
-| Solo owner | EWP owns the product; Sami's team builds the desktop |
 
 Kept: AI in the flow of work, signed installs, secrets only on the server,
 encrypted tokens, per-user isolation, no made-up context, memory across

@@ -1,10 +1,14 @@
 # Testing
 
-Last updated: 2026-12-04 14:30 UTC
+Last updated: 2026-12-04 16:21 UTC
 Owner: EWP
 Status: agreed
 
-How the desktop agent is tested on a client's computer, and what each test run found. The tests are run by Claude Cowork on a test PC, following the workflow below. Full results, screenshots and app log excerpts are kept in EWP's project memory (AIOS); this folder holds the method and a public summary of each run.
+How the desktop agent is tested on a client's computer, and what each test run found. The tests are run by Claude Cowork on a test PC, following the workflow below. This folder holds the method and a public summary of each run.
+
+## Where test data is kept
+
+Until Sami and GOFSCO agree where client test data may be stored, results, screenshots and app logs stay on the test PC and the client's server. They are not sent to any outside service. The run summary in this repo has the counts, each test's result and the issue links only. It has no screenshots, no logs and no user text.
 
 ## Files
 

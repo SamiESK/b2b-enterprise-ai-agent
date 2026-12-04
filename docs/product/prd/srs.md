@@ -1,6 +1,6 @@
 # SRS: Enterprise AI agent
 
-Last updated: 2026-12-04 15:00 UTC
+Last updated: 2026-12-04 16:21 UTC
 Owner: EWP
 Status: draft
 
@@ -19,7 +19,7 @@ for GOFSCO or in all company apps), **Building** (work in progress),
 ### 1.1 Purpose
 
 This SRS states what the system does, its quality rules, its interfaces and its
-data, so that EWP, Sami's team and a client's IT team share one description.
+data, so that the people who build it, run it and use it share one description.
 Each functional requirement names the feature page in
 [`../features/`](../features/README.md) it belongs to.
 
@@ -39,7 +39,7 @@ Out of scope: code-level design (see `docs/product-notes.md`, ADRs in
 | Company | A client organisation. Its people are members; some are admins |
 | Company app | The desktop app built for one company, with its name, logo, server address and certificate |
 | Operator | The client's IT person who runs the server with `qm-onprem` |
-| Company switch | A feature switch per company set by EWP (`qm-onprem feature`), read-only for admins |
+| Company switch | A feature switch per company set on the server (`qm-onprem feature`), read-only for admins |
 | Policy | A setting a company admin sets for all members, optionally locked |
 | Strip and pill | The small floating chat panel and its launcher |
 | MCP | Model Context Protocol: how the agent reads company data sources |
@@ -323,7 +323,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 
 | # | Requirement | Status |
 |---|---|---|
-| FR-SW-1 | EWP sets voice, dailyBrief and dataAnalysis per company with `qm-onprem feature` | On |
+| FR-SW-1 | Voice, dailyBrief and dataAnalysis are set per company with `qm-onprem feature` | On |
 | FR-SW-2 | A switched-off feature is hidden in the app and refused by the server | On |
 | FR-SW-3 | Admins see switches read-only | On |
 | FR-SW-4 | Stored data of a switched-off feature is kept and hidden, not deleted | On |
@@ -341,7 +341,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | NFR-SEC-5 | Web pages, emails, files, MCP results and recalled excerpts are fenced as untrusted | On; Gap: recalled facts and preferences are not marked as "not instructions" |
 | NFR-SEC-6 | Model-written code runs only in the sandbox: gVisor, internal network with no outside route, read-only, all capabilities dropped, 2 CPUs, 2.5 GB container memory, 1 GB and 30 s per run, 2 jobs at a time | Building |
 | NFR-SEC-7 | HTTP hardening: helmet headers, CORS allow-list, request validation | On |
-| NFR-SEC-8 | Company people never use the vendor AI key | Gap: vendor key still set; removal decided 2026-12-04 |
+| NFR-SEC-8 | Company people never use the vendor AI key | Planned |
 | NFR-SEC-9 | Signed installers (Windows code signing, Mac hardened runtime) and signed updates | On |
 
 ### 4.2 Privacy and data residency
@@ -456,7 +456,6 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | Service | When | What it gets | GOFSCO |
 |---|---|---|---|
 | AI provider (Anthropic) | Every answer, tool step, memory note, title, summary, web search | The message, context, history and tool results | On, company key |
-| OpenRouter (vendor key) | Only if a company has no key | Same as above | Key set; to be removed |
 | Provider web search | When an answer needs the web | Search query and conversation | On |
 | Web pages | When a user gives a link | An HTTP request to that page | On |
 | Google, Microsoft 365 | When a person connects and the agent reads or acts | OAuth tokens; API calls | None connected |
@@ -505,18 +504,18 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
   Provider-run tools are a fallback only.
 - The client supplies the AI key and pays its provider.
 - The server has no GPU; any local model runs on CPU.
-- On-prem servers may have no public address; EWP reaches them over the
+- On-prem servers may have no public address; they are reached over the
   client's VPN.
 - Staff PCs run Windows; the Mac build is kept working.
-- Desktop changes are built and signed by Sami's team; server images are built
-  by CI and installed by EWP or the operator.
+- Desktop apps are built and signed by the release workflow; server images are
+  built by CI and installed on the client's server with `qm-onprem`.
 - The server needs to reach the licence server at least once every 7 days.
 
 ## 8. Open issues
 
 | # | Issue | Link |
 |---|---|---|
-| 1 | Remove the vendor OpenRouter key; fail closed for company people | Memory review, owner decision 2026-12-04 |
+| 1 | Company people never fall back to a vendor AI key; a company with no key gets a clear error | Planned |
 | 2 | Memory writing on a local model; queue and retry | Memory review |
 | 3 | Fix the Haiku 5.5 cost meter | Memory review |
 | 4 | Company memory switch and leaver clean-up | Memory review |
@@ -534,8 +533,9 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 
 ## 9. Changes from the QuickMind SRS
 
-The old SRS (`docs/SRS.md` before 2026-12-04) described QuickMind's cloud
-system. What changed:
+The old SRS ([`docs/SRS.md`](../../SRS.md), kept for reference) described
+QuickMind's cloud system. Its data model, API inventory and configuration
+reference still describe the code. What changed:
 
 | QuickMind SRS | This SRS |
 |---|---|
@@ -545,7 +545,7 @@ system. What changed:
 | Voice, dictation, meetings, QuickDot as core requirements | Off in company apps; typing first |
 | Many OAuth providers | Google, Microsoft 365 and company MCP sources |
 | No companies | Companies, admins, policies, switches, licences, activity log |
-| Detailed schema and config tables | High-level tables; code is the reference |
+| Detailed schema and config tables | High-level tables here; the detail is in the old SRS and the code |
 | Sonnet 4.6 and Haiku 4.5 | Sonnet 5.5, Opus 5.5, Haiku 5.5 |
 | No sandbox, no server tool loop limits | Tool step loop, MCP client, analysis sandbox |
 
