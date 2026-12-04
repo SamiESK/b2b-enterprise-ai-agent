@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Agent name per company
+- Requested by: GOFSCO
+- Area: server, infra
+- Needs: server update and the new stack bundle (for qm-onprem); no new app
+- Effect: A company can have an agent name separate from its company name, set by EWP with `qm-onprem agent-name "<name>"` (or the staff API). The agent introduces and names itself with it; the company name stays for the account menu, emails and "turned off by your organization". Empty means the company name, so other clients see no change. The client admin cannot change it. Issue #70.
+- Pull request: (this pull request)
+
 ### 2026-12-04  "Add a note" inside a file request goes in the file, not in Notes
 - Requested by: GOFSCO
 - Area: server

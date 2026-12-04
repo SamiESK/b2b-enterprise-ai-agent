@@ -1009,6 +1009,7 @@ const STATEMENTS = [
     PRIMARY KEY (company_id, feature)
   )`,
   `ALTER TABLE company_features ENABLE ROW LEVEL SECURITY`,
+  `ALTER TABLE companies ADD COLUMN IF NOT EXISTS agent_name TEXT`,
 ];
 
 async function runMigrations() {

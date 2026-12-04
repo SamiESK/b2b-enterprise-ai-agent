@@ -306,8 +306,8 @@ describe('the prompt a company\'s people get', () => {
     expect(eng).toMatch(/companyPrompt\(withGuide\(livePrompt\(routingOpts\), command\), routingOpts\.companyName\)/);
     expect(eng).toMatch(/companyPrompt\(withGuide\(livePrompt\(routingOpts\), newCommand\), routingOpts\.companyName\)/);
     const ai = src('routes/ai.js');
-    expect(ai).toMatch(/companyName: req\.company \? req\.company\.name : null/);
-    expect(ai).toMatch(/req\.company \? require\('\.\.\/companyPrompt'\)\.companyPrompt\(systemPrompt, req\.company\.name\) : systemPrompt/);
+    expect(ai).toMatch(/companyName: req\.company \? \(req\.company\.agentName \|\| req\.company\.name\) : null/);
+    expect(ai).toMatch(/req\.company \? require\('\.\.\/companyPrompt'\)\.companyPrompt\(systemPrompt, req\.company\.agentName \|\| req\.company\.name\) : systemPrompt/);
   });
 });
 

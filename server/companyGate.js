@@ -29,7 +29,7 @@ async function membershipForSub(sub) {
   const c = _cache.get(sub);
   if (c && now - c.at < TTL_MS) return c.m;
   const { rows } = await pool.query(
-    `SELECT cm.company_id, cm.role, u.id AS user_id, c.name, c.status, c.seats, c.starts_at, c.ends_at
+    `SELECT cm.company_id, cm.role, u.id AS user_id, c.name, c.agent_name, c.status, c.seats, c.starts_at, c.ends_at
        FROM users u
        JOIN company_members cm ON cm.user_id = u.id
        JOIN companies c ON c.id = cm.company_id
@@ -43,6 +43,7 @@ async function membershipForSub(sub) {
     role: r.role,
     userId: r.user_id,
     name: r.name,
+    agentName: r.agent_name || null,
     license: { status: r.status, seats: r.seats, starts_at: r.starts_at, ends_at: r.ends_at },
   } : null;
   if (_cache.size > 10_000) _cache.clear();
@@ -97,7 +98,7 @@ async function gate(req, res, user) {
     return false;
   }
   if (v.member) {
-    req.company = { id: v.member.companyId, role: v.member.role, name: v.member.name, licenseOk: v.member.licenseOk, licenseReason: v.member.licenseReason };
+    req.company = { id: v.member.companyId, role: v.member.role, name: v.member.name, agentName: v.member.agentName || null, licenseOk: v.member.licenseOk, licenseReason: v.member.licenseReason };
     try { require('./companyActivity').seen(req); } catch { }
   }
   return true;

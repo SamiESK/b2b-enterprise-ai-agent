@@ -376,6 +376,36 @@ cmd_feature() {
   log "the server applies it within 30 seconds; apps follow within about 10 minutes"
 }
 
+the_company() {
+  local company="${QM_COMPANY:-}" n
+  if [ -z "$company" ]; then
+    n="$(admin_call GET /companies | jq -r '.count')"
+    [ "$n" = 1 ] || die "this server has $n companies; set QM_COMPANY=<company id>"
+    company="$(admin_call GET /companies | jq -r '.rows[0].id')"
+  fi
+  [[ "$company" =~ ^[0-9a-fA-F-]{36}$ ]] || die "bad company id"
+  printf '%s' "$company"
+}
+
+cmd_agent_name() {
+  load_stack
+  local company name="${1:-}" body
+  company="$(the_company)"
+  if [ -z "$name" ]; then
+    admin_call GET "/companies/${company}" | jq -r '.company | if .agentName then "agent name: \(.agentName)" else "agent name: not set (the agent uses the company name, \(.name))" end'
+    return 0
+  fi
+  if [ "$name" = "--clear" ]; then
+    body='{"agentName": null}'
+  else
+    [ "${#name}" -le 60 ] || die "the agent name must be 1 to 60 characters"
+    body="$(jq -cn --arg n "$name" '{agentName: $n}')"
+  fi
+  admin_call PATCH "/companies/${company}" "$body" \
+    | jq -r '.company | if .agentName then "agent name: \(.agentName)" else "agent name: cleared (the agent uses the company name, \(.name))" end'
+  log "the agent uses it within 30 seconds; the company name is unchanged"
+}
+
 case "${1:-}" in
   install)     shift; cmd_install "${1:-}" ;;
   update)      shift; cmd_update "${1:-}" ;;
@@ -384,8 +414,9 @@ case "${1:-}" in
   fingerprint) "${QM_STACK:-/opt/quickmind/stack}/bin/onprem-cert.sh" --fingerprint ;;
   logs)        load_stack; shift; dc logs -f --tail 200 "$@" ;;
   feature)     shift; cmd_feature "$@" ;;
+  agent-name)  shift; cmd_agent_name "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]}" >&2; exit 1 ;;
 esac
