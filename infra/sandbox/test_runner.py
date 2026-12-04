@@ -392,6 +392,12 @@ class IsolationTest(unittest.TestCase):
             self.assertEqual(r['stdout'].count('blocked'), 2, r)
         finally:
             server.server_close()
+        again = runner.make_server(c)
+        try:
+            self.assertEqual(os.stat(sock_dir).st_uid, 1000)
+            self.assertEqual(os.stat(c['socket']).st_uid, 1000)
+        finally:
+            again.server_close()
 
 
 class ValidateTest(unittest.TestCase):
