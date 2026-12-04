@@ -1,7 +1,7 @@
 # Company switches
 
-Last updated: 2026-12-04 09:30 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 ## What it does
@@ -9,8 +9,8 @@ Company switches turn whole features on or off for one company. They let us
 deliver one app to many clients and match each client's needs and policies.
 
 ## Who uses it and when
-The provider (EWP) sets them on the company's server when a client asks or a
-feature is not ready. Company admins can see them, read only, in the admin
+The server operator sets them on the company's server with `qm-onprem feature`
+when a client asks or a feature is not ready. Company admins can see them, read only, in the admin
 console (Policies).
 
 ## How it works (in plain words)
