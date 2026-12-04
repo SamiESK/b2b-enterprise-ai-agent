@@ -259,8 +259,8 @@ class IsolationTest(unittest.TestCase):
         os.makedirs(self.other, exist_ok=True)
         with open(os.path.join(self.other, 'secret.csv'), 'w') as f:
             f.write('secret')
-        runner._chown_tree(self.other, SLOT2_UID, SLOT2_UID)
         os.chmod(self.other, 0o700)
+        runner._chown_tree(self.other, SLOT2_UID, SLOT2_UID)
 
     def tearDown(self):
         for slot in range(2):
