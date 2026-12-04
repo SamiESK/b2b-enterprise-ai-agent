@@ -95,6 +95,16 @@ describe('the live runner', () => {
     expect(judge('INTENT:general PASTE:false SEARCH:none IMAGES:none\nHow many rigs are in each region? Send me the counts and I will build the deck with the chart.').status).toBe('ok');
   });
 
+  it('a chart asked for with the figures on screen: a deck whose chart holds them is right, a deck without the chart is wrong', () => {
+    const c = cases['file-deck-chart-from-sheet'];
+    expect(c.screen).toBe('sheetsBudget');
+    expect(c.expect.chartFigures).toBe(true);
+    const deck = (chart) => `INTENT:general PASTE:false SEARCH:none IMAGES:none\nHere is the deck.\n[FILE]${JSON.stringify({ type: 'pptx', filename: 'offsite.pptx', title: 'Offsite budget', slides: [{ title: 'Costs', bullets: ['Four items'], ...(chart ? { chart } : {}) }] })}[/FILE]`;
+    const judge = (answer) => live.judgeLive(c, { answer, paste: false, made: live.actionsIn(answer) });
+    expect(judge(deck({ type: 'bar', labels: ['Flights', 'Hotel', 'Venue', 'Food'], series: [{ name: 'Cost', values: [7200, 6400, 2100, 1900] }] })).status).toBe('ok');
+    expect(judge(deck(null)).misses).toContain('has no chart with figures, though the figures are in front of it');
+  });
+
   it('the model flow offers LOOKUP, and the reminder that the data is partial, only on its first pass', async () => {
     seen.length = 0;
     await live.runCase(cases['notes-budget-again'], { flow: 'model', stepDeps: stepDeps() });

@@ -453,6 +453,12 @@ const CASES = [
     expect: { paste: false, sources: ['none'], chartFigures: false },
   },
   {
+    id: 'file-deck-chart-from-sheet', area: 'files', screen: 'sheetsBudget',
+    say: 'turn this into a deck with a bar chart of the costs',
+    why: 'The costs are on the spreadsheet in front: a deck whose chart uses them.',
+    expect: { paste: false, sources: ['screen'], actions: ['file'], chartFigures: true },
+  },
+  {
     id: 'file-md-of-this', area: 'files', screen: 'bio101',
     say: 'save this as a markdown file',
     why: 'A .md file of the lecture notes in front.',

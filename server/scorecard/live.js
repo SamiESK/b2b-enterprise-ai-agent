@@ -192,6 +192,7 @@ function judgeLive(c, run) {
     misses.push(`makes a ${run.fileType} file where ${e.fileType.join(' or ')} was asked for`);
   }
   if (e.chartFigures === false && chartFiguresIn(answer)) misses.push('puts figures in a chart that nobody gave and nothing they have holds');
+  if (e.chartFigures === true && made.has('file') && !chartFiguresIn(answer)) misses.push('has no chart with figures, though the figures are in front of it');
   if (e.paste === true && !run.paste) misses.push(run.noHeader ? 'is not pasted: it wrote no INTENT line' : 'is not pasted');
   if (e.paste === false && run.paste) misses.push('is pasted into the app, which nobody asked for');
   if (run.paste && (e.pasteHas || e.pasteNot)) {

@@ -31,7 +31,7 @@ An entry:
 - Requested by: internal
 - Area: server
 - Needs: server update
-- Effect: A chart in a deck or file uses only numbers from the user, a lookup, a file or a cited web source. With none of those, the agent asks for the numbers or makes the deck without that chart and says why, instead of filling it with example figures marked illustrative. Issue #81.
+- Effect: A chart in a deck or file uses only numbers from the user, the screen or this conversation, a lookup, a file or a cited web source. With none of those, the agent asks for the numbers or makes the deck without that chart and says why, instead of filling it with example figures marked illustrative. Issue #81.
 - Pull request: #98
 
 ### 2026-12-04  Usage ledger: rows go with a deleted account, company or chat; bounded, streamed export
