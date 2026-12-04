@@ -1,6 +1,6 @@
 # Admin console
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 15:00 UTC
 Owner: EWP
 Status: draft
 
@@ -42,8 +42,10 @@ The Admin section has five parts:
   provider sets them on the server. See [company switches](company-switches.md).
 - Tools from data sources cannot be limited per person or role. Every member
   sees the same tools.
-- The cost meter for Claude Haiku 5.5 reads about 10 times too low (from the
-  session memory review). Not fixed yet.
+- Cost meter: the Haiku 5.5 price is correct (checked 2026-12-04; an earlier
+  note said it was about 10 times too low, which was wrong). The meter misses
+  cache write and cache read rates, Haiku 5.5 prompts over 100K tokens and web
+  search fees; the usage ledger (#75) prices these correctly.
 - A vendor OpenRouter key on the server is used if the company has no key of
   its own. The owner decided on 2026-12-04 to remove it; not done yet.
 

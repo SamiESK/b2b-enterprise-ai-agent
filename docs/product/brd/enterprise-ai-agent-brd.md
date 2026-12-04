@@ -1,6 +1,6 @@
 # BRD: Enterprise AI agent
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 15:00 UTC
 Owner: EWP
 Status: draft
 
@@ -203,7 +203,7 @@ What the repository states, nothing more:
 |---|---|---|
 | Vendor OpenRouter key on the GOFSCO server is used silently if the company has no key | Company data leaves under the vendor account | Owner decided 2026-12-04 to remove it and fail closed; not done yet |
 | Memory writing calls the outside AI provider; it stops silently if the provider is down | Data leaves for memory; gaps in memory | Move to a local model on the server; queue and retry; never fall back outside (owner decision, not started) |
-| Cost meter prices Haiku 5.5 about 10x too low | Budgets under-count | Fix the price row (owner decision) |
+| Cost meter misses cache rates, long Haiku 5.5 prompts and web search fees | Budgets slightly under-count | Usage ledger (#75) prices them; the earlier "10x too low" note was wrong |
 | Text on screen or in email can become a lasting memory preference | Agent steered by planted text | Memory quality fixes (owner decision) |
 | Memory stays with a person who leaves the company | Company data kept outside its control | Company memory switch and leaver clean-up |
 | Sign-in code emails and the licence check-in reach outside services | Data residency questions from the client | List them; consider client SMTP for codes |

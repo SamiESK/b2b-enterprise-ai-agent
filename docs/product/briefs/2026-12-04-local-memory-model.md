@@ -1,6 +1,6 @@
 # Local model for memory writing
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 15:00 UTC
 Owner: EWP
 Status: agreed (direction); work not started
 
@@ -19,7 +19,7 @@ Problems found in the session memory review (2026-12-04):
 | 1 | Memory text leaves the server | Against the aim of keeping company data on site |
 | 2 | If the provider is down, memory stops without telling anyone | No retry, no alert |
 | 3 | If the company has no key, the vendor's OpenRouter key is used | Company data under the vendor's account (see the vendor key brief) |
-| 4 | The cost of Haiku 5.5 is shown about 10 times too low | Company budgets under-count |
+| 4 | Withdrawn 2026-12-04: the Haiku 5.5 price in the cost meter is correct; the smaller gaps (cache rates, long prompts, web search fees) are priced by the usage ledger (#75) | None |
 
 ### Finding: the server cannot talk to a local model yet
 
@@ -45,7 +45,7 @@ address and no key, used for background jobs.
 | What moves | All background memory work: fact extraction, chat summaries, fact tidying, titles, imports. The main chat answer keeps the company's chosen model |
 | Answers | Asked for in a fixed JSON shape, so they always parse |
 | If the local model is down | The job is queued and retried. It never falls back to an outside provider |
-| Cost | Local calls cost nothing; fix the Haiku 5.5 price at the same time |
+| Cost | Local calls cost nothing |
 
 The owner also decided, alongside this:
 
@@ -65,7 +65,6 @@ The owner also decided, alongside this:
 | New OpenAI-compatible provider route with its own address | EWP, reviewed by Sami | Part of below |
 | Background jobs to the local route, JSON answers, retry queue, no outside fallback | EWP | 2 to 3 days |
 | New `llm` service in the stack beside TEI, pinned image and model file | EWP | Small |
-| Cost meter fix | EWP | Under half a day |
 | Memory switch, leaver clean-up, quality fixes | EWP | One issue each |
 
 No desktop build is needed: the app only talks to the server. Downloads (a

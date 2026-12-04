@@ -1,6 +1,6 @@
 # PRD: The enterprise AI agent
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 15:00 UTC
 Owner: EWP
 Status: draft
 
@@ -176,7 +176,7 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | 5 | Each person's chats, memory, notes and files are private to that person | Must | Every read and write filters by person; a test with two people shows no crossover |
 | 6 | Fail closed: if a check, a provider or a service fails, the feature stops with a clear message; it never falls back to a weaker or outside path | Must | Tests for each failure path (no key, provider down, sandbox cleanup failed) show a refusal or a queue, never an outside call |
 | 7 | Analysis code runs only in the sandbox: no network, no secrets, strict limits, each job isolated | Must | Sandbox tests in CI pass; independent security review passes |
-| 8 | Admins can see what each feature costs | Should | Usage page matches the provider's bill within 10 percent (today Haiku 5.5 is shown about 10 times too low) |
+| 8 | Admins can see what each feature costs | Should | Usage page matches the provider's bill within 10 percent (the usage ledger, #75, prices cache rates, long prompts and web search fees that the meter misses) |
 | 9 | Every release passes the standard desktop test round before it goes live | Must | Run results stored; every A to F test is PASS or PARTIAL and every change test is PASS |
 | 10 | Every problem has one GitHub issue; each PR and changelog entry links to it | Must | Each merged PR names its issue |
 | 11 | Logs from the server and every desktop app can be searched in one place on the client's server | Should | An admin-side search finds one user action across app, proxy and API (#6) |

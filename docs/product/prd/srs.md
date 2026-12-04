@@ -1,6 +1,6 @@
 # SRS: Enterprise AI agent
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 15:00 UTC
 Owner: EWP
 Status: draft
 
@@ -273,7 +273,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 
 | # | Requirement | Status |
 |---|---|---|
-| FR-ANA-1 | Usage and cost are metered per person and per company on the server | On; Gap: Haiku 5.5 priced about 10x too low |
+| FR-ANA-1 | Usage and cost are metered per person and per company on the server | On; Gap: cache rates, Haiku 5.5 prompts over 100K tokens and web search fees not priced (usage ledger #75) |
 | FR-ANA-2 | Desktop product events go to PostHog only if the build has a key; text fields are blocked | Unknown: depends on Sami's build settings |
 | FR-ANA-3 | Server product events go to PostHog only if a key is set | Off (no key) |
 
