@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 19:48 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -338,6 +338,43 @@ load the sandbox file from the **Sandbox image** workflow run by hand:
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).
+
+### Company library
+
+Company documents kept and indexed on this server (issues #121 and #114). It
+is off until the operator turns it on for the company, and documents can be
+added only while it is on.
+
+```bash
+sudo qm-onprem feature library on                              # for the company on this server
+sudo qm-onprem library add "/path/Travel Policy.pdf"           # title from the file name
+sudo qm-onprem library add handbook.docx --title "Staff handbook"
+sudo qm-onprem library list                                     # id, status, pages, title, and why one failed
+sudo qm-onprem library remove <document id>                     # the file and its passages are deleted
+```
+
+PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), Markdown and text files
+are read. The same file added twice is kept once. Adding and removing are
+written to the company's change log.
+
+The API reads each file in a worker thread with its own memory limit and a
+time limit, then embeds the passages with the stack's TEI, a few at a time
+with short pauses so users' own requests are not held up. A file that cannot
+be read is marked with the reason (`could not be read`, `no text found` for a
+scanned PDF, `too large`); one that fails to embed is tried three times. When
+the embedding model changes, documents are indexed again by themselves; the
+old passages stay in use until the new ones are ready. If the server's
+embedder is not local (not TEI), documents are indexed for word search only,
+so their text does not leave the server.
+
+The originals are kept in the database (`kb_files`), so a database backup
+holds them. Limits, in `/etc/quickmind/settings.env`:
+`LIBRARY_MAX_FILE_MB` (50), `LIBRARY_MAX_PAGES` (2000), `LIBRARY_MAX_CHARS`
+(3000000), `LIBRARY_MAX_CHUNKS` (5000 passages a document),
+`LIBRARY_MAX_TOTAL_GB` (20), `LIBRARY_MAX_TOTAL_PASSAGES` (1000000),
+`LIBRARY_EXTRACT_MEMORY_MB` (1024), `LIBRARY_EXTRACT_TIMEOUT_MS` (300000),
+`LIBRARY_EMBED_BATCH` (8), `LIBRARY_EMBED_PAUSE_MS` (200). With more than one
+company on the server, set `QM_COMPANY=<company id>`.
 
 ## Redis
 

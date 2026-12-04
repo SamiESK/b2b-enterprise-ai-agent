@@ -751,6 +751,8 @@ router.put('/companies/:id/features', async (req, res) => {
   } catch (e) { companyError(res, e, 'features/set'); }
 });
 
+router.use('/companies/:id/library', require('./libraryAdmin'));
+
 const companyAdminPage = require('../companyAdminPage');
 
 router.get('/companies/:id/admin-page', async (req, res) => {

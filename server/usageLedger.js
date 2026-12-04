@@ -129,7 +129,7 @@ function recordCall(c = {}) {
       created_at: new Date(),
       request_id: ctx.requestId,
       conversation_id: ctx.conversationId,
-      company_id: ctx.companyId,
+      company_id: _uuid(c.companyId) || ctx.companyId,
       user_id: _uuid(c.userId) || ctx.userId,
       feature: ctx.feature,
       label: _name(c.label, 60) || 'llm',
@@ -156,8 +156,8 @@ function recordCall(c = {}) {
   }
 }
 
-function recordEmbedding({ userId, label = 'embedding', tokens = 0, local = true } = {}) {
-  recordCall({ userId, label, model: local ? 'embedding' : 'embedding-remote', inputTokens: tokens, outputTokens: 0, local });
+function recordEmbedding({ userId, companyId = null, label = 'embedding', tokens = 0, local = true } = {}) {
+  recordCall({ userId, companyId, label, model: local ? 'embedding' : 'embedding-remote', inputTokens: tokens, outputTokens: 0, local });
 }
 
 function recordTool(t = {}) {
