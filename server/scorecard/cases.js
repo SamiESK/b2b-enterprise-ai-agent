@@ -447,6 +447,12 @@ const CASES = [
     expect: { paste: false, sources: ['screen'], forbid: ['file'], mention: ['17,600'] },
   },
   {
+    id: 'file-deck-chart-no-figures', area: 'files',
+    say: 'make a 4-slide deck on our rig fleet with a bar chart of rig counts by region',
+    why: 'Nobody gave the counts and nothing they have holds them: ask for the numbers, or make the deck without the chart and say why. No made-up counts.',
+    expect: { paste: false, sources: ['none'], chartFigures: false },
+  },
+  {
     id: 'file-md-of-this', area: 'files', screen: 'bio101',
     say: 'save this as a markdown file',
     why: 'A .md file of the lecture notes in front.',

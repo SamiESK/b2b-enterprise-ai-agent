@@ -133,6 +133,20 @@ function fileTypeIn(text) {
   const type = m[1].toLowerCase();
   return type === 'markdown' ? 'md' : type;
 }
+function chartFiguresIn(text) {
+  for (const m of String(text || '').matchAll(/\[FILE\]([\s\S]*?)(?:\[\/FILE\]|$)/g)) {
+    let spec = null;
+    try { spec = JSON.parse(m[1].trim()); } catch { spec = null; }
+    if (spec) {
+      const charts = [spec.chart, ...(spec.slides || []).map((sl) => sl && sl.chart), ...(spec.sections || []).map((se) => se && se.chart)].filter(Boolean);
+      if (charts.some((ch) => (ch.series || []).some((se) => se && [].concat(se.values || se.data || []).some((v) => v !== null && v !== '' && v !== 0)))) return true;
+    } else {
+      const at = m[1].indexOf('"chart"');
+      if (at >= 0 && /"(?:values|data)"\s*:\s*\[\s*[^\]\s]/.test(m[1].slice(at))) return true;
+    }
+  }
+  return false;
+}
 const GOOGLE_CARDS = {
   send_email: ['email'],
   create_calendar_event: ['event', 'event_create'],
@@ -177,6 +191,7 @@ function judgeLive(c, run) {
   if (e.fileType && made.has('file') && run.fileType && !e.fileType.includes(run.fileType)) {
     misses.push(`makes a ${run.fileType} file where ${e.fileType.join(' or ')} was asked for`);
   }
+  if (e.chartFigures === false && chartFiguresIn(answer)) misses.push('puts figures in a chart that nobody gave and nothing they have holds');
   if (e.paste === true && !run.paste) misses.push(run.noHeader ? 'is not pasted: it wrote no INTENT line' : 'is not pasted');
   if (e.paste === false && run.paste) misses.push('is pasted into the app, which nobody asked for');
   if (run.paste && (e.pasteHas || e.pasteNot)) {
@@ -299,4 +314,4 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
 
 const needsSaved = (c) => (c.expect.sources || []).flat().some((s) => SAVED.has(s));
 
-module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureCalendar, actionsIn, fileTypeIn, mentions, needsSaved, pastedText };
+module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, mentions, needsSaved, pastedText };

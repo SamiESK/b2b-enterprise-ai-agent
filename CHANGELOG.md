@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Charts: no made-up figures when nobody gave the numbers
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: A chart in a deck or file uses only numbers from the user, a lookup, a file or a cited web source. With none of those, the agent asks for the numbers or makes the deck without that chart and says why, instead of filling it with example figures marked illustrative. Issue #81.
+- Pull request: #81
+
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
 - Area: server, infra
