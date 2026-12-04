@@ -1,7 +1,7 @@
 # Local model for memory writing
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: agreed (direction); work not started
 
 ## The problem or request
@@ -30,7 +30,7 @@ address and no key, used for background jobs.
 
 ## Who asked, and who it helps
 
-- Asked by the owner (EWP), following the session memory review.
+- Asked by EWP, following the session memory review.
 - Helps company admins: no memory text leaves the server, and memory writing
   costs nothing per call.
 - Helps staff: memory keeps working when the provider is slow or down.

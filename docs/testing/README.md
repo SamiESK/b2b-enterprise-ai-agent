@@ -1,7 +1,7 @@
 # Testing
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: agreed
 
 How the desktop agent is tested on a client's computer, and what each test run found. The tests are run by Claude Cowork on a test PC, following the workflow below. This folder holds the method and a public summary of each run.

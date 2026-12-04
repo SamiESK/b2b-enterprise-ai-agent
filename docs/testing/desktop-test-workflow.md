@@ -1,8 +1,8 @@
 # Standard desktop app test workflow (Claude Cowork)
 
-Version 1, 2026-12-04. Owner: EWP. Used for every GOFSCO desktop agent test round.
+Version 1, 2026-12-04. Maintained by: EWP. Used for every GOFSCO desktop agent test round.
 
-Last updated: 2026-12-04 16:21 UTC
+Last updated: 2026-12-04 16:52 UTC
 
 ## Where test data is kept
 

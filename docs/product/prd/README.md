@@ -1,5 +1,7 @@
 # Product requirements (PRD)
 
+Last updated: 2026-12-04 16:52 UTC
+
 One PRD per product or large feature. Name: `<topic>.md`, or `YYYY-MM-DD-<topic>.md` for a dated release.
 
 Template:
@@ -8,7 +10,7 @@ Template:
 # PRD: <Topic>
 
 Last updated: YYYY-MM-DD HH:MM UTC
-Owner: <name>
+Maintained by: <name>
 Status: draft | agreed | built | retired
 
 ## Goal

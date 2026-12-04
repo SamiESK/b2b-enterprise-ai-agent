@@ -1,7 +1,7 @@
 # Feature index
 
-Last updated: 2026-12-04 09:30 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 All features of the enterprise AI agent, with their status for GOFSCO. MODHS

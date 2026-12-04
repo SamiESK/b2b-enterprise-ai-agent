@@ -1,9 +1,8 @@
-> **Note (added 2026-12-04 16:21 UTC):** This document was written for QuickMind before the fork on 2026-12-01.
-> Some parts no longer apply to this product, such as the consumer plans and the AWS cloud setup.
-> The data model, the API inventory and the configuration reference still describe the code.
-> The newer product documents are in [docs/product/](product/README.md): the [BRD](product/brd/enterprise-ai-agent-brd.md), the [PRD](product/prd/enterprise-ai-agent.md) and the [SRS](product/prd/srs.md).
+> **Note (added 2026-12-04 16:52 UTC):** This document was written for QuickMind before the fork on 2026-12-01.
+> It is pre-fork reference only. It does not describe the current code: it has no companies, no enterprise routes, no licence, no admin page and no sandbox, and parts of it (consumer plans, the AWS cloud setup, the old sign-in) no longer apply.
+> The current product documents are in [docs/product/](product/README.md): the [BRD](product/brd/enterprise-ai-agent-brd.md), the [PRD](product/prd/enterprise-ai-agent.md) and the [SRS](product/prd/srs.md). For anything else, the code is the reference.
 >
-> Last updated: 2026-12-04 16:21 UTC
+> Last updated: 2026-12-04 16:52 UTC
 
 # QuickMind — Software Requirements Specification (SRS)
 

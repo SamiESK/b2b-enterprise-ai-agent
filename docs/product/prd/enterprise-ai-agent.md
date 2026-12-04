@@ -1,7 +1,7 @@
 # PRD: The enterprise AI agent
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 This PRD describes the product as it is today, and where it is going. It is

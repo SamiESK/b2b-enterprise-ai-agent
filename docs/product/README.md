@@ -1,6 +1,6 @@
 # Product
 
-Last updated: 2026-12-04 10:30 UTC
+Last updated: 2026-12-04 16:52 UTC
 
 Everything about the product as a business: what it does, who it is for, why
 we build each part, and how we sell and explain it. Code, infrastructure and
@@ -31,8 +31,8 @@ https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=is%3Aopen+label%3Aid
 - File names: lower case with hyphens, starting with the date for dated
   documents, for example `briefs/2026-12-04-data-analysis.md`. Feature pages
   and guides are named after the feature, for example `features/memory.md`.
-- Each file starts with its title, a `Last updated:` line in UTC, an owner and
-  a status (draft, agreed, retired).
+- Each file starts with its title, a `Last updated:` line in UTC, a
+  `Maintained by:` line and a status (draft, agreed, retired).
 - Write for a business reader: plain words, short sentences, tables where they
   help. Link to the GitHub issue, pull request or ADR behind a decision
   instead of copying engineering detail.

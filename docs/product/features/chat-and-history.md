@@ -1,7 +1,7 @@
 # Chat and history
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 ## What it does

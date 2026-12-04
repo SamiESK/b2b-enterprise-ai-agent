@@ -1,7 +1,7 @@
 # Standard desktop test workflow
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: agreed
 
 ## The problem or request
@@ -14,7 +14,7 @@ repeatable.
 
 ## Who asked, and who it helps
 
-- Set up by the owner (EWP).
+- Set up by EWP.
 - Helps EWP: the same tests every time, with times that can be matched to
   the server log.
 - Helps Sami: desktop problems arrive as GitHub issues with steps, times and

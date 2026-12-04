@@ -1,7 +1,7 @@
 # Running the on-prem server
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 For: operator
 Applies to: app 1.1.0 / server 2026-12-04 and later
@@ -43,7 +43,7 @@ sudo qm-onprem version
 
 Healthy means: status ok, database ok, licence active, and all containers up.
 
-The licence is checked every hour. If EWP pauses the licence, the server stops
+The licence is checked every hour. If the provider pauses the licence, the server stops
 within the hour. If the server cannot check in for 7 days, it stops by itself.
 
 ### 2. Turn features on and off
@@ -177,12 +177,12 @@ sudo qm-onprem fingerprint
 The server uses a self-signed certificate. The company app is built to trust
 exactly this certificate. So:
 
-- Compare the fingerprint with the one EWP recorded for the app build. They
+- Compare the fingerprint with the one recorded for the app build. They
   must match.
 - Do not delete or replace the certificate under `/data/quickmind/onprem/`. If
-  it changes, every app stops connecting until EWP makes a new app build.
+  it changes, every app stops connecting until a new app build is made.
 - If the server's address changes, the certificate must be remade and the app
-  rebuilt. Plan this with EWP first.
+  rebuilt. Plan this with the provider first.
 
 ### 7. gVisor and the analysis sandbox (coming with data analysis)
 

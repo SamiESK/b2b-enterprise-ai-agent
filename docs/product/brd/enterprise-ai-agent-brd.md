@@ -1,7 +1,7 @@
 # BRD: Enterprise AI agent
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 The business requirements for the enterprise AI agent: a white-labelled AI
@@ -62,7 +62,7 @@ Current clients:
 | Organisation | Company data stays on its own server; it owns the AI key and sees the cost; its own brand |
 | Admins | One console for people, AI keys and models, budget alerts, policies, data sources and an activity log |
 | IT / operator | A single install kit (`qm-onprem`), a health check, monitoring, and updates by version |
-| EWP | A repeatable product sold per organisation under licence |
+| Provider | A repeatable product sold per organisation under licence |
 
 ## 5. Scope
 
@@ -71,7 +71,7 @@ Current clients:
 - The desktop app (white-labelled build per client), Windows first, Mac also built.
 - The API server and its on-prem stack (database, sign-in, HTTPS, embeddings,
   monitoring, Redis, the analysis sandbox).
-- The License Manager (EWP staff page) and the on-prem licence check.
+- The License Manager (the provider's staff page) and the on-prem licence check.
 - Company admin console: people and invites, AI models and keys, budget,
   policies, data sources, activity.
 - Company switches set per company (voice, daily brief, data analysis).

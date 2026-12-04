@@ -1,7 +1,7 @@
 # SRS: Enterprise AI agent
 
-Last updated: 2026-12-04 16:21 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 Software Requirements Specification for the enterprise AI agent as it is
@@ -61,7 +61,7 @@ Out of scope: code-level design (see `docs/product-notes.md`, ADRs in
 | Netdata, Dozzle | Server and container monitoring and logs | Client server |
 | Sandbox | Python for data analysis under gVisor (`runsc`), no network | Client server (Building: not running yet) |
 | `qm-onprem` | Operator tool: install, update by version, settings, feature switches | Client server |
-| License Manager | EWP staff page: companies, licences, on-prem servers | EWP |
+| License Manager | The provider's staff page: companies, licences, on-prem servers | The provider |
 | AI provider | Chat and background models on the company's key | Outside (Anthropic today) |
 
 ### 2.2 AI models on GOFSCO
@@ -339,7 +339,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | NFR-SEC-3 | Every request is signed in and checked for membership and licence; checks fail closed | On |
 | NFR-SEC-4 | Company AI keys and integration tokens are encrypted at rest | On |
 | NFR-SEC-5 | Web pages, emails, files, MCP results and recalled excerpts are fenced as untrusted | On; Gap: recalled facts and preferences are not marked as "not instructions" |
-| NFR-SEC-6 | Model-written code runs only in the sandbox: gVisor, internal network with no outside route, read-only, all capabilities dropped, 2 CPUs, 2.5 GB container memory, 1 GB and 30 s per run, 2 jobs at a time | Building |
+| NFR-SEC-6 | Model-written code runs only in the sandbox: gVisor, no network at all (`network_mode: none`, reached only through a local socket), read-only, all capabilities dropped except the five the runner needs, 2 CPUs, 20 GB container memory limit (`mem_limit: 20g`), 1 GB per process and 30 s per run, 2 jobs at a time | Building; the memory size is open in #88 (PR #104) |
 | NFR-SEC-7 | HTTP hardening: helmet headers, CORS allow-list, request validation | On |
 | NFR-SEC-8 | Company people never use the vendor AI key | Planned |
 | NFR-SEC-9 | Signed installers (Windows code signing, Mac hardened runtime) and signed updates | On |
@@ -461,7 +461,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | Google, Microsoft 365 | When a person connects and the agent reads or acts | OAuth tokens; API calls | None connected |
 | Company MCP sources | When the agent calls a tool | Tool arguments | None connected |
 | Email service (Resend) | Sign-in code and admin budget emails | Recipient address and code | On |
-| Licence server (EWP) | Hourly check-in | Licence key, member count, version, host name | On |
+| Licence server (provider) | Hourly check-in | Licence key, member count, version, host name | On |
 | Update feed | App update check | App version | Only if the company feed is enabled |
 | PostHog | Desktop events, only if the build has a key | Event names and counts, no text | Unknown |
 | Deepgram | Voice only | Audio | Off (voice off) |
@@ -535,8 +535,9 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 ## 9. Changes from the QuickMind SRS
 
 The old SRS ([`docs/SRS.md`](../../SRS.md), kept for reference) described
-QuickMind's cloud system. Its data model, API inventory and configuration
-reference still describe the code. What changed:
+QuickMind's cloud system before the fork. It is pre-fork reference only: it
+has no companies, enterprise routes, licence, admin page or sandbox, and does
+not describe the current code. What changed:
 
 | QuickMind SRS | This SRS |
 |---|---|
@@ -546,7 +547,7 @@ reference still describe the code. What changed:
 | Voice, dictation, meetings, QuickDot as core requirements | Off in company apps; typing first |
 | Many OAuth providers | Google, Microsoft 365 and company MCP sources |
 | No companies | Companies, admins, policies, switches, licences, activity log |
-| Detailed schema and config tables | High-level tables here; the detail is in the old SRS and the code |
+| Detailed schema and config tables | High-level tables; code is the reference |
 | Sonnet 4.6 and Haiku 4.5 | Sonnet 5.5, Opus 5.5, Haiku 5.5 |
 | No sandbox, no server tool loop limits | Tool step loop, MCP client, analysis sandbox |
 
