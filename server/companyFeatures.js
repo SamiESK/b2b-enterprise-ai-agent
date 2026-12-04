@@ -147,6 +147,10 @@ async function set(companyId, body, { db = pool } = {}) {
   bust(id);
   const after = await _read(id, db);
   const changed = KEYS.filter((k) => before[k].on !== after[k].on);
+  if (changed.includes('longTasks') && !after.longTasks.on) {
+    await require('./longTasks').cancelAllFor({ companyId: id, why: 'Stopped: long tasks were turned off for the organization' })
+      .catch((e) => logger.warn('features', `company ${id}: stopping its long tasks failed: ${e && e.message}`));
+  }
   return { features: after, changed };
 }
 

@@ -18,7 +18,7 @@ function _parsed(result) {
   const parts = (Array.isArray(r.content) ? r.content : []).filter((c) => c && c.type === 'text' && typeof c.text === 'string');
   if (parts.length !== 1) return null;
   const t = parts[0].text.trim();
-  if (!t.startsWith('{') || t.length > 20000) return null;
+  if (!t.startsWith('{')) return null;
   try { return _obj(JSON.parse(t)); } catch { return null; }
 }
 

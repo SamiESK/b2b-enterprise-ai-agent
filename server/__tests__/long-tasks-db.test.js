@@ -224,7 +224,14 @@ describe.skipIf(!URL_)('long tasks, against a real database', () => {
         return { status: 'running' };
       },
     }));
-    C = RUN.createRunner({ ...fakes, runnerId: 'C' });
+    const slowEnd = {
+      query: async (sql, params) => {
+        if (/UPDATE long_tasks SET state = \$3/.test(sql)) await new Promise((x) => setTimeout(x, 300));
+        return pool.query(sql, params);
+      },
+      connect: () => pool.connect(),
+    };
+    C = RUN.createRunner({ ...fakes, runnerId: 'C', db: slowEnd });
     await C.tick();
     await settle(C);
     const row = await one('SELECT state, progress FROM long_tasks WHERE id = $1', [t.id]);
@@ -304,6 +311,67 @@ describe.skipIf(!URL_)('long tasks, against a real database', () => {
     await pool.query(`INSERT INTO usage_events (user_id, kind, endpoint, paid_by, user_cost_usd) VALUES ($1, 'llm', 'command', 'company', 5000)`, [u]);
     await job(u, co);
     expect((await LT.claim({ runner: 'r1' })).claimed).toHaveLength(1);
+  });
+
+  it('claiming is fair across companies: a company with many waiting jobs does not keep another one waiting', async () => {
+    const busy = await company();
+    process.env.LONG_TASKS_QUEUED_PER_COMPANY = '100';
+    try {
+      for (let i = 0; i < 20; i++) {
+        const u = await user(busy);
+        for (let k = 0; k < 3; k++) await job(u, busy);
+      }
+    } finally { delete process.env.LONG_TASKS_QUEUED_PER_COMPANY; }
+    const other = await company();
+    const o = await user(other);
+    const late = await job(o, other);
+    const { claimed } = await LT.claim({ runner: 'r1', env: { ...process.env, LONG_TASKS_AT_ONCE: '4', LONG_TASKS_PER_COMPANY: '3' } });
+    expect(claimed.map((r) => r.id)).toContain(late.id);
+    expect(claimed.filter((r) => r.company_id === busy)).toHaveLength(3);
+  });
+
+  it('a company has a limit on waiting jobs too', async () => {
+    const co = await company();
+    const env = { ...process.env, LONG_TASKS_QUEUED_PER_COMPANY: '2' };
+    const make = async () => LT.create({ userId: await user(co), companyId: co, kind: 'data_job', costCapUsd: 0.5, wallMs: 1000 }, { env });
+    expect((await make()).ok).toBe(true);
+    expect((await make()).ok).toBe(true);
+    expect(await make()).toMatchObject({ ok: false, code: 'company_busy' });
+  });
+
+  it('cancelAllFor stops waiting and running jobs and asks the source to cancel each', async () => {
+    const co = await company();
+    const a = await user(co);
+    const b = await user(co);
+    const t1 = await job(a, co);
+    const t2 = await job(b, co);
+    await LT.claim({ runner: 'r1' });
+    await pool.query(`UPDATE long_tasks SET state = 'queued', runner = NULL WHERE id = $1`, [t2.id]);
+    const asked = [];
+    expect(await LT.cancelAllFor({ companyId: co, why: 'Stopped: test' }, { cancel: async (...x) => { asked.push(x[1]); } })).toBe(2);
+    const rows = (await pool.query('SELECT id, state, cancel_requested FROM long_tasks WHERE company_id = $1 ORDER BY created_at', [co])).rows;
+    expect(rows.map((r) => [r.id, r.state, r.cancel_requested])).toEqual([[t1.id, 'running', true], [t2.id, 'cancelled', true]]);
+    expect(asked.sort()).toEqual([a, b].sort());
+  });
+
+  it('switching long tasks off, removing a member or deleting an account stops their jobs', async () => {
+    const F = require('../companyFeatures');
+    const co = await company();
+    const admin = await user(co);
+    await pool.query(`UPDATE company_members SET role = 'admin' WHERE user_id = $1`, [admin]);
+    const m = await user(co);
+    await F.set(co, { longTasks: true });
+    const t1 = await job(m, co);
+    await F.set(co, { longTasks: false });
+    expect((await one('SELECT state FROM long_tasks WHERE id = $1', [t1.id])).state).toBe('cancelled');
+    const t2 = await job(m, co);
+    await require('../companies').removeMember(co, m);
+    expect((await one('SELECT state, error FROM long_tasks WHERE id = $1', [t2.id]))).toEqual({ state: 'cancelled', error: 'Stopped: the person left the organization' });
+    const src = require('fs').readFileSync(require.resolve('../accountDeletion.js'), 'utf8');
+    expect(src.indexOf('cancelAllFor({ userId')).toBeGreaterThan(0);
+    expect(src.indexOf('cancelAllFor({ userId')).toBeLessThan(src.indexOf("DELETE FROM users WHERE id = $1"));
+    const del = require('fs').readFileSync(require.resolve('../companies.js'), 'utf8');
+    expect(del.indexOf("cancelAllFor({ companyId: company.id")).toBeLessThan(del.indexOf("DELETE FROM companies WHERE id = $1"));
   });
 
   it('finished jobs and their steps are pruned after 30 days', async () => {

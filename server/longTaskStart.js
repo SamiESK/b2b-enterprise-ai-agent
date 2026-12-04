@@ -7,6 +7,7 @@ const _name = (s) => String(s || 'the data source').replace(/[\r\n"[\]]+/g, ' ')
 const WHY = {
   budget_reached: 'their organization has reached its monthly AI budget; an admin can raise it',
   budget_unchecked: 'their organization\'s monthly AI budget could not be checked just now; they can try again later',
+  company_busy: 'their organization has as many long tasks waiting as allowed; they can ask again when some have finished',
   too_many: 'they already have as many long tasks waiting as allowed; they can ask again when one has finished',
   unpriced: 'the price of the AI model their organization uses is not known to this server, so no job may run on it',
   failed: 'the server could not save the job',

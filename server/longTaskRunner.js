@@ -160,11 +160,11 @@ function createRunner(overrides = {}) {
       if (entry.why === 'lost') return null;
       if (entry.why === 'cancel') {
         await ctx.cancelSource().catch((err) => logger.warn('long-tasks', `Cancelling ${row.id} at its data source failed: ${errorText(err)}`));
-        return _end(row, { state: 'cancelled' }).catch(() => null);
+        return await _end(row, { state: 'cancelled' }).catch(() => null);
       }
       if (isUnreachable(e)) { logger.warn('long-tasks', `Long task ${row.id} waits for the database: ${errorText(e)}`); return null; }
       logger.warn('long-tasks', `Long task ${row.id} failed: ${errorText(e)}`);
-      return _end(row, { state: 'failed', error: 'It stopped on an error.' }).catch(() => null);
+      return await _end(row, { state: 'failed', error: 'It stopped on an error.' }).catch(() => null);
     } finally {
       clearInterval(beat);
       inFlight.delete(row.id);
