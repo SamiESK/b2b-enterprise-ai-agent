@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 18:00 UTC
+Last updated: 2026-12-04 20:00 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -45,6 +45,13 @@ ssh <user>@<server> 'cd /tmp && tar xzf qm-onprem-bundle.tar.gz && sudo ./bootst
 and writes a template `/etc/quickmind/onprem.conf`. The bundle is only shell
 scripts and Compose files — no secrets, no server code — so it is safe to hand
 over.
+
+For a server that cannot reach the registry, add the image files to the
+bundle: `pack-stack.sh <out.tar.gz> quickmind-onprem-v1.9.0.tar.gz
+quickmind-onprem-sandbox-1.2.1.tar.gz` (from the release and the **Sandbox
+image** workflow run). `bootstrap.sh` keeps them in `/opt/quickmind/images`,
+and `install`, `update` and `sandbox` load them when the registry cannot be
+reached.
 
 ## 2. The settings
 
@@ -223,23 +230,36 @@ service exits so Docker restarts it. Two jobs run at once and the rest wait.
 Jobs can still see the process list in `/proc` (names and owners, not each
 other's files); hiding it is not available in a container.
 
-Once per server, install gVisor and turn the feature on:
+Operator steps:
 
 ```bash
-sudo qm-onprem gvisor                    # gVisor's runsc from its dated apt release; adds it to Docker
-sudo qm-onprem sandbox                   # pull the sandbox image and start it
+sudo qm-onprem install v1.9.0            # or: sudo qm-onprem update v1.9.0
+sudo qm-onprem status                    # "analysis sandbox": image, runtime, running and healthy
 sudo qm-onprem feature dataAnalysis on   # for the company on this server
 ```
 
-`install` and `update` start the sandbox too, once gVisor is there. Settings
-in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (the pinned image version),
-`SANDBOX_RUNTIME` (`runsc`; `runc` only on a host that cannot run gVisor, and
-it is weaker), `SANDBOX=off` to never start it, `GVISOR_RELEASE` (the dated
-gVisor release). Each user may run 60 calculations a day
+`install` and `update` start the sandbox. When Docker has no gVisor runtime
+yet, they install it first (`qm-onprem gvisor`: gVisor's runsc from its dated,
+signed apt release, added to Docker). If that fails, the rest of the install
+still finishes and they say clearly that data analysis is unavailable; fix the
+cause, then run `sudo qm-onprem gvisor` and `sudo qm-onprem sandbox` (pull the
+sandbox image, start it, check its health). `qm-onprem status` warns when the
+sandbox is on and gVisor is missing.
+
+Installing again keeps Docker's settings: `/etc/docker/daemon.json` is merged
+(live-restore is turned on, every other setting, including the gVisor runtime,
+stays), backed up once as `daemon.json.bak-<date>` before the first change,
+and left alone if it is not valid JSON.
+
+Settings in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (the pinned image
+version), `SANDBOX_RUNTIME` (`runsc`; `runc` only on a host that cannot run
+gVisor, and it is weaker), `SANDBOX=off` to never start it, `GVISOR_RELEASE`
+(the dated gVisor release). Each user may run 60 calculations a day
 (`ANALYSIS_RUNS_PER_DAY` in `/etc/quickmind/settings.env`).
 
-Without the registry, load the image file from the **Sandbox image** workflow
-run first: `gunzip -c quickmind-onprem-sandbox-<version>.tar.gz | sudo docker load`.
+Without the registry, put the image files in the bundle (see section 1); or
+load the sandbox file from the **Sandbox image** workflow run by hand:
+`gunzip -c quickmind-onprem-sandbox-<version>.tar.gz | sudo docker load`.
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).

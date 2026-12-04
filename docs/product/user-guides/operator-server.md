@@ -1,6 +1,6 @@
 # Running the on-prem server
 
-Last updated: 2026-12-04 09:30 UTC
+Last updated: 2026-12-04 20:00 UTC
 Owner: EWP
 Status: draft
 For: operator
@@ -207,17 +207,22 @@ sudo qm-onprem feature dataAnalysis on    # only when EWP says so
 
 Notes:
 
-- `install` and `update` also start the sandbox once gVisor is there.
+- `install` and `update` start the sandbox, and install gVisor first when
+  Docker has no `runsc` runtime. If gVisor cannot be installed, the rest of
+  the install still finishes and says data analysis is unavailable.
+- `sudo qm-onprem status` shows the sandbox (image, runtime, running and
+  healthy) and warns when it is on and gVisor is missing.
 - Settings live in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (pinned image
   version), `SANDBOX_RUNTIME` (keep `runsc`; `runc` is weaker), `SANDBOX=off`
   to never start it, `GVISOR_RELEASE` (the dated gVisor release).
 - Each person can run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
   `/etc/quickmind/settings.env`).
-- Without the registry, load the sandbox image file from EWP first:
+- Without the registry, EWP can put the image files in the bundle; they are
+  kept in `/opt/quickmind/images` and loaded automatically. Or load the
+  sandbox image file by hand:
   `gunzip -c quickmind-onprem-sandbox-<version>.tar.gz | sudo docker load`.
-- Re-running `sudo qm-onprem install` rewrites Docker's settings file and
-  removes the `runsc` runtime. If you ever run `install` again, run
-  `sudo qm-onprem gvisor` afterwards and check the runtime list.
+- Re-running `sudo qm-onprem install` keeps Docker's settings, including the
+  `runsc` runtime: `/etc/docker/daemon.json` is merged, not replaced (#46).
 
 ### 8. Other settings you may be asked to change
 

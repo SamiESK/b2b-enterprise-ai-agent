@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Installing again keeps Docker's settings; the installer sets up the sandbox
+- Requested by: GOFSCO
+- Area: infra
+- Needs: the new stack bundle
+- Effect: `qm-onprem install` merges `/etc/docker/daemon.json` instead of replacing it, so the gVisor runtime stays (#46). `install` and `update` install gVisor when it is missing, and still finish if that fails; `qm-onprem status` shows the analysis sandbox. An offline bundle can carry the API and sandbox images.
+- Pull request: #41 (fixes #46)
+
 ### 2026-12-04  Data analysis sandbox: stronger isolation (part 1 fixes)
 - Requested by: GOFSCO
 - Area: server, infra

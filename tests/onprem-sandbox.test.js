@@ -112,10 +112,29 @@ describe('qm-onprem and the sandbox', () => {
     expect(install).toMatch(/wait_health "\$API_TAG"\n {2}start_sandbox/);
   });
 
-  it('never starts it without the runtime it is set to, and says how to fix that', () => {
-    expect(QM).toMatch(/if ! has_runtime "\$SANDBOX_RUNTIME"; then/);
-    expect(QM).toMatch(/run 'sudo qm-onprem gvisor', then 'sudo qm-onprem sandbox'/);
+  it('installs gVisor itself when it is missing, and a failure there leaves the rest of the install done', () => {
+    const start = QM.slice(QM.indexOf('start_sandbox() {'), QM.indexOf('\n}\n', QM.indexOf('start_sandbox() {')));
+    expect(start).toMatch(/if ! has_runtime "\$SANDBOX_RUNTIME"; then/);
+    expect(start).toMatch(/if ! \( cmd_gvisor \); then/);
+    expect(start).toMatch(/gVisor could not be installed, so data analysis is unavailable; everything else is installed/);
+    expect(start).not.toMatch(/\bdie\b/);
     expect(QM).toMatch(/WARNING: the analysis sandbox runs without gVisor/);
+  });
+
+  it('status shows the sandbox and warns when gVisor is missing', () => {
+    expect(QM).toMatch(/echo "== analysis sandbox =="\n {2}sandbox_status/);
+    expect(QM).toMatch(/WARNING: SANDBOX is on but Docker has no \$\{SANDBOX_RUNTIME\} runtime/);
+    expect(QM).toMatch(/\{\{\.Config\.Image\}\}, runtime \{\{\.HostConfig\.Runtime\}\}/);
+  });
+
+  it('an offline bundle can carry the images, and qm-onprem loads them when the registry cannot be reached', () => {
+    const PACK = read('infra/onprem/scripts/pack-stack.sh');
+    expect(PACK).toMatch(/quickmind-onprem-\*\.tar\.gz\) cp "\$img" "\$work\/images\/" ;;/);
+    expect(PACK).toMatch(/install -m 644 "\$img" \/opt\/quickmind\/images\//);
+    expect(PACK).toMatch(/onprem\.conf\.example images$/m);
+    expect(QM).toMatch(/load_offline "\$image" "\$IMAGES\/quickmind-onprem-sandbox-\$\{SANDBOX_TAG\}\.tar\.gz"/);
+    expect(QM).toMatch(/load_offline "\$\{API_IMAGE_REPO\}:\$\{API_TAG\}" "\$IMAGES\/quickmind-onprem-\$\{API_TAG\}\.tar\.gz"/);
+    expect(QM).toMatch(/load_offline "\$\{API_IMAGE_REPO\}:\$\{tag\}" "\$IMAGES\/quickmind-onprem-\$\{tag\}\.tar\.gz"/);
   });
 
   it('installs gVisor from a dated release, checking the signing key', () => {
