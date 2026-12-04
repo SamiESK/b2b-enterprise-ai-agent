@@ -27,6 +27,17 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  A link that cannot be read no longer gives an empty answer
+- Requested by: GOFSCO
+- Area: server, desktop
+- Needs: server update; app update for the desktop part
+- Effect: when a linked page cannot be read (a sign-in wall, a refusal, a
+  timeout, an address the server may not reach), the AI is told why and
+  still answers, saying the page could not be opened. An answer that comes
+  back with no text is asked for once more; if it is still empty, the user
+  gets a short sentence instead of an empty bubble, and the strip shows one
+  for any empty answer from an older server
+
 ## v1.1.0, 2026-12-03
 
 ### 2026-12-03  Releases are versions; clients run the version they name

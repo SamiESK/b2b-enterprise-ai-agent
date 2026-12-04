@@ -22,6 +22,7 @@ import {
 } from './elements.js';
 import { pasteTextFor } from '../shared/markers.js';
 import { hasDraft } from '../shared/drafts.js';
+import { doneWithText } from '../shared/empty-answer.js';
 import { draftPasteResult, expectDraftPaste, draftTarget } from '../shared/draft-card.js';
 import { adjustHeight, clearFadeTimer, closeStrip, STRIP_MODE as FM_STRIP_MODE, _stripMode, setStripMode, applyStripMode, _closeAllPanels } from './fade.js';
 import { applyStripTheme } from './theme.js';
@@ -266,7 +267,12 @@ try {
     try { _hideListeningPill(); } catch {}
     _clearStall();
     if (!isStreaming()) return;
+    const _shown = doneWithText({ result, paste, continued });
+    if (_shown.empty) console.warn('[strip] the answer came back with no text: showing a message in its place');
+    result = _shown.result;
+    paste = _shown.paste;
     const _answerEl = _streamingBubbleEl;
+    if (_shown.empty && _answerEl) _answerEl.classList.add('empty-answer');
     if (continued && _answerEl && !intent) intent = _answerEl._qmIntent || null;
     if (_answerEl) _answerEl._qmIntent = intent;
     setStreamText(result);
