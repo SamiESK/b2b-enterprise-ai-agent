@@ -1116,7 +1116,7 @@ function register(deps) {
 
   ipcMain.on('magic-dot:open-chat', (_, { highlighted, response }) => {
     const { expandStrip } = require('../lib/windowManager');
-    expandStrip(store, { screenContext: highlighted || '', mode: 'command' });
+    expandStrip(store, { screenContext: highlighted || '', mode: 'command', by: 'person' });
 
     if (highlighted && response) {
       state.lastConversation = [

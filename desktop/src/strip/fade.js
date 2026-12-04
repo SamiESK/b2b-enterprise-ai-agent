@@ -84,7 +84,10 @@ function _barHide() {
   timerBar.classList.remove('running', 'held');
 }
 
+let _openedBy = null;
+
 function _blockedBy() {
+  if (_openedBy === 'person') return 'the person opened the strip';
   if (CFG.alwaysShow) return 'always-show is on';
   if (!CFG.autoDismiss) return 'auto-dismiss is off';
   if (_anyPanelOpen()) return 'a panel is open';
@@ -149,6 +152,15 @@ try {
   window.stripAPI.onStripHover((over) => {
     _mainReportsHover = true;
     if (over) _onPointerIn(); else _onPointerOut();
+  });
+} catch {}
+try {
+  window.stripAPI.onStripOpenedBy((by) => {
+    _openedBy = by || null;
+    if (_openedBy === 'person' && (fadeTimer || timerBar.classList.contains('running'))) {
+      clearFadeTimer();
+      _log('stopped: the person opened the strip');
+    }
   });
 } catch {}
 strip.addEventListener('mouseenter', () => { if (!_mainReportsHover) _onPointerIn(); });

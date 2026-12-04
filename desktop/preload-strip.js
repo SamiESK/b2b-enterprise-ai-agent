@@ -344,6 +344,7 @@ contextBridge.exposeInMainWorld("floatAPI", {
   closeStrip: () => ipcRenderer.send("pill-close-strip"),
 
   onStripStateChange: (cb) => ipcRenderer.on("strip-state-changed", (_, data) => cb(data)),
+  onStripOpenedBy: (cb) => ipcRenderer.on("strip-opened-by", (_, by) => cb(by)),
 
   onStripMicActive: (cb) => ipcRenderer.on('pill-strip-mic-active', () => cb()),
   onStripMicIdle:   (cb) => ipcRenderer.on('pill-strip-mic-idle',   () => cb()),
