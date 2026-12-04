@@ -6,7 +6,9 @@ const { librarySettings } = require('./settings');
 const NAMES = new Set(['searchLibrary', 'readLibraryDocument']);
 const PREVIEW = 300;
 const MARK_RE = /\[(D\d{1,3}(?:\s*[,;]\s*D\d{1,3})*)\]/g;
-const HOLD_RE = /\[(?:D\d{0,3}(?:\s*[,;]\s*(?:D\d{0,3})?)*)?$/;
+const HOLD_RE = /\[(?:\/?[A-Z_]{0,20}|D\d{0,3}(?:\s*[,;]\s*(?:D\d{0,3})?)*)?$/;
+const TAG_RE = /\[(\/?)([A-Z_]{1,20})\]/g;
+const { TAGS } = require('../controlMarkers');
 
 const S = (name, description, properties, required = []) =>
   ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
@@ -27,7 +29,7 @@ const SCHEMAS = [
     }, ['documentId']),
 ];
 
-const _cell = (s, max) => String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/["[\]]/g, '').trim().slice(0, max);
+const _cell = (s, max) => String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/["[\]\\]/g, '').replace(/ {2,}/g, ' ').trim().slice(0, max);
 
 function where(locator) {
   const l = locator || {};
@@ -57,10 +59,17 @@ function indexContext(idx, { offer = true } = {}) {
       : '');
 }
 
-function createSession({ companyId, index = null, settings = librarySettings(), deps = {} } = {}) {
+function createSession({ companyId, index = null, settings = librarySettings(), deps = {}, known = [] } = {}) {
   const S_ = deps.search || require('./search');
   const refs = new Map();
   const byKey = new Map();
+  const shown = new Set();
+  for (const k of known) {
+    if (k && k.kind === 'doc' && /^D\d{1,3}$/.test(String(k.n)) && !refs.has(k.n)) {
+      refs.set(k.n, { n: k.n, documentId: k.documentId, title: k.title, locator: k.locator || {}, snippet: k.snippet || '' });
+      byKey.set(`k:${k.n}`, k.n);
+    }
+  }
   let budget = settings.passageChars + settings.readChars;
 
   const ref = (key, p) => {
@@ -120,14 +129,18 @@ function createSession({ companyId, index = null, settings = librarySettings(), 
       if (!(d.passages || []).length) return [`Company library: nothing matched "${_cell(d.query, 200)}".`];
       const out = [`Company library passages for "${_cell(d.query, 200)}" (${head}):`];
       for (const p of d.passages) {
+        if (shown.has(p.n)) { out.push(`[${p.n}] ${citeText(p)}: (shown above)`); continue; }
         if (budget <= 0) { out.push('(more passages were found and left out: the limit for one answer was reached)'); break; }
+        shown.add(p.n);
         out.push(`[${p.n}] ${citeText(p)}:\n${_fence(spend(p.content))}`);
       }
       return out;
     }
     if (name === 'readLibraryDocument') {
       if (!d.found) return [];
+      if (shown.has(d.n)) return [`[${d.n}] ${citeText(d)}: (shown above)`];
       if (budget <= 0) return [`(more of "${_cell(d.title, 120)}" was read and left out: the limit for one answer was reached)`];
+      shown.add(d.n);
       return [`[${d.n}] ${citeText(d)} (more of the document; ${head}):\n${_fence(spend(d.text))}${d.more ? '\n│ … (the document goes on)' : ''}`];
     }
     return [];
@@ -157,9 +170,25 @@ function createSession({ companyId, index = null, settings = librarySettings(), 
       const before = offset > 0 ? str[offset - 1] : last;
       return `${/[\s(]/.test(before) ? '' : ' '}(${texts.join('; ')})`;
     });
+    let inside = null;
     const emit = (text) => {
-      const out = swap(text);
-      if (out) last = out.slice(-1);
+      let out = '';
+      let at = 0;
+      const put = (piece, raw) => {
+        const o = raw ? piece : swap(piece);
+        if (o) { out += o; last = o.slice(-1); }
+      };
+      for (const m of text.matchAll(TAG_RE)) {
+        put(text.slice(at, m.index), !!inside);
+        const name = m[2];
+        if (TAGS.has(name)) {
+          if (!m[1] && !inside) inside = name;
+          else if (m[1] && inside === name) inside = null;
+        }
+        put(m[0], true);
+        at = m.index + m[0].length;
+      }
+      put(text.slice(at), !!inside);
       return out;
     };
     return {
@@ -196,12 +225,29 @@ function createSession({ companyId, index = null, settings = librarySettings(), 
   };
 }
 
-async function forTurn(company, { isOn = require('../companyFeatures').isOn, readyIndex = require('./store').readyIndex, settings } = {}) {
+async function _lastDocSources(conversationId, read) {
+  if (!conversationId) return [];
+  const rows = await read(conversationId, 4, { latest: true });
+  const last = [...rows].reverse().find((m) => m && m.role === 'assistant');
+  const src = last && Array.isArray(last.sources) ? last.sources : [];
+  return src.filter((x) => x && x.kind === 'doc');
+}
+
+async function forTurn(company, {
+  isOn = require('../companyFeatures').isOn, readyIndex = require('./store').readyIndex, settings,
+  continuing = false, conversationId = null, readMessages = (...a) => require('../db/messages').getConversationMessages(...a),
+} = {}) {
   const id = company && company.id;
   if (!id) return null;
   let on = false;
   try { on = await isOn(id, 'library'); } catch { return null; }
   if (!on) return null;
+  if (continuing) {
+    let known = [];
+    try { known = await _lastDocSources(conversationId, readMessages); } catch (e) { logger.warn('library', `cited documents not read: ${e.message}`); return null; }
+    if (!known.length) return null;
+    return createSession({ companyId: id, known, ...(settings ? { settings } : {}) });
+  }
   let index = null;
   try { index = await readyIndex(id); } catch (e) { logger.warn('library', `index not read: ${e.message}`); return null; }
   if (!index || !index.count) return null;

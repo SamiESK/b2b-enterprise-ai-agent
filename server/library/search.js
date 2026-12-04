@@ -87,13 +87,23 @@ async function search({ companyId, query }, { db = pool, settings = librarySetti
     await client.query('SAVEPOINT scan');
     try { await client.query("SET LOCAL hnsw.iterative_scan = 'relaxed_order'"); await client.query('RELEASE SAVEPOINT scan'); }
     catch { await client.query('ROLLBACK TO SAVEPOINT scan'); }
-    const vec = vector
-      ? (await client.query(
-        `SELECT * FROM (SELECT ${COLS}, (c.embedding <=> $2::vector) AS dist ${JOIN}
-          WHERE c.company_id = $1 AND c.embedding IS NOT NULL
-          ORDER BY c.embedding <=> $2::vector LIMIT ${CANDIDATES}) v ORDER BY dist`,
-        [company, JSON.stringify(vector)])).rows
-      : [];
+    let vec = [];
+    if (vector) {
+      await client.query('SAVEPOINT vec');
+      try {
+        vec = (await client.query(
+          `SELECT * FROM (SELECT ${COLS}, (c.embedding <=> $2::vector) AS dist ${JOIN}
+            WHERE c.company_id = $1 AND c.embedding IS NOT NULL
+            ORDER BY c.embedding <=> $2::vector LIMIT ${CANDIDATES}) v ORDER BY dist`,
+          [company, JSON.stringify(vector)])).rows;
+        await client.query('RELEASE SAVEPOINT vec');
+      } catch (e) {
+        if (e && e.code === '57014') throw e;
+        await client.query('ROLLBACK TO SAVEPOINT vec');
+        logger.warn('library', `vector search skipped, word search only: ${e.message}`);
+        vector = null;
+      }
+    }
     const tsq = N.tsQuery(words);
     const kw = tsq
       ? (await client.query(

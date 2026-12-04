@@ -31,7 +31,7 @@ An entry:
 - Requested by: internal
 - Area: server
 - Needs: server update (after part 1); the `library` switch on
-- Effect: With the switch on and documents indexed, the AI can choose to search the company library (through LOOKUP) and read a page; answers cite the document and page as text, for example "(Travel Policy, p. 12)". At most 8 passages (about 14,000 characters) and one page or section go to the AI; each search has 3 seconds. Cited documents are saved with the answer for a later app version to show as chips. Each search and read is recorded in the usage ledger. Issue #121.
+- Effect: With the switch on and documents indexed, the AI can choose to search the company library (through LOOKUP) and read a page; answers cite the document and page as text, for example "(Travel Policy, p. 12)". At most 8 passages (about 14,000 characters) and one page or section go to the AI; each search has 3 seconds. Cited documents are saved with the answer for a later app version to show as chips; Continue keeps them. Markers inside action blocks (notes, files) are left alone. When the query embedding does not match the stored vectors' size, search uses words only. Each search and read is recorded in the usage ledger. Issues #121, #142.
 - Pull request: #130
 
 ### 2026-12-04  Company library, part 1: documents read and indexed on the server

@@ -89,6 +89,12 @@ describe.skipIf(!URL_)('searching the company library, against a real database',
     expect(theirs.passages.map((p) => p.content)).toEqual(['Other company travel allowance is 999.']);
   });
 
+  it('a query vector of another size falls back to word search instead of failing', async () => {
+    const r = await search.search({ companyId: CO, query: 'travel allowance for a conference abroad' }, opts({}, async () => new Array(DIMS * 2).fill(0.1)));
+    expect(r.vector).toBe(false);
+    expect(r.passages[0]).toMatchObject({ documentId: policyId, locator: { page: 1 }, matched: { keyword: true, vector: false } });
+  });
+
   it('returns nothing rather than far-off passages', async () => {
     expect((await search.search({ companyId: CO, query: 'zebra' }, opts({ maxDistance: 0.01 }))).passages).toEqual([]);
   });

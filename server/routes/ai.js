@@ -504,7 +504,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _t1 = Date.now();
     const [recentNarratives, pinnedPreferences, openLoops, writingRules, recentMeetings, recentConvTitles, rawSessionMsgs, upcomingReminders, userNotes, scheduledTasks, meetingsIndex, orgSources] = await fastContextPromise;
     const _orgTools = (orgSources && orgSources.sources.length) ? require('../companyMcp').stepTools(orgSources.sources, userId) : null;
-    const _lib = (_leanContext || _continuing) ? null : await require('../library/tools').forTurn(req.company);
+    const _lib = _leanContext ? null : await require('../library/tools').forTurn(req.company, { continuing: _continuing, conversationId: activeConvId });
     let _cite = null;
     logger.info('ai', `[TIMING] fast context: ${Date.now() - _t1}ms`);
 

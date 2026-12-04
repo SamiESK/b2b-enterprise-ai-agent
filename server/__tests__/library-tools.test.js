@@ -126,6 +126,53 @@ describe('citations', () => {
   });
 });
 
+describe('review fixes (#142)', () => {
+  async function cited(title = 'Travel Policy') {
+    const s = session(fakeSearch({ passages: [{ chunkId: '1', documentId: DOC, title, locator: { page: 12 }, ord: 3, content: 'Pays 150 a day.' }] }));
+    await s.run('searchLibrary', { query: 'travel' });
+    return s;
+  }
+
+  it('markers inside an action block are left alone, even with the block split across chunks', async () => {
+    const s = await cited();
+    const w = s.rewriter();
+    const parts = ['Per policy [D1].\n[NOTE_', 'CREATE]{"title":"Trip","body":"150 a day [D1]"}[/NOTE_CREATE]', '\nAgain [D1].'];
+    const out = parts.map((c) => w.push(c)).join('') + w.end();
+    expect(out).toBe('Per policy (Travel Policy, p. 12).\n[NOTE_CREATE]{"title":"Trip","body":"150 a day [D1]"}[/NOTE_CREATE]\nAgain (Travel Policy, p. 12).');
+    const file = s.rewriter();
+    expect(file.push('[FILE]{"name":"a.md","content":"x [D1]"}[/FILE] y [D1]') + file.end()).toBe('[FILE]{"name":"a.md","content":"x [D1]"}[/FILE] y (Travel Policy, p. 12)');
+  });
+
+  it('a backslash or quote in a title never reaches the answer', async () => {
+    const s = await cited('Policy \\ "v2"');
+    const w = s.rewriter();
+    expect(w.push('See [D1].') + w.end()).toBe('See (Policy v2, p. 12).');
+  });
+
+  it('a passage found again is not sent again and does not use up the budget', async () => {
+    const s = session(fakeSearch(), { passageChars: 120, readChars: 0 });
+    const a = await s.run('searchLibrary', { query: 'travel' });
+    s.lines('searchLibrary', { query: 'travel' }, a.data);
+    const b = await s.run('searchLibrary', { query: 'allowance' });
+    const lines = s.lines('searchLibrary', { query: 'allowance' }, b.data);
+    expect(lines[1]).toBe('[D1] Travel Policy, p. 12: (shown above)');
+    expect(lines[2]).toBe('[D2] دليل الموظف, section بدل السفر: (shown above)');
+  });
+
+  it('Continue keeps the citations of the answer it continues', async () => {
+    const saved = [{ n: 'D3', kind: 'doc', documentId: DOC, title: 'Travel Policy', locator: { page: 12 }, where: 'p. 12', snippet: 'x' }, { n: 1, url: 'https://example.com', title: 'web' }];
+    const readMessages = vi.fn(async () => [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a', sources: saved }]);
+    const s = await T.forTurn({ id: DOC }, { isOn: async () => true, continuing: true, conversationId: 'c1', readMessages });
+    expect(readMessages).toHaveBeenCalledWith('c1', 4, { latest: true });
+    expect(s.indexContext({ offer: true })).toBe('');
+    const w = s.rewriter();
+    expect(w.push('and the rest [D3].') + w.end()).toBe('and the rest (Travel Policy, p. 12).');
+    expect(s.sources(w.cited)).toEqual([expect.objectContaining({ n: 'D3', kind: 'doc', documentId: DOC })]);
+    expect(await T.forTurn({ id: DOC }, { isOn: async () => true, continuing: true, conversationId: 'c1', readMessages: async () => [{ role: 'assistant', content: 'a' }] })).toBeNull();
+    expect(await T.forTurn({ id: DOC }, { isOn: async () => false, continuing: true, conversationId: 'c1', readMessages })).toBeNull();
+  });
+});
+
 describe('the library reaches a turn only when the company switched it on and has documents', () => {
   const company = { id: DOC };
   it('off, failing, or empty: no library', async () => {
@@ -191,7 +238,7 @@ describe('the step loop offers the library tools only with a library', () => {
 
 describe('the answer route', () => {
   it('builds the library for the turn from the company, never from the request', () => {
-    expect(AI).toContain("const _lib = (_leanContext || _continuing) ? null : await require('../library/tools').forTurn(req.company);");
+    expect(AI).toContain("const _lib = _leanContext ? null : await require('../library/tools').forTurn(req.company, { continuing: _continuing, conversationId: activeConvId });");
     expect(AI.match(/library: _lib,/g)).toHaveLength(2);
   });
 
