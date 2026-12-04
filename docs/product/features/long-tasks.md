@@ -1,6 +1,6 @@
 # Long tasks
 
-Last updated: 2026-12-04 19:46 UTC
+Last updated: 2026-12-04 20:21 UTC
 Maintained by: EWP
 Status: draft
 
@@ -45,6 +45,14 @@ they ask: the data source itself says that its answer will take a while.
 Cost limits fail closed: when the price of the AI model is not in the
 server's price table, the job does not run. Every call a job makes is
 recorded in the usage ledger under the job's id.
+
+The company's monthly AI budget (set by its admins, the same one that emails
+them) also stops jobs once it is reached: a new job is not started, a waiting
+job does not start, and a running job finishes the step it is on and stops.
+Each time the user is told in the chat and in the bell that the monthly AI
+budget is reached and to ask an admin to raise it. Normal chats are not
+blocked, and the admin email works as before. With no budget set nothing is
+blocked; a budget that cannot be checked counts as reached for jobs.
 
 ## For data source builders
 A tool that starts something slow answers at once with a job object, either as
@@ -94,7 +102,8 @@ to build first.
   new block).
 - The size cap and timeout for data source answers come with #111.
 - Only models whose price the server knows can run jobs (today the Anthropic
-  models in the price table).
+  models in the price table). Prices for other providers are added when a
+  client needs them.
 
 ## Related
 - #123, #111

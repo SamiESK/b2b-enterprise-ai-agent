@@ -12,6 +12,8 @@ const LABEL_MAX = 200;
 const REQUEST_MAX = 4000;
 const ERROR_MAX = 300;
 const CLAIM_SCAN = 50;
+const BUDGET_REACHED = 'Your organization has reached its monthly AI budget, so background jobs cannot run. Ask an admin to raise the budget.';
+const BUDGET_UNCHECKED = 'Your organization\'s monthly AI budget could not be checked, so the job did not run. Try again later.';
 
 function _int(env, name, dflt, min = 0) {
   const n = parseInt(env[name], 10);
@@ -67,6 +69,20 @@ async function enabledFor(companyId, { isOn } = {}) {
   try { return (await check(companyId, FEATURE)) === true; } catch { return false; }
 }
 
+async function budgetBlock(companyId, { get } = {}) {
+  if (!companyId) return null;
+  let b;
+  try {
+    b = await (get || require('./companyBudget').get)(companyId);
+  } catch (e) {
+    logger.warn('long-tasks', `budget of ${companyId} not read: ${e && e.message}`);
+    return { code: 'budget_unchecked', message: BUDGET_UNCHECKED };
+  }
+  if (!b || b.limitUsd == null) return null;
+  if (b.spentUsd == null) return { code: 'budget_unchecked', message: BUDGET_UNCHECKED };
+  return b.reached ? { code: 'budget_reached', message: BUDGET_REACHED } : null;
+}
+
 async function create({ userId, companyId = null, conversationId = null, kind, request = '', input = {}, checkpoint = {}, costCapUsd, wallMs, priceVersion = null }, { db = pool, env = process.env } = {}) {
   if (!KINDS.includes(kind)) throw new Error(`unknown long task kind: ${kind}`);
   const L = limits(env);
@@ -99,13 +115,14 @@ async function create({ userId, companyId = null, conversationId = null, kind, r
   }
 }
 
-async function claim({ runner, now = new Date(), env = process.env } = {}, { db = pool } = {}) {
+async function claim({ runner, now = new Date(), env = process.env, budget = budgetBlock } = {}, { db = pool } = {}) {
   const L = limits(env);
   const { rows: open } = await db.query(`SELECT 1 FROM long_tasks WHERE state IN ('queued', 'running') LIMIT 1`);
   if (!open.length) return { claimed: [], failed: [] };
   const client = await db.connect();
   const claimed = [];
   const failed = [];
+  const blocks = new Map();
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['long_tasks:claim']);
@@ -136,6 +153,19 @@ async function claim({ runner, now = new Date(), env = process.env } = {}, { db 
             [row.id, attempts, 'It was interrupted too many times.', now]);
           failed.push(rows[0]);
           continue;
+        }
+        if (row.company_id) {
+          if (!blocks.has(row.company_id)) blocks.set(row.company_id, await budget(row.company_id));
+          const block = blocks.get(row.company_id);
+          if (block) {
+            const { rows } = await client.query(
+              `UPDATE long_tasks SET state = 'failed', attempts = $2, lease_until = NULL, runner = NULL, checkpoint = '{}'::jsonb,
+                      error = $3, progress = NULL, finished_at = $4, updated_at = $4
+                WHERE id = $1 RETURNING *`,
+              [row.id, attempts, block.message, now]);
+            failed.push(rows[0]);
+            continue;
+          }
         }
         if (total >= L.server) break;
         if ((byUser.get(row.user_id) || 0) >= L.perUser) continue;
@@ -310,7 +340,7 @@ function promptBlock(rows) {
 }
 
 module.exports = {
-  FEATURE, KINDS, OPEN, ENDED, CANCEL_CHANNEL,
-  limits, publicTask, enabledFor, create, claim, renew, save, addStep, release, finish,
+  FEATURE, KINDS, OPEN, ENDED, CANCEL_CHANNEL, BUDGET_REACHED, BUDGET_UNCHECKED,
+  limits, budgetBlock, publicTask, enabledFor, create, claim, renew, save, addStep, release, finish,
   requestCancel, cancelAllFor, get, steps, list, pendingResults, markDelivered, prune, promptBlock,
 };

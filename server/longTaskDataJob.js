@@ -36,6 +36,13 @@ function _minutes(ms) {
   return `${m} min`;
 }
 
+async function _budgetStop(ctx) {
+  if (!ctx.budgetStop) return null;
+  const why = await ctx.budgetStop();
+  if (why) await ctx.cancelSource().catch(() => {});
+  return why;
+}
+
 async function run(row, ctx) {
   const input = row.input || {};
   const job = input.job || {};
@@ -84,7 +91,12 @@ async function run(row, ctx) {
     await ctx.step({ kind: 'poll', label: `Checked ${source}`, ok: true, ms: ctx.now() - t0 });
     const progress = r.progress ? `${source}: ${r.progress}` : `Waiting for ${source}: ${_minutes(ctx.now() - started)} so far`;
     await ctx.save({ checkpoint: cp, progress, stepsDone: cp.polls });
+    const over = await _budgetStop(ctx);
+    if (over) return { state: 'failed', error: over, spentUsd: spent };
   }
+
+  const over = await _budgetStop(ctx);
+  if (over) return { state: 'failed', error: over, spentUsd: spent };
 
   const model = input.model;
   const user = finishMessage({ request: row.request, lines: cp.lines, source, tool: input.tool, text });

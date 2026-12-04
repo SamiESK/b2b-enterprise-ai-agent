@@ -252,6 +252,60 @@ describe.skipIf(!URL_)('long tasks, against a real database', () => {
     expect(msg.content).toBe('The job on Sales did not finish: Long tasks are turned off for your organization.');
   });
 
+  async function overBudget(co, member) {
+    await require('../companyBudget').set(co, { limitUsd: 1, warnPct: 80 });
+    await pool.query(`INSERT INTO usage_events (user_id, kind, endpoint, paid_by, user_cost_usd) VALUES ($1, 'llm', 'command', 'company', 2)`, [member]);
+  }
+
+  it('a company that reached its monthly AI budget: a waiting job is not claimed; it ends with a plain message in the chat and a notice', async () => {
+    const co = await company();
+    const u = await user(co);
+    const conv = await chat(u);
+    const t = await job(u, co, { conversationId: conv });
+    const free = await company();
+    const v = await user(free);
+    await require('../companyBudget').set(free, { limitUsd: 100, warnPct: 80 });
+    const t2 = await job(v, free);
+    await overBudget(co, u);
+    const { fakes } = runnerWith((s) => ({ poll: async () => { s.polls += 1; return s.polls > 20 ? { status: 'failed', error: 'test guard' } : { status: 'running' }; } }));
+    const E = RUN.createRunner({ ...fakes, runnerId: 'E', gate: async () => ({ ok: true, auth: null }) });
+    await E.tick();
+    for (const id of [...E.inFlight.keys()]) { await LT.requestCancel(v, id); E.cancelLocal(id); }
+    await settle(E);
+    const row = await one('SELECT state, error, started_at FROM long_tasks WHERE id = $1', [t.id]);
+    expect(row).toEqual({ state: 'failed', error: LT.BUDGET_REACHED, started_at: null });
+    expect((await one('SELECT started_at FROM long_tasks WHERE id = $1', [t2.id])).started_at).not.toBeNull();
+    const msg = await one('SELECT content FROM messages WHERE conversation_id = $1 ORDER BY position DESC LIMIT 1', [conv]);
+    expect(msg.content).toBe(`The job on Sales did not finish: ${LT.BUDGET_REACHED}`);
+    expect((await one('SELECT title, body FROM reminders WHERE user_id = $1', [u]))).toEqual({ title: 'Your long task did not finish', body: LT.BUDGET_REACHED });
+  });
+
+  it('the budget reached while a job runs: it finishes the poll it is on, then stops with the same message', async () => {
+    const co = await company();
+    const u = await user(co);
+    const conv = await chat(u);
+    const t = await job(u, co, { conversationId: conv });
+    const { seen, fakes } = runnerWith((s) => ({
+      poll: async () => { s.polls += 1; if (s.polls === 1) await overBudget(co, u); return s.polls > 20 ? { status: 'failed', error: 'test guard' } : { status: 'running' }; },
+    }));
+    const G = RUN.createRunner({ ...fakes, runnerId: 'G' });
+    await G.tick();
+    await settle(G);
+    const row = await one('SELECT state, error, steps_done FROM long_tasks WHERE id = $1', [t.id]);
+    expect(row).toEqual({ state: 'failed', error: LT.BUDGET_REACHED, steps_done: 1 });
+    expect(seen.polls).toBe(1);
+    expect(seen.completes).toBe(0);
+    expect(seen.cancels).toHaveLength(1);
+  });
+
+  it('no budget set: nothing is blocked, however much was spent', async () => {
+    const co = await company();
+    const u = await user(co);
+    await pool.query(`INSERT INTO usage_events (user_id, kind, endpoint, paid_by, user_cost_usd) VALUES ($1, 'llm', 'command', 'company', 5000)`, [u]);
+    await job(u, co);
+    expect((await LT.claim({ runner: 'r1' })).claimed).toHaveLength(1);
+  });
+
   it('finished jobs and their steps are pruned after 30 days', async () => {
     const u = await user();
     const t = await job(u);

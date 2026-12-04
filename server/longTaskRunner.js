@@ -32,6 +32,7 @@ function _defaultDeps() {
     append: (...a) => require('./db/messages').appendAssistant(...a),
     notify: _notify,
     redis: () => require('./redis').client,
+    budget: (companyId) => LT.budgetBlock(companyId),
     now: () => Date.now(),
     wait: (ms) => new Promise((resolve) => { const t = setTimeout(resolve, Math.max(0, ms)); if (t.unref) t.unref(); }),
   };
@@ -137,6 +138,10 @@ function createRunner(overrides = {}) {
       },
       step: (s) => LT.addStep(row.id, s, { db: d.db }).catch(() => {}),
       recordTool: ({ source, tool, ms, ok }) => { try { d.recordTool({ kind: 'data_source', source, tool, durationMs: ms, ok, userId: row.user_id }); } catch { } },
+      budgetStop: async () => {
+        const b = await d.budget(row.company_id);
+        return b ? b.message : null;
+      },
       cancelSource: () => (kind && kind.cancelSource ? kind.cancelSource(row, d) : Promise.resolve(false)),
     };
     try {
@@ -168,7 +173,7 @@ function createRunner(overrides = {}) {
 
   async function _tick() {
     try {
-      const { claimed, failed } = await LT.claim({ runner }, { db: d.db });
+      const { claimed, failed } = await LT.claim({ runner, budget: d.budget }, { db: d.db });
       for (const row of failed) {
         try { await d.notify(row, { state: 'failed', error: row.error }, d); } catch { }
         if (row.conversation_id) { try { await d.append(row.conversation_id, row.user_id, `The job on ${(row.input && row.input.source) || 'the data source'} did not finish: ${row.error}`); } catch { } }

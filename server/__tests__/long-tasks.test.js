@@ -199,7 +199,7 @@ describe('the turn starts the job and says so', () => {
       userId: 'u', companyId: 'c', conversationId: 'qm_1', request: 'export 2026 sales', model: 'anthropic/claude-sonnet-5.5',
       onStarted: (t) => told.push(t),
       deps: {
-        priced: () => ({ version: 'v1' }), kick: () => { kicked += 1; },
+        priced: () => ({ version: 'v1' }), kick: () => { kicked += 1; }, budget: async () => null,
         longTasks: fakeLT(async (a) => { made.push(a); return { ok: true, task: { id: 't1', kind: 'data_job', state: 'queued', input: a.input } }; }),
       },
     });
@@ -320,6 +320,62 @@ describe('the data job', () => {
     expect(c.tools.filter((t) => !t.ok)).toHaveLength(3);
     const c2 = ctx({ polls: [{ status: 'failed', error: 'no such year' }] });
     expect((await DATA.run(row(), c2)).error).toBe('Sales: no such year');
+  });
+});
+
+describe('the company monthly AI budget', () => {
+  it('blocks only when a budget is set and reached; a budget that cannot be checked blocks too', async () => {
+    const get = (b) => async () => b;
+    expect(await LT.budgetBlock(null, { get: get({ limitUsd: 1, spentUsd: 5, reached: true }) })).toBeNull();
+    expect(await LT.budgetBlock('c', { get: get({ limitUsd: null, spentUsd: 500, reached: false }) })).toBeNull();
+    expect(await LT.budgetBlock('c', { get: get({ limitUsd: 10, spentUsd: 5, reached: false }) })).toBeNull();
+    expect(await LT.budgetBlock('c', { get: get({ limitUsd: 10, spentUsd: 10, reached: true }) })).toEqual({ code: 'budget_reached', message: LT.BUDGET_REACHED });
+    expect(await LT.budgetBlock('c', { get: get({ limitUsd: 10, spentUsd: null, reached: false }) })).toEqual({ code: 'budget_unchecked', message: LT.BUDGET_UNCHECKED });
+    expect((await LT.budgetBlock('c', { get: async () => { throw new Error('db down'); } })).code).toBe('budget_unchecked');
+    expect(LT.BUDGET_REACHED).toMatch(/monthly AI budget.*Ask an admin/);
+  });
+
+  it('a turn starts no job when the budget is reached, cancels at the source and says why', async () => {
+    const cancelled = [];
+    const ctx = await START.startFromLookup({ lines: [], pending: [{ serverId: 's1', source: 'Sales', job: { kind: 'convention', id: 'j1', pollTool: 'get_result' } }] }, {
+      userId: 'u', companyId: 'c', model: 'anthropic/claude-sonnet-5.5',
+      deps: {
+        priced: () => ({ version: 'v1' }), kick: () => {}, cancel: async (...a) => { cancelled.push(a); },
+        budget: async () => ({ code: 'budget_reached', message: LT.BUDGET_REACHED }),
+        longTasks: { limits: LT.limits, publicTask: LT.publicTask, create: async () => { throw new Error('must not save'); } },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctx).toContain(`could NOT be started here, because ${START.WHY.budget_reached}`);
+    expect(cancelled).toHaveLength(1);
+  });
+
+  it('a running job finishes its current poll, then stops with the budget message and writes no answer', async () => {
+    let polls = 0;
+    let cancelled = 0;
+    const c = {
+      signal: new AbortController().signal, now: () => 0,
+      sleep: async () => {}, abortable: (p) => p, save: async () => true, step: async () => {}, recordTool: () => {},
+      cancelSource: async () => { cancelled += 1; },
+      budgetStop: async () => (polls >= 1 ? LT.BUDGET_REACHED : null),
+      deps: { poll: async () => { polls += 1; return polls > 20 ? { status: 'failed', error: 'test guard' } : { status: 'running' }; }, complete: async () => { throw new Error('no AI call'); }, meter: () => {} },
+    };
+    const out = await DATA.run({ id: 't', user_id: 'u', request: 'r', cost_cap_usd: '0.5', spent_usd: '0', wall_ms: 900000, started_at: new Date(0), checkpoint: {},
+      input: { serverId: 's', source: 'Sales', model: 'anthropic/claude-sonnet-5.5', job: { kind: 'convention', id: 'j', pollTool: 'get_result', afterSeconds: 20 } } }, c);
+    expect(out).toMatchObject({ state: 'failed', error: LT.BUDGET_REACHED });
+    expect(polls).toBe(1);
+    expect(cancelled).toBe(1);
+  });
+
+  it('a job whose result is in, with the budget reached, does not make the AI call', async () => {
+    const c = {
+      signal: new AbortController().signal, now: () => 0, sleep: async () => {}, abortable: (p) => p, save: async () => true, step: async () => {}, recordTool: () => {},
+      cancelSource: async () => {}, budgetStop: async () => LT.BUDGET_REACHED,
+      deps: { poll: async () => ({ status: 'done', text: 'ROWS' }), complete: async () => { throw new Error('no AI call'); }, meter: () => {} },
+    };
+    const out = await DATA.run({ id: 't', user_id: 'u', request: 'r', cost_cap_usd: '0.5', spent_usd: '0', wall_ms: 900000, started_at: new Date(0), checkpoint: {},
+      input: { serverId: 's', source: 'Sales', model: 'anthropic/claude-sonnet-5.5', job: { kind: 'convention', id: 'j', pollTool: 'get_result', afterSeconds: 20 } } }, c);
+    expect(out.error).toBe(LT.BUDGET_REACHED);
   });
 });
 

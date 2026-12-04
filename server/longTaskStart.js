@@ -5,6 +5,8 @@ const logger = require('./logger');
 const _name = (s) => String(s || 'the data source').replace(/[\r\n"[\]]+/g, ' ').trim().slice(0, 60) || 'the data source';
 
 const WHY = {
+  budget_reached: 'their organization has reached its monthly AI budget; an admin can raise it',
+  budget_unchecked: 'their organization\'s monthly AI budget could not be checked just now; they can try again later',
   too_many: 'they already have as many long tasks waiting as allowed; they can ask again when one has finished',
   unpriced: 'the price of the AI model their organization uses is not known to this server, so no job may run on it',
   failed: 'the server could not save the job',
@@ -15,14 +17,15 @@ async function startFromLookup(found, { userId, companyId, conversationId, reque
   if (!pending.length) return '';
   const LT = deps.longTasks || require('./longTasks');
   const priced = (deps.priced || require('./jobBudget').priced)(model);
+  const block = await (deps.budget || require('./longTasks').budgetBlock)(companyId);
   const L = LT.limits();
   const lines = Array.isArray(found.lines) ? found.lines : [];
   const said = [];
   let started = 0;
   for (const p of pending) {
     const source = _name(p.source);
-    let r = { ok: false, code: 'unpriced' };
-    if (priced) {
+    let r = { ok: false, code: block ? block.code : 'unpriced' };
+    if (priced && !block) {
       try {
         r = await LT.create({
           userId, companyId, conversationId, kind: 'data_job', request,
