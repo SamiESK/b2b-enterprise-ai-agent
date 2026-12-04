@@ -751,4 +751,31 @@ router.put('/companies/:id/features', async (req, res) => {
   } catch (e) { companyError(res, e, 'features/set'); }
 });
 
+const companyAdminPage = require('../companyAdminPage');
+
+router.get('/companies/:id/admin-page', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    res.json({ sections: await companyAdminPage.read(company.id), known: companyAdminPage.SECTIONS });
+  } catch (e) { companyError(res, e, 'admin-page'); }
+});
+
+router.put('/companies/:id/admin-page', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    const r = await companyAdminPage.set(company.id, req.body);
+    for (const n of r.changed) {
+      const on = r.sections[n].on;
+      logger.warn('admin', `admin page section ${n} turned ${on ? 'on' : 'off'} for company ${company.id}`);
+      await companyAudit.record({
+        companyId: company.id, sub: null, action: 'admin_page.set',
+        summary: `Admin web page, ${companyAdminPage.SECTIONS[n].title}: turned ${on ? 'on' : 'off'} by your provider`, meta: { section: n, on, by: 'provider' },
+      });
+    }
+    res.json({ sections: r.sections, changed: r.changed });
+  } catch (e) { companyError(res, e, 'admin-page/set'); }
+});
+
 module.exports = router;

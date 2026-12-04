@@ -9,6 +9,7 @@ const vm = require('vm');
 const Module = require('module');
 
 const LOADER = 'qm-bytecode.js';
+const BROWSER_DIRS = Object.freeze(['adminPage/']);
 
 function walk(dir, rel = '', out = []) {
   for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
@@ -42,7 +43,7 @@ function protect(root, { log = console.log } = {}) {
   if (!scramble) throw new Error('esbuild is not installed: the image would ship unscrambled');
   v8.setFlagsFromString('--no-lazy');
   v8.setFlagsFromString('--no-flush-bytecode');
-  const files = walk(root).filter((f) => f !== LOADER && f !== 'scripts/protect-image.js');
+  const files = walk(root).filter((f) => f !== LOADER && f !== 'scripts/protect-image.js' && !BROWSER_DIRS.some((d) => f.startsWith(d)));
   let n = 0;
   for (const f of files) {
     const p = path.join(root, f);
@@ -67,4 +68,4 @@ if (require.main === module) {
   try { protect(root); } catch (e) { console.error(`[protect-image] ${e.message}`); process.exit(1); }
 }
 
-module.exports = { protect, stubFor, walk };
+module.exports = { protect, stubFor, walk, BROWSER_DIRS };

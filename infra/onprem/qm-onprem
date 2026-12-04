@@ -406,6 +406,28 @@ cmd_agent_name() {
   log "the agent uses it within 30 seconds; the company name is unchanged"
 }
 
+cmd_admin_page() {
+  load_stack
+  local company name="${1:-}" value="${2:-}" on
+  company="$(the_company)"
+  if [ -z "$name" ]; then
+    admin_call GET "/companies/${company}/admin-page" | jq -r '.sections | to_entries[] | "\(.key)\t\(if .value.on then "on" else "off" end)\t\(.value.since // "default")"'
+    log "the client admin page is https://<this server>/admin; sections: people, usage, sources, server"
+    return 0
+  fi
+  case "$name" in
+    people|usage|sources|server) ;;
+    *) die "pick a section: people, usage, sources, server" ;;
+  esac
+  case "$value" in
+    on) on=true ;;
+    off) on=false ;;
+    *) die "usage: qm-onprem admin-page <section> on|off" ;;
+  esac
+  admin_call PUT "/companies/${company}/admin-page" "{\"${name}\": ${on}}" \
+    | jq -r --arg n "$name" '"\($n): \(if .sections[$n].on then "on" else "off" end)\(if (.changed | index($n)) then " (changed)" else " (unchanged)" end)"'
+}
+
 case "${1:-}" in
   install)     shift; cmd_install "${1:-}" ;;
   update)      shift; cmd_update "${1:-}" ;;
@@ -415,8 +437,9 @@ case "${1:-}" in
   logs)        load_stack; shift; dc logs -f --tail 200 "$@" ;;
   feature)     shift; cmd_feature "$@" ;;
   agent-name)  shift; cmd_agent_name "$@" ;;
+  admin-page)  shift; cmd_admin_page "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]}" >&2; exit 1 ;;
 esac
