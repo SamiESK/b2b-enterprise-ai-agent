@@ -1,6 +1,6 @@
 # Actions log
 
-Last updated: 2026-12-04 14:45 UTC
+Last updated: 2026-12-04 15:05 UTC
 
 Every feature and fix installed on a server or released as an app, newest
 first. One row per install or release. Times are UTC.
@@ -21,6 +21,7 @@ possible, or in a small pull request of its own right after the install.
 
 | When (UTC) | Where | Kind | What | Version | Issue | Pull request | By | Result |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-04 14:58 | GOFSCO, server | feature | One install: notes only when asked (also inside file requests); agent name per company, GOFSCO's set to "GOFSCO AI Agent" with `qm-onprem agent-name` (company stays "GOFSCO"); client admin web page at `/admin`, view only, all four sections switched on with `qm-onprem admin-page`; usage ledger (every model and tool call, priced at list price, `qm-onprem usage-export`). New stack bundle laid (new `qm-onprem`); database backed up and logs saved first. Checked: health ok, page served, sections refuse without sign-in, export writes its files | server `d99a81e` | #64, #70, #72, #75 | #71, #73, #74, #76 | EWP | installed, retest pending |
 | 2026-12-04 14:20 | GOFSCO, server | setting | Company name set to "GOFSCO AI Agent" at about 13:59, then back to "GOFSCO" at about 14:20: the owner decided the company stays GOFSCO and the app and agent are named "GOFSCO AI Agent". The app name is in `clients/gofsco/client.json` for the next build; the agent name waits for #71 | server `ff7296f` | #68, #70 | #69 | EWP | done |
 | 2026-12-04 14:05 | GOFSCO, test apps | release | Test apps built from `v1.1.1` by Promote (stage test). Planned before #69, so still named "GOFSCO". The GOFSCO server stays on dev `ff7296f`, which is newer than `v1.1.1`: do not run `qm-onprem update v1.1.1` there | app 1.1.1 | #68 | #66 | Sami | built |
 | 2026-12-04 13:44 | GOFSCO, server | fix | Requests with a file attached, a "bar chart", or a named company data source are no longer moved to web search; a note is written only when asked; the log names the real route. Database backed up and logs saved first | server `ff7296f` | #64 | #65 | EWP | installed; data source retest passed (Data Fabric run 2); notes follow-up in #74 (merged, not installed) |
