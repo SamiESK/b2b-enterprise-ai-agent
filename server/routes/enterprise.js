@@ -635,8 +635,7 @@ router.get('/prompts', authenticate, requireMember,
   companyFeatures.requireFeature('promptLibrary', { whenOff: (_req, res) => res.json({ prompts: [], off: true }) }),
   async (req, res) => {
     try {
-      const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
-      res.json({ prompts: await companyPrompts.listForUser(req.company.id, userId) });
+      res.json({ prompts: await companyPrompts.listForUser(req.company.id) });
     } catch (e) { sendError(res, e, 'prompts'); }
   });
 

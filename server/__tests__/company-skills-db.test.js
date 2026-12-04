@@ -124,9 +124,9 @@ describe.skipIf(!URL_)('company skills, against a real database', () => {
     await expect(P.add(co, admin, { title: 'Report', prompt: 'Write it', skillId: otherSkill.id })).rejects.toMatchObject({ code: 'bad_skill' });
     const p = await P.add(co, admin, { title: 'Report', prompt: 'Write it', skillId: skill.id });
     expect(p.skillId).toBe(skill.id);
-    expect((await P.listForUser(co, member))[0]).toMatchObject({ skillId: skill.id, skillName: 'Monthly operations report' });
+    expect((await P.listForUser(co))[0]).toMatchObject({ skillId: skill.id, skillName: 'Monthly operations report' });
     await S.archive(co, skill.id, admin);
-    expect((await P.listForUser(co, member))[0]).toMatchObject({ skillId: null, skillName: null });
+    expect((await P.listForUser(co))[0]).toMatchObject({ skillId: null, skillName: null });
     expect((await P.update(co, p.id, admin, { skillId: null })).skillId).toBe(null);
   });
 

@@ -44,32 +44,32 @@ describe.skipIf(!URL_)('the prompt library, against a real database', () => {
     if (endTurn) await endTurn();
   });
 
-  it('the migrations run again on a database that already has prompts', async () => {
+  it('the migrations run again on a database that already has prompts, and drop an audience column an earlier build made', async () => {
+    await pool.query(`ALTER TABLE company_prompts ADD COLUMN IF NOT EXISTS audience JSONB NOT NULL DEFAULT '{"all": true}'::jsonb`);
     await P.add(co, admin, { title: 'Kept', prompt: 'Still here' });
     await require('../migrations').runMigrations();
     expect((await P.listAll(co)).map((r) => r.title)).toEqual(['Kept']);
+    expect((await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'company_prompts' AND column_name = 'audience'")).rows).toEqual([]);
     await pool.query('DELETE FROM company_prompts');
   }, 120000);
 
   it('adds, changes, orders and removes prompts, per organization', async () => {
     const a = await P.add(co, admin, { title: 'Board report', prompt: 'Write the board report for last month.', attachmentHint: 'Attach the sales export' });
-    const b = await P.add(co, admin, { title: 'Supplier email', prompt: 'Draft a supplier email.', audience: { users: [member] } });
+    const b = await P.add(co, admin, { title: 'Supplier email', prompt: 'Draft a supplier email.' });
     const x = await P.add(other, null, { title: 'Elsewhere', prompt: 'Other company' });
     expect(a.position).toBe(0);
     expect(b.position).toBe(1);
     expect(x.position).toBe(0);
 
-    expect((await P.listForUser(co, admin)).map((r) => r.title)).toEqual(['Board report']);
-    expect((await P.listForUser(co, member)).map((r) => r.title)).toEqual(['Board report', 'Supplier email']);
-    expect((await P.listForUser(other, outsider)).map((r) => r.title)).toEqual(['Elsewhere']);
+    expect((await P.listForUser(co)).map((r) => r.title)).toEqual(['Board report', 'Supplier email']);
+    expect((await P.listForUser(other)).map((r) => r.title)).toEqual(['Elsewhere']);
 
-    await expect(P.add(co, admin, { title: 'x', prompt: 'y', audience: { users: [outsider] } })).rejects.toMatchObject({ code: 'not_members' });
     await expect(P.update(co, x.id, admin, { title: 'Taken' })).rejects.toMatchObject({ code: 'not_found' });
     await expect(P.remove(co, x.id)).rejects.toMatchObject({ code: 'not_found' });
 
     const changed = await P.update(co, a.id, admin, { enabled: false, title: 'Board report (old)' });
     expect(changed).toMatchObject({ title: 'Board report (old)', enabled: false, attachmentHint: 'Attach the sales export' });
-    expect((await P.listForUser(co, member)).map((r) => r.title)).toEqual(['Supplier email']);
+    expect((await P.listForUser(co)).map((r) => r.title)).toEqual(['Supplier email']);
 
     const ordered = await P.reorder(co, [b.id, a.id]);
     expect(ordered.map((r) => r.id)).toEqual([b.id, a.id]);

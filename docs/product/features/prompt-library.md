@@ -1,6 +1,6 @@
 # Prompt library
 
-Last updated: 2026-12-04 19:56 UTC
+Last updated: 2026-12-04 20:04 UTC
 Maintained by: EWP
 Status: draft
 
@@ -19,9 +19,8 @@ often each prompt was used.
   (`qm-onprem feature promptLibrary on`).
 - A prompt has a title (up to 80 characters), the prompt text (up to 4,000),
   an optional attachment hint ("Attach last month's sales export", up to 200),
-  an audience (everyone in the company, or a list of people) and an on or off
-  state. Up to 100 prompts per company. The server keeps them in its database.
-- Members get the prompts meant for them from `GET /api/enterprise/prompts`
+  and an on or off state. Every prompt is for everyone in the company. Up to 100 prompts per company. The server keeps them in its database.
+- Members get the company's enabled prompts from `GET /api/enterprise/prompts`
   (an empty list while the switch is off). Admins manage them with
   `/api/enterprise/prompts/manage`, `POST /prompts`, `PATCH /prompts/:id`,
   `DELETE /prompts/:id` and `PUT /prompts/order`; each change is in the
@@ -29,7 +28,7 @@ often each prompt was used.
   `qm-onprem prompt`.
 - When a person sends a request that started from a prompt, the app sends the
   prompt's id with it (`promptId`). The server checks that the prompt is the
-  person's company's, is on and is meant for them, then writes one row to the
+  person's company's and is on, then writes one row to the
   usage ledger. The use counts admins see (last 30 days and in all) come from
   the ledger, so they survive its monthly roll-up.
 - The list of prompts never goes to the AI model. A prompt's text goes to the
@@ -44,7 +43,7 @@ often each prompt was used.
 - No app screens yet: the Home card, the list and "/" picker in the strip, the
   attachment hint and an admin editor are for a later desktop build. Until
   then prompts are managed through the API or `qm-onprem prompt`.
-- No teams: the audience is everyone or a list of people.
+- No teams or per-person prompts: every member sees every enabled prompt.
 - Company prompts only; people cannot save their own prompts here.
 - A prompt can name a company skill (`skillId`); the member list shows it
   only while the skill is published.

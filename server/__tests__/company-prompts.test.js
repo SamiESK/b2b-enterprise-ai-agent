@@ -24,24 +24,16 @@ const fake = (p, exports) => { saved[p] = require.cache[p]; require.cache[p] = {
 
 let switches;
 let prompts;
-let members;
-
-function visible(r, uid) {
-  return !r.audience.users || r.audience.users.includes(uid);
-}
 
 async function query(sql, p = []) {
   if (/^SELECT feature, enabled, updated_at FROM company_features WHERE company_id = \$1$/.test(sql)) {
     return { rows: (switches.get(p[0]) || []).map(([feature, enabled]) => ({ feature, enabled, updated_at: new Date() })) };
   }
   if (/FROM company_prompts\s+WHERE company_id = \$1 AND id = \$2 AND enabled/.test(sql)) {
-    return { rows: prompts.filter((r) => r.company_id === p[0] && r.id === p[1] && r.enabled && visible(r, p[2])).map((r) => ({ id: r.id })) };
+    return { rows: prompts.filter((r) => r.company_id === p[0] && r.id === p[1] && r.enabled).map((r) => ({ id: r.id })) };
   }
   if (/FROM company_prompts\s+WHERE company_id = \$1 AND enabled/.test(sql)) {
-    return { rows: prompts.filter((r) => r.company_id === p[0] && r.enabled && visible(r, p[1])) };
-  }
-  if (/SELECT user_id FROM company_members/.test(sql)) {
-    return { rows: p[1].filter((u) => members.includes(u)).map((user_id) => ({ user_id })) };
+    return { rows: prompts.filter((r) => r.company_id === p[0] && r.enabled) };
   }
   throw new Error(`unexpected SQL: ${sql}`);
 }
@@ -67,14 +59,13 @@ beforeEach(() => {
   F.bust();
   recorded.length = 0;
   switches = new Map([[CO, [['promptLibrary', true]]]]);
-  members = [ME, YOU];
   const row = (id, company_id, extra = {}) => ({
-    id, company_id, title: `t ${id.slice(0, 4)}`, prompt: 'p', attachment_hint: null, audience: { all: true }, enabled: true, position: 0,
+    id, company_id, title: `t ${id.slice(0, 4)}`, prompt: 'p', attachment_hint: null, enabled: true, position: 0,
     created_at: new Date(), updated_at: new Date(), ...extra,
   });
   prompts = [
     row(P_ALL, CO),
-    row(P_YOU, CO, { audience: { users: [YOU] } }),
+    row(P_YOU, CO),
     row(P_OFF, CO, { enabled: false }),
     row(P_OTHER, OTHER),
   ];
@@ -96,7 +87,7 @@ describe('the prompt library switch', () => {
 describe('cleaning what an admin sends', () => {
   it('keeps the title on one line, keeps line breaks in the prompt and drops control characters', () => {
     expect(P.clean({ title: ' Board\nreport\u0007 ', prompt: 'Line one\r\nLine two\u0000\n\n\n\nend' })).toEqual({
-      title: 'Board report', prompt: 'Line one\nLine two\n\nend', attachmentHint: null, audience: { all: true }, enabled: true, skillId: null,
+      title: 'Board report', prompt: 'Line one\nLine two\n\nend', attachmentHint: null, enabled: true, skillId: null,
     });
   });
 
@@ -108,31 +99,22 @@ describe('cleaning what an admin sends', () => {
     expect(() => P.clean({ title: 'x', prompt: 'x', attachmentHint: 'x'.repeat(201) })).toThrow(expect.objectContaining({ code: 'hint_long' }));
   });
 
-  it('takes an audience of everyone or a list of people, nothing else', () => {
-    expect(P.cleanAudience(undefined)).toEqual({ all: true });
-    expect(P.cleanAudience({ users: [YOU.toUpperCase(), YOU] })).toEqual({ users: [YOU] });
-    for (const bad of [[], 'all', { users: [] }, { users: ['nope'] }, { all: true, users: [YOU] }]) {
-      expect(() => P.cleanAudience(bad)).toThrow(expect.objectContaining({ code: 'bad_audience' }));
-    }
-  });
-
   it('a change needs at least one field, and enabled must be true or false', () => {
     expect(() => P.clean({}, { partial: true })).toThrow(expect.objectContaining({ code: 'nothing_to_change' }));
     expect(() => P.clean({ enabled: 'yes' }, { partial: true })).toThrow(expect.objectContaining({ code: 'bad_enabled' }));
     expect(P.clean({ enabled: false }, { partial: true })).toEqual({ enabled: false });
   });
 
-  it('refuses an audience with people from outside the organization', async () => {
-    await expect(P.add(CO, ME, { title: 'x', prompt: 'y', audience: { users: [YOU, OTHER] } }))
-      .rejects.toMatchObject({ code: 'not_members', status: 400 });
+  it('has no per-person audience: an audience sent is ignored', () => {
+    expect(P.clean({ title: 'x', prompt: 'y', audience: { users: [YOU] } })).not.toHaveProperty('audience');
+    expect(P.cleanAudience).toBeUndefined();
   });
 });
 
 describe('what a member sees', () => {
-  it('only enabled prompts of their organization meant for them', async () => {
-    expect((await P.listForUser(CO, ME)).map((r) => r.id)).toEqual([P_ALL]);
-    expect((await P.listForUser(CO, YOU)).map((r) => r.id)).toEqual([P_ALL, P_YOU]);
-    expect(Object.keys((await P.listForUser(CO, ME))[0]).sort()).toEqual(['attachmentHint', 'id', 'prompt', 'skillId', 'skillName', 'title']);
+  it('every enabled prompt of their organization: prompts are company-wide', async () => {
+    expect((await P.listForUser(CO)).map((r) => r.id)).toEqual([P_ALL, P_YOU]);
+    expect(Object.keys((await P.listForUser(CO))[0]).sort()).toEqual(['attachmentHint', 'id', 'prompt', 'skillId', 'skillName', 'title']);
   });
 });
 
@@ -142,10 +124,9 @@ describe('a use is one row in the usage ledger', () => {
     expect(recorded).toEqual([{ kind: 'tool', source: 'prompt-library', tool: P_YOU, companyId: CO, userId: YOU, ok: true }]);
   });
 
-  it('ignores a prompt of another organization, a disabled one, one not meant for the person, or a bad id', async () => {
+  it('ignores a prompt of another organization, a disabled one, or a bad id', async () => {
     expect(await P.recordUse(CO, ME, P_OTHER, { ledger })).toBe(false);
     expect(await P.recordUse(CO, ME, P_OFF, { ledger })).toBe(false);
-    expect(await P.recordUse(CO, ME, P_YOU, { ledger })).toBe(false);
     expect(await P.recordUse(CO, ME, 'not-an-id', { ledger })).toBe(false);
     expect(recorded).toEqual([]);
   });

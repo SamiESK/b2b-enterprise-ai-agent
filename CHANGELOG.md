@@ -38,7 +38,7 @@ An entry:
 - Requested by: internal
 - Area: server, infra
 - Needs: server update; the new stack bundle for `qm-onprem prompt`; the switch `promptLibrary` turned on; app screens come in a later desktop build
-- Effect: Nothing changes until the switch is on. Then company admins (or the provider with `qm-onprem prompt` or the staff API) publish starter prompts with a title, text, optional attachment hint and audience; members get the ones meant for them from the server. A request sent from a prompt carries its id, and each use is one row in the usage ledger, which gives admins use counts. Part of #122.
+- Effect: Nothing changes until the switch is on. Then company admins (or the provider with `qm-onprem prompt` or the staff API) publish starter prompts with a title, text, and optional attachment hint; every member gets the company's enabled prompts from the server. A request sent from a prompt carries its id, and each use is one row in the usage ledger, which gives admins use counts. Part of #122.
 - Pull request: #124
 
 ### 2026-12-04  Data source tools: list and object inputs are not hidden from the model
