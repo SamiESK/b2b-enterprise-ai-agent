@@ -31,7 +31,7 @@ services:
         max-file: "5"
 
   sandbox:
-    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.2.1}
+    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:${SANDBOX_PIN_TAG:?}@${SANDBOX_PIN_DIGEST:?}}
     runtime: ${SANDBOX_RUNTIME:-runsc}
     restart: unless-stopped
     init: true
