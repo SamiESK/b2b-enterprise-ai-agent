@@ -4,7 +4,7 @@
 const http = require('http');
 const https = require('https');
 
-const RUN_TIMEOUT_MS = 45_000;
+const RUN_TIMEOUT_MS = 75_000;
 const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 const MAX_IN_FLIGHT = 2;
 const MAX_WAITING = 10;
@@ -28,11 +28,12 @@ const MESSAGES = {
 };
 
 class SandboxError extends Error {
-  constructor(code, detail, { neverSent = false } = {}) {
+  constructor(code, detail, { neverSent = false, cancelled = false } = {}) {
     super(detail ? `${MESSAGES[code]} (${detail})` : MESSAGES[code]);
     this.name = 'SandboxError';
     this.code = code;
     this.neverSent = neverSent;
+    this.cancelled = cancelled;
   }
 }
 
@@ -104,7 +105,7 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       fn(v);
     };
     let connected = false;
-    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected })); if (req) req.destroy(); };
+    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected, cancelled: code === 'timeout' })); if (req) req.destroy(); };
     const timer = setTimeout(() => fail('timeout'), Math.max(1, timeoutMs));
     req = lib.request(opts, (res) => {
       const declared = Number(res.headers['content-length']);

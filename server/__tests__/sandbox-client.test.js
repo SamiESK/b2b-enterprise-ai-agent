@@ -92,6 +92,13 @@ describe('a run', () => {
     expect(Date.now() - t).toBeLessThan(2000);
   });
 
+  it('when the API gives up it hangs up, so the sandbox stops the job, and says the run was cancelled', async () => {
+    let closed = null;
+    handler = (req) => { closed = new Promise((r) => req.socket.on('close', r)); };
+    await expect(run({ timeoutMs: 100 })).rejects.toMatchObject({ code: 'timeout', cancelled: true });
+    await closed;
+  });
+
   it('waiting for a free slot counts against the same time', async () => {
     const L = new S.Limiter(1, 5);
     let release;

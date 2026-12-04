@@ -283,7 +283,8 @@ class IsolationTest(unittest.TestCase):
         u = r['uid']
         self.assertTrue(self.conf['uid_first'] <= u <= self.conf['uid_last'], r)
         self.assertEqual(lines[0], f'{u} {u} {u} []', r)
-        self.assertEqual(lines[1], f"({self.conf['nproc']}, {self.conf['nproc']})")
+        n = self.conf['nproc']
+        self.assertIn(lines[1], (f'({n}, {n})', f'({n - 1}, {n - 1})'))
         self.assertEqual(lines[2], '1000')
 
     def test_dir_fd_cannot_reach_jobs_or_another_slot(self):
@@ -485,11 +486,39 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(bad['stopped'], 'cleanup_failed', bad)
         self.assertEqual(bad['stdout'], '')
 
-    @unittest.skipUnless(os.path.exists('/proc/sysvipc/shm'), 'no System V IPC table to check')
-    def test_shared_memory_a_job_makes_is_removed(self):
-        r = self.run_code("import ctypes\nprint(ctypes.CDLL(None).shmget(0, 4096, 0o1600))")
-        self.assertGreaterEqual(int(r['stdout'].strip()), 0, r)
+    def test_a_job_cannot_make_system_v_ipc_objects(self):
+        code = (
+            "import ctypes\n"
+            "l = ctypes.CDLL(None, use_errno=True)\n"
+            "for f in (lambda: l.shmget(0, 4096, 0o1666), lambda: l.semget(0, 1, 0o1666), lambda: l.msgget(0, 0o1666)):\n"
+            "    print(f(), ctypes.get_errno())\n"
+        )
+        r = self.run_code(code)
+        self.assertEqual(r['stdout'].splitlines(), ['-1 1'] * 3, r)
         self.assertFalse(runner._ipc_left(r['uid']))
+
+    def test_two_heavy_jobs_at_once_stay_under_the_shared_memory_cap(self):
+        code = (
+            "import time\n"
+            "b = b'\\x01' * (500 * 1024 * 1024)\n"
+            "time.sleep(4)\n"
+            "print('kept')\n"
+        )
+        c = dict(self.conf, memory_mb=1024, job_rss_mb=1536, total_rss_mb=800, wall_seconds=20)
+        out = [None, None]
+
+        def go(i):
+            out[i] = runner.run_job(code, [], c, i, self.pool)
+
+        threads = [threading.Thread(target=go, args=(i,)) for i in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        stopped = sorted(r['stopped'] or 'ok' for r in out)
+        self.assertEqual(stopped, ['memory_limit', 'ok'], out)
+        for r in out:
+            self.assertNoJobLeft(r)
 
     @unittest.skipUnless(IN_CONTAINER, 'the image\'s own files')
     def test_the_image_has_no_setuid_or_setgid_programs(self):
@@ -566,6 +595,24 @@ class IsolationTest(unittest.TestCase):
             self.assertEqual(os.stat(c['socket']).st_uid, 1000)
         finally:
             again.server_close()
+
+
+class SharedMemoryTest(unittest.TestCase):
+    def test_the_biggest_job_is_stopped_when_all_jobs_together_go_over(self):
+        self.assertFalse(runner.over_shared_memory({1: 300, 2: 400}, 2, 800))
+        self.assertTrue(runner.over_shared_memory({1: 300, 2: 600}, 2, 800))
+        self.assertFalse(runner.over_shared_memory({1: 300, 2: 600}, 1, 800))
+        self.assertTrue(runner.over_shared_memory({1: 500, 2: 500}, 2, 800))
+        self.assertFalse(runner.over_shared_memory({1: 500, 2: 500}, 1, 800))
+
+    def test_the_default_cap_is_below_two_full_jobs(self):
+        c = runner.load_config({})
+        self.assertLess(c['total_rss_mb'], c['max_jobs'] * c['job_rss_mb'])
+        self.assertEqual(runner.load_config({'SANDBOX_TOTAL_RSS_MB': '4000'})['total_rss_mb'], 4000)
+
+    def test_the_worst_case_covers_the_queue_the_run_and_the_cleanup(self):
+        c = runner.load_config({})
+        self.assertGreaterEqual(runner.worst_case_seconds(c), c['queue_wait_seconds'] + c['wall_seconds'] + 2 * c['cleanup_seconds'] + runner.IPCRM_SECONDS)
 
 
 class PoolTest(unittest.TestCase):
@@ -662,7 +709,7 @@ class HttpTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls._tmp = new_tmp()
-        cls.conf = conf(cls._tmp.name, request_bytes=4096, wall_seconds=3, socket=os.path.join(cls._tmp.name, 's', 'runner.sock'))
+        cls.conf = conf(cls._tmp.name, request_bytes=4096, wall_seconds=20, socket=os.path.join(cls._tmp.name, 's', 'runner.sock'))
         cls.server = runner.make_server(cls.conf)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -705,7 +752,7 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/run', {'code': 'x' * 5000})[0], 413)
         self.assertEqual(self.call('GET', '/nope')[0], 404)
 
-    def test_a_job_whose_caller_hangs_up_is_still_stopped_and_its_slot_freed(self):
+    def test_a_job_whose_caller_hangs_up_is_stopped_at_once_and_its_slot_freed(self):
         body = json.dumps({'code': 'while True: pass'}).encode()
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(self.conf['socket'])
@@ -716,12 +763,14 @@ class HttpTest(unittest.TestCase):
                 break
             time.sleep(0.02)
         self.assertEqual(self.server.gate.running, 1)
+        t = time.monotonic()
         s.close()
         for _ in range(400):
             if self.server.gate.running == 0:
                 break
             time.sleep(0.02)
         self.assertEqual(self.server.gate.running, 0)
+        self.assertLess(time.monotonic() - t, 5)
         if ROOT:
             self.assertEqual(job_procs(self.conf), [])
 

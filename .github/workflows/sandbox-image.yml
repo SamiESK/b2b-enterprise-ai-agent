@@ -23,6 +23,8 @@ permissions:
 
 env:
   IMAGE_REPO: ghcr.io/samiesk/quickmind-onprem-sandbox
+  GVISOR_RELEASE: '20261116'
+  GVISOR_KEY_FPR: 6F1DF85E3A71C24918E727D56FC6D554E32BD943
 
 jobs:
   pin:
@@ -47,13 +49,39 @@ jobs:
           echo "ok: the pin ${tag} ${digest} is published; VERSION is ${version}"
 
   test:
-    name: Sandbox runner (build + tests)
+    name: Sandbox runner (build + tests, ${{ matrix.runtime }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [runsc, runc]
+    env:
+      RUNTIME: ${{ matrix.runtime }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
+      - name: Install gVisor (runsc) from its dated, signed release, as qm-onprem does on the server
+        if: matrix.runtime == 'runsc'
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          curl -fsSL https://gvisor.dev/archive.key -o "$tmp/key"
+          got="$(gpg --show-keys --with-colons "$tmp/key" | awk -F: '/^fpr/ { print $10; exit }')"
+          [ "$got" = "$GVISOR_KEY_FPR" ] || { echo "::error::gVisor's signing key is not the expected one (${got:-none})"; exit 1; }
+          sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg < "$tmp/key"
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases ${GVISOR_RELEASE} main" \
+            | sudo tee /etc/apt/sources.list.d/gvisor.list >/dev/null
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq runsc
+          sudo runsc install -- --host-uds=create
+          sudo systemctl restart docker
+          for _ in $(seq 1 30); do docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null && break; sleep 1; done
+          docker info --format '{{json .Runtimes.runsc}}' | jq -e '.runtimeArgs | index("--host-uds=create") != null' >/dev/null
+          runsc --version | head -1
+
       - name: Runner tests on the runner's own Python
+        if: matrix.runtime == 'runc'
         run: python3 -I infra/sandbox/test_runner.py
 
       - name: Build
@@ -61,27 +89,35 @@ jobs:
           set -euo pipefail
           docker build --platform linux/amd64 --provenance=false --sbom=false -t sandbox:test infra/sandbox
 
+      - name: The tests below run under ${{ matrix.runtime }}
+        run: |
+          set -euo pipefail
+          kernel="$(docker run --rm --runtime "$RUNTIME" --network none sandbox:test cat /proc/version)"
+          echo "$kernel"
+          if [ "$RUNTIME" = runsc ]; then echo "$kernel" | grep -q gvisor; else ! echo "$kernel" | grep -q gvisor; fi
+
       - name: Runner tests inside the image, with the server's container settings
         run: |
           set -euo pipefail
-          docker run --rm --init --network none --ipc none --read-only \
+          docker run --rm --runtime "$RUNTIME" --init --network none --ipc none --read-only \
             --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL \
             --security-opt no-new-privileges:true --pids-limit 256 --memory 6g --cpus 2 --user 0:0 \
             --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 \
-            --tmpfs /testtmp:size=64m,mode=0711 \
+            --tmpfs /tmp:size=1m,mode=0700 --tmpfs /testtmp:size=64m,mode=0711 \
             -e TMPDIR=/testtmp -e SANDBOX_TEST_CONTAINER=1 -e SANDBOX_TEST_JOBS_DIR=/jobs -e SANDBOX_APP_DIR=/app \
             -v "$PWD/infra/sandbox/test_runner.py:/tests/test_runner.py:ro" \
             sandbox:test python -I /tests/test_runner.py 2>&1 | tee runner-tests.log
           if grep -E '^test_.*skipped' runner-tests.log; then echo "::error::a runner test was skipped inside the image"; exit 1; fi
+          grep -E '^OK$' runner-tests.log >/dev/null
 
       - name: The service answers on its socket, to the API's user only, with the pinned packages
         run: |
           set -euo pipefail
           docker volume create sbx-sock >/dev/null
-          cid="$(docker run -d --init --network none --ipc none --read-only \
+          cid="$(docker run -d --runtime "$RUNTIME" --init --network none --ipc none --read-only \
             --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL \
             --security-opt no-new-privileges:true --pids-limit 256 --memory 6g --user 0:0 \
-            --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 \
+            --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 --tmpfs /tmp:size=1m,mode=0700 \
             -v sbx-sock:/run/sandbox -e SANDBOX_SOCKET_UID=1000 -e SANDBOX_SOCKET_GID=1000 sandbox:test)"
           trap 'docker logs "$cid" || true; docker rm -f "$cid" >/dev/null 2>&1 || true; docker volume rm sbx-sock >/dev/null 2>&1 || true' EXIT
           for _ in $(seq 1 30); do
@@ -91,12 +127,27 @@ jobs:
           body="$(docker exec "$cid" python -I /app/runner.py --status)"
           echo "$body"
           echo "$body" | jq -e '.ok == true and .isolated == true and .versions.pandas == "2.3.3" and .versions.numpy == "2.3.5" and .versions.matplotlib == "3.10.9" and .versions.openpyxl == "3.1.5"' >/dev/null
+          docker inspect -f '{{.HostConfig.Runtime}}' "$cid" | grep -Fx "$RUNTIME"
           docker run --rm --network none --user 1000:1000 -v sbx-sock:/run/sandbox --entrypoint python sandbox:test -I /app/runner.py --health
           echo "ok: the API's user (1000) reaches the socket"
           if docker run --rm --network none --user 10101:10101 -v sbx-sock:/run/sandbox --entrypoint python sandbox:test -I /app/runner.py --health; then
             echo "::error::a job user reached the runner socket"; exit 1
           fi
           echo "ok: a job user cannot reach the socket"
+          docker run --rm --network none --user 1000:1000 -v sbx-sock:/run/sandbox --entrypoint python sandbox:test -I -c "
+          import json, socket, time
+          b = json.dumps({'code': 'while True: pass'}).encode()
+          s = socket.socket(socket.AF_UNIX)
+          s.connect('/run/sandbox/runner.sock')
+          s.sendall(b'POST /run HTTP/1.1\\r\\nHost: x\\r\\nContent-Type: application/json\\r\\nContent-Length: ' + str(len(b)).encode() + b'\\r\\n\\r\\n' + b)
+          time.sleep(2)
+          s.close()"
+          for _ in $(seq 1 10); do
+            if docker exec "$cid" python -I /app/runner.py --status | jq -e '.running == 0' >/dev/null; then break; fi
+            sleep 0.5
+          done
+          docker exec "$cid" python -I /app/runner.py --status | jq -e '.running == 0' >/dev/null || { echo "::error::a job kept running after its caller hung up"; exit 1; }
+          echo "ok: a job stops when the API hangs up"
           if docker exec "$cid" python -I -c "import socket; socket.create_connection(('1.1.1.1', 53), timeout=3)" 2>/dev/null; then
             echo "::error::the sandbox has a network"; exit 1
           fi

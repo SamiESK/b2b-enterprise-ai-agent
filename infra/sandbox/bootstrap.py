@@ -1,6 +1,9 @@
+import ctypes
 import os
+import platform
 import re
 import resource
+import struct
 import sys
 
 BLOCKED_EVENTS = frozenset({
@@ -18,10 +21,31 @@ PATH_EVENTS = frozenset({
     'shutil.rmtree', 'shutil.copyfile', 'shutil.move',
 })
 PLOTS_RE = re.compile(r'matplotlib|\bplt\b|\.plot\b|\.hist\(|\.boxplot\(')
+AUDIT_ARCH_X86_64 = 0xC000003E
+X32_SYSCALL_BIT = 0x40000000
+SYSV_IPC_X86_64 = (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220)
+PR_SET_NO_NEW_PRIVS = 38
+PR_SET_SECCOMP = 22
+SECCOMP_MODE_FILTER = 2
+SECCOMP_RET_ALLOW = 0x7FFF0000
+SECCOMP_RET_ERRNO = 0x00050000
+EPERM = 1
 
 
 def _limit(which, value):
     resource.setrlimit(which, (value, value))
+
+
+def nproc_slack(hard):
+    resource.setrlimit(resource.RLIMIT_NPROC, (1, hard))
+    try:
+        pid = os.fork()
+    except OSError:
+        return 0
+    if pid == 0:
+        os._exit(0)
+    os.waitpid(pid, 0)
+    return 1
 
 
 def apply_limits(mem_bytes, cpu_seconds, file_bytes, nproc=0, nofile=256):
@@ -31,7 +55,35 @@ def apply_limits(mem_bytes, cpu_seconds, file_bytes, nproc=0, nofile=256):
     _limit(resource.RLIMIT_CORE, 0)
     _limit(resource.RLIMIT_NOFILE, nofile)
     if nproc > 0:
-        _limit(resource.RLIMIT_NPROC, nproc)
+        _limit(resource.RLIMIT_NPROC, max(1, nproc - nproc_slack(nproc)))
+
+
+def sysv_ipc_filter():
+    ld_abs, jeq, jge, ret = 0x20, 0x15, 0x35, 0x06
+    deny = SECCOMP_RET_ERRNO | EPERM
+    checks = [(jge, X32_SYSCALL_BIT)] + [(jeq, nr) for nr in SYSV_IPC_X86_64]
+    prog = [(ld_abs, 0, 0, 4), (jeq, 0, len(checks) + 2, AUDIT_ARCH_X86_64), (ld_abs, 0, 0, 0)]
+    for i, (op, k) in enumerate(checks):
+        prog.append((op, len(checks) - i, 0, k))
+    prog += [(ret, 0, 0, SECCOMP_RET_ALLOW), (ret, 0, 0, deny)]
+    return b''.join(struct.pack('HBBI', *ins) for ins in prog), len(prog)
+
+
+def deny_sysv_ipc():
+    if platform.machine() != 'x86_64':
+        raise OSError('the System V IPC filter is built for x86_64 only')
+    code, count = sysv_ipc_filter()
+    buf = ctypes.create_string_buffer(code, len(code))
+
+    class Prog(ctypes.Structure):
+        _fields_ = [('len', ctypes.c_ushort), ('filter', ctypes.c_void_p)]
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    prog = Prog(count, ctypes.addressof(buf))
+    if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), 'no_new_privs')
+    if libc.prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, ctypes.byref(prog), 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), 'seccomp')
 
 
 def first_to_go():
@@ -113,11 +165,16 @@ def main():
     code_file, mem_bytes, cpu_seconds, file_bytes, jobs_root, nproc, nofile, hook = sys.argv[1:9]
     first_to_go()
     apply_limits(int(mem_bytes), int(cpu_seconds), int(file_bytes), int(nproc), int(nofile))
+    try:
+        deny_sysv_ipc()
+    except OSError as e:
+        sys.stderr.write(f'sandbox: could not lock the job down: {e}\n')
+        sys.stderr.flush()
+        os._exit(70)
     job_dir = os.getcwd()
     with open(code_file, 'r', encoding='utf-8') as f:
         source = f.read()
     os.remove(code_file)
-    import ctypes
     if PLOTS_RE.search(source):
         track_saves(job_dir)
     if hook == '1':
@@ -138,7 +195,6 @@ def main():
         print(f'could not save an open chart: {e}', file=sys.stderr)
     sys.stdout.flush()
     sys.stderr.flush()
-    del ctypes
     os._exit(status)
 
 

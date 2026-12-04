@@ -132,7 +132,7 @@ describe('the loop', () => {
     expect(r.failure).toBe('limit');
   });
 
-  it('a run is given back only when it provably never reached the sandbox; a drop mid-job stays counted', async () => {
+  it('a run is given back only when it never reached the sandbox or the API gave up and cancelled it; a drop mid-job stays counted', async () => {
     const cases = [
       [new SandboxError('busy', null, { neverSent: true }), true],
       [new SandboxError('unreachable', null, { neverSent: true }), true],
@@ -140,6 +140,7 @@ describe('the loop', () => {
       [new SandboxError('unreachable'), false],
       [new SandboxError('unreachable', 'status 500'), false],
       [new SandboxError('timeout'), false],
+      [new SandboxError('timeout', null, { cancelled: true }), true],
       [new Error('boom'), false],
     ];
     for (const [err, back] of cases) {
