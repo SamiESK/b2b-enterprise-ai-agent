@@ -86,7 +86,8 @@ function _argsNote(args) {
   return ` (${a.slice(0, 6).map(([k, v]) => `${san(k)}: ${san(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 80)}`).join(', ')})`;
 }
 
-async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null }) {
+async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null, library = null }) {
+  if (library && library.has(name)) return library.run(name, args);
   if (ms && ms.token && MS.TOOL_NAMES.has(name)) {
     return MS.runTool(name, args, { token: ms.token, timeZone: ms.timeZone, fetchImpl: ms.fetchImpl });
   }
@@ -143,7 +144,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
   }
 }
 
-async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null } = {}) {
+async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null } = {}) {
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const lines = [], steps = [], toolsUsed = new Set();
   try {
@@ -159,7 +160,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
     const web = webText && WEB.linksIn(webText).length
       ? { allowedText: webText, reader: deps.readWebPage || WEB.readWebPage, read: 0 }
       : null;
-    const tools = [...(token ? [CALENDAR_SCHEMA] : []), ...(ms ? MS.TOOL_SCHEMAS : []), ...data, ...(web ? [WEB_PAGE_SCHEMA] : []), ...(ext ? ext.tools : [])];
+    const tools = [...(token ? [CALENDAR_SCHEMA] : []), ...(ms ? MS.TOOL_SCHEMAS : []), ...data, ...(web ? [WEB_PAGE_SCHEMA] : []), ...(library ? library.tools : []), ...(ext ? ext.tools : [])];
     let extra = TOOL_EXTRA;
     const complete = deps.complete || (async (messages, remaining) => {
       try { return await TL._toolCompletion(TL._toolModel(), messages, remaining, tools, extra); }
@@ -183,7 +184,8 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         `You gather what is needed to carry out the user's request from their own QuickMind data: recorded meetings, notes, memory` +
         `${token ? ', and Google Calendar' : ''}` +
         `${ms ? ', and their Microsoft 365: Outlook mail and calendar, the people they work with, OneDrive and SharePoint files' : ''}` +
-        `${web ? ', and the web pages the user linked (readWebPage, only for a link in their request, an attached file or their screen, copied exactly)' : ''}. ` +
+        `${web ? ', and the web pages the user linked (readWebPage, only for a link in their request, an attached file or their screen, copied exactly)' : ''}` +
+        `${library ? ', and the company library: documents their organization added (searchLibrary, then readLibraryDocument to read more of one)' : ''}. ` +
         `Call tools with precise arguments; ${ms ? 'read a meeting, note, email or file' : 'read a meeting or note'} before relying on it; ` +
         (ms ? 'to write to someone the user named without an address, find their address with findPeople; ' : '') +
         (ext ? `Their organization's own systems are tools too: ${ext.sources.join('; ')}. A tool's name starts with its system's; ` +
@@ -211,13 +213,14 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       const _t0 = Date.now();
       const _own = !(ext && ext.has(name));
       try {
-        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web });
+        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, library });
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: true, bytes: require('../usageLedger').sizeOf(r && r.data) }); } catch { } }
         const done = stepDone(name, args, r.data, ctx);
         const step = { id, state: 'done', label: done.label, result: done.result };
         steps.push(step); emit(step);
         toolsUsed.add(name);
         if (name === 'listCalendarEvents') lines.push(...TL._fmtCalendarLines(args, r.data.events));
+        else if (library && library.has(name)) lines.push(...library.lines(name, args, r.data));
         else if (ms && MS.TOOL_NAMES.has(name)) lines.push(...MS.LINES[name](args, r.data));
         else if (LINES[name] && !(ext && ext.has(name))) lines.push(...LINES[name](args, r.data));
         else if (ext && ext.has(name)) lines.push(...LINES.extra(args, r.data));

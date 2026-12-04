@@ -1,6 +1,6 @@
 # Company library
 
-Last updated: 2026-12-04 19:48 UTC
+Last updated: 2026-12-04 20:10 UTC
 Maintained by: EWP
 Status: draft
 
@@ -27,8 +27,18 @@ questions in the app as they do today; nothing changes in the app.
   words. Arabic and English words are indexed so that common spelling
   variants match (أ, إ, آ and ا; ة and ه; ى and ي; with or without the
   article). Nothing is sent outside the server for this.
-- Searching and answering from the library comes in a second step (see
-  Limits).
+- When a question needs what the company's documents say, the AI chooses to
+  look in the library (the same LOOKUP step it uses for notes and meetings).
+  The server searches by meaning and by words, only in this company's
+  library, and gives the AI at most 8 passages (about 14,000 characters), each
+  labelled with its document and page. The AI may also read one page or
+  section (at most 12,000 characters).
+- The answer cites what it used, shown in today's apps as text such as
+  "(Travel Policy, p. 12)". The documents cited are also saved with the
+  answer for a later app version to show as chips.
+- What leaves the server: the question, the AI's search words with short
+  previews of what was found, and the passages chosen for the answer. The
+  files, the rest of their text and the embeddings stay on the server.
 
 ## Status per client
 | Client | On or off | Since | Notes |
@@ -37,8 +47,11 @@ questions in the app as they do today; nothing changes in the app.
 | MODHS | On hold | | |
 
 ## Limits and known issues
-- Being built in two pull requests: first storage, reading and indexing (#114,
-  #121), then the search tools and citations in answers (#121).
+- Built in two pull requests: storage, reading and indexing (#114, #121),
+  then the search tools and citations in answers (#121). A live scorecard run
+  with library questions is pending.
+- Each search has 3 seconds; after that the AI is told it found nothing.
+- Scheduled tasks do not search the library yet.
 - A scanned PDF has no text to read; it is marked "no text found". Text
   recognition (OCR) is a later phase.
 - Old Office formats (.doc, .xls, .ppt) are not read.
@@ -46,7 +59,8 @@ questions in the app as they do today; nothing changes in the app.
   sample files.
 - Limits per document: 50 MB, 2,000 pages, 3,000,000 characters, 5,000
   passages. Per company: 20 GB of files, 1,000,000 passages.
-- No admin screen in the app yet, and no sync from SharePoint or OneDrive.
+- No admin screen in the app yet, no citation chips in the app yet (a later
+  desktop build), and no sync from SharePoint or OneDrive.
 
 ## Related
 - #121, #114, #111

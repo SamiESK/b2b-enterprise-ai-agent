@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Company library, part 2: answers search the library and cite the page
+- Requested by: internal
+- Area: server
+- Needs: server update (after part 1); the `library` switch on
+- Effect: With the switch on and documents indexed, the AI can choose to search the company library (through LOOKUP) and read a page; answers cite the document and page as text, for example "(Travel Policy, p. 12)". At most 8 passages (about 14,000 characters) and one page or section go to the AI; each search has 3 seconds. Cited documents are saved with the answer for a later app version to show as chips. Each search and read is recorded in the usage ledger. Issue #121.
+- Pull request: #PR2
+
 ### 2026-12-04  Company library, part 1: documents read and indexed on the server
 - Requested by: internal
 - Area: server, infra
