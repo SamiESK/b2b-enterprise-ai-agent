@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
+- Requested by: EWP
+- Area: server, infra
+- Needs: server update (no new app); the new tables are created on start
+- Effect: The server records one row per model call (request, chat, company, person, feature, step, provider, key used, model asked and used, input, output and cache tokens, web searches, time, cost at the provider's list price from a dated price table) and one row per tool use (data source tool, built-in tool, web search, sandbox run, file made: names, time, size, success). No question or answer text, file contents, tool arguments or results are stored. Writing never waits on or breaks a request. Detail is kept 13 months, then folded into monthly totals. `qm-onprem usage-export` writes CSV files on the server with people as anonymous codes; nothing is sent anywhere. Issue #75.
+- Pull request: #76
+
 ### 2026-12-04  Admin web page for the client admin (view only)
 - Requested by: GOFSCO
 - Area: server, infra

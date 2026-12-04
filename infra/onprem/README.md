@@ -219,6 +219,25 @@ sudo qm-onprem admin-page server on        # server version and health, licence,
 
 Keys, tokens and data source addresses are never shown. While no section is
 on, the page says it is not turned on.
+### Usage ledger (costing)
+
+The server records every AI request in detail for costing: one row per model
+call (feature, step, provider, key used, model, input, output and cache tokens,
+web searches, time, cost at the provider's list price) and one row per tool use
+(data source tool, built-in tool, web search, sandbox run, file made: names,
+time, size, success). It never stores question or answer text, file contents,
+tool arguments or results. Detail is kept 13 months, then folded into monthly
+totals. Nothing is sent anywhere; the operator exports it when needed:
+
+```bash
+sudo qm-onprem usage-export                                   # this month
+sudo qm-onprem usage-export --month 2026-12
+sudo qm-onprem usage-export --from 2026-12-01 --to 2026-12-15
+```
+
+It writes three CSV files (calls, tools, monthly) to `/data/quickmind/exports/`,
+readable by root only. People appear as anonymous codes (the same person keeps
+the same code across exports); company names and emails are not included.
 
 ### Data analysis (calculations and charts)
 

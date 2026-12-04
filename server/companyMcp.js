@@ -668,9 +668,11 @@ function stepTools(sources, userId, { call = callTool } = {}) {
         r = await call(v.serverId, userId, v.tool, args);
       } catch (e) {
         try { require('./companyActivity').addSource({ name: v.source, tool: v.tool, ms: Date.now() - t0, ok: false, error: e && e.message }); } catch { }
+        try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: false }); } catch { }
         throw e;
       }
       try { require('./companyActivity').addSource({ name: v.source, tool: v.tool, ms: Date.now() - t0, ok: true }); } catch { }
+      try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: true, bytes: require('./usageLedger').sizeOf(r) }); } catch { }
       return { source: v.source, tool: v.tool, ...r };
     },
   };

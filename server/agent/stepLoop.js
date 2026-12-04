@@ -208,8 +208,11 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       total++;
       const id = `s${total}`;
       emit({ id, state: 'run', label: stepLabel(name, args, ctx) });
+      const _t0 = Date.now();
+      const _own = !(ext && ext.has(name));
       try {
         const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web });
+        if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: true, bytes: require('../usageLedger').sizeOf(r && r.data) }); } catch { } }
         const done = stepDone(name, args, r.data, ctx);
         const step = { id, state: 'done', label: done.label, result: done.result };
         steps.push(step); emit(step);
@@ -224,6 +227,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         }
         return JSON.stringify(r.forModel).slice(0, DOC_MAX + 2000);
       } catch (e) {
+        if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: false }); } catch { } }
         const f = stepFailed(name, args, ctx);
         const step = { id, state: 'fail', label: f.label, result: f.result };
         steps.push(step); emit(step);

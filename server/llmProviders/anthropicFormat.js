@@ -134,11 +134,15 @@ function normalizeUsage(u) {
   if (!u) return null;
   const read = Number(u.cache_read_input_tokens) || 0;
   const written = Number(u.cache_creation_input_tokens) || 0;
-  return {
+  const out = {
     prompt_tokens: (Number(u.input_tokens) || 0) + read + written,
     completion_tokens: Number(u.output_tokens) || 0,
     prompt_tokens_details: { cached_tokens: read },
   };
+  if (written) out.prompt_tokens_details.cache_write_tokens = written;
+  const searches = Number(u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
+  if (searches) out.web_search_requests = searches;
+  return out;
 }
 
 const USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
@@ -148,6 +152,9 @@ function addUsage(total, u) {
   if (!total) return { ...u };
   const out = { ...total };
   for (const k of USAGE_FIELDS) if (u[k] != null || out[k] != null) out[k] = (Number(out[k]) || 0) + (Number(u[k]) || 0);
+  const searches = (Number(total.server_tool_use && total.server_tool_use.web_search_requests) || 0)
+    + (Number(u.server_tool_use && u.server_tool_use.web_search_requests) || 0);
+  if (searches) out.server_tool_use = { ...(out.server_tool_use || {}), web_search_requests: searches };
   return out;
 }
 
