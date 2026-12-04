@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  On-prem: an added CA is trusted only for listed data sources
+- Requested by: internal
+- Area: server, infra
+- Needs: server update and the new stack bundle (for qm-onprem); no new app
+- Effect: A CA added with `qm-onprem trust add` is no longer put in the API's default trust store. Only data-source requests to hosts in `QM_PRIVATE_HOSTS` use it; AI providers, Microsoft Graph, email, transcription and the license check-in keep the standard trust store. `trust add` keeps every certificate of a chain file, refuses a certificate that is not a CA or has expired, and shows each fingerprint and asks before adding (`--yes` for scripts). The next `qm-onprem update` moves an existing install over by itself, so a data source trusted today keeps working. Issue #90.
+- Pull request: #
+
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
 - Area: server, infra

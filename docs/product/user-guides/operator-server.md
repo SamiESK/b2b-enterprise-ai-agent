@@ -257,8 +257,8 @@ Notes:
 When a data source on your network (for example the Data Fabric MCP server) uses
 its own certificate:
 
-1. Get its certificate file from the data source's owner (or read it from the server) and compare its SHA-256 fingerprint with the one they give you.
-2. `sudo qm-onprem trust add <file.pem> <short-name>`. The command shows the fingerprint again and restarts the API (about 15 seconds).
+1. Get the certificate of the CA that signed the data source's certificate (the file may hold the whole chain) from the data source's owner, with its SHA-256 fingerprint.
+2. `sudo qm-onprem trust add <file.pem> <short-name>`. The command refuses a certificate that is not a CA or has expired, shows the subject and SHA-256 fingerprint of each certificate, and asks before adding. Answer `y` only if the fingerprints match. It then restarts the API (about 15 seconds). The CA is used only for hosts in `QM_PRIVATE_HOSTS`, never for the AI providers or other services.
 3. Add the host to `QM_PRIVATE_HOSTS` in `/etc/quickmind/settings.env`, then run `sudo qm-onprem update <current version>` so the setting is applied.
 4. The admin adds the source in Admin > Data sources, with each person signing in.
 
