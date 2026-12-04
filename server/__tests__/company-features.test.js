@@ -55,13 +55,23 @@ function call(mw, req) {
 }
 
 describe('the switches', () => {
-  it('are voice and the daily brief', () => {
-    expect(F.KEYS).toEqual(['voice', 'dailyBrief']);
+  it('are voice, the daily brief and data analysis', () => {
+    expect(F.KEYS).toEqual(['voice', 'dailyBrief', 'dataAnalysis']);
   });
 
-  it('are all on for a company that has no rows', async () => {
-    expect(F.view([])).toEqual({ voice: { on: true, since: null }, dailyBrief: { on: true, since: null } });
-    expect(await F.forCompany(CO)).toEqual({ voice: { on: true, since: null }, dailyBrief: { on: true, since: null } });
+  it('are on for a company that has no rows, except data analysis, which is off until turned on', async () => {
+    const none = { voice: { on: true, since: null }, dailyBrief: { on: true, since: null }, dataAnalysis: { on: false, since: null } };
+    expect(F.view([])).toEqual(none);
+    expect(await F.forCompany(CO)).toEqual(none);
+    expect(await F.isOn(CO, 'dataAnalysis')).toBe(false);
+  });
+
+  it('data analysis is on once it is turned on, and off again when turned off', async () => {
+    expect((await F.set(CO, { dataAnalysis: true })).changed).toEqual(['dataAnalysis']);
+    expect(await F.isOn(CO, 'dataAnalysis')).toBe(true);
+    expect(await F.isOn(OTHER, 'dataAnalysis')).toBe(false);
+    await F.set(CO, { dataAnalysis: false });
+    expect(await F.isOn(CO, 'dataAnalysis')).toBe(false);
   });
 
   it('a company id that is not one reads as no such organization', async () => {

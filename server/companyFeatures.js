@@ -6,6 +6,7 @@ const logger = require('./logger');
 const FEATURES = Object.freeze({
   voice: Object.freeze({ title: 'Voice', detail: 'Dictation, spoken commands, read aloud and AI Voice' }),
   dailyBrief: Object.freeze({ title: 'Daily brief', detail: 'The Home card and the morning notification' }),
+  dataAnalysis: Object.freeze({ title: 'Data analysis', detail: 'Calculations and charts from attached data, run in the server\'s sandbox', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -22,6 +23,7 @@ const MESSAGES = {
 const OFF_MESSAGES = {
   voice: 'Voice is turned off for your organization.',
   dailyBrief: 'The daily brief is turned off for your organization.',
+  dataAnalysis: 'Data analysis is turned off for your organization.',
 };
 
 function httpError(status, code) {
@@ -41,7 +43,7 @@ function view(rows) {
   const out = {};
   for (const k of KEYS) {
     const r = byKey.get(k);
-    out[k] = { on: r ? r.enabled !== false : true, since: r ? _iso(r.updated_at) : null };
+    out[k] = { on: r ? r.enabled !== false : !FEATURES[k].offUnlessSet, since: r ? _iso(r.updated_at) : null };
   }
   return out;
 }

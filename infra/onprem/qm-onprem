@@ -7,6 +7,7 @@ DATA="${QM_DATA:-/data/quickmind}"
 ONPREM_CONF="$ETC/onprem.conf"
 
 die() { echo "qm-onprem: $*" >&2; exit 1; }
+say() { echo "[$(date -u +%H:%M:%S)] $*"; }
 [ "$(id -u)" = 0 ] || die "run with sudo"
 
 [ -f "$ONPREM_CONF" ] || die "no $ONPREM_CONF — see infra/onprem/README.md"
@@ -17,6 +18,12 @@ API_TAG="${API_TAG:-}"
 INSTALLED_TAG="$( [ -f "$DATA/image.env" ] && sed -n "s/^API_TAG=//p" "$DATA/image.env" || true)"
 TEI_MODEL="${TEI_MODEL:-Qwen/Qwen3-Embedding-0.6B}"
 EMBEDDINGS_DIMS="${EMBEDDINGS_DIMS:-1024}"
+SANDBOX="${SANDBOX:-on}"
+SANDBOX_IMAGE_REPO="${SANDBOX_IMAGE_REPO:-ghcr.io/samiesk/quickmind-onprem-sandbox}"
+SANDBOX_TAG="${SANDBOX_TAG:-1.0.0}"
+SANDBOX_RUNTIME="${SANDBOX_RUNTIME:-runsc}"
+GVISOR_RELEASE="${GVISOR_RELEASE:-20261116}"
+GVISOR_KEY_FPR=6F1DF85E3A71C24918E727D56FC6D554E32BD943
 PRIMARY="${ADDRESSES%% *}"
 
 write_host_conf() {
@@ -37,10 +44,88 @@ load_stack() {
   . "$STACK/bin/common.sh"
   dc() {
     [ -f "$DATA/compose.env" ] || write_compose_env
+    write_sandbox_env
     docker compose -p quickmind \
       -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" \
-      --env-file "$DATA/compose.env" "$@"
+      --env-file "$DATA/compose.env" --env-file "$DATA/sandbox.env" "$@"
   }
+}
+
+write_sandbox_env() {
+  [[ "$SANDBOX_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "bad SANDBOX_TAG: $SANDBOX_TAG"
+  case "$SANDBOX_RUNTIME" in runsc|runc) ;; *) die "SANDBOX_RUNTIME is runsc (gVisor) or runc" ;; esac
+  mkdir -p "$DATA"
+  ( umask 077; printf 'SANDBOX_IMAGE=%s:%s\nSANDBOX_RUNTIME=%s\n' "$SANDBOX_IMAGE_REPO" "$SANDBOX_TAG" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
+}
+
+has_runtime() {
+  docker info --format '{{json .Runtimes}}' 2>/dev/null | jq -e --arg r "$1" 'has($r)' >/dev/null 2>&1
+}
+
+start_sandbox() {
+  if [ "$SANDBOX" = off ]; then
+    log "the analysis sandbox is off in onprem.conf (SANDBOX=off): data analysis stays unavailable"
+    return 0
+  fi
+  if ! has_runtime "$SANDBOX_RUNTIME"; then
+    log "the analysis sandbox needs the ${SANDBOX_RUNTIME} runtime, and Docker has none: run 'sudo qm-onprem gvisor', then 'sudo qm-onprem sandbox'. Data analysis stays unavailable until then."
+    return 0
+  fi
+  [ "$SANDBOX_RUNTIME" = runsc ] || log "WARNING: the analysis sandbox runs without gVisor (SANDBOX_RUNTIME=runc in onprem.conf)"
+  local image="${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}"
+  log "pull ${image} (the analysis sandbox)"
+  if ! docker pull --quiet "$image" >/dev/null 2>&1; then
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+      log "could not pull ${image}, and it is not loaded here: 'docker load' its file, then 'sudo qm-onprem sandbox'. Data analysis stays unavailable until then."
+      return 0
+    fi
+    log "could not reach the registry; using the sandbox image already loaded on this machine"
+  fi
+  dc up -d sandbox
+  for _ in $(seq 1 30); do
+    if dc exec -T sandbox python -I -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)" >/dev/null 2>&1; then
+      log "the analysis sandbox is up (${image}, runtime ${SANDBOX_RUNTIME})"
+      return 0
+    fi
+    sleep 2
+  done
+  log "WARNING: the analysis sandbox did not answer its health check: sudo qm-onprem logs sandbox"
+  return 0
+}
+
+cmd_sandbox() {
+  write_host_conf
+  load_stack
+  take_lock
+  start_sandbox
+}
+
+cmd_gvisor() {
+  [[ "$GVISOR_RELEASE" =~ ^[0-9]{8}$ ]] || die "GVISOR_RELEASE is a dated gVisor release, like 20261116"
+  command -v gpg >/dev/null || die "gpg is needed (apt-get install gnupg)"
+  local tmp got arch
+  tmp="$(mktemp -d)"
+  curl -fsSL https://gvisor.dev/archive.key -o "$tmp/key" || { rm -rf "$tmp"; die "could not download gVisor's signing key"; }
+  got="$(gpg --show-keys --with-colons "$tmp/key" 2>/dev/null | awk -F: '/^fpr/ { print $10; exit }')"
+  if [ "$got" != "$GVISOR_KEY_FPR" ]; then rm -rf "$tmp"; die "gVisor's signing key is not the expected one (${got:-none})"; fi
+  gpg --dearmor < "$tmp/key" > /usr/share/keyrings/gvisor-archive-keyring.gpg
+  rm -rf "$tmp"
+  arch="$(dpkg --print-architecture)"
+  printf 'deb [arch=%s signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases %s main\n' \
+    "$arch" "$GVISOR_RELEASE" > /etc/apt/sources.list.d/gvisor.list
+  say "install gVisor (runsc) release ${GVISOR_RELEASE}"
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq runsc
+  runsc install
+  systemctl reload docker
+  for _ in $(seq 1 15); do
+    if has_runtime runsc; then
+      say "Docker has the runsc runtime ($(runsc --version 2>/dev/null | head -1)). Next: sudo qm-onprem sandbox"
+      return 0
+    fi
+    sleep 1
+  done
+  die "Docker did not pick up the runsc runtime; check /etc/docker/daemon.json and 'systemctl status docker'"
 }
 
 cmd_install() {
@@ -82,6 +167,7 @@ cmd_install() {
   dc up -d --quiet-pull redis tei gotrue api caddy
   dc up -d --quiet-pull netdata dozzle
   wait_health "$API_TAG"
+  start_sandbox
 }
 
 cmd_update() {
@@ -102,6 +188,7 @@ cmd_update() {
   "$STACK/bin/render-env.sh"
   dc up -d --quiet-pull api caddy
   wait_health "$tag"
+  start_sandbox
   docker image prune -af >/dev/null
 }
 
@@ -183,5 +270,7 @@ case "${1:-}" in
   fingerprint) "${QM_STACK:-/opt/quickmind/stack}/bin/onprem-cert.sh" --fingerprint ;;
   logs)        load_stack; shift; dc logs -f --tail 200 "$@" ;;
   feature)     shift; cmd_feature "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]}" >&2; exit 1 ;;
+  sandbox)     cmd_sandbox ;;
+  gvisor)      cmd_gvisor ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|sandbox|gvisor}" >&2; exit 1 ;;
 esac

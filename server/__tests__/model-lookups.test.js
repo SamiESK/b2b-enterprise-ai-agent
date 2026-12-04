@@ -180,7 +180,7 @@ describe('the header', () => {
   });
 
   it('both answer paths read the header through the same function, and only offer LOOKUP when asked', () => {
-    expect(ENGINE.match(/_headerRequests\(_firstLine, \{ lookups: !!routingOpts\.lookups \}\)/g) || []).toHaveLength(2);
+    expect(ENGINE.match(/_headerRequests\(_firstLine, \{ lookups: !!routingOpts\.lookups, analysis: !!routingOpts\.analysis \}\)/g) || []).toHaveLength(2);
     expect(ENGINE.match(/if \(routingOpts\.lookups && h\.lookupQuery\) yield \{ type: 'lookup', query: h\.lookupQuery \}/g) || []).toHaveLength(2);
   });
 });
@@ -311,11 +311,11 @@ describe('the route', () => {
 
   it('offers LOOKUP on the first pass only, never with web on', () => {
     expect(AI).toMatch(/const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;/);
-    expect(AI).toMatch(/const _opts = \{ \.\.\.routingOpts, web: webOn, lookups: _offer \};/);
+    expect(AI).toMatch(/const _opts = \{ \.\.\.routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis \};/);
   });
 
   it('the reminder that the data is partial rides only a pass that offers LOOKUP', () => {
-    expect(AI).toMatch(/const _ctx {5}= webOn \? _webContext {4}: fullContext \+ _meetingsIdx \+ _orgIdx \+ \(_offer \? _L\.PARTIAL_DATA_NOTE : ''\) \+ _lookupCtx \+ _emptyCtx;/);
+    expect(AI).toMatch(/const _ctx {5}= webOn \? _webContext {4}: fullContext \+ _meetingsIdx \+ _orgIdx \+ \(_offer \? _L\.PARTIAL_DATA_NOTE : ''\) \+ _lookupCtx \+ _analysisCtx \+ _emptyCtx;/);
     expect(AI).toMatch(/const _L = require\('\.\.\/agent\/lookups'\);/);
     expect(lookups.PARTIAL_DATA_NOTE).toMatch(/set LOOKUP in your header instead of answering without it or guessing/);
     expect(lookups.PARTIAL_DATA_NOTE).toMatch(/Never for anything on the screen/);

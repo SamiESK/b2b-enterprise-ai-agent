@@ -243,10 +243,41 @@ function _withLookups(prompt, rules = LOOKUP_RULES) {
   return out.replace(/PASTE:(true|false) SEARCH:/g, 'PASTE:$1 LOOKUP:none SEARCH:');
 }
 const COMBINED_SYSTEM_PROMPT_LOOKUPS = _withLookups(COMBINED_SYSTEM_PROMPT);
+
+const ANALYZE_RULES = `ANALYZE field: this is how you CALCULATE. QuickMind runs Python (pandas, numpy, matplotlib) in a locked sandbox on the data attached in this chat (each spreadsheet sheet as a CSV file) and on the CSV or Excel files you made earlier in this chat, and gives you the results.
+- Set ANALYZE to the calculation, in a few words, WHENEVER the answer needs arithmetic over data rather than reading a value off it: totals, sums, averages, counts, group-bys, percentages, growth, rankings, filtering many rows, statistics. Example: ANALYZE:total sales by region for Q3 with a bar chart.
+- A chart, graph or plot of data is an ANALYZE: the sandbox draws it as a PNG image from the real data. Never invent or estimate figures for a chart, and never draw one in text.
+- When you set a real ANALYZE, output NOTHING after the header line, exactly as with SEARCH. QuickMind runs it, and you answer on the next turn from the ANALYSIS RESULTS.
+- Charts can go into a file: when the user also wants a PDF, Word document or PowerPoint deck, set ANALYZE first; on the next turn write the [FILE] block and place each chart with its image index, as the results say.
+- Set ANALYZE:none when no calculation is needed: a value you can read directly, a question about the text, a sum of a few numbers you can do exactly. That is most turns.`;
+
+function _withAnalysis(prompt, rules = ANALYZE_RULES) {
+  const swaps = [
+    ['1. First line: an INTENT label, a PASTE flag, ', '1. First line: an INTENT label, a PASTE flag, an ANALYZE field, '],
+    ['\nINTENT label rules:', `\n${rules}\n\nINTENT label rules:`],
+    ['(index 0 = first attached image).', '(index 0 = first attached image). A chart from ANALYSIS RESULTS is embedded the same way, with the image index the results give it.'],
+  ];
+  let out = prompt;
+  for (const [from, to] of swaps) {
+    if (!out.includes(from)) throw new Error(`actionEngine: the ANALYZE prompt's anchor is missing: ${from.slice(0, 60)}`);
+    out = out.replace(from, to);
+  }
+  return out.replace(/PASTE:(true|false) (?=LOOKUP:|SEARCH:)/g, 'PASTE:$1 ANALYZE:none ');
+}
+const COMBINED_SYSTEM_PROMPT_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT);
+const COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT_LOOKUPS);
+const _analysisOf = (p) => { try { return _withAnalysis(p); } catch { return p; } };
 const _candidate = (p) => (typeof p === 'string' && p) || null;
-const livePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
+const _basePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
   ? _candidate(routingOpts.lookupPrompt) || COMBINED_SYSTEM_PROMPT_LOOKUPS
   : _candidate(routingOpts && routingOpts.plainPrompt) || COMBINED_SYSTEM_PROMPT);
+function livePrompt(routingOpts) {
+  const base = _basePrompt(routingOpts);
+  if (!(routingOpts && routingOpts.analysis)) return base;
+  if (base === COMBINED_SYSTEM_PROMPT_LOOKUPS) return COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS;
+  if (base === COMBINED_SYSTEM_PROMPT) return COMBINED_SYSTEM_PROMPT_ANALYSIS;
+  return _analysisOf(base);
+}
 
 function withGuide(prompt, text) {
   return isAboutQuickMind(text) ? `${prompt}\n\n${QUICKMIND_GUIDE}` : prompt;
@@ -293,34 +324,44 @@ function _parseHeaderOnly(buffer, validIntents) {
   const paste = /PASTE:\s*true/i.test(head);
   const searchQuery = _parseSearchField(head);
   const lookupQuery = _parseLookupField(head);
+  const analyzeQuery = _parseAnalyzeField(head);
   const imagesQuery = _parseImagesField(head);
   const rest = buffer.slice(head.length).replace(/^\r?\n/, '').trimStart();
-  return { intent, paste, searchQuery, lookupQuery, imagesQuery, rest };
+  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, imagesQuery, rest };
 }
 
 function _parseSearchField(headLine) {
-  const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bANALYZE:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
 function _parseLookupField(headLine) {
-  const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bANALYZE:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
+function _parseAnalyzeField(headLine) {
+  const m = (headLine || '').match(/ANALYZE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bIMAGES:|$)/i);
+  if (!m) return null;
+  const q = m[1].trim();
+  return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|IMAGES):/i.test(q)) ? null : q;
+}
+
 function _parseImagesField(headLine) {
-  const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|$)/i);
+  const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|$)/i);
   return m ? m[1].trim() : null;
 }
 
-function _headerRequests(firstLine, { lookups = false } = {}) {
+function _headerRequests(firstLine, { lookups = false, analysis = false } = {}) {
   const out = [];
   const lookupQ = lookups ? _parseLookupField(firstLine) : null;
   if (lookupQ) out.push({ type: 'lookup', query: lookupQ });
+  const analyzeQ = analysis ? _parseAnalyzeField(firstLine) : null;
+  if (analyzeQ) out.push({ type: 'analyze', query: analyzeQ });
   const searchQ = _parseSearchField(firstLine);
   if (searchQ) out.push({ type: 'search', query: searchQ });
   const imagesQ = _parseImagesField(firstLine);
@@ -382,7 +423,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
-          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups })) yield ev;
+          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
           intentBuffer = '';
@@ -404,6 +445,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
     if (h.noHeader) logger.warn('process-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
+    if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
     if (h.imagesQuery) yield { type: 'images_query', query: h.imagesQuery };
     if (h.rest) yield { type: 'chunk', content: h.rest };
@@ -477,7 +519,7 @@ async function* processConversationStream(screenContext, conversation, newComman
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
-          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups })) yield ev;
+          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
           intentBuffer = '';
@@ -499,6 +541,7 @@ async function* processConversationStream(screenContext, conversation, newComman
     if (h.noHeader) logger.warn('process-conv-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
+    if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
     if (h.imagesQuery) yield { type: 'images_query', query: h.imagesQuery };
     if (h.rest) yield { type: 'chunk', content: h.rest };
@@ -549,6 +592,6 @@ async function* guardRunawayTranscript(events) {
 
 module.exports = {
   processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION,
-  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, LOOKUP_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
-  __header: { _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseImagesField, _headerRequests },
+  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
+  __header: { _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
 };

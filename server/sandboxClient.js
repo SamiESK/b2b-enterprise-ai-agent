@@ -1,0 +1,186 @@
+'use strict';
+
+
+const RUN_TIMEOUT_MS = 45_000;
+const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
+const MAX_IN_FLIGHT = 2;
+const MAX_WAITING = 10;
+const WAIT_MS = 60_000;
+const STDOUT_MAX = 20_000;
+const STDERR_MAX = 8_000;
+const MAX_CHARTS = 4;
+const CHART_MAX_BYTES = 2 * 1024 * 1024;
+const MAX_TABLES = 5;
+const TABLE_MAX = 50_000;
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+const MESSAGES = {
+  not_configured: 'The calculation service is not set up on this server.',
+  busy: 'The calculation service is busy. Try again in a minute.',
+  timeout: 'The calculation service did not answer in time.',
+  too_large: 'The calculation sent back more than QuickMind accepts.',
+  unreachable: 'The calculation service could not be reached.',
+  bad_response: 'The calculation service sent back something unreadable.',
+  rejected: 'The calculation service refused the job.',
+};
+
+class SandboxError extends Error {
+  constructor(code, detail) {
+    super(detail ? `${MESSAGES[code]} (${detail})` : MESSAGES[code]);
+    this.name = 'SandboxError';
+    this.code = code;
+  }
+}
+
+function sandboxUrl(env = process.env) {
+  const raw = String((env && env.SANDBOX_URL) || '').trim();
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    return /^https?:$/.test(u.protocol) ? u.origin : null;
+  } catch { return null; }
+}
+
+const configured = (env) => !!sandboxUrl(env);
+
+class Limiter {
+  constructor(max = MAX_IN_FLIGHT, waitingMax = MAX_WAITING) {
+    this.max = max;
+    this.waitingMax = waitingMax;
+    this.running = 0;
+    this.queue = [];
+  }
+
+  async run(fn, waitMs = WAIT_MS) {
+    if (this.running >= this.max) {
+      if (this.queue.length >= this.waitingMax) throw new SandboxError('busy');
+      await new Promise((resolve, reject) => {
+        const entry = { resolve, timer: null };
+        entry.timer = setTimeout(() => {
+          const i = this.queue.indexOf(entry);
+          if (i >= 0) this.queue.splice(i, 1);
+          reject(new SandboxError('busy'));
+        }, waitMs);
+        this.queue.push(entry);
+      });
+    } else {
+      this.running++;
+    }
+    try {
+      return await fn();
+    } finally {
+      const next = this.queue.shift();
+      if (next) { clearTimeout(next.timer); next.resolve(); } else this.running--;
+    }
+  }
+}
+
+const shared = new Limiter();
+
+async function readCapped(res, max) {
+  const declared = Number(res.headers && res.headers.get && res.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > max) throw new SandboxError('too_large');
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > max) throw new SandboxError('too_large');
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      try { await reader.cancel(); } catch { }
+      throw new SandboxError('too_large');
+    }
+    parts.push(Buffer.from(value));
+  }
+  return Buffer.concat(parts);
+}
+
+const _str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const _safeName = (n, ext) => {
+  const base = String(n || '').split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._ -]+/gu, '_').replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 80);
+  if (!base) return `result${ext}`;
+  return base.toLowerCase().endsWith(ext) ? base : `${base}${ext}`;
+};
+
+function cleanResult(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new SandboxError('bad_response');
+  const charts = [];
+  let dropped = 0;
+  for (const c of Array.isArray(raw.charts) ? raw.charts : []) {
+    if (charts.length >= MAX_CHARTS || !c || typeof c.base64 !== 'string') { dropped++; continue; }
+    const buffer = Buffer.from(c.base64, 'base64');
+    if (!buffer.length || buffer.length > CHART_MAX_BYTES || !buffer.subarray(0, 8).equals(PNG_MAGIC)) { dropped++; continue; }
+    charts.push({ name: _safeName(c.name, '.png'), buffer });
+  }
+  const tables = (Array.isArray(raw.tables) ? raw.tables : []).slice(0, MAX_TABLES)
+    .filter((t) => t && typeof t.csv === 'string')
+    .map((t) => ({ name: _safeName(t.name, '.csv'), csv: t.csv.slice(0, TABLE_MAX), truncated: !!t.truncated || t.csv.length > TABLE_MAX }));
+  return {
+    ok: raw.ok === true,
+    exitCode: Number.isInteger(raw.exit_code) ? raw.exit_code : null,
+    timedOut: raw.timed_out === true,
+    stopped: typeof raw.stopped === 'string' ? raw.stopped.slice(0, 40) : null,
+    durationMs: Number.isFinite(raw.duration_ms) ? raw.duration_ms : null,
+    stdout: _str(raw.stdout, STDOUT_MAX),
+    stdoutTruncated: raw.stdout_truncated === true || (typeof raw.stdout === 'string' && raw.stdout.length > STDOUT_MAX),
+    stderr: _str(raw.stderr, STDERR_MAX),
+    charts,
+    tables,
+    chartsDropped: dropped + ((raw.dropped && Number(raw.dropped.charts)) || 0),
+  };
+}
+
+function _jobFiles(files) {
+  return (Array.isArray(files) ? files : []).map((f) => (Buffer.isBuffer(f.data)
+    ? { name: f.name, base64: f.data.toString('base64') }
+    : { name: f.name, text: String(f.text == null ? '' : f.text) }));
+}
+
+async function runPython({ code, files = [] } = {}, { env = process.env, fetchImpl = fetch, timeoutMs = RUN_TIMEOUT_MS, limiter = shared, waitMs = WAIT_MS } = {}) {
+  const base = sandboxUrl(env);
+  if (!base) throw new SandboxError('not_configured');
+  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files) });
+  return limiter.run(async () => {
+    let res;
+    try {
+      res = await fetchImpl(`${base}/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) {
+      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new SandboxError('timeout');
+      throw new SandboxError('unreachable');
+    }
+    if (res.status === 503) throw new SandboxError('busy');
+    if (res.status === 400 || res.status === 413) {
+      let why = '';
+      try { why = String((await res.json()).error || '').slice(0, 120); } catch { }
+      throw new SandboxError('rejected', why);
+    }
+    if (!res.ok) throw new SandboxError('unreachable', `status ${res.status}`);
+    let buf;
+    try { buf = await readCapped(res, MAX_RESPONSE_BYTES); }
+    catch (e) {
+      if (e instanceof SandboxError) throw e;
+      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new SandboxError('timeout');
+      throw new SandboxError('bad_response');
+    }
+    let raw;
+    try { raw = JSON.parse(buf.toString('utf8')); } catch { throw new SandboxError('bad_response'); }
+    return cleanResult(raw);
+  }, waitMs);
+}
+
+module.exports = {
+  runPython, configured, sandboxUrl, cleanResult, readCapped, Limiter, SandboxError, MESSAGES,
+  LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX },
+};
