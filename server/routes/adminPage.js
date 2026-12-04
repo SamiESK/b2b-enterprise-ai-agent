@@ -2,8 +2,13 @@
 
 const path = require('path');
 const express = require('express');
-const authenticate = require('../middleware/authenticate');
 const page = require('../companyAdminPage');
+const pageSession = require('../adminPageSession');
+const companyAuth = require('../companyAuth');
+const companies = require('../companies');
+const companyGate = require('../companyGate');
+const { codeEmail } = require('../companyEmails');
+const { sendMail } = require('../mailer');
 const { hit } = require('../rateLimit');
 const logger = require('../logger');
 
@@ -51,15 +56,84 @@ function noStore(_req, res, next) {
 
 api.use(noStore);
 
+const CODE_SCOPE = 'adminpage';
+const CODE_REFUSALS = {
+  no_code: 'That code has expired. Ask for a new one.',
+  expired: 'That code has expired. Ask for a new one.',
+  too_many_attempts: 'Too many tries. Ask for a new code.',
+  wrong_code: "That code isn't right. Check the email and try again.",
+};
+
+async function limited(res, ns, id, max) {
+  const r = await hit(ns, id, { max, windowSeconds: 15 * 60 });
+  if (r && r.ok === false) { res.status(429).json({ error: 'Too many tries. Wait a few minutes.', code: 'rate_limited' }); return true; }
+  return false;
+}
+
+function bearer(req) {
+  const h = (req.get && req.get('authorization')) || '';
+  return h.startsWith('Bearer ') ? h.slice(7) : null;
+}
+
+async function pageAuth(req, res, next) {
+  try {
+    const s = await pageSession.lookup(bearer(req));
+    if (!s) return res.status(401).json({ error: 'Sign in to use this page.', code: 'unauthorized' });
+    req.user = { sub: s.sub, email: s.email, name: null };
+    if (!(await companyGate.gate(req, res, req.user))) return;
+    if (req.company && req.company.id !== s.companyId) return res.status(403).json({ error: "This account isn't part of an organization on this server.", code: 'not_a_member' });
+    next();
+  } catch (e) { sendError(res, e, 'session'); }
+}
+
 api.get('/companies', async (req, res) => {
   try {
-    const r = await hit('admin-page-companies', req.ip, { max: 60, windowSeconds: 15 * 60 });
-    if (r && r.ok === false) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.', code: 'rate_limited' });
-    res.json({ companies: await page.companiesWithPage() });
+    if (await limited(res, 'admin-page-companies', req.ip, 60)) return;
+    res.json(await page.pageCompany());
   } catch (e) { sendError(res, e, 'companies'); }
 });
 
-const admin = [authenticate, requireAdmin];
+api.post('/sign-in/start', async (req, res) => {
+  try {
+    const email = companies.cleanEmail(req.body && req.body.email);
+    if (!email) return res.status(400).json({ error: 'Enter your work email address.', code: 'bad_email' });
+    if (await limited(res, 'admin-page-signin-ip', req.ip, 30)) return;
+    if (await limited(res, 'admin-page-signin-email', email, 5)) return;
+    const who = await page.adminForEmail(email);
+    if (who) {
+      const code = await companyAuth.issueCode(who.companyId, email, { scope: CODE_SCOPE });
+      const brand = await companies.getBrand(who.companyId);
+      const sent = await sendMail(codeEmail({ company: brand || { id: who.companyId, name: who.name }, to: email, code, apiBase: process.env.PUBLIC_API_URL || null }));
+      if (!sent.ok) return res.status(502).json({ error: "We couldn't send the code. Try again in a minute.", code: 'mail_failed' });
+    }
+    res.json({ ok: true });
+  } catch (e) { sendError(res, e, 'sign-in/start'); }
+});
+
+api.post('/sign-in/verify', async (req, res) => {
+  try {
+    const email = companies.cleanEmail(req.body && req.body.email);
+    if (!email) return res.status(400).json({ error: 'Enter your work email address.', code: 'bad_email' });
+    if (await limited(res, 'admin-page-verify-ip', req.ip, 60)) return;
+    const who = await page.adminForEmail(email);
+    const check = who
+      ? await companyAuth.checkCode(who.companyId, email, req.body && req.body.code, { scope: CODE_SCOPE })
+      : { ok: false, reason: 'no_code' };
+    if (!check.ok) return res.status(400).json({ error: CODE_REFUSALS[check.reason] || CODE_REFUSALS.wrong_code, code: check.reason });
+    const s = await pageSession.create({ companyId: who.companyId, sub: who.sub, userId: who.userId, email });
+    logger.info('admin-page', `signed in: admin of ${who.companyId}`);
+    res.json({ token: s.token, expires_in: s.expiresIn, email, company: { id: who.companyId, name: who.name } });
+  } catch (e) { sendError(res, e, 'sign-in/verify'); }
+});
+
+api.post('/sign-out', async (req, res) => {
+  try {
+    await pageSession.revoke(bearer(req));
+    res.json({ ok: true });
+  } catch (e) { sendError(res, e, 'sign-out'); }
+});
+
+const admin = [pageAuth, requireAdmin];
 
 api.get('/sections', ...admin, async (req, res) => {
   try {
@@ -93,4 +167,4 @@ api.get('/server', ...admin, page.requireSection('server'), async (req, res) => 
   try { res.json(await page.serverView(req.company.id, { build: _build })); } catch (e) { sendError(res, e, 'server'); }
 });
 
-module.exports = { api, site, setBuild, requireAdmin, CSP };
+module.exports = { api, site, setBuild, requireAdmin, pageAuth, CSP };

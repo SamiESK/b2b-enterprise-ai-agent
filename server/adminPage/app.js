@@ -18,7 +18,7 @@
   }
 
   function show(id) {
-    for (const s of ['pick', 'signin', 'none', 'app']) $(s).hidden = s !== id;
+    for (const s of ['signin', 'none', 'app']) $(s).hidden = s !== id;
   }
 
   function save() {
@@ -30,6 +30,7 @@
   }
 
   function signOut(message) {
+    if (state.token) call('POST', '/admin-page/sign-out').catch(() => {});
     state.token = null; state.sections = null; state.tab = null;
     save();
     $('signout').hidden = true;
@@ -228,13 +229,13 @@
     const email = $('email').value.trim();
     $('signin-msg').textContent = '';
     try {
-      await call('POST', '/sign-in/start', { companyId: state.company.id, email });
+      await call('POST', '/admin-page/sign-in/start', { email });
       state.email = email; save();
       $('email-form').hidden = true;
       $('code-form').hidden = false;
       $('code').value = '';
       $('code').focus();
-      $('signin-msg').textContent = '';
+      $('signin-msg').textContent = "If this email belongs to an admin, a code is on its way.";
     } catch (e) { $('signin-msg').textContent = e.message; }
   });
 
@@ -242,13 +243,9 @@
     ev.preventDefault();
     $('signin-msg').textContent = '';
     try {
-      const r = await call('POST', '/sign-in/verify', { companyId: state.company.id, email: state.email, code: $('code').value.trim() });
-      if (r.role !== 'admin') {
-        state.token = null; save();
-        $('signin-msg').textContent = "Only your organization's admins can use this page.";
-        return;
-      }
-      state.token = r.access_token; save();
+      const r = await call('POST', '/admin-page/sign-in/verify', { email: state.email, code: $('code').value.trim() });
+      state.token = r.token; state.company = r.company; save();
+      $('org').textContent = r.company.name;
       openApp();
     } catch (e) { $('signin-msg').textContent = e.message; }
   });
@@ -262,7 +259,7 @@
     try {
       const d = await call('GET', '/admin-page/companies');
       const list = d.companies || [];
-      if (!list.length) {
+      if (!list.length && !d.askEmail) {
         show('none');
         $('none-msg').textContent = 'The admin page is not turned on on this server.';
         return;
@@ -270,16 +267,8 @@
       if (list.length === 1) {
         state.company = list[0]; save();
         $('org').textContent = list[0].name;
-        return startSignIn();
       }
-      show('pick');
-      const box = $('pick-list');
-      box.replaceChildren();
-      for (const c of list) {
-        const b = el('button', { type: 'button', class: 'choice', text: c.name });
-        b.addEventListener('click', () => { state.company = c; save(); $('org').textContent = c.name; startSignIn(); });
-        box.append(b);
-      }
+      startSignIn();
     } catch (e) {
       show('none');
       $('none-msg').textContent = e.message;
