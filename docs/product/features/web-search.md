@@ -1,0 +1,38 @@
+# Web search
+
+Last updated: 2026-12-04 09:30 UTC
+Owner: EWP
+Status: draft
+
+## What it does
+The agent can search the internet when a question needs fresh or outside
+information, and shows the links it used.
+
+## Who uses it and when
+Any user asking about news, prices, public facts or anything the AI may not
+know.
+
+## How it works (in plain words)
+- The user asks a question. The AI decides whether to search.
+- The server asks the AI provider to search as part of the answer. With
+  Anthropic this is Anthropic's own web search tool, run by Anthropic, up to
+  3 searches per answer. With OpenAI it is OpenAI's search tool.
+- The answer comes back with source links, which the app shows.
+- Nothing is stored apart from the chat itself.
+- Outside services: the AI provider's search (Anthropic for GOFSCO), on the
+  company's own key. Pictures in answers use an image search service only if
+  one is set up on the server.
+
+## Status per client
+| Client | On or off | Since | Notes |
+|---|---|---|---|
+| GOFSCO | On | 2026-12-04 (company key) | Searching with the company's own Claude key fixed in PR #42. Source links returned since 2026-12-04. |
+| MODHS | On hold | | |
+
+## Limits and known issues
+- Searches leave the company network; the search words go to the AI provider.
+- Only public pages. Company intranet pages are not searched.
+
+## Related
+- [Web pages](web-pages.md), [Chat and history](chat-and-history.md)
+- #21, PR #22, PR #42

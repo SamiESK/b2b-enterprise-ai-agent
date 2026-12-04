@@ -1,0 +1,55 @@
+# Memory
+
+Last updated: 2026-12-04 09:30 UTC
+Owner: EWP
+Status: draft
+
+## What it does
+The agent remembers useful facts and preferences from a user's chats, so it
+does not have to be told the same things again. Users can see, edit and
+forget what it remembers.
+
+## Who uses it and when
+Every user, without doing anything: memory works in the background after
+each chat. Users open the Memory view when they want to check or correct it.
+
+## How it works (in plain words)
+- After a chat exchange, the server asks a small AI model (Claude Haiku 5.5
+  on the company's key) to note facts, preferences, open questions and a
+  short summary of the chat.
+- The server turns each note into a search vector using the embeddings
+  service on the company's own server, and keeps notes and vectors in the
+  database (PostgreSQL with pgvector).
+- When the user asks something new, the server finds the most relevant notes
+  and gives them to the AI with the question.
+- In the Memory view the user sees a map or a list of notes, searches them,
+  edits a note or forgets it. Forgetting a chat or clearing all memory is also
+  possible.
+- Each user's memory is private to that user.
+- Outside services: the AI provider takes the notes (Anthropic for GOFSCO).
+  Embeddings stay on the server.
+
+## Status per client
+| Client | On or off | Since | Notes |
+|---|---|---|---|
+| GOFSCO | On | Before 2026-12-03 | Note-taking on Claude Haiku 5.5 since 2026-12-03. Local embeddings. |
+| MODHS | On hold | | |
+
+## Limits and known issues
+From the session memory review (2026-12-04). Owner decisions are made; work
+has not started:
+- If the AI provider is down, note-taking stops without warning. Planned:
+  move note-taking to a local model on the server, queue and retry, never
+  fall back to an outside service.
+- A vendor key is used if the company has none. Planned: remove it.
+- The Haiku 5.5 cost meter reads about 10 times too low.
+- Planned quality fixes: scrub secrets before sending, do not turn screen
+  text into permanent preferences, summarise whole long chats, make deletes
+  recoverable, make "forget" also remove attachments, and support Arabic in
+  keyword search.
+- No company-wide memory switch and no clean-up when someone leaves. Both
+  are planned.
+
+## Related
+- [Chat and history](chat-and-history.md), [Import chats](import-chats.md),
+  [Screen context](screen-context.md)
