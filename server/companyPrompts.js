@@ -8,7 +8,6 @@ const TITLE_MAX = 80;
 const PROMPT_MAX = 4000;
 const HINT_MAX = 200;
 const PER_COMPANY = 100;
-const AUDIENCE_MAX = 500;
 const LEDGER_SOURCE = 'prompt-library';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,8 +18,6 @@ const MESSAGES = {
   title_long: `The title can be up to ${TITLE_MAX} characters.`,
   prompt_long: `The prompt can be up to ${PROMPT_MAX} characters.`,
   hint_long: `The attachment hint can be up to ${HINT_MAX} characters.`,
-  bad_audience: 'Send audience as {"all": true} or {"users": [ids of people in this organization]}.',
-  not_members: 'Some of those people are not in this organization.',
   bad_enabled: 'Send enabled as true or false.',
   bad_order: 'Send ids as the list of this organization\'s prompt ids, in the new order.',
   too_many: `An organization can have up to ${PER_COMPANY} prompts. Remove one first.`,
@@ -54,21 +51,6 @@ function _text(v) {
     .trim();
 }
 
-function cleanAudience(a) {
-  if (a === undefined || a === null) return { all: true };
-  if (typeof a !== 'object' || Array.isArray(a)) throw httpError(400, 'bad_audience');
-  if (a.all === true && a.users === undefined) return { all: true };
-  if (a.all !== undefined && a.all !== false) throw httpError(400, 'bad_audience');
-  if (!Array.isArray(a.users) || !a.users.length || a.users.length > AUDIENCE_MAX) throw httpError(400, 'bad_audience');
-  const users = [];
-  for (const u of a.users) {
-    const id = _uuid(u);
-    if (!id) throw httpError(400, 'bad_audience');
-    if (!users.includes(id)) users.push(id);
-  }
-  return { users };
-}
-
 function clean(body, { partial = false } = {}) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
   const out = {};
@@ -89,7 +71,6 @@ function clean(body, { partial = false } = {}) {
     if (h.length > HINT_MAX) throw httpError(400, 'hint_long');
     out.attachmentHint = h || null;
   }
-  if (!partial || b.audience !== undefined) out.audience = cleanAudience(b.audience);
   if (!partial || b.enabled !== undefined) {
     if (b.enabled === undefined) out.enabled = true;
     else if (typeof b.enabled !== 'boolean') throw httpError(400, 'bad_enabled');
@@ -97,20 +78,6 @@ function clean(body, { partial = false } = {}) {
   }
   if (partial && !Object.keys(out).length) throw httpError(400, 'nothing_to_change');
   return out;
-}
-
-async function _checkMembers(companyId, audience, db) {
-  if (!audience || !audience.users) return;
-  const { rows } = await db.query(
-    'SELECT user_id FROM company_members WHERE company_id = $1 AND user_id = ANY($2::uuid[])',
-    [companyId, audience.users]
-  );
-  if (rows.length !== audience.users.length) throw httpError(400, 'not_members');
-}
-
-function _audience(v) {
-  if (v && Array.isArray(v.users)) return { users: v.users.map(String) };
-  return { all: true };
 }
 
 function _iso(t) {
@@ -123,7 +90,6 @@ function view(r) {
     title: r.title,
     prompt: r.prompt,
     attachmentHint: r.attachment_hint || null,
-    audience: _audience(r.audience),
     enabled: r.enabled !== false,
     position: Number(r.position) || 0,
     createdAt: _iso(r.created_at),
@@ -135,17 +101,15 @@ function memberView(r) {
   return { id: r.id, title: r.title, prompt: r.prompt, attachmentHint: r.attachment_hint || null };
 }
 
-const COLS = 'id, title, prompt, attachment_hint, audience, enabled, position, created_at, updated_at';
+const COLS = 'id, title, prompt, attachment_hint, enabled, position, created_at, updated_at';
 
-async function listForUser(companyId, userId, { db = pool } = {}) {
+async function listForUser(companyId, { db = pool } = {}) {
   const id = _company(companyId);
-  const uid = _uuid(userId);
   const { rows } = await db.query(
     `SELECT ${COLS} FROM company_prompts
       WHERE company_id = $1 AND enabled
-        AND (NOT (audience ? 'users') OR audience->'users' ? $2)
       ORDER BY position, created_at, id`,
-    [id, uid || '']
+    [id]
   );
   return rows.map(memberView);
 }
@@ -194,14 +158,13 @@ async function get(companyId, promptId, { db = pool } = {}) {
 async function add(companyId, userId, body, { db = pool } = {}) {
   const id = _company(companyId);
   const c = clean(body);
-  await _checkMembers(id, c.audience, db);
   const { rows } = await db.query(
-    `INSERT INTO company_prompts (company_id, title, prompt, attachment_hint, audience, enabled, position, created_by, updated_by)
-     SELECT $1, $2, $3, $4, $5::jsonb, $6, COALESCE(MAX(position) + 1, 0), $7, $7
+    `INSERT INTO company_prompts (company_id, title, prompt, attachment_hint, enabled, position, created_by, updated_by)
+     SELECT $1, $2, $3, $4, $5, COALESCE(MAX(position) + 1, 0), $6, $6
        FROM company_prompts WHERE company_id = $1
-     HAVING COUNT(*) < $8
+     HAVING COUNT(*) < $7
      RETURNING ${COLS}`,
-    [id, c.title, c.prompt, c.attachmentHint, JSON.stringify(c.audience), c.enabled, _uuid(userId), PER_COMPANY]
+    [id, c.title, c.prompt, c.attachmentHint, c.enabled, _uuid(userId), PER_COMPANY]
   );
   if (!rows[0]) throw httpError(409, 'too_many');
   return view(rows[0]);
@@ -212,14 +175,12 @@ async function update(companyId, promptId, userId, body, { db = pool } = {}) {
   const pid = _uuid(promptId);
   if (!pid) throw httpError(404, 'not_found');
   const c = clean(body, { partial: true });
-  if (c.audience) await _checkMembers(id, c.audience, db);
   const sets = [];
   const args = [id, pid, _uuid(userId)];
   const put = (col, v, cast = '') => { args.push(v); sets.push(`${col} = $${args.length}${cast}`); };
   if (c.title !== undefined) put('title', c.title);
   if (c.prompt !== undefined) put('prompt', c.prompt);
   if (c.attachmentHint !== undefined) put('attachment_hint', c.attachmentHint);
-  if (c.audience !== undefined) put('audience', JSON.stringify(c.audience), '::jsonb');
   if (c.enabled !== undefined) put('enabled', c.enabled);
   const { rows } = await db.query(
     `UPDATE company_prompts SET ${sets.join(', ')}, updated_by = $3, updated_at = NOW()
@@ -265,9 +226,8 @@ async function recordUse(companyId, userId, promptId, { db = pool, ledger = null
     if (!(await companyFeatures.isOn(id, 'promptLibrary', { db }))) return false;
     const { rows } = await db.query(
       `SELECT id FROM company_prompts
-        WHERE company_id = $1 AND id = $2 AND enabled
-          AND (NOT (audience ? 'users') OR audience->'users' ? $3)`,
-      [id, pid, uid]
+        WHERE company_id = $1 AND id = $2 AND enabled`,
+      [id, pid]
     );
     if (!rows[0]) return false;
     (ledger || require('./usageLedger')).recordTool({ kind: 'tool', source: LEDGER_SOURCE, tool: pid, companyId: id, userId: uid, ok: true });
@@ -280,5 +240,5 @@ async function recordUse(companyId, userId, promptId, { db = pool, ledger = null
 
 module.exports = {
   TITLE_MAX, PROMPT_MAX, HINT_MAX, PER_COMPANY, LEDGER_SOURCE, MESSAGES,
-  clean, cleanAudience, listForUser, listAll, useCounts, get, add, update, remove, reorder, recordUse,
+  clean, listForUser, listAll, useCounts, get, add, update, remove, reorder, recordUse,
 };

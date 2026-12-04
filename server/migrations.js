@@ -1101,7 +1101,6 @@ const STATEMENTS = [
     title            TEXT NOT NULL CHECK (char_length(title) BETWEEN 1 AND 80),
     prompt           TEXT NOT NULL CHECK (char_length(prompt) BETWEEN 1 AND 4000),
     attachment_hint  TEXT CHECK (attachment_hint IS NULL OR char_length(attachment_hint) <= 200),
-    audience         JSONB NOT NULL DEFAULT '{"all": true}'::jsonb,
     enabled          BOOLEAN NOT NULL DEFAULT TRUE,
     position         INTEGER NOT NULL DEFAULT 0,
     created_by       UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -1111,6 +1110,7 @@ const STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_company_prompts_company ON company_prompts(company_id, position)`,
   `ALTER TABLE company_prompts ENABLE ROW LEVEL SECURITY`,
+  `ALTER TABLE company_prompts DROP COLUMN IF EXISTS audience`,
 ];
 
 async function runMigrations() {
