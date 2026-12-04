@@ -228,6 +228,35 @@ function liveMarkdown(rows, sidesIn, meta) {
 }
 
 const TRANSIENT = /\b(429|503|529)\b|overloaded|stalled|timed out/i;
+
+const COMPANY_MODELS = Object.freeze({ mode: 'per_task', commands: 'claude-sonnet', quick: 'claude-haiku', long: 'claude-sonnet', web: 'claude-sonnet' });
+
+function companyKeyAuth(env = process.env) {
+  const apiKey = String(env.ANTHROPIC_API_KEY || '').trim();
+  if (!apiKey) return null;
+  return require('../llmAuth').userAuth({ userId: null, provider: 'anthropic', status: 'ok', apiKey, companyId: 'scorecard', role: 'member', models: COMPANY_MODELS });
+}
+
+function _anthropicRate(model) {
+  const native = String(model || '').replace(/^anthropic\//, '').replace(/\./g, '-');
+  return require('../usagePrices').rateFor('anthropic', native);
+}
+
+function usageCost(rows, priceFor = _anthropicRate) {
+  let input = 0; let output = 0; let usd = 0; let searches = 0;
+  for (const row of rows) {
+    for (const list of Object.values(row.results || {})) {
+      for (const { run } of list) {
+        for (const u of (run && run.usage) || []) {
+          input += u.input; output += u.output; searches += u.searches;
+          const p = priceFor ? priceFor(u.model) : null;
+          if (p) usd += (u.input * p.input + u.output * p.output) / 1e6;
+        }
+      }
+    }
+  }
+  return { input, output, searches, usd: usd + searches * 0.01 };
+}
 const _sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function mainLive(o, cases) {
@@ -247,7 +276,11 @@ async function mainLive(o, cases) {
   if (!flows.every((f) => f === 'today' || f === 'model')) throw new Error('--flow takes today, model or both');
   if (!['gate', 'always'].includes(o.screen)) throw new Error('--screen takes gate or always');
   if (o.model !== 'auto' && !OPENROUTER.models[o.model]) throw new Error(`--model takes auto or one of: ${Object.keys(OPENROUTER.models).join(', ')}`);
-  const routing = o.model === 'auto' ? 'Auto routing, Pro account' : `model ${o.model}`;
+  const auth = companyKeyAuth();
+  if (auth && (o.model !== 'auto' || (o.variants && o.variants.some((v) => v !== 'current')))) {
+    throw new Error('with ANTHROPIC_API_KEY the run uses a company Anthropic key and its Claude models: leave out --model and any variant but current');
+  }
+  const routing = auth ? 'company Anthropic key, Claude Sonnet for commands' : (o.model === 'auto' ? 'Auto routing, Pro account' : `model ${o.model}`);
   const runs = Math.max(1, o.runs || 2);
   if (o.variants && !flows.includes('model')) throw new Error('--variants compares versions of the model flow: use --flow both or model');
   const sides = liveSides(flows, o.variants);
@@ -268,7 +301,7 @@ async function mainLive(o, cases) {
     console.log(`\n${cases.length * sides.length * runs} answers would run (${sides.map((x) => x.id).join(' + ')}, ${runs} each). Nothing was sent.`);
     return 0;
   }
-  try { require('../llmAuth').openRouterKey(); } catch {
+  if (!auth) try { require('../llmAuth').openRouterKey(); } catch {
     throw new Error('OPENROUTER_API_KEY is not set. Put it in the repo\'s .env, or run: OPENROUTER_API_KEY=… node server/scripts/scorecard.js --live');
   }
   const total = cases.length * sides.length * runs;
@@ -283,14 +316,15 @@ async function mainLive(o, cases) {
         tasks.push(async () => {
           let run;
           for (let attempt = 0; attempt < 3; attempt++) {
-            run = await runCase(row.case, { flow: sd.flow, variant: sd.variant, screen: o.screen, preferredModel: o.model });
+            const once = () => runCase(row.case, { flow: sd.flow, variant: sd.variant, screen: o.screen, preferredModel: o.model });
+            run = auth ? await require('../llmAuth').runWithLlmAuth(auth, once) : await once();
             if (!run.error || !TRANSIENT.test(run.error)) break;
             await _sleep(15000 * (attempt + 1));
           }
           const verdict = judgeLive(row.case, run);
           row.results[sd.id].push({ run, verdict });
           done++;
-          console.log(`[${String(done).padStart(String(total).length)}/${total}] ${row.case.id.padEnd(32)} ${sd.id.padEnd(sideW)} ${verdict.status.padEnd(5)} ${String(run.model || '?').padEnd(28)} ${(run.ms / 1000).toFixed(1)}s${verdict.misses.length ? `  ${verdict.misses[0]}` : ''}`);
+          console.log(`[${String(done).padStart(String(total).length)}/${total}] ${row.case.id.padEnd(32)} ${sd.id.padEnd(sideW)} ${verdict.status.padEnd(5)} ${String(run.model || '?').padEnd(28)} ${(run.ms / 1000).toFixed(1)}s${run.forcedNote ? `  note: ${run.forcedNote}` : ''}${verdict.misses.length ? `  ${verdict.misses[0]}` : ''}`);
           if (o.print) {
             const facts = [
               run.lookups.length ? `looked up: ${run.lookups.join(' | ')}` : 'no lookup',
@@ -309,6 +343,8 @@ async function mainLive(o, cases) {
   for (const row of rows) for (const sd of sides) row[sd.id] = aggregate(row.results[sd.id]);
   const meta = { routing, screen: o.screen, runs };
   console.log(`\n${liveReport(rows, sides, meta)}`);
+  const cost = usageCost(rows);
+  console.log(`\nTokens: ${cost.input} in, ${cost.output} out, ${cost.searches} web searches; at most about $${cost.usd.toFixed(2)} at Anthropic list price, cached input counted in full (answers only; lookups and note retries are not counted).`);
   const stamp = new Date().toISOString();
   const file = o.out || path.join(os.tmpdir(), `scorecard-live-${stamp.replace(/[:.]/g, '-')}.md`);
   fs.writeFileSync(file, liveMarkdown(rows, sides, { ...meta, when: stamp.slice(0, 16).replace('T', ' ') + ' UTC' }));
@@ -341,4 +377,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code || 0), (e) => { console.error(`scorecard: ${e.message}`); process.exit(2); });
 }
 
-module.exports = { runToday, report, parseArgs, liveReport, liveMarkdown, liveSides, aggregate };
+module.exports = { runToday, report, parseArgs, liveReport, liveMarkdown, liveSides, aggregate, companyKeyAuth, usageCost, COMPANY_MODELS };
