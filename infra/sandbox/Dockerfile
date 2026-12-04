@@ -9,7 +9,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MPLCONFIGDIR=/opt/mplconfig \
     SANDBOX_MPL_CACHE=/opt/mplconfig \
     SANDBOX_JOBS_DIR=/jobs \
-    SANDBOX_PORT=8080
+    SANDBOX_SOCKET=/run/sandbox/runner.sock \
+    SANDBOX_REQUIRE_ISOLATION=1
 
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --require-hashes --no-deps -r /tmp/requirements.txt \
@@ -20,12 +21,12 @@ RUN pip install --require-hashes --no-deps -r /tmp/requirements.txt \
  && chmod -R a+rX /opt/mplconfig \
  && python -m compileall -q /usr/local/lib/python3.13/site-packages \
  && pip uninstall -y -q pip \
- && groupadd --system --gid 10001 sandbox \
- && useradd --system --uid 10001 --gid 10001 --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin sandbox
+ && mkdir -p /jobs/slot1 /jobs/slot2 /run/sandbox \
+ && chmod 0711 /jobs /jobs/slot1 /jobs/slot2 \
+ && chmod 0700 /run/sandbox \
+ && command -v ipcrm
 
 COPY runner.py bootstrap.py /app/
 RUN python -m compileall -q /app && chmod -R a+rX /app
 
-USER 10001:10001
-EXPOSE 8080
 CMD ["python", "-I", "/app/runner.py"]

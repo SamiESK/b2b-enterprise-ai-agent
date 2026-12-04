@@ -759,7 +759,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _orgIdx = (orgSources && orgSources.sources.length)
         ? require('../companyMcp').sourcesContext(orgSources.sources, { offer: _offer, orgName: orgSources.orgName })
         : '';
-      const _ctx     = webOn ? _webContext    : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
+      const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };

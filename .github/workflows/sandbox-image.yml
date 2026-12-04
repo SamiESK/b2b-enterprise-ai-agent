@@ -38,36 +38,46 @@ jobs:
           set -euo pipefail
           docker build --platform linux/amd64 --provenance=false --sbom=false -t sandbox:test infra/sandbox
 
-      - name: Runner tests inside the image, locked down as on a server
+      - name: Runner tests inside the image, with the server's container settings
         run: |
           set -euo pipefail
-          docker run --rm --network none --read-only --cap-drop ALL \
-            --security-opt no-new-privileges:true --pids-limit 256 --memory 2560m --cpus 2 \
-            --user 10001:10001 \
-            --tmpfs /jobs:size=256m,mode=0700,uid=10001,gid=10001 --tmpfs /tmp:size=64m \
-            -e SANDBOX_APP_DIR=/app \
+          docker run --rm --init --network none --ipc none --read-only \
+            --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 3072m --cpus 2 --user 0:0 \
+            --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 \
+            --tmpfs /testtmp:size=64m,mode=0711 \
+            -e TMPDIR=/testtmp -e SANDBOX_TEST_CONTAINER=1 -e SANDBOX_TEST_JOBS_DIR=/jobs -e SANDBOX_APP_DIR=/app \
             -v "$PWD/infra/sandbox/test_runner.py:/tests/test_runner.py:ro" \
-            sandbox:test python -I /tests/test_runner.py
+            sandbox:test python -I /tests/test_runner.py 2>&1 | tee runner-tests.log
+          if grep -E '^test_.*skipped' runner-tests.log; then echo "::error::a runner test was skipped inside the image"; exit 1; fi
 
-      - name: The service answers its health check with the pinned packages
+      - name: The service answers on its socket, to the API's user only, with the pinned packages
         run: |
           set -euo pipefail
-          docker network create --internal sbx-test >/dev/null
-          cid="$(docker run -d --network sbx-test --read-only --cap-drop ALL \
-            --security-opt no-new-privileges:true --pids-limit 256 --memory 2560m --user 10001:10001 \
-            --tmpfs /jobs:size=256m,mode=0700,uid=10001,gid=10001 --tmpfs /tmp:size=64m sandbox:test)"
-          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; docker network rm sbx-test >/dev/null 2>&1 || true' EXIT
+          docker volume create sbx-sock >/dev/null
+          cid="$(docker run -d --init --network none --ipc none --read-only \
+            --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 3072m --user 0:0 \
+            --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 \
+            -v sbx-sock:/run/sandbox -e SANDBOX_SOCKET_UID=1000 -e SANDBOX_SOCKET_GID=1000 sandbox:test)"
+          trap 'docker logs "$cid" || true; docker rm -f "$cid" >/dev/null 2>&1 || true; docker volume rm sbx-sock >/dev/null 2>&1 || true' EXIT
           for _ in $(seq 1 30); do
-            if docker exec "$cid" python -I -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)" 2>/dev/null; then break; fi
+            if docker exec "$cid" python -I /app/runner.py --health; then break; fi
             sleep 1
           done
-          body="$(docker exec "$cid" python -I -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3).read().decode())")"
+          body="$(docker exec "$cid" python -I /app/runner.py --status)"
           echo "$body"
-          echo "$body" | jq -e '.ok == true and .versions.pandas == "2.3.3" and .versions.numpy == "2.3.5" and .versions.matplotlib == "3.10.9" and .versions.openpyxl == "3.1.5"' >/dev/null
-          if docker exec "$cid" python -I -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=5)" 2>/dev/null; then
-            echo "::error::the sandbox reached the internet"; exit 1
+          echo "$body" | jq -e '.ok == true and .isolated == true and .versions.pandas == "2.3.3" and .versions.numpy == "2.3.5" and .versions.matplotlib == "3.10.9" and .versions.openpyxl == "3.1.5"' >/dev/null
+          docker run --rm --network none --user 1000:1000 -v sbx-sock:/run/sandbox --entrypoint python sandbox:test -I /app/runner.py --health
+          echo "ok: the API's user (1000) reaches the socket"
+          if docker run --rm --network none --user 10101:10101 -v sbx-sock:/run/sandbox --entrypoint python sandbox:test -I /app/runner.py --health; then
+            echo "::error::a job user reached the runner socket"; exit 1
           fi
-          echo "ok: no route out of the internal network"
+          echo "ok: a job user cannot reach the socket"
+          if docker exec "$cid" python -I -c "import socket; socket.create_connection(('1.1.1.1', 53), timeout=3)" 2>/dev/null; then
+            echo "::error::the sandbox has a network"; exit 1
+          fi
+          echo "ok: no network"
 
   publish:
     name: Publish the sandbox image

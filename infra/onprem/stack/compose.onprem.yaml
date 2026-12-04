@@ -5,12 +5,12 @@ services:
     volumes:
       - /data/quickmind/onprem/cert.pem:/etc/quickmind/server-cert.pem:ro
       - /data/quickmind/onprem/pptx-themes:/etc/quickmind/pptx-themes:ro
+      - sandbox-sock:/run/sandbox
     environment:
       NODE_EXTRA_CA_CERTS: /etc/quickmind/server-cert.pem
       QM_PPTX_THEME_DIR: /etc/quickmind/pptx-themes
       REDIS_URL: redis://redis:6379
-      SANDBOX_URL: http://sandbox:8080
-    networks: [default, sandbox]
+      SANDBOX_URL: unix:/run/sandbox/runner.sock
 
   redis:
     image: redis:8.2.11-alpine
@@ -29,30 +29,39 @@ services:
         max-file: "5"
 
   sandbox:
-    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.0.0}
+    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.1.0}
     runtime: ${SANDBOX_RUNTIME:-runsc}
     restart: unless-stopped
-    networks: [sandbox]
+    init: true
+    network_mode: none
+    ipc: none
     read_only: true
-    user: "10001:10001"
+    user: "0:0"
     cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID, KILL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 256
-    mem_limit: 2560m
-    memswap_limit: 2560m
+    mem_limit: 3072m
+    memswap_limit: 3072m
     cpus: 2
     tmpfs:
-      - /jobs:size=256m,mode=0700,uid=10001,gid=10001
-      - /tmp:size=64m
+      - /jobs/slot1:size=256m,mode=0711
+      - /jobs/slot2:size=256m,mode=0711
+    volumes:
+      - sandbox-sock:/run/sandbox
     environment:
+      SANDBOX_SOCKET: /run/sandbox/runner.sock
+      SANDBOX_SOCKET_UID: "1000"
+      SANDBOX_SOCKET_GID: "1000"
       SANDBOX_WALL_SECONDS: "30"
       SANDBOX_MEMORY_MB: "1024"
+      SANDBOX_NPROC: "32"
       SANDBOX_MAX_JOBS: "2"
       SANDBOX_MAX_QUEUE: "8"
     healthcheck:
-      test: ["CMD", "python", "-I", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      test: ["CMD", "python", "-I", "/app/runner.py", "--health"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
       start_period: 10s
     stop_grace_period: 10s
@@ -70,6 +79,5 @@ services:
       - /data/quickmind/caddy/config:/config
       - /data/quickmind/onprem:/data/onprem:ro
 
-networks:
-  sandbox:
-    internal: true
+volumes:
+  sandbox-sock: {}

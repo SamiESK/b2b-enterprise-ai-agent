@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 12:00 UTC
+Last updated: 2026-12-04 15:00 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -203,13 +203,20 @@ writes Python; a separate `sandbox` container runs it with pandas, numpy,
 matplotlib and openpyxl, and the answer and the chart images come back to the
 chat. It is off until the operator turns it on for the company.
 
-The sandbox is locked down: it runs under gVisor (a kernel in user space between
-the code and the server), on an internal Docker network that only the API
-shares (no internet, no published port), with a read-only file system, no
-volumes, no keys or settings, a non-root user, no Linux capabilities, and
-limits on memory, CPU and processes. Each job gets a fresh folder in memory
-that is deleted when it ends; a job has 30 seconds and 1 GB, two run at once
-and the rest wait. The API never gets the Docker socket.
+The sandbox is locked down. It runs under gVisor (a kernel in user space
+between the code and the server) with no network at all (`network_mode: none`)
+and no shared memory (`ipc: none`). The API calls it over a Unix socket in a
+small shared volume (`sandbox-sock`) that only the API's user can open; nothing
+else reaches it. Its file system is read-only, with no keys or settings, all
+Linux capabilities dropped except the five the runner needs to run each job as
+its own user, and limits on memory, CPU and processes. The API never gets the
+Docker socket.
+
+Each job runs as its own user (one per slot, two slots), in a fresh folder on
+that slot's own 256 MB memory disk that the other slot cannot see. A job has 30
+seconds, 1 GB per process and 32 processes; when it ends, every process of its
+user is killed and its folder deleted before the slot is used again. Two jobs
+run at once and the rest wait.
 
 Once per server, install gVisor and turn the feature on:
 

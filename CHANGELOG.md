@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Data analysis sandbox: stronger isolation (part 1 fixes)
+- Requested by: GOFSCO
+- Area: server, infra
+- Needs: server update with the new stack bundle (the sandbox image is now 1.1.0)
+- Effect: each calculation runs as its own user in its own space and is fully stopped when it ends; the sandbox has no network and is reached only through a socket the API owns; the daily limit is counted before each run; a web search after a calculation keeps its results.
+- Pull request: part of #23
+
 ### 2026-12-04  Data analysis and charts in a sandbox (part 1)
 - Requested by: GOFSCO
 - Area: server, infra

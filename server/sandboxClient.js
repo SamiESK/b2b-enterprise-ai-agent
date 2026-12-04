@@ -1,6 +1,9 @@
 'use strict';
 
 
+const http = require('http');
+const https = require('https');
+
 const RUN_TIMEOUT_MS = 45_000;
 const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 const MAX_IN_FLIGHT = 2;
@@ -32,16 +35,18 @@ class SandboxError extends Error {
   }
 }
 
-function sandboxUrl(env = process.env) {
+function sandboxTarget(env = process.env) {
   const raw = String((env && env.SANDBOX_URL) || '').trim();
   if (!raw) return null;
+  const unix = /^unix:(?:\/\/)?(\/[^\0]+)$/.exec(raw);
+  if (unix) return { socketPath: unix[1] };
   try {
     const u = new URL(raw);
-    return /^https?:$/.test(u.protocol) ? u.origin : null;
+    return /^https?:$/.test(u.protocol) ? { origin: u.origin } : null;
   } catch { return null; }
 }
 
-const configured = (env) => !!sandboxUrl(env);
+const configured = (env) => !!sandboxTarget(env);
 
 class Limiter {
   constructor(max = MAX_IN_FLIGHT, waitingMax = MAX_WAITING) {
@@ -77,28 +82,44 @@ class Limiter {
 
 const shared = new Limiter();
 
-async function readCapped(res, max) {
-  const declared = Number(res.headers && res.headers.get && res.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > max) throw new SandboxError('too_large');
-  if (!res.body || typeof res.body.getReader !== 'function') {
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > max) throw new SandboxError('too_large');
-    return buf;
-  }
-  const reader = res.body.getReader();
-  const parts = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > max) {
-      try { await reader.cancel(); } catch { }
-      throw new SandboxError('too_large');
+function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+  return new Promise((resolve, reject) => {
+    let opts;
+    let lib = http;
+    if (target.socketPath) opts = { socketPath: target.socketPath, path };
+    else {
+      const u = new URL(path, target.origin);
+      opts = { protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname };
+      if (u.protocol === 'https:') lib = https;
     }
-    parts.push(Buffer.from(value));
-  }
-  return Buffer.concat(parts);
+    opts.method = 'POST';
+    opts.headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) };
+    let done = false;
+    let req = null;
+    const finish = (fn, v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      fn(v);
+    };
+    const fail = (code) => { finish(reject, new SandboxError(code)); if (req) req.destroy(); };
+    const timer = setTimeout(() => fail('timeout'), Math.max(1, timeoutMs));
+    req = lib.request(opts, (res) => {
+      const declared = Number(res.headers['content-length']);
+      if (Number.isFinite(declared) && declared > maxBytes) return fail('too_large');
+      const parts = [];
+      let size = 0;
+      res.on('data', (c) => {
+        size += c.length;
+        if (size > maxBytes) return fail('too_large');
+        parts.push(c);
+      });
+      res.on('end', () => finish(resolve, { status: res.statusCode, buffer: Buffer.concat(parts) }));
+      res.on('error', () => fail('unreachable'));
+    });
+    req.on('error', () => fail('unreachable'));
+    req.end(body);
+  });
 }
 
 const _str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -142,45 +163,29 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [] } = {}, { env = process.env, fetchImpl = fetch, timeoutMs = RUN_TIMEOUT_MS, limiter = shared, waitMs = WAIT_MS } = {}) {
-  const base = sandboxUrl(env);
-  if (!base) throw new SandboxError('not_configured');
+async function runPython({ code, files = [] } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+  const target = sandboxTarget(env);
+  if (!target) throw new SandboxError('not_configured');
+  const deadline = Date.now() + timeoutMs;
   const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files) });
   return limiter.run(async () => {
-    let res;
-    try {
-      res = await fetchImpl(`${base}/run`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-        redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (e) {
-      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new SandboxError('timeout');
-      throw new SandboxError('unreachable');
-    }
+    const left = deadline - Date.now();
+    if (left <= 0) throw new SandboxError('timeout');
+    const res = await post(target, '/run', body, { timeoutMs: left, maxBytes });
     if (res.status === 503) throw new SandboxError('busy');
     if (res.status === 400 || res.status === 413) {
       let why = '';
-      try { why = String((await res.json()).error || '').slice(0, 120); } catch { }
+      try { why = String(JSON.parse(res.buffer.toString('utf8')).error || '').slice(0, 120); } catch { }
       throw new SandboxError('rejected', why);
     }
-    if (!res.ok) throw new SandboxError('unreachable', `status ${res.status}`);
-    let buf;
-    try { buf = await readCapped(res, MAX_RESPONSE_BYTES); }
-    catch (e) {
-      if (e instanceof SandboxError) throw e;
-      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new SandboxError('timeout');
-      throw new SandboxError('bad_response');
-    }
+    if (res.status < 200 || res.status > 299) throw new SandboxError('unreachable', `status ${res.status}`);
     let raw;
-    try { raw = JSON.parse(buf.toString('utf8')); } catch { throw new SandboxError('bad_response'); }
+    try { raw = JSON.parse(res.buffer.toString('utf8')); } catch { throw new SandboxError('bad_response'); }
     return cleanResult(raw);
-  }, waitMs);
+  }, Math.min(WAIT_MS, timeoutMs));
 }
 
 module.exports = {
-  runPython, configured, sandboxUrl, cleanResult, readCapped, Limiter, SandboxError, MESSAGES,
+  runPython, configured, sandboxTarget, cleanResult, post, Limiter, SandboxError, MESSAGES,
   LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX },
 };

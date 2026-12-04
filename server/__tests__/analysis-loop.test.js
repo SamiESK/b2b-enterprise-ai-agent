@@ -88,6 +88,58 @@ describe('the loop', () => {
     expect(r.runs).toBe(4);
   });
 
+  it('a sandbox that times out or is busy is not asked again in the same turn', async () => {
+    for (const code of ['timeout', 'busy']) {
+      const { complete, seen } = script([toolTurn(call('x')), toolTurn(call('y')), textTurn('n/a')]);
+      let runs = 0;
+      const r = await A.runAnalysis({ task: 't', files: FILES, deps: { complete, run: async () => { runs++; throw new SandboxError(code); } } });
+      expect(runs, code).toBe(1);
+      expect(seen, code).toHaveLength(1);
+      expect(r.failure).toBe(code);
+    }
+  });
+
+  it('each run gets only the time the turn has left, never more than the client\'s own limit', async () => {
+    const { complete } = script([toolTurn(call('x')), textTurn('ok')]);
+    let got = null;
+    await A.runAnalysis({ task: 't', files: FILES, deadlineMs: 20_000, deps: { complete, run: async (job, opts) => { got = opts; return okRun(); } } });
+    expect(got.timeoutMs).toBeLessThanOrEqual(19_000);
+    expect(got.timeoutMs).toBeGreaterThan(15_000);
+    const long = script([toolTurn(call('x')), textTurn('ok')]);
+    await A.runAnalysis({ task: 't', files: FILES, deadlineMs: 500_000, deps: { complete: long.complete, run: async (job, opts) => { got = opts; return okRun(); } } });
+    expect(got.timeoutMs).toBe(require_('../sandboxClient').LIMITS.RUN_TIMEOUT_MS);
+  });
+
+  it('a run is not started with too little time left', async () => {
+    const { complete, seen } = script([toolTurn(call('x')), textTurn('ok')]);
+    let runs = 0;
+    await A.runAnalysis({ task: 't', files: FILES, deadlineMs: 4000, deps: { complete, run: async () => { runs++; return okRun(); } } });
+    expect(runs).toBe(0);
+    expect(JSON.parse(seen[1].find((m) => m.role === 'tool').content).error).toMatch(/no time left/);
+  });
+
+  it('every run is reserved against the daily limit before it starts', async () => {
+    const { complete } = script([toolTurn(call('a')), toolTurn(call('b', 'c2')), toolTurn(call('c', 'c3')), textTurn('ok')]);
+    let left = 2;
+    const order = [];
+    const r = await A.runAnalysis({
+      task: 't', files: FILES,
+      reserve: async () => { order.push('reserve'); return left-- > 0; },
+      deps: { complete, run: async () => { order.push('run'); return okRun(); } },
+    });
+    expect(order).toEqual(['reserve', 'run', 'reserve', 'run', 'reserve']);
+    expect(r.runs).toBe(2);
+    expect(r.failure).toBe('limit');
+  });
+
+  it('a run that cannot be counted is not run', async () => {
+    const { complete } = script([toolTurn(call('a')), textTurn('ok')]);
+    let runs = 0;
+    const r = await A.runAnalysis({ task: 't', files: FILES, reserve: async () => { throw new Error('db'); }, deps: { complete, run: async () => { runs++; return okRun(); } } });
+    expect(runs).toBe(0);
+    expect(r.failure).toBe('unverified');
+  });
+
   it('stops at once when the sandbox is not there', async () => {
     const { complete, seen } = script([toolTurn(call('x')), toolTurn(call('y')), textTurn('n/a')]);
     const steps = [];
@@ -204,11 +256,72 @@ describe('a turn', () => {
     expect(A.runsPerDay({ ANALYSIS_RUNS_PER_DAY: '0' })).toBe(0);
   });
 
+  it('reserves each run in one transaction, under a per-user lock, and records it before it runs', async () => {
+    const calls = [];
+    let n = 4;
+    const client = {
+      query: async (sql, p) => {
+        calls.push(sql.replace(/\s+/g, ' ').trim());
+        if (/count\(\*\)/.test(sql)) return { rows: [{ n }] };
+        if (/INSERT INTO usage_events/.test(sql)) { n++; expect(p).toEqual(['u1', 'analysis-run']); }
+        return { rows: [] };
+      },
+      release: () => calls.push('release'),
+    };
+    const db = { connect: async () => client };
+    expect(await A.reserveRun('u1', 5, { db })).toBe(true);
+    expect(calls[0]).toBe('BEGIN');
+    expect(calls[1]).toMatch(/pg_advisory_xact_lock\(hashtext\(\$1\)\)/);
+    expect(calls[2]).toMatch(/count\(\*\)/);
+    expect(calls[3]).toMatch(/^INSERT INTO usage_events \(user_id, kind, endpoint\) VALUES \(\$1, 'sandbox', \$2\)$/);
+    expect(calls.slice(4)).toEqual(['COMMIT', 'release']);
+    calls.length = 0;
+    expect(await A.reserveRun('u1', 5, { db })).toBe(false);
+    expect(calls.slice(-2)).toEqual(['ROLLBACK', 'release']);
+  });
+
+  it('two requests at once cannot both take the last run', async () => {
+    let n = 59;
+    let locked = Promise.resolve();
+    const db = {
+      connect: async () => {
+        let unlock = null;
+        return {
+          query: async (sql) => {
+            if (/pg_advisory_xact_lock/.test(sql)) {
+              const prev = locked;
+              locked = new Promise((r) => { unlock = r; });
+              await prev;
+            }
+            if (/count\(\*\)/.test(sql)) { await new Promise((r) => setTimeout(r, 5)); return { rows: [{ n }] }; }
+            if (/INSERT/.test(sql)) n++;
+            if (/^(COMMIT|ROLLBACK)$/.test(sql) && unlock) unlock();
+            return { rows: [] };
+          },
+          release: () => {},
+        };
+      },
+    };
+    const got = await Promise.all([A.reserveRun('u1', 60, { db }), A.reserveRun('u1', 60, { db })]);
+    expect(got.filter(Boolean)).toHaveLength(1);
+    expect(n).toBe(60);
+  });
+
+  it('a turn reserves every run for its user against the cap', async () => {
+    const { complete } = script([toolTurn(call('x')), toolTurn(call('y', 'c2')), textTurn('ok')]);
+    const asked = [];
+    await A.analyzeForTurn({
+      ...base,
+      deps: { env: { ANALYSIS_RUNS_PER_DAY: '7' }, runsToday: async () => 0, reserveRun: async (u, cap) => { asked.push([u, cap]); return true; }, gather: async () => ({ files: FILES }), complete, run: async () => okRun() },
+    });
+    expect(asked).toEqual([['u1', 7], ['u1', 7]]);
+  });
+
   it('gathers the data, runs, and hands back the charts and the context', async () => {
     const { complete } = script([toolTurn(call('x')), textTurn('ok')]);
     const r = await A.analyzeForTurn({
       ...base,
-      deps: { runsToday: async () => 0, gather: async () => ({ files: FILES }), complete, run: async () => okRun({ charts: [{ name: 'c.png', buffer: PNG }] }) },
+      deps: { runsToday: async () => 0, reserveRun: async () => true, gather: async () => ({ files: FILES }), complete, run: async () => okRun({ charts: [{ name: 'c.png', buffer: PNG }] }) },
     });
     expect(r.charts.map((c) => c.name)).toEqual(['c.png']);
     expect(r.context).toContain('c.png (image index 0)');
