@@ -52,7 +52,7 @@ async function find(userId, spec, { db = _db() } = {}) {
 async function fileFor(userId, spec, { db, generate } = {}) {
   const found = await find(userId, spec, db ? { db } : {});
   if (found) return { ...found, kept: true };
-  const g = await (generate || require('./fileGenerator').generateFile)(spec, []);
+  const g = await (generate || require('./fileGenerator').generateFile)(spec.template ? require('./fileTemplates').plainSpec(spec) : spec, []);
   return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false };
 }
 

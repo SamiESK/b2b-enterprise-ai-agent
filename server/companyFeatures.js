@@ -8,6 +8,7 @@ const FEATURES = Object.freeze({
   dailyBrief: Object.freeze({ title: 'Daily brief', detail: 'The Home card and the morning notification' }),
   dataAnalysis: Object.freeze({ title: 'Data analysis', detail: 'Calculations and charts from attached data, run in the server\'s sandbox', offUnlessSet: true }),
   promptLibrary: Object.freeze({ title: 'Prompt library', detail: 'Starter prompts the company publishes for its people', offUnlessSet: true }),
+  skills: Object.freeze({ title: 'Company skills', detail: 'The company\'s own task instructions and Word, Excel and PowerPoint templates, used by the agent when they fit', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -26,6 +27,7 @@ const OFF_MESSAGES = {
   dailyBrief: 'The daily brief is turned off for your organization.',
   dataAnalysis: 'Data analysis is turned off for your organization.',
   promptLibrary: 'The prompt library is turned off for your organization.',
+  skills: 'Company skills are turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({

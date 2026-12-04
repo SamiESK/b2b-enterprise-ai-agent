@@ -24,6 +24,7 @@ const MESSAGES = {
   bad_enabled: 'Send enabled as true or false.',
   bad_order: 'Send ids as the list of this organization\'s prompt ids, in the new order.',
   too_many: `An organization can have up to ${PER_COMPANY} prompts. Remove one first.`,
+  bad_skill: 'Send skillId as the id of one of this organization\'s skills, or null.',
   nothing_to_change: 'Nothing to change.',
 };
 
@@ -95,8 +96,18 @@ function clean(body, { partial = false } = {}) {
     else if (typeof b.enabled !== 'boolean') throw httpError(400, 'bad_enabled');
     else out.enabled = b.enabled;
   }
+  if (!partial || b.skillId !== undefined) {
+    if (b.skillId === undefined || b.skillId === null || b.skillId === '') out.skillId = null;
+    else if (!_uuid(b.skillId)) throw httpError(400, 'bad_skill');
+    else out.skillId = _uuid(b.skillId);
+  }
   if (partial && !Object.keys(out).length) throw httpError(400, 'nothing_to_change');
   return out;
+}
+
+async function _checkSkill(companyId, skillId, db) {
+  if (!skillId) return;
+  if (!(await require('./companySkills').sameCompany(companyId, skillId, { db }))) throw httpError(400, 'bad_skill');
 }
 
 async function _checkMembers(companyId, audience, db) {
@@ -125,6 +136,7 @@ function view(r) {
     attachmentHint: r.attachment_hint || null,
     audience: _audience(r.audience),
     enabled: r.enabled !== false,
+    skillId: r.skill_id || null,
     position: Number(r.position) || 0,
     createdAt: _iso(r.created_at),
     updatedAt: _iso(r.updated_at),
@@ -132,16 +144,18 @@ function view(r) {
 }
 
 function memberView(r) {
-  return { id: r.id, title: r.title, prompt: r.prompt, attachmentHint: r.attachment_hint || null };
+  return { id: r.id, title: r.title, prompt: r.prompt, attachmentHint: r.attachment_hint || null, skillId: r.live_skill_id || null, skillName: r.live_skill_id ? r.skill_name : null };
 }
 
-const COLS = 'id, title, prompt, attachment_hint, audience, enabled, position, created_at, updated_at';
+const COLS = 'id, title, prompt, attachment_hint, audience, enabled, skill_id, position, created_at, updated_at';
+const SKILL_COLS = `(SELECT s.id FROM company_skills s WHERE s.id = company_prompts.skill_id AND s.status = 'published') AS live_skill_id,
+       (SELECT s.name FROM company_skills s WHERE s.id = company_prompts.skill_id) AS skill_name`;
 
 async function listForUser(companyId, userId, { db = pool } = {}) {
   const id = _company(companyId);
   const uid = _uuid(userId);
   const { rows } = await db.query(
-    `SELECT ${COLS} FROM company_prompts
+    `SELECT ${COLS}, ${SKILL_COLS} FROM company_prompts
       WHERE company_id = $1 AND enabled
         AND (NOT (audience ? 'users') OR audience->'users' ? $2)
       ORDER BY position, created_at, id`,
@@ -195,13 +209,14 @@ async function add(companyId, userId, body, { db = pool } = {}) {
   const id = _company(companyId);
   const c = clean(body);
   await _checkMembers(id, c.audience, db);
+  await _checkSkill(id, c.skillId, db);
   const { rows } = await db.query(
-    `INSERT INTO company_prompts (company_id, title, prompt, attachment_hint, audience, enabled, position, created_by, updated_by)
-     SELECT $1, $2, $3, $4, $5::jsonb, $6, COALESCE(MAX(position) + 1, 0), $7, $7
+    `INSERT INTO company_prompts (company_id, title, prompt, attachment_hint, audience, enabled, skill_id, position, created_by, updated_by)
+     SELECT $1, $2, $3, $4, $5::jsonb, $6, $9::uuid, COALESCE(MAX(position) + 1, 0), $7, $7
        FROM company_prompts WHERE company_id = $1
      HAVING COUNT(*) < $8
      RETURNING ${COLS}`,
-    [id, c.title, c.prompt, c.attachmentHint, JSON.stringify(c.audience), c.enabled, _uuid(userId), PER_COMPANY]
+    [id, c.title, c.prompt, c.attachmentHint, JSON.stringify(c.audience), c.enabled, _uuid(userId), PER_COMPANY, c.skillId]
   );
   if (!rows[0]) throw httpError(409, 'too_many');
   return view(rows[0]);
@@ -213,6 +228,7 @@ async function update(companyId, promptId, userId, body, { db = pool } = {}) {
   if (!pid) throw httpError(404, 'not_found');
   const c = clean(body, { partial: true });
   if (c.audience) await _checkMembers(id, c.audience, db);
+  if (c.skillId) await _checkSkill(id, c.skillId, db);
   const sets = [];
   const args = [id, pid, _uuid(userId)];
   const put = (col, v, cast = '') => { args.push(v); sets.push(`${col} = $${args.length}${cast}`); };
@@ -221,6 +237,7 @@ async function update(companyId, promptId, userId, body, { db = pool } = {}) {
   if (c.attachmentHint !== undefined) put('attachment_hint', c.attachmentHint);
   if (c.audience !== undefined) put('audience', JSON.stringify(c.audience), '::jsonb');
   if (c.enabled !== undefined) put('enabled', c.enabled);
+  if (c.skillId !== undefined) put('skill_id', c.skillId, '::uuid');
   const { rows } = await db.query(
     `UPDATE company_prompts SET ${sets.join(', ')}, updated_by = $3, updated_at = NOW()
       WHERE company_id = $1 AND id = $2 RETURNING ${COLS}`,

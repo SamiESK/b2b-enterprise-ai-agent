@@ -165,6 +165,7 @@ function decide(c, fx = fixtures) {
     rules: true,
     file: !!file && !web,
     datasource: dataSources && !cut,
+    skill: !!c.skillId || (!!c.skills && !web),
   };
 
   return {

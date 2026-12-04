@@ -96,7 +96,7 @@ describe('the prompt library switch', () => {
 describe('cleaning what an admin sends', () => {
   it('keeps the title on one line, keeps line breaks in the prompt and drops control characters', () => {
     expect(P.clean({ title: ' Board\nreport\u0007 ', prompt: 'Line one\r\nLine two\u0000\n\n\n\nend' })).toEqual({
-      title: 'Board report', prompt: 'Line one\nLine two\n\nend', attachmentHint: null, audience: { all: true }, enabled: true,
+      title: 'Board report', prompt: 'Line one\nLine two\n\nend', attachmentHint: null, audience: { all: true }, enabled: true, skillId: null,
     });
   });
 
@@ -132,7 +132,7 @@ describe('what a member sees', () => {
   it('only enabled prompts of their organization meant for them', async () => {
     expect((await P.listForUser(CO, ME)).map((r) => r.id)).toEqual([P_ALL]);
     expect((await P.listForUser(CO, YOU)).map((r) => r.id)).toEqual([P_ALL, P_YOU]);
-    expect(Object.keys((await P.listForUser(CO, ME))[0]).sort()).toEqual(['attachmentHint', 'id', 'prompt', 'title']);
+    expect(Object.keys((await P.listForUser(CO, ME))[0]).sort()).toEqual(['attachmentHint', 'id', 'prompt', 'skillId', 'skillName', 'title']);
   });
 });
 
