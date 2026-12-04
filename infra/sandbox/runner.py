@@ -484,9 +484,9 @@ def make_server(conf):
     os.chmod(path, 0o600)
     if isolated() and conf['socket_uid'] >= 0:
         gid = conf['socket_gid'] if conf['socket_gid'] >= 0 else conf['socket_uid']
+        os.chmod(folder, 0o700)
         for p in (folder, path):
             os.chown(p, conf['socket_uid'], gid)
-        os.chmod(folder, 0o700)
     server.gate = gate
     return server
 
