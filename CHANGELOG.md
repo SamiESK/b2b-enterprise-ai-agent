@@ -32,7 +32,7 @@ An entry:
 - Area: clients
 - Needs: the next GOFSCO app build (the company name on the GOFSCO server is already changed)
 - Effect: The app, installer, Start menu entry and window title say "GOFSCO AI Agent". The app's data folder follows the name, so after that update people sign in again and local settings start fresh. Issue #68.
-- Pull request: (this pull request)
+- Pull request: #69
 
 ### 2026-12-04  Files, charts and named data sources stay off the web search path; notes only when asked
 - Requested by: GOFSCO
