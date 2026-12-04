@@ -60,7 +60,7 @@ async function getMeeting(userId, id, { transcript = false } = {}) {
 async function listNotes(userId, { query, limit, arabic = false } = {}) {
   const rows = await _wordSearch({
     select: 'id, title, body, updated_at', from: 'notes', fields: ['title', 'body'],
-    arabicCol: arabic === true ? 'search_text' : null,
+    arabicCol: arabic === true ? require('./textNormalize').SEARCH_EXPR.notes : null,
     userId, query, order: 'updated_at DESC', limit: F.clampLimit(limit, { dflt: 15, max: 50 }),
   });
   return { notes: rows.map(F.noteListItem) };

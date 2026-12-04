@@ -1220,8 +1220,7 @@ async function generatePptx(spec, images = [], { theme } = {}) {
 }
 
 async function _pptOneParagraphProps(buffer) {
-  let JSZip;
-  try { JSZip = require('jszip'); } catch { return buffer; }
+  const JSZip = require('jszip');
   const zip = await JSZip.loadAsync(buffer);
   let changed = false;
   for (const n of Object.keys(zip.files).filter((x) => /^ppt\/slides\/slide\d+\.xml$/.test(x))) {

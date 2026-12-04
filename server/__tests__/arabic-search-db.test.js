@@ -6,8 +6,10 @@ const require = createRequire(import.meta.url);
 const { takeTurn, WAIT_MS } = require('./fixtures/realDbTurn');
 
 describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database', () => {
-  let pool, M, T, endTurn, userId;
+  let pool, M, T, endTurn, userId, admin;
   const saved = {};
+  const OWN_DB = 'qmtest_arabic_search';
+  const ownUrl = () => { const u = new URL(URL_); u.pathname = `/${OWN_DB}`; return u.toString(); };
 
   const AR_FACT = 'ميزانيةُ مستشفى الملك فهد لعام ٢٠٢٦ هي أربعة ملايين';
   const AR_CHUNK = 'تقرير المدرسة: عدد الطلاب ٤٢٠ طالباً';
@@ -15,14 +17,18 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
 
   beforeAll(async () => {
     endTurn = await takeTurn(URL_);
+    const { Client } = require('pg');
+    admin = new Client({ connectionString: URL_ });
+    await admin.connect();
+    await admin.query(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`);
+    await admin.query(`CREATE DATABASE ${OWN_DB}`);
     for (const k of ['DATABASE_URL', 'DB_SSL', 'DB_HOST']) saved[k] = process.env[k];
-    process.env.DATABASE_URL = URL_;
+    process.env.DATABASE_URL = ownUrl();
     process.env.DB_SSL = 'false';
     delete process.env.DB_HOST;
     pool = require('../db').pool;
-    await pool.query('DROP SCHEMA public CASCADE');
-    await pool.query('CREATE SCHEMA public');
     await require('../migrations').runMigrations();
+    await require('../textNormalize').buildSearchIndexes({ pool, log: { warn: () => {} } });
     require('../aiServices').getEmbedding = async () => { throw new Error('no embeddings in this test'); };
     M = require('../memory');
     T = require('../textNormalize');
@@ -33,28 +39,48 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
   afterAll(async () => {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     try { await pool.end(); } catch { }
+    try { await admin.query(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`); await admin.end(); } catch { }
     if (endTurn) await endTurn();
   });
 
-  it('the migration adds the search text to a database that already has memories, fills it for them, and runs again without change', async () => {
-    await pool.query('ALTER TABLE user_memory DROP COLUMN search_text');
-    await pool.query('ALTER TABLE memory_chunks DROP COLUMN search_text');
-    await pool.query('ALTER TABLE notes DROP COLUMN search_text');
+  it('the migration adds only the function and expression indexes: no table, and no vector index, is rewritten, and it runs again without change', async () => {
+    const files = async () => (await pool.query(`SELECT relname, pg_relation_filenode(oid::regclass) AS f FROM pg_class
+      WHERE relname IN ('user_memory', 'memory_chunks', 'notes', 'idx_user_memory_embedding', 'idx_memory_chunks_embedding') ORDER BY relname`)).rows;
+    for (const ix of T.SEARCH_INDEXES) await pool.query(`DROP INDEX IF EXISTS ${ix.name}`);
+    await pool.query(`DROP FUNCTION IF EXISTS qm_search_text(text)`);
     await pool.query(`INSERT INTO notes (user_id, title, body) VALUES ($1, 'مُذكّرة', 'قبل الترحيل')`, [userId]);
     await pool.query(`INSERT INTO user_memory (user_id, content, memory_type) VALUES ($1, $2, 'fact'), ($1, $3, 'fact')`, [userId, AR_FACT, EN_FACT]);
     await pool.query(`INSERT INTO memory_chunks (user_id, source_type, content) VALUES ($1, 'file', $2)`, [userId, AR_CHUNK]);
+    const before = await files();
+    expect(before).toHaveLength(5);
 
     await require('../migrations').runMigrations();
+    const built = await T.buildSearchIndexes({ pool, log: { warn: () => {} } });
+    expect(built.made.sort()).toEqual(['idx_memory_chunks_search_trgm', 'idx_notes_search_trgm', 'idx_user_memory_search_trgm']);
     await require('../migrations').runMigrations();
+    expect((await T.buildSearchIndexes({ pool, log: { warn: () => {} } })).made).toEqual([]);
 
-    const { rows } = await pool.query('SELECT content, search_text FROM user_memory UNION ALL SELECT content, search_text FROM memory_chunks');
-    expect(rows).toHaveLength(3);
-    for (const r of rows) expect(r.search_text, r.content).toBe(T.normalizeSearch(r.content));
-    const { rows: [note] } = await pool.query(`SELECT search_text FROM notes WHERE title = 'مُذكّرة'`);
-    expect(note.search_text).toBe('مذكره قبل الترحيل');
-    const { rows: [col] } = await pool.query(`SELECT is_generated FROM information_schema.columns WHERE table_name = 'user_memory' AND column_name = 'search_text'`);
-    expect(col.is_generated).toBe('ALWAYS');
+    expect(await files()).toEqual(before);
+    const { rows: cols } = await pool.query(`SELECT table_name FROM information_schema.columns WHERE column_name = 'search_text'`);
+    expect(cols).toEqual([]);
+    const { rows: ixs } = await pool.query(`SELECT c.relname, i.indisvalid, pg_get_indexdef(i.indexrelid) AS def FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname LIKE '%_search_trgm' ORDER BY c.relname`);
+    expect(ixs.map((r) => [r.relname, r.indisvalid])).toEqual([['idx_memory_chunks_search_trgm', true], ['idx_notes_search_trgm', true], ['idx_user_memory_search_trgm', true]]);
+    for (const r of ixs) expect(r.def).toMatch(/USING gin \(qm_search_text\(/);
   }, 120000);
+
+  it('the Arabic search expression can use its index', async () => {
+    const c = await pool.connect();
+    try {
+      await c.query('SET enable_seqscan = off');
+      const { rows } = await c.query(`EXPLAIN SELECT 1 FROM user_memory WHERE ${T.SEARCH_EXPR.user_memory} LIKE '%ميزانيه%'`);
+      expect(rows.map((r) => r['QUERY PLAN']).join('\n')).toMatch(/idx_user_memory_search_trgm/);
+      const { rows: n } = await c.query(`EXPLAIN SELECT 1 FROM notes WHERE ${T.SEARCH_EXPR.notes} ILIKE '%ميزانيه%'`);
+      expect(n.map((r) => r['QUERY PLAN']).join('\n')).toMatch(/idx_notes_search_trgm/);
+    } finally {
+      await c.query('RESET enable_seqscan');
+      c.release();
+    }
+  });
 
   it('the database and the server normalize text the same way', async () => {
     const samples = ['أحمد وإبراهيم وآمنة', 'مَدْرَسَةٌ', 'مستشفى', 'مـــحمد', '٠١٢٣٤٥٦٧٨٩ ۰۱۲۳۴۵۶۷۸۹', 'Budget Q3 ٱلكتاب', AR_FACT];
@@ -64,10 +90,10 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
     }
   });
 
-  it('a new memory gets its search text when it is written', async () => {
+  it('a memory written now is found through the same expression', async () => {
     await pool.query(`INSERT INTO user_memory (user_id, content, memory_type) VALUES ($1, 'اجتماعُ الإدارة يوم الأحد', 'fact')`, [userId]);
-    const { rows: [r] } = await pool.query(`SELECT search_text FROM user_memory WHERE content LIKE 'اجتماع%'`);
-    expect(r.search_text).toBe('اجتماع الاداره يوم الاحد');
+    const { rows: [r] } = await pool.query(`SELECT ${T.SEARCH_EXPR.user_memory} AS t FROM user_memory WHERE content LIKE 'اجتماع%'`);
+    expect(r.t).toBe('اجتماع الاداره يوم الاحد');
   });
 
   it('an Arabic question finds an Arabic memory by keyword with the switch on, spelled differently; with it off the keyword half finds nothing', async () => {
@@ -83,8 +109,8 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
   it('notes: an Arabic question finds an Arabic note spelled differently with the switch on, and only then; English note search is unchanged', async () => {
     const S = require('../aiAppsService');
     await pool.query(`INSERT INTO notes (user_id, title, body) VALUES ($1, 'ميزانيةُ المستشفى', 'أربعة ملايين لعام ٢٠٢٦'), ($1, 'Offsite', 'The offsite budget is 18,000')`, [userId]);
-    const { rows: [n] } = await pool.query(`SELECT search_text FROM notes WHERE title LIKE 'ميزانية%'`);
-    expect(n.search_text).toBe('ميزانيه المستشفي اربعه ملايين لعام 2026');
+    const { rows: [n] } = await pool.query(`SELECT ${T.SEARCH_EXPR.notes} AS t FROM notes WHERE title LIKE 'ميزانية%'`);
+    expect(n.t).toBe('ميزانيه المستشفي اربعه ملايين لعام 2026');
     const on = await S.listNotes(userId, { query: 'ميزانيه المستشفي 2026', arabic: true });
     expect(on.notes.map((x) => x.title)).toEqual(['ميزانيةُ المستشفى']);
     const off = await S.listNotes(userId, { query: 'ميزانيه المستشفي 2026' });

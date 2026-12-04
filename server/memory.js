@@ -858,7 +858,7 @@ async function retrieveRelevantMemories(userId, queryText, limit = MEM.retrieval
         .replace(/[^a-z0-9\s]/g, ' ')
         .split(/\s+/)
         .filter(w => w.length >= MEM.keywordMinLength && !KEYWORD_STOPWORDS.has(w));
-    const kwCol = arabic ? 'search_text' : 'lower(content)';
+    const kwCol = arabic ? require('./textNormalize').SEARCH_EXPR.user_memory : 'lower(content)';
 
     const tasks = [];
 

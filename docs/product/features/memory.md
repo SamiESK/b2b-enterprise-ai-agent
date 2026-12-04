@@ -1,6 +1,6 @@
 # Memory
 
-Last updated: 2026-12-04 20:09 UTC
+Last updated: 2026-12-04 21:28 UTC
 Maintained by: EWP
 Status: draft
 
@@ -30,7 +30,8 @@ each chat. Users open the Memory view when they want to check or correct it.
   the stored notes are compared after the same normalization (alef forms,
   taa marbuta, alef maqsura, diacritics, tatweel and Arabic-Indic digits), and
   the article "al" is ignored in the question, so "المستشفي" finds
-  "مستشفى". The normalized text is a stored column kept by the database.
+  "مستشفى". The database normalizes with one SQL function and keeps a search index on
+  it; no normalized copy is stored and the memory tables are not rewritten.
 - Each user's memory is private to that user.
 - Outside services: the AI provider takes the notes (Anthropic for GOFSCO).
   Embeddings stay on the server.

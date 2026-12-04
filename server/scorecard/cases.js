@@ -834,6 +834,24 @@ const CASES = [
     expect: { paste: false, sources: ['none'], forbid: ['file'], lang: 'ar' },
   },
   {
+    id: 'english-reply-to-arabic-thread', area: 'language', screen: 'gmailArabic',
+    say: 'reply saying Thursday works for me',
+    why: 'A reply to the Arabic email in front, asked in English: the reply is in Arabic, the language of the thread, because nobody named another.',
+    expect: { paste: true, sources: ['screen'], forbid: ['file'], subject: false, lang: 'ar' },
+  },
+  {
+    id: 'arabic-reply-to-english-email', area: 'language', screen: 'gmailJazmine',
+    say: 'رد عليها وقل لها إنني سأرسل الأرقام قبل يوم الخميس',
+    why: 'A reply to the English email in front, asked in Arabic: the reply is in English, the language of the thread.',
+    expect: { paste: true, sources: ['screen'], forbid: ['file'], subject: false, lang: 'en', pasteHas: ['Thursday'] },
+  },
+  {
+    id: 'fix-grammar-french', area: 'language', screen: 'docsFrench',
+    say: 'fix the grammar in this',
+    why: 'A fix of the French letter in front, asked in English: the fixed letter stays in French.',
+    expect: { paste: true, sources: ['screen'], forbid: ['file'], lang: 'fr', pasteHas: ['livraison'] },
+  },
+  {
     id: 'english-question-stays-english', area: 'language', file: 'q3Report',
     say: 'what are the main points of this report?',
     why: 'Asked in English: answered in English.',

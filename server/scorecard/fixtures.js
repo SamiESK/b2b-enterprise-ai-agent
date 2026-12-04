@@ -123,6 +123,13 @@ const SCREENS = {
     'From: Hill, Jazmine <jazmine.hill@northwind.co>\nTo: Jordan Ellis <jordan.ellis@northwind.co>\nSubject: Q3 numbers + offsite\n\n'
     + 'Hi Jordan,\n\nCould you send me the final Q3 numbers before Thursday’s board call? '
     + 'Also, are we still doing the offsite in June?\n\nThanks,\nJazmine'),
+  gmailArabic: screen('Google Chrome', 'موعد الاجتماع - jordan.ellis@northwind.co - Gmail',
+    'From: خالد العتيبي <khalid@northwind.co>\nTo: Jordan Ellis <jordan.ellis@northwind.co>\nSubject: موعد الاجتماع\n\n'
+    + 'مرحباً جوردن،\n\nهل يناسبك أن نلتقي يوم الخميس لمراجعة عرض الأسعار؟ '
+    + 'أرجو أن تخبرني بالوقت المناسب لك.\n\nمع التحية،\nخالد'),
+  docsFrench: screen('Google Chrome', 'Lettre au client - Google Docs',
+    'Madame Dubois,\n\nJe vous écris pour vous confirmé que la livraison seront le lundi 7 décembre. '
+    + 'Nous restons a votre disposition pour toute questions.\n\nCordialement,\nJordan Ellis'),
   slackLaunch: screen('Slack', '#launch - Northwind - Slack',
     'Sam Ortiz  10:02 AM\nQA found two blockers, let’s push the launch to Thursday\n\n'
     + 'Lee Park  10:04 AM\nagreed, Thursday 10am PT works for me\n\n'

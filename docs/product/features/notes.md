@@ -1,6 +1,6 @@
 # Notes
 
-Last updated: 2026-12-04 20:09 UTC
+Last updated: 2026-12-04 21:28 UTC
 Maintained by: EWP
 Status: draft
 
@@ -25,8 +25,8 @@ agent, and get help rewriting it.
 - When the agent searches notes, it matches the words of the question. With
   the `arabicText` company switch on, Arabic words match however they are
   spelled (alef forms, taa marbuta, alef maqsura, diacritics, tatweel,
-  Arabic-Indic digits, and the article "al" in the question), using a stored
-  search column the database keeps for each note.
+  Arabic-Indic digits, and the article "al" in the question), using a search
+  index the database keeps on the normalized text (no stored copy).
 - Transforms send the note text to the AI and put the rewritten text back.
 - Outside services: the AI provider, for transforms and answers.
 

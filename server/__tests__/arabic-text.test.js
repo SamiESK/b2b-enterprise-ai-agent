@@ -25,12 +25,62 @@ describe('Arabic search text is normalized the same way for the query and the st
     expect(T.keywordWords('100% of_the %x', { minLength: 1 })).toEqual(['100', 'of', 'the', 'x']);
   });
 
-  it('the stored column is a generated column from one SQL function, added only if missing', () => {
+  it('one SQL function, no stored column: nothing in the migrations alters or rewrites a table', () => {
+    expect(T.SEARCH_TEXT_MIGRATIONS).toHaveLength(1);
     expect(T.SEARCH_TEXT_MIGRATIONS[0]).toMatch(/CREATE OR REPLACE FUNCTION qm_search_text\(t text\)[\s\S]*IMMUTABLE/);
-    for (const table of ['user_memory', 'memory_chunks']) {
-      expect(T.SEARCH_TEXT_MIGRATIONS.some((s) => s.includes(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS search_text TEXT GENERATED ALWAYS AS (qm_search_text(content)) STORED`)), table).toBe(true);
-    }
-    expect(require_('../migrations').STATEMENTS.slice(-T.SEARCH_TEXT_MIGRATIONS.length)).toEqual([...T.SEARCH_TEXT_MIGRATIONS]);
+    expect(T.SEARCH_TEXT_MIGRATIONS.join('\n')).not.toMatch(/ALTER TABLE|GENERATED|\bsearch_text\b/);
+    expect(require_('../migrations').STATEMENTS.slice(-1)).toEqual([...T.SEARCH_TEXT_MIGRATIONS]);
+    expect(T.SEARCH_EXPR).toEqual({ user_memory: 'qm_search_text(content)', memory_chunks: 'qm_search_text(content)', notes: "qm_search_text(title || ' ' || body)" });
+  });
+
+  it('the indexes are built one at a time, concurrently, outside a transaction; a valid one is kept, a broken one is rebuilt, and no pg_trgm is a warning, not a failure', async () => {
+    const run = async ({ trgm = 'public', state = {} } = {}) => {
+      const sql = [];
+      const warn = [];
+      const query = async (q, params) => {
+        sql.push(q);
+        if (/FROM pg_extension/.test(q)) return { rows: trgm ? [{ s: trgm }] : [] };
+        if (/FROM pg_index/.test(q)) return { rows: params[0] in state ? [{ valid: state[params[0]] }] : [] };
+        return { rows: [] };
+      };
+      const r = await T.ensureSearchIndexes(query, { log: { warn: (m) => warn.push(m) } });
+      return { sql, warn, r };
+    };
+    const fresh = await run();
+    const creates = fresh.sql.filter((q) => /CREATE INDEX/.test(q));
+    expect(creates).toEqual([
+      'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_user_memory_search_trgm ON user_memory USING gin ((qm_search_text(content)) "public".gin_trgm_ops)',
+      'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memory_chunks_search_trgm ON memory_chunks USING gin ((qm_search_text(content)) "public".gin_trgm_ops)',
+      "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notes_search_trgm ON notes USING gin ((qm_search_text(title || ' ' || body)) \"public\".gin_trgm_ops)",
+    ]);
+    expect(fresh.sql.some((q) => /BEGIN|DO \$\$|ALTER TABLE/.test(q))).toBe(false);
+    const again = await run({ state: { idx_user_memory_search_trgm: true, idx_memory_chunks_search_trgm: false, idx_notes_search_trgm: true } });
+    expect(again.sql.filter((q) => /INDEX CONCURRENTLY/.test(q))).toEqual([
+      'DROP INDEX CONCURRENTLY IF EXISTS idx_memory_chunks_search_trgm',
+      'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_memory_chunks_search_trgm ON memory_chunks USING gin ((qm_search_text(content)) "public".gin_trgm_ops)',
+    ]);
+    const none = await run({ trgm: null });
+    expect(none.sql.some((q) => /CREATE INDEX/.test(q))).toBe(false);
+    expect(none.warn.join(' ')).toMatch(/pg_trgm is not installed/);
+  });
+
+  it('they are built after the server starts listening, in the background, never inside the migrations', () => {
+    const fs = require_('node:fs');
+    expect(fs.readFileSync(require_.resolve('../migrations'), 'utf8')).not.toMatch(/SearchIndexes/);
+    expect(fs.readFileSync(require_.resolve('../index'), 'utf8')).toMatch(/startBackgroundJobs\(\);\s*if \(mayMigrate\) require\('\.\/textNormalize'\)\.buildSearchIndexes\(\)\.catch\(/);
+  });
+
+  it('one server builds them at a time, with a lock timeout so a long transaction cannot hold it forever', async () => {
+    const sql = [];
+    const client = { query: async (q) => { sql.push(q); if (/pg_try_advisory_lock/.test(q)) return { rows: [{ ok: true }] }; if (/FROM pg_extension/.test(q)) return { rows: [] }; return { rows: [] }; }, release: () => sql.push('release') };
+    await T.buildSearchIndexes({ pool: { connect: async () => client }, lockTimeoutMs: 5000, log: { warn: () => {} } });
+    expect(sql[0]).toMatch(/pg_try_advisory_lock/);
+    expect(sql).toContain('SET lock_timeout = 5000');
+    expect(sql.slice(-3)).toEqual(['RESET lock_timeout', 'SELECT pg_advisory_unlock($1)', 'release']);
+    const busy = [];
+    const other = { query: async (q) => { busy.push(q); return { rows: [{ ok: false }] }; }, release: () => busy.push('release') };
+    expect((await T.buildSearchIndexes({ pool: { connect: async () => other } })).skipped).toBe(true);
+    expect(busy.some((q) => /CREATE INDEX|SET lock_timeout/.test(q))).toBe(false);
   });
 });
 
@@ -45,9 +95,6 @@ describe('notes search words', () => {
   it('without it, notes search words are as before', () => {
     expect(A.searchWords('ما هي ميزانية المستشفى؟')).toEqual(['ميزانية', 'المستشفى']);
     expect(A.searchWords('the offsite budgets')).toEqual(['offsite', 'budget']);
-  });
-  it('notes get a generated search column from title and body', () => {
-    expect(T.SEARCH_TEXT_MIGRATIONS.some((s) => s.includes(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS search_text TEXT GENERATED ALWAYS AS (qm_search_text(title || ' ' || body)) STORED`))).toBe(true);
   });
 });
 
@@ -69,7 +116,8 @@ describe('the model is told which language to answer in', () => {
   it('one rule for any language: the language of the user\'s message, files in the language asked for', () => {
     const P = require_('../actionEngine').__prompt;
     for (const prompt of [P.COMBINED_SYSTEM_PROMPT, P.COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, P.livePrompt({})]) {
-      expect(prompt).toMatch(/LANGUAGE: answer in the language the user wrote their message in, whatever that language is/);
+      expect(prompt).toMatch(/LANGUAGE: what you say TO the user .* is in the language the user wrote their message in, whatever that language is/);
+      expect(prompt).toMatch(/a draft, a reply, a message to send, a rewrite or a fix of existing text\) follows the language of the thread it answers or of the text being changed, unless the user names a language/);
     }
     const prompt = P.COMBINED_SYSTEM_PROMPT;
     expect(prompt).toMatch(/A file you make is written in the language they ask for/);

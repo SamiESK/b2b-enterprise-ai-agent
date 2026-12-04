@@ -120,7 +120,7 @@ describe('what the user chose to keep is not aged out', () => {
 describe('keyword retrieval is index-driven', () => {
   const body = fnBody(MEMORY, 'retrieveRelevantMemories');
   it('both keyword queries admit only rows containing a term', () => {
-    expect(body).toMatch(/const kwCol = arabic \? 'search_text' : 'lower\(content\)';/);
+    expect(body).toMatch(/const kwCol = arabic \? require\('\.\/textNormalize'\)\.SEARCH_EXPR\.user_memory : 'lower\(content\)';/);
     expect(body).toMatch(/const kwAny = words\.map\(\(_, i\) => `\$\{kwCol\} LIKE \$\$\{i \+ 2\}`\)\.join\(' OR '\);/);
     expect((body.match(/AND \(\$\{kwAny\}\)/g) || []).length).toBe(2);
   });

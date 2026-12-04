@@ -349,6 +349,18 @@ describe('judging an answer', () => {
     expect(live.judgeLive(ar, { answer: withFile, made: live.actionsIn(withFile) }).status).toBe('ok');
   });
 
+  it('a draft or fix is judged on the pasted text: a reply in the thread\'s language passes, one in the asker\'s does not; French is told from English', () => {
+    const ar = { expect: { sources: ['screen'], paste: true, lang: 'ar' } };
+    const fr = { expect: { sources: ['screen'], paste: true, lang: 'fr' } };
+    const arabicDraft = 'INTENT:reply PASTE:true SEARCH:none IMAGES:none\nمرحباً خالد، يوم الخميس يناسبني تماماً. مع التحية، جوردن';
+    const englishDraft = 'INTENT:reply PASTE:true SEARCH:none IMAGES:none\nHi Khalid, Thursday works for me. Best, Jordan';
+    expect(live.judgeLive(ar, { answer: arabicDraft, paste: true, made: new Set() }).status).toBe('ok');
+    expect(live.judgeLive(ar, { answer: englishDraft, paste: true, made: new Set() }).misses).toEqual(['the pasted text is in English where Arabic was asked for']);
+    expect(live.languageOf('Je vous écris pour vous confirmer que la livraison sera le lundi 7 décembre.')).toBe('fr');
+    expect(live.languageOf('I am writing to confirm that the delivery will be on Monday.')).toBe('en');
+    expect(live.judgeLive(fr, { answer: 'I am writing to confirm the delivery is on Monday.', paste: true, made: new Set() }).misses).toEqual(['the pasted text is in English where French was asked for']);
+  });
+
   it('a file of another type than the one asked for is a miss; one with no block in the answer is not judged', () => {
     const c = { expect: { sources: ['none'], actions: ['file'], fileType: ['md'] } };
     expect(live.judgeLive(c, { answer: 'x', made: new Set(['file']), fileType: 'pdf' }).misses).toEqual(['makes a pdf file where md was asked for']);

@@ -51,23 +51,57 @@ const SEARCH_TEXT_MIGRATIONS = Object.freeze([
        'آأإٱىة٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹',
        'اااايه01234567890123456789')
    $fn$`,
-  `ALTER TABLE user_memory ADD COLUMN IF NOT EXISTS search_text TEXT GENERATED ALWAYS AS (${SQL_FUNCTION}(content)) STORED`,
-  `ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS search_text TEXT GENERATED ALWAYS AS (${SQL_FUNCTION}(content)) STORED`,
-  `ALTER TABLE notes ADD COLUMN IF NOT EXISTS search_text TEXT GENERATED ALWAYS AS (${SQL_FUNCTION}(title || ' ' || body)) STORED`,
-  `DO $$
-   DECLARE s TEXT;
-   BEGIN
-     SELECT n.nspname INTO s FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
-      WHERE e.extname = 'pg_trgm';
-     IF s IS NOT NULL THEN
-       EXECUTE format('CREATE INDEX IF NOT EXISTS idx_notes_search_trgm ON notes USING gin (search_text %I.gin_trgm_ops)', s);
-       EXECUTE format('CREATE INDEX IF NOT EXISTS idx_user_memory_search_trgm ON user_memory USING gin (search_text %I.gin_trgm_ops)', s);
-       EXECUTE format('CREATE INDEX IF NOT EXISTS idx_memory_chunks_search_trgm ON memory_chunks USING gin (search_text %I.gin_trgm_ops)', s);
-     END IF;
-   EXCEPTION WHEN OTHERS THEN
-     RAISE NOTICE 'search_text trigram indexes not created (%), Arabic keyword retrieval stays unindexed', SQLERRM;
-   END $$`,
 ]);
+
+const SEARCH_EXPR = Object.freeze({
+  user_memory: `${SQL_FUNCTION}(content)`,
+  memory_chunks: `${SQL_FUNCTION}(content)`,
+  notes: `${SQL_FUNCTION}(title || ' ' || body)`,
+});
+
+const SEARCH_INDEXES = Object.freeze(Object.entries(SEARCH_EXPR).map(([table, expr]) => Object.freeze({ name: `idx_${table}_search_trgm`, table, expr })));
+
+async function ensureSearchIndexes(query, { log = console } = {}) {
+  const made = [], problems = [];
+  let schema = null;
+  try {
+    const { rows } = await query(`SELECT n.nspname AS s FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'`);
+    schema = rows[0] ? rows[0].s : null;
+  } catch (e) { problems.push(`pg_trgm check failed: ${e.message}`); }
+  if (!schema && !problems.length) problems.push('pg_trgm is not installed: Arabic keyword search stays unindexed');
+  for (const ix of schema ? SEARCH_INDEXES : []) {
+    try {
+      const { rows } = await query('SELECT i.indisvalid AS valid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = $1', [ix.name]);
+      if (rows[0] && rows[0].valid) continue;
+      if (rows[0]) await query(`DROP INDEX CONCURRENTLY IF EXISTS ${ix.name}`);
+      await query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS ${ix.name} ON ${ix.table} USING gin ((${ix.expr}) "${schema.replace(/"/g, '""')}".gin_trgm_ops)`);
+      made.push(ix.name);
+    } catch (e) {
+      problems.push(`${ix.name} not created (${e.message}): Arabic keyword search on ${ix.table} stays unindexed`);
+    }
+  }
+  for (const p of problems) log.warn(`[DB] ${p}`);
+  return { made, problems };
+}
+
+const SEARCH_INDEX_LOCK_KEY = 727274120;
+
+async function buildSearchIndexes({ pool = require('./db').pool, lockTimeoutMs = 120000, log = console } = {}) {
+  const c = await pool.connect();
+  let locked = false;
+  try {
+    locked = (await c.query('SELECT pg_try_advisory_lock($1) AS ok', [SEARCH_INDEX_LOCK_KEY])).rows[0].ok === true;
+    if (!locked) return { made: [], problems: [], skipped: true };
+    await c.query(`SET lock_timeout = ${Math.max(1000, Math.floor(Number(lockTimeoutMs) || 0))}`);
+    return await ensureSearchIndexes((sql, params) => c.query(sql, params), { log });
+  } finally {
+    if (locked) {
+      try { await c.query('RESET lock_timeout'); } catch { }
+      try { await c.query('SELECT pg_advisory_unlock($1)', [SEARCH_INDEX_LOCK_KEY]); } catch { }
+    }
+    c.release();
+  }
+}
 
 async function enabledFor(company, { isOn } = {}) {
   if (!company || !company.id) return false;
@@ -75,4 +109,4 @@ async function enabledFor(company, { isOn } = {}) {
   try { return (await check(company.id, FEATURE)) === true; } catch { return false; }
 }
 
-module.exports = { FEATURE, normalizeSearch, keywordWords, stripArabicPrefix, isArabicWord, enabledFor, SQL_FUNCTION, SEARCH_TEXT_MIGRATIONS, ARABIC_STOPWORDS };
+module.exports = { FEATURE, normalizeSearch, keywordWords, stripArabicPrefix, isArabicWord, enabledFor, SQL_FUNCTION, SEARCH_EXPR, SEARCH_INDEXES, SEARCH_TEXT_MIGRATIONS, ensureSearchIndexes, buildSearchIndexes, ARABIC_STOPWORDS };
