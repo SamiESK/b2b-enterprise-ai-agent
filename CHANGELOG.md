@@ -37,7 +37,7 @@ An entry:
   not work and to try again, and does not give old items as today's news. An
   image attached in the first message of a new chat is now kept, so a later
   "make the PDF again" still has it.
-- Pull request: fixes the third step of #4
+- Pull request: #42 (fixes the third step of #4)
 
 ### 2026-12-04  Data analysis and charts in a sandbox (part 1)
 - Requested by: GOFSCO
