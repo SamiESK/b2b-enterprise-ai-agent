@@ -325,6 +325,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       res.end();
       return;
     }
+    if (req.company && !_continuing && req.body?.promptId) require('../companyPrompts').recordUse(req.company.id, userId, req.body.promptId).catch(() => {});
     const _plan = getPlan(await getUserPlan(userId));
     const _effectiveModel = _plan.modelSelection ? modelPick(preferredModel) : 'auto';
     const _assistantOn = assistantCaps.assistantEnabled();

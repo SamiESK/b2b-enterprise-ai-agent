@@ -34,6 +34,13 @@ An entry:
 - Effect: The AI is told to answer the user in the language they wrote in (any language); a draft, reply or fix of existing text keeps the language of the thread or text unless the user names one. With the switch on: memory and notes keyword search work in Arabic (normalized spelling; the next start builds search indexes concurrently, without rewriting any table); made Word, PowerPoint and Excel files set mainly Arabic text right-to-left, with Arial for Arabic words in PowerPoint; made PDFs draw Arabic readably with an embedded Noto Naskh Arabic font. Off by default: files and search are as before. Issue #120.
 - Pull request: #127
 
+### 2026-12-04  Prompt library (server)
+- Requested by: internal
+- Area: server, infra
+- Needs: server update; the new stack bundle for `qm-onprem prompt`; the switch `promptLibrary` turned on; app screens come in a later desktop build
+- Effect: Nothing changes until the switch is on. Then company admins (or the provider with `qm-onprem prompt` or the staff API) publish starter prompts with a title, text, and optional attachment hint; every member gets the company's enabled prompts from the server. A request sent from a prompt carries its id, and each use is one row in the usage ledger, which gives admins use counts. Part of #122.
+- Pull request: #124
+
 ### 2026-12-04  Sandbox image pinned by digest in one place; published only from a tag on dev
 - Requested by: internal (review)
 - Area: infra
