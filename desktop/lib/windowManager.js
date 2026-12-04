@@ -3,6 +3,7 @@
 const { BrowserWindow, Tray, Menu, nativeImage, screen, app, shell, ipcMain } = require('electron');
 const path = require('path');
 const state = require('./appState');
+const stripOpening = require('./stripOpening');
 const backdrop = require('./backdrop');
 const surfaceGeometry = require('./surfaceGeometry');
 const contextMenu = require('./contextMenu');
@@ -1316,7 +1317,7 @@ function setStripScale(store, scale, opts) {
   if (state.pillViewMode !== 'expanded') {
     if (wantsPreview && !state.stripMorphing) {
       try { store.set('stripScale', s); } catch {}
-      try { expandStrip(store, { screenContext: '', mode: 'command' }); } catch {}
+      try { expandStrip(store, { screenContext: '', mode: 'command', by: stripOpening.PERSON }); } catch {}
     }
     return s;
   }
@@ -2010,6 +2011,7 @@ function createPillWindow(store) {
     state.miniStripWindow = null;
     state.stripUserHeight = null;
     state.pillViewMode = 'collapsed';
+    stripOpening.closed();
     state.stripGlass = false;
     clearInterval(state.floatingPillTrackInterval);
     state.floatingPillTrackInterval = null;
@@ -2077,7 +2079,7 @@ function createTray(store) {
 
   require('./trayController').attach(state.tray, store, {
     activateOverlay: () => activateOverlay(),
-    expandStrip: () => expandStrip(store, { screenContext: "", mode: "command" }),
+    expandStrip: () => expandStrip(store, { screenContext: "", mode: "command", by: stripOpening.PERSON }),
     setGlass: (on) => {
       store.set("disableNativeGlass", !on);
       setGlassDisabled(!on);
@@ -3051,7 +3053,7 @@ function _deliverPendingStripUserMessage(win) {
   else send();
 }
 
-function expandStrip(store, { screenContext = "", mode = "command", hidden = false, noMorph = false } = {}) {
+function expandStrip(store, { screenContext = "", mode = "command", hidden = false, noMorph = false, by = stripOpening.SELF } = {}) {
   if (!hidden) captureLastFocusedApp();
 
   if (!state.miniStripWindow || state.miniStripWindow.isDestroyed()) {
@@ -3064,6 +3066,8 @@ function expandStrip(store, { screenContext = "", mode = "command", hidden = fal
   if (mode) win.webContents.send("strip-mode", mode);
 
   if (hidden) return;
+
+  stripOpening.opened(by, win);
 
   if (state.pillViewMode === 'expanded') {
     if (win.isMinimized()) win.restore();
@@ -3131,6 +3135,7 @@ function collapseStrip(store, { tidy = false, animateOut = false, onCollapsed } 
   const win = state.miniStripWindow;
   if (!win || win.isDestroyed()) { if (onCollapsed) onCollapsed(); return; }
   if (state.pillViewMode !== 'expanded') { if (onCollapsed) onCollapsed(); return; }
+  stripOpening.closed();
   try { require('../ipc/notifyBud').abort('collapse'); } catch { }
   if (animateOut) win.webContents.send("strip-animate-out");
   const _fromNow = win.getBounds();
@@ -3209,11 +3214,12 @@ function isMainWindowVisible() {
 function togglePill(store) {
   if (!state.miniStripWindow || state.miniStripWindow.isDestroyed()) {
     state.pendingScreenContextPromise = getSelectedText().then(sel => sel || null);
-    expandStrip(store, { screenContext: "", mode: "command" });
+    expandStrip(store, { screenContext: "", mode: "command", by: stripOpening.PERSON });
     return;
   }
   if (state.pillViewMode === 'expanded') {
     if (state.miniStripWindow.getOpacity() < 0.05) {
+      stripOpening.opened(stripOpening.PERSON, state.miniStripWindow);
       try { state.miniStripWindow.setOpacity(state.miniStripWindow._targetOpacity ?? 1); } catch {}
       state.miniStripWindow.webContents.send("strip-animate-in");
       pushAppContextToStrip();
@@ -3222,7 +3228,7 @@ function togglePill(store) {
     collapseStrip(store, { tidy: true, animateOut: true });
   } else {
     state.pendingScreenContextPromise = getSelectedText().then(sel => sel || null);
-    expandStrip(store, { screenContext: "", mode: "command" });
+    expandStrip(store, { screenContext: "", mode: "command", by: stripOpening.PERSON });
   }
 }
 

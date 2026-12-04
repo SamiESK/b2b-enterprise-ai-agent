@@ -792,7 +792,7 @@ try {
   if (isLoggedIn) {
     setTimeout(() => windowManager.createPillWindow(store), 500);
     if (store.get("stripAlwaysShow", false)) {
-      setTimeout(() => windowManager.expandStrip(store, { screenContext: "", mode: "command", noMorph: true }), 900);
+      setTimeout(() => windowManager.expandStrip(store, { screenContext: "", mode: "command", noMorph: true, by: "person" }), 900);
     }
     setTimeout(() => {
       try {

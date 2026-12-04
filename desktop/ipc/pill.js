@@ -1467,7 +1467,7 @@ function register(deps) {
 
   ipcMain.on("pill-open-strip", () => {
     setImmediate(() => {
-      try { windowManager.expandStrip(store, { screenContext: "", mode: "command" }); } catch {}
+      try { windowManager.expandStrip(store, { screenContext: "", mode: "command", by: "person" }); } catch {}
     });
     if (state.miniStripWindow && !state.miniStripWindow.isDestroyed()) {
       state.miniStripWindow.webContents.send("strip-state-changed", { open: true });
