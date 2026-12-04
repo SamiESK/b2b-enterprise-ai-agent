@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +15,25 @@ const DOCKERFILE = read('infra/sandbox/Dockerfile');
 const REQS = read('infra/sandbox/requirements.txt');
 const WORKFLOW = read('.github/workflows/sandbox-image.yml');
 const VERSION = read('infra/sandbox/VERSION').trim();
+const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+const PIN_TEXT = read('infra/onprem/stack/sandbox.pin');
+const PIN = Object.fromEntries(PIN_TEXT.trim().split('\n').map((l) => l.split('=')));
+
+const semver = (v) => v.split('.').map(Number);
+const notNewer = (a, b) => { const [x, y] = [semver(a), semver(b)]; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return true; };
+
+function bash(script, env = {}) {
+  const r = spawnSync('bash', ['-c', `set -euo pipefail\n${script}`], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+  return { status: r.status, out: r.stdout, err: r.stderr };
+}
+
+function tmp() { return mkdtempSync(path.join(os.tmpdir(), 'pin-')); }
+
+function fn(name) {
+  const a = QM.indexOf(`\n${name}() {\n`);
+  if (a < 0) throw new Error(`no ${name} in qm-onprem`);
+  return QM.slice(a + 1, QM.indexOf('\n}\n', a + 1) + 3);
+}
 
 function block(text, start) {
   const a = text.indexOf(`\n  ${start}:\n`);
@@ -88,19 +110,187 @@ describe('the sandbox service', () => {
   });
 });
 
-describe('one pinned sandbox version everywhere', () => {
-  it('VERSION is x.y.z and the compose default, qm-onprem and onprem.conf name it', () => {
+describe('the sandbox image is pinned in one place: the stack\'s sandbox.pin', () => {
+  it('sandbox.pin holds a version, a registry digest and a config digest, and nothing else', () => {
+    expect(Object.keys(PIN)).toEqual(['SANDBOX_PIN_TAG', 'SANDBOX_PIN_DIGEST', 'SANDBOX_PIN_CONFIG']);
+    expect(PIN.SANDBOX_PIN_TAG).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(PIN.SANDBOX_PIN_DIGEST).toMatch(DIGEST_RE);
+    expect(PIN.SANDBOX_PIN_CONFIG).toMatch(DIGEST_RE);
+  });
+
+  it('the pin may trail VERSION (between publish and the pin pull request) but never lead it', () => {
     expect(VERSION).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(ONPREM).toContain(`image: \${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:${VERSION}}`);
-    expect(QM).toContain(`SANDBOX_TAG="\${SANDBOX_TAG:-${VERSION}}"`);
-    expect(CONF).toContain(`SANDBOX_TAG=${VERSION}`);
-    expect(CONF).toContain('SANDBOX_RUNTIME=runsc');
+    expect(notNewer(PIN.SANDBOX_PIN_TAG, VERSION), `pin ${PIN.SANDBOX_PIN_TAG} vs VERSION ${VERSION}`).toBe(true);
+  });
+
+  it('the compose file pins the image by digest, read from sandbox.pin, with no fallback', () => {
+    expect(block(ONPREM, 'sandbox')).toMatch(/^ {4}image: \$\{SANDBOX_IMAGE:-ghcr\.io\/samiesk\/quickmind-onprem-sandbox:\$\{SANDBOX_PIN_TAG:\?\}@\$\{SANDBOX_PIN_DIGEST:\?\}\}$/m);
+    expect(QM).toMatch(/--env-file "\$DATA\/compose\.env" --env-file "\$SANDBOX_PIN_FILE" --env-file "\$DATA\/sandbox\.env" "\$@"/);
+  });
+
+  it('no other file in the stack, qm-onprem or the conf example carries a sandbox version or digest', () => {
+    for (const [name, text] of [['compose.onprem.yaml', ONPREM], ['qm-onprem', QM], ['onprem.conf.example', CONF]]) {
+      expect(text, name).not.toMatch(/sha256:[0-9a-f]{64}/);
+      expect(text, name).not.toContain(PIN.SANDBOX_PIN_TAG === VERSION ? `:${VERSION}` : `:${PIN.SANDBOX_PIN_TAG}`);
+    }
+    expect(CONF).toMatch(/^SANDBOX_PIN=bundle\nSANDBOX_TAG=\nSANDBOX_DIGEST=\nSANDBOX_CONFIG=$/m);
+  });
+
+  it('qm-onprem pulls and runs by digest, then by the verified local image ID', () => {
+    expect(fn('sandbox_image')).toMatch(/printf '%s:%s@%s' "\$SANDBOX_IMAGE_REPO" "\$SANDBOX_TAG" "\$SANDBOX_DIGEST"/);
+    expect(fn('start_sandbox')).toMatch(/image="\$\(sandbox_image\)"/);
+    expect(fn('start_sandbox')).toMatch(/printf '%s %s %s\\n' "\$SANDBOX_TAG" "\$SANDBOX_DIGEST" "\$id" > "\$DATA\/sandbox\.image"/);
+    expect(fn('write_sandbox_env')).toMatch(/"\$\(sandbox_run_image\)"/);
+  });
+});
+
+describe('qm-onprem follows the bundle\'s pin unless the operator pinned both', () => {
+  const run = (conf, extra = '') => {
+    const dir = tmp();
+    try {
+      const pin = path.join(dir, 'sandbox.pin');
+      writeFileSync(pin, PIN_TEXT);
+      const file = path.join(dir, 'onprem.conf');
+      writeFileSync(file, conf);
+      const script = [
+        'log() { echo "LOG $*"; }', 'die() { echo "DIE $*"; exit 1; }',
+        `ONPREM_CONF=${file}`, `SANDBOX_PIN_FILE=${pin}`, `. ${file}`,
+        'SANDBOX_PIN="${SANDBOX_PIN:-}" SANDBOX_TAG="${SANDBOX_TAG:-}" SANDBOX_DIGEST="${SANDBOX_DIGEST:-}" SANDBOX_CONFIG="${SANDBOX_CONFIG:-}" SANDBOX_FROM_BUNDLE=0',
+        fn('pin_value'), fn('sandbox_resolve'), fn('set_conf'), fn('check_sandbox_pin'), fn('migrate_sandbox_pin'),
+        'sandbox_resolve', 'migrate_sandbox_pin', extra,
+        'echo "USE $SANDBOX_TAG $SANDBOX_DIGEST $SANDBOX_CONFIG"',
+      ].join('\n');
+      const r = bash(script);
+      return { ...r, conf: readFileSync(file, 'utf8') };
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  const OLD = `sha256:${'1'.repeat(64)}`;
+  const USE_PIN = `USE ${PIN.SANDBOX_PIN_TAG} ${PIN.SANDBOX_PIN_DIGEST} ${PIN.SANDBOX_PIN_CONFIG}`;
+
+  it('an older onprem.conf with only SANDBOX_TAG (as on GOFSCO) gets the bundle\'s tag and digest', () => {
+    const r = run('ADDRESSES="10.0.0.1"\nSANDBOX=on\nSANDBOX_TAG=1.2.0\nSANDBOX_RUNTIME=runsc\n');
+    expect(r.status, r.out + r.err).toBe(0);
+    expect(r.out).toContain(USE_PIN);
+    expect(r.conf).toContain(`SANDBOX_TAG=${PIN.SANDBOX_PIN_TAG}\n`);
+    expect(r.conf).toContain(`SANDBOX_DIGEST=${PIN.SANDBOX_PIN_DIGEST}\n`);
+    expect(r.conf).toContain(`SANDBOX_CONFIG=${PIN.SANDBOX_PIN_CONFIG}\n`);
+    expect(r.conf).toContain('SANDBOX_PIN=bundle\n');
+    expect(r.conf).toContain('ADDRESSES="10.0.0.1"\nSANDBOX=on\n');
+    expect(r.conf.match(/^SANDBOX_TAG=/gm)).toHaveLength(1);
+  });
+
+  it('a conf that follows the bundle is refreshed when the bundle\'s pin moves', () => {
+    const r = run(`SANDBOX_PIN=bundle\nSANDBOX_TAG=1.0.0\nSANDBOX_DIGEST=${OLD}\nSANDBOX_CONFIG=${OLD}\n`);
+    expect(r.out).toContain(USE_PIN);
+    expect(r.conf).not.toContain(OLD);
+  });
+
+  it('the example conf follows the bundle', () => {
+    const r = run(CONF);
+    expect(r.status, r.out + r.err).toBe(0);
+    expect(r.out).toContain(USE_PIN);
+  });
+
+  it('an operator who pinned both keeps them', () => {
+    const conf = `SANDBOX_TAG=1.0.0\nSANDBOX_DIGEST=${OLD}\n`;
+    const r = run(conf);
+    expect(r.out).toContain(`USE 1.0.0 ${OLD} `);
+    expect(r.out).toMatch(/pins the sandbox image itself/);
+    expect(r.conf).toBe(conf);
+    const held = run(`SANDBOX_PIN=operator\nSANDBOX_TAG=1.0.0\nSANDBOX_DIGEST=${OLD}\n`);
+    expect(held.out).toContain(`USE 1.0.0 ${OLD} `);
+  });
+
+  it('install, update and sandbox migrate before they start the sandbox; every command resolves the pin', () => {
+    for (const cmd of ['cmd_install', 'cmd_update', 'cmd_sandbox']) expect(fn(cmd), cmd).toMatch(/\n {2}migrate_sandbox_pin\n {2}start_sandbox\n/);
+    expect(QM).toMatch(/\nsandbox_resolve\n\ncase "\$\{1:-\}" in\n/);
+  });
+});
+
+describe('qm-onprem checks an offline sandbox file before it loads it', () => {
+  const make = (dir, { config = { rootfs: { diff_ids: ['sha256:aa', 'sha256:bb'] } }, images = 1 } = {}) => {
+    const body = JSON.stringify(config);
+    const hex = createHash('sha256').update(body).digest('hex');
+    const work = path.join(dir, 'img');
+    execFileSync('mkdir', ['-p', path.join(work, 'blobs/sha256')]);
+    writeFileSync(path.join(work, 'blobs/sha256', hex), body);
+    writeFileSync(path.join(work, 'manifest.json'), JSON.stringify(Array.from({ length: images }, () => ({ Config: `blobs/sha256/${hex}`, RepoTags: ['r:1.2.3'] }))));
+    const file = path.join(dir, 'img.tar.gz');
+    execFileSync('bash', ['-c', `tar -C "${work}" -czf "${file}" manifest.json blobs`]);
+    return { file, hex, body };
+  };
+  const load = (file, pin, layers = '["sha256:aa","sha256:bb"]') => {
+    const script = [
+      'log() { echo "LOG $*"; }',
+      `docker() { case "\${1:-} \${2:-}" in "load ") cat >/dev/null; echo "LOADED" >&2; echo "Loaded image: r:1.2.3" ;; "image inspect") case "\${4:-}" in *RootFS*) echo '${layers}' ;; *Id*) echo "sha256:${'c'.repeat(64)}" ;; esac ;; esac; }`,
+      `SANDBOX_CONFIG=${pin}`,
+      fn('load_sandbox_offline'),
+      `if id="$(load_sandbox_offline ${file})"; then echo "ID $id"; else echo REFUSED; fi`,
+    ].join('\n');
+    return bash(script);
+  };
+
+  it('a file whose config digest is the pin is loaded, and the image is run by its local ID', () => {
+    const dir = tmp();
+    try {
+      const { file, hex } = make(dir);
+      const r = load(file, `sha256:${hex}`);
+      expect(r.out + r.err).toContain('LOADED');
+      expect(r.out).toContain(`ID sha256:${'c'.repeat(64)}`);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('another image, two images, no pin or other layers after loading are refused', () => {
+    const dir = tmp();
+    try {
+      const { file } = make(dir);
+      const other = load(file, `sha256:${'2'.repeat(64)}`);
+      expect(other.out).toContain('REFUSED');
+      expect(other.err).not.toContain('LOADED');
+      expect(other.err).toMatch(/not the pinned sandbox image/);
+      expect(load(file, '').out).toContain('REFUSED');
+      const { hex } = make(dir);
+      expect(load(file, `sha256:${hex}`, '["sha256:aa"]').out).toContain('REFUSED');
+      const two = make(dir, { images: 2 });
+      expect(load(two.file, `sha256:${two.hex}`).out).toContain('REFUSED');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('start_sandbox uses it when the pull fails', () => {
+    expect(fn('start_sandbox')).toMatch(/elif id="\$\(load_sandbox_offline "\$IMAGES\/quickmind-onprem-sandbox-\$\{SANDBOX_TAG\}\.tar\.gz"\)"; then/);
+  });
+});
+
+describe('qm-onprem refuses an image whose version label is not the pinned version', () => {
+  const start = (label) => bash([
+    'exec 3>&1',
+    'log() { echo "LOG $*"; }',
+    'dc() { echo "DC $*" >&3; }',
+    'has_runtime() { return 0; }',
+    'runsc_shares_sockets() { return 0; }',
+    `docker() { if [ "$1 $2 $3" = "image inspect -f" ]; then case "$4" in *Labels*) echo "${label}" ;; *) echo "sha256:${'d'.repeat(64)}" ;; esac; fi; return 0; }`,
+    'sleep() { :; }',
+    `DATA=$(mktemp -d) SANDBOX=on SANDBOX_RUNTIME=runsc SANDBOX_IMAGE_REPO=r SANDBOX_TAG=${PIN.SANDBOX_PIN_TAG} SANDBOX_DIGEST=sha256:${'a'.repeat(64)} IMAGES=/nowhere`,
+    fn('sandbox_image'), fn('sandbox_image_ok'), fn('start_sandbox'), 'start_sandbox', 'cat "$DATA/sandbox.image" 2>/dev/null || echo NO-RECORD',
+  ].join('\n'));
+
+  it('the pinned version starts, and the image ID is recorded for compose', () => {
+    const r = start(PIN.SANDBOX_PIN_TAG);
+    expect(r.out).toMatch(/DC up -d sandbox/);
+    expect(r.out).toContain(`${PIN.SANDBOX_PIN_TAG} sha256:${'a'.repeat(64)} sha256:${'d'.repeat(64)}`);
+  });
+
+  it('another version label does not start', () => {
+    const r = start('0.0.1');
+    expect(r.out).not.toMatch(/DC up -d sandbox/);
+    expect(r.out).toMatch(/version 0\.0\.1, not SANDBOX_TAG/);
+    expect(r.out).toContain('NO-RECORD');
   });
 });
 
 describe('qm-onprem and the sandbox', () => {
   it('writes the image and runtime for compose and passes them on every call', () => {
-    expect(QM).toMatch(/--env-file "\$DATA\/compose\.env" --env-file "\$DATA\/sandbox\.env" "\$@"/);
+    expect(QM).toMatch(/--env-file "\$DATA\/sandbox\.env" "\$@"/);
     expect(QM).toMatch(/case "\$SANDBOX_RUNTIME" in runsc\|runc\) ;; \*\) die/);
   });
 
@@ -109,7 +299,7 @@ describe('qm-onprem and the sandbox', () => {
     expect(update.indexOf('start_sandbox')).toBeGreaterThan(-1);
     expect(update.indexOf('start_sandbox')).toBeLessThan(update.indexOf('docker image prune -af'));
     const install = QM.slice(QM.indexOf('cmd_install() {'), QM.indexOf('\n}\n', QM.indexOf('cmd_install() {')));
-    expect(install).toMatch(/wait_health "\$API_TAG"\n {2}start_sandbox/);
+    expect(install).toMatch(/wait_health "\$API_TAG"\n {2}migrate_sandbox_pin\n {2}start_sandbox/);
   });
 
   it('installs gVisor itself when it is missing, and a failure there leaves the rest of the install done', () => {
@@ -132,7 +322,6 @@ describe('qm-onprem and the sandbox', () => {
     expect(PACK).toMatch(/quickmind-onprem-\*\.tar\.gz\) cp "\$img" "\$work\/images\/" ;;/);
     expect(PACK).toMatch(/install -m 644 "\$img" \/opt\/quickmind\/images\//);
     expect(PACK).toMatch(/onprem\.conf\.example images$/m);
-    expect(QM).toMatch(/load_offline "\$image" "\$IMAGES\/quickmind-onprem-sandbox-\$\{SANDBOX_TAG\}\.tar\.gz"/);
     expect(QM).toMatch(/load_offline "\$\{API_IMAGE_REPO\}:\$\{API_TAG\}" "\$IMAGES\/quickmind-onprem-\$\{API_TAG\}\.tar\.gz"/);
     expect(QM).toMatch(/load_offline "\$\{API_IMAGE_REPO\}:\$\{tag\}" "\$IMAGES\/quickmind-onprem-\$\{tag\}\.tar\.gz"/);
   });
@@ -190,8 +379,29 @@ describe('the sandbox image', () => {
     expect(WORKFLOW).toMatch(/the sandbox has a network/);
   });
 
-  it('publishes only from dev or by hand, never replaces a published version, and keeps a file to load offline', () => {
-    expect(WORKFLOW).toMatch(/if: github\.event_name == 'workflow_dispatch' \|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/dev'\)/);
+  it('publishes only from a sandbox-v tag on a commit of dev, behind the sandbox-publish environment; never by hand', () => {
+    expect(WORKFLOW).not.toMatch(/workflow_dispatch/);
+    expect(WORKFLOW).toMatch(/^ {4}tags: \['sandbox-v\*'\]$/m);
+    const pub = WORKFLOW.slice(WORKFLOW.indexOf('\n  publish:\n'));
+    expect(pub).toMatch(/^ {4}if: github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/sandbox-v'\)$/m);
+    expect(pub).toMatch(/^ {4}environment: sandbox-publish$/m);
+    expect(pub).toMatch(/\[ "\$REF_NAME" = "sandbox-v\$\{tag\}" \]/);
+    expect(pub).toMatch(/REF_NAME: \$\{\{ github\.ref_name \}\}/);
+    expect(pub).toMatch(/git merge-base --is-ancestor "\$GITHUB_SHA" FETCH_HEAD \|\| \{ echo "::error::the tagged commit is not on dev"; exit 1; \}/);
+    expect(pub).toMatch(/Step 2: a pull request that sets infra\/onprem\/stack\/sandbox\.pin to:/);
+    expect(pub).toMatch(/SANDBOX_PIN_TAG=%s\\nSANDBOX_PIN_DIGEST=%s\\nSANDBOX_PIN_CONFIG=%s/);
+  });
+
+  it('CI checks on every pull request that the pin names a published image with that config and version', () => {
+    const job = WORKFLOW.slice(WORKFLOW.indexOf('\n  pin:\n'), WORKFLOW.indexOf('\n  test:\n'));
+    expect(job).toMatch(/docker buildx imagetools inspect "\$\{IMAGE_REPO\}@\$\{digest\}" --raw \| jq -r \.config\.digest/);
+    expect(job).toMatch(/\[ "\$got" = "\$config" \]/);
+    expect(job).toMatch(/\[ "\$label" = "\$tag" \]/);
+    expect(job).toMatch(/the pin \$\{tag\} is newer than infra\/sandbox\/VERSION/);
+    expect(WORKFLOW).toMatch(/- 'infra\/onprem\/stack\/sandbox\.pin'/);
+  });
+
+  it('never replaces a published version, and keeps a file to load offline', () => {
     expect(WORKFLOW).toMatch(/is already published and is not replaced/);
     expect(WORKFLOW).toMatch(/docker save "\$\{IMAGE_REPO\}:\$\{TAG\}" \| gzip/);
     expect(WORKFLOW).not.toMatch(/\$\{\{\s*inputs\./);

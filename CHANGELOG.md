@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Sandbox image pinned by digest in one place; published only from a tag on dev
+- Requested by: internal (review)
+- Area: infra
+- Needs: the new stack bundle (for qm-onprem); nothing else
+- Effect: The server pulls and runs the analysis sandbox image by its digest, not its tag, so re-pushing a tag can no longer change what runs on a client server. The pin (version, registry digest, config digest) lives in one file, the stack's `sandbox.pin`; `install`, `update` and `sandbox` copy it into `onprem.conf` unless the operator pinned both version and digest (GOFSCO's conf, with only `SANDBOX_TAG`, follows the bundle). An offline image file is checked against the pinned config digest before it is loaded, and run by its local ID. `qm-onprem` refuses an image whose version label is not the pinned version. The image is published only from a `sandbox-v<version>` tag on a commit of `dev`, in the `sandbox-publish` environment, then pinned by a second pull request (two-step release, in the on-prem README). Issue #89.
+- Pull request: #106
+
 ### 2026-12-04  Data source tools: list and object inputs are not hidden from the model
 - Requested by: internal
 - Area: server
