@@ -205,9 +205,25 @@ function setConversation(txn, conversationId) {
 function sizeOf(v) {
   try {
     if (v == null) return 0;
-    if (typeof v === 'string') return Buffer.byteLength(v);
-    if (Buffer.isBuffer(v)) return v.length;
-    return Buffer.byteLength(JSON.stringify(v));
+    let n = 0;
+    const seen = new Set();
+    const stack = [v];
+    while (stack.length) {
+      const x = stack.pop();
+      if (x == null) { n += 4; continue; }
+      if (typeof x === 'string') { n += Buffer.byteLength(x) + 2; continue; }
+      if (typeof x === 'number' || typeof x === 'bigint') { n += String(x).length; continue; }
+      if (typeof x === 'boolean') { n += x ? 4 : 5; continue; }
+      if (Buffer.isBuffer(x) || ArrayBuffer.isView(x)) { n += x.byteLength; continue; }
+      if (typeof x !== 'object' || seen.has(x)) continue;
+      seen.add(x);
+      if (x instanceof Date) { n += 26; continue; }
+      if (Array.isArray(x)) { n += 2 + Math.max(0, x.length - 1); for (const e of x) stack.push(e); continue; }
+      const keys = Object.keys(x);
+      n += 2 + Math.max(0, keys.length - 1);
+      for (const k of keys) { n += Buffer.byteLength(k) + 3; stack.push(x[k]); }
+    }
+    return n;
   } catch { return null; }
 }
 
@@ -245,28 +261,29 @@ async function rollUp({ db = _db(), months = KEEP_MONTHS } = {}) {
     const at = cut.rows[0].at;
     await client.query(
       `INSERT INTO usage_monthly AS m (month, company_id, kind, feature, label, provider, route, model, tool, rows, input_tokens, output_tokens,
-                                     cache_read_tokens, cache_write_tokens, web_searches, cost_usd, unpriced_rows, duration_ms, bytes, cpu_seconds)
+                                     cache_read_tokens, cache_write_tokens, web_searches, cost_usd, unpriced_rows, failed_rows, duration_ms, bytes, cpu_seconds)
        SELECT date_trunc('month', created_at)::date, COALESCE(company_id::text, ''), 'call', COALESCE(feature, ''), COALESCE(label, ''),
               COALESCE(provider, ''), COALESCE(route, ''), COALESCE(model_used, ''), '', COUNT(*), SUM(input_tokens), SUM(output_tokens),
               SUM(cache_read_tokens), SUM(cache_write_tokens), SUM(web_searches), COALESCE(SUM(cost_usd), 0),
-              COUNT(*) FILTER (WHERE cost_usd IS NULL), COALESCE(SUM(duration_ms), 0), 0, 0
+              COUNT(*) FILTER (WHERE cost_usd IS NULL), COUNT(*) FILTER (WHERE status <> 'ok'), COALESCE(SUM(duration_ms), 0), 0, 0
          FROM usage_calls WHERE created_at < $1 GROUP BY 1, 2, 4, 5, 6, 7, 8
        ON CONFLICT (month, company_id, kind, feature, label, provider, route, model, tool) DO UPDATE SET
          rows = m.rows + EXCLUDED.rows, input_tokens = m.input_tokens + EXCLUDED.input_tokens, output_tokens = m.output_tokens + EXCLUDED.output_tokens,
          cache_read_tokens = m.cache_read_tokens + EXCLUDED.cache_read_tokens, cache_write_tokens = m.cache_write_tokens + EXCLUDED.cache_write_tokens,
          web_searches = m.web_searches + EXCLUDED.web_searches, cost_usd = m.cost_usd + EXCLUDED.cost_usd,
-         unpriced_rows = m.unpriced_rows + EXCLUDED.unpriced_rows, duration_ms = m.duration_ms + EXCLUDED.duration_ms`,
+         unpriced_rows = m.unpriced_rows + EXCLUDED.unpriced_rows, failed_rows = m.failed_rows + EXCLUDED.failed_rows,
+         duration_ms = m.duration_ms + EXCLUDED.duration_ms`,
       [at]
     );
     await client.query(
       `INSERT INTO usage_monthly AS m (month, company_id, kind, feature, label, provider, route, model, tool, rows, input_tokens, output_tokens,
-                                     cache_read_tokens, cache_write_tokens, web_searches, cost_usd, unpriced_rows, duration_ms, bytes, cpu_seconds)
+                                     cache_read_tokens, cache_write_tokens, web_searches, cost_usd, unpriced_rows, failed_rows, duration_ms, bytes, cpu_seconds)
        SELECT date_trunc('month', created_at)::date, COALESCE(company_id::text, ''), 'tool', COALESCE(feature, ''), tool_kind, COALESCE(source, ''),
-              '', '', COALESCE(tool, ''), SUM(count), 0, 0, 0, 0, 0, 0, COUNT(*) FILTER (WHERE NOT ok), COALESCE(SUM(duration_ms), 0),
+              '', '', COALESCE(tool, ''), SUM(count), 0, 0, 0, 0, 0, 0, 0, COUNT(*) FILTER (WHERE NOT ok), COALESCE(SUM(duration_ms), 0),
               COALESCE(SUM(bytes), 0), COALESCE(SUM(cpu_seconds), 0)
          FROM usage_tool_calls WHERE created_at < $1 GROUP BY 1, 2, 4, 5, 6, 9
        ON CONFLICT (month, company_id, kind, feature, label, provider, route, model, tool) DO UPDATE SET
-         rows = m.rows + EXCLUDED.rows, unpriced_rows = m.unpriced_rows + EXCLUDED.unpriced_rows, duration_ms = m.duration_ms + EXCLUDED.duration_ms,
+         rows = m.rows + EXCLUDED.rows, failed_rows = m.failed_rows + EXCLUDED.failed_rows, duration_ms = m.duration_ms + EXCLUDED.duration_ms,
          bytes = m.bytes + EXCLUDED.bytes, cpu_seconds = m.cpu_seconds + EXCLUDED.cpu_seconds`,
       [at]
     );
@@ -304,44 +321,133 @@ const EXPORT = Object.freeze({
   calls: { table: 'usage_calls', cols: CALL_COLS },
   tools: { table: 'usage_tool_calls', cols: TOOL_COLS },
   monthly: { table: 'usage_monthly', cols: ['month', 'company_id', 'kind', 'feature', 'label', 'provider', 'route', 'model', 'tool', 'rows',
-    'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'web_searches', 'cost_usd', 'unpriced_rows', 'duration_ms', 'bytes', 'cpu_seconds'] },
+    'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'web_searches', 'cost_usd', 'unpriced_rows', 'failed_rows',
+    'duration_ms', 'bytes', 'cpu_seconds'] },
 });
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const EXPORT_FETCH = 1000;
+
+function _bad(message) {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
+function _day(s) {
+  if (!DAY_RE.test(s)) return null;
+  const d = new Date(`${s}T00:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s ? d : null;
+}
 
 function range({ month, from, to } = {}) {
   if (month) {
-    if (!MONTH_RE.test(month)) throw Object.assign(new Error('month must look like 2026-12'), { status: 400 });
+    if (!MONTH_RE.test(month)) throw _bad('month must look like 2026-12');
+    if (from || to) throw _bad('give either a month or from and to days');
     const [y, m] = month.split('-').map(Number);
-    const start = new Date(Date.UTC(y, m - 1, 1));
-    const end = new Date(Date.UTC(y, m, 1));
-    return { from: start, to: end };
+    return { from: new Date(Date.UTC(y, m - 1, 1)), to: new Date(Date.UTC(y, m, 1)) };
   }
-  if (!from || !to || !DAY_RE.test(from) || !DAY_RE.test(to)) throw Object.assign(new Error('give a month (2026-12) or from and to days (2026-12-01)'), { status: 400 });
-  const start = new Date(`${from}T00:00:00Z`);
-  const end = new Date(new Date(`${to}T00:00:00Z`).getTime() + 86400000);
-  if (!(start < end)) throw Object.assign(new Error('from must be before to'), { status: 400 });
+  const start = from ? _day(from) : null;
+  const last = to ? _day(to) : null;
+  if (!start || !last) throw _bad('give a month (2026-12) or from and to days (2026-12-01)');
+  const end = new Date(last.getTime() + 86400000);
+  if (!(start < end)) throw _bad('from must be before to');
+  const limit = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + KEEP_MONTHS, start.getUTCDate()));
+  if (end > limit) throw _bad(`the period can be at most ${KEEP_MONTHS} months`);
   return { from: start, to: end };
 }
 
-async function exportCsv(kind, opts = {}, { db = _db() } = {}) {
+function _company(v) {
+  if (v == null || v === '') return null;
+  const id = _uuid(v);
+  if (!id) throw _bad('company must be a company id');
+  return id.toLowerCase();
+}
+
+async function openExport(kind, opts = {}, { db = _db() } = {}) {
   const spec = EXPORT[kind];
-  if (!spec) throw Object.assign(new Error('kind must be calls, tools or monthly'), { status: 400 });
+  if (!spec) throw _bad('kind must be calls, tools or monthly');
   const r = range(opts);
+  const company = _company(opts.company);
   await flush().catch(() => {});
   const key = await secret({ db });
   const timeCol = kind === 'monthly' ? 'month' : 'created_at';
-  const { rows } = await db.query(
-    `SELECT ${spec.cols.join(', ')} FROM ${spec.table} WHERE ${timeCol} >= $1 AND ${timeCol} < $2 ORDER BY ${timeCol}`,
-    [r.from, r.to]
-  );
+  const params = [r.from, r.to];
+  let where = `${timeCol} >= $1 AND ${timeCol} < $2`;
+  if (company) { params.push(company); where += kind === 'monthly' ? ' AND company_id = $3' : ' AND company_id = $3::uuid'; }
+  const sql = `SELECT ${spec.cols.join(', ')} FROM ${spec.table} WHERE ${where} ORDER BY ${timeCol}`;
   const head = spec.cols.map((c) => (c === 'user_id' ? 'user_code' : c));
-  const lines = [head.join(',')];
-  for (const row of rows) {
-    lines.push(spec.cols.map((c) => csvCell(c === 'user_id' ? anonymous(row.user_id, key) : row[c])).join(','));
-  }
-  return { csv: `${lines.join('\n')}\n`, rows: rows.length, from: r.from, to: r.to };
+  const line = (row) => spec.cols.map((c) => csvCell(c === 'user_id' ? anonymous(row.user_id, key) : row[c])).join(',');
+  const out = { from: r.from, to: r.to, company, rows: 0 };
+  out.chunks = async function* chunks() {
+    yield `${head.join(',')}\n`;
+    const client = typeof db.connect === 'function' ? await db.connect() : db;
+    let open = false;
+    let failed = false;
+    try {
+      await client.query('BEGIN READ ONLY');
+      open = true;
+      await client.query(`DECLARE usage_export NO SCROLL CURSOR FOR ${sql}`, params);
+      for (;;) {
+        const { rows } = await client.query(`FETCH ${EXPORT_FETCH} FROM usage_export`);
+        if (!rows || !rows.length) break;
+        out.rows += rows.length;
+        yield `${rows.map(line).join('\n')}\n`;
+        if (rows.length < EXPORT_FETCH) break;
+      }
+    } catch (e) {
+      failed = true;
+      throw e;
+    } finally {
+      if (open) { try { await client.query(failed ? 'ROLLBACK' : 'COMMIT'); } catch { } }
+      if (client !== db && client.release) client.release();
+    }
+  };
+  return out;
+}
+
+async function exportCsv(kind, opts = {}, deps = {}) {
+  const ex = await openExport(kind, opts, deps);
+  let csv = '';
+  for await (const c of ex.chunks()) csv += c;
+  return { csv, rows: ex.rows, from: ex.from, to: ex.to, company: ex.company };
+}
+
+async function _settle() {
+  if (state.flushing) await state.flushing.catch(() => {});
+}
+
+function _drop(test) {
+  state.calls = state.calls.filter((r) => !test(r));
+  state.tools = state.tools.filter((r) => !test(r));
+}
+
+async function forgetUser(userId, { conversationId = null, db = _db() } = {}) {
+  const id = _uuid(userId);
+  if (!id) return { calls: 0, tools: 0 };
+  const conv = conversationId == null ? null : String(conversationId);
+  _drop((r) => r.user_id === id && (conv == null || r.conversation_id === conv));
+  await _settle();
+  const where = conv == null ? 'user_id = $1' : 'user_id = $1 AND conversation_id = $2';
+  const params = conv == null ? [id] : [id, conv];
+  const a = await db.query(`DELETE FROM usage_calls WHERE ${where}`, params);
+  const b = await db.query(`DELETE FROM usage_tool_calls WHERE ${where}`, params);
+  return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
+}
+
+async function forgetCompany(companyId, { db = _db() } = {}) {
+  const id = _uuid(companyId);
+  if (!id) return { calls: 0, tools: 0 };
+  _drop((r) => r.company_id === id);
+  await _settle();
+  const a = await db.query('DELETE FROM usage_calls WHERE company_id = $1', [id]);
+  const b = await db.query('DELETE FROM usage_tool_calls WHERE company_id = $1', [id]);
+  return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
+}
+
+async function drain(ms = 3000) {
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(r, ms); if (timer.unref) timer.unref(); });
+  try { await Promise.race([flush().catch(() => {}), late]); } finally { clearTimeout(timer); }
 }
 
 function _reset(db = null) {
@@ -350,6 +456,6 @@ function _reset(db = null) {
 }
 
 module.exports = {
-  recordCall, recordEmbedding, recordTool, setConversation, flush, rollUp, exportCsv, anonymous, secret, tokensOf, routeOf, context, sizeOf, csvCell, range,
-  TOOL_KINDS, KEEP_MONTHS, QUEUE_MAX, CALL_COLS, TOOL_COLS, _state: state, _reset,
+  recordCall, recordEmbedding, recordTool, setConversation, flush, drain, rollUp, openExport, exportCsv, forgetUser, forgetCompany, anonymous, secret,
+  tokensOf, routeOf, context, sizeOf, csvCell, range, TOOL_KINDS, KEEP_MONTHS, QUEUE_MAX, CALL_COLS, TOOL_COLS, _state: state, _reset,
 };

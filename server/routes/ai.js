@@ -3,7 +3,7 @@
 const express  = require('express');
 const authenticate = require('../middleware/authenticate');
 const activity = require('../companyActivity');
-const { withLlmAuth } = require('../llmAuth');
+const { withLlmAuth, paidByUser } = require('../llmAuth');
 const { processCommandStream, processConversationStream, guardRunawayTranscript } = require('../actionEngine');
 const { shouldShowImages } = require('../imageGate');
 const { transcribeAudio, cleanDictation, primeDictationCache, correctCommand, removeFillers, collapseDisfluencies, collapseRepeatedPhrases, collapseFillerClusters, applyTermCasing, fastChatCompletionStream } = require('../aiServices');
@@ -104,6 +104,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     assistant: assistantRequest,
   } = req.body || {};
   const _continuing = req.body?.continueAnswer === true;
+  const _clientShowsSources = req.body?.sourceChips === true;
   const command = _continuing ? require('../answerContinue').CONTINUE_INSTRUCTION : _askedCommand;
   let fileText = req.body?.fileText;
   let fileName = req.body?.fileName;
@@ -788,6 +789,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _shownImages = null;
 
     let _sources = null;
+    let _webFailed = false;
     let _toldEmpty = false;
 
     let _assistantChecked = false;
@@ -954,7 +956,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         }
         if (event.type === 'model_used') { modelUsed = event.model; modelId = event.modelId || modelId; }
         if (event.type === 'done' && !_continuing && !clientGone && _EA.answeredNothing(fullResponse)) {
-          if (_webActive && !_webRetried) {
+          if (_EA.searchAgain({ webActive: _webActive, webRetried: _webRetried, ownKey: paidByUser(), sources: _sources })) {
             _webRetried = true;
             logger.warn('ai', `[empty] the answer had no text with web search on (intent=${_intentLabel || '?'} model=${modelUsed || modelId || '?'}): asking once more with web search still on`);
             routingOpts.webRetry = true;
@@ -966,13 +968,14 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           }
           if (!_emptyRetried) {
             _emptyRetried = true;
+            _webFailed = _EA.webFailed({ webActive: _webActive, webRetried: _webRetried, sources: _sources });
             logger.warn('ai', `[empty] the answer had no text (web=${_webActive ? 1 : 0} lookup=${_lookupDone ? 1 : 0} intent=${_intentLabel || '?'} model=${modelUsed || modelId || '?'}): asking once more for an answer in words`);
             _lookupDone = true;
             _analysisDone = true;
             _searchRetried = true;
             _webActive = false;
             routingOpts.webRetry = false;
-            _emptyCtx = _EA.retryNote(_webRetried);
+            _emptyCtx = _EA.retryNote(_webFailed);
             fullResponse = '';
             status('thinking', 'Thinking…');
             stream = makeStream(false);
@@ -980,7 +983,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             break;
           }
           logger.warn('ai', `[empty] the answer had no text again (model=${modelUsed || modelId || '?'}): the user is told so`);
-          const _emptyText = _EA.emptyText(_webRetried);
+          const _emptyText = _EA.emptyText(_webFailed);
           res.write(`data: ${JSON.stringify({ type: 'chunk', content: _emptyText })}\n\n`);
           fullResponse += _emptyText;
           _toldEmpty = true;
@@ -998,7 +1001,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             if (_where !== 'file') { event.cut = true; event.continuable = _where === 'text'; }
             logger.info('ai', `[cut] the answer reached its length limit (${fullResponse.length} chars${_continuing ? ' continued' : ''}, cut in ${_where})`);
           }
-          const _links = _answerCut || _continuing || _toldEmpty || clientGone ? '' : sourceLinks(_sources, fullResponse);
+          const _links = _answerCut || _continuing || _toldEmpty || clientGone || _pasteDecision || _clientShowsSources ? '' : sourceLinks(_sources, fullResponse);
           if (_links) {
             res.write(`data: ${JSON.stringify({ type: 'chunk', content: _links })}\n\n`);
             fullResponse += _links;

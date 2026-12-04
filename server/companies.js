@@ -496,6 +496,7 @@ async function deleteCompany(id, { confirmName, deleteUserIds = [] } = {}, deps 
     }
   }
 
+  await require('./usageLedger').forgetCompany(company.id, { db: pool });
   await pool.query('DELETE FROM companies WHERE id = $1', [company.id]);
   companyGate.bust();
   const gone = new Set(deleted.map((d) => String(d.userId)));

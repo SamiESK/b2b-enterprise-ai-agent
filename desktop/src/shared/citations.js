@@ -254,8 +254,24 @@ export function renderCitations(rootEl, sources) {
   placed += _placeByAnchor(doc, rootEl, list, cited, bare);
   const citedDomains = new Set(list.filter((x) => cited.has(x.n)).map((x) => x.domain));
   placed += _chipLinks(doc, rootEl, citedDomains);
+  if (!placed) placed += _sourceRow(doc, rootEl, list);
 
   return placed;
+}
+
+function _sourceRow(doc, rootEl, list) {
+  const unique = Array.from(_byDomain(list.filter((s) => /^https?:\/\//i.test(s.url))).values());
+  if (!unique.length) return 0;
+  const row = doc.createElement('div');
+  row.className = 'qm-src-row';
+  row.style.cssText = 'margin-top:6px;display:flex;flex-wrap:wrap;gap:4px';
+  for (let i = 0; i < unique.length; i += 4) {
+    const chip = _chip(doc, unique.slice(i, i + 4), unique.length > 3);
+    chip.classList.add('row');
+    row.appendChild(chip);
+  }
+  rootEl.appendChild(row);
+  return 1;
 }
 
 const _BARE_HOST = /^(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/?$/i;

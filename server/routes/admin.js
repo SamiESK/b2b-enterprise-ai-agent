@@ -779,18 +779,31 @@ router.put('/companies/:id/admin-page', async (req, res) => {
 });
 
 router.get('/usage/export', async (req, res) => {
+  const q = req.query || {};
+  const str = (v) => (typeof v === 'string' ? v : undefined);
+  const kind = str(q.kind) || 'calls';
+  let ex;
   try {
-    const q = req.query || {};
-    const str = (v) => (typeof v === 'string' ? v : undefined);
-    const out = await require('../usageLedger').exportCsv(str(q.kind) || 'calls', { month: str(q.month), from: str(q.from), to: str(q.to) });
-    logger.info('admin', `usage ledger export: ${str(q.kind) || 'calls'}, ${out.rows} row(s)`);
-    res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('X-Rows', String(out.rows));
-    res.send(out.csv);
+    ex = await require('../usageLedger').openExport(kind, { month: str(q.month), from: str(q.from), to: str(q.to), company: str(q.company) });
   } catch (e) {
     if (e && e.status === 400) return res.status(400).json({ error: e.message, code: 'bad_request' });
     logger.error('admin', `usage ledger export failed: ${e.message}`);
-    res.status(500).json({ error: 'The export failed.', code: 'export_failed' });
+    return res.status(500).json({ error: 'The export failed.', code: 'export_failed' });
+  }
+  let gone = false;
+  res.on('close', () => { gone = true; });
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  try {
+    for await (const chunk of ex.chunks()) {
+      if (gone) break;
+      if (!res.write(chunk)) await new Promise((r) => { res.once('drain', r); res.once('close', r); });
+    }
+    if (gone) return logger.warn('admin', `usage ledger export: ${kind} stopped, the caller went away after ${ex.rows} row(s)`);
+    res.end();
+    logger.info('admin', `usage ledger export: ${kind}${ex.company ? ' for one company' : ''}, ${ex.rows} row(s)`);
+  } catch (e) {
+    logger.error('admin', `usage ledger export failed after ${ex.rows} row(s): ${e.message}`);
+    res.destroy(e);
   }
 });
 

@@ -95,6 +95,15 @@ describe('a PowerPoint file', () => {
     for (const v of ['1200', '1200000000', '-3.5', '12000', '5', '7', '8', '9']) expect(xml).toContain(`<c:v>${v}</c:v>`);
   });
 
+  it('reads numbers written with an exponent ("1e6" is a million, not 1)', async () => {
+    const d = await open(await generateFile({ type: 'pptx', slides: [{ title: 'Scale', chart: { type: 'bar', labels: ['A', 'B', 'C', 'D'], series: [
+      { name: 'Exp', values: ['1e6', '2.5E3', '-4e-2', '3e2 million'] },
+    ] } }] }));
+    const xml = await d.text(d.charts[0]);
+    for (const v of ['1000000', '2500', '-0.04', '300000000']) expect(xml).toContain(`<c:v>${v}</c:v>`);
+    expect(xml).not.toContain('<c:v>1</c:v>');
+  });
+
   it('the prompts count the title slide in the slides asked for, and never fill a chart with figures nobody gave', () => {
     const engine = read('actionEngine.js');
     expect(engine).toContain('A deck of N slides has N slides in all, the title slide counted as slide 1, so N-1 entries in "slides", unless the user says the title slide is extra; when your reply names a slide by number, count the same way.');

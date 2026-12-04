@@ -26,7 +26,7 @@ function fakeDb(rows = []) {
     async query(sql, params) {
       seen.push({ sql, params: params || [] });
       if (/SELECT secret FROM usage_ledger_secret/.test(sql)) return { rows: [{ secret: 'k'.repeat(64) }] };
-      if (/^SELECT /.test(sql)) return { rows };
+      if (/^(SELECT|FETCH) /.test(sql)) return { rows };
       return { rows: [], rowCount: 0 };
     },
   };
@@ -252,6 +252,102 @@ describe('the roll-up after 13 months', () => {
   });
 });
 
+describe('deleting a person, a chat or a company', () => {
+  const OTHER = '77777777-8888-4777-8666-555555555555';
+
+  it('deletes the person\'s rows, and their rows still waiting in the queue', async () => {
+    await A.runWithLlmAuth(companyAuth(), async () => {
+      UM.startTxn({ label: 'command', userId: USER });
+      L.recordTool({ kind: 'tool', tool: 'mine' });
+    });
+    L.recordTool({ kind: 'tool', tool: 'theirs', userId: OTHER });
+    const r = await L.forgetUser(USER, { db });
+    expect(r).toEqual({ calls: 0, tools: 0 });
+    expect(L._state.tools.map((t) => t.tool)).toEqual(['theirs']);
+    const dels = db.seen.filter((q) => /^DELETE/.test(q.sql));
+    expect(dels.map((q) => [q.sql, q.params])).toEqual([
+      ['DELETE FROM usage_calls WHERE user_id = $1', [USER]],
+      ['DELETE FROM usage_tool_calls WHERE user_id = $1', [USER]],
+    ]);
+  });
+
+  it('deleting one chat deletes only that chat\'s rows of that person', async () => {
+    await L.forgetUser(USER, { conversationId: 'chat-1', db });
+    const dels = db.seen.filter((q) => /^DELETE/.test(q.sql));
+    expect(dels.map((q) => q.params)).toEqual([[USER, 'chat-1'], [USER, 'chat-1']]);
+    expect(dels[0].sql).toBe('DELETE FROM usage_calls WHERE user_id = $1 AND conversation_id = $2');
+  });
+
+  it('deleting a company deletes its detail rows and keeps the monthly totals, which hold no person', async () => {
+    await L.forgetCompany(COMPANY, { db });
+    const dels = db.seen.filter((q) => /^DELETE/.test(q.sql)).map((q) => q.sql);
+    expect(dels).toEqual(['DELETE FROM usage_calls WHERE company_id = $1', 'DELETE FROM usage_tool_calls WHERE company_id = $1']);
+    const mig = readFileSync(path.resolve(HERE, '..', 'migrations.js'), 'utf8');
+    const monthly = mig.slice(mig.indexOf('CREATE TABLE IF NOT EXISTS usage_monthly'), mig.indexOf('ALTER TABLE usage_monthly ENABLE ROW LEVEL SECURITY'));
+    expect(monthly).not.toMatch(/user_id|conversation_id|request_id/);
+  });
+
+  it('every deletion path goes through the ledger', () => {
+    const read = (f) => readFileSync(path.resolve(HERE, '..', f), 'utf8');
+    const acct = read('accountDeletion.js');
+    expect(acct.indexOf("forgetUser(userId, { db: pool })")).toBeGreaterThan(0);
+    expect(acct.indexOf("forgetUser(userId, { db: pool })")).toBeLessThan(acct.indexOf('DELETE FROM users WHERE id = $1'));
+    const co = read('companies.js');
+    expect(co.indexOf('forgetCompany(company.id, { db: pool })')).toBeGreaterThan(0);
+    expect(co.indexOf('forgetCompany(company.id, { db: pool })')).toBeLessThan(co.indexOf("DELETE FROM companies WHERE id = $1"));
+    const conv = read('db/conversations.js');
+    expect(conv).toMatch(/forgetUser\(userId, \{ conversationId: convId, db: pool \}\);\s*await pool\.query\(\s*'DELETE FROM conversations WHERE id = \$1 AND user_id = \$2'/);
+    expect(conv).toMatch(/forgetUser\(userId, \{ db: pool \}\);\s*await pool\.query\('DELETE FROM conversations WHERE user_id = \$1'/);
+  });
+});
+
+describe('shutdown and sizes', () => {
+  it('shutdown writes the queued rows before the database pool closes', () => {
+    const idx = readFileSync(path.resolve(HERE, '..', 'index.js'), 'utf8');
+    const fn = idx.slice(idx.indexOf('async function shutdown('));
+    expect(fn.indexOf("require('./usageLedger').drain(")).toBeGreaterThan(0);
+    expect(fn.indexOf("require('./usageLedger').drain(")).toBeLessThan(fn.indexOf('await pool.end()'));
+  });
+
+  it('drain writes what is queued', async () => {
+    L.recordTool({ kind: 'file', tool: 'pptx', bytes: 10 });
+    await L.drain(1000);
+    expect(L._state.tools.length).toBe(0);
+    expect(inserted(db, 'usage_tool_calls', L.TOOL_COLS).length).toBe(1);
+  });
+
+  it('counts a result\'s size without turning it into one JSON string', () => {
+    const big = { rows: Array.from({ length: 200 }, (_, i) => ({ id: i, name: `row ${i}`, ok: true })) };
+    const saved = JSON.stringify;
+    let calls = 0;
+    JSON.stringify = (...a) => { calls += 1; return saved(...a); };
+    let n;
+    try { n = L.sizeOf(big); } finally { JSON.stringify = saved; }
+    expect(calls).toBe(0);
+    const exact = Buffer.byteLength(JSON.stringify(big));
+    expect(n).toBeGreaterThan(exact * 0.8);
+    expect(n).toBeLessThan(exact * 1.2);
+    expect(L.sizeOf('héllo')).toBe(8);
+    const loop = { a: 1 }; loop.self = loop;
+    expect(L.sizeOf(loop)).toBeGreaterThan(0);
+  });
+
+  it('a data source result is measured by its text', () => {
+    const src = readFileSync(path.resolve(HERE, '..', 'companyMcp.js'), 'utf8');
+    expect(src).toMatch(/sizeOf\(r && typeof r\.text === 'string' \? r\.text : r\)/);
+  });
+});
+
+describe('the roll-up keeps failures apart from unpriced rows', () => {
+  it('tool failures go in failed_rows, and unpriced_rows is only for calls with no price', () => {
+    const src = readFileSync(path.resolve(HERE, '..', 'usageLedger.js'), 'utf8');
+    const tools = src.slice(src.indexOf("'tool', COALESCE(feature, '')"), src.indexOf('DELETE FROM usage_calls WHERE created_at < $1'));
+    expect(tools).toMatch(/0, 0, 0, 0, 0, 0, 0, COUNT\(\*\) FILTER \(WHERE NOT ok\)/);
+    expect(tools).not.toMatch(/unpriced_rows = m\.unpriced_rows/);
+    expect(tools).toMatch(/failed_rows = m\.failed_rows \+ EXCLUDED\.failed_rows/);
+  });
+});
+
 describe('the export', () => {
   const row = (over = {}) => Object.fromEntries(L.CALL_COLS.map((c) => [c, null]).concat(Object.entries({ created_at: new Date('2026-12-04T10:00:00Z'), user_id: USER, label: 'command', ...over })));
 
@@ -282,6 +378,54 @@ describe('the export', () => {
     await expect(L.exportCsv('calls', { month: '2026-13' }, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
     await expect(L.exportCsv('calls', {}, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
     await expect(L.exportCsv('people', { month: '2026-12' }, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('refuses a period longer than the 13 months kept, or a day that does not exist', async () => {
+    await expect(L.exportCsv('calls', { from: '1970-01-01', to: '2100-01-01' }, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
+    await expect(L.exportCsv('calls', { from: '2025-11-01', to: '2026-12-01' }, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
+    await expect(L.exportCsv('calls', { from: '2026-02-31', to: '2026-03-02' }, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
+    await expect(L.exportCsv('calls', { month: '2026-12', from: '2026-12-01', to: '2026-12-02' }, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
+    await expect(L.exportCsv('calls', { from: '2025-11-01', to: '2026-11-30' }, { db: fakeDb() })).resolves.toMatchObject({ rows: 0 });
+  });
+
+  it('filters by company when one is given, and refuses one that is not a company id', async () => {
+    const d = fakeDb([]);
+    await L.exportCsv('calls', { month: '2026-12', company: COMPANY }, { db: d });
+    const q = d.seen.find((x) => /FROM usage_calls/.test(x.sql));
+    expect(q.sql).toMatch(/company_id = \$3/);
+    expect(q.params[2]).toBe(COMPANY);
+    await expect(L.exportCsv('calls', { month: '2026-12', company: "x' OR 1=1" }, { db: fakeDb() })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('streams the rows through a cursor in pages instead of one query and one string', async () => {
+    const rows = Array.from({ length: 1000 }, () => row());
+    let fetches = 0;
+    const seen = [];
+    const client = {
+      async query(sql) {
+        seen.push(sql.split(' ')[0]);
+        if (/SELECT secret FROM usage_ledger_secret/.test(sql)) return { rows: [{ secret: 'k'.repeat(64) }] };
+        if (/^FETCH /.test(sql)) { fetches += 1; return { rows: fetches <= 2 ? rows : [] }; }
+        return { rows: [], rowCount: 0 };
+      },
+      release() { seen.push('release'); },
+    };
+    const ex = await L.openExport('calls', { month: '2026-12' }, { db: { query: client.query, connect: async () => client } });
+    const chunks = [];
+    for await (const c of ex.chunks()) chunks.push(c);
+    expect(chunks.length).toBe(3);
+    expect(ex.rows).toBe(2000);
+    expect(seen.filter((x) => x !== 'INSERT' && x !== 'SELECT')).toEqual(['BEGIN', 'DECLARE', 'FETCH', 'FETCH', 'FETCH', 'COMMIT', 'release']);
+  });
+
+  it('the staff route writes the export as it is read, not as one string', () => {
+    const src = readFileSync(path.resolve(HERE, '..', 'routes/admin.js'), 'utf8');
+    const route = src.slice(src.indexOf("router.get('/usage/export'"));
+    expect(route).toMatch(/openExport\(/);
+    expect(route).toMatch(/for await \(const chunk of ex\.chunks\(\)\)/);
+    expect(route).toMatch(/res\.write\(chunk\)/);
+    expect(route).toMatch(/company: str\(q\.company\)/);
+    expect(route).not.toMatch(/res\.send\(/);
   });
 
   it('a cell that a spreadsheet would run as a formula is made safe', () => {

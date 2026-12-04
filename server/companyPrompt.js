@@ -49,9 +49,10 @@ function companyPrompt(text, companyName) {
   for (const [re, to] of [...PHRASES, ...FEATURE_PHRASES]) out = out.replace(re, to);
   out = out.replace(PLAN_PARENS, '');
   out = out.split('\n').filter((line) => !DROP_LINE.test(line) && !FEATURE_LINE.test(line) && !/^\s*-\s*$/.test(line)).join('\n');
+  const upper = name.toUpperCase();
   out = out
-    .replace(/\bQUICKMIND\b/g, name.toUpperCase())
-    .replace(/\bQuick\s?Mind\b/gi, name)
+    .replace(/\bQUICKMIND\b/g, () => upper)
+    .replace(/\bQuick\s?Mind\b/gi, () => name)
     .replace(/\bQuick\s?Dot\b/gi, 'MagicDot');
   return out;
 }

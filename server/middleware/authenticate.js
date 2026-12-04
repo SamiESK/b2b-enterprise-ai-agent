@@ -12,6 +12,7 @@ const logger = require('../logger');
 const Sentry = require('@sentry/node');
 const { SERVER } = require('../config');
 const { client: redisClient } = require('../redis');
+const adminPageSession = require('../adminPageSession');
 
 const CACHE_TTL = SERVER.authCacheTtlSeconds;
 const CACHE_PREFIX = 'auth:tok:';
@@ -118,6 +119,9 @@ async function authenticate(req, res, next) {
   }
 
   const token = authHeader.slice(7);
+  if (adminPageSession.isPageToken(token)) {
+    return res.status(401).json({ error: 'This sign-in only opens the admin page.', code: 'page_session' });
+  }
   const tokenHash = hashToken(token);
 
   try {

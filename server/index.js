@@ -422,6 +422,7 @@ async function shutdown(signal) {
   httpServer.close(async () => {
     try {
       await Promise.race([tasksDrained, new Promise((r) => setTimeout(r, 12_000).unref())]);
+      await require('./usageLedger').drain(2_000);
       await pool.end();
       logger.info('server', 'DB pool closed — process exiting');
     } catch (err) {
