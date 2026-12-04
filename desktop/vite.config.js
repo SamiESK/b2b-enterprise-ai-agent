@@ -34,6 +34,7 @@ export default defineConfig({
       ['overlay/__tests__/brand-preload-settles.test.js', 'node'],
       ['overlay/__tests__/chrome-jsae-offer.test.js', 'node'],
       ['overlay/__tests__/command-hold-selection.test.js', 'node'],
+      ['overlay/__tests__/voice-off-hotkey.test.js', 'node'],
       ['overlay/__tests__/company-build.test.js', 'node'],
       ['overlay/__tests__/company-feed.test.js', 'node'],
       ['overlay/__tests__/company-icon-windows.test.js', 'node'],

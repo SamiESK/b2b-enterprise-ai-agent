@@ -292,6 +292,24 @@ body:not(.qm-morphing) #pill > #regionListening.visible {
   transition: opacity 0.22s, transform 0.22s var(--ease);
 }
 .app-icon-wrap img.pop { animation: none; }
+.ask-btn {
+  display: none;
+  align-items: center; gap: 8px;
+  height: 34px; padding: 0 12px 0 6px;
+  position: relative; z-index: 3;
+  background: transparent; border: none; outline: none;
+  border-radius: 999px;
+  color: rgba(255,255,255,0.92);
+  font: 600 13px/1 'DM Sans', system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease);
+}
+.ask-btn:hover { transform: scale(1.04); }
+.ask-btn:active { transform: scale(0.96); }
+.ask-btn:focus-visible { box-shadow: 0 0 0 2px rgba(255,255,255,0.35); }
+.ask-btn__logo { width: 24px; height: 24px; object-fit: contain; pointer-events: none; flex: 0 0 24px; }
+.ask-btn__label { pointer-events: none; }
 .app-icon-fallback {
   display: flex; align-items: center; justify-content: center;
   transition: opacity 0.18s;

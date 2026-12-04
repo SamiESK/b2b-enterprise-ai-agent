@@ -118,7 +118,12 @@ function featureCss(b) {
   let out = `${off.map((f) => `[data-qm-feature~="${f}"]`).join(',')}{display:none !important;}\n`;
   const tiles = 4 - (off.includes('meetings') ? 1 : 0) - (off.includes('voice') ? 2 : 0);
   if (tiles < 4) out += `.home-stats{grid-template-columns:repeat(${tiles},1fr) !important;}\n`;
-  if (off.includes('voice')) out += '.home-columns{grid-template-columns:1fr !important;}\n';
+  if (off.includes('voice')) {
+    out += '.home-columns{grid-template-columns:1fr !important;}\n';
+    out += '#regionIdle #appIconWrap,#regionIdle #btnCommand,#hotkeyBadgeApp,#hotkeyBadgeCmd{display:none !important;}\n';
+    out += '.surface.is-pill{width:var(--qm-ask-pill-w,132px) !important;}\n';
+  }
+  out += `${off.map((f) => `[data-qm-when-off~="${f}"]`).join(',')}{display:flex !important;}\n`;
   return out;
 }
 
@@ -141,6 +146,34 @@ function css(b) {
 ${noUpdates}.qm-security__row:has(#qmChangePassword),.qm-security__row:has(#qmEnable2FA),
 .qm-docs__web,[data-url*="tryquickmind.com"],a[href*="tryquickmind.com"]{display:none !important;}
 `;
+}
+
+const ASK_PILL_EDGES = 14;
+
+function askPillWidth(buttonW) { return buttonW > 0 ? Math.ceil(buttonW) + ASK_PILL_EDGES : 0; }
+
+function paintAsk() {
+  const btn = document.getElementById('btnAsk');
+  const root = document.documentElement;
+  if (!btn || !root || !brand) return;
+  const text = `Ask ${brand.name}`;
+  const label = btn.querySelector('.ask-btn__label');
+  if (label && label.textContent !== text) label.textContent = text;
+  if (btn.getAttribute('aria-label') !== text) btn.setAttribute('aria-label', text);
+  let w = 0;
+  if (Array.isArray(brand.off) && brand.off.includes('voice') && document.body) {
+    const probe = btn.cloneNode(true);
+    probe.removeAttribute('id');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;display:inline-flex !important;';
+    document.body.appendChild(probe);
+    w = askPillWidth(probe.getBoundingClientRect().width);
+    probe.remove();
+  }
+  const want = w > 0 ? `${w}px` : '';
+  if (root.style.getPropertyValue('--qm-ask-pill-w') === want) return;
+  if (want) root.style.setProperty('--qm-ask-pill-w', want);
+  else root.style.removeProperty('--qm-ask-pill-w');
 }
 
 let styleEl = null;
@@ -173,7 +206,10 @@ function start() {
     subtree: true, childList: true, characterData: true,
     attributes: true, attributeFilter: [...ATTRS, 'src', 'srcset', 'value'],
   });
-  const settle = () => { applyStyle(); sweep(document); };
+  const settle = () => {
+    applyStyle(); sweep(document); paintAsk();
+    try { document.fonts && document.fonts.ready.then(paintAsk).catch(() => {}); } catch { }
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', settle, { once: true });
   else settle();
 }
@@ -195,6 +231,7 @@ ipcRenderer.on('brand:changed', (_e, next) => {
     l.setAttribute('aria-label', next.name);
   }
   for (const img of document.querySelectorAll('img[data-qm-brand-logo]')) img.setAttribute('src', logoFor(next));
+  paintAsk();
   if (was.name && was.name !== next.name) {
     const walker = document.createTreeWalker(document, 4);
     for (let t = walker.nextNode(); t; t = walker.nextNode()) {
