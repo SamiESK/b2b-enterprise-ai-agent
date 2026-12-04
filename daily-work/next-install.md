@@ -1,13 +1,16 @@
 # Next GOFSCO install
 
-Last updated: 2026-12-04 15:05 UTC
+Last updated: 2026-12-04 16:30 UTC
 
-What EWP plans to install on the GOFSCO server next, in one install, once
-everything below is ready and the owner approves. When it is installed, it
-moves to [actions-log.md](actions-log.md) and this list starts again.
+GOFSCO's server gets only a tagged release that `clients/gofsco/client.json`
+names, installed with `sudo qm-onprem update vX.Y.Z` after a database backup.
+No `dev` commits and no On-prem test image installs (#84).
 
-The GOFSCO server runs dev `d99a81e` (installed 2026-12-04 14:58 UTC), which
-is newer than `v1.1.1`. Please do not run `qm-onprem update v1.1.1` on it.
+Now: the server runs `d99a81e`, a `dev` commit that is not a release. It
+stays there until a tagged release with the fixes for #80 to #93 is promoted
+to GOFSCO's test stage; going back to `v1.1.1` would undo database changes
+and is riskier than waiting. Until then the client admin page and data
+analysis are switched off on the server (#88, #91).
 
-Nothing is planned yet. The last planned install (#71, #73, #74, #76) went in
-as one install on 2026-12-04 14:58 UTC; see [actions-log.md](actions-log.md).
+Next: the first tagged release after Sami has reviewed and merged those
+fixes.
