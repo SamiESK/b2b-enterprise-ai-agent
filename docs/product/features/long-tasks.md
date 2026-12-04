@@ -1,0 +1,102 @@
+# Long tasks
+
+Last updated: 2026-12-04 19:46 UTC
+Maintained by: EWP
+Status: draft
+
+## What it does
+Some company data sources need minutes to answer, for example a full year's
+sales export. A normal answer cannot wait that long. With long tasks on, the
+server runs such a job in the background: the chat answer says the job has
+started, the server waits for the data source, and when the job is done the
+answer is added to the same chat and the user gets a notice.
+
+## Who uses it and when
+Users who ask a company data source for something big. Nothing changes in how
+they ask: the data source itself says that its answer will take a while.
+
+## How it works (in plain words)
+- The agent calls the data source's tool as today. If the data source answers
+  "this is a job" (see "For data source builders" below), the server saves a
+  job and the chat answer says what was started.
+- A runner on the server checks the data source every 5 to 60 seconds (the
+  data source says how often). The AI model is not used while waiting.
+- When the data source has the result, the server makes one AI call to write
+  the answer from the result and adds it to the chat. The user gets a notice
+  in the bell, as a reminder does.
+- Jobs are kept in the database, not in Redis. A server restart or update
+  pauses a job; it continues from where it was afterwards. A job interrupted
+  three times stops and says so.
+- The user can cancel a job (`POST /api/long-tasks/<id>/cancel`); the server
+  also asks the data source to cancel it when the data source has a way to.
+- What the data source sends is treated as data, never as instructions.
+
+## Limits (defaults; each an environment setting on the server)
+| Limit | Default | Setting |
+|---|---|---|
+| Jobs running on the server at once | 4 | `LONG_TASKS_AT_ONCE` |
+| Jobs running per company | 3 | `LONG_TASKS_PER_COMPANY` |
+| Jobs running per person | 1 | `LONG_TASKS_PER_USER` |
+| Jobs waiting per person | 3 (a fourth is refused) | `LONG_TASKS_QUEUED_PER_USER` |
+| Longest a data source job may take | 15 minutes | `LONG_TASK_DATA_JOB_MINUTES` |
+| Most a job may spend on AI | $0.50 | `LONG_TASK_DATA_JOB_CAP_USD` |
+| Finished jobs kept | 30 days (labels and costs only) | `LONG_TASK_KEEP_DAYS` |
+
+Cost limits fail closed: when the price of the AI model is not in the
+server's price table, the job does not run. Every call a job makes is
+recorded in the usage ledger under the job's id.
+
+## For data source builders
+A tool that starts something slow answers at once with a job object, either as
+structured content or as the tool's only text, written as JSON:
+
+```json
+{ "job": { "id": "abc-123", "poll_tool": "get_result", "after_seconds": 20, "cancel_tool": "cancel_job" } }
+```
+
+- `id`: the data source's own id for the job (text, at most 200 characters).
+- `poll_tool`: the tool the server calls to check the job. It must be on the
+  same data source, allowed by the admin, and marked read-only
+  (`readOnlyHint: true`); otherwise the answer is read as a normal answer.
+- `after_seconds`: how long to wait between checks (5 to 60; 20 if missing).
+- `cancel_tool` (optional): a tool the server calls when the user cancels.
+
+The server calls `poll_tool` (and `cancel_tool`) with `{ "job_id": "<id>" }`.
+The poll tool answers:
+
+```json
+{ "job": { "status": "running", "progress": "40% of rows read" } }
+{ "job": { "status": "done", "result": "the answer, as text or JSON" } }
+{ "job": { "status": "failed", "error": "why, in one line" } }
+```
+
+When `status` is `done` and there is no `result`, the poll tool's whole text
+is taken as the result. The data source must keep a job's result until it is
+collected (at least 15 minutes after it is done).
+
+A data source that supports MCP Tasks (a tool with `execution.taskSupport`
+set, and the server's `tasks` capability) is called as a task instead, and the
+server uses `tasks/get`, `tasks/result` and `tasks/cancel`. MCP Tasks are
+still marked experimental in the MCP SDK, so the convention above is the one
+to build first.
+
+## Status per client
+| Client | On or off | Since | Notes |
+|---|---|---|---|
+| GOFSCO | Off | | Off until the switch is turned on (`qm-onprem feature longTasks on`) |
+| MODHS | On hold | | |
+
+## Limits and known issues
+- The app does not show a job card, progress or a Cancel button yet, and an
+  open chat shows the added answer when the chat is opened again. That needs
+  an app update.
+- Asking in chat to stop a job is not there yet (it needs the app to hide a
+  new block).
+- The size cap and timeout for data source answers come with #111.
+- Only models whose price the server knows can run jobs (today the Anthropic
+  models in the price table).
+
+## Related
+- #123, #111
+- [MCP data sources](mcp-data-sources.md), [Company switches](company-switches.md),
+  [Scheduled tasks](scheduled-tasks.md), [Reminders](reminders.md)

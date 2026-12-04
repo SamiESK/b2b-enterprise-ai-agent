@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 19:46 UTC
 Maintained by: EWP
 Status: draft
 
@@ -44,5 +44,6 @@ questions about company data.
   [data analysis](data-analysis.md) (#23).
 
 ## Related
+- [Long tasks](long-tasks.md): how a data source says an answer will take minutes (the job convention)
 - [Admin console](admin-console.md), [Integrations](integrations.md)
 - #23

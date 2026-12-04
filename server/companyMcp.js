@@ -694,19 +694,21 @@ function stepTools(sources, userId, { call = callTool } = {}) {
   if (!tools.length) return null;
   const about = sources.filter((s) => s && s.ready).map((s) => `${_cell(s.name, NAME_MAX)}${s.description ? ` (${_cell(s.description, 160)})` : ''}`);
   const guides = sources.filter((s) => s && s.ready && s.guide).map((s) => ({ source: _cell(s.name, NAME_MAX), text: String(s.guide).slice(0, GUIDE_MAX) }));
-  return {
+  const out = {
     tools,
     sources: about,
     guides,
+    jobs: false,
     labels: Object.fromEntries([...byName].map(([fn, v]) => [fn, v.source])),
     has: (name) => byName.has(name),
+    where: (name) => byName.get(name) || null,
     async run(name, args) {
       const v = byName.get(name);
       if (!v) throw new Error(`unknown tool: ${name}`);
       const t0 = Date.now();
       let r;
       try {
-        r = await call(v.serverId, userId, v.tool, args);
+        r = await call(v.serverId, userId, v.tool, args, ...(out.jobs ? [{ jobs: true }] : []));
       } catch (e) {
         try { require('./companyActivity').addSource({ name: v.source, tool: v.tool, ms: Date.now() - t0, ok: false, error: e && e.message }); } catch { }
         try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: false }); } catch { }
@@ -717,9 +719,10 @@ function stepTools(sources, userId, { call = callTool } = {}) {
       return { source: v.source, tool: v.tool, ...r };
     },
   };
+  return out;
 }
 
-async function callTool(serverId, userId, toolName, args) {
+async function callTool(serverId, userId, toolName, args, opts = {}) {
   const server = await _server(serverId);
   if (!server) throw new Error('that data source is gone');
   const { rows } = await pool.query(`SELECT 1 FROM company_members WHERE company_id = $1 AND user_id = $2`, [server.company_id, userId]);
@@ -731,8 +734,38 @@ async function callTool(serverId, userId, toolName, args) {
   let session;
   try {
     session = await mcp.openSession(provider, server.server_url);
+    const DJ = require('./dataSourceJobs');
+    if (opts.jobs && DJ.taskSupport(server, toolName) && DJ.serverTakesTasks(session.client)) {
+      const t = await DJ.startTask(session.client, toolName, args && typeof args === 'object' ? args : {});
+      if (t.started) return { text: '', isError: false, cut: false, chars: 0, job: t.started };
+      return resultText(t.result);
+    }
     const result = await session.client.callTool({ name: toolName, arguments: args && typeof args === 'object' ? args : {} });
-    return resultText(result);
+    const job = opts.jobs ? DJ.jobOf(result, server) : null;
+    if (job) return { ...resultText(result), job };
+    return opts.raw ? { ...resultText(result), raw: result } : resultText(result);
+  } catch (e) {
+    if (provider.capturedAuthorizationUrl) {
+      await _clearSlot(serverId, slot, userId, 'Sign in again').catch(() => {});
+      throw new Error(slot === 'shared' ? 'the shared sign-in has run out; an admin signs in again' : 'your sign-in has run out; connect it again in Settings › Connect');
+    }
+    throw e;
+  } finally {
+    try { await session?.transport?.close(); } catch { }
+  }
+}
+
+async function taskCall(serverId, userId, op, taskId) {
+  const server = await _server(serverId);
+  if (!server) throw new Error('that data source is gone');
+  const { rows } = await pool.query(`SELECT 1 FROM company_members WHERE company_id = $1 AND user_id = $2`, [server.company_id, userId]);
+  if (!rows.length) throw new Error('not a member of this organization');
+  const slot = server.sign_in === 'shared' ? 'shared' : 'member';
+  const provider = new CompanyOAuthProvider({ serverId, userId, slot });
+  let session;
+  try {
+    session = await mcp.openSession(provider, server.server_url);
+    return await require('./dataSourceJobs').taskOp(session.client, op, taskId);
   } catch (e) {
     if (provider.capturedAuthorizationUrl) {
       await _clearSlot(serverId, slot, userId, 'Sign in again').catch(() => {});
@@ -745,6 +778,7 @@ async function callTool(serverId, userId, toolName, args) {
 }
 
 module.exports = {
+  taskCall,
   list, add, startSignIn, complete, refreshTools, setTools, update, remove, disconnect,
   sourcesForUser, stepTools, callTool, sourcesContext,
   cleanInput, defaultEnabled, cleanSchema, toolSchema, toolFnName, resultText, publicServer, signInFailure,

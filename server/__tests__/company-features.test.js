@@ -55,12 +55,12 @@ function call(mw, req) {
 }
 
 describe('the switches', () => {
-  it('are voice, the daily brief and data analysis', () => {
-    expect(F.KEYS).toEqual(['voice', 'dailyBrief', 'dataAnalysis']);
+  it('are voice, the daily brief, data analysis and long tasks', () => {
+    expect(F.KEYS).toEqual(['voice', 'dailyBrief', 'dataAnalysis', 'longTasks']);
   });
 
-  it('are on for a company that has no rows, except data analysis, which is off until turned on', async () => {
-    const none = { voice: { on: true, since: null }, dailyBrief: { on: true, since: null }, dataAnalysis: { on: false, since: null } };
+  it('are on for a company that has no rows, except data analysis and long tasks, which are off until turned on', async () => {
+    const none = { voice: { on: true, since: null }, dailyBrief: { on: true, since: null }, dataAnalysis: { on: false, since: null }, longTasks: { on: false, since: null } };
     expect(F.view([])).toEqual(none);
     expect(await F.forCompany(CO)).toEqual(none);
     expect(await F.isOn(CO, 'dataAnalysis')).toBe(false);
