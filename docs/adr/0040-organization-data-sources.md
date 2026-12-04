@@ -261,3 +261,41 @@ result, its length, and that the answer gets all of it, so it does not fetch
 the same thing again in pieces). A meeting lookup reads the meeting's notes,
 never its transcript. Each removed limit has a check in
 `data-source-whole.test.js`, red on the code before.
+
+## Addendum (2026-12-04): limits on large results and slow sources (issue #111)
+
+Measured on `dev` with a fake source returning 10 KB to 50 MB through the real
+path: a 50 MB answer was read whole (62 MB on the wire), 2.5 million
+characters went to the answer model (about $1.25 of input), and a source that
+never answered held the turn for 60 s (the MCP SDK's default) while the answer
+model was not told. "Remove those limits" above was about cutting answers too
+small; a cap that keeps a whole normal answer (Compass's 183 facilities are
+about 150,000 characters) and says when it cuts is a different thing. These
+limits always apply; each has a setting in `settings.env`:
+
+- `MCP_RESULT_MAX_CHARS` (200,000): one result, applied while it is read. The
+  response body of a `tools/call` is read up to about twice that in bytes
+  (JSON escaping) and then the connection is closed, so a 50 MB answer is
+  never held; the start of its text is kept (`integrations/mcpLimits.js`
+  `cappedFetch`, `salvageText`). The step model gets `cut`, the full size and
+  "narrow it, or ask for the next page"; the answer model gets the cut note
+  and is asked to tell the user; the user's step reads "found, only the first
+  part read".
+- `MCP_CALL_TIMEOUT_MS` (25,000): our own per call, covering connect, the call
+  and any wait in the queue, and never longer than the time left in the step
+  loop (`STEPS_DEADLINE_MS`, 20 s by default, so 20 s in practice). On a
+  timeout the answer model gets "did not answer in time ... do not answer as
+  if it had nothing that matched", and so does any other failed call.
+- `MCP_MAX_PARALLEL` (4): data source calls at once on the server; up to five
+  times that wait, more answer "busy" at once.
+- `MCP_TURN_MAX_CHARS` (400,000): what one request reads from data sources in
+  all its steps; later calls get the room left, then are not made.
+- The answer's lookup budget (`stepLoop.js` `LINES_MAX_CHARS`) is now 500,000
+  characters, not `MOST_A_MODEL_READS`: the data source budget plus 100,000
+  for the person's own meetings, notes and mail, about 125,000 tokens, which
+  leaves room in a 200,000-token window for instructions and history.
+
+Not done here: keeping a large result as a file for the analysis sandbox
+(#23 part 2). It needs the full result stored somewhere other than memory and
+a way to hand it to the analysis loop; it is a follow-up.
+`mcp-limits.test.js` holds the rest, red on the code before.

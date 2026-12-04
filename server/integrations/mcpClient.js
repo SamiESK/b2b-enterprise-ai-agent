@@ -35,10 +35,10 @@ function refreshWith({ discovery, clientInformation, refreshToken }) {
   });
 }
 
-async function openSession(provider, serverUrl) {
-  const transport = new StreamableHTTPClientTransport(new URL(serverUrl), { authProvider: provider, fetch: mcpFetch });
+async function openSession(provider, serverUrl, { fetch: fetchFn = mcpFetch, signal } = {}) {
+  const transport = new StreamableHTTPClientTransport(new URL(serverUrl), { authProvider: provider, fetch: fetchFn });
   const client = new Client({ name: CLIENT_NAME, version: CLIENT_VERSION }, { capabilities: {} });
-  await client.connect(transport);
+  await client.connect(transport, signal ? { signal } : undefined);
   return { client, transport };
 }
 

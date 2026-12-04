@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 19:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -40,6 +40,18 @@ questions about company data.
   example with "each" sign-in).
 - The address must be public HTTPS, unless IT lists internal addresses in the
   server settings.
+- One answer from a data source is used up to 200,000 characters. A bigger
+  one is cut while it is read; the step shows "found, only the first part
+  read", and the agent says only part was read and can ask for a narrower
+  search or the next page. One question reads up to 400,000 characters from
+  data sources in all.
+- A data source that does not answer within 25 seconds (or the time left for
+  the lookup, 20 seconds by default) is given up; the step shows "didn't
+  answer in time" and the agent says so instead of "nothing matched".
+- At most 4 data source calls run at once on a server; others wait briefly.
+- The server's IT can change these four numbers in the server settings
+  (see the on-prem guide, "Data source limits").
+- Keeping a large result as a file for calculations is not done yet.
 - Calculations on MCP data are planned for part 2 of
   [data analysis](data-analysis.md) (#23).
 

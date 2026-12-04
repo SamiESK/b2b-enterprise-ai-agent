@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 19:40 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -95,6 +95,22 @@ Names and/or IPv4 CIDRs, comma-separated; `http` is allowed for these hosts.
 Leave it out for public pages only. It is separate from `QM_PRIVATE_HOSTS`: a
 data source listed there is not readable as a web page, and the other way
 round. Apply a change with `sudo qm-onprem update $(sudo qm-onprem version)`.
+
+### Data source limits
+
+Calls to the company's data sources (MCP) are limited so one large or slow
+source cannot slow the server for everyone. The defaults suit most servers;
+to change one, set it in `/etc/quickmind/settings.env`:
+
+```
+MCP_RESULT_MAX_CHARS=200000   # one result; the rest is not read
+MCP_TURN_MAX_CHARS=400000     # all data source results for one question
+MCP_CALL_TIMEOUT_MS=25000     # give up on a call after this (never past STEPS_DEADLINE_MS, 20000)
+MCP_MAX_PARALLEL=4            # calls at once on this server
+```
+
+A cut result or a call that gave up is told to the user and the model. Apply
+a change with `sudo qm-onprem update $(sudo qm-onprem version)`.
 
 ### PowerPoint theme
 

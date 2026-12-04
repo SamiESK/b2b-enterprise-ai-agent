@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const M = require_(path.join(SERVER, 'companyMcp.js'));
-const { runSteps } = require_(path.join(SERVER, 'agent/stepLoop.js'));
+const { runSteps, _internal: STEP } = require_(path.join(SERVER, 'agent/stepLoop.js'));
 const MOST = require_(path.join(SERVER, 'promptTooLong.js')).MOST_A_MODEL_READS;
 
 const facility = (i) => ({
@@ -71,29 +71,32 @@ describe('a data source\'s whole answer reaches the answer', () => {
     expect(toolMsg.content).toMatch(/the answer gets all of it/i);
   });
 
-  it('a source\'s answer is never cut by itself, however long ("remove those limits")', () => {
+  it('resultText cuts only at the limit it is given; callTool gives it the data source cap (issue #111)', () => {
     const big = 'x'.repeat(600000);
     expect(M.resultText({ content: [{ type: 'text', text: big }] })).toMatchObject({ cut: false, chars: 600000 });
     expect(M.resultText({ content: [{ type: 'text', text: big }] }).text).toHaveLength(600000);
+    expect(M.resultText({ content: [{ type: 'text', text: big }] }, { maxChars: 200000 })).toMatchObject({ cut: true, chars: 600000 });
+    expect(COMPASS_ANSWER.length).toBeLessThan(200000);
   });
 
-  it('only past what a model reads at all is anything cut, and then with how much: never a silent stop', async () => {
+  it('a source answer past the cap is cut with a word for the answer, never silently', async () => {
     const huge = 'x'.repeat(MOST + 50000);
     const r = await lookUp(huge);
     const text = r.lines.join('\n');
-    expect(text).toMatch(/cut: the first [\d,]+ of [\d,]+ characters; more than a model reads in one request/);
-    expect(text.length).toBeLessThanOrEqual(MOST + 300);
+    expect(text).toMatch(/Only part of this answer was read: Compass returned [\d,]+ characters; only the first 200,000 characters were used/);
+    expect(text.length).toBeLessThanOrEqual(200000 * 1.1);
   });
 
-  it('two answers that together pass it: the second is cut with a word, not dropped', async () => {
-    const half = 'y'.repeat(Math.ceil(MOST * 0.6));
-    let n = 0;
-    const extra = M.stepTools(sources, 'u1', { call: async () => M.resultText({ content: [{ type: 'text', text: `${n++ === 0 ? '' : 'SECOND '}${half}` }] }) });
-    const r = await runSteps({ userId: 'u1', command: 'x', lookup: 'Compass', orgTools: extra,
-      deps: { token: null, svc, complete: scripted([[['compass__list_facilities', {}]], [['compass__list_facilities', { page: 2 }]], []]) } });
-    const text = r.lines.join('\n');
-    expect(text).toContain('SECOND');
-    expect(text).toMatch(/cut: the first [\d,]+ of [\d,]+ characters/);
+  it('past what the answer takes from all lookups, lines are cut with how much, the second not dropped', () => {
+    const max = STEP.LINES_MAX_CHARS;
+    expect(max).toBeLessThan(MOST);
+    const one = STEP.cutLines(['x'.repeat(max + 50000)]).join('\n');
+    expect(one).toMatch(/cut: the first [\d,]+ of [\d,]+ characters; more than a model reads in one request/);
+    expect(one.length).toBeLessThanOrEqual(max + 300);
+    const half = 'y'.repeat(Math.ceil(max * 0.6));
+    const two = STEP.cutLines([half, `SECOND ${half}`]).join('\n');
+    expect(two).toContain('SECOND');
+    expect(two).toMatch(/cut: the first [\d,]+ of [\d,]+ characters/);
   });
 });
 

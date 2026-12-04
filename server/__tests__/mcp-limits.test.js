@@ -1,0 +1,223 @@
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { createRequire } from 'node:module';
+import { fork } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+
+const require = createRequire(import.meta.url);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SERVER = path.resolve(HERE, '..');
+
+const SERVER_ID = '11111111-1111-4111-8111-111111111111';
+const USER = '22222222-2222-4222-8222-222222222222';
+const MB = 1024 * 1024;
+
+const saved = {};
+const fresh = ['companyMcp', 'integrations/mcpClient', 'integrations/mcpLimits', 'integrations/mcpAuth', 'agent/stepLoop'];
+const pulled = { toolCalls: [] };
+let child, json, M, runSteps, LIM, row, rowJson;
+
+function startFake(args = []) {
+  return new Promise((resolve, reject) => {
+    const p = fork(path.join(HERE, 'fixtures/fakeBigMcp.js'), args, { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+    p.once('message', (m) => resolve({ p, url: `http://127.0.0.1:${m.port}/mcp` }));
+    p.once('error', reject);
+  });
+}
+
+function countingFetch(u, init = {}) {
+  return fetch(u, init).then((res) => {
+    if (!res.body || !(typeof init.body === 'string' && init.body.includes('"tools/call"'))) return res;
+    const seen = { bytes: 0 };
+    pulled.toolCalls.push(seen);
+    const body = res.body.pipeThrough(new TransformStream({ transform(c, ctl) { seen.bytes += c.byteLength; ctl.enqueue(c); } }));
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  });
+}
+
+function fakePool() {
+  return {
+    async query(sql, params = []) {
+      const s = sql.replace(/\s+/g, ' ');
+      if (/FROM company_mcp_servers WHERE id = \$1/.test(s)) return { rows: [params[0] === SERVER_ID ? row : rowJson] };
+      if (/FROM company_members/.test(s)) return { rows: [{ ok: 1 }] };
+      return { rows: [], rowCount: 0 };
+    },
+    async connect() { return { query: async () => ({ rows: [] }), release() {} }; },
+    on() {},
+  };
+}
+
+beforeAll(async () => {
+  process.env.INTEGRATION_ENCRYPTION_KEY = 'ab'.repeat(32);
+  const [a, b] = await Promise.all([startFake(), startFake(['--json'])]);
+  child = a; json = b;
+  row = { id: SERVER_ID, company_id: 'c1', name: 'Records', server_url: child.url, enabled_tools: ['find_records', 'stats'], sign_in: 'shared', status: 'connected', access_token: null };
+  rowJson = { ...row, id: 'json-source', server_url: json.url };
+  const stub = (rel, exports) => {
+    const p = require.resolve(path.join(SERVER, rel));
+    saved[p] = require.cache[p];
+    require.cache[p] = { id: p, filename: p, loaded: true, exports };
+  };
+  stub('db', { pool: fakePool(), query: (...a) => fakePool().query(...a) });
+  stub('safeFetch', { safeFetch: countingFetch, checkUrl: (u) => new URL(u) });
+  for (const rel of fresh) { try { delete require.cache[require.resolve(path.join(SERVER, rel))]; } catch { } }
+  M = require(path.join(SERVER, 'companyMcp'));
+  ({ runSteps } = require(path.join(SERVER, 'agent/stepLoop')));
+  try { LIM = require(path.join(SERVER, 'integrations/mcpLimits')); } catch { LIM = null; }
+}, 30000);
+
+afterAll(() => {
+  for (const [p, m] of Object.entries(saved)) { if (m) require.cache[p] = m; else delete require.cache[p]; }
+  for (const rel of fresh) { try { delete require.cache[require.resolve(path.join(SERVER, rel))]; } catch { } }
+  child && child.p.kill();
+  json && json.p.kill();
+});
+
+afterEach(() => {
+  delete process.env.MCP_CALL_TIMEOUT_MS;
+  delete process.env.MCP_MAX_PARALLEL;
+  delete process.env.MCP_RESULT_MAX_CHARS;
+  delete process.env.MCP_TURN_MAX_CHARS;
+  pulled.toolCalls.length = 0;
+});
+
+const sources = () => [{ id: SERVER_ID, name: 'Records', description: 'Customer orders', ready: true, guide: null,
+  tools: [{ name: 'find_records', description: 'Find customer order records', inputSchema: { type: 'object', properties: { bytes: { type: 'number' }, mode: { type: 'string' } } } }] }];
+
+const scripted = (rounds) => {
+  let i = 0;
+  const seen = [];
+  const complete = async (messages) => {
+    seen.push(messages.map((m) => ({ ...m })));
+    const calls = rounds[i++] || [];
+    return { choices: [{ message: { content: calls.length ? '' : 'DONE', tool_calls: calls.map((c, j) => ({ id: `t${i}${j}`, type: 'function', function: { name: c[0], arguments: JSON.stringify(c[1] || {}) } })) } }] };
+  };
+  return { complete, seen };
+};
+const svc = { listMeetings: async () => ({ meetings: [] }), getMeeting: async () => null, listNotes: async () => ({ notes: [] }), getNote: async () => null, searchMemory: async () => ({ results: [] }) };
+
+describe('a data source result is capped while it is read', () => {
+  it('50 MB from a source: only the first 200,000 characters are kept, the rest is never read, memory stays bounded', async () => {
+    const base = process.memoryUsage().rss;
+    let peak = base;
+    const iv = setInterval(() => { peak = Math.max(peak, process.memoryUsage().rss); }, 5);
+    let r;
+    try {
+      r = await M.callTool(SERVER_ID, USER, 'find_records', { bytes: 50 * MB });
+    } finally { clearInterval(iv); }
+    peak = Math.max(peak, process.memoryUsage().rss);
+    expect(r.cut).toBe(true);
+    expect(r.text.length).toBe(200000);
+    expect(r.text.startsWith('[\n{"id":"REC-00000000"')).toBe(true);
+    expect(r.text).toContain('"note":"Order \\"1\\" shipped');
+    expect(pulled.toolCalls.length).toBe(1);
+    expect(pulled.toolCalls[0].bytes).toBeLessThan(2 * MB);
+    expect((peak - base) / MB).toBeLessThan(80);
+  }, 60000);
+
+  it('the same cap on a source that answers plain JSON, and the size is set by MCP_RESULT_MAX_CHARS', async () => {
+    process.env.MCP_RESULT_MAX_CHARS = '5000';
+    const extra = M.stepTools([{ ...sources()[0], id: 'json-source' }], USER);
+    const r = await extra.run(extra.tools[0].function.name, { bytes: 3 * MB });
+    expect(r.cut).toBe(true);
+    expect(r.text.length).toBe(5000);
+    expect(pulled.toolCalls[0].bytes).toBeLessThan(MB);
+    expect(r.cutNote).toMatch(/^Records returned (\d\.\d MB|more than \d+ KB); only the first 5,000 characters were used\. Ask for a narrower search\.$/);
+  }, 30000);
+
+  it('a small result is untouched', async () => {
+    const r = await M.callTool(SERVER_ID, USER, 'find_records', { bytes: 3000 });
+    expect(r).toMatchObject({ cut: false, chars: 3000, isError: false });
+  }, 30000);
+});
+
+describe('a cut result is reported to the step model and to the answer', () => {
+  it('the step model is told it was cut and how to narrow or page; the answer and the user are told only part was read', async () => {
+    const extra = M.stepTools(sources(), USER);
+    const fn = extra.tools[0].function.name;
+    const s = scripted([[[fn, { bytes: MB }]], []]);
+    const steps = [];
+    const r = await runSteps({ userId: USER, command: 'list all orders', lookup: 'Records: all orders', orgTools: extra, meetings: false,
+      deps: { token: null, msToken: null, svc, complete: s.complete }, onStep: (st) => steps.push(st) });
+    const tool = s.seen[1].find((m) => m.role === 'tool');
+    expect(tool.content).toMatch(/"cut":true/);
+    expect(tool.content).toMatch(/only the first 200,000 characters were used/);
+    expect(tool.content).toMatch(/next page \(offset, page or cursor\)/);
+    const text = r.lines.join('\n');
+    expect(text).toMatch(/Only part of this answer was read: Records returned [^;]+; only the first 200,000 characters were used/);
+    expect(steps.find((x) => x.state === 'done').result).toBe('found, only the first part read');
+  }, 30000);
+});
+
+describe('a source that never answers', () => {
+  it('fails within our own timeout, and the answer is told it did not answer in time', async () => {
+    process.env.MCP_CALL_TIMEOUT_MS = '1500';
+    const extra = M.stepTools(sources(), USER);
+    const fn = extra.tools[0].function.name;
+    const s = scripted([[[fn, { mode: 'never' }]], []]);
+    const steps = [];
+    const t0 = Date.now();
+    const r = await runSteps({ userId: USER, command: 'list all orders', lookup: 'Records: all orders', orgTools: extra, meetings: false,
+      deps: { token: null, msToken: null, svc, complete: s.complete }, onStep: (st) => steps.push(st) });
+    expect(Date.now() - t0).toBeLessThan(6000);
+    const text = r.lines.join('\n');
+    expect(text).toMatch(/From Records \(the organization's own system\) \(mode: never\): it did not answer in time \(gave up after 2 s\)/);
+    expect(text).toMatch(/do not answer as if it had nothing that matched/);
+    expect(s.seen[1].find((m) => m.role === 'tool').content).toMatch(/did not answer in time/);
+    expect(steps.find((x) => x.state === 'fail').result).toBe('didn’t answer in time');
+  }, 15000);
+
+  it('the timeout is no longer than the time left in the step loop', async () => {
+    const extra = M.stepTools(sources(), USER);
+    const t0 = Date.now();
+    await expect(extra.run(extra.tools[0].function.name, { mode: 'never' }, { deadline: Date.now() + 1200 })).rejects.toMatchObject({ code: 'timeout' });
+    expect(Date.now() - t0).toBeLessThan(5000);
+  }, 15000);
+});
+
+describe('calls to data sources are limited', () => {
+  it('no more than MCP_MAX_PARALLEL run at once; the others wait their turn', async () => {
+    process.env.MCP_MAX_PARALLEL = '2';
+    await M.callTool(SERVER_ID, USER, 'stats', {});
+    const all = await Promise.all(Array.from({ length: 6 }, () => M.callTool(SERVER_ID, USER, 'find_records', { bytes: 100, waitMs: 300 })));
+    expect(all.every((x) => x.text.length === 100)).toBe(true);
+    const st = JSON.parse((await M.callTool(SERVER_ID, USER, 'stats', {})).text);
+    expect(st.calls).toBe(6);
+    expect(st.most).toBeLessThanOrEqual(2);
+  }, 30000);
+
+  it('a full queue answers "busy" at once instead of piling up', async () => {
+    process.env.MCP_MAX_PARALLEL = '1';
+    const held = [];
+    for (let i = 0; i < 6; i++) held.push(LIM.acquire());
+    await expect(LIM.acquire()).rejects.toMatchObject({ code: 'busy' });
+    (await held[0])();
+    for (let i = 1; i < 6; i++) (await held[i])();
+    expect(LIM.inFlight()).toEqual({ busy: 0, waiting: 0 });
+  });
+
+  it('one turn reads at most MCP_TURN_MAX_CHARS from data sources: later calls get the room left, then none', async () => {
+    process.env.MCP_TURN_MAX_CHARS = '6000';
+    const asked = [];
+    const extra = M.stepTools(sources(), USER, { call: async (sid, uid, tool, args, opts) => { asked.push(opts.maxChars); return { text: 'x'.repeat(5000), isError: false, cut: false, chars: 5000 }; } });
+    const fn = extra.tools[0].function.name;
+    expect((await extra.run(fn, {})).cut).toBe(false);
+    const second = await extra.run(fn, {});
+    expect(second.text.length).toBe(1000);
+    expect(second.cut).toBe(true);
+    await expect(extra.run(fn, {})).rejects.toMatchObject({ code: 'turn_full' });
+    expect(asked).toEqual([6000, 1000]);
+  });
+});
+
+describe('salvaging the start of a cut answer', () => {
+  it('decodes the text of a cut JSON-RPC answer, SSE or plain, without a half escape at the end', () => {
+    const msg = JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'line "one"\nline é two' }] } });
+    expect(LIM.salvageText(msg.slice(0, msg.indexOf('two') + 2))).toBe('line "one"\nline é tw');
+    expect(LIM.salvageText(`event: message\ndata: ${msg.slice(0, msg.indexOf('one') + 3)}\\`)).toBe('line "one');
+    const esc = JSON.stringify({ result: { content: [{ type: 'text', text: 'caf\u00e9!' }] } }).replace('\u00e9', '\\u00e9');
+    expect(LIM.salvageText(esc.slice(0, esc.indexOf('\\u00e9') + 4))).toBe('caf');
+  });
+});

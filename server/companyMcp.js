@@ -6,6 +6,7 @@ const { pool } = require('./db');
 const { encrypt, decrypt, isConfigured } = require('./integrations/crypto');
 const { generateMcpState, attachCodeVerifier, consumeMcpState } = require('./integrations/mcpAuth');
 const mcp = require('./integrations/mcpClient');
+const LIM = require('./integrations/mcpLimits');
 const { APP_LOOPBACK_PORT } = require('./integrations/config');
 const { checkUrl } = require('./safeFetch');
 const logger = require('./logger');
@@ -194,7 +195,7 @@ function toolFnName(sourceName, toolName, taken = new Set()) {
   return name;
 }
 
-function resultText(result) {
+function resultText(result, { maxChars = Infinity, cut = null } = {}) {
   const r = result || {};
   const parts = (Array.isArray(r.content) ? r.content : [])
     .map((c) => (c && c.type === 'text' && typeof c.text === 'string') ? c.text
@@ -202,7 +203,13 @@ function resultText(result) {
     .filter(Boolean);
   let text = parts.join('\n');
   if (!text && r.structuredContent) { try { text = JSON.stringify(r.structuredContent); } catch { text = ''; } }
-  return { text, isError: r.isError === true, cut: false, chars: text.length };
+  const chars = text.length;
+  if (chars > maxChars) text = text.slice(0, maxChars);
+  const isCut = chars > maxChars || !!cut;
+  return {
+    text, isError: r.isError === true, cut: isCut, chars,
+    ...(isCut ? { readBytes: cut ? cut.readBytes : null, totalBytes: cut && cut.totalBytes ? cut.totalBytes : null } : {}),
+  };
 }
 
 const _cell = (s, max) => String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/["[\]]/g, '').trim().slice(0, max);
@@ -692,6 +699,8 @@ function stepTools(sources, userId, { call = callTool } = {}) {
     }
   }
   if (!tools.length) return null;
+  const turnMax = LIM.turnMaxChars();
+  let used = 0;
   const about = sources.filter((s) => s && s.ready).map((s) => `${_cell(s.name, NAME_MAX)}${s.description ? ` (${_cell(s.description, 160)})` : ''}`);
   const guides = sources.filter((s) => s && s.ready && s.guide).map((s) => ({ source: _cell(s.name, NAME_MAX), text: String(s.guide).slice(0, GUIDE_MAX) }));
   return {
@@ -700,18 +709,28 @@ function stepTools(sources, userId, { call = callTool } = {}) {
     guides,
     labels: Object.fromEntries([...byName].map(([fn, v]) => [fn, v.source])),
     has: (name) => byName.has(name),
-    async run(name, args) {
+    read: () => used,
+    async run(name, args, { deadline = null } = {}) {
       const v = byName.get(name);
       if (!v) throw new Error(`unknown tool: ${name}`);
+      const room = turnMax - used;
+      if (room < 1000) throw LIM.limitError('turn_full', `it was not asked: this question already read ${used.toLocaleString('en-US')} characters from data sources, the most one answer uses; ask a narrower question`);
+      const left = Number.isFinite(deadline) ? deadline - Date.now() : Infinity;
+      const opts = { timeoutMs: Math.max(1000, Math.min(LIM.callTimeoutMs(), left)), maxChars: Math.min(LIM.resultMaxChars(), room) };
       const t0 = Date.now();
       let r;
       try {
-        r = await call(v.serverId, userId, v.tool, args);
+        r = await call(v.serverId, userId, v.tool, args, opts);
       } catch (e) {
         try { require('./companyActivity').addSource({ name: v.source, tool: v.tool, ms: Date.now() - t0, ok: false, error: e && e.message }); } catch { }
         try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: false }); } catch { }
         throw e;
       }
+      if (r && typeof r.text === 'string' && r.text.length > opts.maxChars) {
+        r = { ...r, text: r.text.slice(0, opts.maxChars), cut: true, chars: r.chars || r.text.length };
+      }
+      used += r && typeof r.text === 'string' ? r.text.length : 0;
+      if (r && r.cut) r = { ...r, cutNote: LIM.cutNote(v.source, r) };
       try { require('./companyActivity').addSource({ name: v.source, tool: v.tool, ms: Date.now() - t0, ok: true }); } catch { }
       try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: true, bytes: require('./usageLedger').sizeOf(r && typeof r.text === 'string' ? r.text : r) }); } catch { }
       return { source: v.source, tool: v.tool, ...r };
@@ -719,7 +738,7 @@ function stepTools(sources, userId, { call = callTool } = {}) {
   };
 }
 
-async function callTool(serverId, userId, toolName, args) {
+async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.callTimeoutMs(), maxChars = LIM.resultMaxChars() } = {}) {
   const server = await _server(serverId);
   if (!server) throw new Error('that data source is gone');
   const { rows } = await pool.query(`SELECT 1 FROM company_members WHERE company_id = $1 AND user_id = $2`, [server.company_id, userId]);
@@ -728,19 +747,29 @@ async function callTool(serverId, userId, toolName, args) {
   if (!enabled.has(toolName)) throw new Error('an admin has not allowed that tool');
   const slot = server.sign_in === 'shared' ? 'shared' : 'member';
   const provider = new CompanyOAuthProvider({ serverId, userId, slot });
-  let session;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), timeoutMs);
+  const seen = {};
+  let session, release;
   try {
-    session = await mcp.openSession(provider, server.server_url);
-    const result = await session.client.callTool({ name: toolName, arguments: args && typeof args === 'object' ? args : {} });
-    return resultText(result);
+    release = await LIM.acquire(stop.signal);
+    const fetch = LIM.cappedFetch(mcp.mcpFetch, { maxBytes: LIM.readMaxBytes(maxChars), signal: stop.signal, seen });
+    session = await mcp.openSession(provider, server.server_url, { fetch, signal: stop.signal });
+    const result = await session.client.callTool({ name: toolName, arguments: args && typeof args === 'object' ? args : {} }, undefined,
+      { signal: stop.signal, timeout: timeoutMs + 1000 });
+    return resultText(result, { maxChars, cut: seen.cut });
   } catch (e) {
     if (provider.capturedAuthorizationUrl) {
       await _clearSlot(serverId, slot, userId, 'Sign in again').catch(() => {});
       throw new Error(slot === 'shared' ? 'the shared sign-in has run out; an admin signs in again' : 'your sign-in has run out; connect it again in Settings › Connect');
     }
+    if (e && e.code === 'busy') throw e;
+    if (stop.signal.aborted) throw LIM.timeoutError(timeoutMs);
     throw e;
   } finally {
+    clearTimeout(timer);
     try { await session?.transport?.close(); } catch { }
+    if (release) release();
   }
 }
 

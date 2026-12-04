@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Data sources: large results and slow sources are limited
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: A data source answer is used up to 200,000 characters and is cut while it is read, so a 50 MB answer no longer fills memory or a $1+ prompt; the agent and the user are told only part was read, and the agent can ask for a narrower search or the next page. A source that does not answer is given up after 25 s (or the 20 s lookup time), and the answer says it did not answer in time instead of "nothing matched". At most 4 data source calls run at once, and one question reads at most 400,000 characters from data sources. Settings: `MCP_RESULT_MAX_CHARS`, `MCP_CALL_TIMEOUT_MS`, `MCP_MAX_PARALLEL`, `MCP_TURN_MAX_CHARS`. Issue #111.
+- Pull request: (this one)
+
 ### 2026-12-04  On-prem: an added CA is trusted only for listed data sources
 - Requested by: internal
 - Area: server, infra
