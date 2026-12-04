@@ -1,0 +1,47 @@
+# Product
+
+Last updated: 2026-12-04 08:40 UTC
+
+Everything about the product as a business: what it does, who it is for, why
+we build each part, and how we sell and explain it. Code, infrastructure and
+engineering decisions stay where they are (`server/`, `desktop/`, `infra/`,
+`docs/adr/`, `docs/runbooks/`).
+
+## Folders
+
+| Folder | What goes in it | One file per |
+|---|---|---|
+| `features/` | What the product can do today: one page per feature, in plain words, with its status per client | Feature |
+| `briefs/` | Short one- or two-page briefs: a problem, an idea or a client request, before it becomes a PRD | Brief |
+| `prd/` | Product requirements: what we will build, for whom, how we know it works | Product or large feature |
+| `brd/` | Business requirements: the business need, scope, value and constraints, usually per client or market | Business case |
+| `marketing/` | Positioning, pitch decks, one-pagers, website copy, comparisons with other products | Piece of material |
+| `user-guides/` | Guides for the people who use the app and for company admins | Guide |
+
+## Rules
+
+- File names: lower case with hyphens, starting with the date for dated
+  documents, for example `briefs/2026-12-04-data-analysis.md`. Feature pages
+  and guides are named after the feature, for example `features/memory.md`.
+- Each file starts with its title, a `Last updated:` line in UTC, an owner and
+  a status (draft, agreed, retired).
+- Write for a business reader: plain words, short sentences, tables where they
+  help. Link to the GitHub issue, pull request or ADR behind a decision
+  instead of copying engineering detail.
+- Client names may appear here (the repo is public): never put client data,
+  server addresses, company ids, keys or personal details in these files.
+- When a feature changes, update its page in `features/` in the same pull
+  request, or open an issue for it.
+
+## Earlier material in `docs/`
+
+These were written for QuickMind before the fork on 2026-12-01. They are
+background, not yet reviewed for this product, and stay where they are until
+each is reviewed and moved here:
+
+- `docs/BRD.md`: QuickMind business requirements
+- `docs/SRS.md`: QuickMind software requirements
+- `docs/QUICKMIND-PITCH.md`: QuickMind pitch
+- `docs/MARKETPLACE.md`: marketplace listing material
+- `docs/COSTS-AND-PLANS.md`: costs and plans
+- `docs/IMPORT_CHATS.md`: importing chats from other apps
