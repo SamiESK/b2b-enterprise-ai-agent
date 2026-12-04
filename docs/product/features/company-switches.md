@@ -1,0 +1,50 @@
+# Company switches
+
+Last updated: 2026-12-04 09:30 UTC
+Owner: EWP
+Status: draft
+
+## What it does
+Company switches turn whole features on or off for one company. They let us
+deliver one app to many clients and match each client's needs and policies.
+
+## Who uses it and when
+The provider (EWP) sets them on the company's server when a client asks or a
+feature is not ready. Company admins can see them, read only, in the admin
+console (Policies).
+
+## How it works (in plain words)
+- On an on-prem server the provider runs `qm-onprem feature` to turn a
+  switch on or off. The server keeps it in its database, with the date it
+  changed.
+- The app reads the switches when it starts and hides what is off. The server
+  also refuses requests for a feature that is off.
+- Some features are always off in company apps, whatever the switches say.
+
+| Switch or feature | Kind | GOFSCO | Since |
+|---|---|---|---|
+| Voice | Switch | Off | 2026-12-03 |
+| Daily brief | Switch | Off | 2026-12-03 |
+| Data analysis | Switch (off unless set) | Off | Default |
+| Meetings | Always off in company apps | Off | |
+| QuickDot | Always off in company apps | Off | |
+| Assistant actions | Not released | Off | |
+| Personal AI model tab, AI Apps | Hidden in company apps | Hidden | |
+
+- Separate from these, admins set two policies themselves: screen context and
+  open apps and tabs (see [Admin console](admin-console.md)).
+
+## Status per client
+| Client | On or off | Since | Notes |
+|---|---|---|---|
+| GOFSCO | On | 2026-12-03 | Server switches installed with server 4d06772. |
+| MODHS | On hold | | |
+
+## Limits and known issues
+- No switch yet for memory; a company memory switch is planned (memory review).
+- Admins cannot change these switches themselves.
+
+## Related
+- #12, PR #15, PR #18
+- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md),
+  [Meetings](meetings.md), [QuickDot](quickdot.md), [Assistant actions](assistant-actions.md)
