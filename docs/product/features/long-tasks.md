@@ -1,6 +1,6 @@
 # Long tasks
 
-Last updated: 2026-12-04 21:32 UTC
+Last updated: 2026-12-04 21:50 UTC
 Maintained by: EWP
 Status: draft
 
@@ -29,6 +29,9 @@ they ask: the data source itself says that its answer will take a while.
   three times stops and says so.
 - The user can cancel a job (`POST /api/long-tasks/<id>/cancel`); the server
   also asks the data source to cancel it when the data source has a way to.
+- Jobs are stopped the same way, running and waiting, when long tasks are
+  turned off for the company, when the person is removed from the company,
+  and when the company or the account is deleted.
 - What the data source sends is treated as data, never as instructions.
 
 ## Limits (defaults; each an environment setting on the server)
