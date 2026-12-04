@@ -10,6 +10,7 @@ import {
 import { adjustHeight, clearFadeTimer, STRIP_MODE } from './fade.js';
 import { _renderMarkdown, beginStreamingBubble, clearConvThread, isStreaming, isStreamSettling, abortStreaming } from './conv-renderer.js';
 import { stripActionMarkers } from '../shared/markers.js';
+import { refusalMessage, readErrorMessage } from '../shared/attachment-list.js';
 
 function autoResizeInput() {
   cmdInput.style.height = 'auto';
@@ -300,32 +301,43 @@ export function _fileIconFor(name, type) {
   return _FILE_SVG[ext] || _FILE_SVG.default;
 }
 
+function _attachedCount() {
+  return attachedFiles.length + attachedImages.length;
+}
+
+function _showAttachError(msg) {
+  if (typeof window._qm_showError === 'function') window._qm_showError(msg);
+}
+
 export function showFileBadge(fileData) {
-  if (fileData && fileData.type !== 'image') {
-    if (attachedFiles.some(f => f.name === fileData.name)) {
-      if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
-      return;
-    }
-    if (attachedFiles.length >= MAX_FILES) {
-      if (typeof window._qm_showError === 'function') window._qm_showError('You can attach up to 5 files');
-      return;
-    }
-    attachedFiles.push(fileData);
+  if (!fileData || typeof fileData !== 'object') return false;
+  const name = fileData.name || 'file';
+  const isImage = fileData.type === 'image';
+  if (attachedFiles.some(f => f.name === name) || attachedImages.some(im => im.name === name)) {
+    _showAttachError(refusalMessage('duplicate', name));
+    return false;
   }
+  if (_attachedCount() >= MAX_FILES) {
+    _showAttachError(refusalMessage('limit'));
+    return false;
+  }
+  if (isImage) attachedImages.push({ ...fileData, name });
+  else attachedFiles.push(fileData);
 
   const iconEl  = document.getElementById('fileBadgeIcon');
   const nameEl  = document.getElementById('fileBadgeName');
   const typeEl  = document.getElementById('fileBadgeType');
-  if (iconEl)  iconEl.innerHTML  = _fileIconFor(fileData.name, fileData.type);
-  if (nameEl)  nameEl.textContent = fileData.name || 'file';
-  if (typeEl)  typeEl.textContent = fileData.type === 'image'
+  if (iconEl)  iconEl.innerHTML  = _fileIconFor(name, fileData.type);
+  if (nameEl)  nameEl.textContent = name;
+  if (typeEl)  typeEl.textContent = isImage
     ? (fileData.mimeType || 'image').split('/')[1]?.toUpperCase() || 'IMAGE'
-    : (fileData.name || '').split('.').pop().toUpperCase() || 'FILE';
+    : name.split('.').pop().toUpperCase() || 'FILE';
 
   if (fileBadgeRow) fileBadgeRow.style.display = 'none';
   if (attachBtn) attachBtn.classList.add('has-file');
-  window.stripAPI.notifyFileAttached(fileData);
+  if (!isImage) window.stripAPI.notifyFileAttached(fileData);
   if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
+  return true;
 }
 
 export function removeAttachedImage(idx) {
@@ -336,6 +348,7 @@ export function removeAttachedImage(idx) {
 
 export function removeAttachedFile(idx) {
   if (idx >= 0 && idx < attachedFiles.length) attachedFiles.splice(idx, 1);
+  if (!attachedFiles.length) window.stripAPI.notifyFileCleared();
   if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
 }
 
@@ -349,29 +362,44 @@ export function clearFileBadge() {
   if (typeof window._qm_updateChipsOnly === 'function') window._qm_updateChipsOnly();
 }
 
+function _baseName(p) { return String(p || '').split(/[\\/]/).pop() || 'the file'; }
+
 export async function processDroppedOrPickedFile(filePath) {
+  const name = _baseName(filePath);
+  let result;
   try {
-    const result = await window.stripAPI.parseFile(filePath);
-    showFileBadge(result);
+    result = await window.stripAPI.parseFile(filePath);
   } catch (err) {
-    if (typeof window._qm_showError === 'function') window._qm_showError(err?.message || 'Could not read file');
+    console.warn('[attach] strip could not read', name, err?.message || err);
+    _showAttachError(readErrorMessage(err, name));
+    return false;
   }
+  if (!result || typeof result !== 'object') {
+    console.warn('[attach] strip got nothing back for', name);
+    _showAttachError(readErrorMessage(null, name));
+    return false;
+  }
+  return showFileBadge(result);
 }
 
-if (attachBtn) {
-  attachBtn.addEventListener('click', async () => {
-    if (attachedFiles.length >= MAX_FILES) {
-      if (typeof window._qm_showError === 'function') window._qm_showError('You can attach up to 5 files');
-      return;
-    }
-    try {
-      const filePath = await window.stripAPI.openFilePicker();
-      if (filePath) await processDroppedOrPickedFile(filePath);
-    } catch (err) {
-      if (typeof window._qm_showError === 'function') window._qm_showError(err?.message || 'Could not open file');
-    }
-  });
+export async function pickAndAttachFile() {
+  if (_attachedCount() >= MAX_FILES) {
+    _showAttachError(refusalMessage('limit'));
+    return false;
+  }
+  let filePath;
+  try {
+    filePath = await window.stripAPI.openFilePicker();
+  } catch (err) {
+    console.warn('[attach] strip file picker failed', err?.message || err);
+    _showAttachError("Couldn't open the file picker");
+    return false;
+  }
+  if (!filePath) return false;
+  return processDroppedOrPickedFile(filePath);
 }
+
+if (attachBtn) attachBtn.addEventListener('click', () => { pickAndAttachFile(); });
 
 if (fileBadgeRemove) fileBadgeRemove.addEventListener('click', () => { _clearPasteLatch(); clearFileBadge(); });
 
@@ -463,7 +491,8 @@ export function runCommand(autoCmd) {
           imgs = _pasteLatch.images;
           console.log('[attach] live images were cleared before send — recovered', imgs.length, 'from paste latch');
         }
-        return imgs.length ? imgs.map(im => ({ base64: im.base64, mimeType: im.mimeType, name: im.name })) : undefined;
+        const pages = imgs.flatMap(im => (Array.isArray(im._allImages) && im._allImages.length ? im._allImages : [im]));
+        return pages.length ? pages.map(im => ({ base64: im.base64, mimeType: im.mimeType, name: im.name })) : undefined;
       })(),
     });
     try { window._qm_kickStall?.(); } catch {}

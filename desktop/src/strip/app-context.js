@@ -2,7 +2,7 @@ import { createPcmCapture } from '../shared/pcmCapture.js';
 import { adjustHeight, clearFadeTimer, applyStripMode, _closeAllPanels, STRIP_MODE, _stripMode } from './fade.js';
 import { acquireMic } from '../shared/mic.js';
 import { qmAlert, qmConfirm } from './dialog.js';
-import { _fileIconFor, attachedFiles, attachedImages, clearFileBadge, removeAttachedImage, removeAttachedFile, processDroppedOrPickedFile, _clearPasteLatch } from './run-command.js';
+import { _fileIconFor, attachedFiles, attachedImages, clearFileBadge, removeAttachedImage, removeAttachedFile, pickAndAttachFile, _clearPasteLatch } from './run-command.js';
 import { openImageLightbox } from '../shared/image-lightbox.js';
 import { _appendCompletedExchange, _scrollThread, _scrollToLast } from './conv-renderer.js';
 import { setDraftTarget, pasteTargetLabel } from '../shared/draft-card.js';
@@ -545,9 +545,8 @@ export async function openAppPicker() {
     if (_filePickerOpen) return;
     _filePickerOpen = true;
     try {
-      const filePath = await window.stripAPI.openFilePicker();
-      if (filePath) await processDroppedOrPickedFile(filePath);
-    } catch {} finally {
+      await pickAndAttachFile();
+    } finally {
       _filePickerOpen = false;
     }
   });
@@ -1737,7 +1736,5 @@ window._qm_stopMeetingCapture = _stopMeetingCapture;
 try {
   window.stripAPI.onContextPickerApply((payload) => applyExternalSelection(payload));
   window.stripAPI.onContextPickerClosed(() => { _nativePickerOpen = false; });
-  window.stripAPI.onContextPickerUploadFile(async () => {
-    try { const fp = await window.stripAPI.openFilePicker(); if (fp) await processDroppedOrPickedFile(fp); } catch {}
-  });
+  window.stripAPI.onContextPickerUploadFile(() => { pickAndAttachFile(); });
 } catch {}
