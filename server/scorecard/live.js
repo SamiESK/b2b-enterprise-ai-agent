@@ -246,12 +246,14 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   const skillList = c.skills ? (fx.SKILLS || []) : [];
   let skillCtx = '';
   let skillDone = false;
+  let skillOn = null;
   const useSkill = (slug) => {
     skillDone = true;
     const sk = (fx.SKILLS || []).find((x) => x.slug === slug);
     if (!sk) return false;
     skillCtx = SK.skillBlock(sk, { sources: (c.org ? fx.ORG.sources : []), analysis: false });
     run.skill = sk.slug;
+    skillOn = sk;
     return true;
   };
   if (c.skillId) useSkill(c.skillId);
@@ -280,8 +282,8 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
     const orgCtx = c.org ? require('../companyMcp').sourcesContext(fx.ORG.sources, { offer, orgName: fx.ORG.orgName }) : '';
     const offerSkills = skillList.length > 0 && !skillDone && !webOn;
     const skillsCtx = (offerSkills ? SK.skillsContext(skillList) : '') + skillCtx;
-    const ctx = webOn ? contextFor(c, { ...d, web: true }, fx) + skillCtx
-      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + skillsCtx + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+    const ctx = webOn ? SK.withRequired(contextFor(c, { ...d, web: true }, fx), skillOn) + skillCtx
+      : SK.withRequired(contextFor(c, d, fx), skillOn) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + skillsCtx + (offer ? PARTIAL_DATA_NOTE : '') + extra;
     const screenNow = webOn ? scr : withFile;
     const opts = {
       preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: screenNow,

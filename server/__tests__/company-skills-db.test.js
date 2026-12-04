@@ -106,12 +106,9 @@ describe.skipIf(!URL_)('company skills, against a real database', () => {
     expect((await S.offered(co, member)).length).toBe(1);
   });
 
-  it('a skill for named people is offered to them only', async () => {
-    await expect(S.update(co, skill.id, admin, { audience: { users: [outsider] } })).rejects.toMatchObject({ code: 'not_members' });
-    await S.update(co, skill.id, admin, { audience: { users: [admin] } });
-    expect(await S.offered(co, member)).toEqual([]);
-    expect((await S.offered(co, admin)).length).toBe(1);
-    await S.update(co, skill.id, admin, { audience: { all: true } });
+  it('every member of the organization is offered every published skill', async () => {
+    expect((await S.offered(co, member)).map((s) => s.id)).toEqual([skill.id]);
+    expect((await S.offered(co, admin)).map((s) => s.id)).toEqual([skill.id]);
   });
 
   it('one organization never reaches another\'s skills', async () => {

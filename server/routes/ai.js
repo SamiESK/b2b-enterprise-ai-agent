@@ -787,7 +787,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _offerSkills = _skillOffer.length > 0 && !_skillDone && !webOn;
       const _skillsIdx = _offerSkills ? _SK.skillsContext(_skillOffer) : '';
       const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
-      const _ctxAll  = _ctx + _skillsIdx + _skillCtx;
+      const _ctxAll  = _SK.withRequired(_ctx, _skill) + _skillsIdx + _skillCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };

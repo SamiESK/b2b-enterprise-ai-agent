@@ -1118,7 +1118,6 @@ const STATEMENTS = [
     name               TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 60),
     status             TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
     published_version  INTEGER,
-    audience           JSONB NOT NULL DEFAULT '{"all": true}'::jsonb,
     position           INTEGER NOT NULL DEFAULT 0,
     created_by         UUID REFERENCES users(id) ON DELETE SET NULL,
     updated_by         UUID REFERENCES users(id) ON DELETE SET NULL,

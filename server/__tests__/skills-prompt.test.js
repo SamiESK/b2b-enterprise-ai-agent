@@ -96,7 +96,7 @@ describe('the command route and SKILL', () => {
     expect(AI).toContain('const _skillOffer = _skillsOn ? await _SK.offered(req.company.id, userId).catch(() => []) : [];');
     expect(AI).toContain('const _offerSkills = _skillOffer.length > 0 && !_skillDone && !webOn;');
     expect(AI).toContain('if (_offerSkills) _opts.skills = true;');
-    expect(AI).toContain("const _ctxAll  = _ctx + _skillsIdx + _skillCtx;");
+    expect(AI).toContain('const _ctxAll  = _SK.withRequired(_ctx, _skill) + _skillsIdx + _skillCtx;');
   });
 
   it('a skillId on the request loads the skill before the first answer, with no extra round', () => {

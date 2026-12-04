@@ -30,7 +30,8 @@ fits, or uses the one a library prompt names.
   the next draft version (with the same files), and publishing an older
   version again rolls back. The database itself refuses changes to a
   published version or its files.
-- Who may use a skill: everyone in the company, or a list of people.
+- Who may use a skill: everyone in the company. Every member is offered every
+  published skill.
 - With each request the agent sees a short SKILLS list (name and when to use
   it, up to 30). When one fits, it asks for it with a `SKILL:` field in its
   first line, the same way it asks for a lookup or a calculation. The server
@@ -42,8 +43,9 @@ fits, or uses the one a library prompt names.
   the usual rules still apply: no send, delete or change without the user's
   confirmation, and a skill never adds recipients, tools or actions. Its
   reference text is passed as data, never as instructions. The part marked
-  "required by the organization" wins over a person's own rules where they
-  conflict; the rest of the skill is a default their rules may change.
+  "required by the organization" wins over a person's own rules and styles
+  where they conflict (the agent's USER RULES text says so while such a skill
+  is loaded); the rest of the skill is a default their rules may change.
 - Templates: a Word template's `{{placeholders}}` (in the body, header and
   footer) are filled with text, lists, tables or images, and it keeps its
   letterhead, logo and styles. An Excel template's named cells get values or
@@ -81,7 +83,7 @@ fits, or uses the one a library prompt names.
 - Scheduled tasks cannot use a skill yet.
 - Word templates cannot repeat a table row per item; a whole table goes into
   one placeholder.
-- No teams: the audience is everyone or a list of people.
+- No teams or per-person skills: every member sees every published skill.
 
 ## Related
 - #122, [Prompt library](prompt-library.md), [Files](files.md),
