@@ -196,6 +196,26 @@ describe('Anthropic, through the official SDK', () => {
     expect(sources[0].span).toEqual({ start: 16, end: 31 });
   });
 
+  it('an answer from Anthropic\'s search with no citations still brings back the pages it searched as sources', async () => {
+    const noCites = antWeb.filter((e) => !(e.delta && e.delta.type === 'citations_delta'));
+    replies = [sseResponse(noCites)];
+    const out = await onAnthropic(() => collect(G.llmStream('sys', 'latest AI news?', 'anthropic/claude-sonnet-5.5', { web: true })));
+    expect(out.text).toBe('INTENT: general\nGold is $2,400.');
+    const sources = out.sentinels.find((s) => s.__annotations).__annotations;
+    expect(sources.map((s) => [s.url, s.title])).toEqual([['https://gold.example/price', 'Gold']]);
+  });
+
+  it('a search that failed brings back no sources', async () => {
+    const failed = antWeb
+      .filter((e) => !(e.delta && e.delta.type === 'citations_delta'))
+      .map((e) => (e.content_block && e.content_block.type === 'web_search_tool_result'
+        ? { ...e, content_block: { ...e.content_block, content: { type: 'web_search_tool_result_error', error_code: 'unavailable' } } }
+        : e));
+    replies = [sseResponse(failed)];
+    const out = await onAnthropic(() => collect(G.llmStream('sys', 'latest AI news?', 'anthropic/claude-sonnet-5.5', { web: true })));
+    expect(out.sentinels.find((s) => s.__annotations)).toBeUndefined();
+  });
+
   it('a refusal about the key is its code, recorded on the key; a missing model does not switch models', async () => {
     for (const [status, type, code] of [[401, 'authentication_error', 'byok_invalid_key'], [402, 'billing_error', 'byok_no_credit'], [404, 'not_found_error', 'byok_model_unavailable']]) {
       calls = [];

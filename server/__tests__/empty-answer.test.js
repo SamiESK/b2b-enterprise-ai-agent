@@ -69,6 +69,27 @@ describe('an empty answer', () => {
     expect(EA.EMPTY_TEXT.trim().length).toBeGreaterThan(20);
   });
 
+  it('after a web search that brought nothing, the last try says first that the web search did not work, and does not pass memory off as news', () => {
+    expect(EA.retryNote(false)).toBe(EA.RETRY_NOTE);
+    const note = EA.retryNote(true);
+    expect(note).toBe(EA.WEB_FAILED_NOTE);
+    expect(note).toMatch(/Begin your answer with one plain sentence saying that the live web search did not work this time and that they can try again/);
+    expect(note).toMatch(/SEARCH:none and LOOKUP:none/);
+    expect(note).toMatch(/news, prices, rates, scores, weather, the latest or today's anything\), do not list items from memory as if they were current/);
+  });
+
+  it('the words the user sees when nothing came back say whether it was the web search that failed', () => {
+    expect(EA.emptyText(false)).toBe(EA.EMPTY_TEXT);
+    expect(EA.emptyText(true)).toBe(EA.WEB_EMPTY_TEXT);
+    expect(EA.WEB_EMPTY_TEXT).toMatch(/^The live web search didn’t work this time/);
+    expect(EA.WEB_EMPTY_TEXT).toMatch(/try again/);
+  });
+
+  it('the web retry note keeps the search on and asks for the answer after the header', () => {
+    expect(EA.WEB_RETRY_NOTE).toMatch(/call your web search tool now/);
+    expect(EA.WEB_RETRY_NOTE).toMatch(/Write SEARCH:none on the header line and the whole answer right after it/);
+  });
+
   describe('in the command route', () => {
     const src = read('routes/ai.js');
     const route = src.slice(src.indexOf("router.post('/command'"), src.indexOf("router.post('/quickdot'"));
@@ -80,21 +101,34 @@ describe('an empty answer', () => {
       expect(at).toBeLessThan(route.indexOf("if (event.type === 'done') {\n          if (_joiner) {"));
     });
 
+    it('with web search already on, is first asked once more with web search still on and the search-now note', () => {
+      const web = block.slice(block.indexOf('if (_webActive && !_webRetried) {'), block.indexOf('if (!_emptyRetried) {'));
+      expect(block.indexOf('if (_webActive && !_webRetried) {')).toBeGreaterThan(0);
+      expect(block.indexOf('if (_webActive && !_webRetried) {')).toBeLessThan(block.indexOf('if (!_emptyRetried) {'));
+      expect(web).toContain('_webRetried = true;');
+      expect(web).toContain('routingOpts.webRetry = true;');
+      expect(web).toContain('stream = makeStream(true);');
+      expect(web).toContain('_restart = true;');
+      expect(web).not.toContain('_webActive = false;');
+    });
+
     it('is asked once more, with the web off, no lookup offered and the note in its context', () => {
       expect(block).toContain('_emptyRetried = true;');
       expect(block).toContain('_lookupDone = true;');
       expect(block).toContain('_analysisDone = true;');
       expect(block).toContain('_searchRetried = true;');
       expect(block).toContain('_webActive = false;');
-      expect(block).toContain('_emptyCtx = _EA.RETRY_NOTE;');
+      expect(block).toContain('routingOpts.webRetry = false;');
+      expect(block).toContain('_emptyCtx = _EA.retryNote(_webRetried);');
       expect(block).toContain('stream = makeStream(false);');
       expect(block).toContain('_restart = true;');
       expect(route).toContain("+ _lookupCtx + _analysisCtx + _emptyCtx;");
     });
 
     it('and if it is empty again, the user is told so in words, not left an empty bubble', () => {
-      expect(block).toContain("res.write(`data: ${JSON.stringify({ type: 'chunk', content: _EA.EMPTY_TEXT })}\\n\\n`);");
-      expect(block).toContain('fullResponse += _EA.EMPTY_TEXT;');
+      expect(block).toContain('const _emptyText = _EA.emptyText(_webRetried);');
+      expect(block).toContain("res.write(`data: ${JSON.stringify({ type: 'chunk', content: _emptyText })}\\n\\n`);");
+      expect(block).toContain('fullResponse += _emptyText;');
       expect(block).toMatch(/logger\.warn\('ai', `\[empty\] the answer had no text \(/);
     });
   });

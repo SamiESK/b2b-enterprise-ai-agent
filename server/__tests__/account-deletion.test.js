@@ -37,7 +37,7 @@ describe('deleting one account', () => {
     expect(log.filter((l) => l.startsWith('stripe'))).toEqual([]);
     const i = (p) => log.findIndex((l) => l.startsWith(p));
     expect(i('sql DELETE FROM users')).toBeGreaterThan(i('sql SELECT stripe_customer_id'));
-    expect(log.find((l) => l.startsWith('redis'))).toBe('redis del uid:sub-1 aon:narratives:u-1 aon:preferences:u-1 aon:rules:u-1 memwipe:u-1 convimg:c1 convfile:c1 convimg:c2 convfile:c2');
+    expect(log.find((l) => l.startsWith('redis'))).toBe('redis del uid:sub-1 aon:narratives:u-1 aon:preferences:u-1 aon:rules:u-1 memwipe:u-1 convimg:u-1:c1 convfile:u-1:c1 convimg:u-1:c2 convfile:u-1:c2');
     expect(log.at(-1)).toBe('auth DELETE https://auth.example/auth/v1/admin/users/sub-1 key=svc');
   });
 

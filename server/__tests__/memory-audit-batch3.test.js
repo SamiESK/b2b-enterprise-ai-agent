@@ -145,7 +145,7 @@ describe('account delete purges the user\'s Redis residue', () => {
     expect(userDel).toBeGreaterThan(-1);
     expect(snapshot).toBeLessThan(userDel);
     for (const key of ['`uid:${sub}`', '`aon:narratives:${userId}`', '`aon:preferences:${userId}`',
-                       '`aon:rules:${userId}`', '`memwipe:${userId}`', '`convimg:${cid}`', '`convfile:${cid}`']) {
+                       '`aon:rules:${userId}`', '`memwipe:${userId}`', 'const k = cacheKeys(userId, cid); keys.push(k.img, k.file);']) {
       expect(body).toContain(key);
     }
   });
