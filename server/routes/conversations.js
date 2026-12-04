@@ -127,7 +127,7 @@ router.post('/', async (req, res, next) => {
 router.delete('/', async (req, res, next) => {
   try {
     const userId = await resolveUserId(req);
-    await clearConversations(userId);
+    await clearConversations(userId, { allData: req.query && req.query.scope === 'all' });
     await require('../generatedFiles').forget(userId).catch(() => {});
     res.json({ success: true });
   } catch (err) {

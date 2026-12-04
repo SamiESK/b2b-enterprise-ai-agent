@@ -52,16 +52,16 @@ async function saveConversation(userId, conv) {
 
 async function deleteConversation(convId, userId) {
   await require('../memory').forgetConversation(userId, convId);
-  await require('../usageLedger').forgetUser(userId, { conversationId: convId, db: pool });
+  await require('../usageLedger').unlinkUser(userId, { conversationId: convId, db: pool });
   await pool.query(
     'DELETE FROM conversations WHERE id = $1 AND user_id = $2',
     [convId, userId]
   );
 }
 
-async function clearConversations(userId) {
+async function clearConversations(userId, { allData = false } = {}) {
   await require('../memory').forgetAllConversations(userId);
-  await require('../usageLedger').forgetUser(userId, { db: pool });
+  await require('../usageLedger').unlinkUser(userId, { person: allData === true, db: pool });
   await pool.query('DELETE FROM conversations WHERE user_id = $1', [userId]);
 }
 

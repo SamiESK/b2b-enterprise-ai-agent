@@ -271,11 +271,46 @@ describe('deleting a person, a chat or a company', () => {
     ]);
   });
 
-  it('deleting one chat deletes only that chat\'s rows of that person', async () => {
-    await L.forgetUser(USER, { conversationId: 'chat-1', db });
-    const dels = db.seen.filter((q) => /^DELETE/.test(q.sql));
-    expect(dels.map((q) => q.params)).toEqual([[USER, 'chat-1'], [USER, 'chat-1']]);
-    expect(dels[0].sql).toBe('DELETE FROM usage_calls WHERE user_id = $1 AND conversation_id = $2');
+  it('deleting one chat unlinks that chat from the person\'s rows and keeps the costs, queued rows too', async () => {
+    L.recordTool({ kind: 'tool', tool: 'a', userId: USER });
+    L._state.tools[0].conversation_id = 'chat-1';
+    L.recordTool({ kind: 'tool', tool: 'b', userId: USER });
+    L._state.tools[1].conversation_id = 'chat-2';
+    await L.unlinkUser(USER, { conversationId: 'chat-1', db });
+    expect(L._state.tools.map((t) => [t.tool, t.user_id, t.conversation_id])).toEqual([['a', USER, null], ['b', USER, 'chat-2']]);
+    const ups = db.seen.filter((q) => /^(UPDATE|DELETE)/.test(q.sql));
+    expect(ups.map((q) => [q.sql, q.params])).toEqual([
+      ['UPDATE usage_calls SET conversation_id = NULL WHERE user_id = $1 AND conversation_id = $2', [USER, 'chat-1']],
+      ['UPDATE usage_tool_calls SET conversation_id = NULL WHERE user_id = $1 AND conversation_id = $2', [USER, 'chat-1']],
+    ]);
+  });
+
+  it('clearing all chats unlinks every chat and keeps the person; wiping all data unlinks the person too', async () => {
+    L.recordTool({ kind: 'tool', tool: 'a', userId: USER });
+    L._state.tools[0].conversation_id = 'chat-1';
+    await L.unlinkUser(USER, { db });
+    expect(L._state.tools.map((t) => [t.user_id, t.conversation_id])).toEqual([[USER, null]]);
+    await L.unlinkUser(USER, { person: true, db });
+    expect(L._state.tools.map((t) => [t.user_id, t.conversation_id])).toEqual([[null, null]]);
+    const ups = db.seen.filter((q) => /^(UPDATE|DELETE)/.test(q.sql)).map((q) => q.sql);
+    expect(ups).toEqual([
+      'UPDATE usage_calls SET conversation_id = NULL WHERE user_id = $1 AND conversation_id IS NOT NULL',
+      'UPDATE usage_tool_calls SET conversation_id = NULL WHERE user_id = $1 AND conversation_id IS NOT NULL',
+      'UPDATE usage_calls SET conversation_id = NULL, user_id = NULL WHERE user_id = $1',
+      'UPDATE usage_tool_calls SET conversation_id = NULL, user_id = NULL WHERE user_id = $1',
+    ]);
+  });
+
+  it('"Wipe all data" asks the server to unlink the person; "Clear all chats" does not', () => {
+    const route = readFileSync(path.resolve(HERE, '..', 'routes/conversations.js'), 'utf8');
+    expect(route).toMatch(/clearConversations\(userId, \{ allData: req\.query && req\.query\.scope === 'all' \}\)/);
+    const api = readFileSync(path.resolve(HERE, '..', 'apiClient.js'), 'utf8');
+    expect(api).toMatch(/allData \? '\/api\/conversations\?scope=all' : '\/api\/conversations'/);
+    const ipc = readFileSync(path.resolve(HERE, '..', '..', 'desktop/ipc/conversations.js'), 'utf8');
+    const wipe = ipc.slice(ipc.indexOf('ipcMain.handle("wipe-all-data"'));
+    expect(wipe).toMatch(/await clearConversations\(userId, \{ allData: true \}\)/);
+    const clear = ipc.slice(ipc.indexOf('ipcMain.handle("clear-chat-history"'), ipc.indexOf('ipcMain.handle("wipe-all-data"'));
+    expect(clear).not.toMatch(/allData/);
   });
 
   it('deleting a company deletes its detail rows and keeps the monthly totals, which hold no person', async () => {
@@ -287,7 +322,7 @@ describe('deleting a person, a chat or a company', () => {
     expect(monthly).not.toMatch(/user_id|conversation_id|request_id/);
   });
 
-  it('every deletion path goes through the ledger', () => {
+  it('account and company deletion delete; chat deletion unlinks', () => {
     const read = (f) => readFileSync(path.resolve(HERE, '..', f), 'utf8');
     const acct = read('accountDeletion.js');
     expect(acct.indexOf("forgetUser(userId, { db: pool })")).toBeGreaterThan(0);
@@ -296,8 +331,9 @@ describe('deleting a person, a chat or a company', () => {
     expect(co.indexOf('forgetCompany(company.id, { db: pool })')).toBeGreaterThan(0);
     expect(co.indexOf('forgetCompany(company.id, { db: pool })')).toBeLessThan(co.indexOf("DELETE FROM companies WHERE id = $1"));
     const conv = read('db/conversations.js');
-    expect(conv).toMatch(/forgetUser\(userId, \{ conversationId: convId, db: pool \}\);\s*await pool\.query\(\s*'DELETE FROM conversations WHERE id = \$1 AND user_id = \$2'/);
-    expect(conv).toMatch(/forgetUser\(userId, \{ db: pool \}\);\s*await pool\.query\('DELETE FROM conversations WHERE user_id = \$1'/);
+    expect(conv).toMatch(/unlinkUser\(userId, \{ conversationId: convId, db: pool \}\);\s*await pool\.query\(\s*'DELETE FROM conversations WHERE id = \$1 AND user_id = \$2'/);
+    expect(conv).toMatch(/unlinkUser\(userId, \{ person: allData === true, db: pool \}\);\s*await pool\.query\('DELETE FROM conversations WHERE user_id = \$1'/);
+    expect(conv).not.toMatch(/forgetUser/);
   });
 });
 
@@ -314,6 +350,29 @@ describe('shutdown and sizes', () => {
     await L.drain(1000);
     expect(L._state.tools.length).toBe(0);
     expect(inserted(db, 'usage_tool_calls', L.TOOL_COLS).length).toBe(1);
+  });
+
+  it('drain keeps writing until the queue is empty, even when a flush is already running', async () => {
+    const slow = fakeDb();
+    const q0 = slow.query;
+    slow.query = async (sql, params) => { await new Promise((r) => setTimeout(r, 20)); return q0(sql, params); };
+    L._reset(slow);
+    for (let i = 0; i < 300; i++) { L.recordTool({ kind: 'tool', tool: `t${i}` }); L.recordCall({ label: 'x', model: 'anthropic/claude-sonnet-5.5', inputTokens: 1, outputTokens: 1 }); }
+    L.recordTool({ kind: 'tool', tool: 'late' });
+    expect(L._state.flushing).toBeTruthy();
+    expect(await L.drain(5000)).toBe(true);
+    expect(L._state.calls.length + L._state.tools.length).toBe(0);
+    expect(inserted(slow, 'usage_tool_calls', L.TOOL_COLS).length).toBe(301);
+    expect(inserted(slow, 'usage_calls', L.CALL_COLS).length).toBe(300);
+  });
+
+  it('drain gives up when the time is up', async () => {
+    L._reset({ query: () => new Promise(() => {}) });
+    for (let i = 0; i < 10; i++) L.recordTool({ kind: 'tool' });
+    const t0 = Date.now();
+    expect(await L.drain(100)).toBe(false);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    L._reset(db);
   });
 
   it('counts a result\'s size without turning it into one JSON string', () => {
@@ -418,12 +477,55 @@ describe('the export', () => {
     expect(seen.filter((x) => x !== 'INSERT' && x !== 'SELECT')).toEqual(['BEGIN', 'DECLARE', 'FETCH', 'FETCH', 'FETCH', 'COMMIT', 'release']);
   });
 
+  it('a caller that stops reading is cut off after the idle time: the transaction ends, the connection goes back, the response ends', async () => {
+    const { EventEmitter } = require_('node:events');
+    const rows = Array.from({ length: 1000 }, () => row());
+    const seen = [];
+    const client = {
+      async query(sql) {
+        seen.push(sql.split(' ')[0]);
+        if (/SELECT secret FROM usage_ledger_secret/.test(sql)) return { rows: [{ secret: 'k'.repeat(64) }] };
+        if (/^FETCH /.test(sql)) return { rows };
+        return { rows: [], rowCount: 0 };
+      },
+      release() { seen.push('release'); },
+    };
+    const ex = await L.openExport('calls', { month: '2026-12' }, { db: { query: client.query, connect: async () => client } });
+    const res = new EventEmitter();
+    res.writes = 0; res.ended = false; res.destroyed = false;
+    res.write = () => { res.writes += 1; return res.writes === 1; };
+    res.end = () => { res.ended = true; };
+    res.destroy = () => { res.destroyed = true; };
+    const t0 = Date.now();
+    const r = await L.pipeExport(ex, res, { idleMs: 50 });
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(r.outcome).toBe('idle');
+    expect(res.writes).toBe(2);
+    expect(res.destroyed).toBe(true);
+    expect(res.ended).toBe(false);
+    expect(seen.slice(-2)).toEqual(['COMMIT', 'release']);
+    expect(res.listenerCount('close') + res.listenerCount('drain')).toBe(0);
+  });
+
+  it('a caller that keeps reading gets the whole export', async () => {
+    const { EventEmitter } = require_('node:events');
+    const d = fakeDb([row(), row()]);
+    const ex = await L.openExport('calls', { month: '2026-12' }, { db: d });
+    const res = new EventEmitter();
+    let body = ''; let ended = false;
+    res.write = (c) => { body += c; setImmediate(() => res.emit('drain')); return false; };
+    res.end = () => { ended = true; };
+    const r = await L.pipeExport(ex, res, { idleMs: 1000 });
+    expect(r).toEqual({ outcome: 'done', rows: 2 });
+    expect(ended).toBe(true);
+    expect(body.trim().split('\n').length).toBe(3);
+  });
+
   it('the staff route writes the export as it is read, not as one string', () => {
     const src = readFileSync(path.resolve(HERE, '..', 'routes/admin.js'), 'utf8');
     const route = src.slice(src.indexOf("router.get('/usage/export'"));
     expect(route).toMatch(/openExport\(/);
-    expect(route).toMatch(/for await \(const chunk of ex\.chunks\(\)\)/);
-    expect(route).toMatch(/res\.write\(chunk\)/);
+    expect(route).toMatch(/pipeExport\(ex, res\)/);
     expect(route).toMatch(/company: str\(q\.company\)/);
     expect(route).not.toMatch(/res\.send\(/);
   });
