@@ -32,7 +32,7 @@ An entry:
 - Area: server
 - Needs: server update
 - Effect: When a data source tool input accepts either text or a list or object (`anyOf`/`oneOf`), the model is now shown the list or object form instead of only the first choice, so it can send what the tool really takes. Issue #83.
-- Pull request: #107
+- Pull request: #108
 
 ### 2026-12-04  Usage ledger: rows go with a deleted account, company or chat; bounded, streamed export
 - Requested by: internal
