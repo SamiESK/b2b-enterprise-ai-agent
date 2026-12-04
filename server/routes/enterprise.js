@@ -620,6 +620,69 @@ router.delete('/mcp-servers/:id/connection', authenticate, requireMember, async 
   } catch (e) { sendError(res, e, 'mcp-servers/disconnect'); }
 });
 
+const companyPrompts = require('../companyPrompts');
+
+function promptId(req, res) {
+  const id = String(req.params.id || '');
+  if (UUID_RE.test(id)) return id;
+  res.status(404).json({ error: 'That prompt is gone.', code: 'not_found' });
+  return null;
+}
+
+const promptsOn = companyFeatures.requireFeature('promptLibrary');
+
+router.get('/prompts', authenticate, requireMember,
+  companyFeatures.requireFeature('promptLibrary', { whenOff: (_req, res) => res.json({ prompts: [], off: true }) }),
+  async (req, res) => {
+    try {
+      const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
+      res.json({ prompts: await companyPrompts.listForUser(req.company.id, userId) });
+    } catch (e) { sendError(res, e, 'prompts'); }
+  });
+
+router.get('/prompts/manage', authenticate, requireAdmin, promptsOn, async (req, res) => {
+  try {
+    res.json({ prompts: await companyPrompts.listAll(req.company.id) });
+  } catch (e) { sendError(res, e, 'prompts/manage'); }
+});
+
+router.post('/prompts', authenticate, requireAdmin, promptsOn, async (req, res) => {
+  try {
+    if (await limited(res, 'ent-prompt-add', req.company.id, 60, 60 * 60)) return;
+    const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
+    const prompt = await companyPrompts.add(req.company.id, userId, req.body);
+    audit(req, 'prompt.add', `Added the prompt ${prompt.title}`, { promptId: prompt.id });
+    res.json({ prompt });
+  } catch (e) { sendError(res, e, 'prompts/add'); }
+});
+
+router.put('/prompts/order', authenticate, requireAdmin, promptsOn, async (req, res) => {
+  try {
+    const prompts = await companyPrompts.reorder(req.company.id, (req.body || {}).ids);
+    audit(req, 'prompt.order', 'Changed the order of the prompts');
+    res.json({ prompts });
+  } catch (e) { sendError(res, e, 'prompts/order'); }
+});
+
+router.patch('/prompts/:id', authenticate, requireAdmin, promptsOn, async (req, res) => {
+  const id = promptId(req, res); if (!id) return;
+  try {
+    const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
+    const prompt = await companyPrompts.update(req.company.id, id, userId, req.body);
+    audit(req, 'prompt.update', `Changed the prompt ${prompt.title}`, { promptId: prompt.id });
+    res.json({ prompt });
+  } catch (e) { sendError(res, e, 'prompts/update'); }
+});
+
+router.delete('/prompts/:id', authenticate, requireAdmin, promptsOn, async (req, res) => {
+  const id = promptId(req, res); if (!id) return;
+  try {
+    const { title } = await companyPrompts.remove(req.company.id, id);
+    audit(req, 'prompt.remove', `Removed the prompt ${title}`, { promptId: id });
+    res.json({ ok: true });
+  } catch (e) { sendError(res, e, 'prompts/remove'); }
+});
+
 const POLICY_TITLES = { screenContext: 'Screen context', magicDot: 'MagicDot', runningApps: 'Open apps and tabs in the + menu' };
 const POLICY_WORDS = { 'on-locked': 'On for everyone', on: 'On, each person can turn it off', off: 'Off, each person can turn it on', 'off-locked': 'Off for everyone' };
 router.get('/policies', authenticate, requireMember, async (req, res) => {

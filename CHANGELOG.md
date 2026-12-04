@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Prompt library (server)
+- Requested by: internal
+- Area: server, infra
+- Needs: server update; the new stack bundle for `qm-onprem prompt`; the switch `promptLibrary` turned on; app screens come in a later desktop build
+- Effect: Nothing changes until the switch is on. Then company admins (or the provider with `qm-onprem prompt` or the staff API) publish starter prompts with a title, text, optional attachment hint and audience; members get the ones meant for them from the server. A request sent from a prompt carries its id, and each use is one row in the usage ledger, which gives admins use counts. Part of #122.
+- Pull request: (this one)
+
 ### 2026-12-04  On-prem: an added CA is trusted only for listed data sources
 - Requested by: internal
 - Area: server, infra

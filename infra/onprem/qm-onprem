@@ -534,6 +534,46 @@ cmd_admin_page() {
     | jq -r --arg n "$name" '"\($n): \(if .sections[$n].on then "on" else "off" end)\(if (.changed | index($n)) then " (changed)" else " (unchanged)" end)"'
 }
 
+cmd_prompt() {
+  load_stack
+  local company action="${1:-list}" title text id body
+  company="$(the_company)"
+  case "$action" in
+    list)
+      admin_call GET "/companies/${company}/prompts" \
+        | jq -r '.prompts[] | "\(.id)\t\(if .enabled then "on" else "off" end)\t\(.uses30d) use(s) in 30 days\t\(.title)"'
+      ;;
+    add)
+      title="${2:-}"
+      [ -n "$title" ] || die "usage: qm-onprem prompt add <title> <text> | add <title> --file <path>"
+      if [ "${3:-}" = "--file" ]; then
+        [ -f "${4:-}" ] || die "no such file: ${4:-}"
+        body="$(jq -cn --arg t "$title" --rawfile p "$4" '{title: $t, prompt: $p}')"
+      else
+        text="${3:-}"
+        [ -n "$text" ] || die "usage: qm-onprem prompt add <title> <text> | add <title> --file <path>"
+        body="$(jq -cn --arg t "$title" --arg p "$text" '{title: $t, prompt: $p}')"
+      fi
+      admin_call POST "/companies/${company}/prompts" "$body" | jq -r '.prompt | "added: \(.id)\t\(.title)"'
+      ;;
+    on|off)
+      id="${2:-}"
+      [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "usage: qm-onprem prompt $action <prompt id>"
+      body="$(jq -cn --argjson on "$([ "$action" = on ] && echo true || echo false)" '{enabled: $on}')"
+      admin_call PATCH "/companies/${company}/prompts/${id}" "$body" \
+        | jq -r '.prompt | "\(.title): \(if .enabled then "on" else "off" end)"'
+      ;;
+    remove)
+      id="${2:-}"
+      [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "usage: qm-onprem prompt remove <prompt id>"
+      admin_call DELETE "/companies/${company}/prompts/${id}" >/dev/null
+      say "removed: ${id}"
+      ;;
+    *) die "usage: qm-onprem prompt [list|add <title> <text>|add <title> --file <path>|on <id>|off <id>|remove <id>]" ;;
+  esac
+  log "people see the library only while the promptLibrary feature is on (qm-onprem feature promptLibrary on)"
+}
+
 cmd_usage_export() {
   load_stack
   local month="" from="" to="" q label dir file kind tmp n
@@ -578,9 +618,10 @@ case "${1:-}" in
   feature)     shift; cmd_feature "$@" ;;
   agent-name)  shift; cmd_agent_name "$@" ;;
   admin-page)  shift; cmd_admin_page "$@" ;;
+  prompt)      shift; cmd_prompt "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]}" >&2; exit 1 ;;
 esac
