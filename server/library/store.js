@@ -9,6 +9,7 @@ const { librarySettings } = require('./settings');
 
 const DEFAULT_COLLECTION = 'Company library';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RETRY = ['failed', 'too_large'];
 const READABLE = new Set(['PDF', 'Word document', 'PowerPoint deck', 'Excel workbook', 'text file']);
 const STATUS_TEXT = {
   queued: 'waiting to be read', extracting: 'being read', embedding: 'being indexed', ready: 'ready',
@@ -77,8 +78,16 @@ async function addDocument({ companyId, buffer, filename, title, mime, uploadedB
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`kb:${collection}`]);
     const dup = await client.query('SELECT * FROM kb_documents WHERE collection_id = $1 AND sha256 = $2', [collection, sha256]);
     if (dup.rows.length) {
-      await client.query('ROLLBACK');
-      return { document: publicDocument(dup.rows[0]), duplicate: true };
+      if (!RETRY.includes(dup.rows[0].status)) {
+        await client.query('ROLLBACK');
+        return { document: publicDocument(dup.rows[0]), duplicate: true, requeued: false };
+      }
+      const again = await client.query(
+        "UPDATE kb_documents SET status = 'queued', attempts = 0, error = NULL, locked_at = NULL, updated_at = NOW() WHERE id = $1 RETURNING *",
+        [dup.rows[0].id]
+      );
+      await client.query('COMMIT');
+      return { document: publicDocument(again.rows[0]), duplicate: true, requeued: true };
     }
     const used = await client.query('SELECT COALESCE(SUM(size_bytes), 0)::bigint AS n FROM kb_documents WHERE company_id = $1', [company]);
     if (Number(used.rows[0].n) + buf.length > settings.maxTotalBytes) {
@@ -92,7 +101,7 @@ async function addDocument({ companyId, buffer, filename, title, mime, uploadedB
     await client.query('INSERT INTO kb_files (document_id, bytes) VALUES ($1, $2)', [rows[0].id, buf]);
     await client.query('COMMIT');
     await audit({ companyId: company, sub: null, action: 'library.add', summary: `Library: "${rows[0].title}" added`, meta: { documentId: rows[0].id, bytes: buf.length } });
-    return { document: publicDocument(rows[0]), duplicate: false };
+    return { document: publicDocument(rows[0]), duplicate: false, requeued: false };
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch { }
     throw e;
@@ -123,6 +132,24 @@ async function removeDocument(companyId, documentId, { db = pool, audit = requir
   return { id, title: rows[0].title };
 }
 
+async function retryFailed(companyId, { db = pool } = {}) {
+  const company = _uuid(companyId);
+  if (!company) throw httpError(404, 'not_found', 'No such company.');
+  const { rows } = await db.query(
+    `UPDATE kb_documents SET status = 'queued', attempts = 0, error = NULL, locked_at = NULL, updated_at = NOW()
+      WHERE company_id = $1 AND status = ANY($2::text[]) RETURNING id`,
+    [company, RETRY]
+  );
+  return rows.map((r) => r.id);
+}
+
+async function totalBytes(companyId, { db = pool } = {}) {
+  const company = _uuid(companyId);
+  if (!company) return 0;
+  const { rows } = await db.query('SELECT COALESCE(SUM(size_bytes), 0)::bigint AS n FROM kb_documents WHERE company_id = $1', [company]);
+  return Number(rows[0].n);
+}
+
 async function readyIndex(companyId, { db = pool, titles = librarySettings().indexTitles } = {}) {
   const company = _uuid(companyId);
   if (!company) return { count: 0, titles: [] };
@@ -136,6 +163,6 @@ async function readyIndex(companyId, { db = pool, titles = librarySettings().ind
 }
 
 module.exports = {
-  addDocument, listDocuments, removeDocument, readyIndex, collectionFor, publicDocument, cleanName, cleanTitle,
-  DEFAULT_COLLECTION, READABLE, STATUS_TEXT, httpError,
+  addDocument, listDocuments, removeDocument, retryFailed, totalBytes, readyIndex, collectionFor, publicDocument, cleanName, cleanTitle,
+  DEFAULT_COLLECTION, READABLE, RETRY, STATUS_TEXT, httpError,
 };

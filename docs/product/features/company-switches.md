@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-04 19:48 UTC
+Last updated: 2026-12-04 21:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -26,6 +26,7 @@ console (Policies).
 | Voice | Switch | Off | 2026-12-03 |
 | Daily brief | Switch | Off | 2026-12-03 |
 | Data analysis | Switch (off unless set) | Off | Default |
+| Prompt library | Switch (off unless set) | Off | Default |
 | Company library | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |

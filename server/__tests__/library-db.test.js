@@ -150,9 +150,42 @@ describe.skipIf(!URL_)('the company library, against a real database', () => {
     expect(doc.error).toContain('TEI at tei did not answer');
   });
 
+  it('after a TEI outage, adding the same file again or retrying queues the failed documents again, and they index', async () => {
+    const e2 = { ...embedder, model: 'fixture-embedder-2' };
+    const parking = await one("SELECT id FROM kb_documents WHERE filename = 'parking.txt'");
+    const again = await upload(CO, Buffer.from('Parking rules for visitors.'), 'parking.txt');
+    expect(again).toMatchObject({ status: 200, body: { duplicate: true, requeued: true, document: { id: parking.id, status: 'queued' } } });
+    expect(kicks).toBe(3);
+    await indexer.tick({ ...deps(), embedder: e2 });
+    expect((await one('SELECT status FROM kb_documents WHERE id = $1', [parking.id])).status).toBe('ready');
+    const ready = await upload(CO, Buffer.from('Parking rules for visitors.'), 'parking.txt');
+    expect(ready.body).toMatchObject({ duplicate: true, requeued: false, document: { status: 'ready' } });
+
+    const r = await store.addDocument({ companyId: CO, buffer: Buffer.from('Canteen opening hours.'), filename: 'canteen.txt' }, { db: pool });
+    const broken = async () => { throw new Error('TEI at tei did not answer'); };
+    for (let i = 0; i < settings.attempts; i++) await indexer.tick({ ...deps(), embedder: e2, embed: broken });
+    expect((await one('SELECT status FROM kb_documents WHERE id = $1', [r.document.id])).status).toBe('failed');
+    const retry = await fetch(`${base}/companies/${CO}/library/retry`, { method: 'POST', headers: { 'x-admin-token': TOKEN } }).then((x) => x.json());
+    expect(retry).toEqual({ requeued: 1, ids: [r.document.id] });
+    await indexer.tick({ ...deps(), embedder: e2 });
+    expect((await one('SELECT status, attempts, error FROM kb_documents WHERE id = $1', [r.document.id]))).toMatchObject({ status: 'ready', attempts: 1, error: null });
+  });
+
+  it('when the embedding size changes, documents are indexed for word search instead of failing on insert', async () => {
+    indexer._column.at = 0;
+    const bigger = { ...embedder, model: 'fixture-embedder-16', dims: 16 };
+    expect(await indexer.usableEmbedder({ db: pool, embedder: bigger })).toBeNull();
+    expect(await indexer.usableEmbedder({ db: pool, embedder: { ...embedder, model: 'fixture-embedder-2' } })).toMatchObject({ dims: DIMS });
+    const r = await store.addDocument({ companyId: CO, buffer: Buffer.from('Fire drill every March.'), filename: 'fire.txt' }, { db: pool });
+    await indexer.tick({ ...deps(), embedder: bigger, embed: async (t) => t.map(() => new Array(16).fill(0.25)) });
+    const doc = await one("SELECT status, embed_model, (SELECT count(*)::int FROM kb_chunks c WHERE c.document_id = d.id AND c.embedding IS NOT NULL) AS vectors FROM kb_documents d WHERE id = $1", [r.document.id]);
+    expect(doc).toEqual({ status: 'ready', embed_model: null, vectors: 0 });
+    indexer._column.at = 0;
+  });
+
   it('a text with nothing in it is marked empty, and a library over its size limit refuses more', async () => {
     const r = await store.addDocument({ companyId: CO, buffer: makePdf([[]]), filename: 'scan.pdf' }, { db: pool });
-    await indexer.tick({ ...deps(), embedder: { ...embedder, model: 'fixture-embedder-2' } });
+    while (await indexer.tick({ ...deps(), embedder: { ...embedder, model: 'fixture-embedder-2' } }) > 0) { }
     expect(await one('SELECT status, error FROM kb_documents WHERE id = $1', [r.document.id])).toMatchObject({ status: 'empty', error: indexer.EMPTY_TEXT });
     await expect(store.addDocument({ companyId: CO, buffer: Buffer.from('more'), filename: 'more.txt' }, { db: pool, settings: { ...settings, maxTotalBytes: 100 } }))
       .rejects.toMatchObject({ status: 413, code: 'library_full' });

@@ -59,7 +59,7 @@ function run(args, { body = '', code = '201', admin = '{}' } = {}) {
 describe('qm-onprem library', () => {
   it('is a subcommand and in the usage line', () => {
     expect(QM).toMatch(/^ {2}library\) +shift; cmd_library "\$@" ;;$/m);
-    expect(QM).toMatch(/library \[list\|add <file> \[--title <title>\]\|remove <id>\]/);
+    expect(QM).toMatch(/library \[list\|add <file> \[--title <title>\]\|retry\|remove <id>\]/);
   });
 
   describe.skipIf(!hasJq)('with jq', () => {
@@ -83,7 +83,8 @@ describe('qm-onprem library', () => {
     it('a file already there, an API refusal and a missing file are said plainly', () => {
       const file = path.join(dir, 'a.pdf');
       writeFileSync(file, 'x');
-      expect(run(['add', file], { code: '200', body: JSON.stringify({ duplicate: true, document: { id: 'd1', title: 'A', statusText: 'ready' } }) }).out).toContain('already in the library: d1\tA (ready)');
+      expect(run(['add', file], { code: '200', body: JSON.stringify({ duplicate: true, requeued: false, document: { id: 'd1', title: 'A', statusText: 'ready' } }) }).out).toContain('already in the library: d1\tA (ready)');
+      expect(run(['add', file], { code: '200', body: JSON.stringify({ duplicate: true, requeued: true, document: { id: 'd1', title: 'A', statusText: 'waiting to be read' } }) }).out).toContain('queued again: d1\tA');
       const off = run(['add', file], { code: '409', body: JSON.stringify({ error: 'The company library is off for this company.' }) });
       expect(off.status).not.toBe(0);
       expect(off.err).toContain('the API answered 409: The company library is off for this company.');
@@ -92,12 +93,15 @@ describe('qm-onprem library', () => {
     });
 
     it('list and remove use the staff API; remove takes only a document id', () => {
-      const list = run(['list'], { admin: JSON.stringify({ on: true, count: 1, documents: [{ id: 'd1', statusText: 'ready', pages: 12, title: 'Travel', error: null }] }) });
-      expect(list.out).toBe('library: on, 1 document(s)\nd1\tready\t12 p.\tTravel\n');
+      const list = run(['list'], { admin: JSON.stringify({ on: true, count: 1, totalBytes: 5 * 1048576, documents: [{ id: 'd1', statusText: 'ready', pages: 12, title: 'Travel', error: null }] }) });
+      expect(list.out).toBe('library: on, 1 document(s), 5 MB of files\nd1\tready\t12 p.\tTravel\n');
       expect(readFileSync(path.join(dir, 'admin.args'), 'utf8').trim()).toBe(`GET /companies/${CO}/library`);
       const rm = run(['remove', '0a1b2c3d-0000-4000-8000-000000000001'], { admin: JSON.stringify({ removed: { title: 'Travel' } }) });
       expect(rm.out).toBe('removed: Travel\n');
       expect(readFileSync(path.join(dir, 'admin.args'), 'utf8').trim()).toBe(`DELETE /companies/${CO}/library/documents/0a1b2c3d-0000-4000-8000-000000000001`);
+      const retry = run(['retry'], { admin: JSON.stringify({ requeued: 2, ids: ['a', 'b'] }) });
+      expect(retry.out).toBe('queued again: 2 document(s)\n');
+      expect(readFileSync(path.join(dir, 'admin.args'), 'utf8').trim()).toBe(`POST /companies/${CO}/library/retry`);
       expect(run(['remove', '../etc']).err).toContain('usage: qm-onprem library remove <document id>');
     });
   });

@@ -4,13 +4,15 @@ on:
   pull_request:
     paths:
       - 'infra/sandbox/**'
+      - 'infra/onprem/stack/sandbox.pin'
       - '.github/workflows/sandbox-image.yml'
   push:
     branches: [dev]
+    tags: ['sandbox-v*']
     paths:
       - 'infra/sandbox/**'
+      - 'infra/onprem/stack/sandbox.pin'
       - '.github/workflows/sandbox-image.yml'
-  workflow_dispatch:
 
 concurrency:
   group: sandbox-image-${{ github.ref_name }}
@@ -23,6 +25,27 @@ env:
   IMAGE_REPO: ghcr.io/samiesk/quickmind-onprem-sandbox
 
 jobs:
+  pin:
+    name: The stack's pin names a published image, at or below VERSION
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Tag, digest and config digest belong together
+        run: |
+          set -euo pipefail
+          pin() { sed -n "s/^$1=//p" infra/onprem/stack/sandbox.pin; }
+          tag="$(pin SANDBOX_PIN_TAG)"; digest="$(pin SANDBOX_PIN_DIGEST)"; config="$(pin SANDBOX_PIN_CONFIG)"
+          version="$(tr -d '[:space:]' < infra/sandbox/VERSION)"
+          [ "$(printf '%s\n%s\n' "$tag" "$version" | sort -V | tail -1)" = "$version" ] || { echo "::error::the pin ${tag} is newer than infra/sandbox/VERSION ${version}"; exit 1; }
+          got="$(docker buildx imagetools inspect "${IMAGE_REPO}@${digest}" --raw | jq -r .config.digest)"
+          [ "$got" = "$config" ] || { echo "::error::${IMAGE_REPO}@${digest} has config ${got}, the pin says ${config}"; exit 1; }
+          docker pull -q "${IMAGE_REPO}@${digest}" >/dev/null
+          label="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "${IMAGE_REPO}@${digest}")"
+          [ "$label" = "$tag" ] || { echo "::error::${IMAGE_REPO}@${digest} is version ${label}, the pin says ${tag}"; exit 1; }
+          echo "ok: the pin ${tag} ${digest} is published; VERSION is ${version}"
+
   test:
     name: Sandbox runner (build + tests)
     runs-on: ubuntu-latest
@@ -82,21 +105,29 @@ jobs:
   publish:
     name: Publish the sandbox image
     needs: test
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/sandbox-v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: sandbox-publish
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
 
-      - name: The version to publish
+      - name: The version to publish, from a sandbox-v tag on a commit of dev
         id: v
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           tag="$(tr -d '[:space:]' < infra/sandbox/VERSION)"
           [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::infra/sandbox/VERSION is not x.y.z"; exit 1; }
+          [ "$REF_NAME" = "sandbox-v${tag}" ] || { echo "::error::the tag ${REF_NAME} does not name infra/sandbox/VERSION (${tag}): tag sandbox-v${tag}"; exit 1; }
+          git fetch --no-tags --quiet origin dev
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || { echo "::error::the tagged commit is not on dev"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Build
@@ -124,6 +155,10 @@ jobs:
           fi
           docker push "${IMAGE_REPO}:${TAG}" && echo "Pushed. If this is the first push, make the package PUBLIC in its GitHub settings." \
             || echo "::warning::registry push denied (first-time package creation); use the downloadable image instead."
+          digest="$(docker buildx imagetools inspect "${IMAGE_REPO}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)"
+          config="$(docker buildx imagetools inspect "${IMAGE_REPO}@${digest}" --raw | jq -r .config.digest)"
+          { echo "Step 2: a pull request that sets infra/onprem/stack/sandbox.pin to:"; echo '```'
+            printf 'SANDBOX_PIN_TAG=%s\nSANDBOX_PIN_DIGEST=%s\nSANDBOX_PIN_CONFIG=%s\n' "$TAG" "$digest" "$config"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save the image as a downloadable file
         env:
