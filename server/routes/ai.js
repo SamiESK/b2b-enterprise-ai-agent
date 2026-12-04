@@ -309,6 +309,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     logger.info('ai', `[TIMING] resolveUserId: ${Date.now() - _t0}ms`);
     _costTxn.meta.userId = userId;
     _costTxn.meta.kind = 'command';
+    _costTxn.meta.conversationId = conversationId || null;
     const _quota = await checkQuota(userId);
     if (!_quota.ok) {
       _sse({ type: 'error', error: _quota.reason });
@@ -1115,6 +1116,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         try {
           activeConvId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
           await setActiveConversationId(userId, activeConvId);
+          require('../usageLedger').setConversation(_costTxn, activeConvId);
         } catch (e) { logger.warn('ai', `Conversation id for a new task failed: ${e.message}`); }
       }
       for (const raw of creates) {
@@ -1431,6 +1433,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         _made.file = { filename, size, spec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
         logger.info('ai', `File generated: ${filename} (${size} bytes)`);
+        try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       } catch (e) {
         logger.warn('ai', `File generation failed: ${e.message}`);
         _wsSend('file', _SL.writeFailed('file', _fileSpec));
@@ -1796,6 +1799,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         if (!activeConvId) {
           activeConvId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
           await setActiveConversationId(userId, activeConvId);
+          require('../usageLedger').setConversation(_costTxn, activeConvId);
         }
         const _stripped = fullResponse
           .replace(/^[ \t]*ACTION_JSON:\s*\{[\s\S]*?\}[ \t]*$/gm, '')

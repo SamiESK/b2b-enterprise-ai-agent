@@ -65,11 +65,12 @@ function _flat(x) {
   return String(x);
 }
 
-function _meterChore(userId, model, label, sys, input, output, usage) {
+function _meterChore(userId, model, label, sys, input, output, usage, durationMs) {
   try {
     meterLLM(userId, {
       model,
       endpoint: label,
+      durationMs,
       usage: usage || undefined,
       inputText: _flat(sys) + ' ' + _flat(input),
       outputText: _flat(output),
@@ -81,8 +82,9 @@ function _meterChore(userId, model, label, sys, input, output, usage) {
 function backgroundCompletion(systemPrompt, userMessage, { priority = 'normal', label = 'completion', tier = 'chore', userId } = {}) {
   const auth = currentLlmAuth();
   return runQueued(() => runWithLlmAuth(auth, async () => {
+    const _t0 = Date.now();
     const { text, model, usage } = await _completionWithFallback(systemPrompt, userMessage, TOKENS.haiku, _modelsFor(tier));
-    if (userId !== undefined) _meterChore(userId, model, label, systemPrompt, userMessage, text, usage);
+    if (userId !== undefined) _meterChore(userId, model, label, systemPrompt, userMessage, text, usage, Date.now() - _t0);
     return text;
   }), { priority, label });
 }
@@ -90,8 +92,9 @@ function backgroundCompletion(systemPrompt, userMessage, { priority = 'normal', 
 function backgroundCompletionWithMessages(systemPrompt, messages, { maxTokens = TOKENS.haiku, priority = 'normal', label = 'completion-history', tier = 'chore', userId, cacheBreakpoint, onFinish } = {}) {
   const auth = currentLlmAuth();
   return runQueued(() => runWithLlmAuth(auth, async () => {
+    const _t0 = Date.now();
     const { text, model, usage } = await _completionWithMessagesWithFallback(systemPrompt, messages, maxTokens, _modelsFor(tier), cacheBreakpoint, onFinish);
-    if (userId !== undefined) _meterChore(userId, model, label, systemPrompt, messages, text, usage);
+    if (userId !== undefined) _meterChore(userId, model, label, systemPrompt, messages, text, usage, Date.now() - _t0);
     return text;
   }), { priority, label });
 }

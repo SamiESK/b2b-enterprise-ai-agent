@@ -341,7 +341,7 @@ admin_call() {
   hdr="$(mktemp)"; out="$(mktemp)"
   chmod 600 "$hdr"
   printf 'x-admin-token: %s\n' "$tok" > "$hdr"
-  local args=(-sS --max-time 10 -o "$out" -w '%{http_code}' -X "$method" -H "@$hdr")
+  local args=(-sS --max-time "${ADMIN_TIMEOUT:-10}" -o "$out" -w '%{http_code}' -X "$method" -H "@$hdr")
   if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data "$body"); fi
   code="$(curl "${args[@]}" "http://127.0.0.1:5000/api/admin${path}")" || rc=$?
   rm -f "$hdr"
@@ -428,6 +428,40 @@ cmd_admin_page() {
     | jq -r --arg n "$name" '"\($n): \(if .sections[$n].on then "on" else "off" end)\(if (.changed | index($n)) then " (changed)" else " (unchanged)" end)"'
 }
 
+cmd_usage_export() {
+  load_stack
+  local month="" from="" to="" q label dir file kind tmp n
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --month) month="${2:-}"; shift 2 ;;
+      --from)  from="${2:-}"; shift 2 ;;
+      --to)    to="${2:-}"; shift 2 ;;
+      *) die "usage: qm-onprem usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]" ;;
+    esac
+  done
+  if [ -z "$month$from$to" ]; then month="$(date -u +%Y-%m)"; fi
+  if [ -n "$month" ]; then
+    [[ "$month" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]] || die "bad month: $month (use YYYY-MM)"
+    [ -z "$from$to" ] || die "give either --month or --from and --to"
+    q="month=${month}"; label="$month"
+  else
+    [[ "$from" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$to" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "give --from and --to as YYYY-MM-DD"
+    q="from=${from}&to=${to}"; label="${from}_${to}"
+  fi
+  dir="$DATA/exports"
+  mkdir -p "$dir"; chmod 700 "$dir"
+  for kind in calls tools monthly; do
+    file="$dir/usage-${label}-${kind}.csv"
+    tmp="$(mktemp)"
+    ADMIN_TIMEOUT=300 admin_call GET "/usage/export?kind=${kind}&${q}" > "$tmp"
+    install -m 600 "$tmp" "$file"
+    rm -f "$tmp"
+    n="$(($(wc -l < "$file") - 1))"
+    say "${kind}: ${n} row(s) in ${file}"
+  done
+  log "numbers only: no question or answer text, file contents or data source results; people are anonymous codes"
+}
+
 case "${1:-}" in
   install)     shift; cmd_install "${1:-}" ;;
   update)      shift; cmd_update "${1:-}" ;;
@@ -441,5 +475,6 @@ case "${1:-}" in
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]}" >&2; exit 1 ;;
+  usage-export) shift; cmd_usage_export "$@" ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]}" >&2; exit 1 ;;
 esac

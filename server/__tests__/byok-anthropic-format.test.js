@@ -120,7 +120,7 @@ describe('toAnthropic', () => {
 describe('answers back in QuickMind\'s shapes', () => {
   it('usage: prompt tokens include cache reads and writes; cached_tokens is the reads', () => {
     expect(F.normalizeUsage({ input_tokens: 100, output_tokens: 40, cache_read_input_tokens: 900, cache_creation_input_tokens: 50 }))
-      .toEqual({ prompt_tokens: 1050, completion_tokens: 40, prompt_tokens_details: { cached_tokens: 900 } });
+      .toEqual({ prompt_tokens: 1050, completion_tokens: 40, prompt_tokens_details: { cached_tokens: 900, cache_write_tokens: 50 } });
     expect(F.normalizeUsage(null)).toBeNull();
   });
 

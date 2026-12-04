@@ -27,6 +27,12 @@ function _txnId() {
   const s = _txn.getStore();
   return s ? s.id : null;
 }
+function currentTxn() {
+  return _txn.getStore() || null;
+}
+function _ledger(fn) {
+  try { fn(require('./usageLedger')); } catch { }
+}
 function _txnUserId() {
   const s = _txn.getStore();
   return (s && s.meta && s.meta.userId) || null;
@@ -182,6 +188,10 @@ function meterLLM(userId, m = {}) {
   }
 
   const payer = PAYERS.has(m.paidBy) ? m.paidBy : payerOf();
+  _ledger((L) => L.recordCall({
+    userId, label: m.endpoint, model: m.model, usage: u, inputTokens, outputTokens, payer,
+    durationMs: m.durationMs, firstMs: m.firstMs, thinkingTokens: m.thinkingTokens, status: m.status,
+  }));
   if (payer !== 'quickmind') {
     logger.info('cost',
       `[${m.endpoint || 'llm'}] model=${m.model} in=${inputTokens} out=${outputTokens} ` +
@@ -227,6 +237,7 @@ function meterEmbedding(userId, { endpoint = 'embedding', tokens = 0, local = fa
   const costUsd = local ? 0 : embeddingCostUsd(tokens);
   const credits = costToCredits(costUsd);
   logger.info('cost', `[${endpoint}] embed_tokens=${tokens} $=${costUsd.toFixed(5)} cr=${credits}`);
+  _ledger((L) => L.recordEmbedding({ userId: uid, label: endpoint, tokens, local }));
   recordUsage(uid, { embeddingTokens: tokens, costUsd });
   recordEvent(uid, { kind: 'embedding', endpoint, inputTokens: tokens, costUsd, credits, isPremium: false });
   _txnAdd(endpoint, costUsd, { credits, isPremium: false });
@@ -315,5 +326,5 @@ async function checkQuota(userId) {
 module.exports = {
   estimateTokens, llmCostUsd, sttCostUsd, embeddingCostUsd, ttsCostUsd,
   recordUsage, recordEvent, meterLLM, meterEmbedding, meterSTT, meterTTS, checkQuota,
-  startTxn, runInTxn, trackTxn, flushTxn,
+  startTxn, runInTxn, trackTxn, flushTxn, currentTxn,
 };

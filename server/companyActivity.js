@@ -111,6 +111,10 @@ function track(feature, { db = pool } = {}) {
   };
 }
 
+function context() {
+  return _als.getStore() || null;
+}
+
 function current() {
   const ctx = _als.getStore();
   return ctx && !ctx.done ? ctx : null;
@@ -524,6 +528,6 @@ async function peopleCsv(companyId, opts = {}) {
 
 module.exports = {
   FEATURES, STATUSES, RANGES, KEEP_DAYS, PAGE,
-  track, current, addUsage, addSource, seen, prune, parseApp, rowOf,
+  track, current, context, addUsage, addSource, seen, prune, parseApp, rowOf,
   bounds, cleanTz, cleanRange, cmpVersion, appStatus, overview, people, requests, publicRequest, requestsCsv, peopleCsv, csvCell,
 };

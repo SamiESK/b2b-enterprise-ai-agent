@@ -778,4 +778,20 @@ router.put('/companies/:id/admin-page', async (req, res) => {
   } catch (e) { companyError(res, e, 'admin-page/set'); }
 });
 
+router.get('/usage/export', async (req, res) => {
+  try {
+    const q = req.query || {};
+    const str = (v) => (typeof v === 'string' ? v : undefined);
+    const out = await require('../usageLedger').exportCsv(str(q.kind) || 'calls', { month: str(q.month), from: str(q.from), to: str(q.to) });
+    logger.info('admin', `usage ledger export: ${str(q.kind) || 'calls'}, ${out.rows} row(s)`);
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('X-Rows', String(out.rows));
+    res.send(out.csv);
+  } catch (e) {
+    if (e && e.status === 400) return res.status(400).json({ error: e.message, code: 'bad_request' });
+    logger.error('admin', `usage ledger export failed: ${e.message}`);
+    res.status(500).json({ error: 'The export failed.', code: 'export_failed' });
+  }
+});
+
 module.exports = router;

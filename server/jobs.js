@@ -96,6 +96,19 @@ async function pruneMadeFiles() {
   }
 }
 
+const LEDGER_ROLLUP_MS = 24 * 60 * 60 * 1000;
+
+async function rollUpUsageLedger() {
+  try {
+    if (!(await _acquireJobLock('usage-ledger-rollup', Math.floor(LEDGER_ROLLUP_MS / 1000) - 300))) return;
+    const L = require('./usageLedger');
+    const n = await L.rollUp();
+    if (n.calls || n.tools) logger.info('jobs', `Usage ledger: ${n.calls} call and ${n.tools} tool row(s) older than ${L.KEEP_MONTHS} months moved into monthly totals`);
+  } catch (err) {
+    logger.error('jobs', `Usage ledger roll-up failed: ${err.message}`);
+  }
+}
+
 const EMBED_BACKFILL_MS = 60 * 60 * 1000;
 
 async function backfillEmbeddings() {
@@ -123,10 +136,12 @@ function startBackgroundJobs() {
     setInterval(pruneMadeFiles, MADE_FILES_PRUNE_MS).unref();
     backfillEmbeddings();
     setInterval(backfillEmbeddings, EMBED_BACKFILL_MS).unref();
+    rollUpUsageLedger();
+    setInterval(rollUpUsageLedger, LEDGER_ROLLUP_MS).unref();
   }, 30_000);
   initialDelay.unref();
 
   logger.info('jobs', `Background jobs scheduled — chunk pruning every ${MEM.pruneIntervalMs / 3_600_000}h, max age ${MEM.chunkMaxAgeDays} days`);
 }
 
-module.exports = { startBackgroundJobs, endExpiredGrace, sweepCompanyBudgets, pruneCompanyActivity, pruneMadeFiles, backfillEmbeddings };
+module.exports = { startBackgroundJobs, endExpiredGrace, sweepCompanyBudgets, pruneCompanyActivity, pruneMadeFiles, backfillEmbeddings, rollUpUsageLedger };
