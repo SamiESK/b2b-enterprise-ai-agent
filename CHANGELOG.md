@@ -38,6 +38,17 @@ An entry:
   gets a short sentence instead of an empty bubble, and the strip shows one
   for any empty answer from an older server
 
+### 2026-12-04  Strip: a picked image is attached and sent
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: in the strip, a photo or scanned PDF chosen with + › Upload File
+  now shows as a chip and goes with the message (every page of a scan),
+  even with nothing typed; it used to be dropped without a word. Up to 5
+  attachments, photos and documents together. A file that cannot be picked
+  or read says why.
+- Pull request: none yet (branch `fix/strip-attach`)
+
 ## v1.1.0, 2026-12-03
 
 ### 2026-12-03  Releases are versions; clients run the version they name
