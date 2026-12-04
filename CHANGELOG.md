@@ -32,7 +32,7 @@ An entry:
 - Area: server
 - Needs: server update; no new app
 - Effect: When a data source tool's input schema points to the same definition many times, each definition is now written out once and later uses are a plain object, and a cleaned schema is capped (1000 parts, about 32 KB). The cleaned schema is kept per tool and reused until the tool's schema changes, instead of being rebuilt on every command. A badly made or hostile tool can no longer stall the server. Issue #80.
-- Pull request: PRNUM
+- Pull request: #95
 
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
