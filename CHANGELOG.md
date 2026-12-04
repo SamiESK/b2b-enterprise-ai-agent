@@ -32,7 +32,7 @@ An entry:
 - Area: server
 - Needs: server update
 - Effect: the admin page no longer lists the server's organizations to anyone; it asks for the admin's email when there is more than one. Its sign-in now only opens the page's read pages, is refused by every other route, ends on the server at "Sign out", and never adds a non-admin to a company or takes a seat. The on-prem guide says IT must trust the server certificate in browsers before using the page.
-- Pull request: see #91
+- Pull request: #96
 
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
