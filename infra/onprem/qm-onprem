@@ -123,12 +123,20 @@ write_data_source_cas() {
   rm -rf "$tmp" "$certs"
 }
 
+is_ca() { openssl x509 -in "$1" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE'; }
+
+is_self_signed() {
+  [ "$(openssl x509 -in "$1" -noout -subject)" = "subject=$(openssl x509 -in "$1" -noout -issuer | cut -d= -f2-)" ] \
+    && openssl verify -CAfile "$1" "$1" >/dev/null 2>&1
+}
+
 show_certs() {
   local c n=0
   for c in "$1"/*.pem; do
     [ -f "$c" ] || continue
     n=$((n + 1))
     echo "certificate $n"
+    if is_ca "$c"; then echo "  kind:        CA"; else echo "  kind:        self-signed server certificate"; fi
     echo "  subject:     $(openssl x509 -in "$c" -noout -subject | cut -d= -f2-)"
     echo "  issuer:      $(openssl x509 -in "$c" -noout -issuer | cut -d= -f2-)"
     echo "  valid until: $(openssl x509 -in "$c" -noout -enddate | cut -d= -f2)"
@@ -142,8 +150,8 @@ check_ca_certs() {
     [ -f "$c" ] || continue
     openssl x509 -in "$c" -noout 2>/dev/null || die "$2 holds something that is not a PEM certificate"
     subject="$(openssl x509 -in "$c" -noout -subject | cut -d= -f2-)"
-    openssl x509 -in "$c" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE' \
-      || die "not a CA certificate: ${subject}. Add the CA that signed the data source's certificate"
+    is_ca "$c" || is_self_signed "$c" \
+      || die "not a CA or self-signed certificate: ${subject}. Add the CA that signed the data source's certificate"
     openssl x509 -in "$c" -noout -checkend 0 >/dev/null || die "expired: ${subject}"
     n=$((n + 1))
   done

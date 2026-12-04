@@ -31,7 +31,7 @@ An entry:
 - Requested by: internal
 - Area: server, infra
 - Needs: server update and the new stack bundle (for qm-onprem); no new app
-- Effect: A CA added with `qm-onprem trust add` is no longer put in the API's default trust store. Only data-source requests to hosts in `QM_PRIVATE_HOSTS` use it; AI providers, Microsoft Graph, email, transcription and the license check-in keep the standard trust store. `trust add` keeps every certificate of a chain file, refuses a certificate that is not a CA or has expired, and shows each fingerprint and asks before adding (`--yes` for scripts). The next `qm-onprem update` moves an existing install over by itself, so a data source trusted today keeps working. Issue #90.
+- Effect: A CA added with `qm-onprem trust add` is no longer put in the API's default trust store. Only data-source requests to hosts in `QM_PRIVATE_HOSTS` use it; AI providers, Microsoft Graph, email, transcription and the license check-in keep the standard trust store. `trust add` keeps every certificate of a chain file, refuses a certificate that has expired or is neither a CA nor a data source's own self-signed certificate, and shows each fingerprint and asks before adding (`--yes` for scripts). The next `qm-onprem update` moves an existing install over by itself, so a data source trusted today keeps working. Issue #90.
 - Pull request: #103
 
 ### 2026-12-04  Usage ledger: rows go with a deleted account, company or chat; bounded, streamed export

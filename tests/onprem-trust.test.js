@@ -40,6 +40,13 @@ beforeAll(() => {
   ssl('ca', '-batch', '-config', 'old.cnf', '-selfsign', '-keyfile', 'old.key', '-in', 'old.csr', '-notext',
     '-startdate', '20200101000000Z', '-enddate', '20200102000000Z', '-extensions', 'v3', '-out', 'expired.pem');
   writeFileSync(path.join(certs, 'chain.pem'), pem('inter.pem') + pem('root.pem'));
+  ssl('req', '-x509', ...EC, '-keyout', 'appliance.key', '-out', 'appliance.pem', '-days', '3', '-subj', '/CN=data.corp.test',
+    '-addext', 'basicConstraints=CA:FALSE', '-addext', 'subjectAltName=DNS:data.corp.test',
+    '-addext', 'keyUsage=digitalSignature,keyEncipherment', '-addext', 'extendedKeyUsage=serverAuth');
+  writeFileSync(path.join(certs, 'nobc.cnf'), '[req]\ndistinguished_name = dn\nx509_extensions = e\n[dn]\n[e]\nsubjectAltName = DNS:data.corp.test\n');
+  ssl('req', '-x509', '-config', 'nobc.cnf', ...EC, '-keyout', 'nobc.key', '-out', 'nobc.pem', '-days', '3', '-subj', '/CN=data.corp.test');
+  ssl('req', ...EC, '-keyout', 'fake.key', '-out', 'fake.csr', '-subj', '/CN=Throwaway Root CA');
+  ssl('x509', '-req', '-in', 'fake.csr', '-CA', 'root.pem', '-CAkey', 'root.key', '-CAcreateserial', '-out', 'fake.pem', '-days', '1', '-extfile', 'leaf.ext');
 });
 
 afterAll(() => rmSync(certs, { recursive: true, force: true }));
@@ -105,8 +112,33 @@ describe('qm-onprem trust add', { timeout: 30000 }, () => {
   it('refuses a certificate that is not a CA', () => {
     const r = qm(['trust', 'add', path.join(certs, 'leaf.pem'), 'leaf', '--yes']);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/not a CA certificate/);
+    expect(r.stderr).toMatch(/not a CA or self-signed certificate/);
     expect(existsSync(path.join(data, 'onprem/trusted-cas/leaf.pem'))).toBe(false);
+  });
+
+  it('accepts a data source\'s own self-signed certificate with CA:FALSE, after showing it and asking', () => {
+    const no = qm(['trust', 'add', path.join(certs, 'appliance.pem'), 'appliance'], 'n\n');
+    expect(no.stdout).toContain(fpr('appliance.pem'));
+    expect(no.stdout).toMatch(/kind: +self-signed server certificate/);
+    expect(no.stdout).toMatch(/Trust it\? \[y\/N\]/);
+    expect(no.status).not.toBe(0);
+    expect(existsSync(path.join(data, 'onprem/trusted-cas/appliance.pem'))).toBe(false);
+    const yes = qm(['trust', 'add', path.join(certs, 'appliance.pem'), 'appliance'], 'y\n');
+    expect(yes.status, yes.stderr).toBe(0);
+    expect(bundle()).toBe(pem('appliance.pem'));
+  });
+
+  it('accepts a self-signed certificate with no basicConstraints', () => {
+    const r = qm(['trust', 'add', path.join(certs, 'nobc.pem'), 'nobc', '--yes']);
+    expect(r.status, r.stderr).toBe(0);
+    expect(bundle()).toBe(pem('nobc.pem'));
+  });
+
+  it('refuses a certificate whose subject equals its issuer but is signed by another key', () => {
+    const r = qm(['trust', 'add', path.join(certs, 'fake.pem'), 'fake', '--yes']);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/not a CA or self-signed certificate/);
+    expect(existsSync(path.join(data, 'onprem/trusted-cas/fake.pem'))).toBe(false);
   });
 
   it('refuses an expired certificate', () => {

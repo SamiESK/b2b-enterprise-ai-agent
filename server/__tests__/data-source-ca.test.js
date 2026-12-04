@@ -93,3 +93,37 @@ describe('an added CA is trusted only for data sources listed in QM_PRIVATE_HOST
     expect(compose).toMatch(/QM_DATA_SOURCE_CAS: \/etc\/quickmind\/data-source-cas\.pem/);
   });
 });
+
+describe('a data source\'s own self-signed certificate (CA:FALSE) added as trusted', () => {
+  let ssServer;
+  let ssPort;
+  let ssPem;
+  beforeAll(async () => {
+    ssl('req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
+      '-keyout', 'self.key', '-out', 'self.pem', '-days', '2', '-subj', '/CN=data.corp.test',
+      '-addext', 'basicConstraints=CA:FALSE', '-addext', 'subjectAltName=DNS:data.corp.test,DNS:api.provider.test',
+      '-addext', 'keyUsage=digitalSignature,keyEncipherment', '-addext', 'extendedKeyUsage=serverAuth');
+    ssPem = readFileSync(path.join(dir, 'self.pem'), 'utf8');
+    ssServer = https.createServer({ key: readFileSync(path.join(dir, 'self.key')), cert: ssPem }, (_req, res) => res.end('ok'));
+    await new Promise((resolve) => ssServer.listen(0, '127.0.0.1', resolve));
+    ssPort = ssServer.address().port;
+  });
+  afterAll(() => new Promise((resolve) => ssServer.close(resolve)));
+
+  const viaSafeFetch = (host) => {
+    const dispatcher = new Agent({ connect: S._makeConnector({ lookup: toLocal, ...LISTED, cas: ssPem }) });
+    const safeFetch = S._makeSafeFetch((u, o) => undiciFetch(u, { ...o, dispatcher }));
+    return safeFetch(`https://${host}:${ssPort}/`)
+      .then((r) => r.text())
+      .catch((e) => `refused: ${(e.cause && e.cause.code) || e.message}`)
+      .finally(() => dispatcher.close());
+  };
+
+  it('works for a listed host through safeFetch', async () => {
+    expect(await viaSafeFetch('data.corp.test')).toBe('ok');
+  });
+
+  it('is not trusted for an unlisted host', async () => {
+    expect(await viaSafeFetch('api.provider.test')).toMatch(/^refused: /);
+  });
+});

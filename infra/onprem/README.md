@@ -358,8 +358,9 @@ sudo qm-onprem trust remove datafabric
 
 Compare each SHA-256 fingerprint with the one the CA's owner gives you before
 answering yes. A file may hold a chain (intermediate and root): every
-certificate in it is kept. A certificate that is not a CA, or has expired, is
-refused.
+certificate in it is kept. A data source's own self-signed certificate (also
+with `CA:FALSE` or no basicConstraints) is accepted too. A certificate that has
+expired, or is neither a CA nor self-signed, is refused.
 
 An added CA is trusted only for data sources: the API uses it only when it
 reaches a host listed in `QM_PRIVATE_HOSTS` (by name, by IP address, or a name
