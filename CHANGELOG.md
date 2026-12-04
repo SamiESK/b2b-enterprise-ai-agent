@@ -39,7 +39,7 @@ An entry:
 - Area: server, infra
 - Needs: server update and the new stack bundle (for qm-onprem); then `qm-onprem feature library on`
 - Effect: Nothing changes until the company switch `library` is turned on (off by default). Then the operator adds company documents with `qm-onprem library add|list|remove`. The server reads PDF (page by page, new), Word, PowerPoint, Excel, Markdown and text in a worker with memory and time limits, cuts them into passages with their page or section, and indexes them with the server's own TEI and an Arabic and English word index. Answers do not use the library yet (part 2). Issues #121 and #114.
-- Pull request: #PR1
+- Pull request: #128
 
 ### 2026-12-04  Data source tools: list and object inputs are not hidden from the model
 - Requested by: internal
