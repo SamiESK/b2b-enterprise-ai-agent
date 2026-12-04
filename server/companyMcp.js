@@ -1,6 +1,7 @@
 'use strict';
 
 
+const crypto = require('crypto');
 const { pool } = require('./db');
 const { encrypt, decrypt, isConfigured } = require('./integrations/crypto');
 const { generateMcpState, attachCodeVerifier, consumeMcpState } = require('./integrations/mcpAuth');
@@ -90,15 +91,19 @@ function _schemaDef(root, ref) {
   return def && typeof def === 'object' ? def : null;
 }
 
-function _flatSchema(schema, root, seen) {
+const SCHEMA_MAX_NODES = 1000;
+const SCHEMA_MAX_BYTES = 32 * 1024;
+const SCHEMA_CACHE_MAX = 500;
+const _schemaCache = new Map();
+
+function _flatSchema(schema, ctx) {
   let s = schema && typeof schema === 'object' && !Array.isArray(schema) ? schema : {};
-  let path = seen;
   for (let i = 0; i < 8; i++) {
     let next = null;
     if (typeof s.$ref === 'string') {
-      if (path.has(s.$ref)) return { s: { type: 'object', description: s.description }, seen: path, cycle: true };
-      next = _schemaDef(root, s.$ref) || {};
-      path = new Set(path).add(s.$ref);
+      if (ctx.expanded.has(s.$ref)) return { s: { type: 'object', description: s.description }, stub: true };
+      next = _schemaDef(ctx.root, s.$ref) || {};
+      ctx.expanded.add(s.$ref);
     } else {
       const branches = [s.anyOf, s.oneOf, Array.isArray(s.allOf) && s.allOf.length === 1 ? s.allOf : null].find((b) => Array.isArray(b) && b.length);
       if (branches) next = branches.find((b) => b && typeof b === 'object' && b.type !== 'null') || { type: 'null' };
@@ -109,11 +114,14 @@ function _flatSchema(schema, root, seen) {
     const { $ref, anyOf, oneOf, allOf, ...inner } = next;
     s = { ...inner, ...outer, ...(next.$ref ? { $ref } : {}), ...(anyOf ? { anyOf } : {}), ...(oneOf ? { oneOf } : {}), ...(allOf ? { allOf } : {}) };
   }
-  return { s, seen: path, cycle: false };
+  return { s, stub: false };
 }
 
-function cleanSchema(schema, depth = 0, root = schema, seen = new Set()) {
-  const flat = _flatSchema(schema, root, seen);
+const _roomLeft = (ctx) => ctx.nodes < SCHEMA_MAX_NODES && ctx.bytes < SCHEMA_MAX_BYTES;
+
+function _cleanNode(schema, depth, ctx) {
+  ctx.nodes++;
+  const flat = _flatSchema(schema, ctx);
   const s = flat.s;
   const out = {};
   let type = Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type;
@@ -127,11 +135,16 @@ function cleanSchema(schema, depth = 0, root = schema, seen = new Set()) {
   }
   const want = type === 'integer' ? 'number' : type;
   if (s.default !== undefined && ['string', 'number', 'boolean'].includes(want) && typeof s.default === want) out.default = s.default;
+  ctx.bytes += JSON.stringify(out).length + 16;
   if (type === 'object') {
     const props = {};
-    if (!flat.cycle && depth < 4 && s.properties && typeof s.properties === 'object') {
+    if (!flat.stub && depth < 4 && s.properties && typeof s.properties === 'object') {
       for (const [k, v] of Object.entries(s.properties).slice(0, 40)) {
-        if (/^[a-zA-Z0-9_.-]{1,64}$/.test(k)) props[k] = cleanSchema(v, depth + 1, root, flat.seen);
+        if (!_roomLeft(ctx)) break;
+        if (/^[a-zA-Z0-9_.-]{1,64}$/.test(k)) {
+          ctx.bytes += k.length + 4;
+          props[k] = _cleanNode(v, depth + 1, ctx);
+        }
       }
     }
     out.properties = props;
@@ -140,7 +153,35 @@ function cleanSchema(schema, depth = 0, root = schema, seen = new Set()) {
       if (req.length) out.required = req;
     }
   }
-  if (type === 'array') out.items = depth < 4 ? cleanSchema(s.items || {}, depth + 1, root, flat.seen) : { type: 'string' };
+  if (type === 'array') out.items = depth < 4 && _roomLeft(ctx) ? _cleanNode(s.items || {}, depth + 1, ctx) : { type: 'string' };
+  return out;
+}
+
+function cleanSchema(schema) {
+  return _cleanNode(schema, 0, { root: schema, expanded: new Set(), nodes: 0, bytes: 0 });
+}
+
+function _freeze(o) {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) _freeze(v);
+  }
+  return o;
+}
+
+function toolSchema(serverId, toolName, schema) {
+  let raw;
+  try { raw = JSON.stringify(schema === undefined ? null : schema); } catch { raw = ''; }
+  const key = `${serverId}\u0000${toolName}\u0000${crypto.createHash('sha256').update(raw).digest('hex')}`;
+  const hit = _schemaCache.get(key);
+  if (hit) {
+    _schemaCache.delete(key);
+    _schemaCache.set(key, hit);
+    return hit;
+  }
+  const out = _freeze(cleanSchema(schema));
+  _schemaCache.set(key, out);
+  while (_schemaCache.size > SCHEMA_CACHE_MAX) _schemaCache.delete(_schemaCache.keys().next().value);
   return out;
 }
 
@@ -645,7 +686,7 @@ function stepTools(sources, userId, { call = callTool } = {}) {
         function: {
           name: fn,
           description: `[${_cell(s.name, NAME_MAX)}] ${String(t.description || t.title || t.name).slice(0, 600)}`,
-          parameters: cleanSchema(t.inputSchema),
+          parameters: toolSchema(s.id, t.name, t.inputSchema),
         },
       });
     }
@@ -706,6 +747,6 @@ async function callTool(serverId, userId, toolName, args) {
 module.exports = {
   list, add, startSignIn, complete, refreshTools, setTools, update, remove, disconnect,
   sourcesForUser, stepTools, callTool, sourcesContext,
-  cleanInput, defaultEnabled, cleanSchema, toolFnName, resultText, publicServer, signInFailure,
+  cleanInput, defaultEnabled, cleanSchema, toolSchema, toolFnName, resultText, publicServer, signInFailure,
   CompanyOAuthProvider, LOOPBACK_REDIRECTS, SIGN_IN, MAX_SERVERS,
 };
