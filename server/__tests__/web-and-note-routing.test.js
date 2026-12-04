@@ -161,11 +161,34 @@ describe('a note asked for inside a file: the model decides', () => {
   it('the net still asks for the note, and the model that writes it may answer NONE when the note belongs in the file', () => {
     const reply = 'Here is the spreadsheet.\n[FILE]{"type":"xlsx","filename":"Open orders.xlsx","sheets":[{"name":"Orders","headers":["Region","Open"],"rows":[["North","12"]]}]}[/FILE]';
     expect(NI.needsForcedNote(c.say, reply, { isQuestion: false, history: [] })).toBe(true);
-    expect(NI.FORCED_NOTE_SYSTEM).toContain('the only note the user asked for is a line or remark to go inside that file, output exactly NONE');
-    expect(NI.FORCED_NOTE_SYSTEM).toContain('A note they asked for besides the file is always written.');
+    expect(NI.FORCED_NOTE_SYSTEM).toContain('Output exactly NONE, and no block, when the note the user asked for is part of a file they asked for');
+    expect(NI.FORCED_NOTE_SYSTEM).toContain('Decide from the user\'s request, and from FILE below when there is one');
+    expect(NI.FORCED_NOTE_SYSTEM).toContain('A note they asked for besides the file (kept in their notes, saved for later) is always written.');
     const hook = read('routes/ai.js');
     const at = hook.indexOf('const _forcedNoteBeforeDone = async () => {');
     expect(hook.slice(at, hook.indexOf('\n    };', at))).toMatch(/const block = forced && forced\.match\(\/\\\[NOTE_\(CREATE\|UPDATE\)\\\]/);
+  });
+
+  it('the note writer is shown the file the reply made: its name, type and what is in it', () => {
+    const reply = 'Here is the spreadsheet.\n[FILE]{"type":"xlsx","filename":"Open orders.xlsx","sheets":[{"name":"Orders","headers":["Region","Open"],"rows":[["North","12"],["Note","Results were limited to 100 rows"]]}]}[/FILE]';
+    const msg = NI.forcedNoteUserMessage(c.say, reply, [], '');
+    expect(msg).toContain(`The user asked: "${c.say}"`);
+    expect(msg).toContain('FILE: the reply made "Open orders.xlsx" (xlsx). What is in it:');
+    expect(msg).toContain('Region | Open');
+    expect(msg).toContain('Note | Results were limited to 100 rows');
+    expect(msg.indexOf('FILE:')).toBeLessThan(msg.indexOf('The assistant\'s reply this turn'));
+  });
+
+  it('with no file in the reply yet, the writer is told the app still makes the file asked for, so it decides from the request', () => {
+    const msg = NI.forcedNoteUserMessage(c.say, 'I looked in the warehouse but found no open orders.', [], '');
+    expect(msg).toContain('FILE: the reply has made no file yet. When the user asked for a file, the app still makes it from their request');
+  });
+
+  it('a PDF, a deck or a markdown file is shown too, and a broken spec shows its start', () => {
+    expect(NI.fileSummary('[FILE]{"type":"pdf","filename":"Plan.pdf","title":"Plan","sections":[{"heading":"Dates","body":"Print March 16"}]}[/FILE]')).toContain('Print March 16');
+    expect(NI.fileSummary('[FILE]{"type":"pptx","filename":"d.pptx","title":"D","slides":[{"title":"S1","bullets":["one"]}]}[/FILE]')).toContain('one');
+    expect(NI.fileSummary('[FILE]{"type":"md","filename":"a.md","content":"# Hello"}[/FILE]')).toContain('# Hello');
+    expect(NI.fileSummary('[FILE]not json at all')).toMatch(/^FILE: the reply made a file/);
   });
 
   it('the prompt says so, in words that are not the scorecard\'s', () => {

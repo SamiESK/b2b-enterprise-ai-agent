@@ -59,6 +59,7 @@ describe('the live runner', () => {
     expect(asked).toHaveLength(1);
     expect(asked[0].sys).toBe(require_(path.join(SERVER, 'noteIntent.js')).FORCED_NOTE_SYSTEM);
     expect(asked[0].user).toContain(c.say);
+    expect(asked[0].user).toContain('FILE: the reply has made no file yet.');
     expect(none.forcedNote).toBe('none');
     expect(none.made.has('note_create')).toBe(false);
     const wrote = await live.runCase(c, { flow: 'model', stepDeps: stepDeps(), noteWriter: async () => '[NOTE_CREATE]{"title":"t","body":"b"}[/NOTE_CREATE]' });

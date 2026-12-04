@@ -484,9 +484,12 @@ broke (`notes-take-a-note-pdf`, `notes-add-a-note-export`,
   reply that made a note block and no [FILE] forces no file unless the
   request names a file format. "Add a note saying …" inside a request for a
   spreadsheet still asks the note writer for a note; its prompt
-  (`FORCED_NOTE_SYSTEM`) now lets it answer NONE when the reply made a file
-  and the note asked for is a line in it, so the model, not a word list,
-  decides. One line in NOTES says the same for the answer itself. The live
+  (`FORCED_NOTE_SYSTEM`) now lets it answer NONE when the note asked for is
+  part of a file asked for, so the model, not a word list, decides. It is
+  shown the file the reply made (name, type and what is in it), or told that
+  none is made yet and the app still makes the one asked for: the first live
+  run had a note saved for this request when the prompt allowed NONE only for
+  a file already in the reply. One line in NOTES says the same for the answer itself. The live
   runner calls the same note writer (`runCase` `noteWriter`), so a NONE is
   judged as no note. "Save a note that I sent it to Bob" beside a PDF was
   never caught by the net (no word in it matches): the model must write that

@@ -292,6 +292,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
     run.error = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 200);
   }
   run.made = actionsIn(run.answer);
+  if (run.made.has('note_create') || run.made.has('note_update')) run.forcedNote = 'in the answer';
   run.fileType = fileTypeIn(run.answer);
   if (d.screenEdit && run.made.has('file')) { run.made.delete('file'); run.fileType = null; }
   if (!run.error) {

@@ -324,7 +324,7 @@ async function mainLive(o, cases) {
           const verdict = judgeLive(row.case, run);
           row.results[sd.id].push({ run, verdict });
           done++;
-          console.log(`[${String(done).padStart(String(total).length)}/${total}] ${row.case.id.padEnd(32)} ${sd.id.padEnd(sideW)} ${verdict.status.padEnd(5)} ${String(run.model || '?').padEnd(28)} ${(run.ms / 1000).toFixed(1)}s${verdict.misses.length ? `  ${verdict.misses[0]}` : ''}`);
+          console.log(`[${String(done).padStart(String(total).length)}/${total}] ${row.case.id.padEnd(32)} ${sd.id.padEnd(sideW)} ${verdict.status.padEnd(5)} ${String(run.model || '?').padEnd(28)} ${(run.ms / 1000).toFixed(1)}s${run.forcedNote ? `  note: ${run.forcedNote}` : ''}${verdict.misses.length ? `  ${verdict.misses[0]}` : ''}`);
           if (o.print) {
             const facts = [
               run.lookups.length ? `looked up: ${run.lookups.join(' | ')}` : 'no lookup',
