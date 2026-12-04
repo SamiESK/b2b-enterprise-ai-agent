@@ -1850,8 +1850,10 @@ and does not follow edits. So:
   Changed 2026-12-04 (issue #111, ADR 0040 addendum): a data source result is
   capped at 200,000 characters while it is read (`MCP_RESULT_MAX_CHARS`), one
   request reads at most 400,000 from data sources (`MCP_TURN_MAX_CHARS`), each
-  call has our own timeout (`MCP_CALL_TIMEOUT_MS`, 25 s, never past the step
-  deadline), at most 4 run at once (`MCP_MAX_PARALLEL`), and the lookup lines
+  call has our own timeout (`MCP_CALL_TIMEOUT_MS`, 45 s, its own, not what is
+  left of the step loop), calls at once are limited per source (4), per
+  company (6) and per server (16), so one company's slow source cannot stall
+  another (`MCP_MAX_PARALLEL_SOURCE`, `_COMPANY`, `MCP_MAX_PARALLEL`), and the lookup lines
   for the answer stop at 500,000 (`LINES_MAX_CHARS`). Every cut and every
   failed call is said to the step model and the answer, never silent.
   `mcp-limits.test.js`.

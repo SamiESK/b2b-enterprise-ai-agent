@@ -32,7 +32,7 @@ An entry:
 - Requested by: internal
 - Area: server
 - Needs: server update
-- Effect: A data source answer is used up to 200,000 characters and is cut while it is read, so a 50 MB answer no longer fills memory or a $1+ prompt; the agent and the user are told only part was read, and the agent can ask for a narrower search or the next page. A source that does not answer is given up after 25 s (or the 20 s lookup time), and the answer says it did not answer in time instead of "nothing matched". At most 4 data source calls run at once, and one question reads at most 400,000 characters from data sources. Settings: `MCP_RESULT_MAX_CHARS`, `MCP_CALL_TIMEOUT_MS`, `MCP_MAX_PARALLEL`, `MCP_TURN_MAX_CHARS`. Issue #111.
+- Effect: A data source answer is used up to 200,000 characters and is cut while it is read, so a 50 MB answer no longer fills memory or a $1+ prompt; the agent and the user are told only part was read, and the agent can ask for a narrower search or the next page. A call that does not answer is given up after 45 s, and the answer says it did not answer in time instead of "nothing matched". Calls at once are limited per data source (4), per company (6) and per server (16), so one company's slow source does not hold up another, and one question reads at most 400,000 characters from data sources. Settings: `MCP_RESULT_MAX_CHARS`, `MCP_CALL_TIMEOUT_MS`, `MCP_MAX_PARALLEL_SOURCE`, `MCP_MAX_PARALLEL_COMPANY`, `MCP_MAX_PARALLEL`, `MCP_TURN_MAX_CHARS`. Issue #111.
 - Pull request: #125
 =======
 ### 2026-12-04  Sandbox image pinned by digest in one place; published only from a tag on dev

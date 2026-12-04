@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 20:00 UTC
+Last updated: 2026-12-04 21:24 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -105,8 +105,10 @@ to change one, set it in `/etc/quickmind/settings.env`:
 ```
 MCP_RESULT_MAX_CHARS=200000   # one result; the rest is not read
 MCP_TURN_MAX_CHARS=400000     # all data source results for one question
-MCP_CALL_TIMEOUT_MS=25000     # give up on a call after this (never past STEPS_DEADLINE_MS, 20000)
-MCP_MAX_PARALLEL=4            # calls at once on this server
+MCP_CALL_TIMEOUT_MS=45000     # give up on a running call after this
+MCP_MAX_PARALLEL_SOURCE=4     # calls at once to one data source
+MCP_MAX_PARALLEL_COMPANY=6    # calls at once for one company
+MCP_MAX_PARALLEL=16           # calls at once on this server (backstop)
 ```
 
 A cut result or a call that gave up is told to the user and the model. Apply

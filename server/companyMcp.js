@@ -737,7 +737,7 @@ function stepTools(sources, userId, { call = callTool } = {}) {
       const room = turnMax - used;
       if (room < 1000) throw LIM.limitError('turn_full', `it was not asked: this question already read ${used.toLocaleString('en-US')} characters from data sources, the most one answer uses; ask a narrower question`);
       const left = Number.isFinite(deadline) ? deadline - Date.now() : Infinity;
-      const opts = { timeoutMs: Math.max(1000, Math.min(LIM.callTimeoutMs(), left)), maxChars: Math.min(LIM.resultMaxChars(), room) };
+      const opts = { maxChars: Math.min(LIM.resultMaxChars(), room), waitMs: Math.max(1000, Math.min(LIM.callTimeoutMs(), left)) };
       const t0 = Date.now();
       let r;
       try {
@@ -759,7 +759,7 @@ function stepTools(sources, userId, { call = callTool } = {}) {
   };
 }
 
-async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.callTimeoutMs(), maxChars = LIM.resultMaxChars() } = {}) {
+async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.callTimeoutMs(), maxChars = LIM.resultMaxChars(), waitMs = timeoutMs } = {}) {
   const server = await _server(serverId);
   if (!server) throw new Error('that data source is gone');
   const { rows } = await pool.query(`SELECT 1 FROM company_members WHERE company_id = $1 AND user_id = $2`, [server.company_id, userId]);
@@ -768,12 +768,15 @@ async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.call
   if (!enabled.has(toolName)) throw new Error('an admin has not allowed that tool');
   const slot = server.sign_in === 'shared' ? 'shared' : 'member';
   const provider = new CompanyOAuthProvider({ serverId, userId, slot });
+  const waiting = new AbortController();
+  const waitTimer = setTimeout(() => waiting.abort(), waitMs);
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), timeoutMs);
+  let timer = null;
   const seen = {};
   let session, release;
   try {
-    release = await LIM.acquire(stop.signal);
+    try { release = await LIM.acquire({ company: server.company_id, source: serverId }, waiting.signal); } finally { clearTimeout(waitTimer); }
+    timer = setTimeout(() => stop.abort(), timeoutMs);
     const limit = (base) => LIM.cappedFetch(base, { maxBytes: LIM.readMaxBytes(maxChars), signal: stop.signal, seen });
     session = await mcp.openSession(provider, server.server_url, { limit, signal: stop.signal });
     const result = await session.client.callTool({ name: toolName, arguments: args && typeof args === 'object' ? args : {} }, undefined,

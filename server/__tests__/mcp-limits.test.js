@@ -78,6 +78,8 @@ afterAll(() => {
 afterEach(() => {
   delete process.env.MCP_CALL_TIMEOUT_MS;
   delete process.env.MCP_MAX_PARALLEL;
+  delete process.env.MCP_MAX_PARALLEL_COMPANY;
+  delete process.env.MCP_MAX_PARALLEL_SOURCE;
   delete process.env.MCP_RESULT_MAX_CHARS;
   delete process.env.MCP_TURN_MAX_CHARS;
   pulled.toolCalls.length = 0;
@@ -169,12 +171,21 @@ describe('a source that never answers', () => {
     expect(steps.find((x) => x.state === 'fail').result).toBe('didn’t answer in time');
   }, 15000);
 
-  it('the timeout is no longer than the time left in the step loop', async () => {
+  it('a running call keeps its own timeout, not what is left of the step loop', async () => {
+    process.env.MCP_CALL_TIMEOUT_MS = '2500';
     const extra = M.stepTools(sources(), USER);
+    const fn = extra.tools[0].function.name;
+    const slow = await extra.run(fn, { bytes: 100, waitMs: 1500 }, { deadline: Date.now() + 300 });
+    expect(slow.text.length).toBe(100);
     const t0 = Date.now();
-    await expect(extra.run(extra.tools[0].function.name, { mode: 'never' }, { deadline: Date.now() + 1200 })).rejects.toMatchObject({ code: 'timeout' });
-    expect(Date.now() - t0).toBeLessThan(5000);
+    await expect(extra.run(fn, { mode: 'never' }, { deadline: Date.now() + 300 })).rejects.toMatchObject({ code: 'timeout', message: 'did not answer in time (gave up after 3 s)' });
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(2400);
+    expect(Date.now() - t0).toBeLessThan(6000);
   }, 15000);
+
+  it('the default timeout is 45 s', () => {
+    expect(LIM.callTimeoutMs()).toBe(45000);
+  });
 });
 
 describe('calls to data sources are limited', () => {
@@ -191,11 +202,44 @@ describe('calls to data sources are limited', () => {
   it('a full queue answers "busy" at once instead of piling up', async () => {
     process.env.MCP_MAX_PARALLEL = '1';
     const held = [];
-    for (let i = 0; i < 6; i++) held.push(LIM.acquire());
-    await expect(LIM.acquire()).rejects.toMatchObject({ code: 'busy' });
+    const key = { company: 'c1', source: 's1' };
+    for (let i = 0; i < 6; i++) held.push(LIM.acquire(key));
+    await expect(LIM.acquire(key)).rejects.toMatchObject({ code: 'busy' });
     (await held[0])();
     for (let i = 1; i < 6; i++) (await held[i])();
-    expect(LIM.inFlight()).toEqual({ busy: 0, waiting: 0 });
+    expect(LIM.inFlight()).toMatchObject({ busy: 0, waiting: 0 });
+  });
+
+  it('one company\'s busy source does not hold up another company, or its own other source', async () => {
+    process.env.MCP_MAX_PARALLEL_SOURCE = '2';
+    process.env.MCP_MAX_PARALLEL_COMPANY = '3';
+    const slow = [];
+    for (let i = 0; i < 2; i++) slow.push(await LIM.acquire({ company: 'modhs', source: 'compass' }));
+    let third = null;
+    const waiting = LIM.acquire({ company: 'modhs', source: 'compass' }).then((r) => { third = r; });
+    const other = await Promise.race([LIM.acquire({ company: 'gofsco', source: 'erp' }), new Promise((r) => setTimeout(() => r(null), 200))]);
+    expect(other).toBeTypeOf('function');
+    const sameCompanyOtherSource = await Promise.race([LIM.acquire({ company: 'modhs', source: 'hr' }), new Promise((r) => setTimeout(() => r(null), 200))]);
+    expect(sameCompanyOtherSource).toBeTypeOf('function');
+    expect(third).toBe(null);
+    slow[0]();
+    await waiting;
+    expect(third).toBeTypeOf('function');
+    for (const r of [slow[1], third, other, sameCompanyOtherSource]) r();
+    expect(LIM.inFlight()).toMatchObject({ busy: 0, waiting: 0 });
+  });
+
+  it('the global backstop still holds across companies', async () => {
+    process.env.MCP_MAX_PARALLEL = '2';
+    const a = await LIM.acquire({ company: 'a', source: 'x' });
+    const b = await LIM.acquire({ company: 'b', source: 'y' });
+    const cp = LIM.acquire({ company: 'c', source: 'z' });
+    const c = await Promise.race([cp, new Promise((r) => setTimeout(() => r(null), 200))]);
+    expect(c).toBe(null);
+    a(); b();
+    expect(LIM.inFlight()).toMatchObject({ busy: 1, waiting: 0 });
+    (await cp)();
+    expect(LIM.inFlight()).toMatchObject({ busy: 0, waiting: 0 });
   });
 
   it('one turn reads at most MCP_TURN_MAX_CHARS from data sources: later calls get the room left, then none', async () => {
@@ -209,6 +253,25 @@ describe('calls to data sources are limited', () => {
     expect(second.cut).toBe(true);
     await expect(extra.run(fn, {})).rejects.toMatchObject({ code: 'turn_full' });
     expect(asked).toEqual([6000, 1000]);
+  });
+});
+
+describe('the size in the cut note', () => {
+  const big = () => new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(65536).fill(120)); } });
+  const call = { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: {} }) };
+  it('a compressed answer: content-length is the compressed size, so it is not used; the note says "more than" what was read', async () => {
+    const seen = {};
+    const f = LIM.cappedFetch(async () => new Response(big(), { headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', 'content-length': '40000' } }), { maxBytes: 100000, seen });
+    await f('http://x/mcp', call);
+    expect(seen.cut.totalBytes).toBe(0);
+    expect(seen.cut.readBytes).toBe(100000);
+    expect(LIM.cutNote('Compass', { text: 'x'.repeat(10), ...seen.cut })).toMatch(/^Compass returned more than 98 KB;/);
+  });
+  it('an uncompressed answer: content-length is the real size', async () => {
+    const seen = {};
+    const f = LIM.cappedFetch(async () => new Response(big(), { headers: { 'content-type': 'application/json', 'content-length': String(52 * MB) } }), { maxBytes: 100000, seen });
+    await f('http://x/mcp', call);
+    expect(LIM.cutNote('Compass', { text: 'x', ...seen.cut })).toMatch(/^Compass returned 52 MB;/);
   });
 });
 

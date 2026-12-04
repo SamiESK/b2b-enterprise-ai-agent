@@ -280,14 +280,29 @@ limits always apply; each has a setting in `settings.env`:
   `cappedFetch`, `salvageText`). The step model gets `cut`, the full size and
   "narrow it, or ask for the next page"; the answer model gets the cut note
   and is asked to tell the user; the user's step reads "found, only the first
-  part read".
-- `MCP_CALL_TIMEOUT_MS` (25,000): our own per call, covering connect, the call
-  and any wait in the queue, and never longer than the time left in the step
-  loop (`STEPS_DEADLINE_MS`, 20 s by default, so 20 s in practice). On a
-  timeout the answer model gets "did not answer in time ... do not answer as
-  if it had nothing that matched", and so does any other failed call.
-- `MCP_MAX_PARALLEL` (4): data source calls at once on the server; up to five
-  times that wait, more answer "busy" at once.
+  part read". The size in the note comes from `content-length` only when the
+  body is not compressed; otherwise it says "more than" the bytes actually
+  read.
+- `MCP_CALL_TIMEOUT_MS` (45,000): our own timeout for a running call (connect
+  and the call), not what is left of the step loop. The step loop
+  (`STEPS_DEADLINE_MS`, 20 s) still decides whether a new round or a new call
+  starts, but a call that started runs to its own timeout. On a timeout the
+  answer model gets "did not answer in time ... do not answer as if it had
+  nothing that matched", and so does any other failed call. Why 45 s: we
+  could not measure Compass's big queries from where this was built (no
+  route to it, and the live servers are not used for tests); the only real
+  numbers are 56 calls on a client server, the slowest 129 ms. Before, the
+  effective limit was the SDK's 60 s. 45 s keeps any query that is slow but
+  works well inside that, and gives up before the common 60 s proxy idle
+  timeouts, so the user gets "did not answer in time" rather than a dropped
+  connection. Change it per server if a source needs longer.
+- Calls at once, so one company's slow source cannot stall others:
+  `MCP_MAX_PARALLEL_SOURCE` (4) per data source, `MCP_MAX_PARALLEL_COMPANY` (6)
+  per company, and `MCP_MAX_PARALLEL` (16) for the whole server as a
+  backstop. A call that has no room waits (up to the time left in the step
+  loop, at most the call timeout) and the queue lets any waiting call start
+  whose source and company have room, so another company is never behind
+  it. A company may have five times its limit waiting; more answer "busy".
 - `MCP_TURN_MAX_CHARS` (400,000): what one request reads from data sources in
   all its steps; later calls get the room left, then are not made.
 - The answer's lookup budget (`stepLoop.js` `LINES_MAX_CHARS`) is now 500,000

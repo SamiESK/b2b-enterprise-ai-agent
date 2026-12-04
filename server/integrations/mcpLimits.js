@@ -3,8 +3,10 @@
 
 const DEFAULTS = Object.freeze({
   resultMaxChars: 200000,
-  callTimeoutMs: 25000,
-  maxParallel: 4,
+  callTimeoutMs: 45000,
+  maxParallel: 16,
+  maxParallelCompany: 6,
+  maxParallelSource: 4,
   turnMaxChars: 400000,
 });
 const WAITING_PER_SLOT = 5;
@@ -16,7 +18,9 @@ const _int = (name, dflt, min, max) => {
 };
 const resultMaxChars = () => _int('MCP_RESULT_MAX_CHARS', DEFAULTS.resultMaxChars, 1000, 5000000);
 const callTimeoutMs = () => _int('MCP_CALL_TIMEOUT_MS', DEFAULTS.callTimeoutMs, 1000, 600000);
-const maxParallel = () => _int('MCP_MAX_PARALLEL', DEFAULTS.maxParallel, 1, 64);
+const maxParallel = () => _int('MCP_MAX_PARALLEL', DEFAULTS.maxParallel, 1, 256);
+const maxParallelCompany = () => _int('MCP_MAX_PARALLEL_COMPANY', DEFAULTS.maxParallelCompany, 1, 256);
+const maxParallelSource = () => _int('MCP_MAX_PARALLEL_SOURCE', DEFAULTS.maxParallelSource, 1, 256);
 const turnMaxChars = () => _int('MCP_TURN_MAX_CHARS', DEFAULTS.turnMaxChars, 1000, 10000000);
 const readMaxBytes = (maxChars) => Math.max(1, Math.floor(maxChars)) * 2 + 65536;
 
@@ -115,7 +119,8 @@ function cappedFetch(base, { maxBytes, signal = null, seen = {} } = {}) {
     if (id === null || !res.body || NULL_BODY.has(res.status)) return res;
     const { buf, over } = await readCapped(res.body, maxBytes);
     if (!over) return new Response(buf, { status: res.status, statusText: res.statusText, headers: res.headers });
-    seen.cut = { readBytes: buf.length, totalBytes: Number(res.headers.get('content-length')) || 0 };
+    const encoded = !/^(identity)?$/i.test(String(res.headers.get('content-encoding') || '').trim());
+    seen.cut = { readBytes: buf.length, totalBytes: encoded ? 0 : Number(res.headers.get('content-length')) || 0 };
     const text = salvageText(buf.toString('utf8'));
     if (!res.ok) return new Response(text, { status: res.status, statusText: res.statusText, headers: { 'content-type': 'text/plain' } });
     return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }] } }),
@@ -123,28 +128,44 @@ function cappedFetch(base, { maxBytes, signal = null, seen = {} } = {}) {
   };
 }
 
-const _slots = { busy: 0, waiting: [] };
+const _slots = { all: 0, company: new Map(), source: new Map(), waiting: [] };
+const _get = (m, k) => m.get(k) || 0;
+const _add = (m, k, n) => { const v = _get(m, k) + n; if (v > 0) m.set(k, v); else m.delete(k); };
 
-function _release() {
+function _fits({ company, source }) {
+  return _slots.all < maxParallel()
+    && _get(_slots.company, company) < Math.min(maxParallelCompany(), maxParallel())
+    && _get(_slots.source, source) < Math.min(maxParallelSource(), maxParallelCompany(), maxParallel());
+}
+
+function _take(key) {
+  _slots.all++;
+  _add(_slots.company, key.company, 1);
+  _add(_slots.source, key.source, 1);
   let done = false;
   return () => {
     if (done) return;
     done = true;
-    _slots.busy--;
-    const next = _slots.waiting.shift();
-    if (next) next.go();
+    _slots.all--;
+    _add(_slots.company, key.company, -1);
+    _add(_slots.source, key.source, -1);
+    for (let i = 0; i < _slots.waiting.length;) {
+      const w = _slots.waiting[i];
+      if (_fits(w.key)) { _slots.waiting.splice(i, 1); w.go(); } else i++;
+    }
   };
 }
 
 const _busy = () => limitError('busy', 'it was not asked: too many data source questions were running at once');
 
-function acquire(signal = null) {
-  const max = maxParallel();
+function acquire({ company = '', source = '' } = {}, signal = null) {
+  const key = { company: String(company), source: `${company}/${source}` };
   if (signal && signal.aborted) return Promise.reject(_busy());
-  if (_slots.busy < max) { _slots.busy++; return Promise.resolve(_release()); }
-  if (_slots.waiting.length >= max * WAITING_PER_SLOT) return Promise.reject(_busy());
+  if (_fits(key) && !_slots.waiting.some((w) => w.key.source === key.source)) return Promise.resolve(_take(key));
+  const mine = _slots.waiting.filter((w) => w.key.company === key.company).length;
+  if (mine >= maxParallelCompany() * WAITING_PER_SLOT || _slots.waiting.length >= maxParallel() * WAITING_PER_SLOT) return Promise.reject(_busy());
   return new Promise((resolve, reject) => {
-    const w = {};
+    const w = { key };
     const onAbort = () => {
       const i = _slots.waiting.indexOf(w);
       if (i >= 0) _slots.waiting.splice(i, 1);
@@ -152,17 +173,16 @@ function acquire(signal = null) {
     };
     w.go = () => {
       if (signal) signal.removeEventListener('abort', onAbort);
-      _slots.busy++;
-      resolve(_release());
+      resolve(_take(key));
     };
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     _slots.waiting.push(w);
   });
 }
 
-const inFlight = () => ({ busy: _slots.busy, waiting: _slots.waiting.length });
+const inFlight = () => ({ busy: _slots.all, waiting: _slots.waiting.length, companies: _slots.company.size, sources: _slots.source.size });
 
 module.exports = {
-  DEFAULTS, resultMaxChars, callTimeoutMs, maxParallel, turnMaxChars, readMaxBytes,
+  DEFAULTS, resultMaxChars, callTimeoutMs, maxParallel, maxParallelCompany, maxParallelSource, turnMaxChars, readMaxBytes,
   sizeText, limitError, timeoutError, cutNote, readCapped, salvageText, cappedFetch, acquire, inFlight,
 };

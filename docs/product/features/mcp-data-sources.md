@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-04 19:40 UTC
+Last updated: 2026-12-04 21:24 UTC
 Maintained by: EWP
 Status: draft
 
@@ -45,11 +45,13 @@ questions about company data.
   read", and the agent says only part was read and can ask for a narrower
   search or the next page. One question reads up to 400,000 characters from
   data sources in all.
-- A data source that does not answer within 25 seconds (or the time left for
-  the lookup, 20 seconds by default) is given up; the step shows "didn't
-  answer in time" and the agent says so instead of "nothing matched".
-- At most 4 data source calls run at once on a server; others wait briefly.
-- The server's IT can change these four numbers in the server settings
+- A data source call that does not answer within 45 seconds is given up; the
+  step shows "didn't answer in time" and the agent says so instead of
+  "nothing matched".
+- At most 4 calls at once to one data source, 6 for one company and 16 on the
+  whole server; others wait briefly. One company's busy source does not hold
+  up another company.
+- The server's IT can change these numbers in the server settings
   (see the on-prem guide, "Data source limits").
 - Keeping a large result as a file for calculations is not done yet.
 - Calculations on MCP data are planned for part 2 of
