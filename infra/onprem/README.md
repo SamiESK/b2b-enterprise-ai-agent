@@ -203,6 +203,24 @@ The server applies a change within 30 seconds; apps follow within about 10
 minutes. Nothing stored is deleted: turning a feature back on shows it again.
 With more than one company on the server, set `QM_COMPANY=<company id>`.
 
+### Prompt library
+
+Starter prompts the company publishes for its people. People see them only
+while the `promptLibrary` feature is on. Company admins manage them through
+the app's admin API; the operator can do the same here:
+
+```bash
+sudo qm-onprem feature promptLibrary on
+sudo qm-onprem prompt                                   # id, on or off, uses in 30 days, title
+sudo qm-onprem prompt add "Board report" "Write the board report for last month."
+sudo qm-onprem prompt add "Board report" --file report-prompt.txt
+sudo qm-onprem prompt off <prompt id>                   # hide it; on shows it again
+sudo qm-onprem prompt remove <prompt id>
+```
+
+A prompt added here is for everyone in the company. Each change is in the
+company's activity log, marked as made by the provider.
+
 ### Admin web page for the client admin
 
 The client's admins can open `https://<server>/admin` on the company network
