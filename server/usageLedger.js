@@ -168,7 +168,7 @@ function recordTool(t = {}) {
       created_at: new Date(),
       request_id: ctx.requestId,
       conversation_id: ctx.conversationId,
-      company_id: ctx.companyId,
+      company_id: _uuid(t.companyId) || ctx.companyId,
       user_id: _uuid(t.userId) || ctx.userId,
       feature: ctx.feature,
       tool_kind: kind,

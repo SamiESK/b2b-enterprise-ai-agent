@@ -1,6 +1,6 @@
 # Release workflow
 
-Last updated: 2026-12-04 16:30 UTC
+Last updated: 2026-12-04 20:00 UTC
 
 All code lives on one branch, `dev`. A release is a version tag cut from
 `dev`. Each client runs the version its `clients/<client>/client.json` names,
@@ -85,6 +85,14 @@ retest: a client's server gets only the tagged release its `client.json`
 names. To retest before a final version, tag a release candidate
 (`v1.9.0-rc.1`) and promote it to the client's test stage. Actions → On-prem
 test image is for our own test servers only.
+
+## The analysis sandbox image
+
+The sandbox image has its own version (`infra/sandbox/VERSION`) and its own
+tags, `sandbox-v<version>`. It is released in two steps: publish from the tag,
+then a pull request that pins the new version, digest and config digest
+together in `infra/onprem/stack/sandbox.pin`. See "Releasing a sandbox image"
+in `infra/onprem/README.md`.
 
 ## Hotfixes
 

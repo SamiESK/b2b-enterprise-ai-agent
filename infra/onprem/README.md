@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 19:48 UTC
+Last updated: 2026-12-04 21:45 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -203,6 +203,24 @@ The server applies a change within 30 seconds; apps follow within about 10
 minutes. Nothing stored is deleted: turning a feature back on shows it again.
 With more than one company on the server, set `QM_COMPANY=<company id>`.
 
+### Prompt library
+
+Starter prompts the company publishes for its people. People see them only
+while the `promptLibrary` feature is on. Company admins manage them through
+the app's admin API; the operator can do the same here:
+
+```bash
+sudo qm-onprem feature promptLibrary on
+sudo qm-onprem prompt                                   # id, on or off, uses in 30 days, title
+sudo qm-onprem prompt add "Board report" "Write the board report for last month."
+sudo qm-onprem prompt add "Board report" --file report-prompt.txt
+sudo qm-onprem prompt off <prompt id>                   # hide it; on shows it again
+sudo qm-onprem prompt remove <prompt id>
+```
+
+A prompt added here is for everyone in the company. Each change is in the
+company's activity log, marked as made by the provider.
+
 ### Admin web page for the client admin
 
 The client's admins can open `https://<server>/admin` on the company network
@@ -326,15 +344,47 @@ Installing again keeps Docker's settings: `/etc/docker/daemon.json` is merged
 stays), backed up once as `daemon.json.bak-<date>` before the first change,
 and left alone if it is not valid JSON.
 
-Settings in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (the pinned image
-version), `SANDBOX_RUNTIME` (`runsc`; `runc` only on a host that cannot run
-gVisor, and it is weaker), `SANDBOX=off` to never start it, `GVISOR_RELEASE`
-(the dated gVisor release). Each user may run 60 calculations a day
-(`ANALYSIS_RUNS_PER_DAY` in `/etc/quickmind/settings.env`).
+Which sandbox image runs is pinned in one place, the stack's
+`sandbox.pin`: its version (`SANDBOX_PIN_TAG`), its registry digest
+(`SANDBOX_PIN_DIGEST`) and its config digest (`SANDBOX_PIN_CONFIG`). The image
+is pulled and run by digest, so a re-pushed tag never reaches the server, and
+`qm-onprem` refuses an image whose version label is not the pinned version.
+`install`, `update` and `sandbox` copy the pin into `onprem.conf`
+(`SANDBOX_PIN=bundle`, `SANDBOX_TAG`, `SANDBOX_DIGEST`, `SANDBOX_CONFIG`), so
+the server follows each new bundle. To hold a version, the operator sets
+`SANDBOX_PIN=operator` (or removes the line) with `SANDBOX_TAG` and
+`SANDBOX_DIGEST` both set; `qm-onprem` then keeps them. An older
+`onprem.conf` with only `SANDBOX_TAG` follows the bundle.
 
-Without the registry, put the image files in the bundle (see section 1); or
-load the sandbox file from the **Sandbox image** workflow run by hand:
-`gunzip -c quickmind-onprem-sandbox-<version>.tar.gz | sudo docker load`.
+Other settings in `/etc/quickmind/onprem.conf`: `SANDBOX_RUNTIME` (`runsc`;
+`runc` only on a host that cannot run gVisor, and it is weaker), `SANDBOX=off`
+to never start it, `GVISOR_RELEASE` (the dated gVisor release). Each user may
+run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
+`/etc/quickmind/settings.env`).
+
+Without the registry, put the image file in the bundle (see section 1):
+`quickmind-onprem-sandbox-<version>.tar.gz` from the **Sandbox image**
+workflow run. A loaded image has no registry digest (or another one), so
+`qm-onprem` checks the file before loading it: it must hold one image whose
+config digest is `SANDBOX_CONFIG`, and after loading, the image's layers must
+be the ones that config names. It then runs the image by its local ID. Checked
+with real `docker save` and `docker load` in both of Docker's image stores
+(classic and containerd).
+
+### Releasing a sandbox image (two steps)
+
+1. **Publish.** A pull request raises `infra/sandbox/VERSION`. After it
+   merges, push the tag `sandbox-v<version>` on that commit of `dev`. The
+   **Sandbox image** workflow runs the tests, waits for approval in the
+   `sandbox-publish` environment, publishes the image (never replacing a
+   published version), keeps the offline file, and prints the three pin lines.
+   Until step 2, `dev` carries the new `VERSION` with the old pin: a bundle
+   packed in this window still installs the old, matching image.
+2. **Pin.** A pull request sets `infra/onprem/stack/sandbox.pin` to the
+   printed lines, all three together. CI checks that the digest is published,
+   that its config and version label match the pin, and that the pin is not
+   newer than `VERSION`. Servers take the new image with the next bundle and
+   `qm-onprem update`.
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).
