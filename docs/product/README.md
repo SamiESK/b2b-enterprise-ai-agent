@@ -1,6 +1,6 @@
 # Product
 
-Last updated: 2026-12-04 10:30 UTC
+Last updated: 2026-12-04 17:07 UTC
 
 Everything about the product as a business: what it does, who it is for, why
 we build each part, and how we sell and explain it. Code, infrastructure and
@@ -20,19 +20,21 @@ and the rest of `docs/`: `adr/`, `runbooks/`, `security/`).
 
 ## Suggested features (ideas)
 
-New feature suggestions are tracked as GitHub issues with the label `idea`
-(not approved yet). When the owner approves one, it gets the label `approved`
-and a brief in `briefs/`; it then follows the usual labels (`in progress`,
-`in dev`, `testing on GOFSCO`, `ready for prod`, `released`). Open ideas:
-https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=is%3Aopen+label%3Aidea
+New feature suggestions are tracked as GitHub issues with the label `idea`.
+The open issues list holds only scheduled work, so an idea that is not
+scheduled is closed and stays findable under its label; it is reopened when
+it is scheduled. A scheduled idea gets a brief in `briefs/` and then follows
+the usual labels (`in progress`, `in dev`, `testing on GOFSCO`,
+`ready for release`, `released`). All ideas:
+https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
 
 ## Rules
 
 - File names: lower case with hyphens, starting with the date for dated
   documents, for example `briefs/2026-12-04-data-analysis.md`. Feature pages
   and guides are named after the feature, for example `features/memory.md`.
-- Each file starts with its title, a `Last updated:` line in UTC, an owner and
-  a status (draft, agreed, retired).
+- Each file starts with its title, a `Last updated:` line in UTC, a
+  `Maintained by:` line and a status (draft, agreed, retired).
 - Write for a business reader: plain words, short sentences, tables where they
   help. Link to the GitHub issue, pull request or ADR behind a decision
   instead of copying engineering detail.

@@ -334,7 +334,7 @@ describe('chat knows the user\'s tasks (the strip said "I don\'t see any active 
     const { fileURLToPath } = await import('node:url');
     const ai = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'routes', 'ai.js'), 'utf8');
     expect(ai).toContain("const _ownDataAsk = require('../ownDataIntent').asksAboutOwnData(command);");
-    expect(ai).toContain('const _wantsWeb = !_hasShot && !_hasFile && !_namesOrgSource && !_standingAsk && !_ownDataAsk && (');
+    expect(ai).toContain('standingAsk: _standingAsk, ownDataAsk: _ownDataAsk, noteWrite: _noteWrite,');
     expect(ai).toMatch(/const _webContext = timeCtx \+ _planCapsCtx \+ writingRulesCtx;/);
   });
 

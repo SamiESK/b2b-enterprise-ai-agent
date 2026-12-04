@@ -34,6 +34,20 @@ An entry:
 - Effect: When a data source tool input accepts either text or a list or object (`anyOf`/`oneOf`), the model is now shown the list or object form instead of only the first choice, so it can send what the tool really takes. Issue #105.
 - Pull request: #108
 
+### 2026-12-04  Usage ledger: deleting chats keeps the costs; shutdown writes every queued row; stalled exports are stopped
+- Requested by: internal (review)
+- Area: server, desktop
+- Needs: server update; an app update for "Wipe all data" to also remove the person from the cost rows (older apps only remove the chat ids)
+- Effect: Deleting a chat or "Clear all chats" no longer deletes the person's cost rows; it only removes the chat id, so the export still shows the costs the activity console shows. "Wipe all data" removes the chat id and the person, and keeps the costs. Deleting an account or a company still deletes its rows. On shutdown the server keeps writing queued rows until none are left or 2 seconds pass, even if a write was already running. An export whose caller stops reading for a minute is stopped and its database connection freed. Issue #107.
+- Pull request: #110
+
+### 2026-12-04  Web search: the model decides when a request brings its own data; word lists from #65 and #74 removed
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: A request with a file attached to it, or from someone with a company data source connected, is no longer sent straight to web search because of a word like "latest" or "bar"; the AI answers with the file and data tools and can still search the web itself. A file attached earlier in the chat no longer turns web search off, so "what's the EUR/USD rate right now?" searches again. The word lists added in #65 and #74 are gone, so "take a note: Bob wants the PDF by Monday" and "oh and add sunscreen" save their notes again, and the "Nothing was saved to your Notes" line is gone. A request for a note and a file together still gets both. When a request for a file also says "add a note saying …", the AI decides whether that note is a line in the file or a separate note. Issues #86, #87.
+- Pull request: #102
+
 ### 2026-12-04  Usage ledger: rows go with a deleted account, company or chat; bounded, streamed export
 - Requested by: internal
 - Area: server, docs

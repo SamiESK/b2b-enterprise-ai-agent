@@ -206,7 +206,7 @@ function judgeLive(c, run) {
   return { status: misses.length ? 'wrong' : 'ok', misses };
 }
 
-async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', variant = null, fx = fixtures, timeoutMs = 120000, stepDeps = {} } = {}) {
+async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', variant = null, fx = fixtures, timeoutMs = 120000, stepDeps = {}, noteWriter = null } = {}) {
   const { processCommandStream, processConversationStream, guardRunawayTranscript } = require('../actionEngine');
   const { runSteps } = require('../agent/stepLoop');
   const { resultsContext, meetingsIndexContext, PARTIAL_DATA_NOTE } = require('../agent/lookups');
@@ -218,10 +218,12 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   }
   const v = (variant && (variant.flow || 'model') === flow && variant) || {};
   const scr = c.screen && d.screenSent ? fx.SCREENS[c.screen].text : '';
+  const file = c.file ? fx.FILES[c.file] : null;
+  const withFile = file ? [`[Attached file: ${file.name}]\n${file.text}`, scr].filter(Boolean).join('\n\n') : scr;
   const history = Array.isArray(c.history) ? c.history : [];
   const deps = { svc: fixtureService(fx), token: c.google === false ? null : 'fixture', listCalendarEvents: fixtureCalendar(fx), ...stepDeps };
   const nowStr = _local(fx.NOW, fx);
-  const run = { flow, variant: v.id || null, case: c.id, answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, steps: 0, ms: 0, error: null };
+  const run = { flow, variant: v.id || null, case: c.id, usage: [], answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, steps: 0, ms: 0, error: null };
   const t0 = Date.now();
   let floor = null;
   if (v.floor && preferredModel === 'auto') {
@@ -244,10 +246,12 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   let restart = true;
   const make = () => {
     const offer = flow === 'model' && !lookupDone && !webOn;
+    const orgCtx = c.org ? require('../companyMcp').sourcesContext(fx.ORG.sources, { offer, orgName: fx.ORG.orgName }) : '';
     const ctx = webOn ? contextFor(c, { ...d, web: true }, fx)
-      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+    const screenNow = webOn ? scr : withFile;
     const opts = {
-      preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: scr,
+      preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: screenNow,
       hasImage: false, allowPremium: true, assistantAsked: false,
       modelLookups: flow === 'model',
       lookups: offer,
@@ -255,8 +259,8 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
       ...(v.plainPrompt ? { plainPrompt: v.plainPrompt } : {}),
     };
     return guardRunawayTranscript(history.length
-      ? processConversationStream(scr, history, c.say, ctx, opts)
-      : processCommandStream(scr, c.say, 'professional', ctx, opts));
+      ? processConversationStream(screenNow, history, c.say, ctx, opts)
+      : processCommandStream(screenNow, c.say, 'professional', ctx, opts));
   };
   try {
     let stream = make();
@@ -267,6 +271,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
       for await (const ev of stream) {
         if (Date.now() > deadline) throw new Error('timed out');
         if (ev.type === 'model_used') run.model = ev.modelId || ev.model;
+        if (ev.type === 'usage' && ev.usage) run.usage.push({ model: ev.model || run.model, input: Number(ev.usage.prompt_tokens) || 0, output: Number(ev.usage.completion_tokens) || 0, searches: Number(ev.usage.web_search_requests) || 0 });
         if (ev.type === 'intent') { run.paste = !!ev.paste; run.noHeader = !!ev.noHeader; }
         if (ev.type === 'lookup' && flow === 'model' && !lookupDone) {
           lookupDone = true;
@@ -287,11 +292,21 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
     run.error = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 200);
   }
   run.made = actionsIn(run.answer);
+  if (run.made.has('note_create') || run.made.has('note_update')) run.forcedNote = 'in the answer';
   run.fileType = fileTypeIn(run.answer);
   if (d.screenEdit && run.made.has('file')) { run.made.delete('file'); run.fileType = null; }
   if (!run.error) {
     if (d.forcedFile && !run.made.has('file')) run.made.add('file');
-    if (d.forcedNote && !run.made.has('note_create') && !run.made.has('note_update')) run.made.add('note_create');
+    const NI = require('../noteIntent');
+    if (!run.made.has('note_create') && !run.made.has('note_update') && NI.needsForcedNote(c.say, run.answer, { isQuestion: d.question, history })) {
+      const write = noteWriter || ((sys, user) => require('../llmClient').backgroundCompletion(sys, user, { label: 'scorecard-note-retry', tier: 'quality' }));
+      const { notesIndexContext } = require('../notesIndex');
+      let out = '';
+      try { out = await write(NI.FORCED_NOTE_SYSTEM, NI.forcedNoteUserMessage(c.say, run.answer, history, notesIndexContext(fx.NOTES, {}))); } catch (e) { run.error = `forced note: ${String((e && e.message) || e).slice(0, 160)}`; }
+      const block = String(out || '').match(/\[NOTE_(CREATE|UPDATE)\][\s\S]*?\[\/NOTE_\1\]/);
+      run.forcedNote = block ? block[1].toLowerCase() : 'none';
+      if (block) run.made.add(`note_${block[1].toLowerCase()}`);
+    }
   }
   run.ms = Date.now() - t0;
   return run;

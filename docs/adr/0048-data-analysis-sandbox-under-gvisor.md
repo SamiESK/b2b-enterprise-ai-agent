@@ -1,0 +1,86 @@
+# ADR 0048: Data analysis runs in a sandbox container under gVisor
+
+Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami)
+
+Last updated: 2026-12-04 16:52 UTC
+
+## Context
+
+The agent could not calculate over a spreadsheet or draw a chart. Asked for
+"total sales by region, and a chart", it guessed from the text, and the
+numbers could be wrong (issue #23). Doing this well means running code that
+the chat model writes. That code is untrusted: the model can be steered by
+text in a file, a web page or an email.
+
+The code must run on the client's own server, so the data stays there. It
+must not be able to reach the network, the database, the keys or the rest of
+the stack. It must work with any chat model (model-neutral), not only with a
+provider's own code tool.
+
+The brief is `docs/product/briefs/2026-12-04-data-analysis-sandbox.md`. The
+code came in PR #39, the isolation fixes in PR #41, and the gVisor socket fix
+in PR #55.
+
+## Decision
+
+**A separate `sandbox` container runs the code, under gVisor.**
+`infra/onprem/stack/compose.onprem.yaml` adds the service with
+`runtime: runsc` (gVisor's runtime, a kernel in user space between the code
+and the host kernel). The image is `infra/sandbox` (Python with pandas,
+numpy, matplotlib and openpyxl), built and published by
+`.github/workflows/sandbox-image.yml`. `qm-onprem gvisor` installs runsc from
+its signed apt release and adds it to Docker; `qm-onprem sandbox` pulls the
+image, starts it and checks its health.
+
+**No network, no secrets.** The container has `network_mode: none` and
+`ipc: none`. Its file system is read-only. It holds no keys, settings or
+database access. The API reaches it only through a Unix socket in a small
+shared volume (`sandbox-sock`, `SANDBOX_URL=unix:/run/sandbox/runner.sock`),
+which only the API's user can open. The API never gets the Docker socket.
+
+**Each job is walled off from the others.** `infra/sandbox/runner.py` runs
+each job as a new user from a pool, in a fresh folder on its slot's own
+256 MB memory disk. All capabilities are dropped except the five the runner
+needs to switch users and kill a job (CHOWN, DAC_OVERRIDE, SETUID, SETGID,
+KILL), with `no-new-privileges`. A job has 30 seconds, 1 GB per process and
+8 processes, and a watchdog stops it if its processes use more than 1.5 GB
+together. After the job, the runner kills every process of that user and
+checks none is left before it reads a result. If it cannot confirm this, the
+job fails (fail closed) and that user is never used again.
+
+**The model calls it as a plain function tool.** `server/agent/analysisLoop.js`
+and `server/sandboxClient.js` give the chat model a standard tool, so any
+model can use it. At most two jobs run at a time from the API, and more wait
+in a short queue. Results (numbers, tables, PNG charts) come back size-checked
+and are treated as untrusted data in the answer.
+
+**Off until switched on.** The `dataAnalysis` company switch is off unless
+set with `qm-onprem feature dataAnalysis on`.
+
+## Consequences
+
+- Code from the model never runs in the API process or on the host kernel
+  directly. A break-out must get past both the runner's per-job user and
+  gVisor.
+- The server needs gVisor installed. If it is missing, the rest of an install
+  still finishes and `qm-onprem status` warns.
+- Jobs can still see the process list in `/proc` (names and owners, not each
+  other's files). Hiding it is not available in a container.
+- Data in part 1 is only chat attachments and files from earlier in the chat.
+  Drive, OneDrive, SharePoint and company MCP data are a later part.
+
+## Open points
+
+These are open in issues and must be settled before this ADR is accepted:
+
+- **#88:** the isolation tests run under runc in CI, never under runsc, the
+  runtime the client server uses. `mem_limit: 20g` may be more than the
+  server can spare, and the per-job memory total is checked only by a
+  watchdog. `SANDBOX_RUNTIME=runc` only logs a warning. The API's wait
+  (45 s) can be shorter than the sandbox's worst case. The issue asks to keep
+  data analysis off on a client server until this is done.
+- **#89:** the sandbox image is pulled by tag, not by digest, and can be
+  published from any branch. The issue asks to pin it by digest and publish
+  only from a tag on `dev` or behind an approval.
+- A third security review is still to be done before the switch is turned on
+  for a client.

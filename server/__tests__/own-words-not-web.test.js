@@ -78,7 +78,11 @@ describe('routes/ai.js wiring', () => {
   it('a note write searches only for a real live value or a nearby lookup', () => {
     expect(AI).toMatch(/const _noteWrite = require\('\.\.\/noteIntent'\)\.writesNote\(command, conversationHistory\);/);
     const gate = AI.slice(AI.indexOf('const _wantsWeb ='), AI.indexOf('const _explicitSearch ='));
-    expect(gate).toMatch(/_noteWrite\s*\n\s*\? STRONG_CURRENT_RE\.test\(command\) \|\| _isLocalLookup\s*\n\s*: PLACE_RE\.test\(command\)/);
+    expect(gate).toContain('noteWrite: _noteWrite,');
+    const { searchFirst } = require_(path.resolve(SERVER, 'webGate.js'));
+    expect(searchFirst({ noteWrite: true, looksCurrent: true, place: true })).toBe(false);
+    expect(searchFirst({ noteWrite: true, strongCurrent: true })).toBe(true);
+    expect(searchFirst({ noteWrite: true, local: true })).toBe(true);
     expect(AI).toMatch(/const useOpenRouterWeb = !_continuing && \(_wantsWeb \|\| _explicitSearch\);/);
   });
 });

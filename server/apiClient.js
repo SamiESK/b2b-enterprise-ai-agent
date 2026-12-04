@@ -677,8 +677,8 @@ async function deleteConversation(convId) {
   await request('DELETE', `/api/conversations/${encodeURIComponent(convId)}`);
 }
 
-async function clearConversations(_userId) {
-  await request('DELETE', '/api/conversations');
+async function clearConversations(_userId, { allData = false } = {}) {
+  await request('DELETE', allData ? '/api/conversations?scope=all' : '/api/conversations');
 }
 
 async function syncLocalToCloud(_userId, convs) {

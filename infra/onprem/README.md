@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 09:35 UTC
+Last updated: 2026-12-04 16:52 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -236,6 +236,23 @@ sudo qm-onprem admin-page server on        # server version and health, licence,
 
 Keys, tokens and data source addresses are never shown. While no section is
 on, the page says it is not turned on.
+
+### Agent name
+
+The agent name is the name the agent uses for itself in its answers and in
+the company brand the server gives the app. When it is not set, the agent
+uses the company name.
+
+```bash
+sudo qm-onprem agent-name                  # shows the agent name, or "not set" and the company name
+sudo qm-onprem agent-name "Atlas"          # sets it (1 to 60 characters)
+sudo qm-onprem agent-name --clear          # removes it; the agent uses the company name again
+```
+
+The company name stays separate: setting or clearing the agent name does not
+change it. The server applies the change within 30 seconds. With more than one
+company on the server, set `QM_COMPANY=<company id>`.
+
 ### Usage ledger (costing)
 
 The server records every AI request in detail for costing: one row per model
@@ -255,9 +272,11 @@ sudo qm-onprem usage-export --from 2026-12-01 --to 2026-12-15
 It writes three CSV files (calls, tools, monthly) to `/data/quickmind/exports/`,
 readable by root only. People appear as anonymous codes (the same person keeps
 the same code across exports); company names and emails are not included. A
-period can be at most 13 months. When a person deletes a chat, all their chats
-("Wipe all data") or their account, or a company is deleted, their detail rows
-are deleted too; the monthly totals, which name no person or chat, are kept.
+period can be at most 13 months. When an account or a company is deleted, its
+detail rows are deleted too. When a person deletes a chat or all their chats,
+their rows keep the costs and lose the chat id; "Wipe all data" also removes
+the person from them. The monthly totals, which name no person or chat, are
+kept. An export whose caller stops reading for a minute is stopped.
 
 ### Data analysis (calculations and charts)
 
@@ -351,9 +370,9 @@ self-signed or internal-CA certificate. The API trusts this server's own
 certificate plus any added with `qm-onprem trust`:
 
 ```
-sudo qm-onprem trust add datafabric.pem datafabric   # shows subject, expiry, SHA-256; restarts the API
+sudo qm-onprem trust add datasource.pem datasource   # shows subject, expiry, SHA-256; restarts the API
 sudo qm-onprem trust list
-sudo qm-onprem trust remove datafabric
+sudo qm-onprem trust remove datasource
 ```
 
 Compare the SHA-256 fingerprint with the one the data source's owner gives you

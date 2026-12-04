@@ -1,5 +1,7 @@
 # Features
 
+Last updated: 2026-12-04 16:52 UTC
+
 One page per feature, named after it (for example `memory.md`, `dictionary.md`, `data-analysis.md`).
 
 Template:
@@ -8,7 +10,7 @@ Template:
 # <Feature name>
 
 Last updated: YYYY-MM-DD HH:MM UTC
-Owner: <name or team>
+Maintained by: <name or team>
 Status: draft | agreed | retired
 
 ## What it does

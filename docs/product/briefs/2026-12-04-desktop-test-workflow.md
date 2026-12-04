@@ -1,7 +1,7 @@
 # Standard desktop test workflow
 
-Last updated: 2026-12-04 09:30 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: agreed
 
 ## The problem or request
@@ -14,7 +14,7 @@ repeatable.
 
 ## Who asked, and who it helps
 
-- Set up by the owner (EWP).
+- Set up by EWP.
 - Helps EWP: the same tests every time, with times that can be matched to
   the server log.
 - Helps Sami: desktop problems arrive as GitHub issues with steps, times and
@@ -24,7 +24,9 @@ repeatable.
 ## Proposed answer
 
 A standard suite run in the desktop app by Claude Cowork on a test PC, with
-results stored centrally and analysed against the server log.
+results kept on the test PC and the client's server and analysed against the
+server log. They are not sent to any outside service until Sami and GOFSCO
+agree where client test data may be stored.
 
 | Step | Who | What |
 |---|---|---|
