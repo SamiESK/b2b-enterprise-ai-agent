@@ -521,6 +521,10 @@ function _ladderLiveWanted() {
   try { return !(backdrop.capabilities() || {}).animatesCornerRadius; } catch { return true; }
 }
 
+function _askPill() {
+  try { return !require('./companyFeatures').has('voice'); } catch { return false; }
+}
+
 function _collapsedGlassShape(bounds, opts) {
   const r = state.pillRung;
   const known = !!(r && r.rung && surfaceGeometry.RUNGS[r.rung]);
@@ -529,7 +533,7 @@ function _collapsedGlassShape(bounds, opts) {
   const capW = Math.max(0, Math.round(boxW) - 8);
   const boxH = Number.isFinite(bounds && bounds.height) ? bounds.height : Number(bounds && bounds.h) || 0;
   const capH = Math.max(0, Math.round(boxH) - 8);
-  const measured = known && surfaceGeometry.isMeasuredRung(rung);
+  const measured = known && surfaceGeometry.measuresWidth(rung, { askPill: _askPill() });
   const declaredH = (surfaceGeometry.RUNGS[rung] || {}).h || 46;
   const useH = measured && surfaceGeometry.measuresHeight(rung);
   const tooTall = measured && r.h > declaredH * 3;
@@ -699,7 +703,7 @@ function _setCollapsedGlass(win, boundsOverride, opts) {
     try {
       const _b = boundsOverride || win.getBounds();
       const _r = state.pillRung;
-      if (_r && surfaceGeometry.isMeasuredRung(_r.rung) && _r.w > _b.width - 8) {
+      if (_r && surfaceGeometry.measuresWidth(_r.rung, { askPill: _askPill() }) && _r.w > _b.width - 8) {
         console.warn(`[winmgr] ${_r.rung} rung is ${_r.w}px wide in a ${_b.width}px window — clipped by ${_r.w - (_b.width - 8)}px`);
       }
     } catch {}

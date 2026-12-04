@@ -922,7 +922,8 @@ describe('an off-ladder rung report cannot resize the collapsed capsule', () => 
     const fn = WM_SRC.slice(WM_SRC.indexOf('function _collapsedGlassShape('));
     const body = fn.slice(0, fn.indexOf('\n}\n'));
     expect(body).toMatch(/const known = !!\(r && r\.rung && surfaceGeometry\.RUNGS\[r\.rung\]\)/);
-    expect(body).toMatch(/const measured = known && surfaceGeometry\.isMeasuredRung\(rung\)/);
+    expect(body).toMatch(/const measured = known && surfaceGeometry\.measuresWidth\(rung, \{ askPill: _askPill\(\) \}\)/);
+    expect(geo.measuresWidth('processing', { askPill: true })).toBe(false);
     expect(geo.MEASURED_RUNGS).toEqual(expect.arrayContaining(['busy', 'notify']));
     expect(geo.MEASURED_RUNGS).not.toContain('processing');
     for (const r of geo.MEASURED_RUNGS) expect(geo.RUNGS[r]).toBeTruthy();

@@ -54,6 +54,12 @@ function apply(features, { reason = 'server' } = {}) {
   return true;
 }
 
+function refused(name, { reason = 'the server refused a request' } = {}) {
+  if (!KNOWN.includes(name)) return false;
+  const c = _cached() || {};
+  return apply(Object.fromEntries(KNOWN.map((k) => [k, { on: k !== name && c[k] !== false }])), { reason });
+}
+
 function _reset() { _store = null; _last = []; _listeners.clear(); }
 
-module.exports = { KNOWN, CACHE_KEY, clean, offList, isOn, init, onChange, apply, _reset };
+module.exports = { KNOWN, CACHE_KEY, clean, offList, isOn, init, onChange, apply, refused, _reset };

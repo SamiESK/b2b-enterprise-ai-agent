@@ -74,8 +74,11 @@ describe('with voice off, no voice control is visible anywhere a member looks', 
     bootPage(read('mini-strip.html'), OFF_ALL);
     expect(hidden(document.getElementById('cmdInput'))).toBe(false);
     expect(hidden(document.getElementById('sendBtn'))).toBe(false);
-    expect(hidden(document.getElementById('btnCommand'))).toBe(false);
+    expect(hidden(document.getElementById('btnCommand'))).toBe(true);
+    expect(hidden(document.getElementById('btnAsk'))).toBe(false);
     bootPage(read('mini-strip.html'), ['meetings', 'quickDot']);
+    expect(hidden(document.getElementById('btnCommand'))).toBe(false);
+    expect(hidden(document.getElementById('appIconWrap'))).toBe(false);
     for (const sel of STRIP_VOICE.filter((x) => x !== '#noteDictation')) expect(hidden(document.querySelector(sel)), sel).toBe(false);
     bootPage(read('overlay.html'), ['meetings', 'quickDot']);
     expect(hidden(document.getElementById('chatsMicBtn'))).toBe(false);
@@ -172,10 +175,9 @@ describe('the main process follows the server', () => {
 });
 
 describe('wired where it matters', () => {
-  it('the hotkeys: dictation is not registered, the command key opens the strip for typing', () => {
+  it('the hotkeys: neither voice key starts anything, both say why (voice-off-hotkey.test.js drives them)', () => {
     const src = read('lib/shortcuts.js');
-    expect(src).toMatch(/if \(_voiceOff\(\)\) \{\s*console\.log\('\[shortcuts\] command hotkey: voice is off for this organization, so it opens the strip for typing'\);\s*togglePill\(store\);\s*return false;/);
-    expect(src).toMatch(/if \(dictParsed && _voiceOff\(\)\) \{/);
+    expect(src.match(/if \(_voiceOff\(\)\) return _voiceOffKey\(\);/g)).toHaveLength(2);
   });
 
   it('the pill buttons, read aloud, the brief notifier, the microphone prompt', () => {

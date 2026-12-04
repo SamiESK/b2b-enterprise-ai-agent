@@ -68,6 +68,7 @@ const NOTIFY_HANDLER_MAX = 32;
 
 let _store = null;
 
+const VOICE_OFF_MESSAGE = 'Voice is turned off for your organization.';
 function _voiceOff() {
   try { return !require('../lib/companyFeatures').has('voice'); } catch { return false; }
 }
@@ -537,6 +538,7 @@ function register(deps) {
 
   let _dgStartTs = 0;
   ipcMain.handle("deepgram:start", async (_event, { mimeType }) => {
+    if (_voiceOff()) return false;
     _dgStartTs = Date.now();
     try { require('../lib/permissionGuard').guard('microphone'); } catch {}
     _capturedAppName = _getFocusedAppName();
@@ -862,6 +864,7 @@ function register(deps) {
     const _cleanupWait = (rawText && clean) ? require('../lib/dictationWait').cleanupWaitMs(rawText) : 0;
     if (_cleanupWait) _transcribeOpts.cleanupWaitMs = _cleanupWait;
 
+    if (_voiceOff()) throw new Error(VOICE_OFF_MESSAGE);
     console.log("[transcribe-audio] received, mimeType:", mimeType, rawText ? `rawText: ${rawText.length} chars (streaming)` : `audioBytes: ${audio?.length ?? 0}`);
     if (!audio && !rawText) {
       throw new Error("No audio buffer or rawText provided.");
@@ -1216,6 +1219,10 @@ function register(deps) {
         sub: 'Could not transcribe',
       },
     };
+    if (!denied && _voiceOff()) {
+      notify(require('../lib/voiceOffNotice').item());
+      return;
+    }
     const said = denied
       ? { title: 'Mic access denied', sub: 'Enable it in Settings' }
       : (REASON[String(message || '')] || {
@@ -1289,6 +1296,7 @@ function register(deps) {
   });
 
   ipcMain.on("floating-btn-trigger", async () => {
+    if (_voiceOff()) return;
     if (deps.isAnyPillRecording()) return;
     if (state.magicDotWindow && !state.magicDotWindow.isDestroyed()) {
       state.magicDotWindow.close();

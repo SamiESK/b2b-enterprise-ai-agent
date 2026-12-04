@@ -537,6 +537,12 @@ document.getElementById('appIconWrap').addEventListener('click', (e) => {
   try { stripOpen ? window.floatAPI.closeStrip() : window.floatAPI.openStrip(); } catch {}
 });
 
+document.getElementById('btnAsk')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (cur !== S.IDLE) return;
+  try { window.floatAPI.openStrip(); } catch {}
+});
+
 function _updateStripStateUI(open) {
   stripOpen = open;
 }

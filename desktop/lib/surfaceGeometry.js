@@ -17,6 +17,8 @@ const isMeasuredRung = (rung) => MEASURED_RUNGS.indexOf(rung) >= 0;
 
 const measuresHeight = (rung) => rung === 'notify';
 
+const measuresWidth = (rung, opts) => isMeasuredRung(rung) || (rung === 'pill' && !!(opts && opts.askPill));
+
 const COLLAPSED_PAD = 8;
 
 const ANCHOR_H = Object.freeze({ left: 0, center: 0.5, right: 1 });
@@ -495,6 +497,7 @@ function liveBox(sample, from, to, cap) {
 }
 
 module.exports = {
+  measuresWidth,
   toWindowSpace,
   shapeForRung,
   radiusFor,
