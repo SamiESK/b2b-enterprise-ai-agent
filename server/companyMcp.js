@@ -80,20 +80,58 @@ function defaultEnabled(tools) {
     .map((t) => t.name);
 }
 
-function cleanSchema(schema, depth = 0) {
-  const s = schema && typeof schema === 'object' ? schema : {};
+const _SCHEMA_TYPES = ['object', 'string', 'number', 'integer', 'boolean', 'array'];
+const _KEEP_OUTER = ['description', 'title', 'default', 'enum', 'minimum', 'maximum'];
+
+function _schemaDef(root, ref) {
+  const m = /^#\/(\$defs|definitions)\/([^/]+)$/.exec(String(ref || ''));
+  const defs = m && root && root[m[1]];
+  const def = defs && typeof defs === 'object' && Object.prototype.hasOwnProperty.call(defs, m[2]) ? defs[m[2]] : null;
+  return def && typeof def === 'object' ? def : null;
+}
+
+function _flatSchema(schema, root, seen) {
+  let s = schema && typeof schema === 'object' && !Array.isArray(schema) ? schema : {};
+  let path = seen;
+  for (let i = 0; i < 8; i++) {
+    let next = null;
+    if (typeof s.$ref === 'string') {
+      if (path.has(s.$ref)) return { s: { type: 'object', description: s.description }, seen: path, cycle: true };
+      next = _schemaDef(root, s.$ref) || {};
+      path = new Set(path).add(s.$ref);
+    } else {
+      const branches = [s.anyOf, s.oneOf, Array.isArray(s.allOf) && s.allOf.length === 1 ? s.allOf : null].find((b) => Array.isArray(b) && b.length);
+      if (branches) next = branches.find((b) => b && typeof b === 'object' && b.type !== 'null') || { type: 'null' };
+    }
+    if (!next) break;
+    const outer = {};
+    for (const k of _KEEP_OUTER) if (s[k] !== undefined) outer[k] = s[k];
+    const { $ref, anyOf, oneOf, allOf, ...inner } = next;
+    s = { ...inner, ...outer, ...(next.$ref ? { $ref } : {}), ...(anyOf ? { anyOf } : {}), ...(oneOf ? { oneOf } : {}), ...(allOf ? { allOf } : {}) };
+  }
+  return { s, seen: path, cycle: false };
+}
+
+function cleanSchema(schema, depth = 0, root = schema, seen = new Set()) {
+  const flat = _flatSchema(schema, root, seen);
+  const s = flat.s;
   const out = {};
-  const TYPES = ['object', 'string', 'number', 'integer', 'boolean', 'array'];
   let type = Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type;
-  if (!TYPES.includes(type)) type = depth === 0 ? 'object' : (s.properties ? 'object' : (s.items ? 'array' : 'string'));
+  if (!_SCHEMA_TYPES.includes(type)) type = depth === 0 ? 'object' : (s.properties ? 'object' : (s.items ? 'array' : 'string'));
   out.type = type;
+  if (typeof s.title === 'string' && s.title) out.title = s.title.slice(0, 100);
   if (typeof s.description === 'string' && s.description) out.description = s.description.slice(0, 400);
   if (Array.isArray(s.enum) && s.enum.length && s.enum.every((v) => ['string', 'number'].includes(typeof v))) out.enum = s.enum.slice(0, 50);
+  if (type === 'number' || type === 'integer') {
+    for (const k of ['minimum', 'maximum']) if (typeof s[k] === 'number' && Number.isFinite(s[k])) out[k] = s[k];
+  }
+  const want = type === 'integer' ? 'number' : type;
+  if (s.default !== undefined && ['string', 'number', 'boolean'].includes(want) && typeof s.default === want) out.default = s.default;
   if (type === 'object') {
     const props = {};
-    if (depth < 4 && s.properties && typeof s.properties === 'object') {
+    if (!flat.cycle && depth < 4 && s.properties && typeof s.properties === 'object') {
       for (const [k, v] of Object.entries(s.properties).slice(0, 40)) {
-        if (/^[a-zA-Z0-9_.-]{1,64}$/.test(k)) props[k] = cleanSchema(v, depth + 1);
+        if (/^[a-zA-Z0-9_.-]{1,64}$/.test(k)) props[k] = cleanSchema(v, depth + 1, root, flat.seen);
       }
     }
     out.properties = props;
@@ -102,7 +140,7 @@ function cleanSchema(schema, depth = 0) {
       if (req.length) out.required = req;
     }
   }
-  if (type === 'array') out.items = depth < 4 ? cleanSchema(s.items || {}, depth + 1) : { type: 'string' };
+  if (type === 'array') out.items = depth < 4 ? cleanSchema(s.items || {}, depth + 1, root, flat.seen) : { type: 'string' };
   return out;
 }
 

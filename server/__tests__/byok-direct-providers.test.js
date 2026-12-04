@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const { renderMarkdown } = await import(path.join(ROOT, 'desktop/src/shared/markdown.js'));
 
 
 const PLATFORM_KEY = 'sk-or-v1-platform-' + 'p'.repeat(30);
@@ -189,11 +193,43 @@ describe('Anthropic, through the official SDK', () => {
   it('web questions use Anthropic\'s own search; its citations come back as sources, minus our own context echoed back', async () => {
     replies = [sseResponse(antWeb)];
     const out = await onAnthropic(() => collect(G.llmStream('About the user: https://me.example/about', 'gold price now?', 'perplexity/sonar', { web: true })));
-    expect(out.text).toBe('INTENT: general\nGold is $2,400.');
+    expect(out.text).toBe('INTENT: general\nGold is $2,400.[1]');
     expect(calls[0].body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }]);
     const sources = out.sentinels.find((s) => s.__annotations).__annotations;
-    expect(sources.map((s) => s.url)).toEqual(['https://gold.example/price']);
-    expect(sources[0].span).toEqual({ start: 16, end: 31 });
+    expect(sources.map((s) => [s.n, s.url, s.span])).toEqual([[1, 'https://gold.example/price', null]]);
+  });
+
+  it('a Claude web answer carries [n] marks where it cites, numbered as its sources, which the 1.1.0 app renders as citation marks', async () => {
+    const cite = (url, title) => ({ type: 'web_search_result_location', url, title, cited_text: 'x', encrypted_index: 'e' });
+    const block = (index, text, cites = []) => [
+      { type: 'content_block_start', index, content_block: { type: 'text', text: '', ...(cites.length ? { citations: [] } : {}) } },
+      ...cites.map((citation) => ({ type: 'content_block_delta', index, delta: { type: 'citations_delta', citation } })),
+      { type: 'content_block_delta', index, delta: { type: 'text_delta', text } },
+      { type: 'content_block_stop', index },
+    ];
+    const gold = cite('https://gold.example/price', 'Gold');
+    const silver = cite('https://www.silver.example/today', 'Silver');
+    const events = [
+      ...antWeb.slice(0, 9),
+      ...block(3, 'Gold is $2,400 ', [gold]),
+      ...block(4, 'and silver is '),
+      ...block(5, '$30', [silver, cite('https://me.example/about', 'Me')]),
+      ...block(6, '. Both rose '),
+      ...block(7, 'this week', [silver, gold, gold]),
+      ...block(8, '.'),
+      ...antWeb.slice(-2),
+    ];
+    replies = [sseResponse(events)];
+    const out = await onAnthropic(() => collect(G.llmStream('About the user: https://me.example/about', 'gold and silver now?', 'anthropic/claude-sonnet-4.5', { web: true })));
+    expect(out.text).toBe('INTENT: general\nGold is $2,400[1] and silver is $30[2]. Both rose this week[2][1].');
+    const sources = out.sentinels.find((x) => x.__annotations).__annotations;
+    expect(sources.map((x) => [x.n, x.url, x.span])).toEqual([[1, 'https://gold.example/price', null], [2, 'https://www.silver.example/today', null]]);
+    const html = renderMarkdown(out.text.split('\n').slice(1).join('\n'));
+    const marks = [...html.matchAll(/<sup class="qm-cite" data-n="(\d+)">\1<\/sup>/g)].map((m) => Number(m[1]));
+    expect(marks).toEqual([1, 2, 2, 1]);
+    expect(marks.every((n) => sources.some((x) => x.n === n))).toBe(true);
+    expect(html).toContain('this week<sup class="qm-cite" data-n="2">2</sup><sup class="qm-cite" data-n="1">1</sup>.');
+    expect(html).toContain('$2,400<sup class="qm-cite" data-n="1">1</sup> and silver');
   });
 
   it('an answer from Anthropic\'s search with no citations still brings back the pages it searched as sources', async () => {

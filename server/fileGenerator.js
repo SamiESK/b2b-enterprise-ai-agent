@@ -629,10 +629,16 @@ function _pptFitSize(paras, w, h, base) {
   return size;
 }
 
+const _PPT_SCALE = { thousand: 1e3, k: 1e3, million: 1e6, mn: 1e6, billion: 1e9, bn: 1e9, trillion: 1e12, tn: 1e12 };
+const _PPT_NUMBER_RE = /(-|\u2212)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*(thousand|million|billion|trillion|mn|bn|tn|k)(?![a-z]))?/i;
+
 function _pptNumber(v) {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-  const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.eE+-]/g, ''));
-  return Number.isFinite(n) ? n : 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v && typeof v === 'object' && !Array.isArray(v)) return _pptNumber(v.value != null ? v.value : v.y);
+  const m = _PPT_NUMBER_RE.exec(String(v == null ? '' : v));
+  if (!m) return null;
+  const n = Number(`${m[2].replace(/,/g, '')}${m[3] || ''}`) * (m[4] ? _PPT_SCALE[m[4].toLowerCase()] : 1);
+  return Number.isFinite(n) ? (m[1] ? -n : n) : null;
 }
 
 function _pptChartData(chart) {
@@ -641,7 +647,9 @@ function _pptChartData(chart) {
   let labels = Array.isArray(chart.labels) ? chart.labels.slice(0, PPTX_LIMITS.points).map((l) => _pptText(l, 60)) : [];
   let series = Array.isArray(chart.series) ? chart.series : [];
   if (!series.length && Array.isArray(chart.values)) series = [{ name: chart.title || 'Series 1', values: chart.values }];
-  series = series.filter((s) => s && Array.isArray(s.values) && s.values.length).slice(0, PPTX_LIMITS.series);
+  series = series
+    .map((s) => (s && !Array.isArray(s.values) && Array.isArray(s.data) ? { ...s, values: s.data } : s))
+    .filter((s) => s && Array.isArray(s.values) && s.values.length).slice(0, PPTX_LIMITS.series);
   if (!series.length) return null;
   const n = Math.min(PPTX_LIMITS.points, Math.max(labels.length, ...series.map((s) => s.values.length)));
   if (labels.length < n) labels = labels.concat(Array.from({ length: n - labels.length }, (_, i) => String(labels.length + i + 1)));
@@ -651,6 +659,8 @@ function _pptChartData(chart) {
     labels,
     values: Array.from({ length: n }, (_, j) => _pptNumber(s.values[j])),
   }));
+  if (!data.some((d) => d.values.some((v) => v != null && v !== 0))) return null;
+  for (const d of data) d.values = d.values.map((v) => (v == null ? 0 : v));
   return { kind, type: _PPT_CHARTS[kind], horizontal: kind === 'hbar' || chart.horizontal === true, round, data, title: _pptText(chart.title, 120) };
 }
 

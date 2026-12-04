@@ -26,6 +26,25 @@ const OFF_MESSAGES = {
   dataAnalysis: 'Data analysis is turned off for your organization.',
 };
 
+const OFF_NAMES = Object.freeze({
+  voice: 'Voice (dictation, spoken commands, read aloud and AI Voice)',
+  dailyBrief: 'the daily brief',
+  dataAnalysis: 'data analysis (calculations and charts run on attached data)',
+  meetings: 'meetings (recording and meeting notes)',
+  quickDot: 'QuickDot',
+  assistant: 'assistant actions (doing things in the user\'s other apps on their computer)',
+});
+
+const OFF_IN_COMPANY_APPS = Object.freeze(['meetings', 'quickDot']);
+
+function offNote(features, { assistant = false } = {}) {
+  const off = KEYS.filter((k) => features && features[k] && features[k].on === false);
+  off.push(...OFF_IN_COMPANY_APPS);
+  if (!assistant) off.push('assistant');
+  const names = off.map((k) => OFF_NAMES[k]);
+  return `\n\nTURNED OFF BY THE ORGANIZATION: ${names.join('; ')}. When the user asks for one of these, or how to use or turn it on, say plainly that it is turned off by their organization and that an admin can ask for it to be turned on. Never suggest using a feature that is off, never offer to start it, and never mention it in passing${off.includes('voice') ? ' (for example, a dictionary word is simply added: do not say it helps when they dictate)' : ''}.`;
+}
+
 function httpError(status, code) {
   return Object.assign(new Error(MESSAGES[code]), { status, code });
 }
@@ -145,6 +164,6 @@ function requireFeature(feature, { whenOff } = {}) {
 }
 
 module.exports = {
-  FEATURES, KEYS, TTL_MS, MESSAGES, OFF_MESSAGES,
-  view, cleanPatch, forCompany, current, isOn, set, bust, offBody, requireFeature,
+  FEATURES, KEYS, TTL_MS, MESSAGES, OFF_MESSAGES, OFF_IN_COMPANY_APPS,
+  offNote, view, cleanPatch, forCompany, current, isOn, set, bust, offBody, requireFeature,
 };

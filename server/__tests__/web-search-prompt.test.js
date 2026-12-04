@@ -34,6 +34,14 @@ describe('with web search on for the turn', () => {
     expect(AE.WEB_SEARCH_INSTRUCTION).not.toMatch(/have been injected/);
   });
 
+  it('every live figure carries the date it is from, and a figure older than a day is called old', () => {
+    const w = AE.WEB_SEARCH_INSTRUCTION;
+    expect(w).toMatch(/every live figure you give \(a price, rate, index level, score, count or reading\) carries the date it is from, and the time when the result shows one, taken from the result itself/);
+    expect(w).toMatch(/Never call a figure current, latest or today's without that date/);
+    expect(w).toMatch(/When the newest figure you found is more than a day older than today's date, say so plainly next to it/);
+    expect(w).not.toMatch(/state the current value\/figure directly/);
+  });
+
   it('the header rule says SEARCH:none and never stop after the header line', () => {
     const w = AE.webInstruction({ web: true });
     expect(w.startsWith(AE.WEB_SEARCH_INSTRUCTION)).toBe(true);

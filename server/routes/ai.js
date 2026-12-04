@@ -35,7 +35,9 @@ const { buildTranscribeVocabulary } = require('../transcribeVocabulary');
 const logger = require('../logger');
 const { client: redisClient } = require('../redis');
 const { keepAlive } = require('../sseKeepAlive');
-const { requireFeature } = require('../companyFeatures');
+const companyFeatures = require('../companyFeatures');
+const { requireFeature, offNote } = companyFeatures;
+const { sourceLinks } = require('../citations');
 const fileSpecGuard = require('../fileSpecGuard');
 const { retrieveRelevantChunks, retrieveMeetingChunks } = require('../rag');
 
@@ -719,6 +721,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       assistantAsked: !!_assistantAsked,
       modelLookups: _modelLookups,
       companyName: req.company ? req.company.name : null,
+      featuresNote: req.company ? offNote(await companyFeatures.current(req.company.id).catch(() => null), { assistant: _assistantOn }) : '',
       reportCut: true,
     };
     if (_plan.premiumModels && routingOpts.allowPremium === false) {
@@ -783,6 +786,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _shownImages = null;
 
     let _sources = null;
+    let _toldEmpty = false;
 
     let _assistantChecked = false;
     const _assistantBeforeDone = async () => {
@@ -969,6 +973,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           const _emptyText = _EA.emptyText(_webRetried);
           res.write(`data: ${JSON.stringify({ type: 'chunk', content: _emptyText })}\n\n`);
           fullResponse += _emptyText;
+          _toldEmpty = true;
         }
         if (event.type === 'done') {
           if (_joiner) {
@@ -982,6 +987,11 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             const _where = require('../answerContinue').cutWhere(_continueFrom ? _continueFrom.answer + fullResponse : fullResponse);
             if (_where !== 'file') { event.cut = true; event.continuable = _where === 'text'; }
             logger.info('ai', `[cut] the answer reached its length limit (${fullResponse.length} chars${_continuing ? ' continued' : ''}, cut in ${_where})`);
+          }
+          const _links = _answerCut || _continuing || _toldEmpty || clientGone ? '' : sourceLinks(_sources, fullResponse);
+          if (_links) {
+            res.write(`data: ${JSON.stringify({ type: 'chunk', content: _links })}\n\n`);
+            fullResponse += _links;
           }
         }
         if (event.type === 'done' && !_assistantChecked && !_continuing) {
@@ -1321,7 +1331,7 @@ Formats (JSON must be valid; escape any quotes/newlines inside string values):
 - XLSX: [FILE]{"type":"xlsx","filename":"name.xlsx","sheets":[{"name":"Sheet1","headers":["A"],"rows":[["1"]]}]}[/FILE]
 - MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]
 - PPTX: [FILE]{"type":"pptx","filename":"name.pptx","title":"Deck title","subtitle":"optional","slides":[{"title":"Slide title","bullets":["point","point"],"notes":"speaker notes","chart":{"type":"bar","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]},"table":{"headers":["A","B"],"rows":[["1","2"]]},"image":{"index":0}}]}[/FILE]
-Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
+Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"; a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"; a chart the user gave no numbers for gets realistic example figures with "(illustrative)" in its title, never empty, zero or placeholder values). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
           const _screenCtxText = (_screenOnly && typeof _screenOnly === 'string') ? _screenOnly.trim() : '';
           const _histText = Array.isArray(conversationHistory)
             ? conversationHistory.filter(m => typeof m.content === 'string' && m.content.trim())

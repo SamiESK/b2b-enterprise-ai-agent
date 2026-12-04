@@ -119,6 +119,22 @@ function createCollector() {
       }
     },
 
+    cite(list, promptUrls) {
+      const urls = [];
+      for (const u of Array.isArray(list) ? list : []) {
+        if (!u || !u.url) continue;
+        _add(u.url, u.title, null);
+        urls.push(normUrl(u.url));
+      }
+      const shown = new Map(this.resolve(promptUrls).map((s) => [normUrl(s.url), s.n]));
+      const out = [];
+      for (const key of urls) {
+        const n = shown.get(key);
+        if (n && !out.includes(n)) out.push(n);
+      }
+      return out;
+    },
+
     rawCount() { return seen.size; },
 
     resolve(promptUrls) {
@@ -134,8 +150,29 @@ function createCollector() {
   };
 }
 
+const MARK_RE = /\[\d{1,3}\](?!\()/;
+const LINKED_RE = /\]\((https?:\/\/[^)\s]+)\)/gi;
+const LINKABLE_RE = /^https?:\/\/[^\s()<>"\]\[]+$/i;
+const HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+function sourceLinks(sources, answer) {
+  const list = (Array.isArray(sources) ? sources : []).filter((s) => s && typeof s.url === 'string' && LINKABLE_RE.test(s.url));
+  const text = String(answer || '');
+  if (!list.length || !text.trim() || MARK_RE.test(text) || list.some((s) => s.span)) return '';
+  const linked = new Set(Array.from(text.matchAll(LINKED_RE), (m) => domainOf(m[1])));
+  const seen = new Set();
+  const links = [];
+  for (const s of list) {
+    const host = domainOf(s.url);
+    if (!HOST_RE.test(host) || linked.has(host) || seen.has(host)) continue;
+    seen.add(host);
+    links.push(`[${host}](${s.url})`);
+  }
+  return links.length ? `\n\n${links.join(' ')}` : '';
+}
+
 module.exports = {
-  createCollector, extractPromptUrls,
+  createCollector, extractPromptUrls, sourceLinks,
   domainOf, labelOf, normUrl, isProfileUrl,
   MAX_SOURCES,
 };
