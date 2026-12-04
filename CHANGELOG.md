@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Data analysis and charts in a sandbox (part 1)
+- Requested by: GOFSCO
+- Area: server, infra
+- Needs: server update, gVisor on the server, a setting (`qm-onprem feature dataAnalysis on`)
+- Effect: the agent can calculate over attached spreadsheets and files it made earlier in the chat, and draw charts, which come back as files or inside a PDF, Word or PowerPoint file. Code runs in a locked sandbox container on the company's server. Off until turned on.
+- Pull request: part of #23
+
 ## v1.1.1, 2026-12-04
 
 ### 2026-12-04  Voice off: the keys start nothing and the pill says why

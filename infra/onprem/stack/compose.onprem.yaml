@@ -9,6 +9,8 @@ services:
       NODE_EXTRA_CA_CERTS: /etc/quickmind/server-cert.pem
       QM_PPTX_THEME_DIR: /etc/quickmind/pptx-themes
       REDIS_URL: redis://redis:6379
+      SANDBOX_URL: http://sandbox:8080
+    networks: [default, sandbox]
 
   redis:
     image: redis:8.2.11-alpine
@@ -26,6 +28,40 @@ services:
         max-size: 20m
         max-file: "5"
 
+  sandbox:
+    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.0.0}
+    runtime: ${SANDBOX_RUNTIME:-runsc}
+    restart: unless-stopped
+    networks: [sandbox]
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    cpus: 2
+    tmpfs:
+      - /jobs:size=256m,mode=0700,uid=10001,gid=10001
+      - /tmp:size=64m
+    environment:
+      SANDBOX_WALL_SECONDS: "30"
+      SANDBOX_MEMORY_MB: "1024"
+      SANDBOX_MAX_JOBS: "2"
+      SANDBOX_MAX_QUEUE: "8"
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 10s
+    logging:
+      driver: local
+      options:
+        max-size: 20m
+        max-file: "5"
+
   caddy:
     profiles: []
     volumes:
@@ -33,3 +69,7 @@ services:
       - /data/quickmind/caddy/data:/data
       - /data/quickmind/caddy/config:/config
       - /data/quickmind/onprem:/data/onprem:ro
+
+networks:
+  sandbox:
+    internal: true

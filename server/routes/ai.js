@@ -741,11 +741,17 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       .slice(-WEB_HISTORY_MAX);
     let _lookupCtx = '';
     let _lookupDone = false;
+    const _AN = require('../agent/analysisLoop');
+    const _analysisOn = !_continuing && await _AN.enabledFor(req.company);
+    let _analysisCtx = '';
+    let _analysisDone = false;
+    let _analysisCharts = [];
     let _emptyCtx = '';
     let _emptyRetried = false;
     const _EA = require('../emptyAnswer');
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
+      const _offerAnalysis = _analysisOn && !_analysisDone && !webOn;
       const _L = require('../agent/lookups');
       const _meetingsIdx = _L.meetingsIndexContext(meetingsIndex, {
         offer: _offer, timeZone: (typeof clientTz === 'string' && clientTz.length <= 64) ? clientTz : null,
@@ -753,10 +759,10 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _orgIdx = (orgSources && orgSources.sources.length)
         ? require('../companyMcp').sourcesContext(orgSources.sources, { offer: _offer, orgName: orgSources.orgName })
         : '';
-      const _ctx     = webOn ? _webContext    : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _emptyCtx;
+      const _ctx     = webOn ? _webContext    : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
-      const _opts = { ...routingOpts, web: webOn, lookups: _offer };
+      const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
       return guardRunawayTranscript(isFollowUp
         ? processConversationStream(_scrCtx, _history, command, _ctx, _opts)
         : processCommandStream(_scrCtx, command, 'professional', _ctx, _opts));
@@ -881,6 +887,36 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           }
           continue;
         }
+        if (event.type === 'analyze') {
+          if (_analysisOn && !_analysisDone && event.query) {
+            _analysisDone = true;
+            fullResponse = '';
+            status('analysis', 'Running a calculation…');
+            logger.info('ai', `[analysis] the model asked for "${String(event.query).slice(0, 120)}"`);
+            try {
+              const _an = await _AN.analyzeForTurn({
+                userId, query: event.query, command,
+                attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
+                history: conversationHistory,
+                model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                onStep: (st) => {
+                  _sse({ type: 'step', step: st });
+                  if (st.state === 'run') _sse({ type: 'status', phase: 'analysis', label: `${st.label}…`, step: true });
+                },
+              });
+              _analysisCtx = _an.context;
+              _analysisCharts = _an.charts;
+            } catch (e) {
+              logger.warn('ai', `[analysis] failed: ${e.message}`);
+              _analysisCtx = _AN.resultsContext(null, event.query);
+            }
+            status('thinking', 'Thinking…');
+            stream = makeStream(_webActive);
+            _restart = true;
+            break;
+          }
+          continue;
+        }
         if (event.type === 'search') {
           if (!_continuing && !_webActive && !_searchRetried && event.query) {
             _searchRetried = true;
@@ -910,6 +946,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             _emptyRetried = true;
             logger.warn('ai', `[empty] the answer had no text (web=${_webActive ? 1 : 0} lookup=${_lookupDone ? 1 : 0} intent=${_intentLabel || '?'} model=${modelUsed || modelId || '?'}): asking once more for an answer in words`);
             _lookupDone = true;
+            _analysisDone = true;
             _searchRetried = true;
             _webActive = false;
             _emptyCtx = _EA.RETRY_NOTE;
@@ -1348,7 +1385,8 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           }
           return [];
         })();
-        const _emptyWhy = fileSpecGuard.emptyFileReason(spec, _attachedImages.length);
+        const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages];
+        const _emptyWhy = fileSpecGuard.emptyFileReason(spec, _fileImages.length);
         if (_emptyWhy) {
           const _note = `\n\n${fileSpecGuard.noteFor(_emptyWhy)}`;
           logger.info('ai', `File not generated (${_emptyWhy}): wantsImages=${fileSpecGuard.specWantsImages(spec)} images=${_attachedImages.length} content=${fileSpecGuard.contentSize(spec)}ch`);
@@ -1356,7 +1394,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer, mime, filename } = await generateFile(spec, _attachedImages, { companyId: req.company ? req.company.id : null });
+        const { buffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
@@ -1367,6 +1405,17 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
       } catch (e) {
         logger.warn('ai', `File generation failed: ${e.message}`);
         _wsSend('file', _SL.writeFailed('file', _fileSpec));
+      }
+    }
+
+    if (_analysisCharts.length && !clientGone) {
+      const _chartsFile = await _AN.chartsFile(_analysisCharts, { made: _made.file }).catch((e) => {
+        logger.warn('ai', `[analysis] charts file failed: ${e.message}`);
+        return null;
+      });
+      if (_chartsFile) {
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: _chartsFile })}\n\n`);
+        logger.info('ai', `[analysis] sent ${_analysisCharts.length} chart(s) as ${_chartsFile.filename} (${_chartsFile.size} bytes)`);
       }
     }
 

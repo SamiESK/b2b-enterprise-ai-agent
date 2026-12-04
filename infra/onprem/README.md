@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-03 15:52 UTC
+Last updated: 2026-12-04 12:00 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -195,6 +195,39 @@ sudo qm-onprem feature dailyBrief off  # the Home card and the morning notificat
 The server applies a change within 30 seconds; apps follow within about 10
 minutes. Nothing stored is deleted: turning a feature back on shows it again.
 With more than one company on the server, set `QM_COMPANY=<company id>`.
+
+### Data analysis (calculations and charts)
+
+The agent can calculate over data and draw charts (issue #23). The chat model
+writes Python; a separate `sandbox` container runs it with pandas, numpy,
+matplotlib and openpyxl, and the answer and the chart images come back to the
+chat. It is off until the operator turns it on for the company.
+
+The sandbox is locked down: it runs under gVisor (a kernel in user space between
+the code and the server), on an internal Docker network that only the API
+shares (no internet, no published port), with a read-only file system, no
+volumes, no keys or settings, a non-root user, no Linux capabilities, and
+limits on memory, CPU and processes. Each job gets a fresh folder in memory
+that is deleted when it ends; a job has 30 seconds and 1 GB, two run at once
+and the rest wait. The API never gets the Docker socket.
+
+Once per server, install gVisor and turn the feature on:
+
+```bash
+sudo qm-onprem gvisor                    # gVisor's runsc from its dated apt release; adds it to Docker
+sudo qm-onprem sandbox                   # pull the sandbox image and start it
+sudo qm-onprem feature dataAnalysis on   # for the company on this server
+```
+
+`install` and `update` start the sandbox too, once gVisor is there. Settings
+in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (the pinned image version),
+`SANDBOX_RUNTIME` (`runsc`; `runc` only on a host that cannot run gVisor, and
+it is weaker), `SANDBOX=off` to never start it, `GVISOR_RELEASE` (the dated
+gVisor release). Each user may run 60 calculations a day
+(`ANALYSIS_RUNS_PER_DAY` in `/etc/quickmind/settings.env`).
+
+Without the registry, load the image file from the **Sandbox image** workflow
+run first: `gunzip -c quickmind-onprem-sandbox-<version>.tar.gz | sudo docker load`.
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).

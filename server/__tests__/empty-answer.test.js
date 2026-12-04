@@ -83,12 +83,13 @@ describe('an empty answer', () => {
     it('is asked once more, with the web off, no lookup offered and the note in its context', () => {
       expect(block).toContain('_emptyRetried = true;');
       expect(block).toContain('_lookupDone = true;');
+      expect(block).toContain('_analysisDone = true;');
       expect(block).toContain('_searchRetried = true;');
       expect(block).toContain('_webActive = false;');
       expect(block).toContain('_emptyCtx = _EA.RETRY_NOTE;');
       expect(block).toContain('stream = makeStream(false);');
       expect(block).toContain('_restart = true;');
-      expect(route).toContain("+ _lookupCtx + _emptyCtx;");
+      expect(route).toContain("+ _lookupCtx + _analysisCtx + _emptyCtx;");
     });
 
     it('and if it is empty again, the user is told so in words, not left an empty bubble', () => {

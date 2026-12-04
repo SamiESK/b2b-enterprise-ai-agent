@@ -1,0 +1,131 @@
+name: Sandbox image
+
+on:
+  pull_request:
+    paths:
+      - 'infra/sandbox/**'
+      - '.github/workflows/sandbox-image.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'infra/sandbox/**'
+      - '.github/workflows/sandbox-image.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: sandbox-image-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_REPO: ghcr.io/samiesk/quickmind-onprem-sandbox
+
+jobs:
+  test:
+    name: Sandbox runner (build + tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Runner tests on the runner's own Python
+        run: python3 -I infra/sandbox/test_runner.py
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 --provenance=false --sbom=false -t sandbox:test infra/sandbox
+
+      - name: Runner tests inside the image, locked down as on a server
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 2560m --cpus 2 \
+            --user 10001:10001 \
+            --tmpfs /jobs:size=256m,mode=0700,uid=10001,gid=10001 --tmpfs /tmp:size=64m \
+            -e SANDBOX_APP_DIR=/app \
+            -v "$PWD/infra/sandbox/test_runner.py:/tests/test_runner.py:ro" \
+            sandbox:test python -I /tests/test_runner.py
+
+      - name: The service answers its health check with the pinned packages
+        run: |
+          set -euo pipefail
+          docker network create --internal sbx-test >/dev/null
+          cid="$(docker run -d --network sbx-test --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 2560m --user 10001:10001 \
+            --tmpfs /jobs:size=256m,mode=0700,uid=10001,gid=10001 --tmpfs /tmp:size=64m sandbox:test)"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true; docker network rm sbx-test >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if docker exec "$cid" python -I -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          body="$(docker exec "$cid" python -I -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3).read().decode())")"
+          echo "$body"
+          echo "$body" | jq -e '.ok == true and .versions.pandas == "2.3.3" and .versions.numpy == "2.3.5" and .versions.matplotlib == "3.10.9" and .versions.openpyxl == "3.1.5"' >/dev/null
+          if docker exec "$cid" python -I -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=5)" 2>/dev/null; then
+            echo "::error::the sandbox reached the internet"; exit 1
+          fi
+          echo "ok: no route out of the internal network"
+
+  publish:
+    name: Publish the sandbox image
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: The version to publish
+        id: v
+        run: |
+          set -euo pipefail
+          tag="$(tr -d '[:space:]' < infra/sandbox/VERSION)"
+          [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::infra/sandbox/VERSION is not x.y.z"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=${TAG}" \
+            -t "${IMAGE_REPO}:${TAG}" infra/sandbox
+
+      - name: Push to the registry (a published version is never replaced)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          if docker manifest inspect "${IMAGE_REPO}:${TAG}" >/dev/null 2>&1; then
+            echo "::notice::${IMAGE_REPO}:${TAG} is already published and is not replaced. To ship a change, raise infra/sandbox/VERSION."
+            exit 0
+          fi
+          docker push "${IMAGE_REPO}:${TAG}" && echo "Pushed. If this is the first push, make the package PUBLIC in its GitHub settings." \
+            || echo "::warning::registry push denied (first-time package creation); use the downloadable image instead."
+
+      - name: Save the image as a downloadable file
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker save "${IMAGE_REPO}:${TAG}" | gzip > "quickmind-onprem-sandbox-${TAG}.tar.gz"
+          ls -lh "quickmind-onprem-sandbox-${TAG}.tar.gz"
+
+      - name: Upload the image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: quickmind-onprem-sandbox-${{ steps.v.outputs.tag }}
+          path: quickmind-onprem-sandbox-${{ steps.v.outputs.tag }}.tar.gz
+          retention-days: 90
