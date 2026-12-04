@@ -19,7 +19,8 @@ describe('the client admin web page', () => {
     db: require.resolve('../db'),
     logger: require.resolve('../logger'),
     rate: require.resolve('../rateLimit'),
-    auth: require.resolve('../middleware/authenticate'),
+    session: require.resolve('../adminPageSession'),
+    gate: require.resolve('../companyGate'),
     companies: require.resolve('../companies'),
     activity: require.resolve('../companyActivity'),
     mcp: require.resolve('../companyMcp'),
@@ -48,7 +49,7 @@ describe('the client admin web page', () => {
   };
 
   async function get(p, role = 'admin') {
-    const headers = role ? { 'x-test-role': role } : {};
+    const headers = role ? { 'x-test-role': role, Authorization: 'Bearer qmap_test' } : {};
     const r = await fetch(base + p, { headers });
     const text = await r.text();
     let body = null;
@@ -60,12 +61,13 @@ describe('the client admin web page', () => {
     fake(paths.db, { pool: { query } });
     fake(paths.logger, { info() {}, warn() {}, error() {}, debug() {} });
     fake(paths.rate, { hit: async () => ({ ok: rateOk }) });
-    fake(paths.auth, (req, res, next) => {
-      const role = req.get('x-test-role');
-      if (!role) return res.status(401).json({ error: 'Sign in.', code: 'unauthorized' });
-      req.user = { sub: 's1', email: 'a@test.org' };
-      if (role !== 'none') req.company = { id: CO, role, name: 'Test Org' };
-      next();
+    fake(paths.session, { lookup: async (t) => (t === 'qmap_test' ? { companyId: CO, sub: 's1', userId: 'u1', email: 'a@test.org' } : null) });
+    fake(paths.gate, {
+      gate: async (req) => {
+        const role = req.get('x-test-role');
+        if (role !== 'none') req.company = { id: CO, role, name: 'Test Org' };
+        return true;
+      },
     });
     fake(paths.companies, {
       getCompany: async () => ({ id: CO, name: 'Test Org', seats: 25, endsAt: '2027-01-01T00:00:00Z', status: 'active', state: 'ok', domainJoin: true, emailDomains: ['test.org'], keyHint: SECRET_HINT }),
@@ -223,16 +225,18 @@ describe('the client admin web page', () => {
 });
 
 describe('the page only reads', () => {
-  it('the router has no write routes', () => {
+  it('the router writes nothing but its own sign-in and sign-out', () => {
     const src = read('routes/adminPage.js');
-    expect(src).not.toMatch(/api\.(post|put|patch|delete)\(/);
+    expect([...src.matchAll(/api\.post\('([^']+)'/g)].map((m) => m[1])).toEqual(['/sign-in/start', '/sign-in/verify', '/sign-out']);
+    expect(src).not.toMatch(/api\.(put|patch|delete)\(/);
     expect(src).not.toMatch(/site\.(post|put|patch|delete)\(/);
   });
 
-  it('the page script calls GET for everything but the two sign-in steps', () => {
+  it('the page script calls GET for everything but its own sign-in and sign-out', () => {
     const js = read('adminPage/app.js');
     const calls = [...js.matchAll(/call\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/g)].map((m) => `${m[1]} ${m[2]}`);
-    expect(calls.filter((c) => !c.startsWith('GET '))).toEqual(['POST /sign-in/start', 'POST /sign-in/verify']);
+    expect(calls.filter((c) => !c.startsWith('GET '))).toEqual(['POST /admin-page/sign-out', 'POST /admin-page/sign-in/start', 'POST /admin-page/sign-in/verify']);
+    expect(js).not.toMatch(/'\/sign-in\//);
     expect(js).not.toMatch(/innerHTML/);
   });
 
