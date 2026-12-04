@@ -1,6 +1,6 @@
 # Product
 
-Last updated: 2026-12-04 17:07 UTC
+Last updated: 2026-12-04 20:09 UTC
 
 Everything about the product as a business: what it does, who it is for, why
 we build each part, and how we sell and explain it. Code, infrastructure and
@@ -27,6 +27,8 @@ it is scheduled. A scheduled idea gets a brief in `briefs/` and then follows
 the usual labels (`in progress`, `in dev`, `testing on GOFSCO`,
 `ready for release`, `released`). All ideas:
 https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
+
+The ranked list of ideas, with status and size, is [ideas.md](ideas.md).
 
 ## Rules
 
