@@ -22,6 +22,7 @@ EMBEDDINGS_DIMS="${EMBEDDINGS_DIMS:-1024}"
 SANDBOX="${SANDBOX:-on}"
 SANDBOX_IMAGE_REPO="${SANDBOX_IMAGE_REPO:-ghcr.io/samiesk/quickmind-onprem-sandbox}"
 SANDBOX_TAG="${SANDBOX_TAG:-1.2.1}"
+SANDBOX_DIGEST="${SANDBOX_DIGEST:-sha256:9b92bcf0d3ca9cd59b4bcdf9435cc5376a62ca3d7cc3cdd1f9b979e2563e2810}"
 SANDBOX_RUNTIME="${SANDBOX_RUNTIME:-runsc}"
 GVISOR_RELEASE="${GVISOR_RELEASE:-20261116}"
 GVISOR_KEY_FPR=6F1DF85E3A71C24918E727D56FC6D554E32BD943
@@ -215,11 +216,26 @@ cmd_trust() {
   log "data sources listed in QM_PRIVATE_HOSTS now trust $(find "$dir" -name '*.pem' | wc -l) added certificate file(s); AI providers and other services keep the standard trust store"
 }
 
+sandbox_image() {
+  printf '%s:%s@%s' "$SANDBOX_IMAGE_REPO" "$SANDBOX_TAG" "$SANDBOX_DIGEST"
+}
+
+sandbox_image_ok() {
+  local got
+  docker image inspect "$1" >/dev/null 2>&1 || return 1
+  got="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null || true)"
+  if [ "$got" != "$SANDBOX_TAG" ]; then
+    log "WARNING: the image pinned by SANDBOX_DIGEST is version ${got:-unknown}, not SANDBOX_TAG ${SANDBOX_TAG}: set both in onprem.conf from the release notes"
+    return 1
+  fi
+}
+
 write_sandbox_env() {
   [[ "$SANDBOX_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "bad SANDBOX_TAG: $SANDBOX_TAG"
+  [[ "$SANDBOX_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || die "SANDBOX_DIGEST is the pinned image's digest, sha256: and 64 hex digits"
   case "$SANDBOX_RUNTIME" in runsc|runc) ;; *) die "SANDBOX_RUNTIME is runsc (gVisor) or runc" ;; esac
   mkdir -p "$DATA"
-  ( umask 077; printf 'SANDBOX_IMAGE=%s:%s\nSANDBOX_RUNTIME=%s\n' "$SANDBOX_IMAGE_REPO" "$SANDBOX_TAG" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
+  ( umask 077; printf 'SANDBOX_IMAGE=%s\nSANDBOX_RUNTIME=%s\n' "$(sandbox_image)" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
 }
 
 runsc_shares_sockets() {
@@ -261,17 +277,22 @@ start_sandbox() {
     runsc_shares_sockets || log "WARNING: the runsc runtime still lacks --host-uds=create; the API will not reach the sandbox"
   fi
   [ "$SANDBOX_RUNTIME" = runsc ] || log "WARNING: the analysis sandbox runs without gVisor (SANDBOX_RUNTIME=runc in onprem.conf)"
-  local image="${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}"
-  log "pull ${image} (the analysis sandbox)"
+  local image
+  image="$(sandbox_image)"
+  log "pull ${image} (the analysis sandbox, pinned by digest)"
   if ! docker pull --quiet "$image" >/dev/null 2>&1; then
     if docker image inspect "$image" >/dev/null 2>&1; then
       log "could not reach the registry; using the sandbox image already loaded on this machine"
     elif load_offline "$image" "$IMAGES/quickmind-onprem-sandbox-${SANDBOX_TAG}.tar.gz"; then
       log "loaded the sandbox image from the bundle"
     else
-      log "WARNING: could not pull ${image}, and it is not loaded here or in $IMAGES: data analysis is unavailable. Load its file, then: sudo qm-onprem sandbox"
+      log "WARNING: could not pull ${image}, and it is not loaded here or in $IMAGES with that digest: data analysis is unavailable. Load its file, then: sudo qm-onprem sandbox"
       return 0
     fi
+  fi
+  if ! sandbox_image_ok "$image"; then
+    log "WARNING: not starting the analysis sandbox: data analysis is unavailable"
+    return 0
   fi
   dc up -d sandbox
   docker network rm quickmind_sandbox >/dev/null 2>&1 || true
@@ -425,7 +446,7 @@ sandbox_status() {
     echo "off in onprem.conf (SANDBOX=off): data analysis is unavailable"
     return 0
   fi
-  echo "configured: ${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}, runtime ${SANDBOX_RUNTIME}"
+  echo "configured: $(sandbox_image), runtime ${SANDBOX_RUNTIME}"
   if ! has_runtime "$SANDBOX_RUNTIME"; then
     echo "WARNING: SANDBOX is on but Docker has no ${SANDBOX_RUNTIME} runtime: run 'sudo qm-onprem gvisor', then 'sudo qm-onprem sandbox'"
   fi

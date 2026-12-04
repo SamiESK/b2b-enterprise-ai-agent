@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 17:15 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -326,15 +326,26 @@ Installing again keeps Docker's settings: `/etc/docker/daemon.json` is merged
 stays), backed up once as `daemon.json.bak-<date>` before the first change,
 and left alone if it is not valid JSON.
 
-Settings in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (the pinned image
-version), `SANDBOX_RUNTIME` (`runsc`; `runc` only on a host that cannot run
+Settings in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (the image version)
+and `SANDBOX_DIGEST` (its `sha256:` digest; the image is pulled and run by
+digest, so a re-pushed tag never reaches the server, and `qm-onprem` refuses an
+image whose version label is not `SANDBOX_TAG`; change both together, from the
+release notes), `SANDBOX_RUNTIME` (`runsc`; `runc` only on a host that cannot run
 gVisor, and it is weaker), `SANDBOX=off` to never start it, `GVISOR_RELEASE`
 (the dated gVisor release). Each user may run 60 calculations a day
 (`ANALYSIS_RUNS_PER_DAY` in `/etc/quickmind/settings.env`).
 
 Without the registry, put the image files in the bundle (see section 1); or
-load the sandbox file from the **Sandbox image** workflow run by hand:
-`gunzip -c quickmind-onprem-sandbox-<version>.tar.gz | sudo docker load`.
+load the sandbox file from the **Sandbox image** workflow run:
+`gunzip -c quickmind-onprem-sandbox-<version>.tar.gz | sudo docker load`. The
+loaded image must still have the pinned digest (Docker's containerd image
+store keeps it); if it does not, `qm-onprem` does not start it.
+
+The sandbox image is published only by pushing a tag `sandbox-v<version>`
+(the version in `infra/sandbox/VERSION`) on a commit of `dev`; the publish job
+runs in the `sandbox-publish` environment, and never by hand from a branch.
+It prints the digest to pin in `compose.onprem.yaml`, `qm-onprem` and
+`onprem.conf.example`.
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +13,13 @@ const DOCKERFILE = read('infra/sandbox/Dockerfile');
 const REQS = read('infra/sandbox/requirements.txt');
 const WORKFLOW = read('.github/workflows/sandbox-image.yml');
 const VERSION = read('infra/sandbox/VERSION').trim();
+const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+
+function fn(name) {
+  const a = QM.indexOf(`\n${name}() {\n`);
+  if (a < 0) throw new Error(`no ${name} in qm-onprem`);
+  return QM.slice(a + 1, QM.indexOf('\n}\n', a + 1) + 3);
+}
 
 function block(text, start) {
   const a = text.indexOf(`\n  ${start}:\n`);
@@ -89,9 +97,50 @@ describe('the sandbox service', () => {
 });
 
 describe('one pinned sandbox version everywhere', () => {
+  it('the compose file pins the sandbox image by digest, not only by tag', () => {
+    const m = /^ {4}image: \$\{SANDBOX_IMAGE:-ghcr\.io\/samiesk\/quickmind-onprem-sandbox:([0-9.]+)@(sha256:[0-9a-f]+)\}$/m.exec(block(ONPREM, 'sandbox'));
+    expect(m, 'image: ${SANDBOX_IMAGE:-<repo>:<version>@sha256:<digest>}').not.toBeNull();
+    expect(m[2]).toMatch(DIGEST_RE);
+  });
+
+  it('qm-onprem and onprem.conf pin the same digest, and qm-onprem pulls and runs the image by it', () => {
+    const digest = /@(sha256:[0-9a-f]{64})\}$/m.exec(block(ONPREM, 'sandbox'))[1];
+    expect(QM).toContain(`SANDBOX_DIGEST="\${SANDBOX_DIGEST:-${digest}}"`);
+    expect(CONF).toContain(`SANDBOX_DIGEST=${digest}`);
+    expect(fn('sandbox_image')).toMatch(/printf '%s:%s@%s' "\$SANDBOX_IMAGE_REPO" "\$SANDBOX_TAG" "\$SANDBOX_DIGEST"/);
+    expect(fn('write_sandbox_env')).toMatch(/\[\[ "\$SANDBOX_DIGEST" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\] \|\| die/);
+    expect(fn('write_sandbox_env')).toMatch(/SANDBOX_IMAGE=%s\\n.*"\$\(sandbox_image\)"/);
+    expect(fn('start_sandbox')).toMatch(/image="\$\(sandbox_image\)"/);
+    expect(fn('start_sandbox')).not.toMatch(/image="\$\{SANDBOX_IMAGE_REPO\}:\$\{SANDBOX_TAG\}"/);
+  });
+
+  it('qm-onprem does not start an image whose version label is not SANDBOX_TAG', () => {
+    const run = (label) => {
+      const script = [
+        'exec 3>&1',
+        'log() { echo "LOG $*"; }',
+        'dc() { echo "DC $*" >&3; }',
+        'has_runtime() { return 0; }',
+        'runsc_shares_sockets() { return 0; }',
+        `docker() { if [ "$1 $2 $3" = "image inspect -f" ]; then echo "${label}"; fi; return 0; }`,
+        'sleep() { :; }',
+        `SANDBOX=on SANDBOX_RUNTIME=runsc SANDBOX_IMAGE_REPO=r SANDBOX_TAG=${VERSION} SANDBOX_DIGEST=sha256:${'a'.repeat(64)} IMAGES=/nowhere`,
+        fn('sandbox_image'), fn('sandbox_image_ok'), fn('start_sandbox'), 'start_sandbox',
+      ].join('\n');
+      return spawnSync('bash', ['-c', `set -euo pipefail\n${script}`], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+    };
+    const good = run(VERSION);
+    expect(good.status).toBe(0);
+    expect(good.stdout).toMatch(/DC up -d sandbox/);
+    const bad = run('0.0.1');
+    expect(bad.status).toBe(0);
+    expect(bad.stdout).not.toMatch(/DC up -d sandbox/);
+    expect(bad.stdout).toMatch(/is version 0\.0\.1, not SANDBOX_TAG/);
+  });
+
   it('VERSION is x.y.z and the compose default, qm-onprem and onprem.conf name it', () => {
     expect(VERSION).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(ONPREM).toContain(`image: \${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:${VERSION}}`);
+    expect(ONPREM).toContain(`image: \${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:${VERSION}@sha256:`);
     expect(QM).toContain(`SANDBOX_TAG="\${SANDBOX_TAG:-${VERSION}}"`);
     expect(CONF).toContain(`SANDBOX_TAG=${VERSION}`);
     expect(CONF).toContain('SANDBOX_RUNTIME=runsc');
@@ -190,8 +239,19 @@ describe('the sandbox image', () => {
     expect(WORKFLOW).toMatch(/the sandbox has a network/);
   });
 
-  it('publishes only from dev or by hand, never replaces a published version, and keeps a file to load offline', () => {
-    expect(WORKFLOW).toMatch(/if: github\.event_name == 'workflow_dispatch' \|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/dev'\)/);
+  it('publishes only from a sandbox-v tag on a commit of dev, behind the sandbox-publish environment; never by hand', () => {
+    expect(WORKFLOW).not.toMatch(/workflow_dispatch/);
+    expect(WORKFLOW).toMatch(/^ {4}tags: \['sandbox-v\*'\]$/m);
+    const pub = WORKFLOW.slice(WORKFLOW.indexOf('\n  publish:\n'));
+    expect(pub).toMatch(/^ {4}if: github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/sandbox-v'\)$/m);
+    expect(pub).toMatch(/^ {4}environment: sandbox-publish$/m);
+    expect(pub).toMatch(/\[ "\$REF_NAME" = "sandbox-v\$\{tag\}" \]/);
+    expect(pub).toMatch(/REF_NAME: \$\{\{ github\.ref_name \}\}/);
+    expect(pub).toMatch(/git merge-base --is-ancestor "\$GITHUB_SHA" FETCH_HEAD \|\| \{ echo "::error::the tagged commit is not on dev"; exit 1; \}/);
+    expect(pub).toMatch(/Pin it: SANDBOX_DIGEST=/);
+  });
+
+  it('never replaces a published version, and keeps a file to load offline', () => {
     expect(WORKFLOW).toMatch(/is already published and is not replaced/);
     expect(WORKFLOW).toMatch(/docker save "\$\{IMAGE_REPO\}:\$\{TAG\}" \| gzip/);
     expect(WORKFLOW).not.toMatch(/\$\{\{\s*inputs\./);

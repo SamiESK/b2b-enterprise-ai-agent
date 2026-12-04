@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Sandbox image pinned by digest; published only from a tag on dev
+- Requested by: internal (review)
+- Area: infra
+- Needs: the new stack bundle (for qm-onprem); nothing else
+- Effect: The server pulls and runs the analysis sandbox image by its digest (`1.2.1@sha256:9b92bcf0…`), not by its tag, so re-pushing a tag can no longer change what runs on a client server. `qm-onprem` refuses an image whose version label is not `SANDBOX_TAG`. The image is published only from a `sandbox-v<version>` tag on a commit of `dev`, in the `sandbox-publish` environment; the by-hand run from any branch is gone. Issue #89.
+- Pull request: (this one)
+
 ### 2026-12-04  Data source tools: list and object inputs are not hidden from the model
 - Requested by: internal
 - Area: server
