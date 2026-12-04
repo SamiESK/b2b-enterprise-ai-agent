@@ -1,6 +1,6 @@
 # Running the on-prem server
 
-Last updated: 2026-12-04 20:00 UTC
+Last updated: 2026-12-04 09:35 UTC
 Owner: EWP
 Status: draft
 For: operator
@@ -251,3 +251,15 @@ Notes:
 
 - [Company settings for admins](admin-company-settings.md)
 - `infra/onprem/README.md`: full install and setup
+
+## Trust an internal data source
+
+When a data source on your network (for example the Data Fabric MCP server) uses
+its own certificate:
+
+1. Get its certificate file from the data source's owner (or read it from the server) and compare its SHA-256 fingerprint with the one they give you.
+2. `sudo qm-onprem trust add <file.pem> <short-name>`. The command shows the fingerprint again and restarts the API (about 15 seconds).
+3. Add the host to `QM_PRIVATE_HOSTS` in `/etc/quickmind/settings.env`, then run `sudo qm-onprem update <current version>` so the setting is applied.
+4. The admin adds the source in Admin > Data sources, with each person signing in.
+
+`sudo qm-onprem trust list` shows what is trusted; `trust remove <short-name>` removes one.

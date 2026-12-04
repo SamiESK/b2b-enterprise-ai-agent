@@ -46,10 +46,67 @@ load_stack() {
   dc() {
     [ -f "$DATA/compose.env" ] || write_compose_env
     write_sandbox_env
+    write_ca_bundle
     docker compose -p quickmind \
       -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" \
       --env-file "$DATA/compose.env" --env-file "$DATA/sandbox.env" "$@"
   }
+}
+
+write_ca_bundle() {
+  local dir="$DATA/onprem" out="$DATA/onprem/ca-bundle.pem" tmp f
+  mkdir -p "$dir/trusted-cas"
+  tmp="$(mktemp)"
+  [ -f "$dir/cert.pem" ] && cat "$dir/cert.pem" >> "$tmp"
+  for f in "$dir"/trusted-cas/*.pem; do
+    [ -f "$f" ] || continue
+    if openssl x509 -in "$f" -noout 2>/dev/null; then
+      printf '\n' >> "$tmp"
+      openssl x509 -in "$f" >> "$tmp"
+    else
+      echo "qm-onprem: skipping $f: not a certificate" >&2
+    fi
+  done
+  if [ -d "$out" ]; then rmdir "$out" 2>/dev/null || die "$out is a folder; remove it"; fi
+  cat "$tmp" > "$out"
+  chmod 644 "$out"
+  rm -f "$tmp"
+}
+
+cmd_trust() {
+  local sub="${1:-list}" dir="$DATA/onprem/trusted-cas" file name
+  mkdir -p "$dir"
+  case "$sub" in
+    list)
+      for file in "$dir"/*.pem; do
+        [ -f "$file" ] || continue
+        printf '%s\t%s\t%s\n' "$(basename "$file" .pem)" \
+          "$(openssl x509 -in "$file" -noout -enddate | cut -d= -f2)" \
+          "$(openssl x509 -in "$file" -noout -fingerprint -sha256 | cut -d= -f2)"
+      done
+      return 0 ;;
+    remove)
+      name="${2:-}"
+      [[ "$name" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || die "usage: qm-onprem trust remove <name>"
+      [ -f "$dir/$name.pem" ] || die "no trusted certificate named $name"
+      rm -f "$dir/$name.pem" ;;
+    add)
+      file="${2:-}" name="${3:-}"
+      [ -f "$file" ] || die "usage: qm-onprem trust add <pem file> <name>"
+      [[ "$name" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || die "give a short name: lower case letters, digits, dot, dash"
+      openssl x509 -in "$file" -noout 2>/dev/null || die "$file is not a PEM certificate"
+      echo "subject:     $(openssl x509 -in "$file" -noout -subject | cut -d= -f2-)"
+      echo "valid until: $(openssl x509 -in "$file" -noout -enddate | cut -d= -f2)"
+      echo "sha256:      $(openssl x509 -in "$file" -noout -fingerprint -sha256 | cut -d= -f2)"
+      ( umask 022; openssl x509 -in "$file" -out "$dir/$name.pem" ) ;;
+    *) die "usage: qm-onprem trust {list|add <pem file> <name>|remove <name>}" ;;
+  esac
+  load_stack
+  take_lock
+  write_ca_bundle
+  dc up -d --force-recreate api
+  wait_health "$INSTALLED_TAG"
+  log "the API now trusts: this server's certificate and $(find "$dir" -name '*.pem' | wc -l) added certificate(s)"
 }
 
 write_sandbox_env() {
@@ -319,5 +376,6 @@ case "${1:-}" in
   feature)     shift; cmd_feature "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|sandbox|gvisor}" >&2; exit 1 ;;
+  trust)       shift; cmd_trust "$@" ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]}" >&2; exit 1 ;;
 esac

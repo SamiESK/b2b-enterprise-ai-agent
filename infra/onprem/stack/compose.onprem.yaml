@@ -4,10 +4,11 @@ services:
       redis: { condition: service_started }
     volumes:
       - /data/quickmind/onprem/cert.pem:/etc/quickmind/server-cert.pem:ro
+      - /data/quickmind/onprem/ca-bundle.pem:/etc/quickmind/ca-bundle.pem:ro
       - /data/quickmind/onprem/pptx-themes:/etc/quickmind/pptx-themes:ro
       - sandbox-sock:/run/sandbox
     environment:
-      NODE_EXTRA_CA_CERTS: /etc/quickmind/server-cert.pem
+      NODE_EXTRA_CA_CERTS: /etc/quickmind/ca-bundle.pem
       QM_PPTX_THEME_DIR: /etc/quickmind/pptx-themes
       REDIS_URL: redis://redis:6379
       SANDBOX_URL: unix:/run/sandbox/runner.sock
