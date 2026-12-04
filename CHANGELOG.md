@@ -34,6 +34,13 @@ An entry:
 - Effect: Behind a new company switch `longTasks`, off by default, so nothing changes until it is turned on. When a company data source answers that a request will take minutes (a small job object, or MCP Tasks when the source declares them), the chat answer says the job started; a runner on the server waits for the source, writes the answer with one AI call, adds it to the chat and leaves a notice in the bell. Jobs are kept in Postgres with leases and a checkpoint per step, so a restart or update pauses them and they continue. Limits: 4 jobs at once on the server, 3 per company, 1 per person (3 waiting), 15 minutes and $0.50 per job; an unknown model price stops the job. Every call is in the usage ledger under the job's id. Issue #123.
 - Pull request: PR_NUMBER
 
+### 2026-12-04  Data source tools: list and object inputs are not hidden from the model
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: When a data source tool input accepts either text or a list or object (`anyOf`/`oneOf`), the model is now shown the list or object form instead of only the first choice, so it can send what the tool really takes. Issue #105.
+- Pull request: #108
+
 ### 2026-12-04  On-prem: an added CA is trusted only for listed data sources
 - Requested by: internal
 - Area: server, infra
@@ -73,7 +80,7 @@ An entry:
 - Requested by: internal
 - Area: server, desktop
 - Needs: server update | app update
-- Effect: The app shows sources the answer does not place as one row of source chips under it, so the server no longer writes them into the answer text for this app, and never into an answer that is pasted. Older apps still get the links, except when pasting. In company apps the agent no longer says an admin can turn on meetings or QuickDot (they are not in the app); only switches the organization can change are called turned off. An empty web answer gets a second web search only once, only when the first search found nothing, and never on the platform key. Chart numbers written like "1e6" are read as a million. Deleting an account also clears attachment cache of new chats that were never saved. Issue #83.
+- Effect: The app shows sources the answer does not place as one row of source chips under it, so the server no longer writes them into the answer text for this app, and never into an answer that is pasted. Older apps still get the links, except when pasting. In company apps the agent no longer says an admin can turn on meetings or QuickDot (they are not in the app); only switches the organization can change are called turned off. An empty web answer gets a second web search only once, only when the first search found nothing, and never on the platform key. Chart numbers written like "1e6" are read as a million. Deleting an account also clears attachment cache of new chats that were never saved. Issue #105.
 - Pull request: #101
 
 ### 2026-12-04  A "$" in the agent or company name no longer changes the system prompt
