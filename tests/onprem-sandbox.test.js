@@ -142,7 +142,12 @@ describe('qm-onprem and the sandbox', () => {
     expect(QM).toMatch(/GVISOR_KEY_FPR=[0-9A-F]{40}\n/);
     expect(QM).toMatch(/\[ "\$got" != "\$GVISOR_KEY_FPR" \]/);
     expect(QM).toMatch(/https:\/\/storage\.googleapis\.com\/gvisor\/releases %s main/);
-    expect(QM).toMatch(/runsc install\n {2}systemctl reload docker/);
+    expect(QM).toMatch(/runsc install -- --host-uds=create\n {2}systemctl reload docker/);
+  });
+
+  it('lets gVisor create the sandbox socket on the host, and repairs an older runsc runtime', () => {
+    expect(QM).toMatch(/index\("--host-uds=create"\) != null/);
+    expect(QM).toMatch(/if \[ "\$SANDBOX_RUNTIME" = runsc \] && ! runsc_shares_sockets; then/);
   });
 
   it('has the commands', () => {
