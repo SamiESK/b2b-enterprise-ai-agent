@@ -116,10 +116,11 @@ describe('the cases are well formed', () => {
 
 describe('the copy of today\'s routing is the route', () => {
   const AI = read('server/routes/ai.js');
+  const WEB_ROUTE = read('server/webRouteIntent.js');
 
   it('every word list copied from routes/ai.js is there, character for character', () => {
     for (const [name, re] of Object.entries(AI_JS)) {
-      expect(AI.includes(String(re)), `${name}: ${String(re).slice(0, 60)}…`).toBe(true);
+      expect(AI.includes(String(re)) || WEB_ROUTE.includes(String(re)), `${name}: ${String(re).slice(0, 60)}…`).toBe(true);
     }
   });
 

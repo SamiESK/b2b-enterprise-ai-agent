@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Files, charts and named data sources stay off the web search path; notes only when asked
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update (no new app: works with app 1.1.0)
+- Effect: A request with a file attached, or one that names a connected data source or says "only the X tools", is no longer moved to web search by the word checks, so the file, data analysis and data source tools stay available; "search the web" still searches. "bar chart" and "bar graph" are no longer read as a question about a bar. The agent writes a note only when the user asked for one; if its reply says it saved a note nobody asked for, it now says nothing was saved. The server log names the real route (Anthropic or OpenAI on the company key, or OpenRouter). Data source tools are still not offered on web search turns. Issue #64.
+- Pull request: #65
+
 ### 2026-12-04  Web answers with clickable sources, switched-off features, charts with data, data source tools
 - Requested by: GOFSCO
 - Area: server

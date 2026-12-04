@@ -914,6 +914,14 @@ function _companyTask(model, routingOpts) {
   return { id };
 }
 
+function _routeName(id) {
+  try {
+    const { auth, direct } = require('./llmAuth').routeFor(currentLlmAuth(), id);
+    if (direct) return `${direct} (${auth && auth.owner === 'company' ? 'company key' : 'own key'})`;
+  } catch { }
+  return 'OpenRouter';
+}
+
 function _onUserKey(model) {
   const id = effectiveModelId(model.id);
   return id === model.id ? model : { ...model, id };
@@ -922,14 +930,14 @@ function _onUserKey(model) {
 async function* fastChatCompletionStream(systemPrompt, userMessage, routingOpts = {}) {
   const model = _onUserKey(_companyTask(_clampToPlan(_maybeWebModel(_selectModel(routingOpts), routingOpts), routingOpts), routingOpts));
   yield { __modelUsed: _modelDisplayName(model), __modelId: model.id, __clamped: !!model._clamped };
-  logger.info('ai', `Routing to OpenRouter: ${model.id}${routingOpts.web ? ' +web' : ''}${model._clamped ? ' (clamped→base:free)' : ''}`);
+  logger.info('ai', `Routing via ${_routeName(model.id)}: ${model.id}${routingOpts.web ? ' +web' : ''}${model._clamped ? ' (clamped→base:free)' : ''}`);
   yield* llmStream(systemPrompt, userMessage, model.id, { web: !!routingOpts.web, reportCut: !!routingOpts.reportCut });
 }
 
 async function* fastChatCompletionStreamWithHistory(systemPrompt, messages, routingOpts = {}) {
   const model = _onUserKey(_companyTask(_clampToPlan(_maybeWebModel(_selectModel(routingOpts), routingOpts), routingOpts), routingOpts));
   yield { __modelUsed: _modelDisplayName(model), __modelId: model.id, __clamped: !!model._clamped };
-  logger.info('ai', `Routing to OpenRouter (history): ${model.id}${routingOpts.web ? ' +web' : ''}${model._clamped ? ' (clamped→base:free)' : ''}`);
+  logger.info('ai', `Routing via ${_routeName(model.id)} (history): ${model.id}${routingOpts.web ? ' +web' : ''}${model._clamped ? ' (clamped→base:free)' : ''}`);
   yield* llmStreamWithHistory(systemPrompt, messages, model.id, { web: !!routingOpts.web, reportCut: !!routingOpts.reportCut });
 }
 

@@ -95,8 +95,15 @@ function needsForcedNote(command, reply, { isQuestion = false, history = null } 
   if (!isQuestion && pendingNoteRequest(history)) return true;
   if (isQuestion) return false;
   if (NAMES_FILE_FORMAT.test(String(command || ''))) return false;
-  return claimsNote(reply);
+  return claimsNote(reply) && writesNote(command, history);
 }
+
+function claimsUnaskedNote(command, reply, { isQuestion = false, history = null } = {}) {
+  if (hasUsableNoteBlock(reply) || !claimsNote(reply)) return false;
+  return !needsForcedNote(command, reply, { isQuestion, history });
+}
+
+const UNASKED_NOTE_TEXT = 'Nothing was saved to your Notes. Ask me if you want this saved as a note.';
 
 const FORCED_NOTE_SYSTEM = `You output ONLY a single note block and NOTHING else — no prose before or after. Valid JSON; escape quotes and newlines inside strings.
 If the conversation is about an EXISTING note listed under NOTES (the user named it, or the assistant was asked to update it), ADD to that note:
@@ -122,4 +129,5 @@ function forcedNoteUserMessage(command, reply, history, notesCtx = '') {
 module.exports = {
   asksForNote, claimsNote, suppressForcedFile, needsForcedNote, pendingNoteRequest,
   writesNote, hasUsableNoteBlock, FORCED_NOTE_SYSTEM, forcedNoteUserMessage,
+  claimsUnaskedNote, UNASKED_NOTE_TEXT,
 };
