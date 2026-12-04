@@ -790,17 +790,12 @@ router.get('/usage/export', async (req, res) => {
     logger.error('admin', `usage ledger export failed: ${e.message}`);
     return res.status(500).json({ error: 'The export failed.', code: 'export_failed' });
   }
-  let gone = false;
-  res.on('close', () => { gone = true; });
   res.set('Content-Type', 'text/csv; charset=utf-8');
   try {
-    for await (const chunk of ex.chunks()) {
-      if (gone) break;
-      if (!res.write(chunk)) await new Promise((r) => { res.once('drain', r); res.once('close', r); });
-    }
-    if (gone) return logger.warn('admin', `usage ledger export: ${kind} stopped, the caller went away after ${ex.rows} row(s)`);
-    res.end();
-    logger.info('admin', `usage ledger export: ${kind}${ex.company ? ' for one company' : ''}, ${ex.rows} row(s)`);
+    const r = await require('../usageLedger').pipeExport(ex, res);
+    if (r.outcome === 'idle') return logger.warn('admin', `usage ledger export: ${kind} stopped, the caller stopped reading after ${r.rows} row(s)`);
+    if (r.outcome === 'gone') return logger.warn('admin', `usage ledger export: ${kind} stopped, the caller went away after ${r.rows} row(s)`);
+    logger.info('admin', `usage ledger export: ${kind}${ex.company ? ' for one company' : ''}, ${r.rows} row(s)`);
   } catch (e) {
     logger.error('admin', `usage ledger export failed after ${ex.rows} row(s): ${e.message}`);
     res.destroy(e);

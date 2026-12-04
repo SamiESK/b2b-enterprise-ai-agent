@@ -107,7 +107,7 @@ describe.skipIf(!URL_)('the usage ledger, against a real database', () => {
     expect(cols.filter((c) => /user|conversation|request/.test(c))).toEqual([]);
   });
 
-  it('deleting one chat, all chats, or the account deletes that person\'s ledger rows and no one else\'s', async () => {
+  it('deleting a chat or all chats unlinks, wiping all data unlinks the person, deleting the account deletes; no one else is touched', async () => {
     const conv = require('../db/conversations');
     const { deleteAccount } = require('../accountDeletion');
     const me = await user('me@acme.test');
@@ -124,11 +124,23 @@ describe.skipIf(!URL_)('the usage ledger, against a real database', () => {
       await n('SELECT count(*)::int AS n FROM usage_tool_calls WHERE user_id = $1', [me]),
     ];
 
+    const linked = async () => [
+      await n('SELECT count(*)::int AS n FROM usage_calls WHERE user_id = $1 AND conversation_id IS NOT NULL', [me]),
+      await n('SELECT count(*)::int AS n FROM usage_tool_calls WHERE user_id = $1 AND conversation_id IS NOT NULL', [me]),
+    ];
+
     await conv.deleteConversation('chat-a', me);
-    expect(await mine()).toEqual([2, 1]);
+    expect(await mine()).toEqual([3, 2]);
+    expect(await linked()).toEqual([1, 1]);
 
     await conv.clearConversations(me);
+    expect(await mine()).toEqual([3, 2]);
+    expect(await linked()).toEqual([0, 0]);
+
+    await conv.clearConversations(me, { allData: true });
     expect(await mine()).toEqual([0, 0]);
+    expect(await n('SELECT count(*)::int AS n FROM usage_calls WHERE user_id IS NULL')).toBe(3);
+    expect(await n('SELECT count(*)::int AS n FROM usage_calls WHERE conversation_id = $1', ['chat-a'])).toBe(1);
 
     await call({ userId: me });
     L.recordCall({ userId: me, label: 'command', model: 'anthropic/claude-sonnet-4.5', inputTokens: 1, outputTokens: 1 });
@@ -184,5 +196,15 @@ describe.skipIf(!URL_)('the usage ledger, against a real database', () => {
 
     const all = await L.exportCsv('calls', { from: before, to: day }, { db: pool });
     expect(all.rows).toBe(2500);
+
+    const { EventEmitter } = require('node:events');
+    const stalled = new EventEmitter();
+    stalled.writes = 0; stalled.write = () => { stalled.writes += 1; return stalled.writes === 1; }; stalled.end = () => {}; stalled.destroyed = false; stalled.destroy = () => { stalled.destroyed = true; };
+    const before0 = pool.idleCount + pool.waitingCount;
+    const r = await L.pipeExport(await L.openExport('calls', { from: before, to: day }, { db: pool }), stalled, { idleMs: 200 });
+    expect(r.outcome).toBe('idle');
+    expect(stalled.destroyed).toBe(true);
+    expect(await n("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'")).toBe(0);
+    expect(pool.idleCount + pool.waitingCount).toBeGreaterThanOrEqual(before0);
   }, 60000);
 });

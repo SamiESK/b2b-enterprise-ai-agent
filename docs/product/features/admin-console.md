@@ -1,7 +1,7 @@
 # Admin console
 
-Last updated: 2026-12-04 15:00 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 ## What it does
@@ -46,8 +46,6 @@ The Admin section has five parts:
   note said it was about 10 times too low, which was wrong). The meter misses
   cache write and cache read rates, Haiku 5.5 prompts over 100K tokens and web
   search fees; the usage ledger (#75) prices these correctly.
-- A vendor OpenRouter key on the server is used if the company has no key of
-  its own. The owner decided on 2026-12-04 to remove it; not done yet.
 
 ## Related
 - [Company switches](company-switches.md), [MCP data sources](mcp-data-sources.md),

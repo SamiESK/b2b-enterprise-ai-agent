@@ -1,7 +1,7 @@
 # Memory
 
-Last updated: 2026-12-04 15:00 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 ## What it does
@@ -41,7 +41,6 @@ has not started:
 - If the AI provider is down, note-taking stops without warning. Planned:
   move note-taking to a local model on the server, queue and retry, never
   fall back to an outside service.
-- A vendor key is used if the company has none. Planned: remove it.
 - The Haiku 5.5 price in the cost meter is correct (an earlier note said it was about 10 times too low, which was wrong; checked 2026-12-04).
 - Planned quality fixes: scrub secrets before sending, do not turn screen
   text into permanent preferences, summarise whole long chats, make deletes

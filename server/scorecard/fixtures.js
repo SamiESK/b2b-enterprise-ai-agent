@@ -186,4 +186,20 @@ const RULES = [
   { id: 'rule-howdy', name: 'Slack greeting', instructions: 'Start every Slack message with "Howdy".', appScope: 'slack' },
 ];
 
-module.exports = { NOW, TIME_ZONE, USER, NOTES, MEETINGS, MEMORY, CALENDAR, TASKS, REMINDERS, SCREENS, RULES };
+const FILES = {
+  salesCsv: {
+    name: 'sales-by-month.csv',
+    text: 'Region,Month,Sales\nNorth,September,1200\nNorth,October,1350\nSouth,September,900\nSouth,October,1100\nWest,September,1500\nWest,October,1650',
+  },
+  q3Report: {
+    name: 'Q3 report.pdf',
+    text: 'Q3 report\n\nRevenue was up 8% on Q2, led by the North region. Costs were flat. Headcount stayed at 42.',
+  },
+};
+
+const ORG = {
+  orgName: 'Northwind',
+  sources: [{ name: 'warehouse', description: 'Orders, shipments and stock levels by region', ready: true }],
+};
+
+module.exports = { NOW, TIME_ZONE, USER, NOTES, MEETINGS, MEMORY, CALENDAR, TASKS, REMINDERS, SCREENS, RULES, FILES, ORG };

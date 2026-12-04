@@ -328,6 +328,7 @@ const EXPORT = Object.freeze({
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const EXPORT_FETCH = 1000;
+const EXPORT_IDLE_MS = 60000;
 
 function _bad(message) {
   return Object.assign(new Error(message), { status: 400 });
@@ -421,16 +422,34 @@ function _drop(test) {
   state.tools = state.tools.filter((r) => !test(r));
 }
 
-async function forgetUser(userId, { conversationId = null, db = _db() } = {}) {
+async function forgetUser(userId, { db = _db() } = {}) {
+  const id = _uuid(userId);
+  if (!id) return { calls: 0, tools: 0 };
+  _drop((r) => r.user_id === id);
+  await _settle();
+  const a = await db.query('DELETE FROM usage_calls WHERE user_id = $1', [id]);
+  const b = await db.query('DELETE FROM usage_tool_calls WHERE user_id = $1', [id]);
+  return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
+}
+
+async function unlinkUser(userId, { conversationId = null, person = false, db = _db() } = {}) {
   const id = _uuid(userId);
   if (!id) return { calls: 0, tools: 0 };
   const conv = conversationId == null ? null : String(conversationId);
-  _drop((r) => r.user_id === id && (conv == null || r.conversation_id === conv));
+  for (const r of state.calls.concat(state.tools)) {
+    if (r.user_id !== id) continue;
+    if (conv != null && r.conversation_id !== conv) continue;
+    r.conversation_id = null;
+    if (person && conv == null) r.user_id = null;
+  }
   await _settle();
-  const where = conv == null ? 'user_id = $1' : 'user_id = $1 AND conversation_id = $2';
-  const params = conv == null ? [id] : [id, conv];
-  const a = await db.query(`DELETE FROM usage_calls WHERE ${where}`, params);
-  const b = await db.query(`DELETE FROM usage_tool_calls WHERE ${where}`, params);
+  let sql;
+  let params;
+  if (conv != null) { sql = 'SET conversation_id = NULL WHERE user_id = $1 AND conversation_id = $2'; params = [id, conv]; }
+  else if (person) { sql = 'SET conversation_id = NULL, user_id = NULL WHERE user_id = $1'; params = [id]; }
+  else { sql = 'SET conversation_id = NULL WHERE user_id = $1 AND conversation_id IS NOT NULL'; params = [id]; }
+  const a = await db.query(`UPDATE usage_calls ${sql}`, params);
+  const b = await db.query(`UPDATE usage_tool_calls ${sql}`, params);
   return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
 }
 
@@ -444,10 +463,52 @@ async function forgetCompany(companyId, { db = _db() } = {}) {
   return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
 }
 
+function _queued() {
+  return Boolean(state.flushing || state.calls.length || state.tools.length);
+}
+
 async function drain(ms = 3000) {
-  let timer;
-  const late = new Promise((r) => { timer = setTimeout(r, ms); if (timer.unref) timer.unref(); });
-  try { await Promise.race([flush().catch(() => {}), late]); } finally { clearTimeout(timer); }
+  const end = Date.now() + ms;
+  while (_queued() && Date.now() < end) {
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(r, Math.max(0, end - Date.now())); if (timer.unref) timer.unref(); });
+    try { await Promise.race([(state.flushing || flush()).catch(() => {}), late]); } finally { clearTimeout(timer); }
+  }
+  return !_queued();
+}
+
+async function pipeExport(ex, res, { idleMs = EXPORT_IDLE_MS } = {}) {
+  let gone = false;
+  const onClose = () => { gone = true; };
+  res.on('close', onClose);
+  const room = () => new Promise((resolve) => {
+    let timer = null;
+    const done = (ok) => {
+      clearTimeout(timer);
+      res.removeListener('drain', onDrain);
+      res.removeListener('close', onEnd);
+      resolve(ok);
+    };
+    const onDrain = () => done(true);
+    const onEnd = () => done(true);
+    timer = setTimeout(() => done(false), idleMs);
+    if (timer.unref) timer.unref();
+    res.once('drain', onDrain);
+    res.once('close', onEnd);
+  });
+  let outcome = 'done';
+  try {
+    for await (const chunk of ex.chunks()) {
+      if (gone) { outcome = 'gone'; break; }
+      if (!res.write(chunk) && !(await room())) { outcome = 'idle'; break; }
+      if (gone) { outcome = 'gone'; break; }
+    }
+  } finally {
+    res.removeListener('close', onClose);
+  }
+  if (outcome === 'done') res.end();
+  else if (!res.destroyed) res.destroy();
+  return { outcome, rows: ex.rows };
 }
 
 function _reset(db = null) {
@@ -456,6 +517,6 @@ function _reset(db = null) {
 }
 
 module.exports = {
-  recordCall, recordEmbedding, recordTool, setConversation, flush, drain, rollUp, openExport, exportCsv, forgetUser, forgetCompany, anonymous, secret,
-  tokensOf, routeOf, context, sizeOf, csvCell, range, TOOL_KINDS, KEEP_MONTHS, QUEUE_MAX, CALL_COLS, TOOL_COLS, _state: state, _reset,
+  recordCall, recordEmbedding, recordTool, setConversation, flush, drain, rollUp, openExport, exportCsv, pipeExport, forgetUser, unlinkUser, forgetCompany, anonymous, secret,
+  tokensOf, routeOf, context, sizeOf, csvCell, range, TOOL_KINDS, KEEP_MONTHS, QUEUE_MAX, EXPORT_IDLE_MS, CALL_COLS, TOOL_COLS, _state: state, _reset,
 };

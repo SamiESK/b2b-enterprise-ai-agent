@@ -352,7 +352,8 @@ describe('the wiring', () => {
   });
 
   it('a standing-task ask does not also run its own web search', () => {
-    expect(ai).toMatch(/const _wantsWeb = !_hasShot && !_hasFile && !_namesOrgSource && !_standingAsk && !_ownDataAsk && \(/);
+    expect(ai).toMatch(/standingAsk: _standingAsk, ownDataAsk: _ownDataAsk, noteWrite: _noteWrite,/);
+    expect(require('../webGate').searchFirst({ standingAsk: true, looksCurrent: true })).toBe(false);
   });
 
   it('the server mounts the routes, starts the runner after it listens, and drains it on shutdown', () => {
