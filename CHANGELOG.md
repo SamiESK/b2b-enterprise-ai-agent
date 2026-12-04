@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Admin page: its own view-only sign-in, no organization list
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: the admin page no longer lists the server's organizations to anyone; it asks for the admin's email when there is more than one. Its sign-in now only opens the page's read pages, is refused by every other route, ends on the server at "Sign out", and never adds a non-admin to a company or takes a seat. The on-prem guide says IT must trust the server certificate in browsers before using the page.
+- Pull request: #96
+
 ### 2026-12-04  A data source tool's schema can no longer grow without limit
 - Requested by: internal (review)
 - Area: server
