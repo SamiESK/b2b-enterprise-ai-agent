@@ -366,17 +366,29 @@ ssh -L 19999:127.0.0.1:19999 -L 8080:127.0.0.1:8080 <user>@<server>
 ## Trusting an internal data source's certificate
 
 A data source on the client's network (for example an MCP server) often has a
-self-signed or internal-CA certificate. The API trusts this server's own
-certificate plus any added with `qm-onprem trust`:
+certificate from an internal CA. Add that CA with `qm-onprem trust`:
 
 ```
-sudo qm-onprem trust add datasource.pem datasource   # shows subject, expiry, SHA-256; restarts the API
+sudo qm-onprem trust add datasource.pem datasource   # shows subject, expiry, SHA-256 of each certificate; asks before adding
+sudo qm-onprem trust add datasource.pem datasource --yes   # the same, without asking (scripts)
 sudo qm-onprem trust list
 sudo qm-onprem trust remove datasource
 ```
 
-Compare the SHA-256 fingerprint with the one the data source's owner gives you
-before adding it. Added certificates live in `/data/quickmind/onprem/trusted-cas/`
-and are joined into `/data/quickmind/onprem/ca-bundle.pem` on every install,
-update and restart, so an update keeps them. The host must also be listed in
-`QM_PRIVATE_HOSTS` for the API to reach it.
+Compare each SHA-256 fingerprint with the one the CA's owner gives you before
+answering yes. A file may hold a chain (intermediate and root): every
+certificate in it is kept. A data source's own self-signed certificate (also
+with `CA:FALSE` or no basicConstraints) is accepted too. A certificate that has
+expired, or is neither a CA nor self-signed, is refused.
+
+An added CA is trusted only for data sources: the API uses it only when it
+reaches a host listed in `QM_PRIVATE_HOSTS` (by name, by IP address, or a name
+that resolves inside a listed range). Calls to the AI providers, Microsoft
+Graph, email, transcription and the license check-in keep the standard trust
+store, so a corporate CA (often also the TLS-inspection proxy's CA) cannot read
+them. Added certificates live in `/data/quickmind/onprem/trusted-cas/` and are
+joined into `/data/quickmind/onprem/data-source-cas.pem` (`QM_DATA_SOURCE_CAS`
+in the API) on every install, update and restart. An install from before this
+change had `/data/quickmind/onprem/ca-bundle.pem`; the next `qm-onprem update`
+keeps any CA found only there as `trusted-cas/migrated-<id>.pem` and removes the
+old file.
