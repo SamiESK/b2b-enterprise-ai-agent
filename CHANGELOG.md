@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Web answers with clickable sources, switched-off features, charts with data, data source tools
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update (no new app: works with app 1.1.0)
+- Effect: Web answers on the company's own Claude key carry [1], [2] marks where they cite, numbered as their sources, so the app shows source chips; an answer with no marks gets its sources as links the app turns into chips. Live figures come with their date, and a figure older than a day is called old. The agent knows which features the organization turned off (voice, daily brief, data analysis, and meetings, QuickDot and assistant actions in company apps): it says an admin can ask for them and never offers them. PowerPoint: no chart is drawn without real numbers, numbers written as text ("1,200", "1.2 billion") are read, a chart with no numbers given gets example figures marked illustrative, and an N-slide deck counts the title slide. Data source tools whose inputs use $ref, $defs or anyOf (Python MCP servers) keep their arrays and objects, so their calls are no longer rejected.
+- Pull request: #58
+
 ### 2026-12-04  Installing again keeps Docker's settings; the installer sets up the sandbox
 - Requested by: GOFSCO
 - Area: infra

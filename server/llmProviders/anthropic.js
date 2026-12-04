@@ -87,7 +87,7 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
   if (web) params.tools = [F.webSearchTool(model.native)];
   const promptUrls = web ? extractPromptUrls([{ content: system }, ...(messages || [])]) : null;
 
-  const run = { cites: createCollector(), results: createCollector(), length: 0 };
+  const run = { cites: createCollector(), results: createCollector(), length: 0, space: '', promptUrls };
   let usage = null;
   let final;
   for (let turn = 0; ; turn++) {
@@ -134,6 +134,14 @@ async function* _attempt(client, params, run, { auth, model }) {
   }
 }
 
+function _say(run, text) {
+  if (!text) return '';
+  const [said, space] = F.trailingSpace(run.space + text);
+  run.space = space;
+  run.length += said.length;
+  return said;
+}
+
 async function* _streamOnce(client, params, run, progress, { auth, maxRetries }) {
   const controller = new AbortController();
   let stalled = false;
@@ -145,7 +153,6 @@ async function* _streamOnce(client, params, run, progress, { auth, maxRetries })
   let finished = false;
 
   const blocks = new Map();
-  const found = [];
   try {
     arm();
     const s = client.messages.stream(params, { signal: controller.signal, ...(Number.isInteger(maxRetries) ? { maxRetries } : {}) });
@@ -154,20 +161,23 @@ async function* _streamOnce(client, params, run, progress, { auth, maxRetries })
       if (ev.type === 'message_start') {
         noteUserKeyOk(auth);
       } else if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'text') {
-        blocks.set(ev.index, { start: run.length, citations: [...(ev.content_block.citations || [])] });
-        if (ev.content_block.text) { run.length += ev.content_block.text.length; progress.said = true; yield ev.content_block.text; }
+        blocks.set(ev.index, { citations: [...(ev.content_block.citations || [])] });
+        const out = _say(run, ev.content_block.text);
+        if (out) { progress.said = true; yield out; }
       } else if (ev.type === 'content_block_delta') {
-        if (ev.delta.type === 'text_delta' && ev.delta.text) { run.length += ev.delta.text.length; progress.said = true; yield ev.delta.text; }
-        else if (ev.delta.type === 'citations_delta') { const b = blocks.get(ev.index); if (b) b.citations.push(ev.delta.citation); }
+        if (ev.delta.type === 'text_delta' && ev.delta.text) {
+          const out = _say(run, ev.delta.text);
+          if (out) { progress.said = true; yield out; }
+        } else if (ev.delta.type === 'citations_delta') { const b = blocks.get(ev.index); if (b) b.citations.push(ev.delta.citation); }
       } else if (ev.type === 'content_block_stop') {
         const b = blocks.get(ev.index);
-        if (b && b.citations.length) found.push(...F.citationAnnotations(b.citations, b.start, run.length));
         blocks.delete(ev.index);
+        const marks = b && b.citations.length ? F.citeMarks(run.cites.cite(F.citedPages(b.citations), run.promptUrls)) : '';
+        if (marks) { run.length += marks.length; yield marks; }
       }
     }
     const final = await s.finalMessage();
     finished = true;
-    if (found.length) run.cites.addAnnotations(found);
     run.results.addUrls(F.searchResultSources(final.content));
     return final;
   } catch (err) {

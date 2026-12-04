@@ -71,6 +71,40 @@ describe('a PowerPoint file', () => {
     expect(await d.text(d.slides[3])).toContain('graphicFrame');
   });
 
+  it('a chart with no real numbers is not drawn: all zero, empty or placeholder words', async () => {
+    const deck = (chart) => ({ type: 'pptx', title: 'Solar', slides: [{ title: 'Growth', bullets: ['Up every year'], chart }] });
+    for (const chart of [
+      { type: 'bar', title: 'Placeholder Values', labels: ['2020', '2021'], series: [{ name: 'GW', values: [0, 0] }] },
+      { type: 'bar', labels: ['2020', '2021'], series: [{ name: 'GW', values: ['TBD', 'n/a'] }] },
+      { type: 'bar', labels: ['2020', '2021'], series: [{ name: 'GW', values: [] }] },
+    ]) {
+      const d = await open(await generateFile(deck(chart)));
+      expect(d.charts).toHaveLength(0);
+      expect(d.slides).toHaveLength(2);
+      expect(await d.text(d.slides[1])).toContain('Up every year');
+    }
+  });
+
+  it('reads the numbers models write as text, and points given as objects or under "data"', async () => {
+    const d = await open(await generateFile({ type: 'pptx', slides: [{ title: 'Capacity', chart: { type: 'bar', labels: ['A', 'B', 'C', 'D', 'E'], series: [
+      { name: 'Text', values: ['1,200', '$1.2 billion', '-3.5%', '12k', '5 km'] },
+      { name: 'Objects', data: [{ value: 7 }, { y: '8' }, 'x', 9, null] },
+    ] } }] }));
+    expect(d.charts).toHaveLength(1);
+    const xml = await d.text(d.charts[0]);
+    for (const v of ['1200', '1200000000', '-3.5', '12000', '5', '7', '8', '9']) expect(xml).toContain(`<c:v>${v}</c:v>`);
+  });
+
+  it('the prompts count the title slide in the slides asked for, and fill a chart with no numbers with labelled example figures', () => {
+    const engine = read('actionEngine.js');
+    expect(engine).toContain('A deck of N slides has N slides in all, the title slide counted as slide 1, so N-1 entries in "slides", unless the user says the title slide is extra; when your reply names a slide by number, count the same way.');
+    expect(engine).toContain('When the user asks for a chart and gives no numbers, fill it with realistic example figures (from published figures you know, rounded), put "(illustrative)" in the chart title and say in your reply that the figures are illustrative; never leave values empty, zero or placeholder.');
+    const ai = read('routes/ai.js');
+    const spec = ai.slice(ai.indexOf('const _specSys = `'), ai.indexOf('`;', ai.indexOf('const _specSys = `')));
+    expect(spec).toContain('a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"');
+    expect(spec).toContain('a chart the user gave no numbers for gets realistic example figures with "(illustrative)" in its title, never empty, zero or placeholder values');
+  });
+
   it('carries the speaker notes and the table', async () => {
     const d = await open(await generateFile(Q3));
     const notes = (await Promise.all(d.names.filter((n) => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(n)).map(d.text))).join('\n');

@@ -147,15 +147,17 @@ describe('answers back in QuickMind\'s shapes', () => {
     expect(done.choices[0].finish_reason).toBe('stop');
   });
 
-  it('web citations become url_citation annotations spanning their block', () => {
-    expect(F.citationAnnotations([
+  it('web citations become the pages they cite, and their numbers become [n] marks', () => {
+    expect(F.citedPages([
       { type: 'web_search_result_location', url: 'https://a.example/x', title: 'A', cited_text: '...', encrypted_index: 'e' },
       { type: 'char_location', document_index: 0 },
       { type: 'web_search_result_location', url: 'https://b.example', title: null },
-    ], 10, 42)).toEqual([
-      { type: 'url_citation', url_citation: { url: 'https://a.example/x', title: 'A', start_index: 10, end_index: 42 } },
-      { type: 'url_citation', url_citation: { url: 'https://b.example', title: 'https://b.example', start_index: 10, end_index: 42 } },
+    ])).toEqual([
+      { url: 'https://a.example/x', title: 'A' },
+      { url: 'https://b.example', title: 'https://b.example' },
     ]);
+    expect(F.citeMarks([1, 3])).toBe('[1][3]');
+    expect(F.citeMarks([])).toBe('');
   });
 
   it('the web search tool is the basic version, capped', () => {

@@ -1,0 +1,68 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const F = require('../companyFeatures');
+const AE = require('../actionEngine');
+
+const all = (on) => Object.fromEntries(F.KEYS.map((k) => [k, { on, since: null }]));
+
+describe('the prompt knows what the organization turned off', () => {
+  it('voice off: said plainly as the organization\'s choice, never offered, not even in passing', () => {
+    const note = F.offNote({ ...all(true), voice: { on: false, since: null } }, { assistant: true });
+    expect(note).toMatch(/^\n\nTURNED OFF BY THE ORGANIZATION: Voice \(dictation, spoken commands, read aloud and AI Voice\); meetings \(recording and meeting notes\); QuickDot\. /);
+    expect(note).toContain('say plainly that it is turned off by their organization and that an admin can ask for it to be turned on');
+    expect(note).toContain('Never suggest using a feature that is off, never offer to start it, and never mention it in passing');
+    expect(note).toContain('do not say it helps when they dictate');
+  });
+
+  it('meetings and QuickDot are always off in company apps; assistant actions when the server has them off', () => {
+    const note = F.offNote(all(true), { assistant: false });
+    expect(note).toContain(': meetings (recording and meeting notes); QuickDot; assistant actions (doing things in the user\'s other apps on their computer).');
+    expect(note).not.toContain('Voice');
+    expect(note).not.toContain('dictate');
+    expect(F.offNote(null)).toContain(': meetings (recording and meeting notes); QuickDot; assistant actions');
+  });
+
+  it('every switch the admin can turn off is named when off', () => {
+    const note = F.offNote(all(false), { assistant: true });
+    expect(note).toContain('Voice (dictation, spoken commands, read aloud and AI Voice); the daily brief; data analysis (calculations and charts run on attached data); meetings');
+  });
+
+  it('only a company\'s requests carry it, in the live prompt', () => {
+    const note = F.offNote(all(false));
+    expect(AE.featuresNote({ companyName: 'Acme', featuresNote: note })).toBe(note);
+    expect(AE.featuresNote({ featuresNote: note })).toBe('');
+    expect(AE.featuresNote({ companyName: 'Acme' })).toBe('');
+    expect(AE.__prompt.livePrompt({ companyName: 'Acme', featuresNote: note }).endsWith(note)).toBe(true);
+    expect(AE.__prompt.livePrompt({})).toBe(AE.__prompt.COMBINED_SYSTEM_PROMPT);
+  });
+
+  it('the answer route reads the company\'s switches for it', () => {
+    const ai = readFileSync(require.resolve('../routes/ai.js'), 'utf8');
+    expect(ai).toContain("featuresNote: req.company ? offNote(await companyFeatures.current(req.company.id).catch(() => null), { assistant: _assistantOn }) : '',");
+  });
+});
+
+describe('a company request sends the note in its system prompt', () => {
+  const realFetch = globalThis.fetch;
+  const realKey = process.env.OPENROUTER_API_KEY;
+  afterEach(() => { globalThis.fetch = realFetch; if (realKey === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = realKey; });
+
+  it('with the company\'s own name for the dot', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-key-not-real';
+    const bodies = [];
+    globalThis.fetch = async (url, init) => {
+      bodies.push(JSON.parse(init.body));
+      const sse = [{ choices: [{ delta: { content: 'INTENT:general PASTE:false SEARCH:none IMAGES:none\nVoice is turned off by your organization.' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }] }]
+        .map((o) => `data: ${JSON.stringify(o)}\n\n`).join('') + 'data: [DONE]\n\n';
+      return { ok: true, status: 200, body: new Response(sse).body };
+    };
+    const note = F.offNote({ ...all(true), voice: { on: false, since: null } });
+    for await (const _ of AE.processCommandStream('', 'Turn on voice for me', 'professional', '', { preferredModel: 'claude-sonnet', companyName: 'Acme', featuresNote: note })) { void _; }
+    const sys = bodies[0].messages.find((m) => m.role === 'system').content;
+    const text = typeof sys === 'string' ? sys : sys.map((p) => p.text || '').join('');
+    expect(text).toContain('TURNED OFF BY THE ORGANIZATION: Voice (dictation, spoken commands, read aloud and AI Voice); meetings (recording and meeting notes); MagicDot; assistant actions');
+  });
+});

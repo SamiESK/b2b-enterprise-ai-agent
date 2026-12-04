@@ -222,7 +222,7 @@ describe('a paused web search is resumed', () => {
       sseResponse([start({ input_tokens: 60, output_tokens: 1 }), ...textBlock(0, 'Silver is $30.', cite('https://silver.example/', 'Silver')), ...end('end_turn', 8)]),
     ];
     const out = await onAnthropic(() => collect(G.llmStream('s', 'gold and silver?', SONNET, { web: true })));
-    expect(out.text).toBe('Gold is $2,400. Silver is $30.');
+    expect(out.text).toBe('Gold is $2,400.[1] Silver is $30.[2]');
     expect(calls).toHaveLength(2);
     expect(calls[0].body.tools).toEqual([{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }]);
     const [a, b] = calls.map((c) => c.body);
@@ -233,7 +233,7 @@ describe('a paused web search is resumed', () => {
     expect(last.content.map((x) => x.type)).toEqual(['server_tool_use', 'web_search_tool_result', 'text']);
     expect(b.tools).toEqual(a.tools);
     const sources = out.sentinels.find((s) => s.__annotations).__annotations;
-    expect(sources.map((s) => [s.url, s.span])).toEqual([['https://gold.example/', { start: 0, end: 16 }], ['https://silver.example/', { start: 16, end: 30 }]]);
+    expect(sources.map((s) => [s.n, s.url, s.span])).toEqual([[1, 'https://gold.example/', null], [2, 'https://silver.example/', null]]);
     expect(out.sentinels.find((s) => s.__usage).__usage).toMatchObject({ prompt_tokens: 100, completion_tokens: 28 });
   });
 
@@ -241,7 +241,7 @@ describe('a paused web search is resumed', () => {
     replies = [sseResponse(antText(['more. '], 'pause_turn'))];
     const out = await onAnthropic(() => collect(G.llmStream('s', 'hi', SONNET, { web: true })));
     expect(calls).toHaveLength(4);
-    expect(out.text).toBe('more. '.repeat(4));
+    expect(out.text).toBe('more. '.repeat(4).trimEnd());
     expect(calls[3].body.messages.filter((m) => m.role === 'assistant')).toHaveLength(3);
   });
 

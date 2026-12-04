@@ -172,13 +172,21 @@ function toOpenAiCompletion(message, modelId) {
   };
 }
 
-function citationAnnotations(citations, start, end) {
+function citedPages(citations) {
   const out = [];
   for (const c of citations || []) {
-    if (!c || c.type !== 'web_search_result_location' || !c.url) continue;
-    out.push({ type: 'url_citation', url_citation: { url: c.url, title: c.title || c.url, start_index: start, end_index: end } });
+    if (c && c.type === 'web_search_result_location' && c.url) out.push({ url: c.url, title: c.title || c.url });
   }
   return out;
+}
+
+function trailingSpace(text) {
+  const m = /[ \t]+$/.exec(text);
+  return m ? [text.slice(0, m.index), m[0]] : [text, ''];
+}
+
+function citeMarks(numbers) {
+  return (numbers || []).map((n) => `[${n}]`).join('');
 }
 
 function searchResultSources(content) {
@@ -194,5 +202,5 @@ function searchResultSources(content) {
 
 module.exports = {
   WEB_SEARCH_TOOL, WEB_SEARCH_TOOL_FILTERED, webSearchTool, addUsage, imageBlock, contentBlocks, systemBlocks, toAnthropic, toAnthropicTools,
-  normalizeUsage, textOf, toOpenAiCompletion, citationAnnotations, searchResultSources,
+  normalizeUsage, textOf, toOpenAiCompletion, citedPages, citeMarks, trailingSpace, searchResultSources,
 };

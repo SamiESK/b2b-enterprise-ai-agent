@@ -41,8 +41,69 @@ describe('which tools the assistant may call', () => {
       properties: { q: { type: 'string', description: 'words', minLength: 2 }, n: { type: ['integer', 'null'], maximum: 9 }, tags: { type: 'array', items: { type: 'string', format: 'uri' } }, 'bad key!': { type: 'string' } },
       required: ['q', 'missing'],
     });
-    expect(s).toEqual({ type: 'object', properties: { q: { type: 'string', description: 'words' }, n: { type: 'integer' }, tags: { type: 'array', items: { type: 'string' } } }, required: ['q'] });
+    expect(s).toEqual({ type: 'object', properties: { q: { type: 'string', description: 'words' }, n: { type: 'integer', maximum: 9 }, tags: { type: 'array', items: { type: 'string' } } }, required: ['q'] });
     expect(M.cleanSchema(undefined)).toEqual({ type: 'object', properties: {} });
+  });
+
+  it('a pydantic schema keeps its arrays of objects: local $ref resolved, anyOf with null collapsed (find_records)', () => {
+    const findRecords = {
+      type: 'object',
+      $defs: {
+        Filter: {
+          type: 'object', required: ['field', 'value'],
+          properties: {
+            field: { type: 'string', title: 'Field' },
+            match: { type: 'string', enum: ['equals', 'contains'], default: 'equals' },
+            value: { anyOf: [{ type: 'string' }, { type: 'integer' }, { type: 'number' }], title: 'Value' },
+          },
+        },
+      },
+      properties: {
+        table: { type: 'string', description: 'Table name' },
+        filters: { anyOf: [{ type: 'array', items: { $ref: '#/$defs/Filter' } }, { type: 'null' }], default: null, description: 'Conditions' },
+        fields: { anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }], default: null },
+        limit: { anyOf: [{ type: 'integer', minimum: 1, maximum: 500 }, { type: 'null' }], default: 50 },
+      },
+      required: ['table'],
+    };
+    expect(M.cleanSchema(findRecords)).toEqual({
+      type: 'object',
+      properties: {
+        table: { type: 'string', description: 'Table name' },
+        filters: {
+          type: 'array', description: 'Conditions',
+          items: {
+            type: 'object',
+            properties: {
+              field: { type: 'string', title: 'Field' },
+              match: { type: 'string', enum: ['equals', 'contains'], default: 'equals' },
+              value: { type: 'string', title: 'Value' },
+            },
+            required: ['field', 'value'],
+          },
+        },
+        fields: { type: 'array', items: { type: 'string' } },
+        limit: { type: 'integer', minimum: 1, maximum: 500, default: 50 },
+      },
+      required: ['table'],
+    });
+  });
+
+  it('a $ref that leads back to itself stops as an empty object; one that goes nowhere is a string', () => {
+    const tree = {
+      type: 'object',
+      definitions: {
+        Node: { type: 'object', properties: { name: { type: 'string' }, children: { type: 'array', items: { $ref: '#/definitions/Node' } } } },
+        Loop: { $ref: '#/definitions/Loop' },
+      },
+      properties: { root: { $ref: '#/definitions/Node' }, loop: { $ref: '#/definitions/Loop' }, lost: { $ref: '#/$defs/Missing' }, remote: { $ref: 'https://x.example/s.json' } },
+    };
+    expect(M.cleanSchema(tree).properties).toEqual({
+      root: { type: 'object', properties: { name: { type: 'string' }, children: { type: 'array', items: { type: 'object', properties: {} } } } },
+      loop: { type: 'object', properties: {} },
+      lost: { type: 'string' },
+      remote: { type: 'string' },
+    });
   });
 
   it('a function name every provider takes, unique in a request', () => {

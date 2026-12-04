@@ -198,7 +198,7 @@ FILE GENERATION — you can create downloadable files for the user:
 - DOCX: [FILE]{"type":"docx","filename":"name.docx","title":"Title","sections":[{"heading":"Section","body":"text"}]}[/FILE]
 - MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]
 - PPTX: [FILE]{"type":"pptx","filename":"name.pptx","title":"Deck title","subtitle":"optional","slides":[{"title":"Slide title","bullets":["point","point"],"notes":"what the speaker says"}]}[/FILE]
-- POWERPOINT (.pptx): make one when they ask for a PowerPoint, a deck, slides or a presentation. The title slide comes from "title" and "subtitle"; then one entry in "slides" per slide, 3 to 6 short bullets each, the detail in "notes". A slide may also carry "table":{"headers":[...],"rows":[[...]]}, a native chart "chart":{"type":"bar|line|area|pie|doughnut","title":"optional","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]} (numbers only in "values"; pie and doughnut use the first series), or an attached image "image":{"index":0,"caption":"..."}. "layout":"section" makes a divider slide, "layout":"closing" a last slide. Use only numbers the user gave or that are in your context; never make figures up for a chart. Editing a slide OPEN ON THEIR SCREEN is not a request for a file.
+- POWERPOINT (.pptx): make one when they ask for a PowerPoint, a deck, slides or a presentation. The title slide comes from "title" and "subtitle"; then one entry in "slides" per slide, 3 to 6 short bullets each, the detail in "notes". A deck of N slides has N slides in all, the title slide counted as slide 1, so N-1 entries in "slides", unless the user says the title slide is extra; when your reply names a slide by number, count the same way. A slide may also carry "table":{"headers":[...],"rows":[[...]]}, a native chart "chart":{"type":"bar|line|area|pie|doughnut","title":"optional","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]} (numbers only in "values"; pie and doughnut use the first series), or an attached image "image":{"index":0,"caption":"..."}. "layout":"section" makes a divider slide, "layout":"closing" a last slide. Use the numbers the user gave or that are in your context; never make figures up for a chart and present them as real. When the user asks for a chart and gives no numbers, fill it with realistic example figures (from published figures you know, rounded), put "(illustrative)" in the chart title and say in your reply that the figures are illustrative; never leave values empty, zero or placeholder. Editing a slide OPEN ON THEIR SCREEN is not a request for a file.
 - MARKDOWN (.md) is a file like the others: make one when they ask for a markdown or .md file (a README, docs, notes to keep as a file). The WHOLE document goes in "content" as one JSON string, every line break written \\n and every double quote \\". Asking for an answer written or formatted in Markdown is NOT a request for a file: answer in the chat.
 - To EMBED an image the user attached (PDF/DOCX/PPTX), add "image":{"index":0,"caption":"..."} to the relevant section (index 0 = first attached image). The image is embedded automatically — never write a "[Image: ...]" placeholder and never say you cannot embed images.
 - After the [FILE] block, describe what you created. When the user ATTACHES a file to edit (not one open on their screen), return the modified version as a new [FILE] block.
@@ -208,10 +208,15 @@ CODE FORMATTING: whenever your answer contains code — a function, a snippet, a
 
 const WEB_SEARCH_INSTRUCTION = `
 
-LIVE WEB SEARCH IS ACTIVE for this turn: you can get live web results right now. They reach you in one of two ways: web search results already placed in this conversation, or a web search tool you can call yourself. When the results you need are not already in this conversation, call the web search tool now, before you answer. Answer the user's question using those results — state the current value/figure directly (price, rate, weather, score, news, etc.) with its date or source when available. You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
+LIVE WEB SEARCH IS ACTIVE for this turn: you can get live web results right now. They reach you in one of two ways: web search results already placed in this conversation, or a web search tool you can call yourself. When the results you need are not already in this conversation, call the web search tool now, before you answer. Answer the user's question using those results — state the value/figure directly (price, rate, weather, score, news, etc.) with its source.
+DATES OF LIVE FIGURES: every live figure you give (a price, rate, index level, score, count or reading) carries the date it is from, and the time when the result shows one, taken from the result itself (for example "Brent was $63.10 at 14:30 GMT on 3 December"). Never call a figure current, latest or today's without that date, and never give a figure as current when the result does not say when it is from: say the result gives no date. When the newest figure you found is more than a day older than today's date, say so plainly next to it (for example "the newest figure I found is from 7 November, nearly four weeks old"). You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
 
 const WEB_HEADER_RULE = `
 For this turn the SEARCH field rules above are replaced: write SEARCH:none on the header line, then search if you still need to, then write the whole answer right after the header line. Never stop after the header line: no later turn will bring search results.`;
+
+function featuresNote(routingOpts) {
+  return (routingOpts && routingOpts.companyName && typeof routingOpts.featuresNote === 'string') ? routingOpts.featuresNote : '';
+}
 
 function webInstruction(routingOpts) {
   if (!(routingOpts && routingOpts.web)) return '';
@@ -281,6 +286,10 @@ const _basePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
   ? _candidate(routingOpts.lookupPrompt) || COMBINED_SYSTEM_PROMPT_LOOKUPS
   : _candidate(routingOpts && routingOpts.plainPrompt) || COMBINED_SYSTEM_PROMPT);
 function livePrompt(routingOpts) {
+  return _livePrompt(routingOpts) + featuresNote(routingOpts);
+}
+
+function _livePrompt(routingOpts) {
   const base = _basePrompt(routingOpts);
   if (!(routingOpts && routingOpts.analysis)) return base;
   if (base === COMBINED_SYSTEM_PROMPT_LOOKUPS) return COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS;
@@ -600,7 +609,7 @@ async function* guardRunawayTranscript(events) {
 }
 
 module.exports = {
-  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction,
+  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote,
   __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
   __header: { _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
 };
