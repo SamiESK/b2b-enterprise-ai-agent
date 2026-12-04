@@ -104,14 +104,17 @@ describe('a PowerPoint file', () => {
     expect(xml).not.toContain('<c:v>1</c:v>');
   });
 
-  it('the prompts count the title slide in the slides asked for, and fill a chart with no numbers with labelled example figures', () => {
+  it('the prompts count the title slide in the slides asked for, and never fill a chart with figures nobody gave', () => {
     const engine = read('actionEngine.js');
     expect(engine).toContain('A deck of N slides has N slides in all, the title slide counted as slide 1, so N-1 entries in "slides", unless the user says the title slide is extra; when your reply names a slide by number, count the same way.');
-    expect(engine).toContain('When the user asks for a chart and gives no numbers, fill it with realistic example figures (from published figures you know, rounded), put "(illustrative)" in the chart title and say in your reply that the figures are illustrative; never leave values empty, zero or placeholder.');
+    expect(engine).toContain('A chart\'s numbers come only from the user, the screen or this conversation, a lookup, a file or a web source you cite; never make figures up for a chart, not even as examples or estimates. When the user asks for a chart and none of these gives the numbers, ask them for the numbers, or make the deck without that chart and say in your reply why it is not there;');
     const ai = read('routes/ai.js');
     const spec = ai.slice(ai.indexOf('const _specSys = `'), ai.indexOf('`;', ai.indexOf('const _specSys = `')));
     expect(spec).toContain('a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"');
-    expect(spec).toContain('a chart the user gave no numbers for gets realistic example figures with "(illustrative)" in its title, never empty, zero or placeholder values');
+    expect(spec).toContain('a chart\'s numbers come only from the user, the screen or this conversation, a lookup, a file or a cited web source; with none of these, leave the chart out, never invent, estimate, zero or placeholder values');
+    for (const text of [engine, spec]) {
+      expect(text).not.toMatch(/example figures|illustrative|published figures you know/i);
+    }
   });
 
   it('carries the speaker notes and the table', async () => {

@@ -46,43 +46,135 @@ load_stack() {
   dc() {
     [ -f "$DATA/compose.env" ] || write_compose_env
     write_sandbox_env
-    write_ca_bundle
+    write_data_source_cas
     docker compose -p quickmind \
       -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" \
       --env-file "$DATA/compose.env" --env-file "$DATA/sandbox.env" "$@"
   }
 }
 
-write_ca_bundle() {
-  local dir="$DATA/onprem" out="$DATA/onprem/ca-bundle.pem" tmp f
+split_certs() {
+  mkdir -p "$2"
+  awk -v out="$2" '/-----BEGIN CERTIFICATE-----/ { n++; f = sprintf("%s/%03d.pem", out, n) } f { print > f } /-----END CERTIFICATE-----/ { if (f) close(f); f = "" }' "$1"
+}
+
+cert_fpr() { openssl x509 -in "$1" -noout -fingerprint -sha256 | cut -d= -f2; }
+
+cert_fprs() {
+  local tmp c
+  tmp="$(mktemp -d)"
+  split_certs "$1" "$tmp"
+  for c in "$tmp"/*.pem; do
+    [ -f "$c" ] || continue
+    cert_fpr "$c" 2>/dev/null || true
+  done
+  rm -rf "$tmp"
+}
+
+migrate_ca_bundle() {
+  local dir="$DATA/onprem" old="$DATA/onprem/ca-bundle.pem" tmp c f fpr known=" "
+  if [ -d "$old" ]; then rmdir "$old" 2>/dev/null || true; return 0; fi
+  [ -f "$old" ] || return 0
+  [ -f "$dir/cert.pem" ] && known+="$(cert_fprs "$dir/cert.pem" | tr '\n' ' ')"
+  for f in "$dir"/trusted-cas/*.pem; do
+    [ -f "$f" ] && known+="$(cert_fprs "$f" | tr '\n' ' ')"
+  done
+  tmp="$(mktemp -d)"
+  split_certs "$old" "$tmp"
+  for c in "$tmp"/*.pem; do
+    [ -f "$c" ] || continue
+    fpr="$(cert_fpr "$c" 2>/dev/null)" || continue
+    case "$known" in *" $fpr "*) continue ;; esac
+    f="$dir/trusted-cas/migrated-$(printf '%s' "$fpr" | tr -d : | tr 'A-F' 'a-f' | cut -c1-12).pem"
+    ( umask 022; cp "$c" "$f" )
+    known+="$fpr "
+    echo "qm-onprem: kept $(openssl x509 -in "$c" -noout -subject | cut -d= -f2-) from the old ca-bundle.pem as $(basename "$f" .pem)" >&2
+  done
+  rm -rf "$tmp" "$old"
+}
+
+write_data_source_cas() {
+  local dir="$DATA/onprem" out="$DATA/onprem/data-source-cas.pem" tmp certs c f n
   mkdir -p "$dir/trusted-cas"
+  migrate_ca_bundle
   tmp="$(mktemp)"
-  [ -f "$dir/cert.pem" ] && cat "$dir/cert.pem" >> "$tmp"
+  certs="$(mktemp -d)"
   for f in "$dir"/trusted-cas/*.pem; do
     [ -f "$f" ] || continue
-    if openssl x509 -in "$f" -noout 2>/dev/null; then
-      printf '\n' >> "$tmp"
-      openssl x509 -in "$f" >> "$tmp"
-    else
-      echo "qm-onprem: skipping $f: not a certificate" >&2
-    fi
+    rm -f "$certs"/*.pem
+    split_certs "$f" "$certs"
+    n=0
+    for c in "$certs"/*.pem; do
+      [ -f "$c" ] || continue
+      if ! openssl x509 -in "$c" -noout 2>/dev/null; then
+        echo "qm-onprem: skipping part of $f: not a certificate" >&2
+      elif ! openssl x509 -in "$c" -noout -checkend 0 >/dev/null; then
+        echo "qm-onprem: skipping an expired certificate in $f" >&2
+      else
+        openssl x509 -in "$c" >> "$tmp"
+        n=$((n + 1))
+      fi
+    done
+    [ "$n" -gt 0 ] || echo "qm-onprem: $f adds no certificate" >&2
   done
   if [ -d "$out" ]; then rmdir "$out" 2>/dev/null || die "$out is a folder; remove it"; fi
   cat "$tmp" > "$out"
   chmod 644 "$out"
-  rm -f "$tmp"
+  rm -rf "$tmp" "$certs"
+}
+
+is_ca() { openssl x509 -in "$1" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE'; }
+
+is_self_signed() {
+  [ "$(openssl x509 -in "$1" -noout -subject)" = "subject=$(openssl x509 -in "$1" -noout -issuer | cut -d= -f2-)" ] \
+    && openssl verify -CAfile "$1" "$1" >/dev/null 2>&1
+}
+
+show_certs() {
+  local c n=0
+  for c in "$1"/*.pem; do
+    [ -f "$c" ] || continue
+    n=$((n + 1))
+    echo "certificate $n"
+    if is_ca "$c"; then echo "  kind:        CA"; else echo "  kind:        self-signed server certificate"; fi
+    echo "  subject:     $(openssl x509 -in "$c" -noout -subject | cut -d= -f2-)"
+    echo "  issuer:      $(openssl x509 -in "$c" -noout -issuer | cut -d= -f2-)"
+    echo "  valid until: $(openssl x509 -in "$c" -noout -enddate | cut -d= -f2)"
+    echo "  sha256:      $(cert_fpr "$c")"
+  done
+}
+
+check_ca_certs() {
+  local c subject n=0
+  for c in "$1"/*.pem; do
+    [ -f "$c" ] || continue
+    openssl x509 -in "$c" -noout 2>/dev/null || die "$2 holds something that is not a PEM certificate"
+    subject="$(openssl x509 -in "$c" -noout -subject | cut -d= -f2-)"
+    is_ca "$c" || is_self_signed "$c" \
+      || die "not a CA or self-signed certificate: ${subject}. Add the CA that signed the data source's certificate"
+    openssl x509 -in "$c" -noout -checkend 0 >/dev/null || die "expired: ${subject}"
+    n=$((n + 1))
+  done
+  [ "$n" -gt 0 ] || die "$2 is not a PEM certificate"
 }
 
 cmd_trust() {
-  local sub="${1:-list}" dir="$DATA/onprem/trusted-cas" file name
+  local sub="${1:-list}" dir="$DATA/onprem/trusted-cas" file="" name="" yes="" arg answer
   mkdir -p "$dir"
   case "$sub" in
     list)
       for file in "$dir"/*.pem; do
         [ -f "$file" ] || continue
-        printf '%s\t%s\t%s\n' "$(basename "$file" .pem)" \
-          "$(openssl x509 -in "$file" -noout -enddate | cut -d= -f2)" \
-          "$(openssl x509 -in "$file" -noout -fingerprint -sha256 | cut -d= -f2)"
+        TRUST_TMP="$(mktemp -d)"
+        split_certs "$file" "$TRUST_TMP"
+        for arg in "$TRUST_TMP"/*.pem; do
+          [ -f "$arg" ] || continue
+          printf '%s\t%s\t%s\t%s\n' "$(basename "$file" .pem)" \
+            "$(openssl x509 -in "$arg" -noout -enddate | cut -d= -f2)" \
+            "$(cert_fpr "$arg")" \
+            "$(openssl x509 -in "$arg" -noout -subject | cut -d= -f2-)"
+        done
+        rm -rf "$TRUST_TMP"
       done
       return 0 ;;
     remove)
@@ -91,22 +183,36 @@ cmd_trust() {
       [ -f "$dir/$name.pem" ] || die "no trusted certificate named $name"
       rm -f "$dir/$name.pem" ;;
     add)
-      file="${2:-}" name="${3:-}"
-      [ -f "$file" ] || die "usage: qm-onprem trust add <pem file> <name>"
+      shift
+      for arg in "$@"; do
+        case "$arg" in
+          --yes|-y) yes=1 ;;
+          *) if [ -z "$file" ]; then file="$arg"; elif [ -z "$name" ]; then name="$arg"; else die "usage: qm-onprem trust add <pem file> <name> [--yes]"; fi ;;
+        esac
+      done
+      [ -f "$file" ] || die "usage: qm-onprem trust add <pem file> <name> [--yes]"
       [[ "$name" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || die "give a short name: lower case letters, digits, dot, dash"
-      openssl x509 -in "$file" -noout 2>/dev/null || die "$file is not a PEM certificate"
-      echo "subject:     $(openssl x509 -in "$file" -noout -subject | cut -d= -f2-)"
-      echo "valid until: $(openssl x509 -in "$file" -noout -enddate | cut -d= -f2)"
-      echo "sha256:      $(openssl x509 -in "$file" -noout -fingerprint -sha256 | cut -d= -f2)"
-      ( umask 022; openssl x509 -in "$file" -out "$dir/$name.pem" ) ;;
-    *) die "usage: qm-onprem trust {list|add <pem file> <name>|remove <name>}" ;;
+      TRUST_TMP="$(mktemp -d)"
+      trap 'rm -rf "${TRUST_TMP:-}"' EXIT
+      split_certs "$file" "$TRUST_TMP"
+      check_ca_certs "$TRUST_TMP" "$file"
+      show_certs "$TRUST_TMP"
+      echo "Only data sources listed in QM_PRIVATE_HOSTS will trust this. Compare each SHA-256 with the one the CA's owner gave you."
+      if [ -z "$yes" ]; then
+        printf 'Trust it? [y/N] '
+        read -r answer || answer=""
+        [[ "$answer" =~ ^([Yy]|[Yy][Ee][Ss])$ ]] || die "not added"
+      fi
+      ( umask 022; cat "$TRUST_TMP"/*.pem > "$dir/$name.pem" )
+      rm -rf "$TRUST_TMP" ;;
+    *) die "usage: qm-onprem trust {list|add <pem file> <name> [--yes]|remove <name>}" ;;
   esac
   load_stack
   take_lock
-  write_ca_bundle
+  write_data_source_cas
   dc up -d --force-recreate api
   wait_health "$INSTALLED_TAG"
-  log "the API now trusts: this server's certificate and $(find "$dir" -name '*.pem' | wc -l) added certificate(s)"
+  log "data sources listed in QM_PRIVATE_HOSTS now trust $(find "$dir" -name '*.pem' | wc -l) added certificate file(s); AI providers and other services keep the standard trust store"
 }
 
 write_sandbox_env() {
@@ -476,5 +582,5 @@ case "${1:-}" in
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|sandbox|gvisor|trust [list|add <pem> <name>|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]}" >&2; exit 1 ;;
 esac

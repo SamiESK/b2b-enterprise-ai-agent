@@ -2,10 +2,13 @@
 
 
 const dns = require('dns');
+const fs = require('fs');
 const net = require('net');
-const { Agent, fetch: undiciFetch } = require('undici');
+const tls = require('tls');
+const { Agent, buildConnector, fetch: undiciFetch } = require('undici');
 
 const MAX_REDIRECTS = 5;
+const DATA_SOURCE_CAS_ENV = 'QM_DATA_SOURCE_CAS';
 
 class BlockedUrlError extends Error {
   constructor(message) { super(message); this.name = 'BlockedUrlError'; this.code = 'blocked_url'; }
@@ -90,7 +93,32 @@ function _privateAllow(envName = 'QM_PRIVATE_HOSTS') {
 const _NEVER_V4 = [['0.0.0.0', 8], ['127.0.0.0', 8], ['169.254.0.0', 16]].map(([b, n]) => [_v4ToInt(b), n]);
 const _inV4 = (ip, list) => { const n = _v4ToInt(ip); return list.some(([base, bits]) => n >= base && n < base + 2 ** (32 - bits)); };
 
-function _makeGuard(envName, maxRedirects = MAX_REDIRECTS) {
+function _readCas(file) {
+  if (!file) return '';
+  let pem = '';
+  try { pem = fs.readFileSync(file, 'utf8'); } catch { return ''; }
+  return /-----BEGIN CERTIFICATE-----/.test(pem) ? pem : '';
+}
+
+function _makeConnector({ lookup, listedName, listedAddress, cas }) {
+  const plain = buildConnector({ lookup });
+  if (!cas) return plain;
+  const trusted = buildConnector({ lookup, ca: [...tls.rootCertificates, cas] });
+  return function connect(opts, callback) {
+    if (opts.protocol !== 'https:') return plain(opts, callback);
+    const host = String(opts.hostname || '').replace(/^\[|\]$/g, '');
+    if (listedName(host)) return trusted(opts, callback);
+    if (net.isIP(host)) return plain(opts, callback);
+    lookup(host, { all: true }, (err, list) => {
+      if (err) return callback(err);
+      const addrs = Array.isArray(list) ? list : [];
+      if (!addrs.length || !addrs.every((a) => listedAddress(host, a.address))) return plain(opts, callback);
+      return trusted({ ...opts, hostname: addrs[0].address, servername: opts.servername || host }, callback);
+    });
+  };
+}
+
+function _makeGuard(envName, maxRedirects = MAX_REDIRECTS, casEnv = '') {
   function allowedPrivate(hostname, ip) {
     const { hosts, cidrs } = _privateAllow(envName);
     if (!hosts.size && !cidrs.length) return false;
@@ -153,7 +181,8 @@ function _makeGuard(envName, maxRedirects = MAX_REDIRECTS) {
     };
   }
 
-  const dispatcher = new Agent({ connect: { lookup: guardedLookup } });
+  const cas = casEnv ? _readCas(process.env[casEnv]) : '';
+  const dispatcher = new Agent({ connect: _makeConnector({ lookup: guardedLookup, listedName: _listedHost, listedAddress: allowedPrivate, cas }) });
   const guardedFetch = (url, opts) => undiciFetch(url, { ...opts, dispatcher });
   return { allowedPrivate, checkUrl, guardedLookup, makeSafeFetch, safeFetch: makeSafeFetch(guardedFetch) };
 }
@@ -173,7 +202,7 @@ function _withUrl(res, finalUrl) {
   return res;
 }
 
-const _main = _makeGuard('QM_PRIVATE_HOSTS');
+const _main = _makeGuard('QM_PRIVATE_HOSTS', MAX_REDIRECTS, DATA_SOURCE_CAS_ENV);
 const WEB_PAGE_HOSTS_ENV = 'QM_WEB_PAGE_HOSTS';
 const WEB_PAGE_MAX_REDIRECTS = 3;
 const webPages = _makeGuard(WEB_PAGE_HOSTS_ENV, WEB_PAGE_MAX_REDIRECTS);
@@ -182,4 +211,4 @@ const _guardedLookup = _main.guardedLookup;
 const _makeSafeFetch = _main.makeSafeFetch;
 const safeFetch = _main.safeFetch;
 
-module.exports = { safeFetch, checkUrl, isBlockedAddress, allowedPrivate, BlockedUrlError, _guardedLookup, _makeSafeFetch, MAX_REDIRECTS, webPages, WEB_PAGE_HOSTS_ENV, WEB_PAGE_MAX_REDIRECTS };
+module.exports = { safeFetch, checkUrl, isBlockedAddress, allowedPrivate, BlockedUrlError, _guardedLookup, _makeSafeFetch, MAX_REDIRECTS, webPages, WEB_PAGE_HOSTS_ENV, WEB_PAGE_MAX_REDIRECTS, DATA_SOURCE_CAS_ENV, _makeConnector, _readCas };

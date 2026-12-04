@@ -34,6 +34,20 @@ An entry:
 - Effect: When a data source tool input accepts either text or a list or object (`anyOf`/`oneOf`), the model is now shown the list or object form instead of only the first choice, so it can send what the tool really takes. Issue #105.
 - Pull request: #108
 
+### 2026-12-04  On-prem: an added CA is trusted only for listed data sources
+- Requested by: internal
+- Area: server, infra
+- Needs: server update and the new stack bundle (for qm-onprem); no new app
+- Effect: A CA added with `qm-onprem trust add` is no longer put in the API's default trust store. Only data-source requests to hosts in `QM_PRIVATE_HOSTS` use it; AI providers, Microsoft Graph, email, transcription and the license check-in keep the standard trust store. `trust add` keeps every certificate of a chain file, refuses a certificate that has expired or is neither a CA nor a data source's own self-signed certificate, and shows each fingerprint and asks before adding (`--yes` for scripts). The next `qm-onprem update` moves an existing install over by itself, so a data source trusted today keeps working. Issue #90.
+- Pull request: #103
+
+### 2026-12-04  Charts: no made-up figures when nobody gave the numbers
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: A chart in a deck or file uses only numbers from the user, the screen or this conversation, a lookup, a file or a cited web source. With none of those, the agent asks for the numbers or makes the deck without that chart and says why, instead of filling it with example figures marked illustrative. Issue #81.
+- Pull request: #98
+
 ### 2026-12-04  Usage ledger: deleting chats keeps the costs; shutdown writes every queued row; stalled exports are stopped
 - Requested by: internal (review)
 - Area: server, desktop
