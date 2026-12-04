@@ -774,8 +774,8 @@ async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.call
   let session, release;
   try {
     release = await LIM.acquire(stop.signal);
-    const fetch = LIM.cappedFetch(mcp.mcpFetch, { maxBytes: LIM.readMaxBytes(maxChars), signal: stop.signal, seen });
-    session = await mcp.openSession(provider, server.server_url, { fetch, signal: stop.signal });
+    const limit = (base) => LIM.cappedFetch(base, { maxBytes: LIM.readMaxBytes(maxChars), signal: stop.signal, seen });
+    session = await mcp.openSession(provider, server.server_url, { limit, signal: stop.signal });
     const result = await session.client.callTool({ name: toolName, arguments: args && typeof args === 'object' ? args : {} }, undefined,
       { signal: stop.signal, timeout: timeoutMs + 1000 });
     return resultText(result, { maxChars, cut: seen.cut });
