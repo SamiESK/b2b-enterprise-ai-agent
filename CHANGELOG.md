@@ -31,7 +31,7 @@ An entry:
 - Requested by: internal
 - Area: server, docs
 - Needs: server update (no new app); the change to the ledger tables is made on start and is safe on a server that already has them
-- Effect: Deleting an account, a company, one chat or all chats ("Wipe all data") now also deletes that person's or company's detail rows in the usage ledger; the monthly totals, which name no person, are kept. The export takes at most 13 months, refuses days that do not exist, can be limited to one company (`company=<id>`), and is written as it is read instead of being built in memory. Failed tool uses are counted in a new `failed_rows` column, not in `unpriced_rows`. The queue is written on shutdown. Detail is still kept 13 months (ADR 0048 says why; to be confirmed). Issue #92.
+- Effect: Deleting an account, a company, one chat or all chats ("Wipe all data") now also deletes that person's or company's detail rows in the usage ledger; the monthly totals, which name no person, are kept. The export takes at most 13 months, refuses days that do not exist, can be limited to one company (`company=<id>`), and is written as it is read instead of being built in memory. Failed tool uses are counted in a new `failed_rows` column, not in `unpriced_rows`. The queue is written on shutdown. Detail is still kept 13 months (ADR 0050 says why; to be confirmed). Issue #92.
 - Pull request: #100
 
 ### 2026-12-04  A data source tool's schema can no longer grow without limit

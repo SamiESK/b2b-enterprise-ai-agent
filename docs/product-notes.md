@@ -1984,7 +1984,7 @@ and does not follow edits. So:
   (`PROTECT_CODE=1`); make the package public once. `server-trust.test.js`;
   `infra/onprem/README.md` is the install guide. Don't put a GitHub token on a
   customer's server, and don't widen the app's trust beyond the one pinned cert.
-- **The usage ledger's retention and deletion: ADR 0048** (2026-12-04).
+- **The usage ledger's retention and deletion: ADR 0050** (2026-12-04).
   `usage_calls` and `usage_tool_calls` keep detail 13 months for costing (the
   activity console keeps 120 days; the reason is in the ADR), then
   `rollUp` folds them into `usage_monthly`, which names no person. A deletion

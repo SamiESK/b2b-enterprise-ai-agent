@@ -1,6 +1,6 @@
-# ADR 0048: The usage ledger: what it keeps, for how long, and when it is deleted
+# ADR 0050: The usage ledger: what it keeps, for how long, and when it is deleted
 
-Date: 2026-12-04 · Status: accepted (built; retention to be confirmed by the owner and Sami)
+Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami; retention to be confirmed by the owner and Sami)
 
 ## Context
 
@@ -23,10 +23,9 @@ real database.
 1. **Detail is kept 13 months, then rolled up.** This is longer than the
    activity console's 120 days on purpose. The two answer different questions:
    the console shows an admin what people did recently, so it is kept short; the
-   ledger is for costing, and the owner chose 13 months so a full year can be
-   compared with the same month a year before (seasonal costs, yearly contract
-   and price reviews, a client's annual true-up) with one month of margin for
-   the month still open. After 13 months only the monthly totals remain, and
+   ledger is for costing, and the owner chose 13 months for package costing; a likely reason, still to be
+   confirmed by the owner, is comparing a full year with the same month a year
+   before, with one month of margin for the month still open. After 13 months only the monthly totals remain, and
    they name no person. **Open:** the owner and Sami to confirm 13 months; the
    number is `KEEP_MONTHS` in `server/usageLedger.js` and the roll-up job reads it.
 2. **A person's or company's detail goes when they are deleted.** No foreign
