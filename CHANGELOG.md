@@ -27,6 +27,28 @@ An entry:
 
 ## Unreleased
 
+## v1.1.1, 2026-12-04
+
+### 2026-12-04  Voice off: the keys start nothing and the pill says why
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: when an organization has voice turned off, a voice hotkey never
+  opens the mic; the first three presses show "Voice is off for <company> ·
+  Type in the strip instead", then the key does nothing. The app learns the
+  switch from the server's first refusal instead of waiting for its next
+  check. The pill is one button, the logo and "Ask <company>", that opens
+  the strip, and Settings › Shortcuts shows one card in place of the voice
+  shortcuts
+
+### 2026-12-04  The strip stays open when the person opened it
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: the strip's minimize timer applies only when the strip opened
+  itself to show an answer; opened by the person (pill, strip hotkey, tray),
+  it stays open until they minimize it, even after answering
+
 ### 2026-12-04  A link that cannot be read no longer gives an empty answer
 - Requested by: GOFSCO
 - Area: server, desktop
@@ -47,7 +69,6 @@ An entry:
   even with nothing typed; it used to be dropped without a word. Up to 5
   attachments, photos and documents together. A file that cannot be picked
   or read says why.
-- Pull request: none yet (branch `fix/strip-attach`)
 
 ## v1.1.0, 2026-12-03
 
