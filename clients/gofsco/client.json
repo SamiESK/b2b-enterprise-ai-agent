@@ -4,7 +4,7 @@
   "edition": "onprem",
   "api": "https://192.168.0.101",
   "versions": {
-    "test": "v1.1.0",
+    "test": "v1.1.1",
     "live": null
   }
 }
