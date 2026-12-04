@@ -267,17 +267,24 @@ async function _draft(skillId, by, db) {
   if (!last.published_at) return last;
   const next = Number(last.version) + 1;
   const ins = await db.query(
-    `INSERT INTO company_skill_versions (skill_id, version, description, instructions, reference_text, required_text, required_tools, output, created_by)
-     SELECT skill_id, $2, description, instructions, reference_text, required_text, required_tools, output, $3
-       FROM company_skill_versions WHERE skill_id = $1 AND version = $4
-     RETURNING *`,
+    `WITH made AS (
+       INSERT INTO company_skill_versions (skill_id, version, description, instructions, reference_text, required_text, required_tools, output, created_by)
+       SELECT skill_id, $2::int, description, instructions, reference_text, required_text, required_tools, output, $3::uuid
+         FROM company_skill_versions WHERE skill_id = $1 AND version = $4::int
+       ON CONFLICT (skill_id, version) DO NOTHING
+       RETURNING *
+     ), copied AS (
+       INSERT INTO company_skill_files (skill_id, version, kind, filename, mime, size, sha256, bytes, markers, checks, text_extract)
+       SELECT f.skill_id, made.version, f.kind, f.filename, f.mime, f.size, f.sha256, f.bytes, f.markers, f.checks, f.text_extract
+         FROM company_skill_files f JOIN made ON made.skill_id = f.skill_id
+        WHERE f.version = $4::int
+     )
+     SELECT * FROM made`,
     [skillId, next, _uuid(by), Number(last.version)]);
-  await db.query(
-    `INSERT INTO company_skill_files (skill_id, version, kind, filename, mime, size, sha256, bytes, markers, checks, text_extract)
-     SELECT skill_id, $2, kind, filename, mime, size, sha256, bytes, markers, checks, text_extract
-       FROM company_skill_files WHERE skill_id = $1 AND version = $3`,
-    [skillId, next, Number(last.version)]);
-  return ins.rows[0];
+  if (ins.rows[0]) return ins.rows[0];
+  const again = await db.query('SELECT * FROM company_skill_versions WHERE skill_id = $1 AND version = $2', [skillId, next]);
+  if (!again.rows[0] || again.rows[0].published_at) throw httpError(409, 'published');
+  return again.rows[0];
 }
 
 async function saveDraft(companyId, skillId, by, body, { db = pool } = {}) {
@@ -396,13 +403,16 @@ async function _published(companyId, db, now) {
   return rows;
 }
 
-async function offered(companyId, userId, { db = pool, now = Date.now() } = {}) {
+async function _usable(companyId, userId, { db = pool, now = Date.now() } = {}) {
   const id = _uuid(companyId);
   const uid = _uuid(userId);
   if (!id || !uid) return [];
   const rows = await _published(id, db, now);
-  return rows.slice(0, SHOWN_MAX)
-    .map((r) => ({ id: r.id, slug: r.slug, name: r.name, description: r.description, version: Number(r.version) }));
+  return rows.map((r) => ({ id: r.id, slug: r.slug, name: r.name, description: r.description, version: Number(r.version) }));
+}
+
+async function offered(companyId, userId, opts = {}) {
+  return (await _usable(companyId, userId, opts)).slice(0, SHOWN_MAX);
 }
 
 async function enabledFor(company) {
@@ -417,7 +427,7 @@ function pick(list, asked) {
 }
 
 async function load(companyId, userId, { id: skillId, slug } = {}, { db = pool, now = Date.now() } = {}) {
-  const list = await offered(companyId, userId, { db, now });
+  const list = await _usable(companyId, userId, { db, now });
   const sid = _uuid(skillId);
   const s = sid ? list.find((x) => x.id === sid) : pick(list, slug);
   if (!s) return null;
@@ -441,6 +451,29 @@ async function templateFor(loaded, name, { db = pool } = {}) {
   if (!f) return null;
   const { rows } = await db.query(
     'SELECT filename, bytes FROM company_skill_files WHERE skill_id = $1 AND version = $2 AND filename = $3', [loaded.id, loaded.version, f.filename]);
+  return rows[0] ? { filename: rows[0].filename, bytes: Buffer.from(rows[0].bytes) } : null;
+}
+
+function madeSpec(spec, loaded) {
+  if (!spec || !spec.template || !loaded || !_uuid(loaded.id)) return spec;
+  return { ...spec, skill: { id: loaded.id, version: Number(loaded.version) } };
+}
+
+async function templateOfSpec(userId, spec, { db = pool } = {}) {
+  const uid = _uuid(userId);
+  const from = spec && spec.skill && typeof spec.skill === 'object' ? spec.skill : {};
+  const sid = _uuid(from.id);
+  const name = spec && typeof spec.template === 'string' ? spec.template.trim() : '';
+  if (!uid || !sid || !Number.isInteger(from.version) || from.version < 1 || !name) return null;
+  const { rows } = await db.query(
+    `SELECT f.filename, f.bytes
+       FROM company_skill_files f
+       JOIN company_skill_versions v ON v.skill_id = f.skill_id AND v.version = f.version AND v.published_at IS NOT NULL
+       JOIN company_skills s ON s.id = f.skill_id
+       JOIN company_members m ON m.company_id = s.company_id AND m.user_id = $1
+      WHERE f.skill_id = $2 AND f.version = $3 AND lower(f.filename) = lower($4)
+      LIMIT 1`,
+    [uid, sid, from.version, name]);
   return rows[0] ? { filename: rows[0].filename, bytes: Buffer.from(rows[0].bytes) } : null;
 }
 
@@ -533,5 +566,5 @@ module.exports = {
   NAME_MAX, DESC_MAX, INSTR_MAX, REF_MAX, REQUIRED_MAX, SHOWN_MAX, PER_COMPANY, FILES_PER_VERSION, TTL_MS, LEDGER_SOURCE, MESSAGES,
   slugOf, cleanTools, cleanOutput, cleanVersion, cleanSkill,
   list, get, create, update, saveDraft, putFile, removeFile, publish, archive,
-  offered, enabledFor, pick, load, templateFor, skillsContext, skillBlock, withRequired, RULES_PHRASE, step, recordUse, sameCompany, bust,
+  offered, enabledFor, pick, load, templateFor, madeSpec, templateOfSpec, skillsContext, skillBlock, withRequired, RULES_PHRASE, step, recordUse, sameCompany, bust,
 };

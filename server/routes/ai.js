@@ -1466,11 +1466,12 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         const { buffer, mime, filename } = _tpl
           ? await require('../fileTemplates').generate(spec, _tpl, _fileImages)
           : await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
-        require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
+        const _madeSpec = _tpl ? _SK.madeSpec(spec, _skill) : spec;
+        require('../generatedFiles').keep(userId, _madeSpec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
-        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec } })}\n\n`);
-        _made.file = { filename, size, spec };
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec: _madeSpec } })}\n\n`);
+        _made.file = { filename, size, spec: _madeSpec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
         logger.info('ai', `File generated: ${filename} (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: _tpl ? 'template' : 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }

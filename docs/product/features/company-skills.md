@@ -1,6 +1,6 @@
 # Company skills
 
-Last updated: 2026-12-04 19:56 UTC
+Last updated: 2026-12-04 21:49 UTC
 Maintained by: EWP
 Status: draft
 
@@ -29,11 +29,15 @@ fits, or uses the one a library prompt names.
 - Draft, publish, archive. A published version is never changed: editing makes
   the next draft version (with the same files), and publishing an older
   version again rolls back. The database itself refuses changes to a
-  published version or its files.
+  published version or its files. One thing may change: when the account of
+  the admin who wrote a version is deleted, the version stays and only its
+  author is cleared. Two admins saving at the same moment work on the same
+  new draft.
 - Who may use a skill: everyone in the company. Every member is offered every
   published skill.
 - With each request the agent sees a short SKILLS list (name and when to use
-  it, up to 30). When one fits, it asks for it with a `SKILL:` field in its
+  it, the first 30 in the admin's order; a skill past the first 30 is still
+  used when a request or a library prompt names it). When one fits, it asks for it with a `SKILL:` field in its
   first line, the same way it asks for a lookup or a calculation. The server
   checks the name against the list it offered, loads the published version,
   shows the step "Using the ... skill", and runs the answer once more with the
@@ -60,6 +64,10 @@ fits, or uses the one a library prompt names.
   placeholder names, never the template's text.
 - Each use is one row in the usage ledger (`skill`, `slug@vN`), and a file
   made from a template is a `file` row from `template`.
+- A file made from a template records the skill and version it came from.
+  When it is sent or saved after the kept copy is gone (24 hours), the server
+  builds it again from the same template, for a member of the skill's
+  organization only. Images and charts are not put back in.
 - Admins manage skills with `/api/enterprise/skills/manage` (list, get,
   create, change, save draft, add or remove a template, publish, archive);
   members list theirs with `GET /api/enterprise/skills`. The provider uses
@@ -76,7 +84,8 @@ fits, or uses the one a library prompt names.
 
 ## Limits and known issues
 - No app screens yet: skills are written through the API or `qm-onprem`.
-- A file re-downloaded from history after 24 hours, or re-made by the app,
+- A file sent or saved after 24 hours is built again from the template
+  without its images and charts. If the skill was deleted in between, it
   comes back without the template (the fields become plain sections).
 - A follow-up such as "change the report" uses the template only if the skill
   is chosen again in that turn.

@@ -1161,6 +1161,10 @@ const STATEMENTS = [
   `ALTER TABLE company_skill_files ENABLE ROW LEVEL SECURITY`,
   `CREATE OR REPLACE FUNCTION company_skill_version_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.created_by IS NOT NULL AND NEW.created_by IS NULL
+       AND (to_jsonb(NEW) - 'created_by') = (to_jsonb(OLD) - 'created_by') THEN
+      RETURN NEW;
+    END IF;
     IF OLD.published_at IS NOT NULL AND EXISTS (SELECT 1 FROM company_skills WHERE id = OLD.skill_id) THEN
       RAISE EXCEPTION 'a published skill version cannot be changed' USING ERRCODE = 'check_violation';
     END IF;

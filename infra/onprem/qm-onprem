@@ -708,7 +708,7 @@ cmd_skill() {
     add)
       file="${2:-}"
       [ -n "$file" ] || die "usage: qm-onprem skill add <skill.json>"
-      tmp="$(skill_body "$file" '{name, slug, description, instructions, referenceText, requiredText, tools, output, audience} | with_entries(select(.value != null))')"
+      tmp="$(skill_body "$file" '{name, slug, description, instructions, referenceText, requiredText, tools, output} | with_entries(select(.value != null))')"
       admin_call POST "/companies/${company}/skills" "@${tmp}" | jq -r '.skill | "added: \(.id)\t\(.slug)\tdraft v\(.latestVersion)"'
       rm -f "$tmp"
       ;;

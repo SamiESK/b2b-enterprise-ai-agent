@@ -135,6 +135,113 @@ describe.skipIf(!URL_)('company skills, against a real database', () => {
     expect((await S.get(co, skill.id)).versions.length).toBe(2);
   }, 120000);
 
+  const accountDeps = { redisClient: null, serviceKey: '', stripeModule: () => ({ stripe: {}, isConfigured: () => false }) };
+  const frozen = async (id) => (await pool.query(
+    'SELECT version, instructions, created_by, published_at FROM company_skill_versions WHERE skill_id = $1 ORDER BY version', [id])).rows;
+
+  it('deleting the account of the admin who wrote a published version keeps the version and clears only its author', async () => {
+    const author = await user(10, 'author@example.com');
+    await pool.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'admin')", [co, author]);
+    const s = await S.create(co, author, { name: 'Written then left', description: 'When asked', instructions: 'Do it.' });
+    await S.putFile(co, s.id, author, { filename: 'board-report.docx', base64: b64(word) });
+    await S.publish(co, s.id, author);
+    const before = await frozen(s.id);
+    expect(before[0].created_by).toBe(author);
+
+    await expect(pool.query('UPDATE company_skill_versions SET created_by = $2 WHERE skill_id = $1 AND version = 1', [s.id, member])).rejects.toThrow(/published skill version cannot be changed/);
+    await expect(pool.query("UPDATE company_skill_versions SET created_by = NULL, instructions = 'changed' WHERE skill_id = $1 AND version = 1", [s.id])).rejects.toThrow(/published skill version cannot be changed/);
+
+    await require('../accountDeletion').deleteAccount({ userId: author, sub: uuid(10) }, accountDeps);
+    expect(Number((await pool.query('SELECT count(*) AS n FROM users WHERE id = $1', [author])).rows[0].n)).toBe(0);
+    expect(await frozen(s.id)).toEqual([{ ...before[0], created_by: null }]);
+    expect((await S.load(co, member, { id: s.id })).instructions).toBe('Do it.');
+    await expect(pool.query("UPDATE company_skill_versions SET instructions = 'changed' WHERE skill_id = $1 AND version = 1", [s.id])).rejects.toThrow(/published skill version cannot be changed/);
+  });
+
+  it('deleting an organization with the account of an admin who wrote a published version deletes both', async () => {
+    const C = require('../companies');
+    const { company } = await C.createCompany({ name: 'Company C', seats: 5 });
+    const author = await user(11, 'author2@example.com');
+    await pool.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'admin')", [company.id, author]);
+    const s = await S.create(company.id, author, { name: 'Goes with it', description: 'When asked', instructions: 'Do it.' });
+    await S.publish(company.id, s.id, author);
+
+    const r = await C.deleteCompany(company.id, { confirmName: 'Company C', deleteUserIds: [author] }, { accountDeps });
+    expect(r.refused).toEqual([]);
+    expect(r.deleted.map((d) => d.userId)).toEqual([author]);
+    expect(Number((await pool.query('SELECT count(*) AS n FROM users WHERE id = $1', [author])).rows[0].n)).toBe(0);
+    expect(Number((await pool.query('SELECT count(*) AS n FROM company_skill_versions WHERE skill_id = $1', [s.id])).rows[0].n)).toBe(0);
+  });
+
+  it('admins saving at the same time after a publish share one new draft', async () => {
+    const s = await S.create(co, admin, { name: 'Two editors', description: 'When asked', instructions: 'First.' });
+    await S.putFile(co, s.id, admin, { filename: 'board-report.docx', base64: b64(word) });
+    await S.publish(co, s.id, admin);
+    let waiting = 0;
+    let open;
+    const both = new Promise((ok) => { open = ok; });
+    const db = {
+      query: async (sql, args) => {
+        const r = await pool.query(sql, args);
+        if (/^SELECT \* FROM company_skill_versions WHERE skill_id = \$1 ORDER BY version DESC LIMIT 1$/.test(sql)) {
+          waiting += 1;
+          if (waiting === 2) open();
+          await both;
+        }
+        return r;
+      },
+    };
+    const saves = await Promise.allSettled([1, 2].map((n) => S.saveDraft(co, s.id, admin, { description: `Edit ${n}` }, { db })));
+    expect(waiting).toBe(2);
+    expect(saves.filter((x) => x.status === 'rejected').map((x) => x.reason.message)).toEqual([]);
+    const after = await S.get(co, s.id);
+    expect(after.versions.map((v) => v.version)).toEqual([2, 1]);
+    expect(after.versions[0].description).toMatch(/^Edit [12]$/);
+    expect(after.versions[0].files.map((f) => f.filename)).toEqual(['board-report.docx']);
+  });
+
+  it('only the first 30 published skills are listed for the model, and every published one can still be used', async () => {
+    const { rows } = await pool.query("INSERT INTO companies (name, seats) VALUES ('Company D', 5) RETURNING id");
+    const many = rows[0].id;
+    const reader = await user(12, 'reader@example.com');
+    await pool.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')", [many, reader]);
+    let last;
+    for (let i = 1; i <= S.SHOWN_MAX + 1; i += 1) {
+      last = await S.create(many, null, { name: `Skill ${String(i).padStart(2, '0')}`, description: 'When asked', instructions: `Do ${i}.` });
+      await S.publish(many, last.id, null);
+    }
+    const shown = await S.offered(many, reader);
+    expect(shown.length).toBe(S.SHOWN_MAX);
+    expect(shown.map((x) => x.id)).not.toContain(last.id);
+    expect(await S.load(many, reader, { id: last.id })).toMatchObject({ slug: 'skill-31', instructions: 'Do 31.' });
+    expect(await S.load(many, reader, { slug: 'skill-31' })).toMatchObject({ id: last.id });
+    expect(await S.load(co, member, { id: last.id })).toBe(null);
+  });
+
+  it('a file made from a template is rebuilt from the same template once the kept copy is gone', async () => {
+    const G = require('../generatedFiles');
+    const FT = require('../fileTemplates');
+    const s = await S.create(co, admin, { name: 'Rebuilt later', description: 'When asked', instructions: 'Fill it.' });
+    await S.putFile(co, s.id, admin, { filename: 'board-report.docx', base64: b64(word) });
+    await S.publish(co, s.id, admin);
+    const loaded = await S.load(co, member, { id: s.id });
+    const spec = S.madeSpec({ type: 'docx', template: 'board-report.docx', filename: 'May report', fields: { month: 'May', summary: 'All fine.' } }, loaded);
+    expect(spec.skill).toEqual({ id: s.id, version: 1 });
+    const body = (f) => FT.unpack(f.buffer).get('word/document.xml').toString('utf8');
+
+    await G.keep(member, spec, { filename: 'May report.docx', mime: 'x', buffer: Buffer.from('kept') });
+    await pool.query("UPDATE generated_files SET created_at = NOW() - interval '25 hours' WHERE user_id = $1", [member]);
+    const again = await G.fileFor(member, spec);
+    expect([again.kept, again.filename]).toEqual([false, 'May report.docx']);
+    expect(body(again)).toContain('All fine.');
+    expect(body(again)).not.toContain('Summary');
+
+    const elsewhere = await G.fileFor(outsider, spec);
+    expect(body(elsewhere)).toContain('Summary');
+    const unpublished = await G.fileFor(member, { ...spec, skill: { id: s.id, version: 2 } });
+    expect(body(unpublished)).toContain('Summary');
+  });
+
   it('skills, their published versions and files go with their organization', async () => {
     await pool.query('DELETE FROM companies WHERE id = $1', [co]);
     for (const t of ['company_skills', 'company_prompts']) {

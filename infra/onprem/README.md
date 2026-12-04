@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 19:56 UTC
+Last updated: 2026-12-04 21:49 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached

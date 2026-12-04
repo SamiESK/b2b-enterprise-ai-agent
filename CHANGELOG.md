@@ -31,7 +31,7 @@ An entry:
 - Requested by: internal
 - Area: server, infra
 - Needs: server update; the new stack bundle for `qm-onprem skill`; the switch `skills` turned on; admin screens come in a later desktop build
-- Effect: Nothing changes until the switch is on. Then a company's admins (or the provider with `qm-onprem skill` or the staff API) write skills: when to use it, instructions, reference text and Word, Excel or PowerPoint templates, published as versions that never change. The agent sees a short list of skills, asks for one with a new `SKILL:` header field (or gets it straight from a library prompt's `skillId`), follows its instructions, and fills the company's Word or Excel template or uses its PowerPoint look. Templates with macros, external links or embedded objects are refused. Each use is a usage ledger row. Closes #122.
+- Effect: Nothing changes until the switch is on. Then a company's admins (or the provider with `qm-onprem skill` or the staff API) write skills: when to use it, instructions, reference text and Word, Excel or PowerPoint templates, published as versions that never change. The agent sees a short list of skills, asks for one with a new `SKILL:` header field (or gets it straight from a library prompt's `skillId`), follows its instructions, and fills the company's Word or Excel template or uses its PowerPoint look. Templates with macros, external links or embedded objects are refused. Each use is a usage ledger row. Deleting the account of an admin who wrote a published version keeps the version and clears only its author (#140). Closes #122.
 - Pull request: #129
 
 ### 2026-12-04  Prompt library (server)

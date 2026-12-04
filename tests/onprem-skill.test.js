@@ -31,6 +31,13 @@ describe('qm-onprem skill', () => {
     expect(QM).toContain('[ "$(stat -c %s "$file")" -le 5242880 ] || die "a template can be up to 5 MB"');
   });
 
+  it('sends only the fields a skill has', () => {
+    const cut = QM.slice(QM.indexOf('cmd_skill() {'), QM.indexOf('cmd_usage_export() {'));
+    if (!cut.includes('skill_body')) throw new Error('cmd_skill is missing');
+    expect(cut).toContain("'{name, slug, description, instructions, referenceText, requiredText, tools, output} | with_entries(select(.value != null))'");
+    expect(cut).not.toMatch(/audience/);
+  });
+
   it('takes only a skill id and a version number where one is needed', () => {
     expect(QM).toContain('[[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "usage: qm-onprem skill $action <skill id> ..."');
     expect(QM).toContain('[[ "$file" =~ ^[0-9]{1,6}$ ]] || die "usage: qm-onprem skill publish <skill id> [version]"');
