@@ -42,13 +42,13 @@ describe('FIX 2 — untrusted screen/app/file/meeting content', () => {
 });
 
 describe('FIX 4 — attachment cache cross-conversation access', () => {
-  it('convimg/convfile keys are built from an ownership-verified id, not the raw client id', () => {
-    expect(aiSrc).toMatch(/let _cacheConvId = null/);
-    expect(aiSrc).toMatch(/SELECT 1 FROM conversations WHERE id = \$1 AND user_id = \$2/);
-    expect(aiSrc).toMatch(/convimg:\$\{_cacheConvId\}/);
-    expect(aiSrc).toMatch(/convfile:\$\{_cacheConvId\}/);
-    expect(aiSrc).not.toMatch(/convimg:\$\{conversationId\}/);
-    expect(aiSrc).not.toMatch(/convfile:\$\{conversationId\}/);
+  it('convimg/convfile keys are built only by the user-scoped helper, after the ownership check', () => {
+    expect(aiSrc).toMatch(/let _cacheKeys = null/);
+    expect(aiSrc).toContain('if (await _AC.mayCache(pool, conversationId, _cacheUid)) _cacheKeys = _AC.cacheKeys(_cacheUid, conversationId);');
+    expect(aiSrc).toContain('redisClient.setex(_cacheKeys.img, _CONVIMG_TTL, JSON.stringify(attachList))');
+    expect(aiSrc).toContain('const _convFileKey = _cacheKeys ? _cacheKeys.file : null;');
+    expect(aiSrc).toContain('redisClient.get(_cacheKeys.img)');
+    expect(aiSrc).not.toMatch(/`conv(img|file):/);
   });
 });
 

@@ -87,7 +87,7 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
   if (web) params.tools = [F.webSearchTool(model.native)];
   const promptUrls = web ? extractPromptUrls([{ content: system }, ...(messages || [])]) : null;
 
-  const run = { cites: createCollector(), length: 0 };
+  const run = { cites: createCollector(), results: createCollector(), length: 0 };
   let usage = null;
   let final;
   for (let turn = 0; ; turn++) {
@@ -102,7 +102,8 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
   }
   if (final.stop_reason === 'refusal') yield run.length ? `\n\n${REFUSAL_TEXT}` : REFUSAL_TEXT;
   if (reportCut && final.stop_reason === 'max_tokens') yield { __cut: true };
-  const sources = run.cites.resolve(promptUrls);
+  const cited = run.cites.resolve(promptUrls);
+  const sources = cited.length ? cited : run.results.resolve(promptUrls);
   if (sources.length) yield { __annotations: sources };
   const normalized = F.normalizeUsage(usage);
   if (normalized) yield { __usage: normalized, __usageModel: model.id };
@@ -167,6 +168,7 @@ async function* _streamOnce(client, params, run, progress, { auth, maxRetries })
     const final = await s.finalMessage();
     finished = true;
     if (found.length) run.cites.addAnnotations(found);
+    run.results.addUrls(F.searchResultSources(final.content));
     return final;
   } catch (err) {
     if (stalled) throw Object.assign(new Error(`AI response stalled — no data for ${STREAM_TIMEOUT_MS / 1000}s. Please try again.`), { qmStalled: true });

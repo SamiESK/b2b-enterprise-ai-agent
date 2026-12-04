@@ -151,27 +151,24 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       return res.status(400).json({ error: 'Screenshot payload too large' });
     }
   }
-  let _cacheConvId = null;
+  let _cacheKeys = null;
   if (redisClient && conversationId) {
     try {
+      const _AC = require('../attachmentCache');
       const _cacheUid = await resolveUserId(req);
-      const _cacheOwn = await pool.query(
-        'SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2',
-        [conversationId, _cacheUid]
-      );
-      if (_cacheOwn.rows.length) _cacheConvId = conversationId;
-      else logger.warn('ai', `attachment cache: conversation ${conversationId} not owned by ${_cacheUid} — skipping convimg/convfile`);
+      if (await _AC.mayCache(pool, conversationId, _cacheUid)) _cacheKeys = _AC.cacheKeys(_cacheUid, conversationId);
+      else logger.warn('ai', `attachment cache: conversation ${conversationId} belongs to another user — skipping convimg/convfile`);
     } catch (e) {
       logger.warn('ai', `attachment cache ownership check failed: ${e.message}`);
     }
   }
 
   const _CONVIMG_TTL = 7200;
-  if (_cacheConvId && attachList.length) {
-    redisClient.setex(`convimg:${_cacheConvId}`, _CONVIMG_TTL, JSON.stringify(attachList)).catch(() => {});
+  if (_cacheKeys && attachList.length) {
+    redisClient.setex(_cacheKeys.img, _CONVIMG_TTL, JSON.stringify(attachList)).catch(() => {});
   }
 
-  const _convFileKey = _cacheConvId ? `convfile:${_cacheConvId}` : null;
+  const _convFileKey = _cacheKeys ? _cacheKeys.file : null;
   if (_convFileKey && _freshAttachment) {
     redisClient.setex(_convFileKey, 7200,
       JSON.stringify({ fileText: String(fileText).slice(0, 200000), fileName: fileName || 'document' })
@@ -259,7 +256,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
   }
 
   let _recoveredImages = [];
-  if (_cacheConvId && attachList.length === 0) {
+  if (_cacheKeys && attachList.length === 0) {
     const _cmd = command || '';
     const _refersPriorImage =
       /\b(that|the|my|this|it|its|prior|previous|same|attached|uploaded|first|second|last)\b[^.?!]{0,40}\b(image|photo|picture|pic|screenshot|attachment|logo|diagram|chart|graph|receipt|invoice|label|sign|menu|figure|scan)\b/i.test(_cmd)
@@ -268,7 +265,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       || /\b(read|says?|see|look|show|describe|zoom|crop|colou?r|text|caption|translate|how many|how much|total|amount|number|price|date|name)\b/i.test(_cmd);
     if (_refersPriorImage) {
       try {
-        const cached = await redisClient.get(`convimg:${_cacheConvId}`);
+        const cached = await redisClient.get(_cacheKeys.img);
         if (cached) {
           const arr = JSON.parse(cached);
           if (Array.isArray(arr)) {
@@ -277,7 +274,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               .slice(0, 35);
             if (_recoveredImages.length) {
               status('screen', 'Looking at the image you shared…');
-              redisClient.expire(`convimg:${_cacheConvId}`, _CONVIMG_TTL).catch(() => {});
+              redisClient.expire(_cacheKeys.img, _CONVIMG_TTL).catch(() => {});
               logger.info('ai', `Recovered ${_recoveredImages.length} conversation image(s) from cache for vision follow-up`);
             }
           }
@@ -748,6 +745,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _analysisCharts = [];
     let _emptyCtx = '';
     let _emptyRetried = false;
+    let _webRetried = false;
     const _EA = require('../emptyAnswer');
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
@@ -942,6 +940,16 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         }
         if (event.type === 'model_used') { modelUsed = event.model; modelId = event.modelId || modelId; }
         if (event.type === 'done' && !_continuing && !clientGone && _EA.answeredNothing(fullResponse)) {
+          if (_webActive && !_webRetried) {
+            _webRetried = true;
+            logger.warn('ai', `[empty] the answer had no text with web search on (intent=${_intentLabel || '?'} model=${modelUsed || modelId || '?'}): asking once more with web search still on`);
+            routingOpts.webRetry = true;
+            fullResponse = '';
+            status('search', 'Searching the web…');
+            stream = makeStream(true);
+            _restart = true;
+            break;
+          }
           if (!_emptyRetried) {
             _emptyRetried = true;
             logger.warn('ai', `[empty] the answer had no text (web=${_webActive ? 1 : 0} lookup=${_lookupDone ? 1 : 0} intent=${_intentLabel || '?'} model=${modelUsed || modelId || '?'}): asking once more for an answer in words`);
@@ -949,7 +957,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             _analysisDone = true;
             _searchRetried = true;
             _webActive = false;
-            _emptyCtx = _EA.RETRY_NOTE;
+            routingOpts.webRetry = false;
+            _emptyCtx = _EA.retryNote(_webRetried);
             fullResponse = '';
             status('thinking', 'Thinking…');
             stream = makeStream(false);
@@ -957,8 +966,9 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             break;
           }
           logger.warn('ai', `[empty] the answer had no text again (model=${modelUsed || modelId || '?'}): the user is told so`);
-          res.write(`data: ${JSON.stringify({ type: 'chunk', content: _EA.EMPTY_TEXT })}\n\n`);
-          fullResponse += _EA.EMPTY_TEXT;
+          const _emptyText = _EA.emptyText(_webRetried);
+          res.write(`data: ${JSON.stringify({ type: 'chunk', content: _emptyText })}\n\n`);
+          fullResponse += _emptyText;
         }
         if (event.type === 'done') {
           if (_joiner) {
@@ -1371,9 +1381,9 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           if (attachList.length) {
             return attachList.map(i => ({ buffer: Buffer.from(i.data, 'base64'), mime: i.mimeType || 'image/png' }));
           }
-          if (_cacheConvId) {
+          if (_cacheKeys) {
             try {
-              const cached = await redisClient.get(`convimg:${_cacheConvId}`);
+              const cached = await redisClient.get(_cacheKeys.img);
               if (cached) {
                 const arr = JSON.parse(cached);
                 if (Array.isArray(arr) && arr.length) {
