@@ -256,6 +256,9 @@ describe('the build, and the app around it', () => {
     expect((wf.match(/ref: \$\{\{ inputs\.tag \|\| github\.sha \}\}/g) || []).length).toBe(2);
     expect((wf.match(/VER="\$\{TAG#v\}"/g) || []).length).toBe(2);
     expect((wf.match(/name: Publish to the company's update feed\n\s*if: inputs\.publish\n/g) || []).length).toBe(2);
+    expect((wf.match(/PUBLISH: \$\{\{ inputs\.publish \}\}/g) || []).length).toBe(2);
+    expect((wf.match(/if \[ "\$PUBLISH" = true \]; then\n(?:.*\n){0,3}?.*Published to the company's update feed/g) || []).length).toBe(2);
+    expect((wf.match(/\(test build, not published\)/g) || []).length).toBe(2);
     expect((wf.match(/node scripts\/company-build\.js --company "\$COMPANY_ID" --api "\$API_BASE_URL"/g) || []).length).toBe(2);
     expect(wf).toMatch(/npm run build:win:company -- --config build\/company\/electron-builder\.json/);
     expect(wf).toMatch(/npm run build:mac:company -- --config build\/company\/electron-builder\.json/);

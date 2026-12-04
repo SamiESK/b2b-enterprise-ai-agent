@@ -289,14 +289,22 @@ jobs:
         working-directory: desktop
         env:
           COMPANY_NAME: ${{ steps.company.outputs.name }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           FEED=$(node -p "require('./build/company/feed.json').url")
-          {
-            echo "### $COMPANY_NAME for Windows, version $APP_VERSION"
-            echo "Published to the company's update feed: installed apps update to it by themselves."
-            echo "First install (a link that never changes): ${FEED}download/windows.exe"
-            echo "It is also under Artifacts below. An app built before company feeds updates once by hand: install this over it."
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PUBLISH" = true ]; then
+            {
+              echo "### $COMPANY_NAME for Windows, version $APP_VERSION"
+              echo "Published to the company's update feed: installed apps update to it by themselves."
+              echo "First install (a link that never changes): ${FEED}download/windows.exe"
+              echo "It is also under Artifacts below. An app built before company feeds updates once by hand: install this over it."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "### $COMPANY_NAME for Windows, version $APP_VERSION (test build, not published)"
+              echo "Download it from **Artifacts** at the bottom of this page. The company's download link and update feed still serve the live version."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   mac:
     name: Mac app, signed + notarized (${{ matrix.client.name }})
@@ -483,11 +491,19 @@ jobs:
         working-directory: desktop
         env:
           COMPANY_NAME: ${{ steps.company.outputs.name }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           FEED=$(node -p "require('./build/company/feed.json').url")
-          {
-            echo "### $COMPANY_NAME for Mac (Apple silicon), version $APP_VERSION"
-            echo "Published to the company's update feed: installed apps update to it by themselves."
-            echo "First install (a link that never changes): ${FEED}download/mac.dmg"
-            echo "It is also under Artifacts below. An app built before company feeds updates once by hand: install this over it."
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PUBLISH" = true ]; then
+            {
+              echo "### $COMPANY_NAME for Mac (Apple silicon), version $APP_VERSION"
+              echo "Published to the company's update feed: installed apps update to it by themselves."
+              echo "First install (a link that never changes): ${FEED}download/mac.dmg"
+              echo "It is also under Artifacts below. An app built before company feeds updates once by hand: install this over it."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "### $COMPANY_NAME for Mac (Apple silicon), version $APP_VERSION (test build, not published)"
+              echo "Download it from **Artifacts** at the bottom of this page. The company's download link and update feed still serve the live version."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
