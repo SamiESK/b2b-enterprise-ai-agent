@@ -1,6 +1,6 @@
 # Daily work
 
-Last updated: 2026-12-03 06:15 UTC
+Last updated: 2026-12-04 14:45 UTC
 
 How the two teams (Sami's team and EWP) work on this product together, and
 the record of what has been installed where. Kept in the repository so both
@@ -10,6 +10,7 @@ teams read the same thing.
 |---|---|
 | [change-workflow.md](change-workflow.md) | The steps from a reported problem to production, and the GitHub tool used at each step |
 | [actions-log.md](actions-log.md) | Every feature and fix installed on a server or released as an app, by date and time |
+| [next-install.md](next-install.md) | What EWP plans to install on a client's server next, and its state |
 
 ## Rules for this folder
 
