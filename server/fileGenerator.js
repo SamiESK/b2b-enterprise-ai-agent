@@ -630,14 +630,14 @@ function _pptFitSize(paras, w, h, base) {
 }
 
 const _PPT_SCALE = { thousand: 1e3, k: 1e3, million: 1e6, mn: 1e6, billion: 1e9, bn: 1e9, trillion: 1e12, tn: 1e12 };
-const _PPT_NUMBER_RE = /(-|\u2212)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*(thousand|million|billion|trillion|mn|bn|tn|k)(?![a-z]))?/i;
+const _PPT_NUMBER_RE = /(-|\u2212)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:e([+-]?\d+)(?![\d.]))?(?:\s*(thousand|million|billion|trillion|mn|bn|tn|k)(?![a-z]))?/i;
 
 function _pptNumber(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (v && typeof v === 'object' && !Array.isArray(v)) return _pptNumber(v.value != null ? v.value : v.y);
   const m = _PPT_NUMBER_RE.exec(String(v == null ? '' : v));
   if (!m) return null;
-  const n = Number(`${m[2].replace(/,/g, '')}${m[3] || ''}`) * (m[4] ? _PPT_SCALE[m[4].toLowerCase()] : 1);
+  const n = Number(`${m[2].replace(/,/g, '')}${m[3] || ''}${m[4] ? `e${m[4]}` : ''}`) * (m[5] ? _PPT_SCALE[m[5].toLowerCase()] : 1);
   return Number.isFinite(n) ? (m[1] ? -n : n) : null;
 }
 

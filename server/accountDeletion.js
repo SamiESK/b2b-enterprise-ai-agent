@@ -3,7 +3,7 @@
 
 const { pool: defaultPool } = require('./db');
 const logger = require('./logger');
-const { cacheKeys } = require('./attachmentCache');
+const { cacheKeys, userCacheKeys } = require('./attachmentCache');
 const { authUrl, authServiceKey } = require('./authConfig');
 
 const BILLING_HELP = 'Try again later, or email billing@tryquickmind.com.';
@@ -67,6 +67,7 @@ async function deleteAccount({ userId, sub }, deps = {}) {
     }
   }
 
+  await require('./usageLedger').forgetUser(userId, { db: pool });
   await pool.query('DELETE FROM users WHERE id = $1', [userId]);
   logger.info('auth', `Account data deleted for user ${userId}`);
 
@@ -80,6 +81,7 @@ async function deleteAccount({ userId, sub }, deps = {}) {
         `memwipe:${userId}`,
       ];
       for (const cid of convIds) { const k = cacheKeys(userId, cid); keys.push(k.img, k.file); }
+      for (const k of await userCacheKeys(redisClient, userId)) if (!keys.includes(k)) keys.push(k);
       const DEL_BATCH = 500;
       for (let i = 0; i < keys.length; i += DEL_BATCH) {
         await redisClient.del(...keys.slice(i, i + DEL_BATCH));

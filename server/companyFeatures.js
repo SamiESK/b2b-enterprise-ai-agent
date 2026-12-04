@@ -30,7 +30,10 @@ const OFF_NAMES = Object.freeze({
   voice: 'Voice (dictation, spoken commands, read aloud and AI Voice)',
   dailyBrief: 'the daily brief',
   dataAnalysis: 'data analysis (calculations and charts run on attached data)',
-  meetings: 'meetings (recording and meeting notes)',
+});
+
+const NOT_IN_APP_NAMES = Object.freeze({
+  meetings: 'meeting recording and meeting notes',
   quickDot: 'QuickDot',
   assistant: 'assistant actions (doing things in the user\'s other apps on their computer)',
 });
@@ -39,10 +42,14 @@ const OFF_IN_COMPANY_APPS = Object.freeze(['meetings', 'quickDot']);
 
 function offNote(features, { assistant = false } = {}) {
   const off = KEYS.filter((k) => features && features[k] && features[k].on === false);
-  off.push(...OFF_IN_COMPANY_APPS);
-  if (!assistant) off.push('assistant');
-  const names = off.map((k) => OFF_NAMES[k]);
-  return `\n\nTURNED OFF BY THE ORGANIZATION: ${names.join('; ')}. When the user asks for one of these, or how to use or turn it on, say plainly that it is turned off by their organization and that an admin can ask for it to be turned on. Never suggest using a feature that is off, never offer to start it, and never mention it in passing${off.includes('voice') ? ' (for example, a dictionary word is simply added: do not say it helps when they dictate)' : ''}.`;
+  const absent = [...OFF_IN_COMPANY_APPS];
+  if (!assistant) absent.push('assistant');
+  const parts = [];
+  if (off.length) {
+    parts.push(`TURNED OFF BY THE ORGANIZATION: ${off.map((k) => OFF_NAMES[k]).join('; ')}. When the user asks for one of these, or how to use or turn it on, say plainly that it is turned off by their organization and that an admin can ask for it to be turned on.`);
+  }
+  parts.push(`NOT IN THIS APP: ${absent.map((k) => NOT_IN_APP_NAMES[k]).join('; ')}. This app does not include them and nobody can turn them on: when the user asks for one, say plainly that this app does not have it.`);
+  return `\n\n${parts.join(' ')} Never suggest using any of these, never offer to start one, and never mention them in passing${off.includes('voice') ? ' (for example, a dictionary word is simply added: do not say it helps when they dictate)' : ''}.`;
 }
 
 function httpError(status, code) {

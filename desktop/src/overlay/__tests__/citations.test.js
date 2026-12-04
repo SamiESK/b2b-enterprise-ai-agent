@@ -92,7 +92,8 @@ describe('an OLDER server is still understood', () => {
   it('a malformed span is ignored rather than placing a chip at NaN', () => {
     root().innerHTML = 'some prose here';
     renderCitations(root(), [{ ...legacy('a.com'), span: { start: 0 } }]);
-    expect(root().querySelectorAll('.ichip').length).toBe(0);
+    expect(root().querySelectorAll('.ichip:not(.row)').length).toBe(0);
+    expect(root().textContent.startsWith('some prose here')).toBe(true);
   });
 });
 
@@ -282,7 +283,7 @@ describe('anchor placement — citations written as bare domain links', () => {
   it('a REAL prose link is left alone', () => {
     root().innerHTML = 'see <a href="https://coindesk.com/x">the CoinDesk report</a> for more';
     renderCitations(root(), [src(1, 'coindesk.com')]);
-    expect(root().querySelectorAll('.ichip').length).toBe(0);
+    expect(root().querySelectorAll('.ichip:not(.row)').length).toBe(0);
     expect(root().querySelector('a').textContent).toBe('the CoinDesk report');
   });
 
@@ -334,6 +335,34 @@ describe('anchor placement — citations written as bare domain links', () => {
     root().innerHTML = `figure${marker(1)} and ${link('coindesk.com')}`;
     renderCitations(root(), [src(1, 'coindesk.com')]);
     expect(root().querySelectorAll('.ichip').length).toBe(1);
+  });
+});
+
+describe('sources the answer does not place still show, once, under it', () => {
+  it('an answer with no marks, spans or domain links gets one row of source chips at its end', () => {
+    root().innerHTML = '<p>Brent was $63 on 3 December.</p>';
+    expect(renderCitations(root(), [src(1, 'investing.com'), src(2, 'reuters.com'), src(3, 'investing.com', { url: 'https://investing.com/b' })])).toBe(1);
+    const row = root().querySelector('.qm-src-row');
+    expect(row).toBeTruthy();
+    expect(root().lastElementChild).toBe(row);
+    expect(Array.from(row.querySelectorAll('.isrc'), (a) => a.getAttribute('href'))).toEqual(['https://investing.com/a', 'https://reuters.com/a']);
+    expect(root().querySelector('p').textContent).toBe('Brent was $63 on 3 December.');
+  });
+
+  it('running twice adds no second row, and placed sources get no row', () => {
+    root().innerHTML = '<p>Brent rose.</p>';
+    renderCitations(root(), [src(1, 'reuters.com')]);
+    renderCitations(root(), [src(1, 'reuters.com')]);
+    expect(root().querySelectorAll('.qm-src-row').length).toBe(1);
+    root().innerHTML = `Brent rose${marker(1)}.`;
+    renderCitations(root(), [src(1, 'reuters.com')]);
+    expect(root().querySelector('.qm-src-row')).toBe(null);
+  });
+
+  it('a link the row cannot open safely is left out', () => {
+    root().innerHTML = '<p>Text.</p>';
+    expect(renderCitations(root(), [{ n: 1, url: 'javascript:alert(1)' }])).toBe(0);
+    expect(root().querySelector('.qm-src-row')).toBe(null);
   });
 });
 

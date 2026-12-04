@@ -15,7 +15,6 @@ h2 { font-size: 17px; margin: 0 0 12px; }
 input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
 button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
 button.link, .who button { background: none; color: var(--accent); border: none; padding: 4px 0; }
-button.choice { background: var(--card); color: var(--text); border-color: var(--line); text-align: left; }
 .msg { min-height: 1.4em; color: var(--bad); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; flex-wrap: wrap; }
 .tabs button { background: none; color: var(--muted); border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 14px; }
