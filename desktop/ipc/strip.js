@@ -235,6 +235,7 @@ function register(deps) {
       if (_safeContext !== contextForAI) console.log(`[QM] Screen context cut to the budget (${contextForAI.length} chars read)`);
       const textCmdPayload = {
         command,
+        sourceChips:         true,
         screenContext:       _safeContext,
         appName:             require('../lib/focusTracker').getFocusedAppName(),
         styleSettings:       store.get('styleSettings') || undefined,

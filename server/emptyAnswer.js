@@ -24,6 +24,14 @@ function answeredNothing(text) {
   return !String(text || '').replace(/\u200b/g, '').trim();
 }
 
+function searchAgain({ webActive, webRetried, ownKey, sources }) {
+  return !!webActive && !webRetried && !!ownKey && !(Array.isArray(sources) && sources.length);
+}
+
+function webFailed({ webActive, webRetried, sources }) {
+  return !!webRetried || (!!webActive && !(Array.isArray(sources) && sources.length));
+}
+
 function retryNote(webTried) {
   return webTried ? WEB_FAILED_NOTE : RETRY_NOTE;
 }
@@ -32,4 +40,4 @@ function emptyText(webTried) {
   return webTried ? WEB_EMPTY_TEXT : EMPTY_TEXT;
 }
 
-module.exports = { answeredNothing, retryNote, emptyText, RETRY_NOTE, WEB_RETRY_NOTE, WEB_FAILED_NOTE, EMPTY_TEXT, WEB_EMPTY_TEXT };
+module.exports = { answeredNothing, searchAgain, webFailed, retryNote, emptyText, RETRY_NOTE, WEB_RETRY_NOTE, WEB_FAILED_NOTE, EMPTY_TEXT, WEB_EMPTY_TEXT };
