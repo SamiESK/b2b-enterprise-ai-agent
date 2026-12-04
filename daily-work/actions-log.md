@@ -1,6 +1,6 @@
 # Actions log
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:42 UTC
 
 Every feature and fix installed on a server or released as an app, newest
 first. One row per install or release. Times are UTC.
@@ -23,7 +23,7 @@ possible, or in a small pull request of its own right after the install.
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-04 16:08 | GOFSCO, server | setting | Client admin page (all four sections) and data analysis switched off with `qm-onprem admin-page` and `qm-onprem feature`, until a tagged release fixes #91 and #88. Checked: the organization list is empty without sign-in, data analysis off | server `d99a81e` | #88, #91 | | EWP | done |
 | 2026-12-04 14:58 | GOFSCO, server | feature | One install: notes only when asked (also inside file requests); agent name per company, GOFSCO's set to "GOFSCO AI Agent" with `qm-onprem agent-name` (company stays "GOFSCO"); client admin web page at `/admin`, view only, all four sections switched on with `qm-onprem admin-page`; usage ledger (every model and tool call, priced at list price, `qm-onprem usage-export`). New stack bundle laid (new `qm-onprem`); database backed up and logs saved first. Checked: health ok, page served, sections refuse without sign-in, export writes its files. `d99a81e` is a `dev` commit, not a release: against CLAUDE.md rule 2 (#84) | server `d99a81e` (dev, not a release) | #64, #70, #72, #75 | #71, #73, #74, #76 | EWP | installed, retest pending |
-| 2026-12-04 14:20 | GOFSCO, server | setting | Company name set to "GOFSCO AI Agent" at about 13:59, then back to "GOFSCO" at about 14:20: the owner decided the company stays GOFSCO and the app and agent are named "GOFSCO AI Agent". The app name is in `clients/gofsco/client.json` for the next build; the agent name waits for #71 | server `ff7296f` | #68, #70 | #69 | EWP | done |
+| 2026-12-04 14:20 | GOFSCO, server | setting | Company name set to "GOFSCO AI Agent" at about 13:59, then back to "GOFSCO" at about 14:20: it was decided that the company stays GOFSCO and the app and agent are named "GOFSCO AI Agent". The app name is in `clients/gofsco/client.json` for the next build; the agent name waits for #71 | server `ff7296f` | #68, #70 | #69 | EWP | done |
 | 2026-12-04 14:05 | GOFSCO, test apps | release | Test apps built from `v1.1.1` by Promote (stage test, Sami's run). Planned before #69, so still named "GOFSCO". Row written by EWP in #77 | app 1.1.1 | #68 | #66 | EWP | built |
 | 2026-12-04 13:44 | GOFSCO, server | fix | Requests with a file attached, a "bar chart", or a named company data source are no longer moved to web search; a note is written only when asked; the log names the real route. Database backed up and logs saved first | server `ff7296f` | #64 | #65 | EWP | installed; data source retest passed (run 2); notes follow-up in #74 (merged, not installed) |
 | 2026-12-04 10:14 | GOFSCO, server | fix | Clickable sources on web answers, dates on live figures, switched-off features named as off, PowerPoint charts with real numbers, data source tool schemas with $ref/anyOf; gVisor shares the sandbox socket; internal data source certificate trusted (`qm-onprem trust`). Database backed up and logs saved first | server `73f8a0a` | #59, #60, #61, #62, #63 | #54, #55, #58 | EWP | installed; retest DT-20261204-3 passed (#59 to #62 closed), X1 led to #64 |
