@@ -9,6 +9,7 @@ const state = {
   pillListening: false,
   pillBusy: false,
   pillViewMode: 'collapsed',
+  stripOpenedBy: null,
   pillHiddenWhenIdle: false,
   _surfTween: null,
   _morphSeq: 0,

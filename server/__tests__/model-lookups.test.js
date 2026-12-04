@@ -315,7 +315,7 @@ describe('the route', () => {
   });
 
   it('the reminder that the data is partial rides only a pass that offers LOOKUP', () => {
-    expect(AI).toMatch(/const _ctx {5}= webOn \? _webContext {4}: fullContext \+ _meetingsIdx \+ _orgIdx \+ \(_offer \? _L\.PARTIAL_DATA_NOTE : ''\) \+ _lookupCtx;/);
+    expect(AI).toMatch(/const _ctx {5}= webOn \? _webContext {4}: fullContext \+ _meetingsIdx \+ _orgIdx \+ \(_offer \? _L\.PARTIAL_DATA_NOTE : ''\) \+ _lookupCtx \+ _emptyCtx;/);
     expect(AI).toMatch(/const _L = require\('\.\.\/agent\/lookups'\);/);
     expect(lookups.PARTIAL_DATA_NOTE).toMatch(/set LOOKUP in your header instead of answering without it or guessing/);
     expect(lookups.PARTIAL_DATA_NOTE).toMatch(/Never for anything on the screen/);

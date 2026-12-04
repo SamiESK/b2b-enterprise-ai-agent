@@ -231,6 +231,17 @@
 }
 .qm-shortcut__value:hover { border-color: rgba(255,255,255,0.22); }
 .qm-shortcut__hint { font-size: 12px; line-height: 1.4; color: var(--qm-text-4); }
+.qm-shortcuts-off {
+  display: none;
+  align-items: flex-start; gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--qm-border, rgba(255,255,255,0.08));
+  background: var(--qm-surface-2, rgba(255,255,255,0.03));
+}
+.qm-shortcuts-off__icon { flex: 0 0 18px; margin-top: 1px; color: var(--qm-text-3, rgba(255,255,255,0.6)); }
+.qm-shortcuts-off__title { font-size: 13px; font-weight: 600; color: var(--qm-text-1, #f0f2f8); }
+.qm-shortcuts-off__text { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--qm-text-4); }
 
 .qm-mictest { display: flex; flex-direction: column; gap: 9px; }
 .qm-mictest__row { display: flex; align-items: center; gap: 14px; }

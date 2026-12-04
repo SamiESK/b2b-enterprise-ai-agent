@@ -186,7 +186,7 @@ describe('the wiring', () => {
   it('a hotkey modifier going down wakes the output', () => {
     expect(SC).toContain("if (!state.shortcutCaptureActive && MODIFIER_CODES.has(e.keycode)) _maybeWarmSound(e.keycode);");
     expect(SC).toContain("win.webContents.send('sound-warm');");
-    expect(SC).toContain('_warmMods = warmModsFor([mainParsed, dictParsed]');
+    expect(SC).toContain('_warmMods = warmModsFor((_voiceOff() ? [] : [mainParsed, dictParsed])');
     expect(PRE).toContain('onSoundWarm: (cb) => ipcRenderer.on("sound-warm", () => cb()),');
     expect(FB).toMatch(/window\.floatAPI\.onSoundWarm\(\(\) => \{\s+try \{ window\.QMSound && window\.QMSound\.warm\(\); \}/);
   });

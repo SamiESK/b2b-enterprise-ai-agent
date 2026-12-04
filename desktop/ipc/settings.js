@@ -395,7 +395,7 @@ function register(deps) {
 
     const prevAlwaysShow = current.alwaysShow ?? STRIP_DEFAULTS.alwaysShow;
     if (settings.alwaysShow === true && !prevAlwaysShow) {
-      windowManager.expandStrip(store, { screenContext: "", mode: "command" });
+      windowManager.expandStrip(store, { screenContext: "", mode: "command", by: "person" });
     } else if (settings.alwaysShow === false && prevAlwaysShow === true) {
       windowManager.collapseStrip(store);
     }
@@ -568,7 +568,7 @@ function register(deps) {
     store.set("stripAlwaysShow", !!enabled);
 
     if (enabled) {
-      windowManager.expandStrip(store, { screenContext: "", mode: "command" });
+      windowManager.expandStrip(store, { screenContext: "", mode: "command", by: "person" });
     } else {
       windowManager.collapseStrip(store);
     }

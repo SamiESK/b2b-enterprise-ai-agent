@@ -205,6 +205,9 @@ serverFeatures.onChange(({ changed }) => {
     try { require('./lib/trayController').refresh('all'); } catch {}
   }
 });
+require(path.join(serverPath, 'apiClient')).setOnFeatureOff((feature) => {
+  serverFeatures.refused(feature, { reason: `the server refused ${feature} as turned off` });
+});
 
 conversationMatcher.init({ chatCompletionWithMessages: chatViaAPI, store });
 
@@ -792,7 +795,7 @@ try {
   if (isLoggedIn) {
     setTimeout(() => windowManager.createPillWindow(store), 500);
     if (store.get("stripAlwaysShow", false)) {
-      setTimeout(() => windowManager.expandStrip(store, { screenContext: "", mode: "command", noMorph: true }), 900);
+      setTimeout(() => windowManager.expandStrip(store, { screenContext: "", mode: "command", noMorph: true, by: "person" }), 900);
     }
     setTimeout(() => {
       try {

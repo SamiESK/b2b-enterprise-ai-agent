@@ -302,6 +302,9 @@ async function request(method, pathname, body, { timeoutMs, noQueue = false, asT
         await _renewAfter401(sentWith);
         continue;
       }
+      if (err.statusCode === 403 && err.body && err.body.code === 'feature_off' && err.body.feature) {
+        try { if (_onFeatureOff) _onFeatureOff(String(err.body.feature), err.body.error || ''); } catch { }
+      }
 
       if (isQueueable && isNetworkError(err)) {
         console.error(`[apiClient] Network error on ${method} ${pathname}: ${err.message} — queued for retry`);
@@ -317,6 +320,8 @@ async function request(method, pathname, body, { timeoutMs, noQueue = false, asT
 
 let _onMfaRequired = null;
 function setOnMfaRequired(cb) { _onMfaRequired = cb; }
+let _onFeatureOff = null;
+function setOnFeatureOff(cb) { _onFeatureOff = typeof cb === 'function' ? cb : null; }
 
 async function getMfaStatus() {
   return request('GET', '/api/mfa/status');
@@ -1187,6 +1192,7 @@ module.exports = {
   enterpriseMicrosoft, enterpriseMicrosoftSave, enterpriseMicrosoftRemove,
   enterpriseActivity, enterpriseActivityPeople, enterpriseActivityRequests, enterpriseActivityChanges, enterpriseActivityExport,
   setAuthToken,
+  setOnFeatureOff,
   setRefreshToken,
   setOnTokenRefreshed,
   getAuthToken, getRefreshToken,

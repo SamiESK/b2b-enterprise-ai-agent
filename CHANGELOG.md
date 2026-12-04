@@ -27,6 +27,49 @@ An entry:
 
 ## Unreleased
 
+## v1.1.1, 2026-12-04
+
+### 2026-12-04  Voice off: the keys start nothing and the pill says why
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: when an organization has voice turned off, a voice hotkey never
+  opens the mic; the first three presses show "Voice is off for <company> ·
+  Type in the strip instead", then the key does nothing. The app learns the
+  switch from the server's first refusal instead of waiting for its next
+  check. The pill is one button, the logo and "Ask <company>", that opens
+  the strip, and Settings › Shortcuts shows one card in place of the voice
+  shortcuts
+
+### 2026-12-04  The strip stays open when the person opened it
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: the strip's minimize timer applies only when the strip opened
+  itself to show an answer; opened by the person (pill, strip hotkey, tray),
+  it stays open until they minimize it, even after answering
+
+### 2026-12-04  A link that cannot be read no longer gives an empty answer
+- Requested by: GOFSCO
+- Area: server, desktop
+- Needs: server update; app update for the desktop part
+- Effect: when a linked page cannot be read (a sign-in wall, a refusal, a
+  timeout, an address the server may not reach), the AI is told why and
+  still answers, saying the page could not be opened. An answer that comes
+  back with no text is asked for once more; if it is still empty, the user
+  gets a short sentence instead of an empty bubble, and the strip shows one
+  for any empty answer from an older server
+
+### 2026-12-04  Strip: a picked image is attached and sent
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: in the strip, a photo or scanned PDF chosen with + › Upload File
+  now shows as a chip and goes with the message (every page of a scan),
+  even with nothing typed; it used to be dropped without a word. Up to 5
+  attachments, photos and documents together. A file that cannot be picked
+  or read says why.
+
 ## v1.1.0, 2026-12-03
 
 ### 2026-12-03  Releases are versions; clients run the version they name

@@ -228,6 +228,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const step = { id, state: 'fail', label: f.label, result: f.result };
         steps.push(step); emit(step);
         logger.warn('steps', `${name} failed: ${e.message}`);
+        if (name === 'readWebPage' && web && WEB.isUserLink(args.url, web.allowedText)) lines.push(WEB.unreadNote(args.url, e.message));
         return JSON.stringify({ error: e.message });
       }
     };
