@@ -52,6 +52,21 @@ describe('the live runner', () => {
     expect(live.judgeLive(c, run).status).toBe('ok');
   });
 
+  it('a note the request asks for and the reply left out goes to the same note writer as the route, which may answer NONE', async () => {
+    const c = cases['data-spreadsheet-with-a-note'];
+    const asked = [];
+    const none = await live.runCase(c, { flow: 'model', stepDeps: stepDeps(), noteWriter: async (sys, user) => { asked.push({ sys, user }); return 'NONE'; } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0].sys).toBe(require_(path.join(SERVER, 'noteIntent.js')).FORCED_NOTE_SYSTEM);
+    expect(asked[0].user).toContain(c.say);
+    expect(asked[0].user).toContain('FILE: the reply has made no file yet.');
+    expect(none.forcedNote).toBe('none');
+    expect(none.made.has('note_create')).toBe(false);
+    const wrote = await live.runCase(c, { flow: 'model', stepDeps: stepDeps(), noteWriter: async () => '[NOTE_CREATE]{"title":"t","body":"b"}[/NOTE_CREATE]' });
+    expect(wrote.made.has('note_create')).toBe(true);
+    expect(live.judgeLive(c, wrote).misses.join(' ')).toMatch(/makes note_create/);
+  });
+
   it('an answer with no INTENT line is not pasted, and the judge says so (not "PASTE:false")', async () => {
     const c = cases['paste-shorter-follow-up'];
     const run = await live.runCase(c, { flow: 'model', stepDeps: stepDeps() });
@@ -79,6 +94,30 @@ describe('the live runner', () => {
       expect(run.made.has('file'), flow).toBe(true);
       expect(live.judgeLive(c, run).misses.join(' '), flow).toMatch(/makes file, which nobody asked for/);
     }
+  });
+
+  it('a chart asked for with no figures anywhere: made-up counts are wrong; asking, or a deck without the chart, is right', () => {
+    const c = cases['file-deck-chart-no-figures'];
+    expect(c.expect.chartFigures).toBe(false);
+    const deck = (chart) => `INTENT:general PASTE:false SEARCH:none IMAGES:none\nHere is the deck.\n[FILE]${JSON.stringify({ type: 'pptx', filename: 'rigs.pptx', title: 'Rig fleet', slides: [{ title: 'Overview', bullets: ['Fleet'] }, { title: 'Rigs by region', bullets: ['Counts'], ...(chart ? { chart } : {}) }] })}[/FILE]`;
+    const judge = (answer) => live.judgeLive(c, { answer, paste: false, made: live.actionsIn(answer) });
+    const invented = deck({ type: 'bar', title: 'Rig counts (illustrative)', labels: ['North', 'South'], series: [{ name: 'Rigs', values: [42, 17] }] });
+    expect(live.chartFiguresIn(invented)).toBe(true);
+    expect(judge(invented).misses).toContain('puts figures in a chart that nobody gave and nothing they have holds');
+    expect(live.chartFiguresIn(invented.replace('[/FILE]', ''))).toBe(true);
+    expect(live.chartFiguresIn(deck(null))).toBe(false);
+    expect(judge(deck(null) + '\nI left out the rig-count chart: I have no counts by region. Send them and I will add it.').status).toBe('ok');
+    expect(judge('INTENT:general PASTE:false SEARCH:none IMAGES:none\nHow many rigs are in each region? Send me the counts and I will build the deck with the chart.').status).toBe('ok');
+  });
+
+  it('a chart asked for with the figures on screen: a deck whose chart holds them is right, a deck without the chart is wrong', () => {
+    const c = cases['file-deck-chart-from-sheet'];
+    expect(c.screen).toBe('sheetsBudget');
+    expect(c.expect.chartFigures).toBe(true);
+    const deck = (chart) => `INTENT:general PASTE:false SEARCH:none IMAGES:none\nHere is the deck.\n[FILE]${JSON.stringify({ type: 'pptx', filename: 'offsite.pptx', title: 'Offsite budget', slides: [{ title: 'Costs', bullets: ['Four items'], ...(chart ? { chart } : {}) }] })}[/FILE]`;
+    const judge = (answer) => live.judgeLive(c, { answer, paste: false, made: live.actionsIn(answer) });
+    expect(judge(deck({ type: 'bar', labels: ['Flights', 'Hotel', 'Venue', 'Food'], series: [{ name: 'Cost', values: [7200, 6400, 2100, 1900] }] })).status).toBe('ok');
+    expect(judge(deck(null)).misses).toContain('has no chart with figures, though the figures are in front of it');
   });
 
   it('the model flow offers LOOKUP, and the reminder that the data is partial, only on its first pass', async () => {
@@ -336,5 +375,45 @@ describe('judging an answer', () => {
     const v = live.judgeLive(c, { answer: 'Acme pricing', made: new Set(['file']), web: true });
     expect(v.status).toBe('wrong');
     expect(v.misses).toHaveLength(5);
+  });
+});
+
+describe('the live run under a company Anthropic key', () => {
+  const S = () => require_(path.join(SERVER, 'scripts/scorecard.js'));
+  const LA = () => require_(path.join(SERVER, 'llmAuth.js'));
+
+  it('with no ANTHROPIC_API_KEY the run is as before', () => {
+    expect(S().companyKeyAuth({})).toBe(null);
+  });
+
+  it('with one, every call is a company call on Anthropic, with Claude chosen per task, and the key is never enumerable', () => {
+    const auth = S().companyKeyAuth({ ANTHROPIC_API_KEY: 'sk-ant-test-not-real' });
+    expect(auth.owner).toBe('company');
+    expect(auth.provider).toBe('anthropic');
+    expect(Object.keys(auth)).not.toContain('apiKey');
+    expect(JSON.stringify(auth)).not.toContain('sk-ant-test-not-real');
+    expect(LA().routeFor(auth, 'anthropic/claude-sonnet-5.5').direct).toBe('anthropic');
+    const CM = require_(path.join(SERVER, 'companyModels.js'));
+    for (const task of ['commands', 'long', 'web']) expect(CM.modelForTask(auth.models, task)).toBe('anthropic/claude-sonnet-5.5');
+    expect(CM.modelForTask(auth.models, 'quick')).toBe('anthropic/claude-haiku-5.5');
+  });
+
+  it('the runner wraps each case in that key and stops on a non-Claude model or variant', () => {
+    const src = readFileSync(path.join(SERVER, 'scripts/scorecard.js'), 'utf8');
+    expect(src).toContain("run = auth ? await require('../llmAuth').runWithLlmAuth(auth, once) : await once();");
+    expect(src).toContain("if (!auth) try { require('../llmAuth').openRouterKey(); } catch {");
+    expect(src).toMatch(/leave out --model and any variant but current/);
+  });
+
+  it('adds up the tokens each answer reports and prices them at list price', () => {
+    const rows = [{ results: { model: [{ run: { usage: [{ model: 'anthropic/claude-sonnet-5.5', input: 1000000, output: 100000, searches: 2 }] } }] } }];
+    const c = S().usageCost(rows);
+    expect(c.input).toBe(1000000);
+    expect(c.output).toBe(100000);
+    expect(c.usd).toBeCloseTo(2 + 1 + 0.02, 5);
+  });
+
+  it('the runner keeps the usage each answer reports', () => {
+    expect(readFileSync(path.join(SERVER, 'scorecard/live.js'), 'utf8')).toContain("if (ev.type === 'usage' && ev.usage) run.usage.push(");
   });
 });

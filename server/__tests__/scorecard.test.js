@@ -37,13 +37,18 @@ describe('the cases are well formed', () => {
       for (const a of (c.expect.actions || []).flat()) expect(ACTIONS, `${c.id}: action ${a}`).toContain(a);
       for (const a of c.expect.forbid || []) expect(ACTIONS, `${c.id}: forbid ${a}`).toContain(a);
       for (const s of c.expect.avoid || []) expect(SOURCES, `${c.id}: avoid ${s}`).toContain(s);
-      for (const k of Object.keys(c.expect)) expect(['sources', 'actions', 'forbid', 'avoid', 'mention', 'notMention', 'never', 'says', 'rules', 'code', 'paste', 'pasteHas', 'pasteNot', 'subject', 'fileType'], `${c.id}: ${k}`).toContain(k);
+      for (const k of Object.keys(c.expect)) expect(['sources', 'actions', 'forbid', 'avoid', 'mention', 'notMention', 'never', 'says', 'rules', 'code', 'paste', 'pasteHas', 'pasteNot', 'subject', 'fileType', 'chartFigures'], `${c.id}: ${k}`).toContain(k);
+      if ('chartFigures' in c.expect) expect(typeof c.expect.chartFigures, `${c.id}: chartFigures`).toBe('boolean');
+      if (c.expect.chartFigures === true) expect((c.expect.actions || []).flat(), `${c.id}: a chart without a file asked for`).toContain('file');
       for (const t of c.expect.fileType || []) expect(['md', 'pdf', 'docx', 'xlsx', 'csv'], `${c.id}: fileType ${t}`).toContain(t);
       if (c.expect.fileType) expect((c.expect.actions || []).flat(), `${c.id}: fileType without a file asked for`).toContain('file');
       if ('paste' in c.expect) expect(typeof c.expect.paste, `${c.id}: paste`).toBe('boolean');
       if (c.expect.pasteHas || c.expect.pasteNot) expect(c.expect.paste, `${c.id}: what is pasted is judged only when it is pasted`).toBe(true);
-      for (const k of Object.keys(c)) expect(['id', 'area', 'say', 'screen', 'history', 'why', 'expect', 'google'], `${c.id}: ${k}`).toContain(k);
+      for (const k of Object.keys(c)) expect(['id', 'area', 'say', 'screen', 'history', 'why', 'expect', 'google', 'file', 'fileFrom', 'org'], `${c.id}: ${k}`).toContain(k);
       if (c.screen) expect(FX.SCREENS[c.screen], `${c.id}: screen ${c.screen}`).toBeTruthy();
+      if (c.file) expect(FX.FILES[c.file], `${c.id}: file ${c.file}`).toBeTruthy();
+      if ('fileFrom' in c) expect(c.file && c.fileFrom === 'earlier', `${c.id}: fileFrom is 'earlier', for a file attached before`).toBeTruthy();
+      if ('org' in c) expect(c.org, `${c.id}: org`).toBe(true);
       for (const m of c.history || []) expect(['user', 'assistant']).toContain(m.role);
     }
   });
@@ -116,11 +121,10 @@ describe('the cases are well formed', () => {
 
 describe('the copy of today\'s routing is the route', () => {
   const AI = read('server/routes/ai.js');
-  const WEB_ROUTE = read('server/webRouteIntent.js');
 
   it('every word list copied from routes/ai.js is there, character for character', () => {
     for (const [name, re] of Object.entries(AI_JS)) {
-      expect(AI.includes(String(re)) || WEB_ROUTE.includes(String(re)), `${name}: ${String(re).slice(0, 60)}…`).toBe(true);
+      expect(AI.includes(String(re)), `${name}: ${String(re).slice(0, 60)}…`).toBe(true);
     }
   });
 

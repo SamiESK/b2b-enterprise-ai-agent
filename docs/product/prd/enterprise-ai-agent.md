@@ -1,7 +1,7 @@
 # PRD: The enterprise AI agent
 
-Last updated: 2026-12-04 15:00 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 This PRD describes the product as it is today, and where it is going. It is
@@ -36,11 +36,9 @@ Each client gets a white-labelled app with its own name and logo.
 |---|---|---|
 | Company staff | People at the client who use the desktop app every day | Ask questions and get clear answers; draft and rewrite emails and documents; summarise files, web pages and what is on screen; make PDF, Word, Excel, CSV and PowerPoint files; search the web; keep notes and reminders; run tasks on a schedule; find their own earlier chats; later, analyse spreadsheets and charts |
 | Company admins | Staff with the admin role in the company | Invite and remove members; set the company's AI key and models; set screen-context policy; connect company data sources (MCP servers); see usage and cost; see (read only) which switches are on |
-| Operator | The person or team that runs the client's server (EWP for GOFSCO) | Install and update the server; set company switches (`qm-onprem feature`); watch health and logs; keep the licence active; promote desktop versions to live |
-| EWP | The product owner (Everyware Pro) | Decide what is built and in what order; review impact before any build; test each release with the standard desktop test workflow; raise problems as GitHub issues |
+| Client operator / IT | The person or team that runs the client's server with `qm-onprem` | Install and update the server; set company switches (`qm-onprem feature`); watch health and logs; keep the licence active |
 
-Sami (SamiESK) is the CTO of a sister company and owns the repo. He builds,
-signs and publishes the desktop app. Requests to him go through GitHub issues.
+Other product and repository roles are to be agreed with Sami.
 
 ## Capabilities
 
@@ -137,9 +135,6 @@ The GOFSCO server has 32 CPU cores, 256 GB of memory and no GPU.
 - Web search uses Anthropic's web search tool.
 - The server code can talk to Anthropic, OpenAI and OpenRouter only. It cannot
   yet talk to a model running on the client's own server.
-- A vendor OpenRouter key is set on the GOFSCO server and is used without
-  warning if a company has no key of its own. The owner decided on
-  2026-12-04 to remove it. Not done yet.
 
 ### What stays on the client's server, and what leaves it
 
@@ -160,7 +155,7 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | | On-prem | Cloud |
 |---|---|---|
 | Where the server runs | The client's own server | A server we run for one client |
-| Who runs it | Operator (EWP for GOFSCO) with `qm-onprem` | Us |
+| Who runs it | The client's operator or IT, with `qm-onprem` | To be agreed with Sami |
 | Data at rest | On the client's premises | In our hosting, one server per client |
 | Client today | GOFSCO | MODHS (on hold) |
 | Notes | One server for test and live at GOFSCO; changes are tested there with care | Needs deploy secrets (#7) before it can start |
@@ -170,7 +165,7 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | # | Requirement | Must / should / could | Acceptance check |
 |---|---|---|---|
 | 1 | Company data stays on the client's server, except the text sent to the company's chosen AI provider | Must | Review of every outside call lists only the provider, licence check, update feed and linked pages; nothing else leaves |
-| 2 | The company uses its own AI key; the vendor's key is never used for company data | Must | With the vendor key removed, every AI call on a company account shows "company key" in the server log; a company with no key gets a clear error, not a silent fallback |
+| 2 | The company uses its own AI key; the vendor's key is never used for company data | Must | Every AI call on a company account shows "company key" in the server log; a company with no key gets a clear error, not a silent fallback |
 | 3 | Agent tools run on our server and work with any model the company sets (model-neutral harness). Provider-run tools are only a fallback | Must | Each new tool uses plain function tools; a test runs it through each supported route |
 | 4 | Each whole feature can be turned on or off per company, and the server enforces it | Must | With a switch off, the server refuses the feature with a plain message and the app hides it |
 | 5 | Each person's chats, memory, notes and files are private to that person | Must | Every read and write filters by person; a test with two people shows no crossover |
@@ -214,14 +209,12 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | Risk or question | Notes |
 |---|---|
 | One server for test and live at GOFSCO | Every install is a live change. Mitigation: test workflow, small installs, health checks |
-| Vendor OpenRouter key still on the server | Company data could leave under the vendor's account. Removal decided, not done |
 | Memory stops silently when the provider is down | No retry, no alert. Fixed by the local model and a retry queue |
 | Remembered text can steer later answers | Text on screen can become a lasting preference. Quality fixes planned |
 | Model-written code on the client's server | Sandbox under gVisor; two security reviews done; a third is pending |
 | Desktop analytics | It is not known whether the build sends analytics, and where. To confirm with Sami |
 | Desktop logs stay on the PC | Problems are hard to trace until #6 is built |
 | Desktop builds depend on one person | Sami builds and signs; delays block releases |
-| Data Fabric | GOFSCO's data platform team is only fact-finding. Nothing approved |
 | Local model speed | CPU only, no GPU. A speed test decides the model size |
 | Open: which desktop version goes live first | v1.1.1 carries the fixes from the first test round |
 
@@ -231,9 +224,7 @@ Desktop logs stay on each PC until central logging (#6) is built.
 |---|---|---|
 | Now | Data analysis sandbox: finish isolation fixes, third security review, install on GOFSCO, switch on | [brief](../briefs/2026-12-04-data-analysis-sandbox.md), #23, PR #41 |
 | Now | Local model for memory writing, with queue and retry | [brief](../briefs/2026-12-04-local-memory-model.md) |
-| Now | Remove the vendor key; company members never use it | [brief](../briefs/2026-12-04-remove-vendor-key.md) |
 | Now | Standard desktop test workflow for every release | [brief](../briefs/2026-12-04-desktop-test-workflow.md) |
-| Next | Data Fabric as a company MCP data source, if GOFSCO approves | [brief](../briefs/2026-12-04-data-fabric-mcp.md) |
 | Next | Assistant actions on Windows | #26 |
 | Next | Central logging on the client's server | #6 |
 | Next | Desktop v1.1.1 or later to live at GOFSCO, after a passing test round | #20, #40 |

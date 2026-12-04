@@ -668,7 +668,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _webContext = timeCtx + _planCapsCtx + writingRulesCtx;
     const _ctxReadyMs = Date.now() - _t0;
     logger.info('ai', `[TIMING] context ready, starting stream: ${_ctxReadyMs}ms total`);
-    const PLACE_RE = require('../webRouteIntent').PLACE_RE;
+    const PLACE_RE = /\b(museum|restaurant|hotel|cafe|bar|shop|store|park|beach|landmark|building|campus|gallery|theater|cinema|zoo|aquarium|airport|church|cathedral|temple|monument|bridge|tower|stadium|arena|library|garden|resort|brewery|winery)\b|what does .{3,40} look like/i;
     const PHOTO_RE = /\b(show|find|get|search).{0,20}\b(photos?|images?|pictures?|pics?)\b|\b(photos?|images?|pictures?|pics?)\s+(of|about|from)\b/i;
     const NEARBY_RE = /\bnear ?(me|by|us)\b|\bnearby\b|\bclosest\b|\bclose (to me|by)\b|\bin my (area|city|town|neighborhood)\b|\baround (me|here)\b|\bwithin \d+\s*(miles?|mi|minutes?|mins?|km)\b|\bzip ?code\b|\bmy (city|town|location)\b/i;
     const _isLocalLookup = NEARBY_RE.test(command);
@@ -696,11 +696,13 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       && require('../scheduledTaskRules').looksLikeStandingTask(command);
     const _ownDataAsk = require('../ownDataIntent').asksAboutOwnData(command);
     const _noteWrite = require('../noteIntent').writesNote(command, conversationHistory);
-    const _namesOrgSource = require('../webRouteIntent').namesSource(command, orgSources && orgSources.sources);
-    const _wantsWeb = !_hasShot && !_hasFile && !_namesOrgSource && !_standingAsk && !_ownDataAsk && (_noteWrite
-      ? STRONG_CURRENT_RE.test(command) || _isLocalLookup
-      : PLACE_RE.test(command) || PHOTO_RE.test(command) || _isLocalLookup ||
-        (looksCurrent && !_screenAnswersQuery()));
+    const _wantsWeb = require('../webGate').searchFirst({
+      screenshot: _hasShot, fileThisTurn: _freshAttachment, dataSources: !!_orgTools,
+      standingAsk: _standingAsk, ownDataAsk: _ownDataAsk, noteWrite: _noteWrite,
+      strongCurrent: STRONG_CURRENT_RE.test(command), local: _isLocalLookup,
+      place: PLACE_RE.test(command), photo: PHOTO_RE.test(command),
+      looksCurrent, screenAnswers: looksCurrent && _screenAnswersQuery(),
+    });
     const _explicitSearch = EXPLICIT_SEARCH_RE.test(command);
     const useOpenRouterWeb = !_continuing && (_wantsWeb || _explicitSearch);
     if (useOpenRouterWeb) logger.info('ai', `[web] web search turn (${_explicitSearch ? 'explicit' : 'heuristic'})`);
@@ -819,15 +821,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       _noteChecked = true;
       if (_continuing) return;
       const NI = require('../noteIntent');
-      if (!NI.needsForcedNote(command, fullResponse, { isQuestion: _isQuestion, history: conversationHistory })) {
-        if (NI.claimsUnaskedNote(command, fullResponse, { isQuestion: _isQuestion, history: conversationHistory })) {
-          const _fix = sanitizeOutput(`\n\n${NI.UNASKED_NOTE_TEXT}`);
-          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _fix })}\n\n`);
-          fullResponse += _fix;
-          logger.info('ai', 'Reply said a note was saved but the user did not ask for one: no note written');
-        }
-        return;
-      }
+      if (!NI.needsForcedNote(command, fullResponse, { isQuestion: _isQuestion, history: conversationHistory })) return;
       try {
         const { backgroundCompletion } = require('../llmClient');
         const forced = await backgroundCompletion(
@@ -1345,7 +1339,7 @@ Formats (JSON must be valid; escape any quotes/newlines inside string values):
 - XLSX: [FILE]{"type":"xlsx","filename":"name.xlsx","sheets":[{"name":"Sheet1","headers":["A"],"rows":[["1"]]}]}[/FILE]
 - MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]
 - PPTX: [FILE]{"type":"pptx","filename":"name.pptx","title":"Deck title","subtitle":"optional","slides":[{"title":"Slide title","bullets":["point","point"],"notes":"speaker notes","chart":{"type":"bar","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]},"table":{"headers":["A","B"],"rows":[["1","2"]]},"image":{"index":0}}]}[/FILE]
-Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"; a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"; a chart the user gave no numbers for gets realistic example figures with "(illustrative)" in its title, never empty, zero or placeholder values). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
+Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"; a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"; a chart's numbers come only from the user, the screen or this conversation, a lookup, a file or a cited web source; with none of these, leave the chart out, never invent, estimate, zero or placeholder values). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
           const _screenCtxText = (_screenOnly && typeof _screenOnly === 'string') ? _screenOnly.trim() : '';
           const _histText = Array.isArray(conversationHistory)
             ? conversationHistory.filter(m => typeof m.content === 'string' && m.content.trim())

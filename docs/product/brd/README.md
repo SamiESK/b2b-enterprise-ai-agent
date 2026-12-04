@@ -1,5 +1,7 @@
 # Business requirements (BRD)
 
+Last updated: 2026-12-04 16:52 UTC
+
 The business need behind work, usually per client or market. Name: `<client-or-market>-<topic>.md`.
 
 Template:
@@ -8,7 +10,7 @@ Template:
 # BRD: <Client or market> <topic>
 
 Last updated: YYYY-MM-DD HH:MM UTC
-Owner: <name>
+Maintained by: <name>
 Status: draft | agreed | retired
 
 ## Business need

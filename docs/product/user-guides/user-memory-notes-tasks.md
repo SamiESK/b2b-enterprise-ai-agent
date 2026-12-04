@@ -1,7 +1,7 @@
 # Memory, notes, reminders and tasks
 
-Last updated: 2026-12-04 09:30 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 For: users
 Applies to: app 1.1.0 / server 2026-12-04 and later

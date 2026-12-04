@@ -1,7 +1,7 @@
 # Chat and history
 
-Last updated: 2026-12-04 09:30 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: draft
 
 ## What it does
@@ -40,8 +40,6 @@ working with files.
 ## Limits and known issues
 - No local chat model yet. The server can only talk to Anthropic, OpenAI and
   OpenRouter.
-- If the company has no key of its own, a vendor OpenRouter key on the server
-  is used without telling the user. Removal decided 2026-12-04, not done.
 - Images attached to a chat are kept when a new chat starts (fixed in PR #42).
 - Desktop logs stay on the PC; there is no central log yet (#6).
 
