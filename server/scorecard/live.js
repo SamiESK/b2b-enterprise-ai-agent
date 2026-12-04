@@ -218,6 +218,8 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   }
   const v = (variant && (variant.flow || 'model') === flow && variant) || {};
   const scr = c.screen && d.screenSent ? fx.SCREENS[c.screen].text : '';
+  const file = c.file ? fx.FILES[c.file] : null;
+  const withFile = file ? [`[Attached file: ${file.name}]\n${file.text}`, scr].filter(Boolean).join('\n\n') : scr;
   const history = Array.isArray(c.history) ? c.history : [];
   const deps = { svc: fixtureService(fx), token: c.google === false ? null : 'fixture', listCalendarEvents: fixtureCalendar(fx), ...stepDeps };
   const nowStr = _local(fx.NOW, fx);
@@ -244,10 +246,12 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   let restart = true;
   const make = () => {
     const offer = flow === 'model' && !lookupDone && !webOn;
+    const orgCtx = c.org ? require('../companyMcp').sourcesContext(fx.ORG.sources, { offer, orgName: fx.ORG.orgName }) : '';
     const ctx = webOn ? contextFor(c, { ...d, web: true }, fx)
-      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+    const screenNow = webOn ? scr : withFile;
     const opts = {
-      preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: scr,
+      preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: screenNow,
       hasImage: false, allowPremium: true, assistantAsked: false,
       modelLookups: flow === 'model',
       lookups: offer,
@@ -255,8 +259,8 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
       ...(v.plainPrompt ? { plainPrompt: v.plainPrompt } : {}),
     };
     return guardRunawayTranscript(history.length
-      ? processConversationStream(scr, history, c.say, ctx, opts)
-      : processCommandStream(scr, c.say, 'professional', ctx, opts));
+      ? processConversationStream(screenNow, history, c.say, ctx, opts)
+      : processCommandStream(screenNow, c.say, 'professional', ctx, opts));
   };
   try {
     let stream = make();
@@ -291,7 +295,8 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   if (d.screenEdit && run.made.has('file')) { run.made.delete('file'); run.fileType = null; }
   if (!run.error) {
     if (d.forcedFile && !run.made.has('file')) run.made.add('file');
-    if (d.forcedNote && !run.made.has('note_create') && !run.made.has('note_update')) run.made.add('note_create');
+    const forcedNote = require('../noteIntent').needsForcedNote(c.say, run.answer, { isQuestion: d.question, history });
+    if (forcedNote && !run.made.has('note_create') && !run.made.has('note_update')) run.made.add('note_create');
   }
   run.ms = Date.now() - t0;
   return run;

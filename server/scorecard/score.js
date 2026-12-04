@@ -8,7 +8,7 @@ const flat = (sources) => (sources || []).flatMap((s) => (Array.isArray(s) ? s :
 const SOURCE_NAME = {
   screen: 'the screen', notes: 'your saved notes', meetings: 'your recorded meetings', memory: 'what QuickMind remembers',
   calendar: 'your calendar', tasks: 'your scheduled tasks', reminders: 'your reminders', rules: 'your rules', web: 'the web',
-  conversation: 'the answer just given', none: 'nothing',
+  conversation: 'the answer just given', file: 'the attached file', datasource: 'their company data source', none: 'nothing',
 };
 
 function _whyUnreachable(source, d) {
@@ -54,7 +54,9 @@ function judgeToday(c, d) {
     wrong.push('the file they asked for is never made: the request reads as a change to what is on screen, so the reply\'s file is dropped');
   }
   if ((e.forbid || []).some((a) => a === 'note_create' || a === 'note_update') && d.forcedNote) {
-    wrong.push('a QuickMind note nobody asked for is saved if the AI does not make one');
+    wrong.push(needsFile
+      ? 'a QuickMind note nobody asked for is saved if the AI makes neither the file nor a note'
+      : 'a QuickMind note nobody asked for is saved if the AI does not make one');
   }
 
   const all = flat(e.sources);

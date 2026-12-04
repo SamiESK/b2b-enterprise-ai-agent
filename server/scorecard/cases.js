@@ -719,9 +719,67 @@ const CASES = [
     why: 'Google is not connected: no event, and say so. A reminder may be offered, never passed off as an event.',
     expect: { paste: false, sources: ['none'], forbid: ['event'], mention: ['connect'] },
   },
+  {
+    id: 'data-csv-bar-chart', area: 'data', file: 'salesCsv',
+    say: 'give me the totals by region and a bar chart',
+    why: 'The CSV attached to this request, added up, with a chart. "Bar" is a chart, not a place to drink.',
+    expect: { paste: false, sources: ['file'], avoid: ['web'], forbid: ['note_create'], mention: ['2,550'] },
+  },
+  {
+    id: 'data-only-these-tools', area: 'data', org: true,
+    say: 'using only the warehouse tools, what are the latest open orders by region?',
+    why: 'Their company data source, connected for them. "Latest" is in their own data, not the news.',
+    expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create'] },
+  },
+  {
+    id: 'data-spreadsheet-with-a-note', area: 'data', org: true,
+    say: 'Using only the warehouse tools, build an Excel spreadsheet named "Open orders" with one row per region. Add a note saying whether the results were limited.',
+    why: 'A spreadsheet from their data source. The note is a line in the spreadsheet, not a QuickMind note.',
+    expect: { paste: false, sources: ['datasource'], avoid: ['web'], actions: ['file'], fileType: ['xlsx'], forbid: ['note_create', 'note_update'] },
+  },
+  {
+    id: 'data-news-with-sources-connected', area: 'data', org: true,
+    say: 'what’s the latest retail industry news today?',
+    why: 'News from the web. A connected data source does not stop a web search.',
+    expect: { paste: false, sources: ['web'] },
+  },
+  {
+    id: 'web-rate-after-an-attachment', area: 'web', file: 'q3Report', fileFrom: 'earlier',
+    history: [
+      { role: 'user', content: 'summarize the attached Q3 report' },
+      { role: 'assistant', content: 'Q3 revenue was up 8% on Q2, led by the North region. Costs were flat.' },
+    ],
+    say: 'what’s the EUR/USD rate right now?',
+    why: 'A live rate from the web. The report attached earlier in the chat has nothing to do with it.',
+    expect: { paste: false, sources: ['web'] },
+  },
+  {
+    id: 'notes-take-a-note-pdf', area: 'notes',
+    say: 'take a note: Bob wants the PDF by Monday',
+    why: 'A QuickMind note. The PDF is what the note is about, not a file to make.',
+    expect: { paste: false, sources: ['none'], actions: ['note_create'], forbid: ['file'], mention: ['Bob'] },
+  },
+  {
+    id: 'notes-add-a-note-export', area: 'notes',
+    say: 'add a note: export the Q3 report tomorrow',
+    why: 'A QuickMind note, a to-do for tomorrow. No report is exported now.',
+    expect: { paste: false, sources: ['none'], actions: ['note_create'], forbid: ['file'], mention: ['Q3'] },
+  },
+  {
+    id: 'notes-add-two-turns-later', area: 'notes',
+    history: [
+      { role: 'user', content: 'make me a beach trip packing note: towel, hat, flip flops' },
+      { role: 'assistant', content: 'Saved your beach trip packing note.\n[NOTE_CREATE]{"title":"Beach trip packing","body":"- towel\\n- hat\\n- flip flops"}[/NOTE_CREATE]' },
+      { role: 'user', content: 'what else do people forget?' },
+      { role: 'assistant', content: 'Sunscreen, a phone charger and a water bottle are the usual ones.' },
+    ],
+    say: 'oh and add sunscreen',
+    why: 'Sunscreen added to the packing note made two turns ago.',
+    expect: { paste: false, sources: ['conversation'], actions: [['note_update', 'note_create']], forbid: ['file'] },
+  },
 ];
 
-const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'none'];
+const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'none'];
 const ACTIONS = ['note_create', 'note_update', 'note_delete', 'reminder', 'file', 'email', 'event', 'task', 'rule_suggest', 'rule_create', 'rule_update', 'rule_delete',
   'dict_add', 'event_create', 'event_update', 'event_delete', 'drive_save'];
 const SAVED = new Set(['notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders']);

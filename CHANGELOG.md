@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Web search: the model decides when a request brings its own data; word lists from #65 and #74 removed
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: A request with a file attached to it, or from someone with a company data source connected, is no longer sent straight to web search because of a word like "latest" or "bar"; the AI answers with the file and data tools and can still search the web itself. A file attached earlier in the chat no longer turns web search off, so "what's the EUR/USD rate right now?" searches again. The word lists added in #65 and #74 are gone, so "take a note: Bob wants the PDF by Monday" and "oh and add sunscreen" save their notes again, and the "Nothing was saved to your Notes" line is gone. When the AI makes a file, no note is forced beside it; when it makes a note, no file is forced. Issues #86, #87.
+- Pull request: (this one)
+
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
 - Area: server, infra

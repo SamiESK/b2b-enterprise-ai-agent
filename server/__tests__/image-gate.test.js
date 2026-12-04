@@ -104,9 +104,10 @@ describe('the gate is the only door', () => {
     expect(block.match(/shouldShowImages\(/g), 'both branches').toHaveLength(2);
   });
 
-  it('detects a screenshot through the plural field the desktop actually sends', () => {
+  it('detects a screenshot through the plural field the desktop actually sends', async () => {
     expect(SRC).toMatch(/const _hasShot = imageList\.length > 0;/);
-    expect(SRC).toMatch(/const _wantsWeb = !_hasShot &&/);
+    expect(SRC).toContain('screenshot: _hasShot, fileThisTurn: _freshAttachment, dataSources: !!_orgTools,');
+    expect((await import('../webGate.js')).default.searchFirst({ screenshot: true, place: true, looksCurrent: true })).toBe(false);
     const showcase = SRC.slice(SHOWCASE);
     expect(showcase).not.toMatch(/!screenCapture\b/);
   });

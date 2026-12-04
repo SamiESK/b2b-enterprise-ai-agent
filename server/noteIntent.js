@@ -38,16 +38,8 @@ function pendingNoteRequest(history) {
   return false;
 }
 
-const NOTES_APP = /\b(?:in|into|to|under)\s+(?:a\s+|my\s+|the\s+|your\s+)?(?:new\s+)?notes\b|\bnotes?\s+(?:section|tab|app|page)\b|\b(?:save|keep|store)\s+(?:it|this|that|them)?\s*(?:as|in)\s+(?:a\s+)?(?:new\s+)?note\b/i;
-
-function noteMeansInFile(command) {
-  const c = String(command || '');
-  return NAMES_FILE_FORMAT.test(c) && !NOTES_APP.test(c);
-}
-
 function asksForNote(command) {
   const c = String(command || '');
-  if (noteMeansInFile(c)) return false;
   if (ASK_A_NOTE.test(c)) return true;
   return ASK_INTO_NOTES.test(c) && !READS_NOTES.test(c);
 }
@@ -75,7 +67,6 @@ function lastReplyWroteNote(history) {
 
 function writesNote(command, history = null) {
   const c = String(command || '').slice(0, 1000);
-  if (noteMeansInFile(c)) return false;
   if (asksForNote(c)) return true;
   if (READS_NOTES.test(c)) return false;
   if (EDITS_A_NOTE.test(c)) return true;
@@ -84,6 +75,7 @@ function writesNote(command, history = null) {
 }
 
 function suppressForcedFile(command, reply) {
+  if (hasUsableNoteBlock(reply) && !madeFile(reply)) return true;
   if (NAMES_FILE_FORMAT.test(String(command || ''))) return false;
   return asksForNote(command) || claimsNote(reply);
 }
@@ -98,21 +90,18 @@ function hasUsableNoteBlock(reply) {
   return false;
 }
 
+function madeFile(reply) {
+  return /\[FILE\]/.test(require('./controlMarkers').normalizeControlMarkers(String(reply || '')));
+}
+
 function needsForcedNote(command, reply, { isQuestion = false, history = null } = {}) {
-  if (hasUsableNoteBlock(reply)) return false;
+  if (hasUsableNoteBlock(reply) || madeFile(reply)) return false;
   if (asksForNote(command)) return true;
   if (!isQuestion && pendingNoteRequest(history)) return true;
   if (isQuestion) return false;
   if (NAMES_FILE_FORMAT.test(String(command || ''))) return false;
-  return claimsNote(reply) && writesNote(command, history);
+  return claimsNote(reply);
 }
-
-function claimsUnaskedNote(command, reply, { isQuestion = false, history = null } = {}) {
-  if (hasUsableNoteBlock(reply) || !claimsNote(reply)) return false;
-  return !needsForcedNote(command, reply, { isQuestion, history });
-}
-
-const UNASKED_NOTE_TEXT = 'Nothing was saved to your Notes. Ask me if you want this saved as a note.';
 
 const FORCED_NOTE_SYSTEM = `You output ONLY a single note block and NOTHING else — no prose before or after. Valid JSON; escape quotes and newlines inside strings.
 If the conversation is about an EXISTING note listed under NOTES (the user named it, or the assistant was asked to update it), ADD to that note:
@@ -137,6 +126,5 @@ function forcedNoteUserMessage(command, reply, history, notesCtx = '') {
 
 module.exports = {
   asksForNote, claimsNote, suppressForcedFile, needsForcedNote, pendingNoteRequest,
-  writesNote, hasUsableNoteBlock, FORCED_NOTE_SYSTEM, forcedNoteUserMessage,
-  claimsUnaskedNote, UNASKED_NOTE_TEXT, noteMeansInFile,
+  writesNote, hasUsableNoteBlock, madeFile, FORCED_NOTE_SYSTEM, forcedNoteUserMessage,
 };

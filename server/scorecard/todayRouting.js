@@ -9,6 +9,7 @@ const { isQuestion } = require('../questionIntent');
 const { withoutClockPhrases } = require('../clockIntent');
 const { editsWhatsOnScreen, asksForDeck } = require('../screenEditIntent');
 const { planTaskLimit, looksLikeStandingTask } = require('../scheduledTaskRules');
+const { searchFirst } = require('../webGate');
 const { PLANS, NOTES: NOTES_CFG } = require('../config');
 const fixtures = require('./fixtures');
 
@@ -22,7 +23,7 @@ const AI_JS = {
   RECALL_VERB_RE: /\b(what (did|have|was|were) i|what have i been|recap|catch me up|fill me in|what happened|summar(?:y|ize|ise) (?:of )?(?:my|the))\b/i,
   RECALL_TIME_RE: /\b(week|weeks|yesterday|today|recently|lately|last (?:few )?days|this month|last month)\b/i,
   STEP_INTENT_RE: /\b(meetings?|calls?|stand-?ups?|syncs?|1:1s?|one[- ]on[- ]ones?|notes?|promised|promises?|owe|committed|commitments?|action items?|follow[- ]?ups?|decisions?|prep(?:are)? me|brief me|plan my|my (?:day|week|schedule|calendar)|what did (?:i|we|they|he|she)|who (?:said|asked|mentioned)|last (?:week|time|month)|this (?:week|month)|yesterday|remember|remind me what|what do (?:you|i) know)\b/i,
-  PLACE_RE: /\b(museum|restaurant|hotel|cafe|bar(?!\s*(?:charts?|graphs?|plots?|diagrams?|lines?\b))|shop|store|park|beach|landmark|building|campus|gallery|theater|cinema|zoo|aquarium|airport|church|cathedral|temple|monument|bridge|tower|stadium|arena|library|garden|resort|brewery|winery)\b|what does .{3,40} look like/i,
+  PLACE_RE: /\b(museum|restaurant|hotel|cafe|bar|shop|store|park|beach|landmark|building|campus|gallery|theater|cinema|zoo|aquarium|airport|church|cathedral|temple|monument|bridge|tower|stadium|arena|library|garden|resort|brewery|winery)\b|what does .{3,40} look like/i,
   PHOTO_RE: /\b(show|find|get|search).{0,20}\b(photos?|images?|pictures?|pics?)\b|\b(photos?|images?|pictures?|pics?)\s+(of|about|from)\b/i,
   NEARBY_RE: /\bnear ?(me|by|us)\b|\bnearby\b|\bclosest\b|\bclose (to me|by)\b|\bin my (area|city|town|neighborhood)\b|\baround (me|here)\b|\bwithin \d+\s*(miles?|mi|minutes?|mins?|km)\b|\bzip ?code\b|\bmy (city|town|location)\b/i,
   STRONG_CURRENT_RE: /\b(stock price|share price|ticker|exchange rate|conversion rate|market cap|spot price|gas prices?|bitcoin|btc|ethereum|eth|crypto price|weather|forecast|temperature|humidity|who won|final score|scores?|standings|box score|election results?)\b|\b(trading|priced)\s+at\b|\bhow much (is|are|does)\b.{1,40}\b(worth|cost|trading|sell for|go for)\b|\$[A-Z]{2,5}\b/i,
@@ -76,6 +77,7 @@ function factHomes(c, fx = fixtures) {
     notes: _fullNotes(fx), meetings: _fullMeetings(fx), memory: _fullMemory(fx),
     calendar: _calendarText(fx), tasks: _fullTasks(fx), reminders: _fullReminders(fx),
     rules: (fx.RULES || []).map((r) => `${r.name}: ${r.instructions}`).join('\n'),
+    file: c.file && fx.FILES[c.file] ? fx.FILES[c.file].text : '',
   };
   const holds = {};
   for (const [s, t] of Object.entries(text)) holds[s] = mention.some((m) => lc(t).includes(lc(m)));
@@ -123,10 +125,19 @@ function decide(c, fx = fixtures) {
   const local = R.NEARBY_RE.test(say);
   const looksCurrent = R.STRONG_CURRENT_RE.test(say)
     || (R.WEAK_CURRENT_RE.test(withoutClockPhrases(say)) && !R.NEG_CURRENT_RE.test(say));
-  const screenAnswers = !!screenText.trim() && screenMatchesCommand(say, screenText);
-  const wantsWeb = !standingAsk && !ownData && (noteWrite
-    ? R.STRONG_CURRENT_RE.test(say) || local
-    : R.PLACE_RE.test(say) || R.PHOTO_RE.test(say) || local || (looksCurrent && !screenAnswers));
+  const file = c.file ? fx.FILES[c.file] : null;
+  if (c.file && !file) throw new Error(`case ${c.id}: unknown file "${c.file}"`);
+  const fileCtx = file ? `[Attached file: ${file.name}]\n${file.text}` : '';
+  const screenAnswers = screenMatchesCommand(say, [fileCtx, screenText].filter(Boolean).join('\n\n'));
+  const fileThisTurn = !!file && c.fileFrom !== 'earlier';
+  const dataSources = !!c.org && fx.ORG.sources.some((s) => s.ready);
+  const wantsWeb = searchFirst({
+    screenshot: false, fileThisTurn, dataSources,
+    standingAsk, ownDataAsk: ownData, noteWrite,
+    strongCurrent: R.STRONG_CURRENT_RE.test(say), local,
+    place: R.PLACE_RE.test(say), photo: R.PHOTO_RE.test(say),
+    looksCurrent, screenAnswers,
+  });
   const web = wantsWeb || explicitSearch;
 
   const question = isQuestion(say);
@@ -152,11 +163,14 @@ function decide(c, fx = fixtures) {
     tasks: !cut,
     reminders: !cut,
     rules: true,
+    file: !!file && !web,
+    datasource: dataSources && !cut,
   };
 
   return {
     screenSent, screenWhy, lean, stepLoop, meetingPrefetch, activityRecall,
     web, webWhy: explicitSearch ? 'asked for a search' : (wantsWeb ? 'a word that sounds live' : ''),
+    fileThisTurn, dataSources,
     forcedFile, forcedNote, question, screenEdit, model, reach, holds: factHomes(c, fx),
     appName, rulesInForce, ruleNames: Object.fromEntries((fx.RULES || []).map((r) => [r.id, r.name])),
   };

@@ -454,3 +454,35 @@ request (16, 2 answers a side), the model deciding 15 right against today's
 13, nothing that passes today broken. The one flaky request, the packing list
 in Apple Notes, is flaky on both sides, as it was before. 3 of the 50
 model-side answers wrote no INTENT line.
+
+### Addendum (2026-12-04): a request that brings its own data, and a note inside a file
+
+Three requests a client hit were first fixed with word lists (#65, #74): a
+CSV attached with "totals by region and a bar chart" went to a web search
+("bar" is a place), a request on a connected company data source went to a
+web search ("latest"), and "add a note saying …" inside a request for a
+spreadsheet saved a QuickMind note. The lists (a data source's name anywhere
+in the request, "only the X tools", a `bar` exception, a file word meaning
+the note is in the file) broke other requests and were taken out (#86). The
+three are now scorecard cases (`data-*`), with the note requests the lists
+broke (`notes-take-a-note-pdf`, `notes-add-a-note-export`,
+`notes-add-two-turns-later`).
+
+- **The web gate's words do not run when the request brings its own data**
+  (`webGate.js` `searchFirst`, used by the route and the scorecard): a
+  screenshot (as before), a file attached to this request, or a company data
+  source with tools ready. The model answers with the file and the data
+  tools in view and still has web search through its SEARCH field; "search
+  the web" still searches at once. A file remembered from earlier in the chat
+  (the conversation cache) never counts (#87).
+- **A note inside a file is where the model put it.** When the reply holds a
+  [FILE], no note is forced; when it holds a note block and no file, no file
+  is forced (`noteIntent.js`). One line in NOTES says a note asked for as part
+  of a file is a line in it. The forced-note net is otherwise as it was
+  before #65, so "oh and add sunscreen" and "take a note: Bob wants the PDF
+  by Monday" save their notes again.
+
+The live run of the new cases (`--only data-csv-bar-chart,data-only-these-tools,data-spreadsheet-with-a-note,data-news-with-sources-connected,web-rate-after-an-attachment`)
+is still to do. The live run has no fixture for a data source's tools, so a
+LOOKUP into it finds nothing there; those cases judge only that the web was
+not searched and the file was made.
