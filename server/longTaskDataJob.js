@@ -85,6 +85,10 @@ async function run(row, ctx) {
       ctx.recordTool({ source, tool: job.pollTool || 'tasks/get', ms: ctx.now() - t0, ok: true });
     } catch (e) {
       if (ctx.signal.aborted) throw e;
+      if (e && e.code === 'busy') {
+        await ctx.step({ kind: 'poll', label: `${source} was busy; trying again`, ok: true, ms: ctx.now() - t0 });
+        continue;
+      }
       ctx.recordTool({ source, tool: job.pollTool || 'tasks/get', ms: ctx.now() - t0, ok: false });
       cp.fails += 1;
       await ctx.step({ kind: 'poll', label: `Could not reach ${source}`, ok: false, ms: ctx.now() - t0 });

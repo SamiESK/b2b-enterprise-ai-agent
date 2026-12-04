@@ -6,6 +6,8 @@ const AFTER_DEFAULT_S = 20;
 const TASK_TTL_MS = 60 * 60 * 1000;
 const ID_MAX = 200;
 const PROGRESS_MAX = 200;
+const BACKGROUND_TIMEOUT_MS = 45_000;
+const BACKGROUND_WAIT_MS = 2_000;
 const TOOL_RE = /^[A-Za-z0-9_.-]{1,128}$/;
 const STATUSES = Object.freeze({ running: 'running', working: 'running', done: 'done', completed: 'done', failed: 'failed', cancelled: 'failed' });
 
@@ -69,8 +71,8 @@ function serverTakesTasks(client) {
   } catch { return false; }
 }
 
-async function startTask(client, name, args, { ttlMs = TASK_TTL_MS } = {}) {
-  const stream = client.experimental.tasks.callToolStream({ name, arguments: args }, undefined, { task: { ttl: ttlMs } });
+async function startTask(client, name, args, { ttlMs = TASK_TTL_MS, request = {} } = {}) {
+  const stream = client.experimental.tasks.callToolStream({ name, arguments: args }, undefined, { ...request, task: { ttl: ttlMs } });
   for await (const m of stream) {
     if (m.type === 'taskCreated' && m.task && typeof m.task.taskId === 'string') {
       const every = Number.isFinite(m.task.pollInterval) ? m.task.pollInterval / 1000 : AFTER_DEFAULT_S;
@@ -82,12 +84,12 @@ async function startTask(client, name, args, { ttlMs = TASK_TTL_MS } = {}) {
   throw new Error('the data source did not start the job');
 }
 
-async function taskOp(client, op, taskId) {
+async function taskOp(client, op, taskId, request = undefined) {
   if (!serverTakesTasks(client)) throw new Error('the data source no longer takes jobs');
   const T = client.experimental.tasks;
-  if (op === 'get') return T.getTask(taskId);
-  if (op === 'result') return T.getTaskResult(taskId, require('@modelcontextprotocol/sdk/types.js').CallToolResultSchema);
-  if (op === 'cancel') return T.cancelTask(taskId);
+  if (op === 'get') return T.getTask(taskId, request);
+  if (op === 'result') return T.getTaskResult(taskId, require('@modelcontextprotocol/sdk/types.js').CallToolResultSchema, request);
+  if (op === 'cancel') return T.cancelTask(taskId, request);
   throw new Error(`unknown task call: ${op}`);
 }
 
@@ -102,38 +104,59 @@ function _resultText(v, fallback) {
   return fallback;
 }
 
-function readPoll(result, text) {
-  const p = _parsed(result) || {};
+function readPoll(result, text, { cut = false, chars = null } = {}) {
+  const parsed = _parsed(result);
+  const p = parsed || {};
   const j = _obj(p.job) || {};
-  const status = STATUSES[String(j.status || '').toLowerCase()];
+  let status = STATUSES[String(j.status || '').toLowerCase()];
   if (_obj(result) && result.isError === true) return { status: 'failed', progress: null, error: _cleanProgress(text) || 'the data source answered with an error' };
+  if (!parsed && cut) {
+    const m = /"status"\s*:\s*"([a-z_]+)"/i.exec(String(text || '').slice(0, 2000));
+    status = m ? STATUSES[m[1].toLowerCase()] : null;
+    if (status === 'done') return { status, progress: null, text: String(text || ''), chars: Math.max(Number(chars) || 0, String(text || '').length), cut: true };
+  }
   if (!status) return { status: 'failed', progress: null, error: 'the data source sent an answer that is not a job status' };
   if (status === 'running') return { status, progress: _cleanProgress(j.progress) };
   if (status === 'failed') return { status, progress: null, error: _cleanProgress(j.error) || 'the data source said the job failed' };
   return { status, progress: null, text: _resultText(j.result !== undefined ? j.result : p.result, text) };
 }
 
+function background(env = process.env) {
+  const n = (k, d) => { const v = parseInt(env[k], 10); return Number.isFinite(v) && v >= 1000 ? v : d; };
+  return {
+    timeoutMs: n('LONG_TASK_POLL_TIMEOUT_MS', BACKGROUND_TIMEOUT_MS),
+    waitMs: n('LONG_TASK_POLL_WAIT_MS', BACKGROUND_WAIT_MS),
+    maxChars: require('./longTaskDataJob').RESULT_MAX,
+  };
+}
+
 function create({ callTool, taskCall, resultText }) {
-  async function poll(serverId, userId, job) {
+  async function poll(serverId, userId, job, opts = background()) {
     if (job.kind === 'mcp_task') {
-      const t = await taskCall(serverId, userId, 'get', job.id);
+      const t = await taskCall(serverId, userId, 'get', job.id, opts);
       const status = STATUSES[String((t && t.status) || '').toLowerCase()];
       if (t && t.status === 'input_required') return { status: 'failed', progress: null, error: 'the data source asked for input the server cannot give' };
       if (status === 'running' || !status) return { status: 'running', progress: _cleanProgress(t && t.statusMessage) };
       if (status === 'failed') return { status: 'failed', progress: null, error: _cleanProgress(t && t.statusMessage) || `the data source says the job ${t.status}` };
-      const r = await taskCall(serverId, userId, 'result', job.id);
-      const out = resultText(r);
+      const r = await taskCall(serverId, userId, 'result', job.id, opts);
+      const out = resultText(r, { maxChars: opts.maxChars });
       if (out.isError) return { status: 'failed', progress: null, error: _cleanProgress(out.text) || 'the data source answered with an error' };
-      return { status: 'done', progress: null, text: out.text };
+      return { status: 'done', progress: null, text: out.text, chars: out.chars, cut: !!out.cut };
     }
-    const r = await callTool(serverId, userId, job.pollTool, { job_id: job.id }, { raw: true });
-    return readPoll(r.raw, r.text);
+    const r = await callTool(serverId, userId, job.pollTool, { job_id: job.id }, { ...opts, raw: true });
+    const out = readPoll(r.raw, r.text, { cut: !!r.cut, chars: r.chars });
+    if (out.status !== 'done') return out;
+    const text = String(out.text || '');
+    const max = Number(opts.maxChars) || Infinity;
+    const chars = Math.max(text.length, Number(out.chars) || 0, r.cut ? Number(r.chars) || 0 : 0);
+    if (text.length <= max && !r.cut && !out.cut) return out;
+    return { ...out, text: text.slice(0, max), chars, cut: true };
   }
 
-  async function cancel(serverId, userId, job) {
-    if (job.kind === 'mcp_task') { await taskCall(serverId, userId, 'cancel', job.id); return true; }
+  async function cancel(serverId, userId, job, opts = background()) {
+    if (job.kind === 'mcp_task') { await taskCall(serverId, userId, 'cancel', job.id, opts); return true; }
     if (!job.cancelTool) return false;
-    await callTool(serverId, userId, job.cancelTool, { job_id: job.id });
+    await callTool(serverId, userId, job.cancelTool, { job_id: job.id }, opts);
     return true;
   }
 
@@ -141,6 +164,6 @@ function create({ callTool, taskCall, resultText }) {
 }
 
 module.exports = {
-  jobOf, taskSupport, serverTakesTasks, startTask, taskOp, readPoll, afterSeconds, readOnly, create,
+  background, jobOf, taskSupport, serverTakesTasks, startTask, taskOp, readPoll, afterSeconds, readOnly, create,
   AFTER_MIN_S, AFTER_MAX_S, AFTER_DEFAULT_S, TASK_TTL_MS,
 };

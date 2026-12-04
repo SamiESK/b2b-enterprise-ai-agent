@@ -21,7 +21,12 @@ TEI_MODEL="${TEI_MODEL:-Qwen/Qwen3-Embedding-0.6B}"
 EMBEDDINGS_DIMS="${EMBEDDINGS_DIMS:-1024}"
 SANDBOX="${SANDBOX:-on}"
 SANDBOX_IMAGE_REPO="${SANDBOX_IMAGE_REPO:-ghcr.io/samiesk/quickmind-onprem-sandbox}"
-SANDBOX_TAG="${SANDBOX_TAG:-1.2.1}"
+SANDBOX_PIN_FILE="${QM_SANDBOX_PIN:-$STACK/sandbox.pin}"
+SANDBOX_PIN="${SANDBOX_PIN:-}"
+SANDBOX_TAG="${SANDBOX_TAG:-}"
+SANDBOX_DIGEST="${SANDBOX_DIGEST:-}"
+SANDBOX_CONFIG="${SANDBOX_CONFIG:-}"
+SANDBOX_FROM_BUNDLE=0
 SANDBOX_RUNTIME="${SANDBOX_RUNTIME:-runsc}"
 GVISOR_RELEASE="${GVISOR_RELEASE:-20261116}"
 GVISOR_KEY_FPR=6F1DF85E3A71C24918E727D56FC6D554E32BD943
@@ -49,7 +54,7 @@ load_stack() {
     write_data_source_cas
     docker compose -p quickmind \
       -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" \
-      --env-file "$DATA/compose.env" --env-file "$DATA/sandbox.env" "$@"
+      --env-file "$DATA/compose.env" --env-file "$SANDBOX_PIN_FILE" --env-file "$DATA/sandbox.env" "$@"
   }
 }
 
@@ -215,11 +220,112 @@ cmd_trust() {
   log "data sources listed in QM_PRIVATE_HOSTS now trust $(find "$dir" -name '*.pem' | wc -l) added certificate file(s); AI providers and other services keep the standard trust store"
 }
 
+pin_value() {
+  sed -n "s/^$1=//p" "$SANDBOX_PIN_FILE" 2>/dev/null | head -1
+}
+
+sandbox_resolve() {
+  if [ "$SANDBOX_PIN" != bundle ] && [ -n "$SANDBOX_TAG" ] && [ -n "$SANDBOX_DIGEST" ]; then return 0; fi
+  [ -f "$SANDBOX_PIN_FILE" ] || return 0
+  SANDBOX_TAG="$(pin_value SANDBOX_PIN_TAG)"
+  SANDBOX_DIGEST="$(pin_value SANDBOX_PIN_DIGEST)"
+  SANDBOX_CONFIG="$(pin_value SANDBOX_PIN_CONFIG)"
+  SANDBOX_FROM_BUNDLE=1
+}
+
+set_conf() {
+  if grep -q "^$1=" "$ONPREM_CONF"; then
+    sed -i "s|^$1=.*|$1=$2|" "$ONPREM_CONF"
+  else
+    printf '%s=%s\n' "$1" "$2" >> "$ONPREM_CONF"
+  fi
+}
+
+migrate_sandbox_pin() {
+  if [ "$SANDBOX_FROM_BUNDLE" != 1 ]; then
+    [ -n "$SANDBOX_TAG" ] && log "onprem.conf pins the sandbox image itself (SANDBOX_TAG ${SANDBOX_TAG} and SANDBOX_DIGEST): kept"
+    return 0
+  fi
+  check_sandbox_pin
+  set_conf SANDBOX_PIN bundle
+  set_conf SANDBOX_TAG "$SANDBOX_TAG"
+  set_conf SANDBOX_DIGEST "$SANDBOX_DIGEST"
+  set_conf SANDBOX_CONFIG "$SANDBOX_CONFIG"
+  log "onprem.conf: the sandbox image follows the bundle's pin, ${SANDBOX_TAG} (${SANDBOX_DIGEST})"
+}
+
+check_sandbox_pin() {
+  [[ "$SANDBOX_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "bad SANDBOX_TAG: ${SANDBOX_TAG:-none} (the bundle's sandbox.pin, or onprem.conf)"
+  [[ "$SANDBOX_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || die "SANDBOX_DIGEST is the pinned image's digest, sha256: and 64 hex digits"
+  [ -z "$SANDBOX_CONFIG" ] || [[ "$SANDBOX_CONFIG" =~ ^sha256:[0-9a-f]{64}$ ]] || die "SANDBOX_CONFIG is the pinned image's config digest, sha256: and 64 hex digits"
+}
+
+sandbox_image() {
+  printf '%s:%s@%s' "$SANDBOX_IMAGE_REPO" "$SANDBOX_TAG" "$SANDBOX_DIGEST"
+}
+
+sandbox_run_image() {
+  local tag digest id
+  if [ -f "$DATA/sandbox.image" ]; then
+    read -r tag digest id < "$DATA/sandbox.image" || true
+    if [ "$tag" = "$SANDBOX_TAG" ] && [ "$digest" = "$SANDBOX_DIGEST" ] && [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] \
+      && docker image inspect "$id" >/dev/null 2>&1; then
+      printf '%s' "$id"
+      return 0
+    fi
+  fi
+  sandbox_image
+}
+
+sandbox_image_ok() {
+  local got
+  docker image inspect "$1" >/dev/null 2>&1 || return 1
+  got="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null || true)"
+  if [ "$got" != "$SANDBOX_TAG" ]; then
+    log "WARNING: the sandbox image is version ${got:-unknown}, not SANDBOX_TAG ${SANDBOX_TAG}: the pin is wrong"
+    return 1
+  fi
+}
+
 write_sandbox_env() {
-  [[ "$SANDBOX_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "bad SANDBOX_TAG: $SANDBOX_TAG"
   case "$SANDBOX_RUNTIME" in runsc|runc) ;; *) die "SANDBOX_RUNTIME is runsc (gVisor) or runc" ;; esac
   mkdir -p "$DATA"
-  ( umask 077; printf 'SANDBOX_IMAGE=%s:%s\nSANDBOX_RUNTIME=%s\n' "$SANDBOX_IMAGE_REPO" "$SANDBOX_TAG" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
+  if [ "$SANDBOX" = off ] && [ -z "$SANDBOX_TAG" ]; then
+    ( umask 077; printf 'SANDBOX_RUNTIME=%s\n' "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
+    return 0
+  fi
+  check_sandbox_pin
+  ( umask 077; printf 'SANDBOX_IMAGE=%s\nSANDBOX_RUNTIME=%s\n' "$(sandbox_run_image)" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
+}
+
+load_sandbox_offline() {
+  local file="$1" hex manifest cfg got want loaded
+  [ -f "$file" ] || return 1
+  if [ -z "$SANDBOX_CONFIG" ]; then
+    log "WARNING: no SANDBOX_CONFIG to check ${file} against: not loading it" >&2
+    return 1
+  fi
+  hex="${SANDBOX_CONFIG#sha256:}"
+  manifest="$(gunzip -c "$file" | tar -xOf - manifest.json 2>/dev/null || true)"
+  if [ "$(jq -r 'length' <<< "$manifest" 2>/dev/null)" != 1 ]; then
+    log "WARNING: ${file} is not one saved image: not loading it" >&2
+    return 1
+  fi
+  cfg="$(jq -r '.[0].Config' <<< "$manifest")"
+  got="$(gunzip -c "$file" | tar -xOf - "$cfg" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+  if { [ "$cfg" != "blobs/sha256/${hex}" ] && [ "$cfg" != "${hex}.json" ]; } || [ "$got" != "$hex" ]; then
+    log "WARNING: ${file} is not the pinned sandbox image (its config is sha256:${got}, the pin is ${SANDBOX_CONFIG}): not loading it" >&2
+    return 1
+  fi
+  want="$(gunzip -c "$file" | tar -xOf - "$cfg" | jq -c '.rootfs.diff_ids')"
+  log "load the sandbox image from ${file} (its config matches the pin)" >&2
+  loaded="$(gunzip -c "$file" | docker load | sed -n 's/^Loaded image\( ID\)\{0,1\}: //p' | head -1)"
+  [ -n "$loaded" ] || return 1
+  if [ "$(docker image inspect -f '{{json .RootFS.Layers}}' "$loaded" 2>/dev/null)" != "$want" ]; then
+    log "WARNING: the loaded sandbox image's layers are not the pinned ones" >&2
+    return 1
+  fi
+  docker image inspect -f '{{.Id}}' "$loaded"
 }
 
 runsc_shares_sockets() {
@@ -261,18 +367,22 @@ start_sandbox() {
     runsc_shares_sockets || log "WARNING: the runsc runtime still lacks --host-uds=create; the API will not reach the sandbox"
   fi
   [ "$SANDBOX_RUNTIME" = runsc ] || log "WARNING: the analysis sandbox runs without gVisor (SANDBOX_RUNTIME=runc in onprem.conf)"
-  local image="${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}"
-  log "pull ${image} (the analysis sandbox)"
-  if ! docker pull --quiet "$image" >/dev/null 2>&1; then
-    if docker image inspect "$image" >/dev/null 2>&1; then
-      log "could not reach the registry; using the sandbox image already loaded on this machine"
-    elif load_offline "$image" "$IMAGES/quickmind-onprem-sandbox-${SANDBOX_TAG}.tar.gz"; then
-      log "loaded the sandbox image from the bundle"
-    else
-      log "WARNING: could not pull ${image}, and it is not loaded here or in $IMAGES: data analysis is unavailable. Load its file, then: sudo qm-onprem sandbox"
-      return 0
-    fi
+  local image id
+  image="$(sandbox_image)"
+  log "pull ${image} (the analysis sandbox, pinned by digest)"
+  if docker pull --quiet "$image" >/dev/null 2>&1 || docker image inspect "$image" >/dev/null 2>&1; then
+    id="$(docker image inspect -f '{{.Id}}' "$image")"
+  elif id="$(load_sandbox_offline "$IMAGES/quickmind-onprem-sandbox-${SANDBOX_TAG}.tar.gz")"; then
+    log "loaded the sandbox image from the bundle"
+  else
+    log "WARNING: could not pull ${image}, and the pinned image is not loaded here or in $IMAGES: data analysis is unavailable. Load its file, then: sudo qm-onprem sandbox"
+    return 0
   fi
+  if ! sandbox_image_ok "$id"; then
+    log "WARNING: not starting the analysis sandbox: data analysis is unavailable"
+    return 0
+  fi
+  ( umask 077; printf '%s %s %s\n' "$SANDBOX_TAG" "$SANDBOX_DIGEST" "$id" > "$DATA/sandbox.image" )
   dc up -d sandbox
   docker network rm quickmind_sandbox >/dev/null 2>&1 || true
   for _ in $(seq 1 30); do
@@ -290,6 +400,7 @@ cmd_sandbox() {
   write_host_conf
   load_stack
   take_lock
+  migrate_sandbox_pin
   start_sandbox
 }
 
@@ -362,6 +473,7 @@ cmd_install() {
   dc up -d --quiet-pull redis tei gotrue api caddy
   dc up -d --quiet-pull netdata dozzle
   wait_health "$API_TAG"
+  migrate_sandbox_pin
   start_sandbox
 }
 
@@ -387,6 +499,7 @@ cmd_update() {
   "$STACK/bin/render-env.sh"
   dc up -d --quiet-pull api caddy
   wait_health "$tag"
+  migrate_sandbox_pin
   start_sandbox
   docker image prune -af >/dev/null
 }
@@ -425,7 +538,7 @@ sandbox_status() {
     echo "off in onprem.conf (SANDBOX=off): data analysis is unavailable"
     return 0
   fi
-  echo "configured: ${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}, runtime ${SANDBOX_RUNTIME}"
+  echo "configured: $(sandbox_image), runtime ${SANDBOX_RUNTIME}"
   if ! has_runtime "$SANDBOX_RUNTIME"; then
     echo "WARNING: SANDBOX is on but Docker has no ${SANDBOX_RUNTIME} runtime: run 'sudo qm-onprem gvisor', then 'sudo qm-onprem sandbox'"
   fi
@@ -567,6 +680,8 @@ cmd_usage_export() {
   done
   log "numbers only: no question or answer text, file contents or data source results; people are anonymous codes"
 }
+
+sandbox_resolve
 
 case "${1:-}" in
   install)     shift; cmd_install "${1:-}" ;;

@@ -12,7 +12,7 @@ const WEB = require('../webPage');
 
 const MAX_ROUNDS = 5;
 const MAX_STEPS = 8;
-const LINES_MAX_CHARS = require('../promptTooLong').MOST_A_MODEL_READS;
+const LINES_MAX_CHARS = 500000;
 const DOC_MAX = 6000;
 const STEER_MAX = 5000;
 const READ_FOUND_MAX = 3;
@@ -77,7 +77,16 @@ const _guides = (ext) => (ext && Array.isArray(ext.guides) && ext.guides.length
   : '');
 LINES.pending = (args, d) => [`Started on ${san(d.source)} (the organization's own system), ${san(d.tool)}${_argsNote(args)}: a job that runs in the background. Its answer is not here yet; it is added to this chat when it is ready.`];
 const PENDING_NOTE = 'This started a job on the data source that runs in the background. Its answer is not ready and is added to the chat later. Do not call this tool again, and do not wait for it: reply DONE when nothing else is needed.';
-LINES.extra = (args, d) => [`From ${san(d.source)} (the organization's own system), ${san(d.tool)}${_argsNote(args)}${d.isError ? ' (it answered with an error)' : ''}:\n${fence(d.text || '(nothing)')}`];
+LINES.extra = (args, d) => [`From ${san(d.source)} (the organization's own system), ${san(d.tool)}${_argsNote(args)}${d.isError ? ' (it answered with an error)' : ''}:\n${fence(d.text || '(nothing)')}`
+  + (d.cut ? `\n(Only part of this answer was read: ${san(d.cutNote || 'it was cut')} Tell the user only part was read.)` : '')];
+const _whyFailed = (e) => {
+  const code = e && e.code;
+  if (code === 'timeout') return `it ${san(e.message)}`;
+  if (code === 'busy' || code === 'turn_full') return san(e.message);
+  return `it could not be read (${san(String(e && e.message || 'an error')).slice(0, 200)})`;
+};
+LINES.extraFailed = (args, source, e) => [`From ${san(source)} (the organization's own system)${_argsNote(args)}: ${_whyFailed(e)}. `
+  + 'Nothing was read from it this time: tell the user so, and do not answer as if it had nothing that matched.'];
 const _preview = (text, max) => {
   const t = String(text || '');
   return t.length <= max ? { text: t } : { chars: t.length, note: 'Only the start is shown here; the answer gets all of it.', text: t.slice(0, max) };
@@ -88,7 +97,7 @@ function _argsNote(args) {
   return ` (${a.slice(0, 6).map(([k, v]) => `${san(k)}: ${san(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 80)}`).join(', ')})`;
 }
 
-async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null }) {
+async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null, deadline = null }) {
   if (ms && ms.token && MS.TOOL_NAMES.has(name)) {
     return MS.runTool(name, args, { token: ms.token, timeZone: ms.timeZone, fetchImpl: ms.fetchImpl });
   }
@@ -136,10 +145,13 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
     }
     default: {
       if (extra && extra.has(name)) {
-        const d = await extra.run(name, args);
+        const d = await extra.run(name, args, { deadline });
         if (d.job && extra.jobs) return { data: d, pending: true, forModel: { source: d.source, started: true, note: PENDING_NOTE } };
         const t = String(d.text || '');
-        return { data: d, forModel: { source: d.source, isError: d.isError, chars: t.length, ..._preview(t, STEER_MAX) } };
+        if (!d.cut) return { data: d, forModel: { source: d.source, isError: d.isError, chars: t.length, ..._preview(t, STEER_MAX) } };
+        const cut = { cut: true, kept: t.length, cutNote: `${d.cutNote || 'Only part of the result was read.'} Narrow it (a filter or a smaller limit), or ask for the next page (offset, page or cursor) if the tool has one.` };
+        const p = _preview(t, STEER_MAX);
+        return { data: d, forModel: { source: d.source, isError: d.isError, ...cut, ...p, chars: d.chars || t.length, ...(p.note ? { note: 'Only the start is shown here; the answer gets the part that was read.' } : {}) } };
       }
       throw new Error(`unknown tool: ${name}`);
     }
@@ -215,7 +227,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       const _own = !(ext && ext.has(name));
       try {
         if (ext && ext.jobs && pending.some((p) => p.fn === name)) throw new Error('that job has already started; its answer comes later');
-        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web });
+        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline });
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: true, bytes: require('../usageLedger').sizeOf(r && r.data) }); } catch { } }
         const done = stepDone(name, args, r.data, ctx);
         const step = { id, state: 'done', label: done.label, result: done.result };
@@ -235,11 +247,12 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         return JSON.stringify(r.forModel).slice(0, DOC_MAX + 2000);
       } catch (e) {
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: false }); } catch { } }
-        const f = stepFailed(name, args, ctx);
+        const f = stepFailed(name, args, ctx, e);
         const step = { id, state: 'fail', label: f.label, result: f.result };
         steps.push(step); emit(step);
         logger.warn('steps', `${name} failed: ${e.message}`);
         if (name === 'readWebPage' && web && WEB.isUserLink(args.url, web.allowedText)) lines.push(WEB.unreadNote(args.url, e.message));
+        else if (ext && ext.has(name)) lines.push(...LINES.extraFailed(args, ext.labels && ext.labels[name] || 'a data source', e));
         return JSON.stringify({ error: e.message });
       }
     };

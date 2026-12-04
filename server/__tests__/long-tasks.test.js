@@ -79,7 +79,9 @@ describe('a data source says "this is a job" by the shape of its answer', () => 
     expect(await D.poll('s1', 'u1', job)).toEqual({ status: 'running', progress: null });
     expect(await D.cancel('s1', 'u1', job)).toBe(true);
     expect(await D.cancel('s1', 'u1', { ...job, cancelTool: null })).toBe(false);
-    expect(calls).toEqual([['s1', 'u1', 'get_result', { job_id: 'j-1' }, { raw: true }], ['s1', 'u1', 'stop_export', { job_id: 'j-1' }]]);
+    const bg = { timeoutMs: 45000, waitMs: 2000, maxChars: DATA.RESULT_MAX };
+    expect(DJ.background({})).toEqual(bg);
+    expect(calls).toEqual([['s1', 'u1', 'get_result', { job_id: 'j-1' }, { ...bg, raw: true }], ['s1', 'u1', 'stop_export', { job_id: 'j-1' }, bg]]);
   });
 });
 
@@ -168,7 +170,7 @@ describe('MCP Tasks, used only when the source declares them', () => {
     const D = DJ.create({ callTool: null, taskCall, resultText: M.resultText });
     expect((await D.poll('s', 'u', r.started)).status).toBe('running');
     await store.storeTaskResult(r.started.id, 'completed', { content: [{ type: 'text', text: 'ROWS 42' }] });
-    expect(await D.poll('s', 'u', r.started)).toEqual({ status: 'done', progress: null, text: 'ROWS 42' });
+    expect(await D.poll('s', 'u', r.started)).toMatchObject({ status: 'done', progress: null, text: 'ROWS 42', cut: false });
 
     const r2 = await DJ.startTask(await session(store), 'big_export', {});
     expect(await D.cancel('s', 'u', r2.started)).toBe(true);
@@ -350,6 +352,15 @@ describe('the data job', () => {
     expect(out).toMatchObject({ state: 'failed', error: 'The job on Sales did not finish within 1 min.' });
     expect(c.cancelled).toBe(1);
     expect(c.completes).toHaveLength(0);
+  });
+
+  it('a busy source is not a failure: the job waits for the next poll', async () => {
+    const busy = () => Object.assign(new Error('busy'), { code: 'busy' });
+    const c = ctx({ polls: [busy(), busy(), busy(), busy(), { status: 'done', text: 'ROWS' }] });
+    const out = await DATA.run(row(), c);
+    expect(out.state).toBe('done');
+    expect(c.tools).toHaveLength(1);
+    expect(c.steps.filter((s) => s.label === 'Sales was busy; trying again')).toHaveLength(4);
   });
 
   it('three failed polls in a row end the job; the source\'s own failure is passed on', async () => {

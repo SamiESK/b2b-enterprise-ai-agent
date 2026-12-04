@@ -1847,6 +1847,16 @@ and does not follow edits. So:
   tool model's previews (5,000 / 6,000 / 4,000, told the answer gets it all).
   `data-source-whole.test.js` (8 → 183 facilities; each removed limit red on
   the code before). Needs a deploy only (server).
+  Changed 2026-12-04 (issue #111, ADR 0040 addendum): a data source result is
+  capped at 200,000 characters while it is read (`MCP_RESULT_MAX_CHARS`), one
+  request reads at most 400,000 from data sources (`MCP_TURN_MAX_CHARS`), each
+  call has our own timeout (`MCP_CALL_TIMEOUT_MS`, 45 s, its own, not what is
+  left of the step loop), calls at once are limited per source (4), per
+  company (6) and per server (16), so one company's slow source cannot stall
+  another (`MCP_MAX_PARALLEL_SOURCE`, `_COMPANY`, `MCP_MAX_PARALLEL`), and the lookup lines
+  for the answer stop at 500,000 (`LINES_MAX_CHARS`). Every cut and every
+  failed call is said to the step model and the answer, never silent.
+  `mcp-limits.test.js`.
 - **A company's own server: ADR 0046, built on `staging`, serving at
   modhs-staging.tryquickmind.com** (2026-11-11). MODHS's test server first, its real one after: "the
   server is a test server, just for us to make sure everything is good". It is
