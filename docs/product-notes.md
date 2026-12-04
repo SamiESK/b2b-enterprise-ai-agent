@@ -1987,9 +1987,11 @@ and does not follow edits. So:
 - **The usage ledger's retention and deletion: ADR 0050** (2026-12-04).
   `usage_calls` and `usage_tool_calls` keep detail 13 months for costing (the
   activity console keeps 120 days; the reason is in the ADR), then
-  `rollUp` folds them into `usage_monthly`, which names no person. A deletion
-  path that removes a person, a chat or a company also calls
-  `usageLedger.forgetUser` / `forgetCompany`; a new one must too. The export
+  `rollUp` folds them into `usage_monthly`, which names no person. Deleting an
+  account or a company calls `usageLedger.forgetUser` / `forgetCompany`
+  (delete); deleting chats calls `unlinkUser` (chat id to null, and the person
+  too for "Wipe all data", `?scope=all`), so costs stay. A new deletion path
+  must call one of them. The export
   is a cursor streamed to the response, at most 13 months, optionally one
   company. `usage-ledger-db.test.js` runs it all on a real Postgres.
 - **Deferred by design:** full Deepgram-usage reconciliation for streaming STT

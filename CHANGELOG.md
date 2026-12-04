@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Usage ledger: deleting chats keeps the costs; shutdown writes every queued row; stalled exports are stopped
+- Requested by: internal (review)
+- Area: server, desktop
+- Needs: server update; an app update for "Wipe all data" to also remove the person from the cost rows (older apps only remove the chat ids)
+- Effect: Deleting a chat or "Clear all chats" no longer deletes the person's cost rows; it only removes the chat id, so the export still shows the costs the activity console shows. "Wipe all data" removes the chat id and the person, and keeps the costs. Deleting an account or a company still deletes its rows. On shutdown the server keeps writing queued rows until none are left or 2 seconds pass, even if a write was already running. An export whose caller stops reading for a minute is stopped and its database connection freed. Issue #107.
+- Pull request: #TBD
+
 ### 2026-12-04  Usage ledger: rows go with a deleted account, company or chat; bounded, streamed export
 - Requested by: internal
 - Area: server, docs

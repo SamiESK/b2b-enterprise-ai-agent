@@ -285,7 +285,7 @@ function register(deps) {
 
     const userId = store.get('authUser')?.sub;
     if (userId) {
-      await clearConversations(userId).catch(e => console.error('[WIPE] clearConversations:', e.message));
+      await clearConversations(userId, { allData: true }).catch(e => console.error('[WIPE] clearConversations:', e.message));
       await clearMemories().catch(e => console.error('[WIPE] clearMemories:', e.message));
       const ops = [
         clearSnippets().catch(e => console.error('[WIPE] clearSnippets:', e.message)),
