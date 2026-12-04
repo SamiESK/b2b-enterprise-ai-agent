@@ -496,6 +496,6 @@ broke (`notes-take-a-note-pdf`, `notes-add-a-note-export`,
   note itself, and `files-pdf-and-a-note` measures it.
 
 The live run of the new cases (`--only data-csv-bar-chart,data-only-these-tools,data-spreadsheet-with-a-note,data-news-with-sources-connected,web-rate-after-an-attachment,files-pdf-and-a-note,notes-note-and-a-pdf`)
-is still to do, pending the owner's choice of key. The live run has no fixture for a data source's tools, so a
+ran on 2026-12-04 on GOFSCO's company Anthropic key (Claude Sonnet 5.5 direct, `--flow model`): 9 right and 1 wrong on this change against 9 and 1 on `dev`, the same case wrong on both (`notes-add-a-note-export` makes a file nobody asked for, phase 3); `data-spreadsheet-with-a-note` right 3 of 3 once the note writer saw the file. Most cases ran once. The live run has no fixture for a data source's tools, so a
 LOOKUP into it finds nothing there; those cases judge only that the web was
 not searched and the file was made.
