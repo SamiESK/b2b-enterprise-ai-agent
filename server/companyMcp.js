@@ -91,19 +91,24 @@ function _schemaDef(root, ref) {
   return def && typeof def === 'object' ? def : null;
 }
 
-function _branchRank(b, root) {
-  const d = typeof b.$ref === 'string' ? (_schemaDef(root, b.$ref) || {}) : b;
-  const t = Array.isArray(d.type) ? d.type : [d.type];
-  if (t.includes('object') || d.properties) return 2;
-  if (t.includes('array') || d.items) return 1;
+function _firstType(t) {
+  return Array.isArray(t) ? t.find((x) => x !== 'null') : t;
+}
+
+function _branchRank(b, ctx) {
+  if (typeof b.$ref === 'string' && ctx.expanded.has(b.$ref)) return 0;
+  const d = typeof b.$ref === 'string' ? (_schemaDef(ctx.root, b.$ref) || {}) : b;
+  const t = _firstType(d.type);
+  if (t === 'object' || (t === undefined && d.properties)) return 2;
+  if (t === 'array' || (t === undefined && d.items)) return 1;
   return 0;
 }
 
-function _pickBranch(branches, root) {
+function _pickBranch(branches, ctx) {
   const real = branches.filter((b) => b && typeof b === 'object' && !Array.isArray(b) && b.type !== 'null');
   if (!real.length) return { type: 'null' };
   let best = real[0];
-  for (const b of real) if (_branchRank(b, root) > _branchRank(best, root)) best = b;
+  for (const b of real) if (_branchRank(b, ctx) > _branchRank(best, ctx)) best = b;
   return best;
 }
 
@@ -122,7 +127,7 @@ function _flatSchema(schema, ctx) {
       ctx.expanded.add(s.$ref);
     } else {
       const branches = [s.anyOf, s.oneOf, Array.isArray(s.allOf) && s.allOf.length === 1 ? s.allOf : null].find((b) => Array.isArray(b) && b.length);
-      if (branches) next = _pickBranch(branches, ctx.root);
+      if (branches) next = _pickBranch(branches, ctx);
     }
     if (!next) break;
     const outer = {};

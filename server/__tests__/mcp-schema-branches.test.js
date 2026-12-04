@@ -33,4 +33,29 @@ describe('cleanSchema anyOf and oneOf', () => {
     const out = cleanSchema(tool({ anyOf: [{ type: 'null' }, { type: 'string' }, { type: 'number' }] }));
     expect(out.properties.q.type).toBe('string');
   });
+  it('does not prefer a $ref branch whose definition was already expanded elsewhere', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        where: { anyOf: [{ type: 'string' }, { $ref: '#/$defs/Filter' }] },
+        orWhere: { anyOf: [{ type: 'string' }, { $ref: '#/$defs/Filter' }] },
+      },
+      $defs: { Filter: { type: 'object', properties: { field: { type: 'string' } } } },
+    };
+    const out = cleanSchema(schema);
+    expect(out.properties.where.type).toBe('object');
+    expect(out.properties.where.properties.field.type).toBe('string');
+    expect(out.properties.orWhere.type).toBe('string');
+  });
+
+  it('ranks a branch with several types by the type the field will get', () => {
+    const out = cleanSchema(tool({ anyOf: [
+      { type: ['string', 'object'], properties: { a: { type: 'string' } } },
+      { type: 'array', items: { type: 'string' } },
+    ] }));
+    expect(out.properties.q.type).toBe('array');
+    const out2 = cleanSchema(tool({ anyOf: [{ type: 'number' }, { type: ['null', 'array'], items: { type: 'string' } }] }));
+    expect(out2.properties.q.type).toBe('array');
+  });
 });
+
