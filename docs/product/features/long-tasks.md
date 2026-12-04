@@ -38,6 +38,9 @@ they ask: the data source itself says that its answer will take a while.
 | Jobs running per company | 3 | `LONG_TASKS_PER_COMPANY` |
 | Jobs running per person | 1 | `LONG_TASKS_PER_USER` |
 | Jobs waiting per person | 3 (a fourth is refused) | `LONG_TASKS_QUEUED_PER_USER` |
+| Jobs waiting per company | 20 (more are refused) | `LONG_TASKS_QUEUED_PER_COMPANY` |
+| Longest one check of the data source may take | 45 seconds | `LONG_TASK_POLL_TIMEOUT_MS` |
+| Longest a check waits for a free data source slot | 2 seconds (then it tries at the next check) | `LONG_TASK_POLL_WAIT_MS` |
 | Longest a data source job may take | 15 minutes | `LONG_TASK_DATA_JOB_MINUTES` |
 | Most a job may spend on AI | $0.50 | `LONG_TASK_DATA_JOB_CAP_USD` |
 | Finished jobs kept | 30 days (labels and costs only) | `LONG_TASK_KEEP_DAYS` |
@@ -100,7 +103,9 @@ to build first.
   an app update.
 - Asking in chat to stop a job is not there yet (it needs the app to hide a
   new block).
-- The size cap and timeout for data source answers come with #111.
+- Checks go through the data source limits of #111: a result over 200,000
+  characters is cut while it is read, and the answer says so. Jobs take turns
+  across companies, so one company's many jobs do not keep another's waiting.
 - Only models whose price the server knows can run jobs (today the Anthropic
   models in the price table). Prices for other providers are added when a
   client needs them.
