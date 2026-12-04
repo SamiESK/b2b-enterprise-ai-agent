@@ -454,3 +454,48 @@ request (16, 2 answers a side), the model deciding 15 right against today's
 13, nothing that passes today broken. The one flaky request, the packing list
 in Apple Notes, is flaky on both sides, as it was before. 3 of the 50
 model-side answers wrote no INTENT line.
+
+### Addendum (2026-12-04): a request that brings its own data, and a note inside a file
+
+Three requests a client hit were first fixed with word lists (#65, #74): a
+CSV attached with "totals by region and a bar chart" went to a web search
+("bar" is a place), a request on a connected company data source went to a
+web search ("latest"), and "add a note saying …" inside a request for a
+spreadsheet saved a QuickMind note. The lists (a data source's name anywhere
+in the request, "only the X tools", a `bar` exception, a file word meaning
+the note is in the file) broke other requests and were taken out (#86). The
+three are now scorecard cases (`data-*`), with the note requests the lists
+broke (`notes-take-a-note-pdf`, `notes-add-a-note-export`,
+`notes-add-two-turns-later`).
+
+- **The web gate's words do not run when the request brings its own data**
+  (`webGate.js` `searchFirst`, used by the route and the scorecard): a
+  screenshot (as before), a file attached to this request, or a company data
+  source with tools ready. The model answers with the file and the data
+  tools in view and still has web search through its SEARCH field; "search
+  the web" still searches at once. A file remembered from earlier in the chat
+  (the conversation cache) never counts (#87).
+- **The forced-note and forced-file nets are as they were before #65**
+  (`noteIntent.js`), so "oh and add sunscreen" and "take a note: Bob wants
+  the PDF by Monday" save their notes again, and a request for a note and a
+  file together still gets the one the model left out. Two narrow
+  exceptions, each only when the request does not also ask for the other
+  thing: a reply that made a [FILE] and only claims a note forces none, and a
+  reply that made a note block and no [FILE] forces no file unless the
+  request names a file format. "Add a note saying …" inside a request for a
+  spreadsheet still asks the note writer for a note; its prompt
+  (`FORCED_NOTE_SYSTEM`) now lets it answer NONE when the note asked for is
+  part of a file asked for, so the model, not a word list, decides. It is
+  shown the file the reply made (name, type and what is in it), or told that
+  none is made yet and the app still makes the one asked for: the first live
+  run had a note saved for this request when the prompt allowed NONE only for
+  a file already in the reply. One line in NOTES says the same for the answer itself. The live
+  runner calls the same note writer (`runCase` `noteWriter`), so a NONE is
+  judged as no note. "Save a note that I sent it to Bob" beside a PDF was
+  never caught by the net (no word in it matches): the model must write that
+  note itself, and `files-pdf-and-a-note` measures it.
+
+The live run of the new cases (`--only data-csv-bar-chart,data-only-these-tools,data-spreadsheet-with-a-note,data-news-with-sources-connected,web-rate-after-an-attachment,files-pdf-and-a-note,notes-note-and-a-pdf`)
+ran on 2026-12-04 on GOFSCO's company Anthropic key (Claude Sonnet 5.5 direct, `--flow model`): 9 right and 1 wrong on this change against 9 and 1 on `dev`, the same case wrong on both (`notes-add-a-note-export` makes a file nobody asked for, phase 3); `data-spreadsheet-with-a-note` right 3 of 3 once the note writer saw the file. Most cases ran once. The live run has no fixture for a data source's tools, so a
+LOOKUP into it finds nothing there; those cases judge only that the web was
+not searched and the file was made.
