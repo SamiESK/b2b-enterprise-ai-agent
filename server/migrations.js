@@ -1090,6 +1090,11 @@ const STATEMENTS = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `ALTER TABLE usage_ledger_secret ENABLE ROW LEVEL SECURITY`,
+  `CREATE INDEX IF NOT EXISTS idx_usage_calls_user ON usage_calls(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_usage_tool_calls_user ON usage_tool_calls(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_usage_tool_calls_company_time ON usage_tool_calls(company_id, created_at)`,
+  `ALTER TABLE usage_monthly ADD COLUMN IF NOT EXISTS failed_rows BIGINT NOT NULL DEFAULT 0`,
+  `UPDATE usage_monthly SET failed_rows = failed_rows + unpriced_rows, unpriced_rows = 0 WHERE kind = 'tool' AND unpriced_rows <> 0`,
 ];
 
 async function runMigrations() {

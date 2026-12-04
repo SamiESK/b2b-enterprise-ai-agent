@@ -713,7 +713,7 @@ function stepTools(sources, userId, { call = callTool } = {}) {
         throw e;
       }
       try { require('./companyActivity').addSource({ name: v.source, tool: v.tool, ms: Date.now() - t0, ok: true }); } catch { }
-      try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: true, bytes: require('./usageLedger').sizeOf(r) }); } catch { }
+      try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: true, bytes: require('./usageLedger').sizeOf(r && typeof r.text === 'string' ? r.text : r) }); } catch { }
       return { source: v.source, tool: v.tool, ...r };
     },
   };

@@ -1984,6 +1984,14 @@ and does not follow edits. So:
   (`PROTECT_CODE=1`); make the package public once. `server-trust.test.js`;
   `infra/onprem/README.md` is the install guide. Don't put a GitHub token on a
   customer's server, and don't widen the app's trust beyond the one pinned cert.
+- **The usage ledger's retention and deletion: ADR 0048** (2026-12-04).
+  `usage_calls` and `usage_tool_calls` keep detail 13 months for costing (the
+  activity console keeps 120 days; the reason is in the ADR), then
+  `rollUp` folds them into `usage_monthly`, which names no person. A deletion
+  path that removes a person, a chat or a company also calls
+  `usageLedger.forgetUser` / `forgetCompany`; a new one must too. The export
+  is a cursor streamed to the response, at most 13 months, optionally one
+  company. `usage-ledger-db.test.js` runs it all on a real Postgres.
 - **Deferred by design:** full Deepgram-usage reconciliation for streaming STT
   (current mitigation is transcript-floor + mint rate-limit); a live-DB
   integration test harness.

@@ -67,6 +67,7 @@ async function deleteAccount({ userId, sub }, deps = {}) {
     }
   }
 
+  await require('./usageLedger').forgetUser(userId, { db: pool });
   await pool.query('DELETE FROM users WHERE id = $1', [userId]);
   logger.info('auth', `Account data deleted for user ${userId}`);
 
