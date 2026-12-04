@@ -203,6 +203,23 @@ The server applies a change within 30 seconds; apps follow within about 10
 minutes. Nothing stored is deleted: turning a feature back on shows it again.
 With more than one company on the server, set `QM_COMPANY=<company id>`.
 
+### Admin web page for the client admin
+
+The client's admins can open `https://<server>/admin` on the company network
+and sign in with the emailed code (admins only). The page is view only. It has
+four sections, each off until the operator turns it on:
+
+```bash
+sudo qm-onprem admin-page                  # each section: on or off, and since when
+sudo qm-onprem admin-page people on        # members, invites, seats, domain join
+sudo qm-onprem admin-page usage on         # requests per day and per person, data source calls, AI cost
+sudo qm-onprem admin-page sources on       # data sources (status, tools on) and policies
+sudo qm-onprem admin-page server on        # server version and health, licence, sandbox, features, AI keys present
+```
+
+Keys, tokens and data source addresses are never shown. While no section is
+on, the page says it is not turned on.
+
 ### Data analysis (calculations and charts)
 
 The agent can calculate over data and draw charts (issue #23). The chat model

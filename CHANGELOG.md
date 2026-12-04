@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Admin web page for the client admin (view only)
+- Requested by: GOFSCO
+- Area: server, infra
+- Needs: server update and the new stack bundle (for qm-onprem); no new app
+- Effect: The client's admins can open `https://<server>/admin` on the company network and sign in with the emailed code. The page only shows, never changes: People and seats, Usage and activity, Data sources and policies, Server health and features. Each section is off until the provider turns it on with `qm-onprem admin-page <section> on`, and the server refuses a section that is off. Keys, tokens and data source addresses are never shown. The page's own files are not compiled to bytecode in the protected image. Issue #72.
+- Pull request: (this pull request)
+
 ### 2026-12-04  Agent name per company
 - Requested by: GOFSCO
 - Area: server, infra

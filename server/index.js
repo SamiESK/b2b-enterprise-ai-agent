@@ -80,6 +80,7 @@ const dailyBriefRouter    = require('./routes/dailyBrief');
 const mfaRouter           = require('./routes/mfa');
 const aiKeysRouter        = require('./routes/aiKeys');
 const enterpriseRouter    = require('./routes/enterprise');
+const adminPage           = require('./routes/adminPage');
 const licenseRouter       = require('./routes/license');
 const agentRouter         = require('./routes/agent');
 
@@ -348,7 +349,9 @@ app.use('/api/billing',      apiLimiter,  billingRouter);
 app.use('/api/daily-brief',  apiLimiter,  dailyBriefRouter);
 app.use('/api/mfa',          apiLimiter,  mfaRouter);
 app.use('/api/ai-keys',      apiLimiter,  aiKeysRouter);
+app.use('/api/enterprise/admin-page', apiLimiter, adminPage.api);
 app.use('/api/enterprise',   apiLimiter,  enterpriseRouter);
+app.use(adminPage.site);
 app.use('/api/license',      authLimiter, licenseRouter);
 
 const healthLimiter = rateLimit({
@@ -366,6 +369,7 @@ const BUILD_VERSION = (() => {
   try { return require('../package.json').version || 'unknown'; } catch { return 'unknown'; }
 })();
 logger.info('server', `build ${BUILD_VERSION} (${BUILD_COMMIT})`);
+adminPage.setBuild({ commit: BUILD_COMMIT, version: BUILD_VERSION });
 
 for (const [route, file, type] of [
   ['/favicon.ico', 'favicon.ico', 'image/x-icon'],

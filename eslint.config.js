@@ -110,6 +110,7 @@ module.exports = [
       'desktop/onboarding.js',
       'desktop/overlay-conv-viewer.js',
       'desktop/assistant-overlay.js',
+      'server/adminPage/*.js',
     ],
     languageOptions: {
       ecmaVersion: 2022,
