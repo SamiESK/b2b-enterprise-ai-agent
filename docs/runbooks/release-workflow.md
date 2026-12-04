@@ -1,6 +1,6 @@
 # Release workflow
 
-Last updated: 2026-12-03 15:52 UTC
+Last updated: 2026-12-04 16:30 UTC
 
 All code lives on one branch, `dev`. A release is a version tag cut from
 `dev`. Each client runs the version its `clients/<client>/client.json` names,
@@ -80,8 +80,11 @@ anything it was not named. With no registry access, download the image file
 from the release run, `docker load` it, then `qm-onprem update`. Record every
 install in the actions log.
 
-A quick retest of a `dev` commit before a release: Actions → On-prem test image
-(tags the commit), then `sudo qm-onprem update <commit>`.
+A `dev` commit is never installed on a client's server, even for a quick
+retest: a client's server gets only the tagged release its `client.json`
+names. To retest before a final version, tag a release candidate
+(`v1.9.0-rc.1`) and promote it to the client's test stage. Actions → On-prem
+test image is for our own test servers only.
 
 ## Hotfixes
 
