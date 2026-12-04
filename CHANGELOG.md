@@ -32,7 +32,7 @@ An entry:
 - Area: server
 - Needs: server update and `qm-onprem feature longTasks on`; no app update (a job card with progress and Cancel comes with a later app build)
 - Effect: Behind a new company switch `longTasks`, off by default, so nothing changes until it is turned on. When a company data source answers that a request will take minutes (a small job object, or MCP Tasks when the source declares them), the chat answer says the job started; a runner on the server waits for the source, writes the answer with one AI call, adds it to the chat and leaves a notice in the bell. Jobs are kept in Postgres with leases and a checkpoint per step, so a restart or update pauses them and they continue. Limits: 4 jobs at once on the server, 3 per company, 1 per person (3 waiting), 15 minutes and $0.50 per job; an unknown model price stops the job. Every call is in the usage ledger under the job's id. Issue #123.
-- Pull request: PR_NUMBER
+- Pull request: #126
 
 ### 2026-12-04  Data source tools: list and object inputs are not hidden from the model
 - Requested by: internal
