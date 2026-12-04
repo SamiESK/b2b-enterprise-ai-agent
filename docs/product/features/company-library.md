@@ -1,6 +1,6 @@
 # Company library
 
-Last updated: 2026-12-04 19:48 UTC
+Last updated: 2026-12-04 21:50 UTC
 Maintained by: EWP
 Status: draft
 
@@ -46,9 +46,14 @@ questions in the app as they do today; nothing changes in the app.
   sample files.
 - Limits per document: 50 MB, 2,000 pages, 3,000,000 characters, 5,000
   passages. Per company: 20 GB of files, 1,000,000 passages.
+- A document that cannot be embedded (for example while TEI restarts) is
+  tried three times, then marked failed; `qm-onprem library retry`, or adding
+  the same file again, queues it again.
+- Files are kept in the database, so backups hold them: plan disk for about
+  9 times the library's size (see `infra/onprem/README.md`, ADR 0051).
 - No admin screen in the app yet, and no sync from SharePoint or OneDrive.
 
 ## Related
 - #121, #114, #111
-- Impact review "knowledge base and projects" (2026-12-04)
+- ADR 0051
 - [Company switches](company-switches.md), [Memory](memory.md)

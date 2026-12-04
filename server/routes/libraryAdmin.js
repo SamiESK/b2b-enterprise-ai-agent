@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
     const company = await _company(req, res);
     if (!company) return;
     const documents = await store.listDocuments(company.id);
-    res.json({ on: await companyFeatures.isOn(company.id, 'library'), count: documents.length, documents });
+    res.json({ on: await companyFeatures.isOn(company.id, 'library'), count: documents.length, totalBytes: await store.totalBytes(company.id), documents });
   } catch (e) { fail(res, e, 'list'); }
 });
 
@@ -53,10 +53,24 @@ router.post('/documents', raw, async (req, res) => {
       title: _header(req, 'x-title'),
       mime: req.get('content-type') && !/octet-stream/i.test(req.get('content-type')) ? req.get('content-type') : null,
     });
-    if (!r.duplicate) require('../library/indexer').kick();
-    logger.info('library', `company ${company.id}: ${r.duplicate ? 'already had' : 'added'} document ${r.document.id}`);
+    if (!r.duplicate || r.requeued) require('../library/indexer').kick();
+    logger.info('library', `company ${company.id}: ${r.requeued ? 'queued again' : r.duplicate ? 'already had' : 'added'} document ${r.document.id}`);
     res.status(r.duplicate ? 200 : 201).json(r);
   } catch (e) { fail(res, e, 'add'); }
+});
+
+router.post('/retry', async (req, res) => {
+  try {
+    const company = await _company(req, res);
+    if (!company) return;
+    if (!(await companyFeatures.isOn(company.id, 'library'))) {
+      return res.status(409).json({ error: 'The company library is off for this company: turn it on first (qm-onprem feature library on).', code: 'feature_off' });
+    }
+    const ids = await store.retryFailed(company.id);
+    if (ids.length) require('../library/indexer').kick();
+    logger.info('library', `company ${company.id}: ${ids.length} document(s) queued again`);
+    res.json({ requeued: ids.length, ids });
+  } catch (e) { fail(res, e, 'retry'); }
 });
 
 router.delete('/documents/:docId', async (req, res) => {

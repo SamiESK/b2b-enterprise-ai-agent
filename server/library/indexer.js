@@ -19,6 +19,30 @@ function _embedder(env = process.env) {
   return s.local ? s : null;
 }
 
+const COLUMN_TTL_MS = 60_000;
+const column = { at: 0, dims: null, warned: null };
+
+async function columnDims({ db = pool, now = Date.now() } = {}) {
+  if (now - column.at < COLUMN_TTL_MS) return column.dims;
+  const { rows } = await db.query(
+    "SELECT a.atttypmod AS dims FROM pg_attribute a WHERE a.attrelid = to_regclass('kb_chunks') AND a.attname = 'embedding' AND NOT a.attisdropped"
+  );
+  column.dims = rows.length ? Number(rows[0].dims) : null;
+  column.at = now;
+  return column.dims;
+}
+
+async function usableEmbedder({ db = pool, embedder = _embedder() } = {}) {
+  if (!embedder) return null;
+  const dims = await columnDims({ db });
+  if (dims === embedder.dims) return embedder;
+  if (column.warned !== `${dims}:${embedder.dims}`) {
+    column.warned = `${dims}:${embedder.dims}`;
+    logger.warn('library', `kb_chunks.embedding holds ${dims} numbers and ${embedder.model} gives ${embedder.dims}: documents are indexed for word search only until the API restarts with the column emptied and resized`);
+  }
+  return null;
+}
+
 async function requeueOtherModel({ db = pool, embedder = _embedder() } = {}) {
   const { rowCount } = await db.query(
     `UPDATE kb_documents SET status = 'queued', attempts = 0, updated_at = NOW()
@@ -149,12 +173,14 @@ async function tick(deps = {}) {
   state.running = true;
   let n = 0;
   try {
-    await requeueOtherModel(deps);
+    const embedder = await usableEmbedder({ db: deps.db || pool, embedder: deps.embedder !== undefined ? deps.embedder : _embedder() });
+    const run = { ...deps, embedder };
+    await requeueOtherModel(run);
     while (n < PER_TICK) {
-      const doc = await claim(deps);
+      const doc = await claim(run);
       if (!doc) break;
       n++;
-      try { await indexOne(doc, deps); }
+      try { await indexOne(doc, run); }
       catch (e) {
         logger.warn('library', `document ${doc.id}: ${e && e.message}`);
         await _finish(deps.db || pool, doc.id, 'queued', `indexing stopped: ${String(e && e.message || e).slice(0, 200)}`).catch(() => {});
@@ -173,4 +199,4 @@ function kick() {
   if (t.unref) t.unref();
 }
 
-module.exports = { tick, kick, claim, indexOne, requeueOtherModel, EMPTY_TEXT, PER_TICK, _state: state };
+module.exports = { tick, kick, claim, indexOne, requeueOtherModel, usableEmbedder, columnDims, EMPTY_TEXT, PER_TICK, _state: state, _column: column };

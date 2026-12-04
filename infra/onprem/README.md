@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 21:45 UTC
+Last updated: 2026-12-04 21:50 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -399,7 +399,8 @@ added only while it is on.
 sudo qm-onprem feature library on                              # for the company on this server
 sudo qm-onprem library add "/path/Travel Policy.pdf"           # title from the file name
 sudo qm-onprem library add handbook.docx --title "Staff handbook"
-sudo qm-onprem library list                                     # id, status, pages, title, and why one failed
+sudo qm-onprem library list                                     # total size; id, status, pages, title, and why one failed
+sudo qm-onprem library retry                                    # queue every failed or too large document again
 sudo qm-onprem library remove <document id>                     # the file and its passages are deleted
 ```
 
@@ -411,14 +412,30 @@ The API reads each file in a worker thread with its own memory limit and a
 time limit, then embeds the passages with the stack's TEI, a few at a time
 with short pauses so users' own requests are not held up. A file that cannot
 be read is marked with the reason (`could not be read`, `no text found` for a
-scanned PDF, `too large`); one that fails to embed is tried three times. When
-the embedding model changes, documents are indexed again by themselves; the
-old passages stay in use until the new ones are ready. If the server's
-embedder is not local (not TEI), documents are indexed for word search only,
-so their text does not leave the server.
+scanned PDF, `too large`); one that fails to embed is tried three times, about
+a minute apart, then marked `could not be read`. After a TEI outage, run
+`qm-onprem library retry`, or add the same file again: a failed or too large
+document is queued again instead of being reported as already there.
 
-The originals are kept in the database (`kb_files`), so a database backup
-holds them. Limits, in `/etc/quickmind/settings.env`:
+When the embedding model changes but keeps its size, documents are indexed
+again by themselves and the old passages stay in use until the new ones are
+ready. When the size changes (`EMBEDDINGS_DIMS`), the stored vectors cannot be
+used with the new model: documents are indexed again for word search only, and
+search uses words only, until the API restarts with no vectors left in
+`kb_chunks`; the start-up then resizes the column and the documents are
+embedded again with the new size. If the server's embedder is not local (not
+TEI), documents are indexed for word search only, so their text does not
+leave the server.
+
+The originals are kept in the database (`kb_files`), so every database backup
+holds them. `backup-db.sh` keeps the last 8 dumps on the server, and PDFs and
+Office files hardly compress, so plan disk for about 9 times the library's
+size (the database plus 8 dumps): a 20 GB library needs about 180 GB. Lower
+`LIBRARY_MAX_TOTAL_GB` to what the disk holds; `qm-onprem library list` shows
+the total. Removing a document frees its space inside Postgres for new rows,
+but the database files on disk shrink only after a `VACUUM FULL` of
+`kb_files`, and the space comes back in the backups once the older dumps are
+replaced. Limits, in `/etc/quickmind/settings.env`:
 `LIBRARY_MAX_FILE_MB` (50), `LIBRARY_MAX_PAGES` (2000), `LIBRARY_MAX_CHARS`
 (3000000), `LIBRARY_MAX_CHUNKS` (5000 passages a document),
 `LIBRARY_MAX_TOTAL_GB` (20), `LIBRARY_MAX_TOTAL_PASSAGES` (1000000),

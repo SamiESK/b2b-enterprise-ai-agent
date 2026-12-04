@@ -678,7 +678,7 @@ cmd_library() {
   case "$sub" in
     list)
       admin_call GET "/companies/${company}/library" \
-        | jq -r '"library: \(if .on then "on" else "off (qm-onprem feature library on)" end), \(.count) document(s)",
+        | jq -r '"library: \(if .on then "on" else "off (qm-onprem feature library on)" end), \(.count) document(s), \((.totalBytes // 0) / 1048576 | floor) MB of files",
                  (.documents[] | "\(.id)\t\(.statusText)\t\(if .pages then "\(.pages) p.\t" else "" end)\(.title)\(if .error then "\t(\(.error))" else "" end)")'
       ;;
     add)
@@ -694,15 +694,18 @@ cmd_library() {
       if [ ! -f "$file" ] || [ ! -r "$file" ]; then die "no readable file at $file"; fi
       [ "${#title}" -le 200 ] || die "the title must be at most 200 characters"
       library_upload "$company" "$file" "$title" \
-        | jq -r 'if .duplicate then "already in the library: \(.document.id)\t\(.document.title) (\(.document.statusText))" else "added: \(.document.id)\t\(.document.title) (\(.document.statusText))" end'
+        | jq -r 'if .requeued then "queued again: \(.document.id)\t\(.document.title)" elif .duplicate then "already in the library: \(.document.id)\t\(.document.title) (\(.document.statusText))" else "added: \(.document.id)\t\(.document.title) (\(.document.statusText))" end'
       log "it is read and indexed in the background; 'qm-onprem library list' shows when it is ready"
+      ;;
+    retry)
+      admin_call POST "/companies/${company}/library/retry" | jq -r '"queued again: \(.requeued) document(s)"'
       ;;
     remove)
       id="${2:-}"
       [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "usage: qm-onprem library remove <document id> (ids are in 'qm-onprem library list')"
       admin_call DELETE "/companies/${company}/library/documents/${id}" | jq -r '"removed: \(.removed.title)"'
       ;;
-    *) die "usage: qm-onprem library [list | add <file> [--title <title>] | remove <document id>]" ;;
+    *) die "usage: qm-onprem library [list | add <file> [--title <title>] | retry | remove <document id>]" ;;
   esac
 }
 
@@ -798,5 +801,5 @@ case "${1:-}" in
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
   library)     shift; cmd_library "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|remove <id>]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]}" >&2; exit 1 ;;
 esac
