@@ -38,8 +38,16 @@ function pendingNoteRequest(history) {
   return false;
 }
 
+const NOTES_APP = /\b(?:in|into|to|under)\s+(?:a\s+|my\s+|the\s+|your\s+)?(?:new\s+)?notes\b|\bnotes?\s+(?:section|tab|app|page)\b|\b(?:save|keep|store)\s+(?:it|this|that|them)?\s*(?:as|in)\s+(?:a\s+)?(?:new\s+)?note\b/i;
+
+function noteMeansInFile(command) {
+  const c = String(command || '');
+  return NAMES_FILE_FORMAT.test(c) && !NOTES_APP.test(c);
+}
+
 function asksForNote(command) {
   const c = String(command || '');
+  if (noteMeansInFile(c)) return false;
   if (ASK_A_NOTE.test(c)) return true;
   return ASK_INTO_NOTES.test(c) && !READS_NOTES.test(c);
 }
@@ -67,6 +75,7 @@ function lastReplyWroteNote(history) {
 
 function writesNote(command, history = null) {
   const c = String(command || '').slice(0, 1000);
+  if (noteMeansInFile(c)) return false;
   if (asksForNote(c)) return true;
   if (READS_NOTES.test(c)) return false;
   if (EDITS_A_NOTE.test(c)) return true;
@@ -129,5 +138,5 @@ function forcedNoteUserMessage(command, reply, history, notesCtx = '') {
 module.exports = {
   asksForNote, claimsNote, suppressForcedFile, needsForcedNote, pendingNoteRequest,
   writesNote, hasUsableNoteBlock, FORCED_NOTE_SYSTEM, forcedNoteUserMessage,
-  claimsUnaskedNote, UNASKED_NOTE_TEXT,
+  claimsUnaskedNote, UNASKED_NOTE_TEXT, noteMeansInFile,
 };

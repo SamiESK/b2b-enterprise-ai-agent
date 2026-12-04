@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  "Add a note" inside a file request goes in the file, not in Notes
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update (no new app)
+- Effect: A request for a spreadsheet, Word document, PDF or PowerPoint that says "add a note saying ..." is no longer read as a request to save a note in the Notes page, so no note is created or rewritten for it. Naming the Notes page ("save it as a note", "put it in my notes") still saves one. Issue #64.
+- Pull request: #74
+
 ### 2026-12-04  GOFSCO's app is named "GOFSCO AI Agent"
 - Requested by: GOFSCO
 - Area: clients
