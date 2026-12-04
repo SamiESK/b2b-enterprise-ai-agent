@@ -1,6 +1,6 @@
 # b2b-enterprise-ai-agent
 
-Last updated: 2026-12-03 15:52 UTC
+Last updated: 2026-12-04 08:40 UTC
 
 The enterprise AI agent: the server, the desktop app each client's people use
 (white-labelled with the client's name and logo), the client folders, the
@@ -25,6 +25,7 @@ infra/
   selfhost/        laid over it for a company server we run (adds TEI, monitoring)
   onprem/          laid over that for a client's own machine: qm-onprem, self-signed cert
 docs/              ADRs, runbooks, product-notes.md (the background to the code)
+  product/         the business side: features, briefs, PRD, BRD, marketing, user guides
 daily-work/        how the two teams work together; the log of installs and releases
 scripts/clients.js the one reader of clients/
 tests/             client tests (npm test runs them with the server's)
