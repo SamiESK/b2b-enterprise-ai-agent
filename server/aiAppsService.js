@@ -4,11 +4,11 @@
 const { pool } = require('./db');
 const F = require('./aiAppsFormat');
 
-async function searchMemory(userId, { query, limit } = {}) {
+async function searchMemory(userId, { query, limit, arabic = false } = {}) {
   const q = String(query || '').trim().slice(0, 500);
   if (!q) { const e = new Error('query is required'); e.statusCode = 400; throw e; }
   const { retrieveRelevantMemories } = require('./memory');
-  const rows = await retrieveRelevantMemories(userId, q, F.clampLimit(limit, { dflt: 12, max: 30 }));
+  const rows = await retrieveRelevantMemories(userId, q, F.clampLimit(limit, { dflt: 12, max: 30 }), null, { arabic: arabic === true });
   return { results: F.orderMemoryResults(rows.map(F.memoryResult)) };
 }
 

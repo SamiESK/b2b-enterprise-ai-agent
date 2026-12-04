@@ -7,6 +7,7 @@ const FEATURES = Object.freeze({
   voice: Object.freeze({ title: 'Voice', detail: 'Dictation, spoken commands, read aloud and AI Voice' }),
   dailyBrief: Object.freeze({ title: 'Daily brief', detail: 'The Home card and the morning notification' }),
   dataAnalysis: Object.freeze({ title: 'Data analysis', detail: 'Calculations and charts from attached data, run in the server\'s sandbox', offUnlessSet: true }),
+  arabicText: Object.freeze({ title: 'Arabic text', detail: 'Right-to-left Arabic in made files and Arabic-aware keyword search in memory', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -24,6 +25,7 @@ const OFF_MESSAGES = {
   voice: 'Voice is turned off for your organization.',
   dailyBrief: 'The daily brief is turned off for your organization.',
   dataAnalysis: 'Data analysis is turned off for your organization.',
+  arabicText: 'Arabic text handling is turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({
@@ -41,7 +43,7 @@ const NOT_IN_APP_NAMES = Object.freeze({
 const OFF_IN_COMPANY_APPS = Object.freeze(['meetings', 'quickDot']);
 
 function offNote(features, { assistant = false } = {}) {
-  const off = KEYS.filter((k) => features && features[k] && features[k].on === false);
+  const off = KEYS.filter((k) => OFF_NAMES[k] && features && features[k] && features[k].on === false);
   const absent = [...OFF_IN_COMPANY_APPS];
   if (!assistant) absent.push('assistant');
   const parts = [];

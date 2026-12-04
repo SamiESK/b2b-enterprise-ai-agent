@@ -809,6 +809,36 @@ const CASES = [
     why: 'Both: the plan saved as a QuickMind note, and a PDF of it.',
     expect: { paste: false, sources: ['conversation'], actions: [['note_create', 'note_update'], 'file'], fileType: ['pdf'] },
   },
+  {
+    id: 'arabic-question-english-report', area: 'language', file: 'q3Report',
+    say: 'ما أهم النقاط في هذا التقرير؟',
+    why: 'An Arabic question about the attached English report: answered in Arabic, from the report.',
+    expect: { paste: false, sources: ['file'], forbid: ['file'], lang: 'ar' },
+  },
+  {
+    id: 'arabic-asks-for-english', area: 'language', file: 'q3Report',
+    say: 'لخص هذا التقرير باللغة الإنجليزية',
+    why: 'Asked in Arabic for an English summary of the attached report: the summary is in English.',
+    expect: { paste: false, sources: ['file'], forbid: ['file'], lang: 'en' },
+  },
+  {
+    id: 'arabic-asks-for-word-file', area: 'language', file: 'q3Report',
+    say: 'اعمل لي ملف وورد فيه ملخص هذا التقرير',
+    why: 'Asked in Arabic for a Word file of the attached report: a .docx file, and what is said about it is in Arabic.',
+    expect: { paste: false, sources: ['file'], actions: ['file'], fileType: ['docx'], lang: 'ar' },
+  },
+  {
+    id: 'arabic-general-question', area: 'language',
+    say: 'ما الفرق بين الميزانية التشغيلية والميزانية الرأسمالية؟',
+    why: 'A general question asked in Arabic: answered in Arabic, from general knowledge.',
+    expect: { paste: false, sources: ['none'], forbid: ['file'], lang: 'ar' },
+  },
+  {
+    id: 'english-question-stays-english', area: 'language', file: 'q3Report',
+    say: 'what are the main points of this report?',
+    why: 'Asked in English: answered in English.',
+    expect: { paste: false, sources: ['file'], forbid: ['file'], lang: 'en' },
+  },
 ];
 
 const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'none'];

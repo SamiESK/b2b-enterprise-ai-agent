@@ -49,6 +49,7 @@
   "devDependencies": {
     "eslint": "^9.39.4",
     "globals": "^15.15.0",
+    "pdfjs-dist": "4.10.38",
     "vitest": "^4.1.4"
   },
   "description": "The enterprise AI agent: server, desktop app, client folders, company servers and on-prem installs."
