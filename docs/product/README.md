@@ -1,6 +1,6 @@
 # Product
 
-Last updated: 2026-12-04 08:40 UTC
+Last updated: 2026-12-04 10:30 UTC
 
 Everything about the product as a business: what it does, who it is for, why
 we build each part, and how we sell and explain it. Code, infrastructure and
@@ -17,6 +17,14 @@ and the rest of `docs/`: `adr/`, `runbooks/`, `security/`).
 | `brd/` | Business requirements: the business need, scope, value and constraints, usually per client or market | Business case |
 | `marketing/` | Positioning, pitch decks, one-pagers, website copy, comparisons with other products | Piece of material |
 | `user-guides/` | Guides for the people who use the app and for company admins | Guide |
+
+## Suggested features (ideas)
+
+New feature suggestions are tracked as GitHub issues with the label `idea`
+(not approved yet). When the owner approves one, it gets the label `approved`
+and a brief in `briefs/`; it then follows the usual labels (`in progress`,
+`in dev`, `testing on GOFSCO`, `ready for prod`, `released`). Open ideas:
+https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=is%3Aopen+label%3Aidea
 
 ## Rules
 
