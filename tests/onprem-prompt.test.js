@@ -26,6 +26,7 @@ describe('qm-onprem prompt', () => {
   });
 
   it('takes only a prompt id where one is needed', () => {
-    expect(QM.match(/\[\[ "\$id" =~ \^\[0-9a-fA-F-\]\{36\}\$ \]\]/g)).toHaveLength(2);
+    const body = QM.slice(QM.indexOf('cmd_prompt() {'), QM.indexOf('\n}\n', QM.indexOf('cmd_prompt() {')));
+    expect(body.match(/\[\[ "\$id" =~ \^\[0-9a-fA-F-\]\{36\}\$ \]\]/g)).toHaveLength(2);
   });
 });
