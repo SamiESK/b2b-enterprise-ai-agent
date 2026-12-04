@@ -7,6 +7,7 @@ const FEATURES = Object.freeze({
   voice: Object.freeze({ title: 'Voice', detail: 'Dictation, spoken commands, read aloud and AI Voice' }),
   dailyBrief: Object.freeze({ title: 'Daily brief', detail: 'The Home card and the morning notification' }),
   dataAnalysis: Object.freeze({ title: 'Data analysis', detail: 'Calculations and charts from attached data, run in the server\'s sandbox', offUnlessSet: true }),
+  promptLibrary: Object.freeze({ title: 'Prompt library', detail: 'Starter prompts the company publishes for its people', offUnlessSet: true }),
   longTasks: Object.freeze({ title: 'Long tasks', detail: 'Data source jobs that take minutes run on the server in the background; the answer is added to the chat when done', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
@@ -25,6 +26,7 @@ const OFF_MESSAGES = {
   voice: 'Voice is turned off for your organization.',
   dailyBrief: 'The daily brief is turned off for your organization.',
   dataAnalysis: 'Data analysis is turned off for your organization.',
+  promptLibrary: 'The prompt library is turned off for your organization.',
   longTasks: 'Long tasks are turned off for your organization.',
 };
 

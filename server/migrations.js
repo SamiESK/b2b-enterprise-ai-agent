@@ -1095,6 +1095,22 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_usage_tool_calls_company_time ON usage_tool_calls(company_id, created_at)`,
   `ALTER TABLE usage_monthly ADD COLUMN IF NOT EXISTS failed_rows BIGINT NOT NULL DEFAULT 0`,
   `UPDATE usage_monthly SET failed_rows = failed_rows + unpriced_rows, unpriced_rows = 0 WHERE kind = 'tool' AND unpriced_rows <> 0`,
+  `CREATE TABLE IF NOT EXISTS company_prompts (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id       UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    title            TEXT NOT NULL CHECK (char_length(title) BETWEEN 1 AND 80),
+    prompt           TEXT NOT NULL CHECK (char_length(prompt) BETWEEN 1 AND 4000),
+    attachment_hint  TEXT CHECK (attachment_hint IS NULL OR char_length(attachment_hint) <= 200),
+    enabled          BOOLEAN NOT NULL DEFAULT TRUE,
+    position         INTEGER NOT NULL DEFAULT 0,
+    created_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_company_prompts_company ON company_prompts(company_id, position)`,
+  `ALTER TABLE company_prompts ENABLE ROW LEVEL SECURITY`,
+  `ALTER TABLE company_prompts DROP COLUMN IF EXISTS audience`,
   ...require('./longTaskSchema').STATEMENTS,
 ];
 

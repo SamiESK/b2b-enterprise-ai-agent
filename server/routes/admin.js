@@ -751,6 +751,50 @@ router.put('/companies/:id/features', async (req, res) => {
   } catch (e) { companyError(res, e, 'features/set'); }
 });
 
+const companyPrompts = require('../companyPrompts');
+
+function providerAudit(companyId, action, summary, meta) {
+  return companyAudit.record({ companyId, sub: null, action, summary, meta: { ...meta, by: 'provider' } });
+}
+
+router.get('/companies/:id/prompts', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    res.json({ prompts: await companyPrompts.listAll(company.id) });
+  } catch (e) { companyError(res, e, 'prompts'); }
+});
+
+router.post('/companies/:id/prompts', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    const prompt = await companyPrompts.add(company.id, null, req.body);
+    await providerAudit(company.id, 'prompt.add', `Added the prompt ${prompt.title} (by your provider)`, { promptId: prompt.id });
+    res.json({ prompt });
+  } catch (e) { companyError(res, e, 'prompts/add'); }
+});
+
+router.patch('/companies/:id/prompts/:promptId', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    const prompt = await companyPrompts.update(company.id, req.params.promptId, null, req.body);
+    await providerAudit(company.id, 'prompt.update', `Changed the prompt ${prompt.title} (by your provider)`, { promptId: prompt.id });
+    res.json({ prompt });
+  } catch (e) { companyError(res, e, 'prompts/update'); }
+});
+
+router.delete('/companies/:id/prompts/:promptId', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    const { title } = await companyPrompts.remove(company.id, req.params.promptId);
+    await providerAudit(company.id, 'prompt.remove', `Removed the prompt ${title} (by your provider)`, { promptId: String(req.params.promptId).toLowerCase() });
+    res.json({ ok: true });
+  } catch (e) { companyError(res, e, 'prompts/remove'); }
+});
+
 const companyAdminPage = require('../companyAdminPage');
 
 router.get('/companies/:id/admin-page', async (req, res) => {
