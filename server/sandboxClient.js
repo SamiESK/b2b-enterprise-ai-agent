@@ -105,9 +105,11 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       fn(v);
     };
     let connected = false;
-    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected, cancelled: code === 'timeout' })); if (req) req.destroy(); };
+    let answered = false;
+    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected, cancelled: code === 'timeout' && !answered })); if (req) req.destroy(); };
     const timer = setTimeout(() => fail('timeout'), Math.max(1, timeoutMs));
     req = lib.request(opts, (res) => {
+      answered = true;
       const declared = Number(res.headers['content-length']);
       if (Number.isFinite(declared) && declared > maxBytes) return fail('too_large');
       const parts = [];
@@ -170,14 +172,13 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [] } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+async function runPython({ code, files = [] } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
   const target = sandboxTarget(env);
   if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
-  const deadline = Date.now() + timeoutMs;
   const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files) });
   return limiter.run(async () => {
-    const left = deadline - Date.now();
-    if (left <= 0) throw new SandboxError('timeout');
+    const left = Math.min(timeoutMs, deadlineAt - Date.now());
+    if (left <= 0) throw new SandboxError('timeout', null, { neverSent: true });
     const res = await post(target, '/run', body, { timeoutMs: left, maxBytes });
     if (res.status === 503) throw new SandboxError('busy', null, { neverSent: true });
     if (res.status === 400 || res.status === 413) {
@@ -189,7 +190,7 @@ async function runPython({ code, files = [] } = {}, { env = process.env, timeout
     let raw;
     try { raw = JSON.parse(res.buffer.toString('utf8')); } catch { throw new SandboxError('bad_response'); }
     return cleanResult(raw);
-  }, Math.min(WAIT_MS, timeoutMs));
+  }, Math.max(0, Math.min(waitMs, deadlineAt - Date.now())));
 }
 
 module.exports = {

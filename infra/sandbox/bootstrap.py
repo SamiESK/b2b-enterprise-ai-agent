@@ -23,7 +23,7 @@ PATH_EVENTS = frozenset({
 PLOTS_RE = re.compile(r'matplotlib|\bplt\b|\.plot\b|\.hist\(|\.boxplot\(')
 AUDIT_ARCH_X86_64 = 0xC000003E
 X32_SYSCALL_BIT = 0x40000000
-SYSV_IPC_X86_64 = (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220)
+DENIED_X86_64 = (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220, 319, 447)
 PR_SET_NO_NEW_PRIVS = 38
 PR_SET_SECCOMP = 22
 SECCOMP_MODE_FILTER = 2
@@ -58,10 +58,10 @@ def apply_limits(mem_bytes, cpu_seconds, file_bytes, nproc=0, nofile=256):
         _limit(resource.RLIMIT_NPROC, max(1, nproc - nproc_slack(nproc)))
 
 
-def sysv_ipc_filter():
+def denied_calls_filter():
     ld_abs, jeq, jge, ret = 0x20, 0x15, 0x35, 0x06
     deny = SECCOMP_RET_ERRNO | EPERM
-    checks = [(jge, X32_SYSCALL_BIT)] + [(jeq, nr) for nr in SYSV_IPC_X86_64]
+    checks = [(jge, X32_SYSCALL_BIT)] + [(jeq, nr) for nr in DENIED_X86_64]
     prog = [(ld_abs, 0, 0, 4), (jeq, 0, len(checks) + 2, AUDIT_ARCH_X86_64), (ld_abs, 0, 0, 0)]
     for i, (op, k) in enumerate(checks):
         prog.append((op, len(checks) - i, 0, k))
@@ -69,10 +69,10 @@ def sysv_ipc_filter():
     return b''.join(struct.pack('HBBI', *ins) for ins in prog), len(prog)
 
 
-def deny_sysv_ipc():
+def deny_shared_memory_calls():
     if platform.machine() != 'x86_64':
-        raise OSError('the System V IPC filter is built for x86_64 only')
-    code, count = sysv_ipc_filter()
+        raise OSError('the system call filter is built for x86_64 only')
+    code, count = denied_calls_filter()
     buf = ctypes.create_string_buffer(code, len(code))
 
     class Prog(ctypes.Structure):
@@ -166,7 +166,7 @@ def main():
     first_to_go()
     apply_limits(int(mem_bytes), int(cpu_seconds), int(file_bytes), int(nproc), int(nofile))
     try:
-        deny_sysv_ipc()
+        deny_shared_memory_calls()
     except OSError as e:
         sys.stderr.write(f'sandbox: could not lock the job down: {e}\n')
         sys.stderr.flush()

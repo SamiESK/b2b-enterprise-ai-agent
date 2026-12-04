@@ -291,13 +291,13 @@ sandbox_image_ok() {
 sandbox_memory() {
   local mb total_kb
   if [ -n "${SANDBOX_MEM_MB:-}" ]; then
-    [[ "$SANDBOX_MEM_MB" =~ ^[0-9]{4,6}$ ]] && [ "$SANDBOX_MEM_MB" -ge 3072 ] || die "SANDBOX_MEM_MB is the sandbox's memory in MB, at least 3072"
+    [[ "$SANDBOX_MEM_MB" =~ ^[0-9]{4,6}$ ]] && [ "$SANDBOX_MEM_MB" -ge 5632 ] || die "SANDBOX_MEM_MB is the sandbox's memory in MB, at least 5632"
     mb="$SANDBOX_MEM_MB"
   else
     total_kb="$(awk '/^MemTotal:/ { print $2; exit }' "$MEMINFO" 2>/dev/null || true)"
     [[ "$total_kb" =~ ^[0-9]+$ ]] || total_kb=0
     mb=$(( total_kb / 1024 / 4 ))
-    [ "$mb" -ge 3072 ] || mb=3072
+    [ "$mb" -ge 5632 ] || mb=5632
     [ "$mb" -le 8192 ] || mb=8192
   fi
   printf '%s %s\n' "$mb" "$(( mb - 1536 ))"

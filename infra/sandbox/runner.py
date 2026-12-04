@@ -52,11 +52,11 @@ def load_config(env=None):
         'max_quarantine': _env_int(env, 'SANDBOX_MAX_QUARANTINE', 3),
         'cleanup_seconds': _env_int(env, 'SANDBOX_CLEANUP_SECONDS', 5),
         'job_rss_mb': _env_int(env, 'SANDBOX_JOB_RSS_MB', 1536),
-        'total_rss_mb': _env_int(env, 'SANDBOX_TOTAL_RSS_MB', 2560),
+        'total_rss_mb': _env_int(env, 'SANDBOX_TOTAL_RSS_MB', 4096),
         'rlimit_nproc': env.get('SANDBOX_RLIMIT_NPROC', '1') != '0',
         'wall_seconds': _env_int(env, 'SANDBOX_WALL_SECONDS', 30),
         'memory_mb': _env_int(env, 'SANDBOX_MEMORY_MB', 1024),
-        'nproc': _env_int(env, 'SANDBOX_NPROC', 8),
+        'nproc': _env_int(env, 'SANDBOX_NPROC', 2),
         'nofile': _env_int(env, 'SANDBOX_NOFILE', 256),
         'max_jobs': _env_int(env, 'SANDBOX_MAX_JOBS', 2),
         'max_queue': _env_int(env, 'SANDBOX_MAX_QUEUE', 8),
@@ -77,6 +77,14 @@ def load_config(env=None):
 
 def isolated():
     return os.geteuid() == 0
+
+
+def kernel_bound_mb(conf):
+    return max(1, conf['max_jobs']) * conf['nproc'] * conf['memory_mb']
+
+
+def memory_bound_ok(conf):
+    return conf['rlimit_nproc'] and kernel_bound_mb(conf) <= conf['total_rss_mb']
 
 
 def worst_case_seconds(conf):
@@ -663,6 +671,7 @@ def make_handler(conf, gate, pool):
                 'ok': healthy, 'isolated': isolated(), 'quarantined': len(pool.quarantined) if pool else 0, 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
                 'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'total_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc')},
                 'worst_case_seconds': worst_case_seconds(conf),
+                'kernel_bound_mb': kernel_bound_mb(conf),
             })
 
         def do_POST(self):
@@ -764,6 +773,10 @@ def serve():
     conf = load_config()
     if conf['require_isolation'] and not isolated():
         sys.stderr.write('sandbox: refusing to start: each job runs as its own user, so the runner must start as root\n')
+        sys.exit(1)
+    if conf['require_isolation'] and not memory_bound_ok(conf):
+        sys.stderr.write(f"sandbox: refusing to start: {conf['max_jobs']} jobs x {conf['nproc']} processes x {conf['memory_mb']} MB "
+                         f"is more than SANDBOX_TOTAL_RSS_MB ({conf['total_rss_mb']} MB)\n")
         sys.exit(1)
     if isolated():
         for slot in range(max(1, conf['max_jobs'])):

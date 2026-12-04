@@ -6,6 +6,7 @@ import os
 import shutil
 import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -20,6 +21,10 @@ HAVE_PANDAS = importlib.util.find_spec('pandas') is not None
 HAVE_MPL = importlib.util.find_spec('matplotlib') is not None
 ROOT = os.geteuid() == 0
 IN_CONTAINER = os.environ.get('SANDBOX_TEST_CONTAINER') == '1'
+try:
+    GVISOR = 'gvisor' in open('/proc/version').read()
+except OSError:
+    GVISOR = False
 JOBS_DIR = os.environ.get('SANDBOX_TEST_JOBS_DIR')
 OTHER_UID = 19999
 
@@ -283,8 +288,8 @@ class IsolationTest(unittest.TestCase):
         u = r['uid']
         self.assertTrue(self.conf['uid_first'] <= u <= self.conf['uid_last'], r)
         self.assertEqual(lines[0], f'{u} {u} {u} []', r)
-        n = self.conf['nproc']
-        self.assertIn(lines[1], (f'({n}, {n})', f'({n - 1}, {n - 1})'))
+        n = self.conf['nproc'] - 1 if GVISOR else self.conf['nproc']
+        self.assertEqual(lines[1], f'({n}, {n})', 'gVisor allows one task more than RLIMIT_NPROC, so the job gets one less there')
         self.assertEqual(lines[2], '1000')
 
     def test_dir_fd_cannot_reach_jobs_or_another_slot(self):
@@ -318,7 +323,7 @@ class IsolationTest(unittest.TestCase):
             "    os._exit(0)\n"
             "print(pid, flush=True)\n"
         )
-        r = self.run_code(code)
+        r = self.run_code(code, nproc=8)
         self.assertTrue(r['ok'], r)
         self.assertNoJobLeft(r)
 
@@ -414,7 +419,7 @@ class IsolationTest(unittest.TestCase):
             "        os._exit(0)\n"
             "time.sleep(60)\n"
         )
-        r = self.run_code(code, memory_mb=1024, wall_seconds=25)
+        r = self.run_code(code, memory_mb=1024, wall_seconds=25, nproc=8)
         self.assertEqual(r['stopped'], 'memory_limit', r)
         self.assertLess(r['duration_ms'], 20_000)
         self.assertNoJobLeft(r)
@@ -445,7 +450,7 @@ class IsolationTest(unittest.TestCase):
             "print('started', flush=True)\n"
         )
         for _ in range(3):
-            r = self.run_code(code)
+            r = self.run_code(code, nproc=8)
             time.sleep(0.5)
             survivors = runner.procs_of(r['uid'])
             if r['stopped'] == 'cleanup_failed':
@@ -485,6 +490,117 @@ class IsolationTest(unittest.TestCase):
         self.assertTrue(ok['ok'], ok)
         self.assertEqual(bad['stopped'], 'cleanup_failed', bad)
         self.assertEqual(bad['stdout'], '')
+
+    def test_a_job_never_holds_more_than_its_processes_times_its_memory(self):
+        code = (
+            "import os, resource, time\n"
+            "kids = 0\n"
+            "for _ in range(4):\n"
+            "    try:\n"
+            "        if os.fork() == 0:\n"
+            "            time.sleep(5)\n"
+            "            os._exit(0)\n"
+            "        kids += 1\n"
+            "    except OSError:\n"
+            "        break\n"
+            "try:\n"
+            "    b = b'\\x01' * (600 * 1024 * 1024)\n"
+            "    print('GOT')\n"
+            "except MemoryError:\n"
+            "    print('no memory')\n"
+            "print('kids', kids, resource.getrlimit(resource.RLIMIT_AS)[0] // (1024 * 1024))\n"
+        )
+        r = self.run_code(code, memory_mb=512, nproc=2, wall_seconds=10)
+        self.assertIn('no memory', r['stdout'], r)
+        self.assertNotIn('GOT', r['stdout'], r)
+        line = r['stdout'].split('kids ')[1].split()
+        self.assertLessEqual(int(line[0]) + 1, 2, r)
+        self.assertEqual(int(line[1]), 512, r)
+        self.assertNoJobLeft(r)
+
+    def test_threads_stop_at_the_process_limit(self):
+        code = (
+            "import threading, time\n"
+            "n = 0\n"
+            "try:\n"
+            "    for _ in range(50):\n"
+            "        threading.Thread(target=time.sleep, args=(3,), daemon=True).start()\n"
+            "        n += 1\n"
+            "except RuntimeError:\n"
+            "    print('stopped')\n"
+            "print(n)\n"
+        )
+        r = self.run_code(code, nproc=4)
+        self.assertIn('stopped', r['stdout'], r)
+        self.assertLess(int(r['stdout'].split()[-1]), 4, r)
+        self.assertNoJobLeft(r)
+
+    def test_a_job_cannot_read_another_jobs_process_details(self):
+        other = subprocess.Popen(['sleep', '30'], user=OTHER_UID, group=OTHER_UID, extra_groups=[], env={'SECRET': 'other-job'})
+        try:
+            code = (
+                "import os\n"
+                f"p = '/proc/{other.pid}'\n"
+                "for name in ('environ', 'maps', 'mem', 'fd', 'cwd', 'root', 'stack', 'syscall'):\n"
+                "    path = os.path.join(p, name)\n"
+                "    try:\n"
+                "        if name in ('fd', 'cwd', 'root'):\n"
+                "            os.listdir(path)\n"
+                "        else:\n"
+                "            open(path, 'rb').read(64)\n"
+                "        print('READ', name)\n"
+                "    except OSError:\n"
+                "        print('blocked', name)\n"
+                "print('seen', os.path.exists(p))\n"
+            )
+            r = self.run_code(code)
+        finally:
+            other.kill()
+            other.wait()
+        self.assertNotIn('READ', r['stdout'], r)
+        self.assertEqual(r['stdout'].count('blocked'), 8, r)
+        self.assertNotIn('other-job', r['stdout'])
+        self.assertIn('seen True', r['stdout'], 'the process list stays visible (documented)')
+
+    def test_a_job_cannot_make_memory_files(self):
+        code = (
+            "import ctypes, os\n"
+            "l = ctypes.CDLL(None, use_errno=True)\n"
+            "print(l.syscall(319, b'x', 0), ctypes.get_errno())\n"
+            "try:\n"
+            "    os.memfd_create('x'); print('MADE')\n"
+            "except OSError as e:\n"
+            "    print('blocked', e.errno)\n"
+        )
+        r = self.run_code(code)
+        self.assertEqual(r['stdout'].splitlines(), ['-1 1', 'blocked 1'], r)
+
+    @unittest.skipUnless(IN_CONTAINER, 'the slot is a 256 MB memory disk in the container')
+    def test_a_job_that_fills_its_slot_stops_at_the_slot_size(self):
+        code = (
+            "import errno\n"
+            "mb = 0\n"
+            "try:\n"
+            "    full = False\n"
+            "    for i in range(8):\n"
+            "        with open(f'f{i}.bin', 'wb') as f:\n"
+            "            for _ in range(60):\n"
+            "                f.write(b'0' * (1024 * 1024))\n"
+            "                mb += 1\n"
+            "except OSError as e:\n"
+            "    full = e.errno == errno.ENOSPC\n"
+            "import glob, os\n"
+            "for p in glob.glob('f*.bin'):\n"
+            "    os.remove(p)\n"
+            "print('full', full)\n"
+            "print(mb)\n"
+        )
+        r = self.run_code(code, write_bytes=64 * 1024 * 1024)
+        self.assertIn('full True', r['stdout'], r)
+        self.assertLessEqual(int(r['stdout'].split()[-1]), 256, r)
+        self.assertGreater(int(r['stdout'].split()[-1]), 200, r)
+        self.assertEqual(os.listdir(runner.slot_dir(self.conf, 0)), [])
+        self.assertTrue(self.run_code('print(1)')['ok'])
 
     def test_a_job_cannot_make_system_v_ipc_objects(self):
         code = (
@@ -598,6 +714,13 @@ class IsolationTest(unittest.TestCase):
 
 
 class SharedMemoryTest(unittest.TestCase):
+    def test_the_kernel_limits_fit_under_the_shared_cap(self):
+        c = runner.load_config({})
+        self.assertTrue(runner.memory_bound_ok(c))
+        self.assertEqual(runner.kernel_bound_mb(c), c['max_jobs'] * c['nproc'] * c['memory_mb'])
+        self.assertFalse(runner.memory_bound_ok(dict(c, nproc=8)))
+        self.assertFalse(runner.memory_bound_ok(dict(c, rlimit_nproc=False)))
+
     def test_the_biggest_job_is_stopped_when_all_jobs_together_go_over(self):
         self.assertFalse(runner.over_shared_memory({1: 300, 2: 400}, 2, 800))
         self.assertTrue(runner.over_shared_memory({1: 300, 2: 600}, 2, 800))
@@ -605,9 +728,9 @@ class SharedMemoryTest(unittest.TestCase):
         self.assertTrue(runner.over_shared_memory({1: 500, 2: 500}, 2, 800))
         self.assertFalse(runner.over_shared_memory({1: 500, 2: 500}, 1, 800))
 
-    def test_the_default_cap_is_below_two_full_jobs(self):
+    def test_the_default_cap_holds_two_jobs_at_their_kernel_limits(self):
         c = runner.load_config({})
-        self.assertLess(c['total_rss_mb'], c['max_jobs'] * c['job_rss_mb'])
+        self.assertGreaterEqual(c['total_rss_mb'], c['max_jobs'] * c['nproc'] * c['memory_mb'])
         self.assertEqual(runner.load_config({'SANDBOX_TOTAL_RSS_MB': '4000'})['total_rss_mb'], 4000)
 
     def test_the_worst_case_covers_the_queue_the_run_and_the_cleanup(self):

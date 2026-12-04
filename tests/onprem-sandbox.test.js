@@ -83,13 +83,18 @@ describe('the sandbox service', () => {
   });
 
   it('memory: the container\'s limit comes from the host\'s size, and the runner holds all jobs together below it', () => {
-    expect(S).toMatch(/^ {4}mem_limit: \$\{SANDBOX_MEM_LIMIT:-4096m\}$/m);
-    expect(S).toMatch(/^ {4}memswap_limit: \$\{SANDBOX_MEM_LIMIT:-4096m\}$/m);
+    expect(S).toMatch(/^ {4}mem_limit: \$\{SANDBOX_MEM_LIMIT:-5632m\}$/m);
+    expect(S).toMatch(/^ {4}memswap_limit: \$\{SANDBOX_MEM_LIMIT:-5632m\}$/m);
     expect(S).not.toMatch(/mem_limit: \d+g/);
-    expect(S).toMatch(/SANDBOX_TOTAL_RSS_MB: "\$\{SANDBOX_TOTAL_RSS_MB:-2560\}"/);
+    expect(S).toMatch(/SANDBOX_TOTAL_RSS_MB: "\$\{SANDBOX_TOTAL_RSS_MB:-4096\}"/);
     expect(S).toMatch(/SANDBOX_JOB_RSS_MB: "1536"/);
-    expect(S).toMatch(/SANDBOX_NPROC: "8"/);
-    expect(runnerDefault('total_rss_mb')).toBe(2560);
+    expect(S).toMatch(/SANDBOX_NPROC: "2"/);
+    expect(runnerDefault('total_rss_mb')).toBe(4096);
+    expect(runnerDefault('nproc')).toBe(2);
+    const n = (k) => Number(new RegExp(`${k}: "(\\d+)"`).exec(S)[1]);
+    const bound = n('SANDBOX_MAX_JOBS') * n('SANDBOX_NPROC') * n('SANDBOX_MEMORY_MB');
+    expect(bound, 'jobs x processes x memory per process, held by the kernel (RLIMIT_AS, RLIMIT_NPROC)').toBeLessThanOrEqual(4096);
+    expect(RUNNER).toMatch(/if conf\['require_isolation'\] and not memory_bound_ok\(conf\):/);
   });
 
   it('its only volume is the socket the API calls it on; no ports, secrets or settings files', () => {
@@ -146,18 +151,18 @@ describe('qm-onprem sizes the sandbox\'s memory to the host', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   };
 
-  it('a quarter of the host, at least 3 GB and at most 8 GB, with 1.5 GB kept back from the jobs', () => {
+  it('a quarter of the host, at least 5.5 GB (two jobs x 2 processes x 1 GB, plus 1.5 GB) and at most 8 GB', () => {
     expect(size(32 * 1024 * 1024).out.trim()).toBe('8192 6656');
     expect(size(24 * 1024 * 1024).out.trim()).toBe('6144 4608');
-    expect(size(8 * 1024 * 1024).out.trim()).toBe('3072 1536');
+    expect(size(8 * 1024 * 1024).out.trim()).toBe('5632 4096');
     expect(size(256 * 1024 * 1024).out.trim()).toBe('8192 6656');
   });
 
-  it('the operator can set it in onprem.conf, but not below 3 GB', () => {
+  it('the operator can set it in onprem.conf, but not below 5.5 GB', () => {
     expect(size(256 * 1024 * 1024, { SANDBOX_MEM_MB: '12288' }).out.trim()).toBe('12288 10752');
-    const bad = size(256 * 1024 * 1024, { SANDBOX_MEM_MB: '1024' });
+    const bad = size(256 * 1024 * 1024, { SANDBOX_MEM_MB: '4096' });
     expect(bad.status).not.toBe(0);
-    expect(bad.err).toMatch(/at least 3072/);
+    expect(bad.err).toMatch(/at least 5632/);
     expect(size(256 * 1024 * 1024, { SANDBOX_MEM_MB: '8g' }).status).not.toBe(0);
   });
 
@@ -458,6 +463,11 @@ describe('CI runs the isolation tests under gVisor, the runtime the server uses'
     expect(WORKFLOW).toMatch(/\[ "\$got" = "\$GVISOR_KEY_FPR" \]/);
     expect(WORKFLOW).toMatch(/https:\/\/storage\.googleapis\.com\/gvisor\/releases \$\{GVISOR_RELEASE\} main/);
     expect(WORKFLOW).toMatch(/sudo runsc install -- --host-uds=create/);
+  });
+
+  it('checks the container\'s pids_limit in a throwaway container under each runtime', () => {
+    expect(WORKFLOW).toMatch(/--pids-limit 64 --user 0:0 sandbox:test python -I -c/);
+    expect(WORKFLOW).toMatch(/pids_limit did not hold/);
   });
 
   it('checks the tests really ran inside gVisor', () => {

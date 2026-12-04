@@ -99,16 +99,48 @@ describe('a run', () => {
     await closed;
   });
 
-  it('waiting for a free slot counts against the same time', async () => {
+  it('waiting for a free slot has its own limit and is never cancelled as a run', async () => {
     const L = new S.Limiter(1, 5);
     let release;
     const held = L.run(() => new Promise((r) => { release = r; }));
     const t = Date.now();
     handler = reply(200, good);
-    await expect(run({ timeoutMs: 100, limiter: L })).rejects.toMatchObject({ code: 'busy' });
+    await expect(run({ waitMs: 100, limiter: L })).rejects.toMatchObject({ code: 'busy', neverSent: true });
     expect(Date.now() - t).toBeLessThan(2000);
     release();
     await held;
+  });
+
+  it('the run\'s time starts when the job is sent, not while it waits for a slot', async () => {
+    const L = new S.Limiter(1, 5);
+    let release;
+    const held = L.run(() => new Promise((r) => { release = r; }));
+    handler = (req, res) => setTimeout(() => reply(200, good)(req, res), 300);
+    const p = run({ timeoutMs: 500, waitMs: 5000, limiter: L });
+    await new Promise((r) => setTimeout(r, 400));
+    release();
+    await held;
+    await expect(p).resolves.toMatchObject({ ok: true });
+  });
+
+  it('a turn deadline still bounds the wait and the run', async () => {
+    const L = new S.Limiter(1, 5);
+    let release;
+    const held = L.run(() => new Promise((r) => { release = r; }));
+    handler = reply(200, good);
+    const t = Date.now();
+    await expect(run({ waitMs: 5000, deadlineAt: Date.now() + 150, limiter: L })).rejects.toMatchObject({ code: 'busy' });
+    expect(Date.now() - t).toBeLessThan(2000);
+    release();
+    await held;
+  });
+
+  it('a timeout while a finished result is still arriving is not a cancelled run', async () => {
+    handler = (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100000' });
+      res.write('{"ok": true, "stdout": "');
+    };
+    await expect(run({ timeoutMs: 200 })).rejects.toMatchObject({ code: 'timeout', cancelled: false });
   });
 
   it('maps the sandbox\'s answers to plain errors', async () => {

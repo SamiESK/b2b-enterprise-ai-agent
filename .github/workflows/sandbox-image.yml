@@ -110,6 +110,26 @@ jobs:
           if grep -E '^test_.*skipped' runner-tests.log; then echo "::error::a runner test was skipped inside the image"; exit 1; fi
           grep -E '^OK$' runner-tests.log >/dev/null
 
+      - name: The container's pids_limit holds (root in a throwaway container forks past it)
+        run: |
+          set -euo pipefail
+          out="$(docker run --rm --runtime "$RUNTIME" --network none --read-only --pids-limit 64 --user 0:0 sandbox:test python -I -c "
+          import os, time
+          n = 0
+          try:
+              for _ in range(150):
+                  if os.fork() == 0:
+                      time.sleep(20)
+                      os._exit(0)
+                  n += 1
+          except OSError:
+              print('stopped at', n, flush=True)
+          print('forked', n, flush=True)
+          " 2>&1)" || true
+          echo "$out"
+          if echo "$out" | grep -q 'forked 150'; then echo "::error::pids_limit did not hold"; exit 1; fi
+          if [ "$RUNTIME" = runc ]; then echo "$out" | grep -q '^stopped at'; else echo "ok: under gVisor the limit stops the whole sandbox, so jobs are held by RLIMIT_NPROC well below it"; fi
+
       - name: The service answers on its socket, to the API's user only, with the pinned packages
         run: |
           set -euo pipefail

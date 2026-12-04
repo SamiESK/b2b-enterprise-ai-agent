@@ -43,8 +43,8 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID, KILL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 256
-    mem_limit: ${SANDBOX_MEM_LIMIT:-4096m}
-    memswap_limit: ${SANDBOX_MEM_LIMIT:-4096m}
+    mem_limit: ${SANDBOX_MEM_LIMIT:-5632m}
+    memswap_limit: ${SANDBOX_MEM_LIMIT:-5632m}
     cpus: 2
     tmpfs:
       - /jobs/slot1:size=256m,mode=0711
@@ -58,9 +58,9 @@ services:
       SANDBOX_SOCKET_GID: "1000"
       SANDBOX_WALL_SECONDS: "30"
       SANDBOX_MEMORY_MB: "1024"
-      SANDBOX_NPROC: "8"
+      SANDBOX_NPROC: "2"
       SANDBOX_JOB_RSS_MB: "1536"
-      SANDBOX_TOTAL_RSS_MB: "${SANDBOX_TOTAL_RSS_MB:-2560}"
+      SANDBOX_TOTAL_RSS_MB: "${SANDBOX_TOTAL_RSS_MB:-4096}"
       SANDBOX_MAX_JOBS: "2"
       SANDBOX_MAX_QUEUE: "8"
     healthcheck:
