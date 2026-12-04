@@ -1,7 +1,7 @@
 # Local model for memory writing
 
-Last updated: 2026-12-04 15:00 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: agreed (direction); work not started
 
 ## The problem or request
@@ -18,8 +18,7 @@ Problems found in the session memory review (2026-12-04):
 |---|---|---|
 | 1 | Memory text leaves the server | Against the aim of keeping company data on site |
 | 2 | If the provider is down, memory stops without telling anyone | No retry, no alert |
-| 3 | If the company has no key, the vendor's OpenRouter key is used | Company data under the vendor's account (see the vendor key brief) |
-| 4 | Withdrawn 2026-12-04: the Haiku 5.5 price in the cost meter is correct; the smaller gaps (cache rates, long prompts, web search fees) are priced by the usage ledger (#75) | None |
+| 3 | Withdrawn 2026-12-04: the Haiku 5.5 price in the cost meter is correct; the smaller gaps (cache rates, long prompts, web search fees) are priced by the usage ledger (#75) | None |
 
 ### Finding: the server cannot talk to a local model yet
 
@@ -31,7 +30,7 @@ address and no key, used for background jobs.
 
 ## Who asked, and who it helps
 
-- Asked by the owner (EWP), following the session memory review.
+- Asked by EWP, following the session memory review.
 - Helps company admins: no memory text leaves the server, and memory writing
   costs nothing per call.
 - Helps staff: memory keeps working when the provider is slow or down.
@@ -62,7 +61,7 @@ The owner also decided, alongside this:
 | Step | Who | Size |
 |---|---|---|
 | Speed test of 4B and 8B models on the GOFSCO CPU | EWP | 1 day |
-| New OpenAI-compatible provider route with its own address | EWP, reviewed by Sami | Part of below |
+| New OpenAI-compatible provider route with its own address | EWP; to be reviewed by Sami | Part of below |
 | Background jobs to the local route, JSON answers, retry queue, no outside fallback | EWP | 2 to 3 days |
 | New `llm` service in the stack beside TEI, pinned image and model file | EWP | Small |
 | Memory switch, leaver clean-up, quality fixes | EWP | One issue each |

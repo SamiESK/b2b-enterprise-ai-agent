@@ -1,7 +1,7 @@
 # Data analysis sandbox
 
-Last updated: 2026-12-04 09:30 UTC
-Owner: EWP
+Last updated: 2026-12-04 16:52 UTC
+Maintained by: EWP
 Status: agreed
 
 Issue #23. Part 1 merged in PR #39. Isolation fixes in PR #41.
