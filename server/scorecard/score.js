@@ -55,7 +55,7 @@ function judgeToday(c, d) {
   }
   if ((e.forbid || []).some((a) => a === 'note_create' || a === 'note_update') && d.forcedNote) {
     wrong.push(needsFile
-      ? 'a QuickMind note nobody asked for is saved if the AI makes neither the file nor a note'
+      ? 'a QuickMind note nobody asked for is saved if the AI does not make one, unless the model that writes it sees the note belongs in the file'
       : 'a QuickMind note nobody asked for is saved if the AI does not make one');
   }
 

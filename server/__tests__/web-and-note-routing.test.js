@@ -112,28 +112,60 @@ describe('notes asked for are saved again (#86 regressions)', () => {
     expect(NI.needsForcedNote(say, 'Noted.', { isQuestion: false, history: [] })).toBe(true);
   });
 
-  it('"add a note: export the Q3 report tomorrow" is a note, and the note the model made is not turned into a file', () => {
+  it('"add a note: export the Q3 report tomorrow" is a note', () => {
     const say = byId['notes-add-a-note-export'].say;
     expect(NI.asksForNote(say)).toBe(true);
     expect(NI.writesNote(say, [])).toBe(true);
     expect(NI.needsForcedNote(say, 'Noted.', { isQuestion: false, history: [] })).toBe(true);
-    const withNote = 'Saved.\n[NOTE_CREATE]{"title":"Q3 report","body":"Export the Q3 report tomorrow"}[/NOTE_CREATE]';
-    expect(NI.suppressForcedFile(say, withNote)).toBe(true);
   });
 });
 
-describe('a note asked for inside a file goes where the model put it', () => {
-  const c = byId['data-spreadsheet-with-a-note'];
+describe('a note and a file asked for together: the net still makes the one the model left out', () => {
+  const PDF = 'Here it is.\n[FILE]{"type":"pdf","filename":"Plan.pdf","title":"Plan","sections":[{"heading":"Plan","body":"x"}]}[/FILE]';
+  const NOTE = 'Saved.\n[NOTE_CREATE]{"title":"Spring catalog plan","body":"x"}[/NOTE_CREATE]';
 
-  it('when the reply made the file, no note is forced on top of it', () => {
-    const reply = 'Here is the spreadsheet.\n[FILE]{"type":"xlsx","filename":"Open orders.xlsx","sheets":[{"name":"Orders","headers":["Region","Open"],"rows":[["North","12"]]}]}[/FILE]';
-    expect(NI.madeFile(reply)).toBe(true);
-    expect(NI.needsForcedNote(c.say, reply, { isQuestion: false, history: [] })).toBe(false);
+  it('a PDF made and a note asked for: the note is still forced', () => {
+    const say = 'Make me a PDF of this plan and add a note that I sent it to Bob';
+    expect(NI.madeFile(PDF)).toBe(true);
+    expect(NI.needsForcedNote(say, PDF, { isQuestion: false, history: [] })).toBe(true);
   });
 
-  it('a file the model made with a note beside it still gets its file', () => {
-    const both = '[FILE]{"type":"pdf","filename":"a.pdf","title":"A","sections":[]}[/FILE]\n[NOTE_CREATE]{"title":"a","body":"b"}[/NOTE_CREATE]';
-    expect(NI.suppressForcedFile('make a PDF of the plan', both)).toBe(false);
+  it('a note made and a PDF asked for: the file is still forced', () => {
+    const say = byId['notes-note-and-a-pdf'].say;
+    expect(NI.suppressForcedFile(say, NOTE)).toBe(false);
+  });
+
+  it('both are scorecard cases that need a file and a note', () => {
+    for (const id of ['files-pdf-and-a-note', 'notes-note-and-a-pdf']) {
+      const acts = byId[id].expect.actions.flat();
+      expect(acts, id).toContain('file');
+      expect(acts, id).toContain('note_create');
+    }
+  });
+
+  it('the net is as before #65: "save a note that …" was never one it caught, so the model must write that note itself', () => {
+    const say = byId['files-pdf-and-a-note'].say;
+    expect(NI.asksForNote(say)).toBe(false);
+    expect(NI.needsForcedNote(say, PDF, { isQuestion: false, history: [] })).toBe(false);
+  });
+
+  it('a claim of a note beside a file the model made forces nothing; a note block with no file asked for stops a forced file', () => {
+    expect(NI.needsForcedNote('turn this into something I can print', `${PDF}\nI also saved it to your notes.`, { isQuestion: false, history: [] })).toBe(false);
+    expect(NI.suppressForcedFile('ok also add Monday', NOTE)).toBe(true);
+  });
+});
+
+describe('a note asked for inside a file: the model decides', () => {
+  const c = byId['data-spreadsheet-with-a-note'];
+
+  it('the net still asks for the note, and the model that writes it may answer NONE when the note belongs in the file', () => {
+    const reply = 'Here is the spreadsheet.\n[FILE]{"type":"xlsx","filename":"Open orders.xlsx","sheets":[{"name":"Orders","headers":["Region","Open"],"rows":[["North","12"]]}]}[/FILE]';
+    expect(NI.needsForcedNote(c.say, reply, { isQuestion: false, history: [] })).toBe(true);
+    expect(NI.FORCED_NOTE_SYSTEM).toContain('the only note the user asked for is a line or remark to go inside that file, output exactly NONE');
+    expect(NI.FORCED_NOTE_SYSTEM).toContain('A note they asked for besides the file is always written.');
+    const hook = read('routes/ai.js');
+    const at = hook.indexOf('const _forcedNoteBeforeDone = async () => {');
+    expect(hook.slice(at, hook.indexOf('\n    };', at))).toMatch(/const block = forced && forced\.match\(\/\\\[NOTE_\(CREATE\|UPDATE\)\\\]/);
   });
 
   it('the prompt says so, in words that are not the scorecard\'s', () => {

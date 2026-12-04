@@ -52,6 +52,20 @@ describe('the live runner', () => {
     expect(live.judgeLive(c, run).status).toBe('ok');
   });
 
+  it('a note the request asks for and the reply left out goes to the same note writer as the route, which may answer NONE', async () => {
+    const c = cases['data-spreadsheet-with-a-note'];
+    const asked = [];
+    const none = await live.runCase(c, { flow: 'model', stepDeps: stepDeps(), noteWriter: async (sys, user) => { asked.push({ sys, user }); return 'NONE'; } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0].sys).toBe(require_(path.join(SERVER, 'noteIntent.js')).FORCED_NOTE_SYSTEM);
+    expect(asked[0].user).toContain(c.say);
+    expect(none.forcedNote).toBe('none');
+    expect(none.made.has('note_create')).toBe(false);
+    const wrote = await live.runCase(c, { flow: 'model', stepDeps: stepDeps(), noteWriter: async () => '[NOTE_CREATE]{"title":"t","body":"b"}[/NOTE_CREATE]' });
+    expect(wrote.made.has('note_create')).toBe(true);
+    expect(live.judgeLive(c, wrote).misses.join(' ')).toMatch(/makes note_create/);
+  });
+
   it('an answer with no INTENT line is not pasted, and the judge says so (not "PASTE:false")', async () => {
     const c = cases['paste-shorter-follow-up'];
     const run = await live.runCase(c, { flow: 'model', stepDeps: stepDeps() });

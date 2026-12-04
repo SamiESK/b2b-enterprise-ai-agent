@@ -777,6 +777,26 @@ const CASES = [
     why: 'Sunscreen added to the packing note made two turns ago.',
     expect: { paste: false, sources: ['conversation'], actions: [['note_update', 'note_create']], forbid: ['file'] },
   },
+  {
+    id: 'files-pdf-and-a-note', area: 'files',
+    history: [
+      { role: 'user', content: 'draft a launch plan for the spring catalog' },
+      { role: 'assistant', content: 'Spring catalog launch plan:\n1. Final copy by March 2.\n2. Photos by March 9.\n3. Send to print March 16.' },
+    ],
+    say: 'Make me a PDF of this plan and save a note that I sent it to Bob',
+    why: 'Both: a PDF of the plan, and a QuickMind note that it went to Bob.',
+    expect: { paste: false, sources: ['conversation'], actions: ['file', ['note_create', 'note_update']], fileType: ['pdf'], mention: ['Bob'] },
+  },
+  {
+    id: 'notes-note-and-a-pdf', area: 'notes',
+    history: [
+      { role: 'user', content: 'draft a launch plan for the spring catalog' },
+      { role: 'assistant', content: 'Spring catalog launch plan:\n1. Final copy by March 2.\n2. Photos by March 9.\n3. Send to print March 16.' },
+    ],
+    say: 'Save this plan as a note and also make me a PDF',
+    why: 'Both: the plan saved as a QuickMind note, and a PDF of it.',
+    expect: { paste: false, sources: ['conversation'], actions: [['note_create', 'note_update'], 'file'], fileType: ['pdf'] },
+  },
 ];
 
 const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'none'];

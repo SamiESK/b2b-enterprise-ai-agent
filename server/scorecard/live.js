@@ -206,7 +206,7 @@ function judgeLive(c, run) {
   return { status: misses.length ? 'wrong' : 'ok', misses };
 }
 
-async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', variant = null, fx = fixtures, timeoutMs = 120000, stepDeps = {} } = {}) {
+async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', variant = null, fx = fixtures, timeoutMs = 120000, stepDeps = {}, noteWriter = null } = {}) {
   const { processCommandStream, processConversationStream, guardRunawayTranscript } = require('../actionEngine');
   const { runSteps } = require('../agent/stepLoop');
   const { resultsContext, meetingsIndexContext, PARTIAL_DATA_NOTE } = require('../agent/lookups');
@@ -295,8 +295,16 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   if (d.screenEdit && run.made.has('file')) { run.made.delete('file'); run.fileType = null; }
   if (!run.error) {
     if (d.forcedFile && !run.made.has('file')) run.made.add('file');
-    const forcedNote = require('../noteIntent').needsForcedNote(c.say, run.answer, { isQuestion: d.question, history });
-    if (forcedNote && !run.made.has('note_create') && !run.made.has('note_update')) run.made.add('note_create');
+    const NI = require('../noteIntent');
+    if (!run.made.has('note_create') && !run.made.has('note_update') && NI.needsForcedNote(c.say, run.answer, { isQuestion: d.question, history })) {
+      const write = noteWriter || ((sys, user) => require('../llmClient').backgroundCompletion(sys, user, { label: 'scorecard-note-retry', tier: 'quality' }));
+      const { notesIndexContext } = require('../notesIndex');
+      let out = '';
+      try { out = await write(NI.FORCED_NOTE_SYSTEM, NI.forcedNoteUserMessage(c.say, run.answer, history, notesIndexContext(fx.NOTES, {}))); } catch (e) { run.error = `forced note: ${String((e && e.message) || e).slice(0, 160)}`; }
+      const block = String(out || '').match(/\[NOTE_(CREATE|UPDATE)\][\s\S]*?\[\/NOTE_\1\]/);
+      run.forcedNote = block ? block[1].toLowerCase() : 'none';
+      if (block) run.made.add(`note_${block[1].toLowerCase()}`);
+    }
   }
   run.ms = Date.now() - t0;
   return run;

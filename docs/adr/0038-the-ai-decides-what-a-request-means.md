@@ -475,14 +475,24 @@ broke (`notes-take-a-note-pdf`, `notes-add-a-note-export`,
   tools in view and still has web search through its SEARCH field; "search
   the web" still searches at once. A file remembered from earlier in the chat
   (the conversation cache) never counts (#87).
-- **A note inside a file is where the model put it.** When the reply holds a
-  [FILE], no note is forced; when it holds a note block and no file, no file
-  is forced (`noteIntent.js`). One line in NOTES says a note asked for as part
-  of a file is a line in it. The forced-note net is otherwise as it was
-  before #65, so "oh and add sunscreen" and "take a note: Bob wants the PDF
-  by Monday" save their notes again.
+- **The forced-note and forced-file nets are as they were before #65**
+  (`noteIntent.js`), so "oh and add sunscreen" and "take a note: Bob wants
+  the PDF by Monday" save their notes again, and a request for a note and a
+  file together still gets the one the model left out. Two narrow
+  exceptions, each only when the request does not also ask for the other
+  thing: a reply that made a [FILE] and only claims a note forces none, and a
+  reply that made a note block and no [FILE] forces no file unless the
+  request names a file format. "Add a note saying …" inside a request for a
+  spreadsheet still asks the note writer for a note; its prompt
+  (`FORCED_NOTE_SYSTEM`) now lets it answer NONE when the reply made a file
+  and the note asked for is a line in it, so the model, not a word list,
+  decides. One line in NOTES says the same for the answer itself. The live
+  runner calls the same note writer (`runCase` `noteWriter`), so a NONE is
+  judged as no note. "Save a note that I sent it to Bob" beside a PDF was
+  never caught by the net (no word in it matches): the model must write that
+  note itself, and `files-pdf-and-a-note` measures it.
 
-The live run of the new cases (`--only data-csv-bar-chart,data-only-these-tools,data-spreadsheet-with-a-note,data-news-with-sources-connected,web-rate-after-an-attachment`)
-is still to do. The live run has no fixture for a data source's tools, so a
+The live run of the new cases (`--only data-csv-bar-chart,data-only-these-tools,data-spreadsheet-with-a-note,data-news-with-sources-connected,web-rate-after-an-attachment,files-pdf-and-a-note,notes-note-and-a-pdf`)
+is still to do, pending the owner's choice of key. The live run has no fixture for a data source's tools, so a
 LOOKUP into it finds nothing there; those cases judge only that the web was
 not searched and the file was made.

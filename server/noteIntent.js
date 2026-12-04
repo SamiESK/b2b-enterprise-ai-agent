@@ -75,8 +75,8 @@ function writesNote(command, history = null) {
 }
 
 function suppressForcedFile(command, reply) {
-  if (hasUsableNoteBlock(reply) && !madeFile(reply)) return true;
   if (NAMES_FILE_FORMAT.test(String(command || ''))) return false;
+  if (hasUsableNoteBlock(reply) && !madeFile(reply)) return true;
   return asksForNote(command) || claimsNote(reply);
 }
 
@@ -95,11 +95,11 @@ function madeFile(reply) {
 }
 
 function needsForcedNote(command, reply, { isQuestion = false, history = null } = {}) {
-  if (hasUsableNoteBlock(reply) || madeFile(reply)) return false;
+  if (hasUsableNoteBlock(reply)) return false;
   if (asksForNote(command)) return true;
   if (!isQuestion && pendingNoteRequest(history)) return true;
   if (isQuestion) return false;
-  if (NAMES_FILE_FORMAT.test(String(command || ''))) return false;
+  if (NAMES_FILE_FORMAT.test(String(command || '')) || madeFile(reply)) return false;
   return claimsNote(reply);
 }
 
@@ -109,6 +109,7 @@ If the conversation is about an EXISTING note listed under NOTES (the user named
 Otherwise create one:
 [NOTE_CREATE]{"title":"short descriptive title","body":"the note content"}[/NOTE_CREATE]
 NEVER invent an id: use NOTE_UPDATE only with an id that appears under NOTES.
+If the assistant's reply this turn made a file ([FILE]) and the only note the user asked for is a line or remark to go inside that file, output exactly NONE: they want no separate note. A note they asked for besides the file is always written.
 The body is the content the user asked to save — usually what the assistant just wrote in this conversation (an outline, a draft, a list), reproduced in full and well organised, or what the user dictated, in their words, tidied. Markdown is allowed. Never include anything the user did not ask to save.`;
 
 function forcedNoteUserMessage(command, reply, history, notesCtx = '') {
