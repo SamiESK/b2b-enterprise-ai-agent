@@ -1,16 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const require_ = createRequire(import.meta.url);
 const S = require_('../sandboxClient');
 
-const ENV = { SANDBOX_URL: 'http://sandbox:8080' };
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('chart')]);
-
-function jsonRes(status, obj, { length } = {}) {
-  const body = Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj));
-  return new Response(body, { status, headers: { 'Content-Type': 'application/json', ...(length != null ? { 'Content-Length': String(length) } : {}) } });
-}
 
 const good = {
   ok: true, exit_code: 0, timed_out: false, stopped: null, duration_ms: 812,
@@ -20,33 +18,65 @@ const good = {
   dropped: { charts: 0, tables: 0 },
 };
 
+let dir;
+let server;
+let handler = null;
+let sock;
+const seen = [];
+
+beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbx-'));
+  sock = path.join(dir, 'runner.sock');
+  server = http.createServer((req, res) => {
+    const parts = [];
+    req.on('data', (c) => parts.push(c));
+    req.on('end', () => { seen.push({ method: req.method, url: req.url, body: Buffer.concat(parts).toString() }); handler(req, res); });
+  });
+  await new Promise((r) => server.listen(sock, r));
+});
+
+afterAll(async () => {
+  server.closeAllConnections();
+  await new Promise((r) => server.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const ENV = () => ({ SANDBOX_URL: `unix:${sock}` });
+const reply = (status, obj, headers = {}) => (req, res) => {
+  const body = typeof obj === 'string' ? obj : JSON.stringify(obj);
+  res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
+  res.end(body);
+};
+const run = (opts = {}) => S.runPython({ code: 'x' }, { env: ENV(), limiter: new S.Limiter(), ...opts });
+
 describe('where the sandbox is', () => {
-  it('is configured only by a valid http(s) SANDBOX_URL', () => {
+  it('a unix socket (on-prem) or an http(s) address; anything else is not configured', () => {
     expect(S.configured({})).toBe(false);
     expect(S.configured({ SANDBOX_URL: '' })).toBe(false);
     expect(S.configured({ SANDBOX_URL: 'not a url' })).toBe(false);
     expect(S.configured({ SANDBOX_URL: 'file:///etc/passwd' })).toBe(false);
-    expect(S.sandboxUrl({ SANDBOX_URL: 'http://sandbox:8080/anything' })).toBe('http://sandbox:8080');
+    expect(S.configured({ SANDBOX_URL: 'unix:relative.sock' })).toBe(false);
+    expect(S.sandboxTarget({ SANDBOX_URL: 'unix:/run/sandbox/runner.sock' })).toEqual({ socketPath: '/run/sandbox/runner.sock' });
+    expect(S.sandboxTarget({ SANDBOX_URL: 'unix:///run/sandbox/runner.sock' })).toEqual({ socketPath: '/run/sandbox/runner.sock' });
+    expect(S.sandboxTarget({ SANDBOX_URL: 'http://sandbox:8080/anything' })).toEqual({ origin: 'http://sandbox:8080' });
   });
 
   it('without it, nothing is sent', async () => {
-    let called = false;
-    await expect(S.runPython({ code: 'print(1)' }, { env: {}, fetchImpl: () => { called = true; } }))
-      .rejects.toMatchObject({ code: 'not_configured' });
-    expect(called).toBe(false);
+    const before = seen.length;
+    await expect(S.runPython({ code: 'print(1)' }, { env: {} })).rejects.toMatchObject({ code: 'not_configured' });
+    expect(seen.length).toBe(before);
   });
 });
 
 describe('a run', () => {
-  it('posts the code and files and returns a clean result', async () => {
-    let sent = null;
-    const fetchImpl = async (url, init) => { sent = { url, init }; return jsonRes(200, good); };
+  it('posts the code and files over the socket and returns a clean result', async () => {
+    handler = reply(200, good);
     const r = await S.runPython({ code: 'print(1)', files: [{ name: 'a.csv', text: 'x' }, { name: 'b.xlsx', data: Buffer.from('PK') }] },
-      { env: ENV, fetchImpl, limiter: new S.Limiter() });
-    expect(sent.url).toBe('http://sandbox:8080/run');
-    expect(sent.init.method).toBe('POST');
-    expect(sent.init.redirect).toBe('error');
-    expect(JSON.parse(sent.init.body)).toEqual({ code: 'print(1)', files: [{ name: 'a.csv', text: 'x' }, { name: 'b.xlsx', base64: Buffer.from('PK').toString('base64') }] });
+      { env: ENV(), limiter: new S.Limiter() });
+    const last = seen[seen.length - 1];
+    expect(last.method).toBe('POST');
+    expect(last.url).toBe('/run');
+    expect(JSON.parse(last.body)).toEqual({ code: 'print(1)', files: [{ name: 'a.csv', text: 'x' }, { name: 'b.xlsx', base64: Buffer.from('PK').toString('base64') }] });
     expect(r.ok).toBe(true);
     expect(r.stdout).toBe('north 6\nsouth 7\n');
     expect(r.charts).toHaveLength(1);
@@ -55,44 +85,73 @@ describe('a run', () => {
     expect(r.tables).toEqual([{ name: 'totals.csv', csv: 'region,total\nnorth,6\n', truncated: false }]);
   });
 
-  it('a sandbox that does not answer in time is a timeout', async () => {
-    const fetchImpl = (url, init) => new Promise((_, reject) => {
-      init.signal.addEventListener('abort', () => reject(init.signal.reason));
-    });
+  it('a sandbox that does not answer in time is a timeout, within the time given', async () => {
+    handler = () => {};
     const t = Date.now();
-    await expect(S.runPython({ code: 'x' }, { env: ENV, fetchImpl, timeoutMs: 50, limiter: new S.Limiter() }))
-      .rejects.toMatchObject({ code: 'timeout' });
+    await expect(run({ timeoutMs: 100 })).rejects.toMatchObject({ code: 'timeout' });
     expect(Date.now() - t).toBeLessThan(2000);
   });
 
+  it('waiting for a free slot counts against the same time', async () => {
+    const L = new S.Limiter(1, 5);
+    let release;
+    const held = L.run(() => new Promise((r) => { release = r; }));
+    const t = Date.now();
+    handler = reply(200, good);
+    await expect(run({ timeoutMs: 100, limiter: L })).rejects.toMatchObject({ code: 'busy' });
+    expect(Date.now() - t).toBeLessThan(2000);
+    release();
+    await held;
+  });
+
   it('maps the sandbox\'s answers to plain errors', async () => {
-    const run = (res) => S.runPython({ code: 'x' }, { env: ENV, fetchImpl: async () => res, limiter: new S.Limiter() });
-    await expect(run(jsonRes(503, { error: 'busy' }))).rejects.toMatchObject({ code: 'busy' });
-    await expect(run(jsonRes(400, { error: 'bad file name' }))).rejects.toMatchObject({ code: 'rejected', message: expect.stringContaining('bad file name') });
-    await expect(run(jsonRes(413, { error: 'the job is too large' }))).rejects.toMatchObject({ code: 'rejected' });
-    await expect(run(jsonRes(500, { error: 'x' }))).rejects.toMatchObject({ code: 'unreachable' });
-    await expect(run(jsonRes(200, 'not json'))).rejects.toMatchObject({ code: 'bad_response' });
-    await expect(run(jsonRes(200, '[1,2]'))).rejects.toMatchObject({ code: 'bad_response' });
-    await expect(S.runPython({ code: 'x' }, { env: ENV, fetchImpl: async () => { throw new TypeError('fetch failed'); }, limiter: new S.Limiter() }))
-      .rejects.toMatchObject({ code: 'unreachable' });
+    handler = reply(503, { error: 'busy' });
+    await expect(run()).rejects.toMatchObject({ code: 'busy' });
+    handler = reply(400, { error: 'bad file name' });
+    await expect(run()).rejects.toMatchObject({ code: 'rejected', message: expect.stringContaining('bad file name') });
+    handler = reply(413, { error: 'the job is too large' });
+    await expect(run()).rejects.toMatchObject({ code: 'rejected' });
+    handler = reply(500, { error: 'x' });
+    await expect(run()).rejects.toMatchObject({ code: 'unreachable' });
+    handler = reply(200, 'not json');
+    await expect(run()).rejects.toMatchObject({ code: 'bad_response' });
+    handler = reply(200, '[1,2]');
+    await expect(run()).rejects.toMatchObject({ code: 'bad_response' });
+    await expect(S.runPython({ code: 'x' }, { env: { SANDBOX_URL: `unix:${path.join(dir, 'none.sock')}` }, limiter: new S.Limiter() }))
+      .rejects.toMatchObject({ code: 'unreachable', neverSent: true });
+  });
+
+  it('says whether the job provably never reached the sandbox', async () => {
+    handler = reply(503, { error: 'busy' });
+    await expect(run()).rejects.toMatchObject({ code: 'busy', neverSent: true });
+    handler = reply(400, { error: 'bad file name' });
+    await expect(run()).rejects.toMatchObject({ code: 'rejected', neverSent: true });
+    handler = reply(500, { error: 'x' });
+    await expect(run()).rejects.toMatchObject({ code: 'unreachable', neverSent: false });
+    handler = (req, res) => { req.socket.destroy(); };
+    await expect(run()).rejects.toMatchObject({ code: 'unreachable', neverSent: false });
+    await expect(S.runPython({ code: 'x' }, { env: {} })).rejects.toMatchObject({ code: 'not_configured', neverSent: true });
   });
 });
 
 describe('what comes back is capped', () => {
-  it('a declared body over the cap is refused before it is read', async () => {
-    const res = jsonRes(200, good, { length: S.LIMITS.MAX_RESPONSE_BYTES + 1 });
-    await expect(S.runPython({ code: 'x' }, { env: ENV, fetchImpl: async () => res, limiter: new S.Limiter() }))
-      .rejects.toMatchObject({ code: 'too_large' });
+  it('a declared body over the cap is refused', async () => {
+    handler = (req, res) => { res.writeHead(200, { 'Content-Length': String(5000) }); res.write('x'.repeat(100)); };
+    await expect(run({ maxBytes: 4096 })).rejects.toMatchObject({ code: 'too_large' });
   });
 
   it('a streamed body is cut off as soon as it passes the cap', async () => {
-    let pulled = 0;
-    const body = new ReadableStream({
-      pull(c) { pulled++; c.enqueue(new Uint8Array(1024)); if (pulled > 50) c.close(); },
-    });
-    const res = new Response(body, { status: 200 });
-    await expect(S.readCapped(res, 4096)).rejects.toMatchObject({ code: 'too_large' });
-    expect(pulled).toBeLessThan(10);
+    let sent = 0;
+    handler = (req, res) => {
+      res.writeHead(200);
+      const timer = setInterval(() => {
+        if (res.destroyed || sent > 200) { clearInterval(timer); if (!res.destroyed) res.end(); return; }
+        sent++;
+        res.write(Buffer.alloc(1024));
+      }, 1);
+    };
+    await expect(run({ maxBytes: 4096 })).rejects.toMatchObject({ code: 'too_large' });
+    expect(sent).toBeLessThan(200);
   });
 
   it('text, charts and tables are held to their limits, and a chart must be a PNG', () => {

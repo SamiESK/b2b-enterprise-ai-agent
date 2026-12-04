@@ -2,7 +2,7 @@
 
 
 const { _internal: TL } = require('../integrations/toolLoop');
-const { meterLLM, recordEvent } = require('../usageMeter');
+const { meterLLM } = require('../usageMeter');
 const logger = require('../logger');
 const sandbox = require('../sandboxClient');
 const DATA = require('./analysisData');
@@ -26,7 +26,8 @@ const RUNS_PER_DAY_DEFAULT = 60;
 const TOOL_EXTRA = { max_tokens: 4096 };
 const RUN_ENDPOINT = 'analysis-run';
 const LLM_ENDPOINT = 'analysis';
-const STOP_LOOP = new Set(['not_configured', 'unreachable']);
+const STOP_LOOP = new Set(['not_configured', 'unreachable', 'timeout', 'busy']);
+const MIN_RUN_MS = 5000;
 
 const RUN_PYTHON = {
   type: 'function',
@@ -65,17 +66,41 @@ async function enabledFor(company, { env = process.env, isOn } = {}) {
   try { return (await check(company.id, FEATURE)) === true; } catch { return false; }
 }
 
+async function releaseRun(id, { db } = {}) {
+  if (!id || id === true) return;
+  const pool = db || require('../db').pool;
+  await pool.query(`DELETE FROM usage_events WHERE id = $1 AND endpoint = $2`, [id, RUN_ENDPOINT]);
+}
+
 async function runsToday(userId, { db } = {}) {
   const pool = db || require('../db').pool;
-  const { rows } = await pool.query(
-    `SELECT count(*)::int AS n FROM usage_events
-      WHERE user_id = $1 AND endpoint = $2 AND created_at > now() - interval '24 hours'`,
-    [userId, RUN_ENDPOINT]);
+  const { rows } = await pool.query(RUNS_SQL, [userId, RUN_ENDPOINT]);
   return rows && rows[0] ? Number(rows[0].n) || 0 : 0;
 }
 
-function meterRun(userId, result) {
-  return recordEvent(userId, { kind: 'sandbox', endpoint: RUN_ENDPOINT, images: result && Array.isArray(result.charts) ? result.charts.length : 0 });
+const RUNS_SQL = `SELECT count(*)::int AS n FROM usage_events
+      WHERE user_id = $1 AND endpoint = $2 AND created_at > now() - interval '24 hours'`;
+
+async function reserveRun(userId, cap, { db } = {}) {
+  const pool = db || require('../db').pool;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${RUN_ENDPOINT}:${userId}`]);
+    const { rows } = await client.query(RUNS_SQL, [userId, RUN_ENDPOINT]);
+    if ((rows && rows[0] ? Number(rows[0].n) || 0 : 0) >= cap) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const ins = await client.query(`INSERT INTO usage_events (user_id, kind, endpoint) VALUES ($1, 'sandbox', $2) RETURNING id`, [userId, RUN_ENDPOINT]);
+    await client.query('COMMIT');
+    return (ins && ins.rows && ins.rows[0] && ins.rows[0].id) || true;
+  } catch (e) {
+    try { await client.query('ROLLBACK'); } catch { }
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 function _preview(f) {
@@ -133,9 +158,9 @@ function _keepTables(into, tables) {
   }
 }
 
-async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, deps = {} } = {}) {
+async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, deps = {} } = {}) {
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
-  const run = deps.run || ((job) => sandbox.runPython(job));
+  const run = deps.run || ((job, opts) => sandbox.runPython(job, opts));
   let extra = TOOL_EXTRA;
   const complete = deps.complete || (async (messages, remaining) => {
     try { return await TL._toolCompletion(model, messages, remaining, [RUN_PYTHON], extra); }
@@ -188,19 +213,38 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
       try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
       const reply = (obj) => messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(obj) });
       if (name !== 'run_python') { reply({ error: `unknown tool: ${name}` }); continue; }
-      if (stop || out.runs >= MAX_RUNS || Date.now() > deadline - 1000) {
-        reply({ error: `run limit reached (${MAX_RUNS} runs): answer now with what you have` });
+      const left = deadline - Date.now() - 1000;
+      if (stop || out.runs >= MAX_RUNS || left < MIN_RUN_MS) {
+        reply({ error: `run limit reached (${MAX_RUNS} runs, or no time left): answer now with what you have` });
         continue;
       }
       const code = typeof args.code === 'string' ? args.code : '';
       if (!code.trim()) { reply({ error: 'code is required' }); continue; }
       if (code.length > CODE_MAX) { reply({ error: `the program is longer than ${_n(CODE_MAX)} characters: shorten it` }); continue; }
+      let ticket = null;
+      if (reserve) {
+        let ok = null;
+        try { ok = await reserve(); }
+        catch (e) {
+          logger.warn('analysis', `could not reserve a run: ${e && e.message}`);
+          out.failure = 'unverified';
+          stop = true;
+          reply({ error: 'the run could not be counted, so it was not run' });
+          continue;
+        }
+        ticket = ok;
+        if (!ok) {
+          out.failure = 'limit';
+          stop = true;
+          reply({ error: 'the daily limit of calculations is reached: answer now with what you have' });
+          continue;
+        }
+      }
       out.runs++;
       const id = `a${out.runs}`;
       emit({ id, state: 'run', label: STEP_LABELS.run(out.runs) });
       try {
-        const r = await run({ code, files: job.files });
-        if (!deps.run) meterRun(userId, r).catch(() => {});
+        const r = await run({ code, files: job.files }, { timeoutMs: Math.min(sandbox.LIMITS.RUN_TIMEOUT_MS, left) });
         if (r.ok) {
           out.okRuns++;
           out.stdout = r.stdout;
@@ -219,6 +263,9 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
         out.steps.push(step); emit(step);
         logger.warn('analysis', `sandbox run failed: ${code2 || ''} ${String(e && e.message).slice(0, 160)}`);
         out.failure = code2 || 'sandbox';
+        if (release && ticket && e && e.neverSent === true) {
+          try { await release(ticket); } catch (err) { logger.warn('analysis', `could not give back a run: ${err && err.message}`); }
+        }
         reply({ error: (e && e.message) || 'the sandbox failed' });
         if (STOP_LOOP.has(code2)) stop = true;
       }
@@ -291,7 +338,9 @@ async function analyzeForTurn({
   const data = await loader({ attachments, history });
   const files = data.files || [];
   const t = Date.now();
-  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, deps });
+  const reserve = () => (deps.reserveRun || reserveRun)(userId, cap);
+  const release = (ticket) => (deps.releaseRun || releaseRun)(ticket);
+  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps });
   logger.info('analysis', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} files=${files.length} dropped=${data.dropped || 0} charts=${result.charts.length} tables=${result.tables.length}${result.failure ? ` failure=${result.failure}` : ''}`);
   return { result, context: resultsContext(result, query, { files }), charts: result.okRuns ? result.charts : [], files };
 }
@@ -321,5 +370,5 @@ async function chartsFile(charts, { made = null, generate } = {}) {
 module.exports = {
   chartsFile,
   FEATURE, MAX_RUNS, MAX_ROUNDS, RUN_PYTHON, RUN_ENDPOINT, LLM_ENDPOINT, STEP_LABELS,
-  enabledFor, runsToday, runsPerDay, runAnalysis, resultsContext, analyzeForTurn, systemPrompt,
+  enabledFor, runsToday, reserveRun, releaseRun, runsPerDay, runAnalysis, resultsContext, analyzeForTurn, systemPrompt,
 };

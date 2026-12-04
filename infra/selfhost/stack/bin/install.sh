@@ -14,12 +14,13 @@ docker compose version >/dev/null
 mkdir -p "$DATA/env" "$DATA/pg" "$DATA/tei" "$DATA/netdata/lib" "$DATA/netdata/cache" "$DATA/backups" "$DATA/caddy/data" "$DATA/caddy/config"
 chmod 700 "$DATA/env" "$DATA/backups"
 
-daemon_json='{"live-restore": true}'
-if [ "$(cat /etc/docker/daemon.json 2>/dev/null)" != "$daemon_json" ]; then
-  mkdir -p /etc/docker
-  printf '%s\n' "$daemon_json" > /etc/docker/daemon.json
-  systemctl reload docker 2>/dev/null || systemctl restart docker
-fi
+daemon_rc=0
+"$STACK/bin/daemon-json.sh" /etc/docker/daemon.json || daemon_rc=$?
+case "$daemon_rc" in
+  0) ;;
+  10) systemctl reload docker 2>/dev/null || systemctl restart docker ;;
+  *) echo "!! /etc/docker/daemon.json is not valid JSON: it was left as it is, and Docker's live-restore is not set" >&2 ;;
+esac
 
 changed=0
 for name in qm-backup qm-watchdog qm-heartbeat; do

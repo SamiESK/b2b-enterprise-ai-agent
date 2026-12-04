@@ -24,12 +24,22 @@ def _limit(which, value):
     resource.setrlimit(which, (value, value))
 
 
-def apply_limits(mem_bytes, cpu_seconds, file_bytes):
+def apply_limits(mem_bytes, cpu_seconds, file_bytes, nproc=0, nofile=256):
     _limit(resource.RLIMIT_AS, mem_bytes)
     _limit(resource.RLIMIT_CPU, cpu_seconds)
     _limit(resource.RLIMIT_FSIZE, file_bytes)
     _limit(resource.RLIMIT_CORE, 0)
-    _limit(resource.RLIMIT_NOFILE, 256)
+    _limit(resource.RLIMIT_NOFILE, nofile)
+    if nproc > 0:
+        _limit(resource.RLIMIT_NPROC, nproc)
+
+
+def first_to_go():
+    try:
+        with open('/proc/self/oom_score_adj', 'w') as f:
+            f.write('1000')
+    except OSError:
+        pass
 
 
 def _path_of(args):
@@ -100,8 +110,9 @@ def track_saves(out_dir):
 
 
 def main():
-    code_file, mem_bytes, cpu_seconds, file_bytes, jobs_root = sys.argv[1:6]
-    apply_limits(int(mem_bytes), int(cpu_seconds), int(file_bytes))
+    code_file, mem_bytes, cpu_seconds, file_bytes, jobs_root, nproc, nofile, hook = sys.argv[1:9]
+    first_to_go()
+    apply_limits(int(mem_bytes), int(cpu_seconds), int(file_bytes), int(nproc), int(nofile))
     job_dir = os.getcwd()
     with open(code_file, 'r', encoding='utf-8') as f:
         source = f.read()
@@ -109,7 +120,8 @@ def main():
     import ctypes
     if PLOTS_RE.search(source):
         track_saves(job_dir)
-    sys.addaudithook(make_hook(job_dir, jobs_root))
+    if hook == '1':
+        sys.addaudithook(make_hook(job_dir, jobs_root))
     scope = {'__name__': '__main__', '__builtins__': __builtins__}
     status = 0
     try:

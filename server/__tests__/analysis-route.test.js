@@ -36,6 +36,10 @@ describe('the command route and ANALYZE', () => {
     expect(AI).toContain('+ _lookupCtx + _analysisCtx + _emptyCtx;');
   });
 
+  it('a web search after a calculation still carries its results, so the answer never contradicts the charts sent', () => {
+    expect(AI).toContain('const _ctx     = webOn ? _webContext + _analysisCtx : fullContext');
+  });
+
   it('a failure still restarts the answer, told the calculation could not be done', () => {
     expect(block).toContain('_analysisCtx = _AN.resultsContext(null, event.query);');
   });

@@ -5,6 +5,7 @@ STACK="${QM_STACK:-/opt/quickmind/stack}"
 ETC="${QM_ETC:-/etc/quickmind}"
 DATA="${QM_DATA:-/data/quickmind}"
 ONPREM_CONF="$ETC/onprem.conf"
+IMAGES="${QM_IMAGES:-/opt/quickmind/images}"
 
 die() { echo "qm-onprem: $*" >&2; exit 1; }
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
@@ -20,7 +21,7 @@ TEI_MODEL="${TEI_MODEL:-Qwen/Qwen3-Embedding-0.6B}"
 EMBEDDINGS_DIMS="${EMBEDDINGS_DIMS:-1024}"
 SANDBOX="${SANDBOX:-on}"
 SANDBOX_IMAGE_REPO="${SANDBOX_IMAGE_REPO:-ghcr.io/samiesk/quickmind-onprem-sandbox}"
-SANDBOX_TAG="${SANDBOX_TAG:-1.0.0}"
+SANDBOX_TAG="${SANDBOX_TAG:-1.2.1}"
 SANDBOX_RUNTIME="${SANDBOX_RUNTIME:-runsc}"
 GVISOR_RELEASE="${GVISOR_RELEASE:-20261116}"
 GVISOR_KEY_FPR=6F1DF85E3A71C24918E727D56FC6D554E32BD943
@@ -62,28 +63,47 @@ has_runtime() {
   docker info --format '{{json .Runtimes}}' 2>/dev/null | jq -e --arg r "$1" 'has($r)' >/dev/null 2>&1
 }
 
+load_offline() {
+  local image="$1" file="$2"
+  [ -f "$file" ] || return 1
+  log "load ${image} from ${file}"
+  gunzip -c "$file" | docker load >/dev/null && docker image inspect "$image" >/dev/null 2>&1
+}
+
 start_sandbox() {
   if [ "$SANDBOX" = off ]; then
     log "the analysis sandbox is off in onprem.conf (SANDBOX=off): data analysis stays unavailable"
     return 0
   fi
   if ! has_runtime "$SANDBOX_RUNTIME"; then
-    log "the analysis sandbox needs the ${SANDBOX_RUNTIME} runtime, and Docker has none: run 'sudo qm-onprem gvisor', then 'sudo qm-onprem sandbox'. Data analysis stays unavailable until then."
-    return 0
+    if [ "$SANDBOX_RUNTIME" = runsc ]; then
+      log "Docker has no gVisor (runsc) runtime yet: installing it for the analysis sandbox"
+      if ! ( cmd_gvisor ); then
+        log "WARNING: gVisor could not be installed, so data analysis is unavailable; everything else is installed. Fix the cause, then: sudo qm-onprem gvisor && sudo qm-onprem sandbox"
+        return 0
+      fi
+    else
+      log "the analysis sandbox needs the ${SANDBOX_RUNTIME} runtime, and Docker has none: data analysis stays unavailable"
+      return 0
+    fi
   fi
   [ "$SANDBOX_RUNTIME" = runsc ] || log "WARNING: the analysis sandbox runs without gVisor (SANDBOX_RUNTIME=runc in onprem.conf)"
   local image="${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}"
   log "pull ${image} (the analysis sandbox)"
   if ! docker pull --quiet "$image" >/dev/null 2>&1; then
-    if ! docker image inspect "$image" >/dev/null 2>&1; then
-      log "could not pull ${image}, and it is not loaded here: 'docker load' its file, then 'sudo qm-onprem sandbox'. Data analysis stays unavailable until then."
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      log "could not reach the registry; using the sandbox image already loaded on this machine"
+    elif load_offline "$image" "$IMAGES/quickmind-onprem-sandbox-${SANDBOX_TAG}.tar.gz"; then
+      log "loaded the sandbox image from the bundle"
+    else
+      log "WARNING: could not pull ${image}, and it is not loaded here or in $IMAGES: data analysis is unavailable. Load its file, then: sudo qm-onprem sandbox"
       return 0
     fi
-    log "could not reach the registry; using the sandbox image already loaded on this machine"
   fi
   dc up -d sandbox
+  docker network rm quickmind_sandbox >/dev/null 2>&1 || true
   for _ in $(seq 1 30); do
-    if dc exec -T sandbox python -I -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)" >/dev/null 2>&1; then
+    if dc exec -T sandbox python -I /app/runner.py --health >/dev/null 2>&1; then
       log "the analysis sandbox is up (${image}, runtime ${SANDBOX_RUNTIME})"
       return 0
     fi
@@ -147,6 +167,8 @@ cmd_install() {
   if ! docker pull --quiet "${API_IMAGE_REPO}:${API_TAG}" >/dev/null 2>&1; then
     if docker image inspect "${API_IMAGE_REPO}:${API_TAG}" >/dev/null 2>&1; then
       log "could not reach the registry; using the image already loaded on this machine"
+    elif load_offline "${API_IMAGE_REPO}:${API_TAG}" "$IMAGES/quickmind-onprem-${API_TAG}.tar.gz"; then
+      log "loaded the API image from the bundle"
     else
       die "could not pull ${API_IMAGE_REPO}:${API_TAG}, and it is not loaded here. Publish it, or 'docker load' it onto this server first."
     fi
@@ -179,9 +201,13 @@ cmd_update() {
   take_lock
   log "pull ${API_IMAGE_REPO}:${tag}"
   if ! docker pull --quiet "${API_IMAGE_REPO}:${tag}" >/dev/null 2>&1; then
-    docker image inspect "${API_IMAGE_REPO}:${tag}" >/dev/null 2>&1 \
-      || die "could not pull ${API_IMAGE_REPO}:${tag}, and it is not loaded here. 'docker load' its file from the release first."
-    log "could not reach the registry; using the image already loaded on this machine"
+    if docker image inspect "${API_IMAGE_REPO}:${tag}" >/dev/null 2>&1; then
+      log "could not reach the registry; using the image already loaded on this machine"
+    elif load_offline "${API_IMAGE_REPO}:${tag}" "$IMAGES/quickmind-onprem-${tag}.tar.gz"; then
+      log "loaded the API image from the bundle"
+    else
+      die "could not pull ${API_IMAGE_REPO}:${tag}, and it is not loaded here or in $IMAGES. 'docker load' its file from the release first."
+    fi
   fi
   printf 'API_TAG=%s\n' "$tag" > "$DATA/image.env"
   write_compose_env
@@ -215,8 +241,29 @@ cmd_status() {
   curl -fsS --max-time 5 http://127.0.0.1:5000/health | jq '{commit, status, db, redis, license}' 2>/dev/null || echo "the API did not answer"
   echo "== certificate =="
   echo "fingerprint: $("$STACK/bin/onprem-cert.sh" --fingerprint 2>/dev/null || echo 'none yet')"
+  echo "== analysis sandbox =="
+  sandbox_status
   echo "== containers =="
   dc ps
+}
+
+sandbox_status() {
+  if [ "$SANDBOX" = off ]; then
+    echo "off in onprem.conf (SANDBOX=off): data analysis is unavailable"
+    return 0
+  fi
+  echo "configured: ${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}, runtime ${SANDBOX_RUNTIME}"
+  if ! has_runtime "$SANDBOX_RUNTIME"; then
+    echo "WARNING: SANDBOX is on but Docker has no ${SANDBOX_RUNTIME} runtime: run 'sudo qm-onprem gvisor', then 'sudo qm-onprem sandbox'"
+  fi
+  local cid
+  cid="$(dc ps -q sandbox 2>/dev/null || true)"
+  if [ -z "$cid" ]; then
+    echo "not running"
+    return 0
+  fi
+  docker inspect -f 'running: {{.Config.Image}}, runtime {{.HostConfig.Runtime}}, {{.State.Status}}, health {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null \
+    || echo "could not inspect the sandbox container"
 }
 
 admin_call() {

@@ -27,6 +27,20 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Installing again keeps Docker's settings; the installer sets up the sandbox
+- Requested by: GOFSCO
+- Area: infra
+- Needs: the new stack bundle
+- Effect: `qm-onprem install` merges `/etc/docker/daemon.json` instead of replacing it, so the gVisor runtime stays (#46). `install` and `update` install gVisor when it is missing, and still finish if that fails; `qm-onprem status` shows the analysis sandbox. An offline bundle can carry the API and sandbox images.
+- Pull request: #41 (fixes #46)
+
+### 2026-12-04  Data analysis sandbox: stronger isolation (part 1 fixes)
+- Requested by: GOFSCO
+- Area: server, infra
+- Needs: server update with the new stack bundle (the sandbox image is now 1.2.1)
+- Effect: each calculation runs as a new user in its own space; the runner itself kills everything that user started before it reads any result, and fails closed when it cannot; jobs are held to 8 processes and 1.5 GB; the sandbox has no network and is reached only through a socket the API owns; the daily limit is counted before each run and given back when the sandbox never ran it; a web search after a calculation keeps its results.
+- Pull request: part of #23
+
 ### 2026-12-04  Web search with the company's own Claude key, and images kept in new chats
 - Requested by: GOFSCO
 - Area: server

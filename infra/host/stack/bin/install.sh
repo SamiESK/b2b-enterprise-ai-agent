@@ -14,12 +14,13 @@ if [ "$(cat "$dropin" 2>/dev/null)" != "$want" ]; then
   changed=1
 fi
 
-daemon_json='{"live-restore": true}'
-if [ "$(cat /etc/docker/daemon.json 2>/dev/null)" != "$daemon_json" ]; then
-  mkdir -p /etc/docker
-  printf '%s\n' "$daemon_json" > /etc/docker/daemon.json
-  systemctl reload docker 2>/dev/null || systemctl restart docker
-fi
+daemon_rc=0
+"$STACK/bin/daemon-json.sh" /etc/docker/daemon.json || daemon_rc=$?
+case "$daemon_rc" in
+  0) ;;
+  10) systemctl reload docker 2>/dev/null || systemctl restart docker ;;
+  *) echo "!! /etc/docker/daemon.json is not valid JSON: it was left as it is, and Docker's live-restore is not set" >&2 ;;
+esac
 
 for unit in "$STACK"/systemd/*; do
   dest="/etc/systemd/system/$(basename "$unit")"
