@@ -39,6 +39,8 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
   it('the migration adds the search text to a database that already has memories, fills it for them, and runs again without change', async () => {
     await pool.query('ALTER TABLE user_memory DROP COLUMN search_text');
     await pool.query('ALTER TABLE memory_chunks DROP COLUMN search_text');
+    await pool.query('ALTER TABLE notes DROP COLUMN search_text');
+    await pool.query(`INSERT INTO notes (user_id, title, body) VALUES ($1, 'مُذكّرة', 'قبل الترحيل')`, [userId]);
     await pool.query(`INSERT INTO user_memory (user_id, content, memory_type) VALUES ($1, $2, 'fact'), ($1, $3, 'fact')`, [userId, AR_FACT, EN_FACT]);
     await pool.query(`INSERT INTO memory_chunks (user_id, source_type, content) VALUES ($1, 'file', $2)`, [userId, AR_CHUNK]);
 
@@ -48,6 +50,8 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
     const { rows } = await pool.query('SELECT content, search_text FROM user_memory UNION ALL SELECT content, search_text FROM memory_chunks');
     expect(rows).toHaveLength(3);
     for (const r of rows) expect(r.search_text, r.content).toBe(T.normalizeSearch(r.content));
+    const { rows: [note] } = await pool.query(`SELECT search_text FROM notes WHERE title = 'مُذكّرة'`);
+    expect(note.search_text).toBe('مذكره قبل الترحيل');
     const { rows: [col] } = await pool.query(`SELECT is_generated FROM information_schema.columns WHERE table_name = 'user_memory' AND column_name = 'search_text'`);
     expect(col.is_generated).toBe('ALWAYS');
   }, 120000);
@@ -74,6 +78,21 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
     const nothingFound = await M.retrieveRelevantMemories(userId, 'قققق', 10, null, {});
     expect(await M.retrieveRelevantMemories(userId, q, 10, null, {})).toEqual(nothingFound);
     expect(on).not.toEqual(nothingFound);
+  });
+
+  it('notes: an Arabic question finds an Arabic note spelled differently with the switch on, and only then; English note search is unchanged', async () => {
+    const S = require('../aiAppsService');
+    await pool.query(`INSERT INTO notes (user_id, title, body) VALUES ($1, 'ميزانيةُ المستشفى', 'أربعة ملايين لعام ٢٠٢٦'), ($1, 'Offsite', 'The offsite budget is 18,000')`, [userId]);
+    const { rows: [n] } = await pool.query(`SELECT search_text FROM notes WHERE title LIKE 'ميزانية%'`);
+    expect(n.search_text).toBe('ميزانيه المستشفي اربعه ملايين لعام 2026');
+    const on = await S.listNotes(userId, { query: 'ميزانيه المستشفي 2026', arabic: true });
+    expect(on.notes.map((x) => x.title)).toEqual(['ميزانيةُ المستشفى']);
+    const off = await S.listNotes(userId, { query: 'ميزانيه المستشفي 2026' });
+    expect(off.notes).toEqual([]);
+    for (const arabic of [true, false]) {
+      const en = await S.listNotes(userId, { query: 'offsite budgets', arabic });
+      expect(en.notes.map((x) => x.title), String(arabic)).toEqual(['Offsite']);
+    }
   });
 
   it('a file excerpt is found too, and English keyword search works as before with the switch on', async () => {

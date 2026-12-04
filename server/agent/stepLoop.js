@@ -110,7 +110,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
     }
     case 'searchNotes': {
       const lim = Math.max(1, Math.min(20, parseInt(args.limit, 10) || 10));
-      const d = await svc.listNotes(userId, { query: args.query, limit: lim });
+      const d = await svc.listNotes(userId, { query: args.query, limit: lim, ...(arabic ? { arabic } : {}) });
       return { data: d, forModel: d.notes };
     }
     case 'readNote': {

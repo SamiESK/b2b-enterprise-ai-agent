@@ -75,8 +75,44 @@ describe('Word files with Arabic', () => {
 describe('PowerPoint files with Arabic', () => {
   const spec = {
     type: 'pptx', direction: 'auto', title: AR_TITLE,
-    slides: [{ title: 'الملخص', bullets: [AR_BODY, EN_BODY], table: { headers: ['المنطقة', 'Sales'], rows: [['الشمال', '1200']] } }],
+    slides: [{ title: 'الملخص', bullets: [AR_BODY, EN_BODY, 'تقرير الربع الثالث Q3 report'], table: { headers: ['المنطقة', 'Sales'], rows: [['الشمال', '1200']] } }],
   };
+  const runs = (xml) => [...xml.matchAll(/<a:r>([\s\S]*?)<\/a:r>/g)].map((m) => ({ props: (m[1].match(/<a:rPr[^>]*\/>|<a:rPr[\s\S]*?<\/a:rPr>/) || [''])[0], text: (m[1].match(/<a:t>([\s\S]*?)<\/a:t>/) || [null, ''])[1] }));
+
+  it('Arabic runs use Arial and the Arabic language; English runs, even in the same paragraph, keep the theme font', async () => {
+    const f = await generateFile(spec);
+    const all = [...runs(await zipText(f.buffer, 'ppt/slides/slide1.xml')), ...runs(await zipText(f.buffer, 'ppt/slides/slide2.xml'))];
+    const ar = all.filter((r) => /[\u0600-\u06FF]/.test(r.text));
+    const en = all.filter((r) => /[A-Za-z]/.test(r.text));
+    expect(ar.length).toBeGreaterThan(4);
+    for (const r of ar) {
+      expect(r.props, r.text).toContain('lang="ar-SA"');
+      expect(r.props, r.text).toContain('<a:latin typeface="Arial"');
+      expect(r.props, r.text).toContain('<a:cs typeface="Arial"');
+    }
+    expect(en.map((r) => r.text)).toEqual(expect.arrayContaining(['Revenue rose 18% in 2026.', ' Q3 report', 'Sales']));
+    for (const r of en) {
+      expect(r.props, r.text).not.toContain('Arial');
+      expect(r.props, r.text).not.toContain('ar-SA');
+    }
+    expect(all.find((r) => r.text === 'تقرير الربع الثالث')).toBeTruthy();
+  });
+
+  it('a paragraph split into Arabic and English runs keeps one set of paragraph settings, first, as PowerPoint requires', async () => {
+    const f = await generateFile(spec);
+    const zip = await JSZip.loadAsync(f.buffer);
+    for (const n of Object.keys(zip.files).filter((x) => /^ppt\/slides\/slide\d+\.xml$/.test(x))) {
+      const xml = await zip.file(n).async('string');
+      for (const [, inner] of xml.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)) {
+        const at = [...inner.matchAll(/<a:pPr\b/g)].map((m) => m.index);
+        expect(at.length, `${n}: ${inner.slice(0, 120)}`).toBeLessThanOrEqual(1);
+        if (at.length) expect(at[0], n).toBe(0);
+      }
+    }
+    const mixed = (await zip.file('ppt/slides/slide2.xml').async('string')).match(/<a:p>(?:(?!<\/a:p>)[\s\S])*Q3 report[\s\S]*?<\/a:p>/)[0];
+    expect(mixed).toMatch(/^<a:p><a:pPr rtl="1"/);
+    expect((mixed.match(/<a:r>/g) || []).length).toBe(2);
+  });
 
   it('Arabic paragraphs are right-to-left and right-aligned, with the Arabic language; English ones are not', async () => {
     const f = await generateFile(spec);

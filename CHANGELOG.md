@@ -31,7 +31,7 @@ An entry:
 - Requested by: GOFSCO
 - Area: server
 - Needs: server update; the `arabicText` switch on (`qm-onprem feature arabicText on`) for the search and file parts
-- Effect: The AI is told to answer in the language the user wrote in (any language). With the switch on: memory keyword search works in Arabic (normalized spelling, a new stored search column filled for existing memories at the next start); made Word, PowerPoint and Excel files set mainly Arabic text right-to-left; made PDFs draw Arabic readably with an embedded Noto Naskh Arabic font. Off by default: files and search are as before. Issue #120.
+- Effect: The AI is told to answer in the language the user wrote in (any language). With the switch on: memory and notes keyword search work in Arabic (normalized spelling, a new stored search column filled for existing memories and notes at the next start); made Word, PowerPoint and Excel files set mainly Arabic text right-to-left, with Arial for Arabic words in PowerPoint; made PDFs draw Arabic readably with an embedded Noto Naskh Arabic font. Off by default: files and search are as before. Issue #120.
 - Pull request: #127
 
 ### 2026-12-04  Data source tools: list and object inputs are not hidden from the model

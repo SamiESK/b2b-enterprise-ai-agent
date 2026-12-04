@@ -264,6 +264,6 @@ describe('note and meeting search: every word, then any word', () => {
     expect(SRC).toMatch(/async function listNotes[\s\S]{0,200}_wordSearch\(/);
     expect(SRC).toMatch(/async function listMeetings[\s\S]{0,400}_wordSearch\(/);
     expect(SRC).toMatch(/const rows = await run\(' AND '\);\s*return \(rows\.length \|\| pats\.length < 2\) \? rows : run\(' OR '\);/);
-    expect(SRC).toMatch(/F\.likePatterns\(query\)/);
+    expect(SRC).toMatch(/F\.likePatterns\(query, \{ arabic: !!arabicCol \}\)/);
   });
 });

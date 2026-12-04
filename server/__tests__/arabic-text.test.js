@@ -34,6 +34,23 @@ describe('Arabic search text is normalized the same way for the query and the st
   });
 });
 
+describe('notes search words', () => {
+  const A = require_('../aiAppsFormat');
+  it('with Arabic on, the query is normalized like the stored text, Arabic stop words go and the article is dropped', () => {
+    expect(A.searchWords('ما هي ميزانية المستشفى؟', { arabic: true })).toEqual(['ميزانيه', 'مستشفي']);
+    expect(A.likePatterns('التقارير', { arabic: true })).toEqual(['%تقارير%']);
+    expect(A.likePatterns('مدرسة', { arabic: true })).toEqual(['%مدرسه%']);
+    expect(A.searchWords('the offsite budgets', { arabic: true })).toEqual(['offsite', 'budget']);
+  });
+  it('without it, notes search words are as before', () => {
+    expect(A.searchWords('ما هي ميزانية المستشفى؟')).toEqual(['ميزانية', 'المستشفى']);
+    expect(A.searchWords('the offsite budgets')).toEqual(['offsite', 'budget']);
+  });
+  it('notes get a generated search column from title and body', () => {
+    expect(T.SEARCH_TEXT_MIGRATIONS.some((s) => s.includes(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS search_text TEXT GENERATED ALWAYS AS (qm_search_text(title || ' ' || body)) STORED`))).toBe(true);
+  });
+});
+
 describe('the arabicText company switch', () => {
   it('is off unless set, and an off switch is not told to the model as a turned-off feature', () => {
     expect(F.KEYS).toContain('arabicText');

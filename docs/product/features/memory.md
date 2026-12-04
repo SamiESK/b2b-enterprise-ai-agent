@@ -1,6 +1,6 @@
 # Memory
 
-Last updated: 2026-12-04 19:53 UTC
+Last updated: 2026-12-04 20:09 UTC
 Maintained by: EWP
 Status: draft
 
@@ -52,7 +52,7 @@ has not started:
   text into permanent preferences, summarise whole long chats, make deletes
   recoverable and make "forget" also remove attachments. Arabic keyword
   search is built (switch `arabicText`, issue #120); notes search does not
-  normalize Arabic yet.
+  normalize Arabic in the same way, behind the same switch.
 - No company-wide memory switch and no clean-up when someone leaves. Both
   are planned.
 

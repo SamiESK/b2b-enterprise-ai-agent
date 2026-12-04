@@ -1028,17 +1028,35 @@ function _pptMasters(pptx, theme, box) {
 }
 
 function _pptDir(dir, text) {
-  if (!dir) return {};
-  return { ...(_isRtl(dir, text) ? { rtlMode: true, align: 'right' } : {}), ...(_hasArabic(text) ? { lang: 'ar-SA' } : {}) };
+  return dir && _isRtl(dir, text) ? { rtlMode: true, align: 'right' } : {};
 }
+
+const _PPT_AR_FONT = 'Arial';
+
+function _pptScript(text, opts, dir) {
+  const t = String(text == null ? '' : text);
+  if (!dir || !_hasArabic(t)) return [{ text: t, options: { ...opts } }];
+  const re = new RegExp(`${_AR_CHAR.source}(?:[^\\p{L}]*${_AR_CHAR.source})*`, 'gu');
+  const out = [];
+  let last = 0;
+  for (const m of t.matchAll(re)) {
+    if (m.index > last) out.push({ text: t.slice(last, m.index), options: { ...opts } });
+    out.push({ text: m[0], options: { ...opts, fontFace: _PPT_AR_FONT, lang: 'ar-SA' } });
+    last = m.index + m[0].length;
+  }
+  if (last < t.length) out.push({ text: t.slice(last), options: { ...opts } });
+  return out;
+}
+
+const _pptTextOf = (dir, text) => (dir && _hasArabic(text) ? _pptScript(text, _pptDir(dir, text), dir) : text);
 
 function _pptCoverSlide(pptx, theme, box, master, title, subtitle, dir = null) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const s = pptx.addSlide({ masterName: master });
   const color = master === 'QM_SECTION' ? C.sectionText : C.titleText;
   const size = master === 'QM_SECTION' ? S.heading + 4 : S.title;
-  s.addText(title || ' ', { x: box.m, y: box.H * 0.3, w: box.W - box.m * 2, h: box.H * 0.25, fontFace: F.heading, fontSize: title && title.length > 60 ? Math.round(size * 0.75) : size, bold: true, color, valign: 'bottom', fit: 'shrink', ..._pptDir(dir, title) });
-  if (subtitle) s.addText(subtitle, { x: box.m, y: box.H * 0.57, w: box.W - box.m * 2, h: box.H * 0.18, fontFace: F.body, fontSize: S.subtitle, color, valign: 'top', fit: 'shrink', ..._pptDir(dir, subtitle) });
+  s.addText(_pptTextOf(dir, title || ' '), { x: box.m, y: box.H * 0.3, w: box.W - box.m * 2, h: box.H * 0.25, fontFace: F.heading, fontSize: title && title.length > 60 ? Math.round(size * 0.75) : size, bold: true, color, valign: 'bottom', fit: 'shrink', ..._pptDir(dir, title) });
+  if (subtitle) s.addText(_pptTextOf(dir, subtitle), { x: box.m, y: box.H * 0.57, w: box.W - box.m * 2, h: box.H * 0.18, fontFace: F.body, fontSize: S.subtitle, color, valign: 'top', fit: 'shrink', ..._pptDir(dir, subtitle) });
   return s;
 }
 
@@ -1049,7 +1067,7 @@ function _pptAddText(slide, paras, theme, area, dir = null) {
   const runs = [];
   paras.forEach((p, i) => {
     const opts = { breakLine: i < paras.length - 1, ...(p.bullet ? { bullet: { indent: Math.round(size * 0.9) }, indentLevel: p.level } : {}), paraSpaceAfter: Math.round(size * 0.35), ..._pptDir(dir, p.text) };
-    const r = _pptRuns(p.text, opts);
+    const r = _pptRuns(p.text, opts).flatMap((x) => _pptScript(x.text, x.options, dir));
     r.forEach((x, j) => { if (j < r.length - 1) x.options = { ...x.options, breakLine: false }; });
     runs.push(...r);
   });
@@ -1059,9 +1077,9 @@ function _pptAddText(slide, paras, theme, area, dir = null) {
 function _pptAddTable(slide, t, theme, area, dir = null) {
   const C = theme.colors, F = theme.fonts;
   const rows = [];
-  const cell = (text, head) => ({ text, options: { ...(head ? { bold: true, color: C.tableHeaderText, fill: { color: C.tableHeader } } : {}), ..._pptDir(dir, text) } });
+  const cell = (text, head) => ({ text: _pptTextOf(dir, text), options: { ...(head ? { bold: true, color: C.tableHeaderText, fill: { color: C.tableHeader } } : {}), ..._pptDir(dir, text) } });
   if (t.headers) rows.push(t.headers.map((h) => cell(h, true)));
-  t.rows.forEach((r, i) => rows.push(r.map((v) => ({ text: v, options: { ...(i % 2 ? { fill: { color: C.tableStripe } } : {}), ..._pptDir(dir, v) } }))));
+  t.rows.forEach((r, i) => rows.push(r.map((v) => ({ text: _pptTextOf(dir, v), options: { ...(i % 2 ? { fill: { color: C.tableStripe } } : {}), ..._pptDir(dir, v) } }))));
   const fontSize = Math.max(9, Math.min(theme.sizes.body - 4, Math.floor((area.h * 72) / (rows.length * 2.1))));
   slide.addTable(rows, { x: area.x, y: area.y, w: area.w, colW: Array(t.width).fill(area.w / t.width), fontFace: F.body, fontSize, color: C.text, border: { type: 'solid', pt: 0.75, color: C.tableBorder }, valign: 'middle', margin: 0.05 });
 }
@@ -1114,7 +1132,7 @@ function _pptContentSlide(pptx, theme, box, s) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const slide = pptx.addSlide({ masterName: 'QM_CONTENT' });
   const titleW = box.W - box.m * 2 - (theme.logo && theme.logo.on.includes('content') && theme.logo.place === 'top-right' ? theme.logo.w + 0.2 : 0);
-  if (s.title) slide.addText(s.title, { x: box.m, y: 0.3, w: titleW, h: 0.85, fontFace: F.heading, fontSize: s.title.length > 55 ? Math.round(S.heading * 0.78) : S.heading, bold: true, color: C.text, valign: 'bottom', fit: 'shrink', ..._pptDir(s.dir, s.title) });
+  if (s.title) slide.addText(_pptTextOf(s.dir, s.title), { x: box.m, y: 0.3, w: titleW, h: 0.85, fontFace: F.heading, fontSize: s.title.length > 55 ? Math.round(S.heading * 0.78) : S.heading, bold: true, color: C.text, valign: 'bottom', fit: 'shrink', ..._pptDir(s.dir, s.title) });
   const area = { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top };
   const visuals = [];
   if (s.chart) visuals.push((a) => _pptAddChart(pptx, slide, s.chart, theme, a));
@@ -1197,7 +1215,24 @@ async function generatePptx(spec, images = [], { theme } = {}) {
   });
 
   if (!count) _pptCoverSlide(pptx, th, box, 'QM_TITLE', 'Presentation', '');
-  return pptx.write({ outputType: 'nodebuffer', compression: true });
+  const out = await pptx.write({ outputType: 'nodebuffer', compression: true });
+  return dir ? _pptOneParagraphProps(out) : out;
+}
+
+async function _pptOneParagraphProps(buffer) {
+  let JSZip;
+  try { JSZip = require('jszip'); } catch { return buffer; }
+  const zip = await JSZip.loadAsync(buffer);
+  let changed = false;
+  for (const n of Object.keys(zip.files).filter((x) => /^ppt\/slides\/slide\d+\.xml$/.test(x))) {
+    const xml = await zip.file(n).async('string');
+    const fixed = xml.replace(/<a:p>([\s\S]*?)<\/a:p>/g, (m, inner) => {
+      let seen = false;
+      return `<a:p>${inner.replace(/<a:pPr\b[^>]*?(?:\/>|>[\s\S]*?<\/a:pPr>)/g, (pp) => (seen ? '' : ((seen = true), pp)))}</a:p>`;
+    });
+    if (fixed !== xml) { zip.file(n, fixed); changed = true; }
+  }
+  return changed ? zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) : buffer;
 }
 
 

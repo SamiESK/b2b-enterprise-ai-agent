@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-04 19:53 UTC
+Last updated: 2026-12-04 20:09 UTC
 Maintained by: EWP
 Status: draft
 
@@ -28,7 +28,8 @@ ready-made report or deck.
   Arabic (more than half of its letters) is set right-to-left. Word: the
   paragraph is right-to-left, Arabic runs use Arial for Arabic letters, and a
   mainly Arabic table is mirrored. PowerPoint: right-to-left and right-aligned
-  paragraphs and table cells. Excel: a mainly Arabic sheet is shown
+  paragraphs and table cells; Arabic words use Arial and English words keep
+  the deck's theme font, even in the same line. Excel: a mainly Arabic sheet is shown
   right-to-left and Arabic cells read right-to-left. PDF: Arabic is drawn with
   the Noto Naskh Arabic font (shipped with the server, SIL Open Font Licence),
   letters joined, lines in right-to-left order, numbers and English kept
