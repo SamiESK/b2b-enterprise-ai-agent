@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-04 19:33 UTC
+Last updated: 2026-12-04 19:56 UTC
 Maintained by: EWP
 Status: draft
 
@@ -37,6 +37,7 @@ details, limits and links to GitHub issues.
 | [Assistant actions](assistant-actions.md) | The agent works in other apps for the user | Off (not released) |
 | [Data analysis](data-analysis.md) | Calculations and charts in a sandbox on the server | Off (being built, #23) |
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
+| [Company skills](company-skills.md) | The company's own task instructions and Word, Excel and PowerPoint templates | Off (switch, server only) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
 
 Template for new pages: [README.md](README.md).

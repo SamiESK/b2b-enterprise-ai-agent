@@ -1,6 +1,6 @@
 # Prompt library
 
-Last updated: 2026-12-04 19:33 UTC
+Last updated: 2026-12-04 19:56 UTC
 Maintained by: EWP
 Status: draft
 
@@ -46,7 +46,8 @@ often each prompt was used.
   then prompts are managed through the API or `qm-onprem prompt`.
 - No teams: the audience is everyone or a list of people.
 - Company prompts only; people cannot save their own prompts here.
-- Linking a prompt to a company skill comes with company skills (#122).
+- A prompt can name a company skill (`skillId`); the member list shows it
+  only while the skill is published.
 
 ## Related
 - #122, [Company switches](company-switches.md), [Admin console](admin-console.md)

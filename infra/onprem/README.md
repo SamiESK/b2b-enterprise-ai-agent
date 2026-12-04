@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 19:33 UTC
+Last updated: 2026-12-04 19:56 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -220,6 +220,29 @@ sudo qm-onprem prompt remove <prompt id>
 
 A prompt added here is for everyone in the company. Each change is in the
 company's activity log, marked as made by the provider.
+
+### Company skills
+
+The company's own task instructions and Word, Excel or PowerPoint templates.
+The agent uses a published skill only while the `skills` feature is on.
+Company admins manage them through the app's admin API; the operator can do
+the same here:
+
+```bash
+sudo qm-onprem feature skills on
+sudo qm-onprem skill                                    # id, status, versions, short name, name
+sudo qm-onprem skill add ops-report.json                # name, description, instructions, ... (a first draft)
+sudo qm-onprem skill file <skill id> board-report.docx  # add a template to the draft; shows its placeholders
+sudo qm-onprem skill draft <skill id> ops-report.json   # change the draft (or start the next version)
+sudo qm-onprem skill publish <skill id> [version]       # publish the draft, or an older version again
+sudo qm-onprem skill archive <skill id>
+```
+
+The JSON file holds `name`, `slug`, `description` (when to use it),
+`instructions`, `referenceText`, `requiredText`, `tools`
+(`{"sources": ["data source name"], "web": false, "analysis": false}`) and
+`output` (`{"type": "docx", "template": "board-report.docx", "filename": "Operations report"}`).
+A template is refused when it has macros, external links or embedded objects.
 
 ### Admin web page for the client admin
 
