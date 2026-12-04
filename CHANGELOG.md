@@ -34,6 +34,13 @@ An entry:
 - Effect: the admin page no longer lists the server's organizations to anyone; it asks for the admin's email when there is more than one. Its sign-in now only opens the page's read pages, is refused by every other route, ends on the server at "Sign out", and never adds a non-admin to a company or takes a seat. The on-prem guide says IT must trust the server certificate in browsers before using the page.
 - Pull request: #96
 
+### 2026-12-04  A data source tool's schema can no longer grow without limit
+- Requested by: internal (review)
+- Area: server
+- Needs: server update; no new app
+- Effect: When a data source tool's input schema points to the same definition many times, each definition is now written out once and later uses are a plain object, and a cleaned schema is capped (1000 parts, about 32 KB). The cleaned schema is kept per tool and reused until the tool's schema changes, instead of being rebuilt on every command. A badly made or hostile tool can no longer stall the server. Issue #80.
+- Pull request: #95
+
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
 - Area: server, infra

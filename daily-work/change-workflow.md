@@ -1,6 +1,6 @@
 # Change workflow: from a problem to production
 
-Last updated: 2026-12-03 15:52 UTC
+Last updated: 2026-12-04 16:30 UTC
 
 One problem is one issue. Everything done about it links back to that issue,
 so either team can follow the story without asking the other.
@@ -15,9 +15,9 @@ so either team can follow the story without asking the other.
 | 4 | Write the fix | The team working on it | Branch | The fix, its tests, a changelog entry |
 | 5 | Ask to bring it into `dev` | The team working on it | Pull request into `dev`, linked to the issue | The exact code change |
 | 6 | Automatic checks | GitHub | Actions: CI | Pass or fail on the pull request |
-| 7 | Merge into `dev` | The team working on it | Pull request merge | Label `in dev` |
-| 8 | Build for the retest | Server: the team working on it. Desktop: Sami | Actions: On-prem test image (a `dev` commit) or Company app (a test installer); or a release candidate tag `v1.9.0-rc.1` promoted to the client's test stage | A test server image or a test installer |
-| 9 | Install for testing | The team working on it | None; on the server (`sudo qm-onprem update <commit or version>`) or the PC. Recorded in [actions-log.md](actions-log.md) | Label `testing on GOFSCO` (or the client it is tested on) |
+| 7 | Review and merge into `dev` | Sami reviews; nobody merges their own pull request | Pull request review, then merge | Label `in dev` |
+| 8 | Build for the retest | Sami | A release candidate tag `v1.9.0-rc.1` (or a final tag) promoted to the client's test stage in its `client.json`. On-prem test image is for our own test servers only, never a client's | A tagged server image and test installer |
+| 9 | Install for testing | The team working on it | None; on the server, only the version the client's `client.json` names (`sudo qm-onprem update v1.9.0-rc.1`), or the PC. Recorded in [actions-log.md](actions-log.md) | Label `testing on GOFSCO` (or the client it is tested on) |
 | 10 | Retest | The person who reported it | Issue comment with the result | Pass, or roll back and return to step 4 |
 | 11 | Ask for release | The team working on it | Pull request that names the version in the CHANGELOG (**Unreleased** → `## v1.9.0, <date>`), Sami as reviewer | Label `ready for release` |
 | 12 | Check and release | Sami | Review, merge, then tag `v1.9.0` on `dev` (Actions: Release builds the images and the GitHub release) | A version |
@@ -49,11 +49,11 @@ The whole release workflow: [docs/runbooks/release-workflow.md](../docs/runbooks
 
 ## Notes
 
-- GOFSCO has one server, used for testing and for production. A `dev` build
-  is installed there for the retest (step 9), after a database backup, and the
-  previous image stays on the machine for rolling back. See CLAUDE.md rule 2:
-  this is done by loading the image file by hand, never by tagging a `dev`
-  image `latest`.
+- GOFSCO has one server, used for testing and for production, so it gets
+  only a tagged release its `client.json` names (CLAUDE.md rule 2), after a
+  database backup. No `dev` commits and no On-prem test image installs there.
+  On 2026-12-04 six `dev` builds were installed there; that was against this
+  rule and stopped that day (#84).
 - The desktop app is built, signed and published by Sami (agreed 2026-12-03):
   the signing certificate and the update feed are his. EWP writes desktop
   changes and opens the pull request; for the retest, Sami runs Company app
