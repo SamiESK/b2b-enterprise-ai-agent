@@ -169,4 +169,22 @@ describe.skipIf(!URL_)('companies against a real database', () => {
     await expect(C.createInvites(company.id, ['a@input.co'], 'owner')).rejects.toMatchObject({ code: 'bad_role' });
     await expect(C.updateCompany(company.id, { status: 'deleted' })).rejects.toMatchObject({ code: 'bad_status' });
   });
+  it('an agent name is set by staff, used by the gate, and cleared back to the company name', async () => {
+    const { company } = await C.createCompany({ name: 'Agent Co', seats: 5, endsOn: nextYear() });
+    expect(company.agentName).toBe(null);
+    expect(await C.getBrand(company.id)).toMatchObject({ name: 'Agent Co', agentName: 'Agent Co' });
+    const named = await C.updateCompany(company.id, { agentName: '  Agent Co   AI Agent ' });
+    expect(named).toMatchObject({ name: 'Agent Co', agentName: 'Agent Co AI Agent' });
+    expect(await C.getBrand(company.id)).toMatchObject({ name: 'Agent Co', agentName: 'Agent Co AI Agent' });
+    await C.createInvites(company.id, ['a@agentco.co'], 'member');
+    const a = await user('a@agentco.co');
+    await C.joinOnSignIn(company.id, a.id, 'a@agentco.co');
+    gate.bust();
+    expect(await gate.membershipForSub(a.sub)).toMatchObject({ name: 'Agent Co', agentName: 'Agent Co AI Agent' });
+    await expect(C.updateCompany(company.id, { agentName: 'x'.repeat(61) })).rejects.toMatchObject({ code: 'bad_agent_name' });
+    const cleared = await C.updateCompany(company.id, { agentName: null });
+    expect(cleared.agentName).toBe(null);
+    expect((await C.getBrand(company.id)).agentName).toBe('Agent Co');
+    expect((await C.updateCompany(company.id, { agentName: '' })).agentName).toBe(null);
+  });
 });

@@ -721,7 +721,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       allowPremium: await allowPremium(userId, _plan),
       assistantAsked: !!_assistantAsked,
       modelLookups: _modelLookups,
-      companyName: req.company ? req.company.name : null,
+      companyName: req.company ? (req.company.agentName || req.company.name) : null,
       featuresNote: req.company ? offNote(await companyFeatures.current(req.company.id).catch(() => null), { assistant: _assistantOn }) : '',
       reportCut: true,
     };
@@ -2079,7 +2079,7 @@ router.post('/chat', activity.track('chat'), withLlmAuth, async (req, res) => {
         return m;
       });
     }
-    const _chatSys = req.company ? require('../companyPrompt').companyPrompt(systemPrompt, req.company.name) : systemPrompt;
+    const _chatSys = req.company ? require('../companyPrompt').companyPrompt(systemPrompt, req.company.agentName || req.company.name) : systemPrompt;
     const text = await backgroundCompletionWithMessages(_chatSys, finalMessages, { priority: 'high', label: 'chat', userId: _chatUid ?? undefined });
     res.json({ text });
   } catch (err) {

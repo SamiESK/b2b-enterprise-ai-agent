@@ -104,6 +104,7 @@ function companyOut(r) {
   return {
     id: r.id,
     name: r.name,
+    agentName: r.agent_name || null,
     logoHash: r.logo_hash || null,
     emailDomains: r.email_domains || [],
     domainJoin: !!r.domain_join,
@@ -118,7 +119,7 @@ function companyOut(r) {
   };
 }
 
-const COMPANY_COLS = `id, name, logo_hash, email_domains, domain_join, download_url, license_key_hint,
+const COMPANY_COLS = `id, name, agent_name, logo_hash, email_domains, domain_join, download_url, license_key_hint,
   seats, starts_at, ends_at, status, created_at`;
 
 async function withTx(fn) {
@@ -173,6 +174,12 @@ async function updateCompany(id, patch = {}) {
     const n = cleanName(patch.name);
     if (!n) throw fail(400, 'bad_name', `The name must be 1 to ${NAME_MAX} characters.`);
     add('name', n);
+  }
+  if (patch.agentName !== undefined) {
+    const raw = patch.agentName == null ? '' : String(patch.agentName).trim();
+    const a = raw ? cleanName(raw) : null;
+    if (raw && !a) throw fail(400, 'bad_agent_name', `The agent name must be 1 to ${NAME_MAX} characters.`);
+    add('agent_name', a);
   }
   if (patch.logo !== undefined && patch.logo !== null) {
     const lg = decodeLogo(patch.logo);
@@ -272,8 +279,8 @@ async function getPeople(companyId) {
 
 async function getBrand(id) {
   if (!UUID_RE.test(String(id))) return null;
-  const { rows } = await pool.query('SELECT id, name, logo_hash FROM companies WHERE id = $1', [id]);
-  return rows[0] ? { id: rows[0].id, name: rows[0].name, logoHash: rows[0].logo_hash || null } : null;
+  const { rows } = await pool.query('SELECT id, name, agent_name, logo_hash FROM companies WHERE id = $1', [id]);
+  return rows[0] ? { id: rows[0].id, name: rows[0].name, agentName: rows[0].agent_name || rows[0].name, logoHash: rows[0].logo_hash || null } : null;
 }
 
 async function getLogo(id) {
