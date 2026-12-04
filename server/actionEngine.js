@@ -3,6 +3,7 @@ const { fastChatCompletionStream, fastChatCompletionStreamWithHistory } = requir
 const logger = require('./logger');
 const { QUICKMIND_OVERVIEW, QUICKMIND_GUIDE, ANSWERING_ABOUT_QUICKMIND, isAboutQuickMind } = require('./productGuide');
 const { companyPrompt } = require('./companyPrompt');
+const { WEB_RETRY_NOTE } = require('./emptyAnswer');
 
 const SCHEDULED_TASKS_RULES = `SCHEDULED TASKS — the user can give you a standing task; QuickMind then does it on a schedule, on its own, and sends them each update:
 - Use one when the user wants something LOOKED UP or MADE FRESH again and again: "send me garage sales near my house every morning", "every Monday, find cheap flights to NYC", "top AI news each weekday at 7". A one-time nudge is a [REMINDER]; something on their calendar is a calendar event. A recurring nudge with nothing to look up ("remind me to stretch every day") is not a task: set a [REMINDER] for the next one and say reminders don't repeat yet.
@@ -207,7 +208,15 @@ CODE FORMATTING: whenever your answer contains code — a function, a snippet, a
 
 const WEB_SEARCH_INSTRUCTION = `
 
-LIVE WEB SEARCH IS ACTIVE: Up-to-date web search results have been injected into this conversation. Answer the user's question using those results — state the current value/figure directly (price, rate, weather, score, news, etc.) with its date or source when available. You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
+LIVE WEB SEARCH IS ACTIVE for this turn: you can get live web results right now. They reach you in one of two ways: web search results already placed in this conversation, or a web search tool you can call yourself. When the results you need are not already in this conversation, call the web search tool now, before you answer. Answer the user's question using those results — state the current value/figure directly (price, rate, weather, score, news, etc.) with its date or source when available. You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
+
+const WEB_HEADER_RULE = `
+For this turn the SEARCH field rules above are replaced: write SEARCH:none on the header line, then search if you still need to, then write the whole answer right after the header line. Never stop after the header line: no later turn will bring search results.`;
+
+function webInstruction(routingOpts) {
+  if (!(routingOpts && routingOpts.web)) return '';
+  return WEB_SEARCH_INSTRUCTION + WEB_HEADER_RULE + (routingOpts.webRetry ? WEB_RETRY_NOTE : '');
+}
 
 const LOOKUP_RULES = `LOOKUP field: this is how you READ more of the user's own QuickMind data than your context holds. NOTES lists each saved note's title and first words, never its full text. MEETINGS lists each recorded meeting's title, date and who was there, never what was said, decided or promised in it. The calendar, REMINDERS, tasks and MEMORY hold only what was fetched for this turn.
 - Set LOOKUP to what you need, in a few words, WHENEVER the request needs more of that data than your context shows: a note's details, a meeting's notes, decisions or action items, an older meeting, what someone said or promised. Name the information, not the note or meeting you guess holds it: it may be somewhere else, and a note that names someone is not the meeting where they spoke. Examples: LOOKUP:the kitchen remodel quote, LOOKUP:last Friday's sales call, LOOKUP:what Daniel said about the Berlin trip.
@@ -389,7 +398,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
 
   const VALID_INTENTS = ['explain','summarize','rewrite','reply','extract_tasks','general'];
 
-  const systemPrompt = companyPrompt(withGuide(livePrompt(routingOpts), command), routingOpts.companyName) + (routingOpts.web ? WEB_SEARCH_INSTRUCTION : '');
+  const systemPrompt = companyPrompt(withGuide(livePrompt(routingOpts), command), routingOpts.companyName) + webInstruction(routingOpts);
   const _payloadChars = (userMessage || '').length;
   for await (const chunk of fastChatCompletionStream(systemPrompt, userMessage, { ...routingOpts, payloadChars: _payloadChars })) {
     if (chunk && typeof chunk === 'object' && chunk.__modelUsed) {
@@ -486,7 +495,7 @@ async function* processConversationStream(screenContext, conversation, newComman
   let intentBuffer = '';
   let intentEmitted = false;
 
-  const convSystemPrompt = companyPrompt(withGuide(livePrompt(routingOpts), newCommand), routingOpts.companyName) + (routingOpts.web ? WEB_SEARCH_INSTRUCTION : '');
+  const convSystemPrompt = companyPrompt(withGuide(livePrompt(routingOpts), newCommand), routingOpts.companyName) + webInstruction(routingOpts);
   const _payloadChars = openaiMessages.reduce(
     (n, m) => n + ((typeof m.content === 'string' ? m.content : '') || '').length, 0);
   for await (const chunk of fastChatCompletionStreamWithHistory(convSystemPrompt, openaiMessages, { ...routingOpts, payloadChars: _payloadChars })) {
@@ -591,7 +600,7 @@ async function* guardRunawayTranscript(events) {
 }
 
 module.exports = {
-  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION,
+  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction,
   __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
   __header: { _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
 };

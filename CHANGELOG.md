@@ -34,6 +34,18 @@ An entry:
 - Effect: each calculation runs as a new user in its own space; the runner itself kills everything that user started before it reads any result, and fails closed when it cannot; jobs are held to 8 processes and 1.5 GB; the sandbox has no network and is reached only through a socket the API owns; the daily limit is counted before each run and given back when the sandbox never ran it; a web search after a calculation keeps its results.
 - Pull request: part of #23
 
+### 2026-12-04  Web search with the company's own Claude key, and images kept in new chats
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: with the company's own Claude key, "search the web" questions now
+  search and answer with source links instead of an answer from memory. If a
+  search still brings nothing, the agent says first that the web search did
+  not work and to try again, and does not give old items as today's news. An
+  image attached in the first message of a new chat is now kept, so a later
+  "make the PDF again" still has it.
+- Pull request: #42 (fixes the third step of #4)
+
 ### 2026-12-04  Data analysis and charts in a sandbox (part 1)
 - Requested by: GOFSCO
 - Area: server, infra

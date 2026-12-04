@@ -181,7 +181,18 @@ function citationAnnotations(citations, start, end) {
   return out;
 }
 
+function searchResultSources(content) {
+  const out = [];
+  for (const b of content || []) {
+    if (!b || b.type !== 'web_search_tool_result' || !Array.isArray(b.content)) continue;
+    for (const r of b.content) {
+      if (r && r.type === 'web_search_result' && r.url) out.push({ url: r.url, title: r.title || r.url });
+    }
+  }
+  return out;
+}
+
 module.exports = {
   WEB_SEARCH_TOOL, WEB_SEARCH_TOOL_FILTERED, webSearchTool, addUsage, imageBlock, contentBlocks, systemBlocks, toAnthropic, toAnthropicTools,
-  normalizeUsage, textOf, toOpenAiCompletion, citationAnnotations,
+  normalizeUsage, textOf, toOpenAiCompletion, citationAnnotations, searchResultSources,
 };
