@@ -90,6 +90,23 @@ describe('an empty answer', () => {
     expect(EA.WEB_RETRY_NOTE).toMatch(/Write SEARCH:none on the header line and the whole answer right after it/);
   });
 
+  it('a second paid web search runs at most once, only on a key the user or company pays for, and only when the first search found nothing', () => {
+    const base = { webActive: true, webRetried: false, ownKey: true, sources: null };
+    expect(EA.searchAgain(base)).toBe(true);
+    expect(EA.searchAgain({ ...base, sources: [] })).toBe(true);
+    expect(EA.searchAgain({ ...base, ownKey: false }), 'never on the platform key').toBe(false);
+    expect(EA.searchAgain({ ...base, sources: [{ n: 1, url: 'https://a.example/x' }] }), 'results came back: no new search').toBe(false);
+    expect(EA.searchAgain({ ...base, webRetried: true }), 'only once').toBe(false);
+    expect(EA.searchAgain({ ...base, webActive: false })).toBe(false);
+  });
+
+  it('the no-web retry says the web search failed when a search ran and found nothing, even with no second search', () => {
+    expect(EA.webFailed({ webActive: true, webRetried: false, sources: null })).toBe(true);
+    expect(EA.webFailed({ webActive: true, webRetried: false, sources: [{ url: 'https://a.example' }] })).toBe(false);
+    expect(EA.webFailed({ webActive: false, webRetried: true, sources: null })).toBe(true);
+    expect(EA.webFailed({ webActive: false, webRetried: false, sources: null })).toBe(false);
+  });
+
   describe('in the command route', () => {
     const src = read('routes/ai.js');
     const route = src.slice(src.indexOf("router.post('/command'"), src.indexOf("router.post('/quickdot'"));
@@ -101,10 +118,13 @@ describe('an empty answer', () => {
       expect(at).toBeLessThan(route.indexOf("if (event.type === 'done') {\n          if (_joiner) {"));
     });
 
-    it('with web search already on, is first asked once more with web search still on and the search-now note', () => {
-      const web = block.slice(block.indexOf('if (_webActive && !_webRetried) {'), block.indexOf('if (!_emptyRetried) {'));
-      expect(block.indexOf('if (_webActive && !_webRetried) {')).toBeGreaterThan(0);
-      expect(block.indexOf('if (_webActive && !_webRetried) {')).toBeLessThan(block.indexOf('if (!_emptyRetried) {'));
+    it('with web search on, a paid key of their own and no results from the first search, is first asked once more with web search still on', () => {
+      const GATE = 'if (_EA.searchAgain({ webActive: _webActive, webRetried: _webRetried, ownKey: paidByUser(), sources: _sources })) {';
+      const web = block.slice(block.indexOf(GATE), block.indexOf('if (!_emptyRetried) {'));
+      expect(block.indexOf(GATE)).toBeGreaterThan(0);
+      expect(block.indexOf(GATE)).toBeLessThan(block.indexOf('if (!_emptyRetried) {'));
+      expect(block).not.toContain('if (_webActive && !_webRetried) {');
+      expect(src).toContain("const { withLlmAuth, paidByUser } = require('../llmAuth');");
       expect(web).toContain('_webRetried = true;');
       expect(web).toContain('routingOpts.webRetry = true;');
       expect(web).toContain('stream = makeStream(true);');
@@ -119,14 +139,16 @@ describe('an empty answer', () => {
       expect(block).toContain('_searchRetried = true;');
       expect(block).toContain('_webActive = false;');
       expect(block).toContain('routingOpts.webRetry = false;');
-      expect(block).toContain('_emptyCtx = _EA.retryNote(_webRetried);');
+      expect(block).toContain('_webFailed = _EA.webFailed({ webActive: _webActive, webRetried: _webRetried, sources: _sources });');
+      expect(block.indexOf('_webFailed = _EA.webFailed(')).toBeLessThan(block.indexOf('_webActive = false;'));
+      expect(block).toContain('_emptyCtx = _EA.retryNote(_webFailed);');
       expect(block).toContain('stream = makeStream(false);');
       expect(block).toContain('_restart = true;');
       expect(route).toContain("+ _lookupCtx + _analysisCtx + _emptyCtx;");
     });
 
     it('and if it is empty again, the user is told so in words, not left an empty bubble', () => {
-      expect(block).toContain('const _emptyText = _EA.emptyText(_webRetried);');
+      expect(block).toContain('const _emptyText = _EA.emptyText(_webFailed);');
       expect(block).toContain("res.write(`data: ${JSON.stringify({ type: 'chunk', content: _emptyText })}\\n\\n`);");
       expect(block).toContain('fullResponse += _emptyText;');
       expect(block).toMatch(/logger\.warn\('ai', `\[empty\] the answer had no text \(/);
