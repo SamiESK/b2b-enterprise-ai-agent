@@ -666,7 +666,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _webContext = timeCtx + _planCapsCtx + writingRulesCtx;
     const _ctxReadyMs = Date.now() - _t0;
     logger.info('ai', `[TIMING] context ready, starting stream: ${_ctxReadyMs}ms total`);
-    const PLACE_RE = /\b(museum|restaurant|hotel|cafe|bar|shop|store|park|beach|landmark|building|campus|gallery|theater|cinema|zoo|aquarium|airport|church|cathedral|temple|monument|bridge|tower|stadium|arena|library|garden|resort|brewery|winery)\b|what does .{3,40} look like/i;
+    const PLACE_RE = require('../webRouteIntent').PLACE_RE;
     const PHOTO_RE = /\b(show|find|get|search).{0,20}\b(photos?|images?|pictures?|pics?)\b|\b(photos?|images?|pictures?|pics?)\s+(of|about|from)\b/i;
     const NEARBY_RE = /\bnear ?(me|by|us)\b|\bnearby\b|\bclosest\b|\bclose (to me|by)\b|\bin my (area|city|town|neighborhood)\b|\baround (me|here)\b|\bwithin \d+\s*(miles?|mi|minutes?|mins?|km)\b|\bzip ?code\b|\bmy (city|town|location)\b/i;
     const _isLocalLookup = NEARBY_RE.test(command);
@@ -694,13 +694,14 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       && require('../scheduledTaskRules').looksLikeStandingTask(command);
     const _ownDataAsk = require('../ownDataIntent').asksAboutOwnData(command);
     const _noteWrite = require('../noteIntent').writesNote(command, conversationHistory);
-    const _wantsWeb = !_hasShot && !_standingAsk && !_ownDataAsk && (_noteWrite
+    const _namesOrgSource = require('../webRouteIntent').namesSource(command, orgSources && orgSources.sources);
+    const _wantsWeb = !_hasShot && !_hasFile && !_namesOrgSource && !_standingAsk && !_ownDataAsk && (_noteWrite
       ? STRONG_CURRENT_RE.test(command) || _isLocalLookup
       : PLACE_RE.test(command) || PHOTO_RE.test(command) || _isLocalLookup ||
         (looksCurrent && !_screenAnswersQuery()));
     const _explicitSearch = EXPLICIT_SEARCH_RE.test(command);
     const useOpenRouterWeb = !_continuing && (_wantsWeb || _explicitSearch);
-    if (useOpenRouterWeb) logger.info('ai', `[web] routing via OpenRouter web (${_explicitSearch ? 'explicit' : 'heuristic'})`);
+    if (useOpenRouterWeb) logger.info('ai', `[web] web search turn (${_explicitSearch ? 'explicit' : 'heuristic'})`);
 
     const isFollowUp = Array.isArray(conversationHistory) && conversationHistory.length > 0;
     if (useOpenRouterWeb) status('search', 'Searching the web…');
@@ -815,7 +816,15 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       _noteChecked = true;
       if (_continuing) return;
       const NI = require('../noteIntent');
-      if (!NI.needsForcedNote(command, fullResponse, { isQuestion: _isQuestion, history: conversationHistory })) return;
+      if (!NI.needsForcedNote(command, fullResponse, { isQuestion: _isQuestion, history: conversationHistory })) {
+        if (NI.claimsUnaskedNote(command, fullResponse, { isQuestion: _isQuestion, history: conversationHistory })) {
+          const _fix = sanitizeOutput(`\n\n${NI.UNASKED_NOTE_TEXT}`);
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _fix })}\n\n`);
+          fullResponse += _fix;
+          logger.info('ai', 'Reply said a note was saved but the user did not ask for one: no note written');
+        }
+        return;
+      }
       try {
         const { backgroundCompletion } = require('../llmClient');
         const forced = await backgroundCompletion(
