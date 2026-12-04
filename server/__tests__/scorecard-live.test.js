@@ -352,3 +352,43 @@ describe('judging an answer', () => {
     expect(v.misses).toHaveLength(5);
   });
 });
+
+describe('the live run under a company Anthropic key', () => {
+  const S = () => require_(path.join(SERVER, 'scripts/scorecard.js'));
+  const LA = () => require_(path.join(SERVER, 'llmAuth.js'));
+
+  it('with no ANTHROPIC_API_KEY the run is as before', () => {
+    expect(S().companyKeyAuth({})).toBe(null);
+  });
+
+  it('with one, every call is a company call on Anthropic, with Claude chosen per task, and the key is never enumerable', () => {
+    const auth = S().companyKeyAuth({ ANTHROPIC_API_KEY: 'sk-ant-test-not-real' });
+    expect(auth.owner).toBe('company');
+    expect(auth.provider).toBe('anthropic');
+    expect(Object.keys(auth)).not.toContain('apiKey');
+    expect(JSON.stringify(auth)).not.toContain('sk-ant-test-not-real');
+    expect(LA().routeFor(auth, 'anthropic/claude-sonnet-5.5').direct).toBe('anthropic');
+    const CM = require_(path.join(SERVER, 'companyModels.js'));
+    for (const task of ['commands', 'long', 'web']) expect(CM.modelForTask(auth.models, task)).toBe('anthropic/claude-sonnet-5.5');
+    expect(CM.modelForTask(auth.models, 'quick')).toBe('anthropic/claude-haiku-5.5');
+  });
+
+  it('the runner wraps each case in that key and stops on a non-Claude model or variant', () => {
+    const src = readFileSync(path.join(SERVER, 'scripts/scorecard.js'), 'utf8');
+    expect(src).toContain("run = auth ? await require('../llmAuth').runWithLlmAuth(auth, once) : await once();");
+    expect(src).toContain("if (!auth) try { require('../llmAuth').openRouterKey(); } catch {");
+    expect(src).toMatch(/leave out --model and any variant but current/);
+  });
+
+  it('adds up the tokens each answer reports and prices them at list price', () => {
+    const rows = [{ results: { model: [{ run: { usage: [{ model: 'anthropic/claude-sonnet-5.5', input: 1000000, output: 100000, searches: 2 }] } }] } }];
+    const c = S().usageCost(rows);
+    expect(c.input).toBe(1000000);
+    expect(c.output).toBe(100000);
+    expect(c.usd).toBeCloseTo(2 + 1 + 0.02, 5);
+  });
+
+  it('the runner keeps the usage each answer reports', () => {
+    expect(readFileSync(path.join(SERVER, 'scorecard/live.js'), 'utf8')).toContain("if (ev.type === 'usage' && ev.usage) run.usage.push(");
+  });
+});

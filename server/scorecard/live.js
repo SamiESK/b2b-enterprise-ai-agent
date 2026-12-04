@@ -223,7 +223,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   const history = Array.isArray(c.history) ? c.history : [];
   const deps = { svc: fixtureService(fx), token: c.google === false ? null : 'fixture', listCalendarEvents: fixtureCalendar(fx), ...stepDeps };
   const nowStr = _local(fx.NOW, fx);
-  const run = { flow, variant: v.id || null, case: c.id, answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, steps: 0, ms: 0, error: null };
+  const run = { flow, variant: v.id || null, case: c.id, usage: [], answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, steps: 0, ms: 0, error: null };
   const t0 = Date.now();
   let floor = null;
   if (v.floor && preferredModel === 'auto') {
@@ -271,6 +271,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
       for await (const ev of stream) {
         if (Date.now() > deadline) throw new Error('timed out');
         if (ev.type === 'model_used') run.model = ev.modelId || ev.model;
+        if (ev.type === 'usage' && ev.usage) run.usage.push({ model: ev.model || run.model, input: Number(ev.usage.prompt_tokens) || 0, output: Number(ev.usage.completion_tokens) || 0, searches: Number(ev.usage.web_search_requests) || 0 });
         if (ev.type === 'intent') { run.paste = !!ev.paste; run.noHeader = !!ev.noHeader; }
         if (ev.type === 'lookup' && flow === 'model' && !lookupDone) {
           lookupDone = true;
