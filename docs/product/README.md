@@ -5,7 +5,7 @@ Last updated: 2026-12-04 08:40 UTC
 Everything about the product as a business: what it does, who it is for, why
 we build each part, and how we sell and explain it. Code, infrastructure and
 engineering decisions stay where they are (`server/`, `desktop/`, `infra/`,
-`docs/adr/`, `docs/runbooks/`).
+and the rest of `docs/`: `adr/`, `runbooks/`, `security/`).
 
 ## Folders
 
@@ -33,11 +33,11 @@ engineering decisions stay where they are (`server/`, `desktop/`, `infra/`,
 - When a feature changes, update its page in `features/` in the same pull
   request, or open an issue for it.
 
-## Earlier material in `docs/`
+## Earlier material elsewhere in `docs/`
 
 These were written for QuickMind before the fork on 2026-12-01. They are
 background, not yet reviewed for this product, and stay where they are until
-each is reviewed and moved here:
+each is reviewed and moved into this folder:
 
 - `docs/BRD.md`: QuickMind business requirements
 - `docs/SRS.md`: QuickMind software requirements

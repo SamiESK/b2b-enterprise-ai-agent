@@ -25,7 +25,7 @@ infra/
   selfhost/        laid over it for a company server we run (adds TEI, monitoring)
   onprem/          laid over that for a client's own machine: qm-onprem, self-signed cert
 docs/              ADRs, runbooks, product-notes.md (the background to the code)
-product/           the business side: features, briefs, PRD, BRD, marketing, user guides
+  product/         the business side: features, briefs, PRD, BRD, marketing, user guides
 daily-work/        how the two teams work together; the log of installs and releases
 scripts/clients.js the one reader of clients/
 tests/             client tests (npm test runs them with the server's)
