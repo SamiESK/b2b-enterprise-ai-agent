@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 20:00 UTC
+Last updated: 2026-12-04 09:35 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -287,3 +287,21 @@ bound to localhost only. Reach them over the VPN with an SSH tunnel:
 ```bash
 ssh -L 19999:127.0.0.1:19999 -L 8080:127.0.0.1:8080 <user>@<server>
 ```
+
+## Trusting an internal data source's certificate
+
+A data source on the client's network (for example an MCP server) often has a
+self-signed or internal-CA certificate. The API trusts this server's own
+certificate plus any added with `qm-onprem trust`:
+
+```
+sudo qm-onprem trust add datafabric.pem datafabric   # shows subject, expiry, SHA-256; restarts the API
+sudo qm-onprem trust list
+sudo qm-onprem trust remove datafabric
+```
+
+Compare the SHA-256 fingerprint with the one the data source's owner gives you
+before adding it. Added certificates live in `/data/quickmind/onprem/trusted-cas/`
+and are joined into `/data/quickmind/onprem/ca-bundle.pem` on every install,
+update and restart, so an update keeps them. The host must also be listed in
+`QM_PRIVATE_HOSTS` for the API to reach it.
