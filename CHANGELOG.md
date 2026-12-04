@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  A "$" in the agent or company name no longer changes the system prompt
+- Requested by: internal (review)
+- Area: server
+- Needs: server update; no new app
+- Effect: An agent or company name with `$'`, `$&`, `$1` or `$$` in it now appears in the assistant's instructions exactly as typed. Before, such a name could paste parts of the instructions into themselves and make them much longer and costlier. No other place in the server puts these names into a text replacement. Issue #93.
+- Pull request: PRNUM
+
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
 - Area: server, infra
