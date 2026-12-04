@@ -116,6 +116,11 @@ write_sandbox_env() {
   ( umask 077; printf 'SANDBOX_IMAGE=%s:%s\nSANDBOX_RUNTIME=%s\n' "$SANDBOX_IMAGE_REPO" "$SANDBOX_TAG" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
 }
 
+runsc_shares_sockets() {
+  docker info --format '{{json .Runtimes}}' 2>/dev/null \
+    | jq -e '.runsc.runtimeArgs // [] | index("--host-uds=create") != null' >/dev/null 2>&1
+}
+
 has_runtime() {
   docker info --format '{{json .Runtimes}}' 2>/dev/null | jq -e --arg r "$1" 'has($r)' >/dev/null 2>&1
 }
@@ -143,6 +148,11 @@ start_sandbox() {
       log "the analysis sandbox needs the ${SANDBOX_RUNTIME} runtime, and Docker has none: data analysis stays unavailable"
       return 0
     fi
+  fi
+  if [ "$SANDBOX_RUNTIME" = runsc ] && ! runsc_shares_sockets; then
+    log "gVisor cannot share the sandbox's socket with the API yet: adding --host-uds=create to the runsc runtime"
+    runsc install -- --host-uds=create && systemctl reload docker
+    runsc_shares_sockets || log "WARNING: the runsc runtime still lacks --host-uds=create; the API will not reach the sandbox"
   fi
   [ "$SANDBOX_RUNTIME" = runsc ] || log "WARNING: the analysis sandbox runs without gVisor (SANDBOX_RUNTIME=runc in onprem.conf)"
   local image="${SANDBOX_IMAGE_REPO}:${SANDBOX_TAG}"
@@ -193,7 +203,7 @@ cmd_gvisor() {
   say "install gVisor (runsc) release ${GVISOR_RELEASE}"
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq runsc
-  runsc install
+  runsc install -- --host-uds=create
   systemctl reload docker
   for _ in $(seq 1 15); do
     if has_runtime runsc; then
