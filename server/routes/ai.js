@@ -741,6 +741,9 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       .slice(-WEB_HISTORY_MAX);
     let _lookupCtx = '';
     let _lookupDone = false;
+    let _emptyCtx = '';
+    let _emptyRetried = false;
+    const _EA = require('../emptyAnswer');
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
       const _L = require('../agent/lookups');
@@ -750,7 +753,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _orgIdx = (orgSources && orgSources.sources.length)
         ? require('../companyMcp').sourcesContext(orgSources.sources, { offer: _offer, orgName: orgSources.orgName })
         : '';
-      const _ctx     = webOn ? _webContext    : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx;
+      const _ctx     = webOn ? _webContext    : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _emptyCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer };
@@ -902,6 +905,24 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           _firstChunk = false;
         }
         if (event.type === 'model_used') { modelUsed = event.model; modelId = event.modelId || modelId; }
+        if (event.type === 'done' && !_continuing && !clientGone && _EA.answeredNothing(fullResponse)) {
+          if (!_emptyRetried) {
+            _emptyRetried = true;
+            logger.warn('ai', `[empty] the answer had no text (web=${_webActive ? 1 : 0} lookup=${_lookupDone ? 1 : 0} intent=${_intentLabel || '?'} model=${modelUsed || modelId || '?'}): asking once more for an answer in words`);
+            _lookupDone = true;
+            _searchRetried = true;
+            _webActive = false;
+            _emptyCtx = _EA.RETRY_NOTE;
+            fullResponse = '';
+            status('thinking', 'Thinking…');
+            stream = makeStream(false);
+            _restart = true;
+            break;
+          }
+          logger.warn('ai', `[empty] the answer had no text again (model=${modelUsed || modelId || '?'}): the user is told so`);
+          res.write(`data: ${JSON.stringify({ type: 'chunk', content: _EA.EMPTY_TEXT })}\n\n`);
+          fullResponse += _EA.EMPTY_TEXT;
+        }
         if (event.type === 'done') {
           if (_joiner) {
             const _rest = sanitizeOutput(_joiner.end());

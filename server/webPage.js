@@ -179,7 +179,15 @@ async function readWebPage(url, { allowedText = '', fetchImpl = webPages.safeFet
   }
 }
 
+function unreadNote(url, reason) {
+  const link = String(normalizeLink(url) || '').replace(/[\r\n]+/g, ' ').slice(0, 500);
+  const why = String(reason || MESSAGES.failed).replace(/[\r\n]+/g, ' ').trim().slice(0, 300).replace(/([^.!?)])$/, '$1.');
+  return `Web page ${link}: the page could not be read: ${why} Its text is not available to you. `
+    + 'Tell the user in one sentence that the page could not be opened (it may need a sign-in, or the site may refuse automated readers), '
+    + 'then answer as well as you can from the link itself, the rest of your context and your general knowledge, saying which parts are not from the page.';
+}
+
 module.exports = {
-  readWebPage, linksIn, isUserLink, userText, htmlToText, normalizeLink, WebPageError,
+  readWebPage, unreadNote, linksIn, isUserLink, userText, htmlToText, normalizeLink, WebPageError,
   TIMEOUT_MS, MAX_BYTES, MAX_CHARS, MAX_PAGES_PER_TURN,
 };
