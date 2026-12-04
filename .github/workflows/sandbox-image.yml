@@ -113,8 +113,10 @@ jobs:
       - name: The container's pids_limit holds (root in a throwaway container forks past it)
         run: |
           set -euo pipefail
+          rc=0
           out="$(docker run --rm --runtime "$RUNTIME" --network none --read-only --pids-limit 64 --user 0:0 sandbox:test python -I -c "
           import os, time
+          print('started', flush=True)
           n = 0
           try:
               for _ in range(150):
@@ -122,13 +124,21 @@ jobs:
                       time.sleep(20)
                       os._exit(0)
                   n += 1
+                  print('forked', n, flush=True)
           except OSError:
               print('stopped at', n, flush=True)
-          print('forked', n, flush=True)
-          " 2>&1)" || true
-          echo "$out"
-          if echo "$out" | grep -q 'forked 150'; then echo "::error::pids_limit did not hold"; exit 1; fi
-          if [ "$RUNTIME" = runc ]; then echo "$out" | grep -q '^stopped at'; else echo "ok: under gVisor the limit stops the whole sandbox, so jobs are held by RLIMIT_NPROC well below it"; fi
+          " 2>&1)" || rc=$?
+          echo "$out" | tail -3
+          echo "exit status: $rc"
+          echo "$out" | grep -qx 'started' || { echo "::error::the throwaway container did not start"; exit 1; }
+          last="$(echo "$out" | sed -n 's/^forked \([0-9]*\)$/\1/p' | tail -1)"
+          [ "${last:-0}" -lt 64 ] || { echo "::error::pids_limit did not hold (${last} processes)"; exit 1; }
+          if [ "$RUNTIME" = runc ]; then
+            [ "$rc" = 0 ] && echo "$out" | grep -q '^stopped at' || { echo "::error::under runc a fork past pids_limit must fail cleanly"; exit 1; }
+          else
+            [ "$rc" != 0 ] || echo "$out" | grep -q '^stopped at' || { echo "::error::under gVisor the sandbox neither stopped nor refused the fork"; exit 1; }
+          fi
+          echo "ok: at most ${last:-0} processes under a limit of 64 (exit status ${rc})"
 
       - name: The service answers on its socket, to the API's user only, with the pinned packages
         run: |

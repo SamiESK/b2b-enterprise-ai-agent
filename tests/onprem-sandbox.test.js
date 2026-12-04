@@ -468,6 +468,9 @@ describe('CI runs the isolation tests under gVisor, the runtime the server uses'
   it('checks the container\'s pids_limit in a throwaway container under each runtime', () => {
     expect(WORKFLOW).toMatch(/--pids-limit 64 --user 0:0 sandbox:test python -I -c/);
     expect(WORKFLOW).toMatch(/pids_limit did not hold/);
+    expect(WORKFLOW).not.toMatch(/--pids-limit 64[\s\S]{0,600}\|\| true/);
+    expect(WORKFLOW).toMatch(/grep -qx 'started' \|\| \{ echo "::error::the throwaway container did not start"; exit 1; \}/);
+    expect(WORKFLOW).toMatch(/\[ "\$\{last:-0\}" -lt 64 \]/);
   });
 
   it('checks the tests really ran inside gVisor', () => {
