@@ -254,7 +254,10 @@ sudo qm-onprem usage-export --from 2026-12-01 --to 2026-12-15
 
 It writes three CSV files (calls, tools, monthly) to `/data/quickmind/exports/`,
 readable by root only. People appear as anonymous codes (the same person keeps
-the same code across exports); company names and emails are not included.
+the same code across exports); company names and emails are not included. A
+period can be at most 13 months. When a person deletes a chat, all their chats
+("Wipe all data") or their account, or a company is deleted, their detail rows
+are deleted too; the monthly totals, which name no person or chat, are kept.
 
 ### Data analysis (calculations and charts)
 
