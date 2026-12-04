@@ -1775,6 +1775,7 @@ function register(deps) {
           ? aiScreenContext.text.trim() : undefined;
         const aiPayload = {
           command:             effectiveTranscript,
+          sourceChips:         true,
           screenContext:       typeof aiScreenContext === 'string' ? aiScreenContext : _hotkeyText,
           appName:             getFocusedAppName(),
           styleSettings:       store.get('styleSettings') || undefined,

@@ -27,6 +27,41 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Usage ledger: rows go with a deleted account, company or chat; bounded, streamed export
+- Requested by: internal
+- Area: server, docs
+- Needs: server update (no new app); the change to the ledger tables is made on start and is safe on a server that already has them
+- Effect: Deleting an account, a company, one chat or all chats ("Wipe all data") now also deletes that person's or company's detail rows in the usage ledger; the monthly totals, which name no person, are kept. The export takes at most 13 months, refuses days that do not exist, can be limited to one company (`company=<id>`), and is written as it is read instead of being built in memory. Failed tool uses are counted in a new `failed_rows` column, not in `unpriced_rows`. The queue is written on shutdown. Detail is still kept 13 months (ADR 0050 says why; to be confirmed). Issue #92.
+- Pull request: #100
+
+### 2026-12-04  Web answers: sources shown once and never pasted; accurate off-features note; no automatic second paid search
+- Requested by: internal
+- Area: server, desktop
+- Needs: server update | app update
+- Effect: The app shows sources the answer does not place as one row of source chips under it, so the server no longer writes them into the answer text for this app, and never into an answer that is pasted. Older apps still get the links, except when pasting. In company apps the agent no longer says an admin can turn on meetings or QuickDot (they are not in the app); only switches the organization can change are called turned off. An empty web answer gets a second web search only once, only when the first search found nothing, and never on the platform key. Chart numbers written like "1e6" are read as a million. Deleting an account also clears attachment cache of new chats that were never saved. Issue #83.
+- Pull request: #101
+
+### 2026-12-04  A "$" in the agent or company name no longer changes the system prompt
+- Requested by: internal (review)
+- Area: server
+- Needs: server update; no new app
+- Effect: An agent or company name with `$'`, `$&`, `$1` or `$$` in it now appears in the assistant's instructions exactly as typed. Before, such a name could paste parts of the instructions into themselves and make them much longer and costlier. No other place in the server puts these names into a text replacement. Issue #93.
+- Pull request: #97
+
+### 2026-12-04  Admin page: its own view-only sign-in, no organization list
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: the admin page no longer lists the server's organizations to anyone; it asks for the admin's email when there is more than one. Its sign-in now only opens the page's read pages, is refused by every other route, ends on the server at "Sign out", and never adds a non-admin to a company or takes a seat. The on-prem guide says IT must trust the server certificate in browsers before using the page.
+- Pull request: #96
+
+### 2026-12-04  A data source tool's schema can no longer grow without limit
+- Requested by: internal (review)
+- Area: server
+- Needs: server update; no new app
+- Effect: When a data source tool's input schema points to the same definition many times, each definition is now written out once and later uses are a plain object, and a cleaned schema is capped (1000 parts, about 32 KB). The cleaned schema is kept per tool and reused until the tool's schema changes, instead of being rebuilt on every command. A badly made or hostile tool can no longer stall the server. Issue #80.
+- Pull request: #95
+
 ### 2026-12-04  Usage ledger for costing: every model call and tool use, priced at list price
 - Requested by: EWP
 - Area: server, infra

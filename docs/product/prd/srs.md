@@ -491,6 +491,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | Chat memory pieces | 90 days (daily job); imported and meeting pieces until their source is deleted |
 | Superseded memory rows | Never deleted (Gap) |
 | Admin activity log | 120 days |
+| Usage ledger detail (costing: per call and tool use, no text) | 13 months, then monthly totals with no person; a person's rows go when they delete the chat, all chats or the account, and a company's when it is deleted (ADR 0050) |
 | Scheduled task results | 90 days |
 | Chats on the PC | Last 200, in local app storage |
 | Caches (auth, attachments, data source reads) | Minutes |
