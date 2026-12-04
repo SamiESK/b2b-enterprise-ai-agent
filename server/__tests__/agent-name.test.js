@@ -21,6 +21,16 @@ describe('the agent names itself with the agent name, the company keeps its own'
     expect(out).not.toMatch(/QuickMind/i);
   });
 
+  it('a $ pattern in the name goes in as typed and never expands the prompt (#93)', () => {
+    const text = 'You are QuickMind. QUICKMIND helps. Ask QuickMind anything.';
+    for (const name of ["Acme $' Agent", 'Acme $& Agent', 'Acme $1 Agent', 'Acme $$ Agent', "$$'$&$1"]) {
+      const out = companyPrompt(text, name);
+      expect(out, name).toBe(`You are ${name}. ${name.toUpperCase()} helps. Ask ${name} anything.`);
+    }
+    const long = `You are QuickMind.\n${'QuickMind '.repeat(50)}\n${'x'.repeat(2000)}`;
+    expect(companyPrompt(long, "Co$'").length).toBeLessThan(long.length + 200);
+  });
+
   it('both chat routes pass the agent name, falling back to the company name', () => {
     expect(AI).toContain('companyName: req.company ? (req.company.agentName || req.company.name) : null,');
     expect(AI).toContain("companyPrompt(systemPrompt, req.company.agentName || req.company.name)");
