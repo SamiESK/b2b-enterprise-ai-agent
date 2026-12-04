@@ -84,15 +84,34 @@ async function set(companyId, body, { db = pool } = {}) {
   return { sections: after, changed: NAMES.filter((n) => before[n].on !== after[n].on) };
 }
 
-async function companiesWithPage({ db = pool } = {}) {
+async function pageCompany({ db = pool } = {}) {
   const { rows } = await db.query(
     `SELECT DISTINCT c.id, c.name
        FROM companies c JOIN company_features f ON f.company_id = c.id
       WHERE f.enabled = true AND f.feature = ANY($1::text[])
-      ORDER BY c.name`,
+      ORDER BY c.id
+      LIMIT 2`,
     [KEYS]
   );
-  return rows.map((r) => ({ id: r.id, name: r.name }));
+  if (rows.length === 1) return { companies: [{ id: rows[0].id, name: rows[0].name }] };
+  return rows.length ? { companies: [], askEmail: true } : { companies: [] };
+}
+
+async function adminForEmail(email, { db = pool } = {}) {
+  if (!email) return null;
+  const { rows } = await db.query(
+    `SELECT cm.company_id, c.name, u.id AS user_id, u.supabase_id
+       FROM users u
+       JOIN company_members cm ON cm.user_id = u.id
+       JOIN companies c ON c.id = cm.company_id
+      WHERE lower(u.email) = $1 AND cm.role = 'admin'
+        AND EXISTS (SELECT 1 FROM company_features f WHERE f.company_id = cm.company_id AND f.enabled = true AND f.feature = ANY($2::text[]))
+      LIMIT 1`,
+    [String(email).toLowerCase(), KEYS]
+  );
+  const r = rows[0];
+  if (!r || !r.supabase_id) return null;
+  return { companyId: r.company_id, name: r.name, userId: r.user_id, sub: r.supabase_id };
 }
 
 function requireSection(name) {
@@ -202,6 +221,6 @@ async function serverView(companyId, { build = {} } = {}) {
 
 module.exports = {
   SECTIONS, NAMES, KEYS, MESSAGES, USAGE_RANGES,
-  view, read, cleanPatch, set, companiesWithPage, requireSection, usageRange,
+  view, read, cleanPatch, set, pageCompany, adminForEmail, requireSection, usageRange,
   peopleView, usageView, sourcesView, serverView,
 };

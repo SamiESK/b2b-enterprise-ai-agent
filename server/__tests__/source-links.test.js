@@ -44,12 +44,26 @@ describe('sources with nowhere to sit in the answer become links the app turns i
     expect(appCitations).toContain("const src = byDomain.get(_domainOf(a.getAttribute('href') || text))");
   });
 
-  it('the answer route adds the line before done, unless the answer was cut, continued or empty', () => {
+  it('the answer route adds the line before done, unless the answer was cut, continued, empty, pasted, or the app shows the sources itself', () => {
     const ai = readFileSync(path.join(ROOT, 'server/routes/ai.js'), 'utf8');
-    expect(ai).toContain("const _links = _answerCut || _continuing || _toldEmpty || clientGone ? '' : sourceLinks(_sources, fullResponse);");
+    expect(ai).toContain("const _links = _answerCut || _continuing || _toldEmpty || clientGone || _pasteDecision || _clientShowsSources ? '' : sourceLinks(_sources, fullResponse);");
+    expect(ai).toContain('const _clientShowsSources = req.body?.sourceChips === true;');
     const at = ai.indexOf('const _links = ');
     expect(at).toBeGreaterThan(ai.indexOf("if (event.type === 'sources') { _sources = event.sources;"));
     expect(at).toBeLessThan(ai.indexOf("if (event.type === 'done' && !_assistantChecked && !_continuing)"));
+  });
+});
+
+describe('the app that shows sources from the sources event says so, so they are not also written into the answer', () => {
+  it('every request whose answer the app renders sends sourceChips, and the app shows sources the answer does not place', () => {
+    const read = (f) => readFileSync(path.join(ROOT, f), 'utf8');
+    for (const [f, start] of [['desktop/ipc/strip.js', 'const textCmdPayload = {'], ['desktop/ipc/pill.js', 'const aiPayload = {'], ['desktop/ipc/conversations.js', 'const payload = {\n      command,']]) {
+      const src = read(f);
+      const at = src.indexOf(start);
+      expect(at, f).toBeGreaterThan(-1);
+      expect(src.slice(at, src.indexOf('};', at)), f).toMatch(/sourceChips:\s+true,/);
+    }
+    expect(appCitations).toContain('if (!placed) placed += _sourceRow(doc, rootEl, list);');
   });
 });
 

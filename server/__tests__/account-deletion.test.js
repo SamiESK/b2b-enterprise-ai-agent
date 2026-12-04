@@ -42,6 +42,26 @@ describe('deleting one account', () => {
     expect(log.at(-1)).toBe('auth DELETE https://auth.example/auth/v1/admin/users/sub-1 key=svc');
   });
 
+  it('attachment cache of a new chat that was never saved goes too, not only of saved conversations', async () => {
+    const { log, deps } = world();
+    const store = ['convimg:u-1:c1', 'convimg:u-1:new-a', 'convfile:u-1:new-a', 'convimg:u-10:x', 'convfile:u-2:y', 'uid:sub-1'];
+    const scans = [];
+    deps.redisClient.scan = async (cursor, match, pattern, countWord, count) => {
+      scans.push(pattern);
+      expect([match, countWord, typeof count]).toEqual(['MATCH', 'COUNT', 'number']);
+      const re = new RegExp(`^${pattern.replace(/[.+^${}()|]/g, '\\$&').replace(/\*/g, '.*')}$`);
+      const hits = store.filter((k) => re.test(k));
+      return cursor === '0' ? ['7', hits.slice(0, 1)] : ['0', hits.slice(1)];
+    };
+    await deleteAccount(who, deps);
+    expect(scans).toEqual(['convimg:u-1:*', 'convimg:u-1:*', 'convfile:u-1:*', 'convfile:u-1:*']);
+    const deleted = log.find((l) => l.startsWith('redis')).split(' ').slice(2);
+    expect(deleted).toEqual(expect.arrayContaining(['convimg:u-1:new-a', 'convfile:u-1:new-a', 'convimg:u-1:c1', 'convfile:u-1:c2']));
+    expect(deleted.filter((k) => k === 'convimg:u-1:c1')).toHaveLength(1);
+    expect(deleted).not.toContain('convimg:u-10:x');
+    expect(deleted).not.toContain('convfile:u-2:y');
+  });
+
   it('a customer: every live subscription cancelled, the customer deleted, all BEFORE any row goes', async () => {
     const subs = [{ id: 's_live', status: 'active' }, { id: 's_old', status: 'canceled' }, { id: 's_dead', status: 'incomplete_expired' }, { id: 's_due', status: 'past_due' }];
     const { log, deps } = world({ customer: 'cus_1', subs });

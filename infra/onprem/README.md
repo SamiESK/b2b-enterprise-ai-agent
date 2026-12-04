@@ -206,8 +206,25 @@ With more than one company on the server, set `QM_COMPANY=<company id>`.
 ### Admin web page for the client admin
 
 The client's admins can open `https://<server>/admin` on the company network
-and sign in with the emailed code (admins only). The page is view only. It has
-four sections, each off until the operator turns it on:
+and sign in with the emailed code. Only an admin of a company that has a
+section on gets a code; anyone else gets no code and nothing changes for them
+(they are not added to the company and take no seat). The page is view only,
+and the server holds it to that: its sign-in opens the page's own read pages
+and nothing else, every other route refuses it, it lasts at most an hour, and
+"Sign out" ends it on the server. The page lists no organizations: with one
+company on the server it shows that company's name; with more, it asks for the
+admin's email.
+
+**Certificate first.** The app trusts the server's self-signed certificate
+because it is built in, but a browser cannot check it and shows a warning. Do
+not have admins click through that warning and then type a sign-in code.
+Before telling admins about the page, the client's IT must make their browsers
+trust the server's certificate (`/data/quickmind/onprem/cert.pem`, added as a
+trusted certificate through the company's device management), or give the
+server a certificate from the company's own CA. Until one of these is done,
+keep every section off.
+
+It has four sections, each off until the operator turns it on:
 
 ```bash
 sudo qm-onprem admin-page                  # each section: on or off, and since when

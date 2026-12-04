@@ -513,6 +513,7 @@ function register(deps) {
     const payload = {
       command,
       ...(contextChips.length ? { contextChips } : {}),
+      sourceChips: true,
       appName: require('../lib/focusTracker').getFocusedAppName(),
       styleSettings: store.get('styleSettings') || undefined,
       styleContext: require('../lib/focusTracker').focusedStyleContext(),

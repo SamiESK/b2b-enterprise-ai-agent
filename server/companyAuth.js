@@ -9,7 +9,7 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const _store = new Map();
 
-function _key(companyId, email) { return `entcode:${companyId}:${String(email).toLowerCase()}`; }
+function _key(companyId, email, scope = 'entcode') { return `${scope}:${companyId}:${String(email).toLowerCase()}`; }
 function _hash(code) { return crypto.createHash('sha256').update(String(code)).digest('hex'); }
 
 function newCode(randomInt = crypto.randomInt) {
@@ -39,14 +39,14 @@ async function _del(key) {
   if (redis) { try { await redis.del(key); } catch {} }
 }
 
-async function issueCode(companyId, email) {
+async function issueCode(companyId, email, { scope } = {}) {
   const code = newCode();
-  await _put(_key(companyId, email), { hash: _hash(code), expiresAt: Date.now() + CODE_TTL_MS, attempts: 0 });
+  await _put(_key(companyId, email, scope), { hash: _hash(code), expiresAt: Date.now() + CODE_TTL_MS, attempts: 0 });
   return code;
 }
 
-async function checkCode(companyId, email, typed) {
-  const key = _key(companyId, email);
+async function checkCode(companyId, email, typed, { scope } = {}) {
+  const key = _key(companyId, email, scope);
   const entry = await _get(key);
   if (!entry) return { ok: false, reason: 'no_code' };
   if (Date.now() > entry.expiresAt) { await _del(key); return { ok: false, reason: 'expired' }; }
