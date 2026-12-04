@@ -22,6 +22,9 @@ PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
 CODE_FILE = '.analysis.py'
 MPL_DIR = '.mpl'
 IPC_TABLES = ('shm', 'sem', 'msg')
+IPCRM = ['ipcrm', '--all']
+CLEAN_SCANS = 3
+CLEAN_GAP_SECONDS = 0.1
 
 
 def _env_int(env, name, default):
@@ -172,7 +175,16 @@ def _uids(fields):
         return set()
 
 
-def procs_of(uid):
+def dead(fields):
+    if not fields.get('State', '').startswith('Z'):
+        return False
+    try:
+        return int(fields.get('Threads', '1').split()[0]) <= 1
+    except ValueError:
+        return False
+
+
+def procs_of(uid, zombies=False):
     out = []
     try:
         pids = os.listdir('/proc')
@@ -182,7 +194,7 @@ def procs_of(uid):
         if not pid.isdigit():
             continue
         fields = _status(pid)
-        if not fields or fields.get('State', '').startswith('Z') or uid not in _uids(fields):
+        if not fields or uid not in _uids(fields) or (not zombies and dead(fields)):
             continue
         try:
             rss = int(fields.get('VmRSS', '0 kB').split()[0])
@@ -215,10 +227,16 @@ def _sigkill(pid, uid):
 
 def kill_uid(uid, conf):
     deadline = time.monotonic() + conf['cleanup_seconds']
+    empty = 0
     while True:
-        procs = procs_of(uid)
+        procs = procs_of(uid, zombies=True)
         if not procs:
-            return True
+            empty += 1
+            if empty >= CLEAN_SCANS:
+                return True
+            time.sleep(CLEAN_GAP_SECONDS)
+            continue
+        empty = 0
         if time.monotonic() > deadline:
             return False
         for pid, _ in procs:
@@ -227,12 +245,14 @@ def kill_uid(uid, conf):
 
 
 def _ipc_left(uid):
+    seen = False
     for table in IPC_TABLES:
         try:
             with open(f'/proc/sysvipc/{table}') as f:
                 lines = f.read().splitlines()
         except OSError:
             continue
+        seen = True
         if not lines:
             continue
         head = lines[0].split()
@@ -241,45 +261,58 @@ def _ipc_left(uid):
             parts = line.split()
             if any(i < len(parts) and parts[i] == str(uid) for i in cols):
                 return True
-    return False
+    return False if seen else None
 
 
 def clear_ipc(uid):
-    if not _ipc_left(uid):
-        return True
+    ran = False
     try:
-        r = subprocess.run(['ipcrm', '--all'], user=uid, group=uid, extra_groups=[], stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, close_fds=True, timeout=5, cwd='/',
+        r = subprocess.run(IPCRM, user=uid, group=uid, extra_groups=[], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, timeout=5, cwd='/',
                            env={'PATH': '/usr/local/bin:/usr/bin:/bin'})
-        if r.returncode != 0:
+        ran = r.returncode == 0
+        if not ran:
             sys.stderr.write(f'sandbox: ipcrm for uid {uid} answered {r.returncode}\n')
     except (OSError, subprocess.SubprocessError) as e:
         sys.stderr.write(f'sandbox: ipcrm for uid {uid} failed: {type(e).__name__}\n')
-    return not _ipc_left(uid)
+    left = _ipc_left(uid)
+    if left is None:
+        return ran
+    return not left
+
+
+class PoolExhausted(RuntimeError):
+    pass
+
+
+def _restart():
+    sys.stderr.write('sandbox: every job user of this run has been used; exiting so the container restarts\n')
+    sys.stderr.flush()
+    os._exit(4)
 
 
 class UidPool:
-    def __init__(self, first, last, max_quarantine):
+    def __init__(self, first, last, max_quarantine, on_exhausted=_restart):
         self.first, self.last = first, last
         self._next = first
         self._lock = threading.Lock()
         self.busy = set()
         self.quarantined = set()
         self.max_quarantine = max(1, max_quarantine)
+        self.on_exhausted = on_exhausted
 
     def take(self):
         with self._lock:
-            for _ in range(self.last - self.first + 1):
+            while self._next <= self.last:
                 uid = self._next
-                self._next = uid + 1 if uid < self.last else self.first
-                if uid in self.busy or uid in self.quarantined:
-                    continue
-                if procs_of(uid):
+                self._next += 1
+                if procs_of(uid, zombies=True):
                     self.quarantined.add(uid)
                     continue
                 self.busy.add(uid)
                 return uid
-        raise RuntimeError('no free job user')
+        self.on_exhausted()
+        raise PoolExhausted('every job user of this run has been used')
 
     def give_back(self, uid):
         with self._lock:
@@ -483,13 +516,18 @@ def run_job(code, files, conf, slot=0, pool=None):
             code_rc, reason = _watch(proc, conf, uid, started)
         finally:
             _kill_group(proc.pid)
-            if iso:
-                clean = kill_uid(uid, conf)
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
             rc = proc.wait()
             if code_rc is None:
                 code_rc = rc
+            if iso:
+                clean = kill_uid(uid, conf)
             if iso and clean:
-                clean = clear_ipc(uid) and not procs_of(uid)
+                clean = clear_ipc(uid) and kill_uid(uid, conf)
         if not clean:
             pool.quarantine(uid)
             sys.stderr.write(f'sandbox: slot {slot + 1}: uid {uid} could not be cleaned up; it is never used again\n')

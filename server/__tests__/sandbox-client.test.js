@@ -118,7 +118,19 @@ describe('a run', () => {
     handler = reply(200, '[1,2]');
     await expect(run()).rejects.toMatchObject({ code: 'bad_response' });
     await expect(S.runPython({ code: 'x' }, { env: { SANDBOX_URL: `unix:${path.join(dir, 'none.sock')}` }, limiter: new S.Limiter() }))
-      .rejects.toMatchObject({ code: 'unreachable' });
+      .rejects.toMatchObject({ code: 'unreachable', neverSent: true });
+  });
+
+  it('says whether the job provably never reached the sandbox', async () => {
+    handler = reply(503, { error: 'busy' });
+    await expect(run()).rejects.toMatchObject({ code: 'busy', neverSent: true });
+    handler = reply(400, { error: 'bad file name' });
+    await expect(run()).rejects.toMatchObject({ code: 'rejected', neverSent: true });
+    handler = reply(500, { error: 'x' });
+    await expect(run()).rejects.toMatchObject({ code: 'unreachable', neverSent: false });
+    handler = (req, res) => { req.socket.destroy(); };
+    await expect(run()).rejects.toMatchObject({ code: 'unreachable', neverSent: false });
+    await expect(S.runPython({ code: 'x' }, { env: {} })).rejects.toMatchObject({ code: 'not_configured', neverSent: true });
   });
 });
 

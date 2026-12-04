@@ -431,6 +431,60 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(r['stopped'], 'process_limit', r)
         self.assertNoJobLeft(r)
 
+    def test_a_process_that_keeps_forking_away_is_killed_or_the_job_fails_closed(self):
+        code = (
+            "import os, time\n"
+            "if os.fork() == 0:\n"
+            "    os.setsid()\n"
+            "    end = time.time() + 8\n"
+            "    while time.time() < end:\n"
+            "        if os.fork() != 0:\n"
+            "            os._exit(0)\n"
+            "    os._exit(0)\n"
+            "print('started', flush=True)\n"
+        )
+        for _ in range(3):
+            r = self.run_code(code)
+            time.sleep(0.5)
+            survivors = runner.procs_of(r['uid'])
+            if r['stopped'] == 'cleanup_failed':
+                self.assertIn(r['uid'], self.pool.quarantined)
+                runner.kill_uid(r['uid'], dict(self.conf, cleanup_seconds=15))
+            else:
+                self.assertEqual(survivors, [], r)
+                self.assertNotIn(r['uid'], self.pool.busy)
+
+    def test_a_dead_leader_with_a_live_thread_counts_as_alive(self):
+        self.assertFalse(runner.dead({'State': 'Z (zombie)', 'Threads': '2'}))
+        self.assertTrue(runner.dead({'State': 'Z (zombie)', 'Threads': '1'}))
+        self.assertFalse(runner.dead({'State': 'S (sleeping)', 'Threads': '1'}))
+        code = (
+            "import ctypes, threading, time\n"
+            "def beat():\n"
+            "    while True:\n"
+            "        time.sleep(0.05)\n"
+            "        open('beat', 'w').write(str(time.time()))\n"
+            "threading.Thread(target=beat).start()\n"
+            "time.sleep(0.3)\n"
+            "ctypes.CDLL(None).syscall(60, 0)\n"
+        )
+        r = self.run_code(code, wall_seconds=3)
+        self.assertNotEqual(r['stopped'], 'cleanup_failed', r)
+        self.assertNoJobLeft(r)
+
+    def test_when_the_ipc_table_cannot_be_read_ipcrm_must_succeed(self):
+        real_left, real_cmd = runner._ipc_left, runner.IPCRM
+        runner._ipc_left = lambda uid: None
+        try:
+            ok = self.run_code('print(1)')
+            runner.IPCRM = ['false']
+            bad = self.run_code('print(1)')
+        finally:
+            runner._ipc_left, runner.IPCRM = real_left, real_cmd
+        self.assertTrue(ok['ok'], ok)
+        self.assertEqual(bad['stopped'], 'cleanup_failed', bad)
+        self.assertEqual(bad['stdout'], '')
+
     @unittest.skipUnless(os.path.exists('/proc/sysvipc/shm'), 'no System V IPC table to check')
     def test_shared_memory_a_job_makes_is_removed(self):
         r = self.run_code("import ctypes\nprint(ctypes.CDLL(None).shmget(0, 4096, 0o1600))")
@@ -512,6 +566,21 @@ class IsolationTest(unittest.TestCase):
             self.assertEqual(os.stat(c['socket']).st_uid, 1000)
         finally:
             again.server_close()
+
+
+class PoolTest(unittest.TestCase):
+    def test_a_user_is_never_handed_out_twice_and_running_out_restarts_the_service(self):
+        called = []
+        first = 29000
+        p = runner.UidPool(first, first + 1, 3, on_exhausted=lambda: called.append(True))
+        a = p.take()
+        p.give_back(a)
+        b = p.take()
+        self.assertEqual((a, b), (first, first + 1))
+        with self.assertRaises(runner.PoolExhausted):
+            p.take()
+        self.assertEqual(called, [True])
+        self.assertIs(runner.UidPool(1, 2, 3).on_exhausted, runner._restart)
 
 
 class ValidateTest(unittest.TestCase):

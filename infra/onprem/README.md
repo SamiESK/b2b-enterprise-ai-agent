@@ -212,8 +212,8 @@ Linux capabilities dropped except the five the runner needs to run each job as
 its own user, and limits on memory, CPU and processes. The API never gets the
 Docker socket.
 
-Each job runs as a user of its own, never used before by a running job (from a
-pool of 10,000), in a fresh folder on its slot's own 256 MB memory disk that
+Each job runs as a user of its own, never used before in this run of the
+service (from a pool of 10,000; when it runs out the service restarts), in a fresh folder on its slot's own 256 MB memory disk that
 the other slot cannot see. A job has 30 seconds, 1 GB per process and 8
 processes, and the runner stops it if its processes use more than 1.5 GB
 together. When it ends, the runner (not the job's user) kills every process of

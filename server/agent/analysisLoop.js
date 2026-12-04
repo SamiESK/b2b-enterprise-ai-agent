@@ -28,7 +28,6 @@ const RUN_ENDPOINT = 'analysis-run';
 const LLM_ENDPOINT = 'analysis';
 const STOP_LOOP = new Set(['not_configured', 'unreachable', 'timeout', 'busy']);
 const MIN_RUN_MS = 5000;
-const NOT_RUN = new Set(['not_configured', 'unreachable', 'busy', 'rejected']);
 
 const RUN_PYTHON = {
   type: 'function',
@@ -264,7 +263,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
         out.steps.push(step); emit(step);
         logger.warn('analysis', `sandbox run failed: ${code2 || ''} ${String(e && e.message).slice(0, 160)}`);
         out.failure = code2 || 'sandbox';
-        if (release && ticket && NOT_RUN.has(code2)) {
+        if (release && ticket && e && e.neverSent === true) {
           try { await release(ticket); } catch (err) { logger.warn('analysis', `could not give back a run: ${err && err.message}`); }
         }
         reply({ error: (e && e.message) || 'the sandbox failed' });

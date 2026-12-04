@@ -29,7 +29,7 @@ services:
         max-file: "5"
 
   sandbox:
-    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.2.0}
+    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.2.1}
     runtime: ${SANDBOX_RUNTIME:-runsc}
     restart: unless-stopped
     init: true

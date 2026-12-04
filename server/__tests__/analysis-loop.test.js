@@ -132,15 +132,24 @@ describe('the loop', () => {
     expect(r.failure).toBe('limit');
   });
 
-  it('a run the sandbox never ran is given back; one that ran (or timed out) stays counted', async () => {
-    for (const [code, back] of [['busy', true], ['unreachable', true], ['rejected', true], ['timeout', false]]) {
+  it('a run is given back only when it provably never reached the sandbox; a drop mid-job stays counted', async () => {
+    const cases = [
+      [new SandboxError('busy', null, { neverSent: true }), true],
+      [new SandboxError('unreachable', null, { neverSent: true }), true],
+      [new SandboxError('rejected', 'bad file name', { neverSent: true }), true],
+      [new SandboxError('unreachable'), false],
+      [new SandboxError('unreachable', 'status 500'), false],
+      [new SandboxError('timeout'), false],
+      [new Error('boom'), false],
+    ];
+    for (const [err, back] of cases) {
       const { complete } = script([toolTurn(call('a')), textTurn('ok')]);
       const given = [];
       await A.runAnalysis({
         task: 't', files: FILES, reserve: async () => 'ticket-1', release: async (t) => { given.push(t); },
-        deps: { complete, run: async () => { throw new SandboxError(code); } },
+        deps: { complete, run: async () => { throw err; } },
       });
-      expect(given, code).toEqual(back ? ['ticket-1'] : []);
+      expect(given, `${err.code} ${err.message}`).toEqual(back ? ['ticket-1'] : []);
     }
     const ok = script([toolTurn(call('a')), textTurn('ok')]);
     const given = [];

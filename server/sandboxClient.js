@@ -28,10 +28,11 @@ const MESSAGES = {
 };
 
 class SandboxError extends Error {
-  constructor(code, detail) {
+  constructor(code, detail, { neverSent = false } = {}) {
     super(detail ? `${MESSAGES[code]} (${detail})` : MESSAGES[code]);
     this.name = 'SandboxError';
     this.code = code;
+    this.neverSent = neverSent;
   }
 }
 
@@ -58,13 +59,13 @@ class Limiter {
 
   async run(fn, waitMs = WAIT_MS) {
     if (this.running >= this.max) {
-      if (this.queue.length >= this.waitingMax) throw new SandboxError('busy');
+      if (this.queue.length >= this.waitingMax) throw new SandboxError('busy', null, { neverSent: true });
       await new Promise((resolve, reject) => {
         const entry = { resolve, timer: null };
         entry.timer = setTimeout(() => {
           const i = this.queue.indexOf(entry);
           if (i >= 0) this.queue.splice(i, 1);
-          reject(new SandboxError('busy'));
+          reject(new SandboxError('busy', null, { neverSent: true }));
         }, waitMs);
         this.queue.push(entry);
       });
@@ -102,7 +103,8 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       clearTimeout(timer);
       fn(v);
     };
-    const fail = (code) => { finish(reject, new SandboxError(code)); if (req) req.destroy(); };
+    let connected = false;
+    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected })); if (req) req.destroy(); };
     const timer = setTimeout(() => fail('timeout'), Math.max(1, timeoutMs));
     req = lib.request(opts, (res) => {
       const declared = Number(res.headers['content-length']);
@@ -116,6 +118,10 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       });
       res.on('end', () => finish(resolve, { status: res.statusCode, buffer: Buffer.concat(parts) }));
       res.on('error', () => fail('unreachable'));
+    });
+    req.on('socket', (sock) => {
+      if (!sock.connecting) connected = true;
+      else sock.once('connect', () => { connected = true; });
     });
     req.on('error', () => fail('unreachable'));
     req.end(body);
@@ -165,18 +171,18 @@ function _jobFiles(files) {
 
 async function runPython({ code, files = [] } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
   const target = sandboxTarget(env);
-  if (!target) throw new SandboxError('not_configured');
+  if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
   const deadline = Date.now() + timeoutMs;
   const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files) });
   return limiter.run(async () => {
     const left = deadline - Date.now();
     if (left <= 0) throw new SandboxError('timeout');
     const res = await post(target, '/run', body, { timeoutMs: left, maxBytes });
-    if (res.status === 503) throw new SandboxError('busy');
+    if (res.status === 503) throw new SandboxError('busy', null, { neverSent: true });
     if (res.status === 400 || res.status === 413) {
       let why = '';
       try { why = String(JSON.parse(res.buffer.toString('utf8')).error || '').slice(0, 120); } catch { }
-      throw new SandboxError('rejected', why);
+      throw new SandboxError('rejected', why, { neverSent: true });
     }
     if (res.status < 200 || res.status > 299) throw new SandboxError('unreachable', `status ${res.status}`);
     let raw;
