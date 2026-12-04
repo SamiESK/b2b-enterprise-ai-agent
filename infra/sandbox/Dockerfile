@@ -24,7 +24,8 @@ RUN pip install --require-hashes --no-deps -r /tmp/requirements.txt \
  && mkdir -p /jobs/slot1 /jobs/slot2 /run/sandbox \
  && chmod 0711 /jobs /jobs/slot1 /jobs/slot2 \
  && chmod 0700 /run/sandbox \
- && command -v ipcrm
+ && command -v ipcrm \
+ && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 
 COPY runner.py bootstrap.py /app/
 RUN python -m compileall -q /app && chmod -R a+rX /app

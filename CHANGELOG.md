@@ -30,8 +30,8 @@ An entry:
 ### 2026-12-04  Data analysis sandbox: stronger isolation (part 1 fixes)
 - Requested by: GOFSCO
 - Area: server, infra
-- Needs: server update with the new stack bundle (the sandbox image is now 1.1.0)
-- Effect: each calculation runs as its own user in its own space and is fully stopped when it ends; the sandbox has no network and is reached only through a socket the API owns; the daily limit is counted before each run; a web search after a calculation keeps its results.
+- Needs: server update with the new stack bundle (the sandbox image is now 1.2.0)
+- Effect: each calculation runs as a new user in its own space; the runner itself kills everything that user started before it reads any result, and fails closed when it cannot; jobs are held to 8 processes and 1.5 GB; the sandbox has no network and is reached only through a socket the API owns; the daily limit is counted before each run and given back when the sandbox never ran it; a web search after a calculation keeps its results.
 - Pull request: part of #23
 
 ### 2026-12-04  Data analysis and charts in a sandbox (part 1)

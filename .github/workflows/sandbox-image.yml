@@ -43,7 +43,7 @@ jobs:
           set -euo pipefail
           docker run --rm --init --network none --ipc none --read-only \
             --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL \
-            --security-opt no-new-privileges:true --pids-limit 256 --memory 3072m --cpus 2 --user 0:0 \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 6g --cpus 2 --user 0:0 \
             --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 \
             --tmpfs /testtmp:size=64m,mode=0711 \
             -e TMPDIR=/testtmp -e SANDBOX_TEST_CONTAINER=1 -e SANDBOX_TEST_JOBS_DIR=/jobs -e SANDBOX_APP_DIR=/app \
@@ -57,7 +57,7 @@ jobs:
           docker volume create sbx-sock >/dev/null
           cid="$(docker run -d --init --network none --ipc none --read-only \
             --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL \
-            --security-opt no-new-privileges:true --pids-limit 256 --memory 3072m --user 0:0 \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 6g --user 0:0 \
             --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 \
             -v sbx-sock:/run/sandbox -e SANDBOX_SOCKET_UID=1000 -e SANDBOX_SOCKET_GID=1000 sandbox:test)"
           trap 'docker logs "$cid" || true; docker rm -f "$cid" >/dev/null 2>&1 || true; docker volume rm sbx-sock >/dev/null 2>&1 || true' EXIT

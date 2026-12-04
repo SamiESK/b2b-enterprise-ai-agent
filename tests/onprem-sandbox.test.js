@@ -49,10 +49,11 @@ describe('the sandbox service', () => {
     expect(S).not.toMatch(/- \/jobs:/);
   });
 
-  it('memory covers two 1 GB jobs, both slots and the runner, with room to spare', () => {
-    const mem = Number(/^ {4}mem_limit: (\d+)m$/m.exec(S)[1]);
-    expect(mem).toBeGreaterThanOrEqual(2 * 1024 + 2 * 256 + 256);
-    expect(S).toMatch(new RegExp(`^ {4}memswap_limit: ${mem}m$`, 'm'));
+  it('memory: 20 GB for the container, and the runner holds each job to 1.5 GB in all and 8 processes', () => {
+    expect(S).toMatch(/^ {4}mem_limit: 20g$/m);
+    expect(S).toMatch(/^ {4}memswap_limit: 20g$/m);
+    expect(S).toMatch(/SANDBOX_JOB_RSS_MB: "1536"/);
+    expect(S).toMatch(/SANDBOX_NPROC: "8"/);
   });
 
   it('its only volume is the socket the API calls it on; no ports, secrets or settings files', () => {
@@ -142,6 +143,7 @@ describe('the sandbox image', () => {
     expect(DOCKERFILE).not.toMatch(/^USER /m);
     expect(DOCKERFILE).toMatch(/SANDBOX_REQUIRE_ISOLATION=1/);
     expect(DOCKERFILE).toMatch(/chmod 0711 \/jobs \/jobs\/slot1 \/jobs\/slot2/);
+    expect(DOCKERFILE).toContain('find / -xdev -perm /6000 -type f -exec chmod a-s {} +');
     expect(REQS).toMatch(/^--only-binary=:all:$/m);
     for (const [pkg, v] of [['pandas', '2.3.3'], ['numpy', '2.3.5'], ['matplotlib', '3.10.9'], ['openpyxl', '3.1.5']]) {
       expect(REQS).toMatch(new RegExp(`^${pkg}==${v.replace(/\./g, '\\.')} \\\\$`, 'm'));

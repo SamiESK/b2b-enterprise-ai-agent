@@ -29,7 +29,7 @@ services:
         max-file: "5"
 
   sandbox:
-    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.1.0}
+    image: ${SANDBOX_IMAGE:-ghcr.io/samiesk/quickmind-onprem-sandbox:1.2.0}
     runtime: ${SANDBOX_RUNTIME:-runsc}
     restart: unless-stopped
     init: true
@@ -41,8 +41,8 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID, KILL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 256
-    mem_limit: 3072m
-    memswap_limit: 3072m
+    mem_limit: 20g
+    memswap_limit: 20g
     cpus: 2
     tmpfs:
       - /jobs/slot1:size=256m,mode=0711
@@ -55,7 +55,8 @@ services:
       SANDBOX_SOCKET_GID: "1000"
       SANDBOX_WALL_SECONDS: "30"
       SANDBOX_MEMORY_MB: "1024"
-      SANDBOX_NPROC: "32"
+      SANDBOX_NPROC: "8"
+      SANDBOX_JOB_RSS_MB: "1536"
       SANDBOX_MAX_JOBS: "2"
       SANDBOX_MAX_QUEUE: "8"
     healthcheck:

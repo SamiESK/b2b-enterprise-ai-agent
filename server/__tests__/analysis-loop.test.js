@@ -132,6 +132,29 @@ describe('the loop', () => {
     expect(r.failure).toBe('limit');
   });
 
+  it('a run the sandbox never ran is given back; one that ran (or timed out) stays counted', async () => {
+    for (const [code, back] of [['busy', true], ['unreachable', true], ['rejected', true], ['timeout', false]]) {
+      const { complete } = script([toolTurn(call('a')), textTurn('ok')]);
+      const given = [];
+      await A.runAnalysis({
+        task: 't', files: FILES, reserve: async () => 'ticket-1', release: async (t) => { given.push(t); },
+        deps: { complete, run: async () => { throw new SandboxError(code); } },
+      });
+      expect(given, code).toEqual(back ? ['ticket-1'] : []);
+    }
+    const ok = script([toolTurn(call('a')), textTurn('ok')]);
+    const given = [];
+    await A.runAnalysis({ task: 't', files: FILES, reserve: async () => 'ticket-2', release: async (t) => { given.push(t); }, deps: { complete: ok.complete, run: async () => okRun() } });
+    expect(given).toEqual([]);
+  });
+
+  it('giving a run back deletes only that reservation', async () => {
+    let q = null;
+    await A.releaseRun('e9', { db: { query: async (sql, p) => { q = { sql, p }; return { rowCount: 1 }; } } });
+    expect(q.sql).toBe('DELETE FROM usage_events WHERE id = $1 AND endpoint = $2');
+    expect(q.p).toEqual(['e9', 'analysis-run']);
+  });
+
   it('a run that cannot be counted is not run', async () => {
     const { complete } = script([toolTurn(call('a')), textTurn('ok')]);
     let runs = 0;
@@ -263,20 +286,20 @@ describe('a turn', () => {
       query: async (sql, p) => {
         calls.push(sql.replace(/\s+/g, ' ').trim());
         if (/count\(\*\)/.test(sql)) return { rows: [{ n }] };
-        if (/INSERT INTO usage_events/.test(sql)) { n++; expect(p).toEqual(['u1', 'analysis-run']); }
+        if (/INSERT INTO usage_events/.test(sql)) { n++; expect(p).toEqual(['u1', 'analysis-run']); return { rows: [{ id: 'e1' }] }; }
         return { rows: [] };
       },
       release: () => calls.push('release'),
     };
     const db = { connect: async () => client };
-    expect(await A.reserveRun('u1', 5, { db })).toBe(true);
+    expect(await A.reserveRun('u1', 5, { db })).toBe('e1');
     expect(calls[0]).toBe('BEGIN');
     expect(calls[1]).toMatch(/pg_advisory_xact_lock\(hashtext\(\$1\)\)/);
     expect(calls[2]).toMatch(/count\(\*\)/);
-    expect(calls[3]).toMatch(/^INSERT INTO usage_events \(user_id, kind, endpoint\) VALUES \(\$1, 'sandbox', \$2\)$/);
+    expect(calls[3]).toMatch(/^INSERT INTO usage_events \(user_id, kind, endpoint\) VALUES \(\$1, 'sandbox', \$2\) RETURNING id$/);
     expect(calls.slice(4)).toEqual(['COMMIT', 'release']);
     calls.length = 0;
-    expect(await A.reserveRun('u1', 5, { db })).toBe(false);
+    expect(await A.reserveRun('u1', 5, { db })).toBeNull();
     expect(calls.slice(-2)).toEqual(['ROLLBACK', 'release']);
   });
 

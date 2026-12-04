@@ -21,34 +21,7 @@ INPUT_EXTS = ('.csv', '.tsv', '.txt', '.json', '.xlsx')
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
 CODE_FILE = '.analysis.py'
 MPL_DIR = '.mpl'
-KILL_ALL = (
-    'import os, signal, subprocess, time\n'
-    'me, self_pid = os.getuid(), os.getpid()\n'
-    'def alive():\n'
-    '    for d in os.listdir("/proc"):\n'
-    '        if not d.isdigit() or int(d) == self_pid:\n'
-    '            continue\n'
-    '        try:\n'
-    '            with open("/proc/" + d + "/status") as f:\n'
-    '                fields = dict(l.split(":", 1) for l in f.read().splitlines() if ":" in l)\n'
-    '        except (OSError, ValueError):\n'
-    '            continue\n'
-    '        if int(fields.get("Uid", "-1").split()[0]) == me and not fields.get("State", "").strip().startswith("Z"):\n'
-    '            return True\n'
-    '    return False\n'
-    'for _ in range(500):\n'
-    '    try:\n'
-    '        os.kill(-1, signal.SIGKILL)\n'
-    '    except ProcessLookupError:\n'
-    '        break\n'
-    '    if not alive():\n'
-    '        break\n'
-    '    time.sleep(0.01)\n'
-    'try:\n'
-    '    subprocess.run(["ipcrm", "--all"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)\n'
-    'except Exception:\n'
-    '    pass\n'
-)
+IPC_TABLES = ('shm', 'sem', 'msg')
 
 
 def _env_int(env, name, default):
@@ -68,10 +41,16 @@ def load_config(env=None):
         'mpl_cache': env.get('SANDBOX_MPL_CACHE', '/opt/mplconfig'),
         'require_isolation': env.get('SANDBOX_REQUIRE_ISOLATION', '') == '1',
         'hook': env.get('SANDBOX_AUDIT_HOOK', '1') != '0',
-        'slot_uid_base': _env_int(env, 'SANDBOX_SLOT_UID_BASE', 10101),
+        'exit_when_unhealthy': env.get('SANDBOX_EXIT_WHEN_UNHEALTHY', '1') != '0',
+        'uid_first': _env_int(env, 'SANDBOX_UID_FIRST', 20000),
+        'uid_last': _env_int(env, 'SANDBOX_UID_LAST', 29999),
+        'max_quarantine': _env_int(env, 'SANDBOX_MAX_QUARANTINE', 3),
+        'cleanup_seconds': _env_int(env, 'SANDBOX_CLEANUP_SECONDS', 5),
+        'job_rss_mb': _env_int(env, 'SANDBOX_JOB_RSS_MB', 1536),
+        'rlimit_nproc': env.get('SANDBOX_RLIMIT_NPROC', '1') != '0',
         'wall_seconds': _env_int(env, 'SANDBOX_WALL_SECONDS', 30),
         'memory_mb': _env_int(env, 'SANDBOX_MEMORY_MB', 1024),
-        'nproc': _env_int(env, 'SANDBOX_NPROC', 32),
+        'nproc': _env_int(env, 'SANDBOX_NPROC', 8),
         'nofile': _env_int(env, 'SANDBOX_NOFILE', 256),
         'max_jobs': _env_int(env, 'SANDBOX_MAX_JOBS', 2),
         'max_queue': _env_int(env, 'SANDBOX_MAX_QUEUE', 8),
@@ -172,21 +151,159 @@ def slot_dir(conf, slot):
     return os.path.join(conf['jobs_dir'], f'slot{slot + 1}')
 
 
-def slot_ids(conf, slot):
-    uid = conf['slot_uid_base'] + slot
-    return uid, uid
-
-
-def kill_slot(conf, slot):
-    if not isolated():
-        return
-    uid, gid = slot_ids(conf, slot)
+def _status(pid):
     try:
-        subprocess.run([sys.executable, '-I', '-S', '-c', KILL_ALL], user=uid, group=gid, extra_groups=[],
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       close_fds=True, timeout=20, cwd='/', env={'PATH': '/usr/local/bin:/usr/bin:/bin'})
-    except subprocess.TimeoutExpired:
-        sys.stderr.write(f'sandbox: slot {slot + 1}: stopping its processes took too long\n')
+        with open(f'/proc/{pid}/status') as f:
+            text = f.read()
+    except OSError:
+        return None
+    fields = {}
+    for line in text.splitlines():
+        k, sep, v = line.partition(':')
+        if sep:
+            fields[k] = v.strip()
+    return fields
+
+
+def _uids(fields):
+    try:
+        return {int(x) for x in fields.get('Uid', '').split()}
+    except ValueError:
+        return set()
+
+
+def procs_of(uid):
+    out = []
+    try:
+        pids = os.listdir('/proc')
+    except OSError:
+        return out
+    for pid in pids:
+        if not pid.isdigit():
+            continue
+        fields = _status(pid)
+        if not fields or fields.get('State', '').startswith('Z') or uid not in _uids(fields):
+            continue
+        try:
+            rss = int(fields.get('VmRSS', '0 kB').split()[0])
+        except ValueError:
+            rss = 0
+        out.append((int(pid), rss))
+    return out
+
+
+def _sigkill(pid, uid):
+    fd = None
+    try:
+        fd = os.pidfd_open(pid)
+    except (OSError, AttributeError):
+        fd = None
+    try:
+        fields = _status(pid)
+        if not fields or uid not in _uids(fields):
+            return
+        if fd is not None:
+            signal.pidfd_send_signal(fd, signal.SIGKILL)
+        else:
+            os.kill(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def kill_uid(uid, conf):
+    deadline = time.monotonic() + conf['cleanup_seconds']
+    while True:
+        procs = procs_of(uid)
+        if not procs:
+            return True
+        if time.monotonic() > deadline:
+            return False
+        for pid, _ in procs:
+            _sigkill(pid, uid)
+        time.sleep(0.02)
+
+
+def _ipc_left(uid):
+    for table in IPC_TABLES:
+        try:
+            with open(f'/proc/sysvipc/{table}') as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        if not lines:
+            continue
+        head = lines[0].split()
+        cols = [head.index(c) for c in ('uid', 'cuid') if c in head]
+        for line in lines[1:]:
+            parts = line.split()
+            if any(i < len(parts) and parts[i] == str(uid) for i in cols):
+                return True
+    return False
+
+
+def clear_ipc(uid):
+    if not _ipc_left(uid):
+        return True
+    try:
+        r = subprocess.run(['ipcrm', '--all'], user=uid, group=uid, extra_groups=[], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, close_fds=True, timeout=5, cwd='/',
+                           env={'PATH': '/usr/local/bin:/usr/bin:/bin'})
+        if r.returncode != 0:
+            sys.stderr.write(f'sandbox: ipcrm for uid {uid} answered {r.returncode}\n')
+    except (OSError, subprocess.SubprocessError) as e:
+        sys.stderr.write(f'sandbox: ipcrm for uid {uid} failed: {type(e).__name__}\n')
+    return not _ipc_left(uid)
+
+
+class UidPool:
+    def __init__(self, first, last, max_quarantine):
+        self.first, self.last = first, last
+        self._next = first
+        self._lock = threading.Lock()
+        self.busy = set()
+        self.quarantined = set()
+        self.max_quarantine = max(1, max_quarantine)
+
+    def take(self):
+        with self._lock:
+            for _ in range(self.last - self.first + 1):
+                uid = self._next
+                self._next = uid + 1 if uid < self.last else self.first
+                if uid in self.busy or uid in self.quarantined:
+                    continue
+                if procs_of(uid):
+                    self.quarantined.add(uid)
+                    continue
+                self.busy.add(uid)
+                return uid
+        raise RuntimeError('no free job user')
+
+    def give_back(self, uid):
+        with self._lock:
+            self.busy.discard(uid)
+
+    def quarantine(self, uid):
+        with self._lock:
+            self.busy.discard(uid)
+            self.quarantined.add(uid)
+
+    def unhealthy(self):
+        return len(self.quarantined) >= self.max_quarantine
+
+
+_pools = {}
+_pools_lock = threading.Lock()
+
+
+def pool_for(conf):
+    key = (conf['uid_first'], conf['uid_last'], conf['max_quarantine'])
+    with _pools_lock:
+        if key not in _pools:
+            _pools[key] = UidPool(*key)
+        return _pools[key]
 
 
 def _clear(path):
@@ -210,7 +327,6 @@ def prepare_slot(conf, slot):
             os.chmod(d, 0o711)
         except OSError:
             pass
-    kill_slot(conf, slot)
     _clear(d)
     return d
 
@@ -232,9 +348,9 @@ def _read_fd(f, limit, tail=False):
     return data.decode('utf-8', 'replace'), size > limit
 
 
-def _read_regular(path, limit):
+def _read_at(dfd, name, limit):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dfd)
     except OSError:
         return None
     with os.fdopen(fd, 'rb') as f:
@@ -246,29 +362,29 @@ def _read_regular(path, limit):
 def _outputs(job, inputs, conf):
     charts, tables = [], []
     dropped = {'charts': 0, 'tables': 0}
-    for base, dirs, files in os.walk(job):
-        depth = os.path.relpath(base, job).count(os.sep)
-        dirs[:] = [d for d in sorted(dirs) if not d.startswith('.') and depth < 2]
-        for fn in sorted(files):
-            if fn.startswith('.'):
-                continue
-            path = os.path.join(base, fn)
-            if os.path.relpath(path, job) in inputs:
+    dfd = os.open(job, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        with os.scandir(dfd) as it:
+            names = sorted(e.name for e in it)
+        for fn in names:
+            if fn.startswith('.') or fn in inputs:
                 continue
             low = fn.lower()
             if low.endswith('.png'):
-                data = _read_regular(path, conf['chart_bytes']) if len(charts) < conf['max_charts'] else None
+                data = _read_at(dfd, fn, conf['chart_bytes']) if len(charts) < conf['max_charts'] else None
                 if data is None or len(data) > conf['chart_bytes'] or not data.startswith(PNG_MAGIC):
                     dropped['charts'] += 1
                     continue
                 charts.append({'name': fn, 'bytes': len(data), 'base64': base64.b64encode(data).decode('ascii')})
             elif low.endswith('.csv'):
-                data = _read_regular(path, conf['table_bytes']) if len(tables) < conf['max_tables'] else None
+                data = _read_at(dfd, fn, conf['table_bytes']) if len(tables) < conf['max_tables'] else None
                 if data is None:
                     dropped['tables'] += 1
                     continue
                 text = data[:conf['table_bytes']].decode('utf-8', 'replace')
                 tables.append({'name': fn, 'csv': text, 'truncated': len(data) > conf['table_bytes']})
+    finally:
+        os.close(dfd)
     return charts, tables, dropped
 
 
@@ -291,14 +407,46 @@ def _kill_group(pid):
         pass
 
 
-def run_job(code, files, conf, slot=0):
+def _failed(reason, started, uid=None):
+    return {
+        'ok': False, 'exit_code': None, 'timed_out': False, 'stopped': reason,
+        'duration_ms': int((time.monotonic() - started) * 1000),
+        'stdout': '', 'stdout_truncated': False, 'stderr': '', 'stderr_truncated': False,
+        'charts': [], 'tables': [], 'dropped': {'charts': 0, 'tables': 0}, 'uid': uid,
+    }
+
+
+def _watch(proc, conf, uid, started):
+    deadline = started + conf['wall_seconds']
+    while True:
+        try:
+            return proc.wait(timeout=0.2), None
+        except subprocess.TimeoutExpired:
+            pass
+        if time.monotonic() >= deadline:
+            return None, 'time_limit'
+        if uid is None:
+            continue
+        procs = procs_of(uid)
+        if sum(rss for _, rss in procs) > conf['job_rss_mb'] * 1024:
+            return None, 'memory_limit'
+        if len(procs) > conf['nproc']:
+            return None, 'process_limit'
+
+
+def run_job(code, files, conf, slot=0, pool=None):
     iso = isolated()
+    pool = pool or (pool_for(conf) if iso else None)
+    started = time.monotonic()
     sdir = prepare_slot(conf, slot)
     job = tempfile.mkdtemp(prefix='job-', dir=sdir)
-    started = time.monotonic()
     so = tempfile.TemporaryFile(dir=sdir)
     se = tempfile.TemporaryFile(dir=sdir)
+    uid = None
+    clean = not iso
     try:
+        if iso:
+            uid = pool.take()
         inputs = set()
         for name, data in files:
             with open(os.path.join(job, name), 'wb') as f:
@@ -309,9 +457,8 @@ def run_job(code, files, conf, slot=0):
         mpl = _seed_mpl(job, conf)
         ids = {}
         if iso:
-            uid, gid = slot_ids(conf, slot)
-            _chown_tree(job, uid, gid)
-            ids = {'user': uid, 'group': gid, 'extra_groups': []}
+            _chown_tree(job, uid, uid)
+            ids = {'user': uid, 'group': uid, 'extra_groups': []}
         env = {
             'PATH': '/usr/local/bin:/usr/bin:/bin',
             'HOME': job,
@@ -325,40 +472,44 @@ def run_job(code, files, conf, slot=0):
             'PYTHONHASHSEED': '0',
             'PYTHONIOENCODING': 'utf-8',
         }
-        wall = conf['wall_seconds']
+        nproc = conf['nproc'] if iso and conf['rlimit_nproc'] else 0
         args = [sys.executable, '-I', '-B', BOOTSTRAP, CODE_FILE,
-                str(conf['memory_mb'] * 1024 * 1024), str(wall + 1), str(conf['write_bytes']), conf['jobs_dir'],
-                str(conf['nproc'] if iso else 0), str(conf['nofile']), '1' if conf['hook'] else '0']
-        timed_out = False
+                str(conf['memory_mb'] * 1024 * 1024), str(conf['wall_seconds'] + 1), str(conf['write_bytes']), conf['jobs_dir'],
+                str(nproc), str(conf['nofile']), '1' if conf['hook'] else '0']
         proc = subprocess.Popen(args, cwd=job, env=env, stdin=subprocess.DEVNULL, stdout=so, stderr=se,
                                 close_fds=True, start_new_session=True, **ids)
+        code_rc, reason = None, None
         try:
-            code_rc = proc.wait(timeout=wall)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            _kill_group(proc.pid)
-            code_rc = proc.wait()
+            code_rc, reason = _watch(proc, conf, uid, started)
         finally:
             _kill_group(proc.pid)
-            kill_slot(conf, slot)
+            if iso:
+                clean = kill_uid(uid, conf)
+            rc = proc.wait()
+            if code_rc is None:
+                code_rc = rc
+            if iso and clean:
+                clean = clear_ipc(uid) and not procs_of(uid)
+        if not clean:
+            pool.quarantine(uid)
+            sys.stderr.write(f'sandbox: slot {slot + 1}: uid {uid} could not be cleaned up; it is never used again\n')
+            return _failed('cleanup_failed', started, uid)
         stdout, stdout_cut = _read_fd(so, conf['stdout_bytes'])
         stderr, stderr_cut = _read_fd(se, conf['stderr_bytes'], tail=True)
         charts, tables, dropped = _outputs(job, inputs, conf)
-        reason = None
-        if timed_out:
-            reason = 'time_limit'
-        elif code_rc == -signal.SIGXCPU:
-            reason = 'cpu_limit'
-        elif code_rc == -signal.SIGXFSZ:
-            reason = 'file_size_limit'
-        elif code_rc == -signal.SIGKILL:
-            reason = 'killed'
-        elif code_rc != 0 and 'MemoryError' in stderr:
-            reason = 'memory_limit'
+        if reason is None:
+            if code_rc == -signal.SIGXCPU:
+                reason = 'cpu_limit'
+            elif code_rc == -signal.SIGXFSZ:
+                reason = 'file_size_limit'
+            elif code_rc == -signal.SIGKILL:
+                reason = 'killed'
+            elif code_rc != 0 and 'MemoryError' in stderr:
+                reason = 'memory_limit'
         return {
-            'ok': code_rc == 0 and not timed_out,
+            'ok': code_rc == 0 and reason is None,
             'exit_code': code_rc,
-            'timed_out': timed_out,
+            'timed_out': reason == 'time_limit',
             'stopped': reason,
             'duration_ms': int((time.monotonic() - started) * 1000),
             'stdout': stdout,
@@ -368,6 +519,7 @@ def run_job(code, files, conf, slot=0):
             'charts': charts,
             'tables': tables,
             'dropped': dropped,
+            'uid': uid,
         }
     finally:
         so.close()
@@ -377,6 +529,8 @@ def run_job(code, files, conf, slot=0):
             _clear(sdir)
         except OSError:
             pass
+        if uid is not None and clean:
+            pool.give_back(uid)
 
 
 def _versions():
@@ -393,7 +547,7 @@ def _versions():
     return out
 
 
-def make_handler(conf, gate):
+def make_handler(conf, gate, pool):
     versions = _versions()
 
     class Handler(BaseHTTPRequestHandler):
@@ -422,9 +576,10 @@ def make_handler(conf, gate):
         def do_GET(self):
             if self.path != '/health':
                 return self._send(404, {'error': 'not found'})
-            return self._send(200, {
-                'ok': True, 'isolated': isolated(), 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
-                'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc')},
+            healthy = pool is None or not pool.unhealthy()
+            return self._send(200 if healthy else 503, {
+                'ok': healthy, 'isolated': isolated(), 'quarantined': len(pool.quarantined) if pool else 0, 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
+                'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc')},
             })
 
         def do_POST(self):
@@ -447,7 +602,7 @@ def make_handler(conf, gate):
             if slot is None:
                 return self._send(503, {'error': 'busy'})
             try:
-                result = run_job(code, files, conf, slot)
+                result = run_job(code, files, conf, slot, pool)
             except Exception as e:
                 sys.stderr.write(f'sandbox: job failed to run: {type(e).__name__}: {e}\n')
                 return self._send(500, {'error': 'the job could not be run'})
@@ -455,7 +610,12 @@ def make_handler(conf, gate):
                 gate.leave(slot)
             sys.stderr.write(f"sandbox: slot {slot + 1} job {'ok' if result['ok'] else result['stopped'] or 'error'} "
                              f"{result['duration_ms']}ms charts={len(result['charts'])}\n")
-            return self._send(200, result)
+            result.pop('uid', None)
+            self._send(200, result)
+            if pool is not None and pool.unhealthy() and conf['exit_when_unhealthy']:
+                sys.stderr.write('sandbox: too many job users could not be cleaned up; exiting so the container restarts\n')
+                sys.stderr.flush()
+                os._exit(3)
 
     return Handler
 
@@ -480,7 +640,8 @@ def make_server(conf):
     path = conf['socket']
     folder = os.path.dirname(path)
     os.makedirs(folder, mode=0o700, exist_ok=True)
-    server = UnixHTTPServer(path, make_handler(conf, gate))
+    pool = pool_for(conf) if isolated() else None
+    server = UnixHTTPServer(path, make_handler(conf, gate, pool))
     os.chmod(path, 0o600)
     if isolated() and conf['socket_uid'] >= 0:
         gid = conf['socket_gid'] if conf['socket_gid'] >= 0 else conf['socket_uid']
@@ -489,6 +650,7 @@ def make_server(conf):
         for p in (folder, path):
             os.chown(p, conf['socket_uid'], gid)
     server.gate = gate
+    server.pool = pool
     return server
 
 

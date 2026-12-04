@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 15:00 UTC
+Last updated: 2026-12-04 18:00 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -212,11 +212,16 @@ Linux capabilities dropped except the five the runner needs to run each job as
 its own user, and limits on memory, CPU and processes. The API never gets the
 Docker socket.
 
-Each job runs as its own user (one per slot, two slots), in a fresh folder on
-that slot's own 256 MB memory disk that the other slot cannot see. A job has 30
-seconds, 1 GB per process and 32 processes; when it ends, every process of its
-user is killed and its folder deleted before the slot is used again. Two jobs
-run at once and the rest wait.
+Each job runs as a user of its own, never used before by a running job (from a
+pool of 10,000), in a fresh folder on its slot's own 256 MB memory disk that
+the other slot cannot see. A job has 30 seconds, 1 GB per process and 8
+processes, and the runner stops it if its processes use more than 1.5 GB
+together. When it ends, the runner (not the job's user) kills every process of
+that user and checks none is left before it reads any result; if it cannot,
+the job fails, that user is never used again, and after three such users the
+service exits so Docker restarts it. Two jobs run at once and the rest wait.
+Jobs can still see the process list in `/proc` (names and owners, not each
+other's files); hiding it is not available in a container.
 
 Once per server, install gVisor and turn the feature on:
 

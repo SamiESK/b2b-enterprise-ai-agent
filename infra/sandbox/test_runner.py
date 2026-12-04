@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import sys
 import tempfile
 import threading
@@ -20,8 +21,7 @@ HAVE_MPL = importlib.util.find_spec('matplotlib') is not None
 ROOT = os.geteuid() == 0
 IN_CONTAINER = os.environ.get('SANDBOX_TEST_CONTAINER') == '1'
 JOBS_DIR = os.environ.get('SANDBOX_TEST_JOBS_DIR')
-SLOT1_UID = 10101
-SLOT2_UID = 10102
+OTHER_UID = 19999
 
 
 def new_tmp():
@@ -31,7 +31,7 @@ def new_tmp():
     return t
 
 
-def uid_procs(uid):
+def job_procs(c):
     out = []
     for pid in os.listdir('/proc'):
         if not pid.isdigit():
@@ -42,7 +42,8 @@ def uid_procs(uid):
         except OSError:
             continue
         fields = dict(line.split(':', 1) for line in st.splitlines() if ':' in line)
-        if int(fields.get('Uid', '-1 ').split()[0]) == uid and not fields.get('State', '').strip().startswith('Z'):
+        uids = {int(x) for x in fields.get('Uid', '').split()}
+        if any(c['uid_first'] <= u <= c['uid_last'] for u in uids) and not fields.get('State', '').strip().startswith('Z'):
             out.append(int(pid))
     return out
 
@@ -260,7 +261,8 @@ class IsolationTest(unittest.TestCase):
         with open(os.path.join(self.other, 'secret.csv'), 'w') as f:
             f.write('secret')
         os.chmod(self.other, 0o700)
-        runner._chown_tree(self.other, SLOT2_UID, SLOT2_UID)
+        runner._chown_tree(self.other, OTHER_UID, OTHER_UID)
+        self.pool = runner.UidPool(self.conf['uid_first'], self.conf['uid_last'], 3)
 
     def tearDown(self):
         for slot in range(2):
@@ -268,13 +270,19 @@ class IsolationTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def run_code(self, code, **over):
-        return runner.run_job(code, [], dict(self.conf, **over), 0)
+        return runner.run_job(code, [], dict(self.conf, **over), 0, self.pool)
 
-    def test_a_job_runs_as_its_slot_user_with_no_groups_and_small_limits(self):
+    def assertNoJobLeft(self, r):
+        self.assertEqual(runner.procs_of(r['uid']), [], r)
+        self.assertEqual(job_procs(self.conf), [])
+
+    def test_a_job_runs_as_its_own_user_with_no_groups_and_small_limits(self):
         r = self.run_code("import os, resource\nprint(os.getuid(), os.geteuid(), os.getgid(), os.getgroups())\n"
                           "print(resource.getrlimit(resource.RLIMIT_NPROC))\nprint(open('/proc/self/oom_score_adj').read().strip())")
         lines = r['stdout'].splitlines()
-        self.assertEqual(lines[0], f'{SLOT1_UID} {SLOT1_UID} {SLOT1_UID} []', r)
+        u = r['uid']
+        self.assertTrue(self.conf['uid_first'] <= u <= self.conf['uid_last'], r)
+        self.assertEqual(lines[0], f'{u} {u} {u} []', r)
         self.assertEqual(lines[1], f"({self.conf['nproc']}, {self.conf['nproc']})")
         self.assertEqual(lines[2], '1000')
 
@@ -311,12 +319,12 @@ class IsolationTest(unittest.TestCase):
         )
         r = self.run_code(code)
         self.assertTrue(r['ok'], r)
-        self.assertEqual(uid_procs(SLOT1_UID), [])
+        self.assertNoJobLeft(r)
 
     def test_a_watcher_left_by_a_timed_out_job_is_gone_before_the_next(self):
         r = self.run_code("import os, time\nif os.fork() == 0:\n    os.setsid()\ntime.sleep(120)", wall_seconds=2)
         self.assertTrue(r['timed_out'])
-        self.assertEqual(uid_procs(SLOT1_UID), [])
+        self.assertNoJobLeft(r)
 
     def test_a_fork_bomb_stops_at_the_process_limit(self):
         code = (
@@ -336,7 +344,113 @@ class IsolationTest(unittest.TestCase):
         lines = r['stdout'].split()
         self.assertIn('stopped', lines, r)
         self.assertLess(int(lines[-1]), self.conf['nproc'])
-        self.assertEqual(uid_procs(SLOT1_UID), [])
+        self.assertNoJobLeft(r)
+
+    def test_a_survivor_that_freezes_its_own_user_is_still_killed_by_the_runner(self):
+        code = (
+            "import os, signal, time\n"
+            "if os.fork() == 0:\n"
+            "    os.setsid()\n"
+            "    while True:\n"
+            "        try:\n"
+            "            os.kill(-1, signal.SIGSTOP)\n"
+            "        except OSError:\n"
+            "            pass\n"
+            "print('parent', flush=True)\n"
+            "time.sleep(1)\n"
+        )
+        t = time.monotonic()
+        r = self.run_code(code, wall_seconds=3)
+        self.assertNotEqual(r['stopped'], 'cleanup_failed', r)
+        self.assertNoJobLeft(r)
+        self.assertLess(time.monotonic() - t, 12)
+        self.assertNotIn(r['uid'], self.pool.quarantined)
+
+    def test_each_job_gets_a_new_user(self):
+        uids = [self.run_code('print(1)')['uid'] for _ in range(3)]
+        self.assertEqual(len(set(uids)), 3, uids)
+        self.assertEqual(self.pool.busy, set())
+
+    def test_when_cleanup_fails_nothing_is_read_and_the_user_is_never_used_again(self):
+        real = runner.kill_uid
+        runner.kill_uid = lambda uid, conf: False
+        try:
+            r = self.run_code("open('c.png','wb').write(b'\\x89PNG\\r\\n\\x1a\\n' + b'0' * 10)\nopen('t.csv','w').write('a\\n')\nprint('secret')")
+        finally:
+            runner.kill_uid = real
+        self.assertFalse(r['ok'])
+        self.assertEqual(r['stopped'], 'cleanup_failed')
+        self.assertEqual((r['stdout'], r['charts'], r['tables']), ('', [], []))
+        self.assertIn(r['uid'], self.pool.quarantined)
+        self.assertNotEqual(self.run_code('print(1)')['uid'], r['uid'])
+        self.assertFalse(self.pool.unhealthy())
+        small = runner.UidPool(self.conf['uid_first'], self.conf['uid_last'], 1)
+        small.quarantine(r['uid'])
+        self.assertTrue(small.unhealthy())
+
+    def test_symlinks_and_subfolders_are_not_followed_when_results_are_read(self):
+        code = (
+            "import os\n"
+            f"os.symlink({os.path.dirname(self.other)!r}, 'd')\n"
+            f"os.symlink({os.path.join(self.other, 'secret.csv')!r}, 'secret.csv')\n"
+            f"os.symlink({self.other!r}, 'x.csv')\n"
+            "os.mkdir('sub')\n"
+            "open('sub/inner.csv', 'w').write('a\\n1\\n')\n"
+            "open('top.csv', 'w').write('b\\n2\\n')\n"
+        )
+        r = self.run_code(code)
+        self.assertTrue(r['ok'], r)
+        self.assertEqual([t['name'] for t in r['tables']], ['top.csv'])
+        self.assertNotIn('secret', json.dumps(r))
+
+    def test_the_watchdog_stops_a_job_whose_processes_use_too_much_memory_together(self):
+        code = (
+            "import os, time\n"
+            "for _ in range(3):\n"
+            "    if os.fork() == 0:\n"
+            "        b = b'\\x01' * (600 * 1024 * 1024)\n"
+            "        time.sleep(60)\n"
+            "        os._exit(0)\n"
+            "time.sleep(60)\n"
+        )
+        r = self.run_code(code, memory_mb=1024, wall_seconds=25)
+        self.assertEqual(r['stopped'], 'memory_limit', r)
+        self.assertLess(r['duration_ms'], 20_000)
+        self.assertNoJobLeft(r)
+
+    def test_the_watchdog_stops_a_job_with_too_many_processes_even_without_the_rlimit(self):
+        code = (
+            "import os, time\n"
+            "for _ in range(10):\n"
+            "    if os.fork() == 0:\n"
+            "        time.sleep(60)\n"
+            "        os._exit(0)\n"
+            "time.sleep(60)\n"
+        )
+        r = self.run_code(code, nproc=4, rlimit_nproc=False, wall_seconds=20)
+        self.assertEqual(r['stopped'], 'process_limit', r)
+        self.assertNoJobLeft(r)
+
+    @unittest.skipUnless(os.path.exists('/proc/sysvipc/shm'), 'no System V IPC table to check')
+    def test_shared_memory_a_job_makes_is_removed(self):
+        r = self.run_code("import ctypes\nprint(ctypes.CDLL(None).shmget(0, 4096, 0o1600))")
+        self.assertGreaterEqual(int(r['stdout'].strip()), 0, r)
+        self.assertFalse(runner._ipc_left(r['uid']))
+
+    @unittest.skipUnless(IN_CONTAINER, 'the image\'s own files')
+    def test_the_image_has_no_setuid_or_setgid_programs(self):
+        found = []
+        for top in ('/usr', '/bin', '/sbin', '/lib', '/opt', '/app'):
+            for base, dirs, files in os.walk(top):
+                for n in files:
+                    p = os.path.join(base, n)
+                    try:
+                        st = os.lstat(p)
+                    except OSError:
+                        continue
+                    if stat.S_ISREG(st.st_mode) and st.st_mode & 0o6000:
+                        found.append(p)
+        self.assertEqual(found, [])
 
     @unittest.skipUnless(IN_CONTAINER, 'the read-only file system is the container\'s')
     def test_no_shared_place_to_write(self):
@@ -540,7 +654,7 @@ class HttpTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(self.server.gate.running, 0)
         if ROOT:
-            self.assertEqual(uid_procs(SLOT1_UID), [])
+            self.assertEqual(job_procs(self.conf), [])
 
 
 if __name__ == '__main__':
