@@ -678,6 +678,68 @@ cmd_admin_page() {
     | jq -r --arg n "$name" '"\($n): \(if .sections[$n].on then "on" else "off" end)\(if (.changed | index($n)) then " (changed)" else " (unchanged)" end)"'
 }
 
+library_upload() {
+  local company="$1" file="$2" title="$3" tok hdr out code rc=0 name
+  tok="$(setting "$SETTINGS" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || tok="$(setting "$GENERATED" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || die "no ADMIN_API_TOKEN in $SETTINGS or $GENERATED"
+  name="$(basename -- "$file")"
+  hdr="$(mktemp)"; out="$(mktemp)"
+  chmod 600 "$hdr"
+  {
+    printf 'x-admin-token: %s\n' "$tok"
+    printf 'x-file-name: %s\n' "$(jq -rn --arg s "$name" '$s|@uri')"
+    if [ -n "$title" ]; then printf 'x-title: %s\n' "$(jq -rn --arg s "$title" '$s|@uri')"; fi
+    printf 'content-type: application/octet-stream\n'
+  } > "$hdr"
+  code="$(curl -sS --max-time "${ADMIN_TIMEOUT:-300}" -o "$out" -w '%{http_code}' -X POST -H "@$hdr" \
+    --data-binary "@$file" "http://127.0.0.1:5000/api/admin/companies/${company}/library/documents")" || rc=$?
+  rm -f "$hdr"
+  if [ "$rc" != 0 ]; then rm -f "$out"; die "the API did not answer"; fi
+  case "$code" in
+    2??) cat "$out"; rm -f "$out" ;;
+    *) local msg; msg="$(jq -r '.error // empty' "$out" 2>/dev/null || true)"; rm -f "$out"; die "the API answered $code: $msg" ;;
+  esac
+}
+
+cmd_library() {
+  load_stack
+  local company sub="${1:-list}" file="" title="" id
+  company="$(the_company)"
+  case "$sub" in
+    list)
+      admin_call GET "/companies/${company}/library" \
+        | jq -r '"library: \(if .on then "on" else "off (qm-onprem feature library on)" end), \(.count) document(s), \((.totalBytes // 0) / 1048576 | floor) MB of files",
+                 (.documents[] | "\(.id)\t\(.statusText)\t\(if .pages then "\(.pages) p.\t" else "" end)\(.title)\(if .error then "\t(\(.error))" else "" end)")'
+      ;;
+    add)
+      shift
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --title) title="${2:-}"; shift 2 ;;
+          -*) die "usage: qm-onprem library add <file> [--title <title>]" ;;
+          *) [ -z "$file" ] || die "add one file at a time"; file="$1"; shift ;;
+        esac
+      done
+      [ -n "$file" ] || die "usage: qm-onprem library add <file> [--title <title>]"
+      if [ ! -f "$file" ] || [ ! -r "$file" ]; then die "no readable file at $file"; fi
+      [ "${#title}" -le 200 ] || die "the title must be at most 200 characters"
+      library_upload "$company" "$file" "$title" \
+        | jq -r 'if .requeued then "queued again: \(.document.id)\t\(.document.title)" elif .duplicate then "already in the library: \(.document.id)\t\(.document.title) (\(.document.statusText))" else "added: \(.document.id)\t\(.document.title) (\(.document.statusText))" end'
+      log "it is read and indexed in the background; 'qm-onprem library list' shows when it is ready"
+      ;;
+    retry)
+      admin_call POST "/companies/${company}/library/retry" | jq -r '"queued again: \(.requeued) document(s)"'
+      ;;
+    remove)
+      id="${2:-}"
+      [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "usage: qm-onprem library remove <document id> (ids are in 'qm-onprem library list')"
+      admin_call DELETE "/companies/${company}/library/documents/${id}" | jq -r '"removed: \(.removed.title)"'
+      ;;
+    *) die "usage: qm-onprem library [list | add <file> [--title <title>] | retry | remove <document id>]" ;;
+  esac
+}
+
 cmd_prompt() {
   load_stack
   local company action="${1:-list}" title text id body
@@ -769,5 +831,6 @@ case "${1:-}" in
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]}" >&2; exit 1 ;;
+  library)     shift; cmd_library "$@" ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]}" >&2; exit 1 ;;
 esac

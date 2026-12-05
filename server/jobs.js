@@ -120,6 +120,16 @@ async function backfillEmbeddings() {
   }
 }
 
+const LIBRARY_INDEX_MS = 60 * 1000;
+
+async function indexLibrary() {
+  try {
+    if (!(await _acquireJobLock('library-index', 50))) return;
+    await require('./library/indexer').tick();
+  } catch (err) {
+    logger.error('jobs', `Library indexing failed: ${err.message}`);
+  }
+}
 
 function startBackgroundJobs() {
   const initialDelay = setTimeout(() => {
@@ -138,10 +148,12 @@ function startBackgroundJobs() {
     setInterval(backfillEmbeddings, EMBED_BACKFILL_MS).unref();
     rollUpUsageLedger();
     setInterval(rollUpUsageLedger, LEDGER_ROLLUP_MS).unref();
+    indexLibrary();
+    setInterval(indexLibrary, LIBRARY_INDEX_MS).unref();
   }, 30_000);
   initialDelay.unref();
 
   logger.info('jobs', `Background jobs scheduled — chunk pruning every ${MEM.pruneIntervalMs / 3_600_000}h, max age ${MEM.chunkMaxAgeDays} days`);
 }
 
-module.exports = { startBackgroundJobs, endExpiredGrace, sweepCompanyBudgets, pruneCompanyActivity, pruneMadeFiles, backfillEmbeddings, rollUpUsageLedger };
+module.exports = { startBackgroundJobs, endExpiredGrace, sweepCompanyBudgets, pruneCompanyActivity, pruneMadeFiles, backfillEmbeddings, rollUpUsageLedger, indexLibrary };

@@ -114,7 +114,7 @@ async function teiEmbed(texts, {
   return out;
 }
 
-const VECTOR_COLUMNS = [['user_memory', 'embedding'], ['memory_chunks', 'embedding']];
+const VECTOR_COLUMNS = [['user_memory', 'embedding'], ['memory_chunks', 'embedding'], ['kb_chunks', 'embedding']];
 
 async function alignVectorColumns(query, dims = embeddingDims()) {
   const changed = [];
@@ -134,7 +134,7 @@ async function alignVectorColumns(query, dims = embeddingDims()) {
       await query(`ALTER TABLE ${table} ALTER COLUMN ${column} TYPE vector(${dims})`);
       changed.push(`${table}.${column}: ${have} -> ${dims}`);
     } else {
-      problems.push(`${table}.${column} holds ${n} vector(s) of ${have} numbers and the embedding model gives ${dims}: memory search cannot use them until they are made again with this model`);
+      problems.push(`${table}.${column} holds ${n} vector(s) of ${have} numbers and the embedding model gives ${dims}: search cannot use them until they are made again with this model`);
     }
   }
   return { changed, problems };
