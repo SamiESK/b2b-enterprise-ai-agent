@@ -1,6 +1,6 @@
 # Actions log
 
-Last updated: 2026-12-04 21:42 UTC
+Last updated: 2026-12-05 13:00 UTC
 
 Every feature and fix installed on a server or released as an app, newest
 first. One row per install or release. Times are UTC.
@@ -21,6 +21,9 @@ possible, or in a small pull request of its own right after the install.
 
 | When (UTC) | Where | Kind | What | Version | Issue | Pull request | By | Result |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-05 12:58 | GOFSCO, server | setting | Data analysis switched back on with `qm-onprem feature` (the #88 fix and sandbox 1.2.2 are in v1.2.0-rc.1); client admin page section `people` switched on with `qm-onprem admin-page` (the #91 fix is in the release). Other admin page sections still off | server `v1.2.0-rc.1` | #88, #91 | #104, #96 | Sami | done, retest pending |
+| 2026-12-05 12:56 | GOFSCO, server | update | New stack bundle laid from the tag (`bootstrap.sh`), then `qm-onprem update v1.2.0-rc.1`. Health ok, license active (25 seats), certificate fingerprint matches the one the apps pin, analysis sandbox 1.2.2 pinned by digest, running healthy under runsc. No database backup was taken before the update; one to be taken after | server `v1.2.0-rc.1`; sandbox 1.2.2 | | #148, #150 | Sami | installed, retest pending |
+| 2026-12-05 11:55 | GOFSCO, test apps | release | Test apps built from `v1.2.0-rc.1` by Promote (stage test): Windows signed, Mac signed and notarized. Kept on the run's page, not published | app 1.2.0-rc.1 | | #150 | Sami | built, retest pending |
 | 2026-12-04 16:08 | GOFSCO, server | setting | Client admin page (all four sections) and data analysis switched off with `qm-onprem admin-page` and `qm-onprem feature`, until a tagged release fixes #91 and #88. Checked: the organization list is empty without sign-in, data analysis off | server `d99a81e` | #88, #91 | | EWP | done |
 | 2026-12-04 14:58 | GOFSCO, server | feature | One install: notes only when asked (also inside file requests); agent name per company, GOFSCO's set to "GOFSCO AI Agent" with `qm-onprem agent-name` (company stays "GOFSCO"); client admin web page at `/admin`, view only, all four sections switched on with `qm-onprem admin-page`; usage ledger (every model and tool call, priced at list price, `qm-onprem usage-export`). New stack bundle laid (new `qm-onprem`); database backed up and logs saved first. Checked: health ok, page served, sections refuse without sign-in, export writes its files. `d99a81e` is a `dev` commit, not a release: against CLAUDE.md rule 2 (#84) | server `d99a81e` (dev, not a release) | #64, #70, #72, #75 | #71, #73, #74, #76 | EWP | installed, retest pending |
 | 2026-12-04 14:20 | GOFSCO, server | setting | Company name set to "GOFSCO AI Agent" at about 13:59, then back to "GOFSCO" at about 14:20: it was decided that the company stays GOFSCO and the app and agent are named "GOFSCO AI Agent". The app name is in `clients/gofsco/client.json` for the next build; the agent name waits for #71 | server `ff7296f` | #68, #70 | #69 | EWP | done |
