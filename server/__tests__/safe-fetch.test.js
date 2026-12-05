@@ -90,7 +90,7 @@ describe('wiring: every MCP request goes through safeFetch', () => {
   it('the SDK\'s auth() and the transport each run in ONE place, on mcpFetch, which is safeFetch', () => {
     expect(client).toMatch(/function mcpFetch\(input, init = \{\}\) \{[\s\S]{0,400}?return safeFetch\(input, \{ \.\.\.init, headers \}\);/);
     expect(client).toMatch(/return mcpAuthorize\(provider, \{ \.\.\.opts, fetchFn: mcpFetch \}\);/);
-    expect(client).toMatch(/new StreamableHTTPClientTransport\(new URL\(serverUrl\), \{ authProvider: provider, fetch: mcpFetch \}\)/);
+    expect(client).toMatch(/new StreamableHTTPClientTransport\(new URL\(serverUrl\), \{ authProvider: provider, fetch: limit \? limit\(mcpFetch\) : mcpFetch \}\)/);
     expect((client.match(/mcpAuthorize\(/g) || []).length).toBe(1);
     expect((client.match(/new StreamableHTTPClientTransport\(/g) || []).length).toBe(1);
     expect(client).toMatch(/await authorize\(provider, \{ serverUrl \}\)/);
