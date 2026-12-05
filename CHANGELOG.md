@@ -34,6 +34,20 @@ An entry:
 - Effect: Nothing changes until the company switch `library` is turned on (off by default). Then the operator adds company documents with `qm-onprem library add|list|remove`. The server reads PDF (page by page, new), Word, PowerPoint, Excel, Markdown and text in a worker with memory and time limits, cuts them into passages with their page or section, and indexes them with the server's own TEI and an Arabic and English word index. A document that failed (for example during a TEI restart) is queued again by `qm-onprem library retry` or by adding the same file again. Plan disk for about 9 times the library's size, since backups hold the files (ADR 0051). Answers do not use the library yet (part 2). Issues #121, #114, #141.
 - Pull request: #128
 
+### 2026-12-04  Data sources: large results and slow sources are limited
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: A data source answer is used up to 200,000 characters and is cut while it is read, so a 50 MB answer no longer fills memory or a $1+ prompt; the agent and the user are told only part was read, and the agent can ask for a narrower search or the next page. A call that does not answer is given up after 45 s, and the answer says it did not answer in time instead of "nothing matched". Calls at once are limited per data source (4), per company (6) and per server (16), so one company's slow source does not hold up another, and one question reads at most 400,000 characters from data sources. Settings: `MCP_RESULT_MAX_CHARS`, `MCP_CALL_TIMEOUT_MS`, `MCP_MAX_PARALLEL_SOURCE`, `MCP_MAX_PARALLEL_COMPANY`, `MCP_MAX_PARALLEL`, `MCP_TURN_MAX_CHARS`. Issue #111.
+- Pull request: #125
+
+### 2026-12-04  Data analysis sandbox: tested under gVisor, memory held by the kernel, runc refused (sandbox 1.2.2)
+- Requested by: internal (review)
+- Area: infra, server
+- Needs: server update and the new stack bundle; sandbox image 1.2.2, released in two steps (publish from `sandbox-v1.2.2`, then the pin pull request)
+- Effect: CI runs the sandbox's isolation tests under gVisor as well as runc. Under gVisor a job could write to a shared `/tmp`, kept System V shared memory and message queues after it ended, and had one process more than its limit; all are fixed. Memory is held by the kernel: 1 GB per process and 2 processes or threads per job, so two jobs never exceed 4 GB; the container gets that plus 1.5 GB (`qm-onprem` sizes it from the server, at least 5.5 GB), and memory files are refused. `qm-onprem` does not start the sandbox under runc unless `SANDBOX_ALLOW_RUNC=1`. The API's 75 seconds start when the job is sent; when it gives up, the job is stopped and the run is not counted, unless its result had started to arrive. Issue #88.
+- Pull request: #104
+
 ### 2026-12-04  Prompt library (server)
 - Requested by: internal
 - Area: server, infra
