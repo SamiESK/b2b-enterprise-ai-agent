@@ -1,6 +1,6 @@
 # Long tasks
 
-Last updated: 2026-12-04 21:50 UTC
+Last updated: 2026-12-05 09:58 UTC
 Maintained by: EWP
 Status: draft
 
@@ -109,6 +109,8 @@ to build first.
 - Checks go through the data source limits of #111: a result over 200,000
   characters is cut while it is read, and the answer says so. Jobs take turns
   across companies, so one company's many jobs do not keep another's waiting.
+- The written answer is at most 4,000 tokens; one that reaches that limit
+  ends with a note that it was cut (ADR 0045).
 - Only models whose price the server knows can run jobs (today the Anthropic
   models in the price table). Prices for other providers are added when a
   client needs them.

@@ -4,7 +4,8 @@ const budget = require('./jobBudget');
 
 const RESULT_MAX = 200_000;
 const LINES_MAX = 60_000;
-const FINISH_MAX_TOKENS = 2000;
+const FINISH_MAX_TOKENS = 4000;
+const CUT_NOTE = '(This answer was cut: it reached the length limit for one answer. Ask for the rest, or for a shorter version.)';
 const POLL_FAILS_MAX = 3;
 const ENDPOINT = 'long-task';
 
@@ -134,15 +135,19 @@ async function run(row, ctx) {
     };
   }
   let usage = null;
+  let ranOut = false;
   const t0 = ctx.now();
-  const answer = await ctx.abortable(ctx.deps.complete(FINISH_SYSTEM, user, model, FINISH_MAX_TOKENS, { onUsage: (u) => { usage = u; } }));
+  const answer = await ctx.abortable(ctx.deps.complete(FINISH_SYSTEM, user, model, FINISH_MAX_TOKENS, {
+    onUsage: (u) => { usage = u; },
+    onFinish: (reason) => { if (reason === 'length') ranOut = true; },
+  }));
   ctx.deps.meter(row.user_id, { endpoint: ENDPOINT, model, usage: usage || undefined, inputText: FINISH_SYSTEM + user, outputText: answer, durationMs: ctx.now() - t0 });
   const est = { inputTokens: Math.ceil((FINISH_SYSTEM.length + user.length) / budget.CHARS_PER_TOKEN), outputTokens: Math.ceil(String(answer || '').length / budget.CHARS_PER_TOKEN) };
   const cost = budget.actual(model, usage, est);
   spent += cost == null ? worst : cost;
   const clean = String(answer || '').trim();
   if (!clean) return { state: 'failed', error: 'No answer came back from the AI model.', spentUsd: spent };
-  return { state: 'done', text: clean, spentUsd: spent };
+  return { state: 'done', text: ranOut ? `${clean}\n\n${CUT_NOTE}` : clean, spentUsd: spent };
 }
 
 async function cancelSource(row, deps) {
@@ -151,4 +156,4 @@ async function cancelSource(row, deps) {
   return deps.cancel(input.serverId, row.user_id, input.job);
 }
 
-module.exports = { run, cancelSource, finishMessage, FINISH_SYSTEM, FINISH_MAX_TOKENS, RESULT_MAX, POLL_FAILS_MAX, ENDPOINT };
+module.exports = { run, cancelSource, finishMessage, FINISH_SYSTEM, FINISH_MAX_TOKENS, CUT_NOTE, RESULT_MAX, POLL_FAILS_MAX, ENDPOINT };

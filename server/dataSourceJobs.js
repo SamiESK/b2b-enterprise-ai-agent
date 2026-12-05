@@ -104,6 +104,77 @@ function _resultText(v, fallback) {
   return fallback;
 }
 
+function _cutJob(text) {
+  const s = String(text || '');
+  let i = 0;
+  const ws = () => { while (i < s.length && ' \t\r\n'.includes(s[i])) i++; };
+  const str = () => {
+    const start = ++i;
+    while (i < s.length) {
+      if (s[i] === '\\') i += 2;
+      else if (s[i] === '"') return s.slice(start, i++);
+      else i++;
+    }
+    return null;
+  };
+  const skip = () => {
+    ws();
+    if (i >= s.length) return false;
+    if (s[i] === '"') return str() !== null;
+    if (s[i] === '{' || s[i] === '[') {
+      let depth = 0;
+      while (i < s.length) {
+        const c = s[i];
+        if (c === '"') { if (str() === null) return false; continue; }
+        if (c === '{' || c === '[') depth++;
+        else if (c === '}' || c === ']') depth--;
+        i++;
+        if (depth === 0) return true;
+      }
+      return false;
+    }
+    while (i < s.length && !',}] \t\r\n'.includes(s[i])) i++;
+    return i < s.length;
+  };
+  const object = (each) => {
+    ws();
+    if (s[i] !== '{') return false;
+    i++;
+    for (;;) {
+      ws();
+      if (i >= s.length) return false;
+      if (s[i] === '}') { i++; return true; }
+      if (s[i] === ',') { i++; continue; }
+      if (s[i] !== '"') return false;
+      const key = str();
+      if (key === null) return false;
+      ws();
+      if (s[i] !== ':') return false;
+      i++;
+      if (!each(key)) return false;
+    }
+  };
+  const out = { status: null, result: null };
+  object((key) => (key !== 'job' ? skip() : object((k) => {
+    ws();
+    if (k === 'status' && s[i] === '"') {
+      const v = str();
+      if (v === null) return false;
+      out.status = v;
+      return true;
+    }
+    if (k === 'result' && out.result === null) out.result = i;
+    return skip();
+  })));
+  return out;
+}
+
+function _cutResult(text, at) {
+  const s = String(text || '');
+  if (s[at] !== '"') return s.slice(at);
+  return require('./integrations/mcpLimits').jsonString(s, at + 1).text;
+}
+
 function readPoll(result, text, { cut = false, chars = null } = {}) {
   const parsed = _parsed(result);
   const p = parsed || {};
@@ -111,9 +182,12 @@ function readPoll(result, text, { cut = false, chars = null } = {}) {
   let status = STATUSES[String(j.status || '').toLowerCase()];
   if (_obj(result) && result.isError === true) return { status: 'failed', progress: null, error: _cleanProgress(text) || 'the data source answered with an error' };
   if (!parsed && cut) {
-    const m = /"status"\s*:\s*"([a-z_]+)"/i.exec(String(text || '').slice(0, 2000));
-    status = m ? STATUSES[m[1].toLowerCase()] : null;
-    if (status === 'done') return { status, progress: null, text: String(text || ''), chars: Math.max(Number(chars) || 0, String(text || '').length), cut: true };
+    const found = _cutJob(text);
+    status = found.status != null ? STATUSES[found.status.toLowerCase()] : (found.result != null ? 'done' : null);
+    if (status === 'done') {
+      const body = found.result != null ? _cutResult(text, found.result) : String(text || '');
+      return { status, progress: null, text: body, chars: Math.max(Number(chars) || 0, String(text || '').length), cut: true };
+    }
   }
   if (!status) return { status: 'failed', progress: null, error: 'the data source sent an answer that is not a job status' };
   if (status === 'running') return { status, progress: _cleanProgress(j.progress) };

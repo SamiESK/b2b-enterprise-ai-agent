@@ -186,5 +186,5 @@ const inFlight = () => ({ busy: _slots.all, waiting: _slots.waiting.length, comp
 
 module.exports = {
   DEFAULTS, resultMaxChars, callTimeoutMs, maxParallel, maxParallelCompany, maxParallelSource, turnMaxChars, readMaxBytes,
-  sizeText, limitError, timeoutError, cutNote, readCapped, salvageText, cappedFetch, acquire, inFlight,
+  sizeText, limitError, timeoutError, cutNote, readCapped, salvageText, jsonString: _jsonString, cappedFetch, acquire, inFlight,
 };

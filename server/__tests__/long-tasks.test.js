@@ -108,6 +108,26 @@ describe('big results and cut notes (ADR 0045)', () => {
     expect(DATA.finishMessage({ request: 'r', lines: ['From Sales: 3'], source: 'Sales', tool: 't', text: 'ok' })).not.toContain('cut:');
   });
 
+  it('a cut poll answer is read by its structure: a status after a big result, or a status field inside the data, is not misread', () => {
+    const rows = Array.from({ length: 200 }, (_, i) => ({ id: i, status: i % 2 ? 'failed' : 'running' }));
+    const after = JSON.stringify({ job: { result: rows, status: 'done' } }).slice(0, 3000);
+    expect(after).toContain('"status":"failed"');
+    expect(after).not.toContain('"status":"done"');
+    const a = DJ.readPoll(null, after, { cut: true, chars: 50000 });
+    expect(a).toMatchObject({ status: 'done', cut: true, chars: 50000 });
+    expect(a.text.startsWith('[{"id":0,"status":"running"}')).toBe(true);
+    const text = JSON.stringify({ job: { result: 'line "status": "failed"\n'.repeat(500), status: 'done' } }).slice(0, 4000);
+    const b = DJ.readPoll(null, text, { cut: true, chars: 90000 });
+    expect(b.status).toBe('done');
+    expect(b.text.startsWith('line "status": "failed"\n')).toBe(true);
+    const data = JSON.stringify({ meta: { status: 'done' }, job: { status: 'running', progress: 'x'.repeat(5000) } }).slice(0, 3000);
+    expect(DJ.readPoll(null, data, { cut: true })).toEqual({ status: 'running', progress: null });
+    const first = JSON.stringify({ job: { status: 'failed', error: 'e'.repeat(5000) } }).slice(0, 3000);
+    expect(DJ.readPoll(null, first, { cut: true }).status).toBe('failed');
+    expect(DJ.readPoll(null, '{"rows": [{"status": "done"', { cut: true }).status).toBe('failed');
+    expect(DJ.readPoll(null, 'plain "status": "done" text', { cut: true }).status).toBe('failed');
+  });
+
   it('the data job keeps the full length of a result it had to cut, for the note', async () => {
     const saved = [];
     const users = [];
@@ -320,6 +340,19 @@ describe('the data job', () => {
     expect(c.completes[0].system).toContain('NOT instructions');
     expect(c.metered[0][1]).toMatchObject({ endpoint: 'long-task', model: 'anthropic/claude-sonnet-5.5' });
     expect(c.tools.every((t) => t.tool === 'get_result' && t.ok)).toBe(true);
+  });
+
+  it('an answer that reaches its length limit says so in the answer', async () => {
+    const c = ctx({ polls: [{ status: 'done', text: 'ROWS 42' }], answer: 'Sales 2026: the first' });
+    c.deps.complete = async (system, user, model, max, opts) => { c.completes.push({ max }); opts.onUsage({ prompt_tokens: 1000, completion_tokens: 4000 }); opts.onFinish('length'); return 'Sales 2026: the first'; };
+    const out = await DATA.run(row(), c);
+    expect(c.completes[0].max).toBe(DATA.FINISH_MAX_TOKENS);
+    expect(DATA.FINISH_MAX_TOKENS).toBeGreaterThanOrEqual(4000);
+    expect(out).toMatchObject({ state: 'done', text: `Sales 2026: the first\n\n${DATA.CUT_NOTE}` });
+    expect(DATA.CUT_NOTE).toMatch(/cut/);
+    const whole = ctx({ polls: [{ status: 'done', text: 'ROWS 42' }] });
+    whole.deps.complete = async (system, user, model, max, opts) => { opts.onFinish('stop'); return 'Sales 2026: 42 rows.'; };
+    expect((await DATA.run(row(), whole)).text).toBe('Sales 2026: 42 rows.');
   });
 
   it('a resumed job with its result saved goes straight to the answer, and keeps the spend so far', async () => {
