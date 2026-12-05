@@ -1,6 +1,6 @@
 # PRD: The enterprise AI agent
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:42 UTC
 Maintained by: EWP
 Status: draft
 
@@ -27,7 +27,7 @@ Each client gets a white-labelled app with its own name and logo.
 
 | Client | Delivery | State |
 |---|---|---|
-| GOFSCO | On-prem: one server of their own, used for test and live (no staging) | Server running and healthy, licence active. Windows desktop app v1.1.0 is a test build; it is not yet published to live. One user today: the owner |
+| GOFSCO | On-prem: one server of their own, used for test and live (no staging) | Server running and healthy, licence active. Windows desktop app v1.1.0 is a test build; it is not yet published to live. One user today: a tester |
 | MODHS | Cloud: a server we run for them | On hold |
 
 ## Users and their jobs
@@ -202,7 +202,7 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | Memory notes written | Every exchange that should make a note does, also when the provider is down (after the local model) |
 | Cost shown to admins | Within 10 percent of the provider's bill |
 | Open problems | Each one has an issue; fixed server problems retested before close |
-| Adoption at GOFSCO | More users than the owner alone once v1.1.1 or later is live |
+| Adoption at GOFSCO | More than one user once v1.1.1 or later is live |
 
 ## Risks and open questions
 
