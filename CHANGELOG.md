@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+- **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.
+
 - **Your own numbers are worked out, not searched for.** A request that carries its own table of numbers ("here are our monthly sales… make a forecast and a chart") went to web search because "forecast" sounds like the weather; with web search on, data analysis was not offered, so the chart was never made and the answer said it was. Such a request now brings its own data, like an attached file, and gets data analysis. Years alone do not count, so "AAPL in 2020, 2021…" still searches.
 
 - **A strip you open yourself stays open, for real this time.** The fix in v1.1.1 never reached the strip: the message that says "the person opened it" was wired to the pill's bridge, not the strip's, so the strip still minimized itself 5 seconds after an answer. It is on the strip's bridge now, and a new check loads the real bridge and fails if anything the strip page calls is missing from it.
