@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+- **A strip you open yourself stays open, for real this time.** The fix in v1.1.1 never reached the strip: the message that says "the person opened it" was wired to the pill's bridge, not the strip's, so the strip still minimized itself 5 seconds after an answer. It is on the strip's bridge now, and a new check loads the real bridge and fails if anything the strip page calls is missing from it.
+
 ## v1.2.0-rc.1, 2026-12-05
 
 ### 2026-12-05  On-prem servers run sandbox 1.2.2
