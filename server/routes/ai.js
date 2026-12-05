@@ -1515,6 +1515,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
     }
 
     if (!_continuing) {
+      const _madeOwnVisual = _analysisDone || _analysisCharts.length > 0 || !!_made.file;
       let imgQuery = null;
       let imgMode = 'gallery';
       if (imgDecision !== undefined) {
@@ -1526,6 +1527,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
           intent:           _intentLabel,
           hasScreenContext: _hasShot || _hasScreenText,
           isLocalLookup:    _isLocalLookup,
+          madeOwnVisual:    _madeOwnVisual,
         });
         if (verdict.show) {
           imgQuery = terms;
@@ -1554,6 +1556,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             terms: imgQuery, command: command || '', paste: _pasteDecision,
             intent: _intentLabel, hasScreenContext: _hasShot || _hasScreenText,
             isLocalLookup: _isLocalLookup,
+            madeOwnVisual: _madeOwnVisual,
           });
           if (!v.show) {
             logger.info('ai', `[images] suppressed derived query "${imgQuery}" — ${v.reason}`);
