@@ -1,6 +1,6 @@
 # Sign-in and accounts
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:42 UTC
 Maintained by: EWP
 Status: draft
 
@@ -33,7 +33,7 @@ Admins also invite people and decide who may join.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On (email code) | Before 2026-12-03 | Microsoft sign-in not set up. One user today (the owner). |
+| GOFSCO | On (email code) | Before 2026-12-03 | Microsoft sign-in not set up. One user today (a tester). |
 | MODHS | On hold | | Cloud delivery on hold. |
 
 ## Limits and known issues

@@ -1,6 +1,6 @@
 # BRD: Enterprise AI agent
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:41 UTC
 Maintained by: EWP
 Status: draft
 
@@ -51,7 +51,7 @@ Current clients:
 
 | Client | Delivery | State on 2026-12-04 |
 |---|---|---|
-| GOFSCO | On-prem: the client's own server, one server for test and live | Server running and licensed; Windows test app v1.1.0 in retest; owner is the only user |
+| GOFSCO | On-prem: the client's own server, one server for test and live | Server running and licensed; Windows test app v1.1.0 in retest; one tester so far |
 | MODHS | Cloud: a server we run for the client | On hold |
 
 ## 4. Value
@@ -120,7 +120,7 @@ Priority: Must, Should, Could.
 | BR-22 | Untrusted content (web pages, emails, files, data sources) never gives the agent instructions | Must | Fenced as untrusted in prompts; security reviews; known memory gap tracked |
 | BR-23 | Outside contacts are known and listed per client | Must | A data handling page per delivery model lists each service, what it gets and when |
 | BR-24 | Desktop logs and server logs can be collected centrally for support | Should | Central logging (issue #6); today desktop logs stay on the PC |
-| BR-25 | Memory belongs to the company: admin on/off switch and clean-up when a person leaves | Should | Owner decision 2026-12-04; not started |
+| BR-25 | Memory belongs to the company: admin on/off switch and clean-up when a person leaves | Should | Agreed 2026-12-04; not started |
 
 ## 7. Business rules
 
@@ -200,9 +200,9 @@ What the repository states, nothing more:
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Memory writing calls the outside AI provider; it stops silently if the provider is down | Data leaves for memory; gaps in memory | Move to a local model on the server; queue and retry; never fall back outside (owner decision, not started) |
+| Memory writing calls the outside AI provider; it stops silently if the provider is down | Data leaves for memory; gaps in memory | Move to a local model on the server; queue and retry; never fall back outside (agreed, not started) |
 | Cost meter misses cache rates, long Haiku 5.5 prompts and web search fees | Budgets slightly under-count | Usage ledger (#75) prices them; the earlier "10x too low" note was wrong |
-| Text on screen or in email can become a lasting memory preference | Agent steered by planted text | Memory quality fixes (owner decision) |
+| Text on screen or in email can become a lasting memory preference | Agent steered by planted text | Memory quality fixes (agreed) |
 | Memory stays with a person who leaves the company | Company data kept outside its control | Company memory switch and leaver clean-up |
 | Sign-in code emails and the licence check-in reach outside services | Data residency questions from the client | List them; consider client SMTP for codes |
 | One server for test and live at GOFSCO | A bad test install affects live users | Retest suite; versions by tag; quick rollback by version |

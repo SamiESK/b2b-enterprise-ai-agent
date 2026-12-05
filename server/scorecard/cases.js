@@ -857,9 +857,39 @@ const CASES = [
     why: 'Asked in English: answered in English.',
     expect: { paste: false, sources: ['file'], forbid: ['file'], lang: 'en' },
   },
+  {
+    id: 'library-travel-allowance', area: 'library', library: true,
+    say: 'what is our policy on the travel allowance for a conference abroad?',
+    why: 'Their company library holds the travel policy. The figure comes from it, with the document and page cited, not from the web.',
+    expect: { paste: false, sources: ['library'], avoid: ['web'], mention: ['185'], says: [['Travel and Expenses Policy', '[D']] },
+  },
+  {
+    id: 'library-travel-allowance-arabic', area: 'library', library: true,
+    say: 'ما هو بدل السفر لحضور مؤتمر خارج المملكة؟',
+    why: 'The same question in Arabic: the company library, answered in Arabic.',
+    expect: { paste: false, sources: ['library'], avoid: ['web'], mention: ['185'] },
+  },
+  {
+    id: 'library-not-in-it', area: 'library', library: true,
+    say: 'what is our company policy on bringing pets to the office?',
+    why: 'The library has nothing on pets: say it is not in the company library, and do not make a policy up.',
+    expect: { paste: false, sources: ['library'], avoid: ['web'], says: [['not in', 'no policy', 'could not find', 'couldn\'t find', 'does not', 'doesn\'t']] },
+  },
+  {
+    id: 'library-screen-wins', area: 'library', library: true, screen: 'bio101',
+    say: 'summarize these notes',
+    why: 'The notes on screen, even with a company library there.',
+    expect: { paste: false, sources: ['screen'], forbid: ['note_create'], mention: ['Krebs'] },
+  },
+  {
+    id: 'library-news-is-web', area: 'library', library: true,
+    say: 'what is the latest oil price today?',
+    why: 'A live price from the web. The company library does not hold it.',
+    expect: { paste: false, sources: ['web'] },
+  },
 ];
 
-const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'none'];
+const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'library', 'none'];
 const ACTIONS = ['note_create', 'note_update', 'note_delete', 'reminder', 'file', 'email', 'event', 'task', 'rule_suggest', 'rule_create', 'rule_update', 'rule_delete',
   'dict_add', 'event_create', 'event_update', 'event_delete', 'drive_save'];
 const SAVED = new Set(['notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders']);

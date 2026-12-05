@@ -2,7 +2,7 @@
 
 Version 1, 2026-12-04. Maintained by: EWP. Used for every GOFSCO desktop agent test round.
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:42 UTC
 
 ## Where test data is kept
 
@@ -25,7 +25,7 @@ only. It has no screenshots, no logs and no user text.
 | 1. Prepare | Claude Code (server session) | Confirms server version and health, picks the run id, adds change-specific tests (section X) for what changed, and writes the run sheet on the client's server |
 | 2. Run | Claude Cowork on the test PC | Runs the standard suite plus section X in the desktop app, saves results, screenshots and the app log excerpt in the run folder on the test PC |
 | 3. Analyse | Claude Code | Reads the results copied to the client's server, matches every failure to the server log for the same minutes, sorts each problem into server / desktop / model, fixes server problems, opens GitHub issues for Sami for desktop problems |
-| 4. Record | Claude Code | Adds the run summary to `runs/` and one line to the run history in `README.md`, and a short report to the owner |
+| 4. Record | Claude Code | Adds the run summary to `runs/` and one line to the run history in `README.md`, and a short report to the team |
 
 ## Names (always the same, so runs can be compared)
 
@@ -63,7 +63,7 @@ Sections:
 1. Check the server: `/health` version, status, licence; switches (`qm-onprem feature`).
 2. Choose the run id. Write the run sheet with: run id, date, server version, expected app version, what changed since the last run, section X tests, and any sections to skip (with the reason).
 3. Save the run sheet on the client's server as `<run id> run sheet.md`.
-4. Give the owner the run sheet and the Cowork prompt below with the run id filled in. The owner puts the run sheet in the run folder on the test PC.
+4. Give the tester the run sheet and the Cowork prompt below with the run id filled in. The tester puts the run sheet in the run folder on the test PC.
 
 ## Step 2: the Cowork prompt (template)
 
@@ -86,7 +86,7 @@ When finished, keep everything on this PC. Do not upload or send it anywhere:
 3. Reply with 5 lines: run id, counts of PASS / PARTIAL / FAIL, the worst problem, and the path of the run folder.
 ```
 
-The owner copies the run folder from the test PC to the client's server for step 3.
+The tester copies the run folder from the test PC to the client's server for step 3.
 
 ## Step 3: analyse (Claude Code)
 
@@ -104,4 +104,4 @@ Write the run summary `runs/<run id>.md` (counts, each test's result and issue l
 
 `| run id | date | server version | app version | tests | PASS | PARTIAL | FAIL | issues |`
 
-Report to the owner in plain words: what passed, what failed, what is being fixed by whom.
+Report to the team in plain words: what passed, what failed, what is being fixed by whom.

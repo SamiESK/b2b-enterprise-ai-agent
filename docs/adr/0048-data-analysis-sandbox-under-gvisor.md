@@ -2,7 +2,7 @@
 
 Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami)
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 22:00 UTC
 
 ## Context
 
@@ -43,16 +43,38 @@ each job as a new user from a pool, in a fresh folder on its slot's own
 256 MB memory disk. All capabilities are dropped except the five the runner
 needs to switch users and kill a job (CHOWN, DAC_OVERRIDE, SETUID, SETGID,
 KILL), with `no-new-privileges`. A job has 30 seconds, 1 GB per process and
-8 processes, and a watchdog stops it if its processes use more than 1.5 GB
-together. After the job, the runner kills every process of that user and
+2 processes or threads, held by the kernel (RLIMIT_AS and RLIMIT_NPROC), so
+two jobs together never hold more than 4 GB. The runner refuses to start if
+jobs x processes x memory is above `SANDBOX_TOTAL_RSS_MB`. The container gets
+that plus 1.5 GB (job disks, runner, gVisor): `qm-onprem` sets it to a
+quarter of the server's memory, at least 5.5 GB and at most 8 GB. A watchdog
+also stops a job whose processes use more than 1.5 GB together, and the
+biggest job when all jobs together pass the shared cap. A seccomp filter
+refuses System V IPC and memory files, whose memory is not in a process's
+address space. After the job, the runner kills every process of that user and
 checks none is left before it reads a result. If it cannot confirm this, the
 job fails (fail closed) and that user is never used again.
+
+**Runtimes.** CI runs the isolation tests under runsc and under runc.
+`qm-onprem` does not start the sandbox under runc unless
+`SANDBOX_ALLOW_RUNC=1`. Under gVisor the container's `pids_limit` counts
+gVisor's host threads, and reaching it stops the whole sandbox; the job's own
+process limit keeps jobs far below it.
+
+**The image is pinned.** The stack's `sandbox.pin` holds the version, registry
+digest and config digest; the image is pulled and run by digest, and
+published only from a `sandbox-v<version>` tag on `dev` (two-step release,
+PR #106).
 
 **The model calls it as a plain function tool.** `server/agent/analysisLoop.js`
 and `server/sandboxClient.js` give the chat model a standard tool, so any
 model can use it. At most two jobs run at a time from the API, and more wait
 in a short queue. Results (numbers, tables, PNG charts) come back size-checked
-and are treated as untrusted data in the answer.
+and are treated as untrusted data in the answer. The API waits 75 seconds
+from when the job is sent (longer than the sandbox's worst case); waiting for
+a free slot has its own limit. When the API gives up, it hangs up, the runner
+stops the job, and the run is not counted against the daily limit, unless its
+result had started to arrive.
 
 **Off until switched on.** The `dataAnalysis` company switch is off unless
 set with `qm-onprem feature dataAnalysis on`.
@@ -71,16 +93,11 @@ set with `qm-onprem feature dataAnalysis on`.
 
 ## Open points
 
-These are open in issues and must be settled before this ADR is accepted:
+These must be settled before this ADR is accepted:
 
-- **#88:** the isolation tests run under runc in CI, never under runsc, the
-  runtime the client server uses. `mem_limit: 20g` may be more than the
-  server can spare, and the per-job memory total is checked only by a
-  watchdog. `SANDBOX_RUNTIME=runc` only logs a warning. The API's wait
-  (45 s) can be shorter than the sandbox's worst case. The issue asks to keep
-  data analysis off on a client server until this is done.
-- **#89:** the sandbox image is pulled by tag, not by digest, and can be
-  published from any branch. The issue asks to pin it by digest and publish
-  only from a tag on `dev` or behind an approval.
+- **Sandbox 1.2.2 release.** The runner changes from #88 reach a server only
+  after `sandbox-v1.2.2` is published and the pin pull request lands. No
+  client bundle is packed between #88 merging and that pin pull request: the
+  1.2.1 runner with the new compose settings is untested.
 - A third security review is still to be done before the switch is turned on
   for a client.

@@ -1,6 +1,6 @@
 # Local model for memory writing
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:41 UTC
 Maintained by: EWP
 Status: agreed (direction); work not started
 
@@ -46,7 +46,7 @@ address and no key, used for background jobs.
 | If the local model is down | The job is queued and retried. It never falls back to an outside provider |
 | Cost | Local calls cost nothing |
 
-The owner also decided, alongside this:
+Also agreed, alongside this:
 
 - a company switch for memory, and removal of a person's memory when they
   leave the company;
@@ -72,6 +72,6 @@ tool work; they will be pinned and recorded.
 
 ## Decision needed
 
-- The direction is agreed (2026-12-04). The owner said "not yet" to starting:
+- The direction is agreed (2026-12-04). Not started yet:
   confirm when work may begin.
 - After the speed test: confirm the model size (8B or 4B).

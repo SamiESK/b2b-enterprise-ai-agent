@@ -245,7 +245,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
       emit({ id, state: 'run', label: STEP_LABELS.run(out.runs) });
       const _t0 = Date.now();
       try {
-        const r = await run({ code, files: job.files }, { timeoutMs: Math.min(sandbox.LIMITS.RUN_TIMEOUT_MS, left) });
+        const r = await run({ code, files: job.files }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: Date.now() + left });
         try { require('../usageLedger').recordTool({ kind: 'sandbox', source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
         if (r.ok) {
           out.okRuns++;
@@ -266,7 +266,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
         out.steps.push(step); emit(step);
         logger.warn('analysis', `sandbox run failed: ${code2 || ''} ${String(e && e.message).slice(0, 160)}`);
         out.failure = code2 || 'sandbox';
-        if (release && ticket && e && e.neverSent === true) {
+        if (release && ticket && e && (e.neverSent === true || e.cancelled === true)) {
           try { await release(ticket); } catch (err) { logger.warn('analysis', `could not give back a run: ${err && err.message}`); }
         }
         reply({ error: (e && e.message) || 'the sandbox failed' });

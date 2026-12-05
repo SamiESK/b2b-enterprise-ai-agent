@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 20:09 UTC
+Last updated: 2026-12-05 10:03 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -95,6 +95,24 @@ Names and/or IPv4 CIDRs, comma-separated; `http` is allowed for these hosts.
 Leave it out for public pages only. It is separate from `QM_PRIVATE_HOSTS`: a
 data source listed there is not readable as a web page, and the other way
 round. Apply a change with `sudo qm-onprem update $(sudo qm-onprem version)`.
+
+### Data source limits
+
+Calls to the company's data sources (MCP) are limited so one large or slow
+source cannot slow the server for everyone. The defaults suit most servers;
+to change one, set it in `/etc/quickmind/settings.env`:
+
+```
+MCP_RESULT_MAX_CHARS=200000   # one result; the rest is not read
+MCP_TURN_MAX_CHARS=400000     # all data source results for one question
+MCP_CALL_TIMEOUT_MS=45000     # give up on a running call after this
+MCP_MAX_PARALLEL_SOURCE=4     # calls at once to one data source
+MCP_MAX_PARALLEL_COMPANY=6    # calls at once for one company
+MCP_MAX_PARALLEL=16           # calls at once on this server (backstop)
+```
+
+A cut result or a call that gave up is told to the user and the model. Apply
+a change with `sudo qm-onprem update $(sudo qm-onprem version)`.
 
 ### PowerPoint theme
 
@@ -315,14 +333,46 @@ Docker socket.
 
 Each job runs as a user of its own, never used before in this run of the
 service (from a pool of 10,000; when it runs out the service restarts), in a fresh folder on its slot's own 256 MB memory disk that
-the other slot cannot see. A job has 30 seconds, 1 GB per process and 8
-processes, and the runner stops it if its processes use more than 1.5 GB
-together. When it ends, the runner (not the job's user) kills every process of
-that user and checks none is left before it reads any result; if it cannot,
-the job fails, that user is never used again, and after three such users the
+the other slot cannot see. A job has 30 seconds, 1 GB per process and 2
+processes or threads (a typical pandas and chart job uses one process, one
+thread and about 400 MB).
+
+**Memory.** The kernel holds every job: each process is limited to 1 GB of
+address space (RLIMIT_AS) and each job to 2 processes or threads
+(RLIMIT_NPROC), so two jobs can never hold more than 2 x 2 x 1 GB = 4 GB, at
+any instant, without depending on the runner's polling. The runner refuses to
+start if that product is larger than `SANDBOX_TOTAL_RSS_MB`. The container's
+memory (`SANDBOX_MEM_LIMIT`) is that plus 1.5 GB for the two 256 MB job disks,
+the runner and gVisor: `qm-onprem` sets it to a quarter of the server's memory,
+at least 5.5 GB and at most 8 GB, or to `SANDBOX_MEM_MB`. On top of that the
+runner stops a job whose processes use more than 1.5 GB together, and the
+biggest job when all jobs together pass `SANDBOX_TOTAL_RSS_MB`. A job cannot
+make System V shared memory, semaphores, message queues or memory files
+(`memfd_create`): a seccomp filter refuses them, because their memory is not
+counted in a process's address space. `/tmp` is a tiny folder only the runner
+can use. A job that fills its slot's 256 MB disk gets "no space left"; its own
+output is lost with it, and the next job starts clean.
+
+When the API stops waiting for a job, it hangs up, the runner stops the job at
+once, and the run does not count against the user's daily limit. The API's 75
+seconds start when the job is sent (waiting for a free slot has its own 60
+second limit), longer than the sandbox can take. A job whose result has
+started to arrive is counted even if the API then gives up.
+
+When a job ends, the runner (not the job's user) kills every process of that
+user and checks none is left before it reads any result; if it cannot, the
+job fails, that user is never used again, and after three such users the
 service exits so Docker restarts it. Two jobs run at once and the rest wait.
-Jobs can still see the process list in `/proc` (names and owners, not each
-other's files); hiding it is not available in a container.
+Jobs can still see the process list in `/proc` (names and owners); another
+job's `environ`, `maps`, `mem`, open files, folders, stack and system call are
+refused, under both runtimes.
+
+CI runs the isolation tests under gVisor (runsc) and under runc. Under gVisor
+the container's `pids_limit` counts gVisor's own host threads, not the job's
+processes, and reaching it stops the whole sandbox (checked in CI in a
+throwaway container); the job's own process limit is what stops a fork bomb
+there. gVisor also allows one task more than RLIMIT_NPROC, so the runner sets
+it one lower there.
 
 Operator steps:
 
@@ -358,9 +408,11 @@ the server follows each new bundle. To hold a version, the operator sets
 `onprem.conf` with only `SANDBOX_TAG` follows the bundle.
 
 Other settings in `/etc/quickmind/onprem.conf`: `SANDBOX_RUNTIME` (`runsc`;
-`runc` only on a host that cannot run gVisor, and it is weaker), `SANDBOX=off`
-to never start it, `GVISOR_RELEASE` (the dated gVisor release). Each user may
-run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
+`runc` runs each job on the server's own kernel, so `qm-onprem` refuses to
+start the sandbox with it unless `SANDBOX_ALLOW_RUNC=1` is also set),
+`SANDBOX=off` to never start it, `GVISOR_RELEASE` (the dated gVisor release),
+`SANDBOX_MEM_MB` (the sandbox's memory in MB; see "Memory" above). Each user
+may run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
 `/etc/quickmind/settings.env`).
 
 Without the registry, put the image file in the bundle (see section 1):
@@ -389,6 +441,62 @@ with real `docker save` and `docker load` in both of Docker's image stores
 
 Pausing the server in the License Manager stops it within the hour; a server
 that cannot check in for 7 days stops on its own (ADR 0047).
+
+### Company library
+
+Company documents kept and indexed on this server (issues #121 and #114). It
+is off until the operator turns it on for the company, and documents can be
+added only while it is on.
+
+```bash
+sudo qm-onprem feature library on                              # for the company on this server
+sudo qm-onprem library add "/path/Travel Policy.pdf"           # title from the file name
+sudo qm-onprem library add handbook.docx --title "Staff handbook"
+sudo qm-onprem library list                                     # total size; id, status, pages, title, and why one failed
+sudo qm-onprem library retry                                    # queue every failed or too large document again
+sudo qm-onprem library remove <document id>                     # the file and its passages are deleted
+```
+
+PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), Markdown and text files
+are read. The same file added twice is kept once. Adding and removing are
+written to the company's change log.
+
+The API reads each file in a worker thread with its own memory limit and a
+time limit, then embeds the passages with the stack's TEI, a few at a time
+with short pauses so users' own requests are not held up. A file that cannot
+be read is marked with the reason (`could not be read`, `no text found` for a
+scanned PDF, `too large`); one that fails to embed is tried three times, about
+a minute apart, then marked `could not be read`. After a TEI outage, run
+`qm-onprem library retry`, or add the same file again: a failed or too large
+document is queued again instead of being reported as already there.
+
+When the embedding model changes but keeps its size, documents are indexed
+again by themselves and the old passages stay in use until the new ones are
+ready. When the size changes (`EMBEDDINGS_DIMS`), the stored vectors cannot be
+used with the new model: documents are indexed again for word search only, and
+search uses words only, until the API restarts with no vectors left in
+`kb_chunks`; the start-up then resizes the column and the documents are
+embedded again with the new size. If the server's embedder is not local (not
+TEI), documents are indexed for word search only, so their text does not
+leave the server.
+
+The originals are kept in the database (`kb_files`), so every database backup
+holds them. `backup-db.sh` keeps the last 8 dumps on the server, and PDFs and
+Office files hardly compress, so plan disk for about 9 times the library's
+size (the database plus 8 dumps): a 20 GB library needs about 180 GB. Lower
+`LIBRARY_MAX_TOTAL_GB` to what the disk holds; `qm-onprem library list` shows
+the total. Removing a document frees its space inside Postgres for new rows,
+but the database files on disk shrink only after a `VACUUM FULL` of
+`kb_files`, and the space comes back in the backups once the older dumps are
+replaced. Limits, in `/etc/quickmind/settings.env`:
+`LIBRARY_MAX_FILE_MB` (50), `LIBRARY_MAX_PAGES` (2000), `LIBRARY_MAX_CHARS`
+(3000000), `LIBRARY_MAX_CHUNKS` (5000 passages a document),
+`LIBRARY_MAX_TOTAL_GB` (20), `LIBRARY_MAX_TOTAL_PASSAGES` (1000000),
+`LIBRARY_EXTRACT_MEMORY_MB` (1024), `LIBRARY_EXTRACT_TIMEOUT_MS` (300000),
+`LIBRARY_EMBED_BATCH` (8), `LIBRARY_EMBED_PAUSE_MS` (200); for answers,
+`LIBRARY_PASSAGES` (8), `LIBRARY_PASSAGE_CHARS` (14000), `LIBRARY_READ_CHARS`
+(12000), `LIBRARY_SEARCH_TIMEOUT_MS` (3000). With more than one
+company on the server, set `QM_COMPANY=<company id>`.
 
 ## Redis
 

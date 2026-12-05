@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-04 20:09 UTC
+Last updated: 2026-12-05 10:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -27,6 +27,7 @@ console (Policies).
 | Daily brief | Switch | Off | 2026-12-03 |
 | Data analysis | Switch (off unless set) | Off | Default |
 | Prompt library | Switch (off unless set) | Off | Default |
+| Company library | Switch (off unless set) | Off | Default |
 | Arabic text (`arabicText`) | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |
@@ -48,5 +49,5 @@ console (Policies).
 
 ## Related
 - #12, PR #15, PR #18
-- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Files](files.md) and [Memory](memory.md) (Arabic text),
+- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md), [Files](files.md) and [Memory](memory.md) (Arabic text),
   [Meetings](meetings.md), [QuickDot](quickdot.md), [Assistant actions](assistant-actions.md)

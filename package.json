@@ -35,6 +35,7 @@
     "multer": "^1.4.5-lts.1",
     "p-limit": "^7.3.0",
     "p-retry": "^7.1.1",
+    "pdfjs-dist": "4.10.38",
     "pdfkit": "^0.19.0",
     "pg": "^8.20.0",
     "pptxgenjs": "4.0.1",
@@ -50,7 +51,6 @@
   "devDependencies": {
     "eslint": "^9.39.4",
     "globals": "^15.15.0",
-    "pdfjs-dist": "4.10.38",
     "vitest": "^4.1.4"
   },
   "description": "The enterprise AI agent: server, desktop app, client folders, company servers and on-prem installs."

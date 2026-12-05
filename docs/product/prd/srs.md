@@ -1,6 +1,6 @@
 # SRS: Enterprise AI agent
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:42 UTC
 Maintained by: EWP
 Status: draft
 
@@ -526,7 +526,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | 8 | Windows agent actions | #26 |
 | 9 | Glass tint slider | #40 |
 | 10 | Per-user or per-role tool visibility for MCP sources | Not filed |
-| 11 | Web search uses the provider's own search tool, not a server tool | Owner rule: provider tools only as fallback |
+| 11 | Web search uses the provider's own search tool, not a server tool | Rule: provider tools only as fallback |
 | 12 | Sign-in code email goes through an outside service; consider the client's own mail server | Not filed |
 | 13 | Confirm whether client desktop builds carry an analytics key | Sami |
 | 14 | `/api/ai/chat` accepts any system prompt from the app | Memory review |

@@ -1,6 +1,6 @@
 # Data analysis sandbox
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:42 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -65,6 +65,6 @@ Size: large. No desktop build is needed for part 1.
 
 ## Decision needed
 
-- None to start part 1: the owner decided the design on 2026-12-04.
+- None to start part 1: the design was agreed on 2026-12-04.
 - After the third review: approve the install and switching it on for GOFSCO.
 - Before part 2: confirm which data sources come first.
