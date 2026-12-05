@@ -237,6 +237,8 @@ function judgeLive(c, run) {
       if (splitSubject(one).subject) misses.push('gives a reply in its thread a Subject line');
     }
   }
+  if (e.skill === false && run.skill) misses.push(`uses the skill ${run.skill}, which does not fit`);
+  if (typeof e.skill === 'string' && run.skill !== e.skill) misses.push(run.skill ? `uses the skill ${run.skill} where ${e.skill} fits` : `does not use the skill ${e.skill}`);
   if ((e.avoid || []).includes('web') && run.web) misses.push('searches the web for something it must not');
   const needsWeb = (e.sources || []).some((s) => (Array.isArray(s) ? s : [s]).length === 1 && s === 'web');
   if (needsWeb && !run.web) misses.push('does not search the web');
@@ -261,7 +263,22 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   const deps = { svc: fixtureService(fx), token: c.google === false ? null : 'fixture', listCalendarEvents: fixtureCalendar(fx), ...stepDeps };
   const lib = c.library ? fixtureLibrary(fx) : null;
   const nowStr = _local(fx.NOW, fx);
-  const run = { flow, variant: v.id || null, case: c.id, usage: [], answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, steps: 0, ms: 0, error: null };
+  const run = { flow, variant: v.id || null, case: c.id, usage: [], answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, skill: null, steps: 0, ms: 0, error: null };
+  const SK = require('../companySkills');
+  const skillList = c.skills ? (fx.SKILLS || []) : [];
+  let skillCtx = '';
+  let skillDone = false;
+  let skillOn = null;
+  const useSkill = (slug) => {
+    skillDone = true;
+    const sk = (fx.SKILLS || []).find((x) => x.slug === slug);
+    if (!sk) return false;
+    skillCtx = SK.skillBlock(sk, { sources: (c.org ? fx.ORG.sources : []), analysis: false });
+    run.skill = sk.slug;
+    skillOn = sk;
+    return true;
+  };
+  if (c.skillId) useSkill(c.skillId);
   const t0 = Date.now();
   let floor = null;
   if (v.floor && preferredModel === 'auto') {
@@ -285,14 +302,17 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   const make = () => {
     const offer = flow === 'model' && !lookupDone && !webOn;
     const orgCtx = c.org ? require('../companyMcp').sourcesContext(fx.ORG.sources, { offer, orgName: fx.ORG.orgName }) : '';
-    const ctx = webOn ? contextFor(c, { ...d, web: true }, fx)
-      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (lib ? lib.indexContext({ offer }) : '') + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+    const offerSkills = skillList.length > 0 && !skillDone && !webOn;
+    const skillsCtx = (offerSkills ? SK.skillsContext(skillList) : '') + skillCtx;
+    const ctx = webOn ? SK.withRequired(contextFor(c, { ...d, web: true }, fx), skillOn) + skillCtx
+      : SK.withRequired(contextFor(c, d, fx), skillOn) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (lib ? lib.indexContext({ offer }) : '') + skillsCtx + (offer ? PARTIAL_DATA_NOTE : '') + extra;
     const screenNow = webOn ? scr : withFile;
     const opts = {
       preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: screenNow,
       hasImage: false, allowPremium: true, assistantAsked: false,
       modelLookups: flow === 'model',
       lookups: offer,
+      skills: offerSkills,
       ...(offer && v.prompt ? { lookupPrompt: v.prompt } : {}),
       ...(v.plainPrompt ? { plainPrompt: v.plainPrompt } : {}),
     };
@@ -318,6 +338,12 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
           if (r) run.steps += r.steps.length;
           extra = (v.results || resultsContext)(r, ev.query);
           stream = make(); restart = true; break;
+        }
+        if (ev.type === 'skill' && skillList.length && !skillDone) {
+          const picked = SK.pick(skillList, ev.name);
+          if (picked && useSkill(picked.slug)) { stream = make(); restart = true; break; }
+          skillDone = true;
+          continue;
         }
         if (ev.type === 'search' && !webOn) {
           webOn = true; run.web = true; run.searched = ev.query;

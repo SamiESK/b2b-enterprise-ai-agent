@@ -759,6 +759,24 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _emptyRetried = false;
     let _webRetried = false;
     const _EA = require('../emptyAnswer');
+    const _SK = require('../companySkills');
+    const _skillsOn = !_continuing && await _SK.enabledFor(req.company);
+    const _skillOffer = _skillsOn ? await _SK.offered(req.company.id, userId).catch(() => []) : [];
+    const _skillSources = { sources: (orgSources && orgSources.sources) || [], analysis: _analysisOn };
+    let _skill = null;
+    let _skillCtx = '';
+    let _skillDone = false;
+    const _useSkill = async (asked) => {
+      _skillDone = true;
+      _skill = await _SK.load(req.company.id, userId, asked).catch((e) => { logger.warn('ai', `[skill] not loaded: ${e.message}`); return null; });
+      if (!_skill) return false;
+      _skillCtx = _SK.skillBlock(_skill, _skillSources);
+      _SK.recordUse(req.company.id, userId, _skill);
+      _sse({ type: 'step', step: _SK.step(_skill) });
+      logger.info('ai', `[skill] using ${_skill.slug}@v${_skill.version}`);
+      return true;
+    };
+    if (_skillsOn && req.body?.skillId) await _useSkill({ id: req.body.skillId });
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
       const _offerAnalysis = _analysisOn && !_analysisDone && !webOn;
@@ -769,15 +787,19 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _orgIdx = (orgSources && orgSources.sources.length)
         ? require('../companyMcp').sourcesContext(orgSources.sources, { offer: _offer, orgName: orgSources.orgName })
         : '';
+      const _offerSkills = _skillOffer.length > 0 && !_skillDone && !webOn;
+      const _skillsIdx = _offerSkills ? _SK.skillsContext(_skillOffer) : '';
       const _libIdx = _lib ? _lib.indexContext({ offer: _offer }) : '';
       _cite = _lib ? _lib.rewriter({ keep: req.body?.docChips === true }) : null;
       const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + _libIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
+      const _ctxAll  = _SK.withRequired(_ctx, _skill) + _skillsIdx + _skillCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
+      if (_offerSkills) _opts.skills = true;
       return guardRunawayTranscript(isFollowUp
-        ? processConversationStream(_scrCtx, _history, command, _ctx, _opts)
-        : processCommandStream(_scrCtx, command, 'professional', _ctx, _opts));
+        ? processConversationStream(_scrCtx, _history, command, _ctxAll, _opts)
+        : processCommandStream(_scrCtx, command, 'professional', _ctxAll, _opts));
     };
 
     let _webActive    = useOpenRouterWeb;
@@ -902,6 +924,21 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           }
           continue;
         }
+        if (event.type === 'skill') {
+          if (_skillOffer.length && !_skillDone && event.name) {
+            const _picked = _SK.pick(_skillOffer, event.name);
+            _skillDone = true;
+            if (_picked && await _useSkill({ id: _picked.id })) {
+              fullResponse = '';
+              status('thinking', 'Thinking…');
+              stream = makeStream(_webActive);
+              _restart = true;
+              break;
+            }
+            logger.warn('ai', `[skill] the model asked for "${String(event.name).slice(0, 80)}", which is not offered`);
+          }
+          continue;
+        }
         if (event.type === 'analyze') {
           if (_analysisOn && !_analysisDone && event.query) {
             _analysisDone = true;
@@ -977,6 +1014,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.warn('ai', `[empty] the answer had no text (web=${_webActive ? 1 : 0} lookup=${_lookupDone ? 1 : 0} intent=${_intentLabel || '?'} model=${modelUsed || modelId || '?'}): asking once more for an answer in words`);
             _lookupDone = true;
             _analysisDone = true;
+            _skillDone = true;
             _searchRetried = true;
             _webActive = false;
             routingOpts.webRetry = false;
@@ -1407,7 +1445,9 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
     }
     if (_fileSpec) {
       try {
-        const spec = _fileSpec;
+        const _tpl = _fileSpec && _fileSpec.template ? await _SK.templateFor(_skill, _fileSpec.template).catch(() => null) : null;
+        if (_fileSpec && _fileSpec.template && !_tpl) logger.warn('ai', `[skill] the file named the template "${String(_fileSpec.template).slice(0, 80)}", which is not in the skill loaded this turn: made without it`);
+        const spec = _fileSpec && _fileSpec.template && !_tpl ? require('../fileTemplates').plainSpec(_fileSpec) : _fileSpec;
         status('file_gen', 'Creating your file…');
         _wsSend('file', _SL.pendingStep('file', spec, 'run'));
         const { generateFile } = require('../fileGenerator');
@@ -1445,15 +1485,18 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
-        require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
+        const { buffer, mime, filename } = _tpl
+          ? await require('../fileTemplates').generate(spec, _tpl, _fileImages)
+          : await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
+        const _madeSpec = _tpl ? _SK.madeSpec(spec, _skill) : spec;
+        require('../generatedFiles').keep(userId, _madeSpec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
-        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec } })}\n\n`);
-        _made.file = { filename, size, spec };
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec: _madeSpec } })}\n\n`);
+        _made.file = { filename, size, spec: _madeSpec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
         logger.info('ai', `File generated: ${filename} (${size} bytes)`);
-        try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
+        try { require('../usageLedger').recordTool({ kind: 'file', source: _tpl ? 'template' : 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       } catch (e) {
         logger.warn('ai', `File generation failed: ${e.message}`);
         _wsSend('file', _SL.writeFailed('file', _fileSpec));

@@ -797,6 +797,8 @@ router.delete('/companies/:id/prompts/:promptId', async (req, res) => {
   } catch (e) { companyError(res, e, 'prompts/remove'); }
 });
 
+router.use('/companies/:id/skills', require('./skills').providerRoutes({ companies }));
+
 const companyAdminPage = require('../companyAdminPage');
 
 router.get('/companies/:id/admin-page', async (req, res) => {
