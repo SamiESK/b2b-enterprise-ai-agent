@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-05 15:20 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -14,12 +14,30 @@ is reopened when it is scheduled. Some older entries (#26, #112) are open
 issues already. All idea issues:
 https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
 
+## How an idea moves
+
+1. Add a row here (status idea) and an issue labelled `idea`, closed while it
+   is not scheduled.
+2. Write an impact review in `docs/product/reviews/` (one file per idea,
+   named by date and title: what changes, size, risks, open questions) in a
+   pull request, and link it from the row and the issue. Status: reviewed.
+3. Agree on the issue. Status: approved.
+4. Reopen the issue when work starts. Status: scheduled.
+5. The pull requests are reviewed and merged into `dev`. New features sit
+   behind a company switch, off by default. Status: built.
+6. The feature is in a release tag. Status: released. Switching it on for a
+   client is agreed separately and recorded in `daily-work/actions-log.md`.
+7. Or: not planned, with the reason on the issue.
+
+Reviews in the repo are public: no client-internal details, server
+addresses, names or user data.
+
 ## Status
 
 | Status | Meaning |
 |---|---|
 | idea | Suggested, not looked at yet |
-| reviewed | An impact review was written (what changes, size, risks, open questions) |
+| reviewed | An impact review is in `docs/product/reviews/` (what changes, size, risks, open questions) |
 | approved | Agreed to build; waiting to be scheduled |
 | scheduled | Has an open issue and is being built or will be next |
 | built | Merged into `dev` (new features sit behind a company switch until switched on) |
@@ -48,6 +66,16 @@ https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
 | Send sign-in codes through the client's own mail server | #50 | EWP | Medium | - | idea | |
 | Remove leavers when they leave the client's directory | #51 | EWP | Medium | - | idea | |
 | Web search run from our own server | #52 | EWP | Medium | - | not planned | The AI provider's own search is used instead |
+| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | idea | |
+| Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | idea | |
+| Company brand kit for generated files | #169 | EWP | High | M | idea | |
+| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | idea | |
+| Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | idea | |
+| Diagrams from content: flowcharts, org charts, architecture, timelines, mind maps | #172 | EWP | High | M | idea | |
+| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | idea | |
+| Image generation and editing | #174 | EWP | Medium | M | idea | |
+| Pictures and charts shown inline in the chat | #175 | EWP | High | S | idea | |
+| Better web and news sources | #176 | EWP | Low | S | idea | |
 
 ## How to add an idea
 
