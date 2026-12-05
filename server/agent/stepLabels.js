@@ -83,11 +83,14 @@ function stepDone(name, args = {}, data = {}, ctx = {}) {
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
       return { label: clip(d.title ? `Reading ${quote(d.title)}` : stepLabel(name, args, ctx)), result: words ? plural(words, 'word') : 'read' };
     }
-    default: return { label: stepLabel(name, args, ctx), result: ctx.extra && ctx.extra[name] ? (d.isError ? 'no answer' : 'found') : 'done' };
+    default: return { label: stepLabel(name, args, ctx), result: ctx.extra && ctx.extra[name] ? (d.isError ? 'no answer' : (d.cut ? 'found, only the first part read' : 'found')) : 'done' };
   }
 }
 
-function stepFailed(name, args = {}, ctx = {}) {
+function stepFailed(name, args = {}, ctx = {}, error = null) {
+  const code = error && error.code;
+  if (code === 'timeout') return { label: stepLabel(name, args, ctx), result: 'didn’t answer in time' };
+  if (code === 'busy' || code === 'turn_full') return { label: stepLabel(name, args, ctx), result: 'not asked' };
   const verb = /^(listCalendarEvents|listOutlookEvents|searchOutlookMail|searchMicrosoftFiles|findPeople)$/.test(name) ? 'couldn’t reach' : 'couldn’t read';
   return { label: stepLabel(name, args, ctx), result: verb };
 }

@@ -6,6 +6,7 @@ ETC="${QM_ETC:-/etc/quickmind}"
 DATA="${QM_DATA:-/data/quickmind}"
 ONPREM_CONF="$ETC/onprem.conf"
 IMAGES="${QM_IMAGES:-/opt/quickmind/images}"
+MEMINFO="${QM_MEMINFO:-/proc/meminfo}"
 
 die() { echo "qm-onprem: $*" >&2; exit 1; }
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
@@ -287,15 +288,37 @@ sandbox_image_ok() {
   fi
 }
 
+sandbox_memory() {
+  local mb total_kb
+  if [ -n "${SANDBOX_MEM_MB:-}" ]; then
+    [[ "$SANDBOX_MEM_MB" =~ ^[0-9]{4,6}$ ]] && [ "$SANDBOX_MEM_MB" -ge 5632 ] || die "SANDBOX_MEM_MB is the sandbox's memory in MB, at least 5632"
+    mb="$SANDBOX_MEM_MB"
+  else
+    total_kb="$(awk '/^MemTotal:/ { print $2; exit }' "$MEMINFO" 2>/dev/null || true)"
+    [[ "$total_kb" =~ ^[0-9]+$ ]] || total_kb=0
+    mb=$(( total_kb / 1024 / 4 ))
+    [ "$mb" -ge 5632 ] || mb=5632
+    [ "$mb" -le 8192 ] || mb=8192
+  fi
+  printf '%s %s\n' "$mb" "$(( mb - 1536 ))"
+}
+
+runc_allowed() {
+  [ "$SANDBOX_RUNTIME" != runc ] || [ "${SANDBOX_ALLOW_RUNC:-0}" = 1 ]
+}
+
 write_sandbox_env() {
   case "$SANDBOX_RUNTIME" in runsc|runc) ;; *) die "SANDBOX_RUNTIME is runsc (gVisor) or runc" ;; esac
+  local mem
+  mem="$(sandbox_memory)"
   mkdir -p "$DATA"
   if [ "$SANDBOX" = off ] && [ -z "$SANDBOX_TAG" ]; then
     ( umask 077; printf 'SANDBOX_RUNTIME=%s\n' "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
     return 0
   fi
   check_sandbox_pin
-  ( umask 077; printf 'SANDBOX_IMAGE=%s\nSANDBOX_RUNTIME=%s\n' "$(sandbox_run_image)" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env" )
+  ( umask 077; printf 'SANDBOX_IMAGE=%s\nSANDBOX_RUNTIME=%s\n' "$(sandbox_run_image)" "$SANDBOX_RUNTIME" > "$DATA/sandbox.env"
+    printf 'SANDBOX_MEM_LIMIT=%sm\nSANDBOX_TOTAL_RSS_MB=%s\n' "${mem% *}" "${mem#* }" >> "$DATA/sandbox.env" )
 }
 
 load_sandbox_offline() {
@@ -349,6 +372,11 @@ start_sandbox() {
     log "the analysis sandbox is off in onprem.conf (SANDBOX=off): data analysis stays unavailable"
     return 0
   fi
+  if ! runc_allowed; then
+    log "WARNING: not starting the analysis sandbox: SANDBOX_RUNTIME=runc runs each job on this server's own kernel. Use runsc (gVisor), or accept the risk with SANDBOX_ALLOW_RUNC=1 in onprem.conf. Data analysis stays unavailable"
+    dc rm -sf sandbox >/dev/null 2>&1 || true
+    return 0
+  fi
   if ! has_runtime "$SANDBOX_RUNTIME"; then
     if [ "$SANDBOX_RUNTIME" = runsc ]; then
       log "Docker has no gVisor (runsc) runtime yet: installing it for the analysis sandbox"
@@ -366,7 +394,7 @@ start_sandbox() {
     runsc install -- --host-uds=create && systemctl reload docker
     runsc_shares_sockets || log "WARNING: the runsc runtime still lacks --host-uds=create; the API will not reach the sandbox"
   fi
-  [ "$SANDBOX_RUNTIME" = runsc ] || log "WARNING: the analysis sandbox runs without gVisor (SANDBOX_RUNTIME=runc in onprem.conf)"
+  [ "$SANDBOX_RUNTIME" = runsc ] || log "WARNING: the analysis sandbox runs without gVisor (SANDBOX_RUNTIME=runc and SANDBOX_ALLOW_RUNC=1 in onprem.conf)"
   local image id
   image="$(sandbox_image)"
   log "pull ${image} (the analysis sandbox, pinned by digest)"
@@ -539,6 +567,9 @@ sandbox_status() {
     return 0
   fi
   echo "configured: $(sandbox_image), runtime ${SANDBOX_RUNTIME}"
+  if ! runc_allowed; then
+    echo "WARNING: refused: SANDBOX_RUNTIME=runc without SANDBOX_ALLOW_RUNC=1; data analysis is unavailable"
+  fi
   if ! has_runtime "$SANDBOX_RUNTIME"; then
     echo "WARNING: SANDBOX is on but Docker has no ${SANDBOX_RUNTIME} runtime: run 'sudo qm-onprem gvisor', then 'sudo qm-onprem sandbox'"
   fi
