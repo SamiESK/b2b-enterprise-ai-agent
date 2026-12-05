@@ -1,6 +1,6 @@
 # Memory
 
-Last updated: 2026-12-04 21:41 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -48,6 +48,9 @@ has not started:
   keyword search.
 - No company-wide memory switch and no clean-up when someone leaves. Both
   are planned.
+- Figures from data source results can be remembered and show up in new
+  chats (#153). The sensitive data source flag (#112) is meant to keep such
+  results out of memory.
 
 ## Related
 - [Chat and history](chat-and-history.md), [Import chats](import-chats.md),

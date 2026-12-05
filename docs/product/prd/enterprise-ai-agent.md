@@ -1,6 +1,6 @@
 # PRD: The enterprise AI agent
 
-Last updated: 2026-12-04 21:42 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -27,31 +27,32 @@ Each client gets a white-labelled app with its own name and logo.
 
 | Client | Delivery | State |
 |---|---|---|
-| GOFSCO | On-prem: one server of their own, used for test and live (no staging) | Server running and healthy, licence active. Windows desktop app v1.1.0 is a test build; it is not yet published to live. One user today: a tester |
+| GOFSCO | On-prem: one server of their own, used for test and live (no staging) | Server on release candidate v1.2.0-rc.2, healthy, licence active. The desktop app 1.2.0-rc.2 is a test build; it is not yet published to live. One user today: a tester |
 | MODHS | Cloud: a server we run for them | On hold |
 
 ## Users and their jobs
 
 | User | Who they are | Their jobs |
 |---|---|---|
-| Company staff | People at the client who use the desktop app every day | Ask questions and get clear answers; draft and rewrite emails and documents; summarise files, web pages and what is on screen; make PDF, Word, Excel, CSV and PowerPoint files; search the web; keep notes and reminders; run tasks on a schedule; find their own earlier chats; later, analyse spreadsheets and charts |
+| Company staff | People at the client who use the desktop app every day | Ask questions and get clear answers; draft and rewrite emails and documents; summarise files, web pages and what is on screen; make PDF, Word, Excel, CSV and PowerPoint files; search the web; keep notes and reminders; run tasks on a schedule; find their own earlier chats; analyse data and draw charts; ask about company documents |
 | Company admins | Staff with the admin role in the company | Invite and remove members; set the company's AI key and models; set screen-context policy; connect company data sources (MCP servers); see usage and cost; see (read only) which switches are on |
-| Client operator / IT | The person or team that runs the client's server with `qm-onprem` | Install and update the server; set company switches (`qm-onprem feature`); watch health and logs; keep the licence active |
+| Client operator / IT | The person or team that runs the client's server with `qm-onprem` | Install and update the server; set company switches (`qm-onprem feature`) and admin web page sections; add company library documents and starter prompts; watch health and logs; keep the licence active |
 
 Other product and repository roles are to be agreed with Sami.
 
 ## Capabilities
 
-Status is for GOFSCO on 2026-12-04. "On" means it works in the GOFSCO app
-today. "Off" means a company switch or the company build turns it off.
+Status is for GOFSCO on 2026-12-05, server v1.2.0-rc.2. "On" means it works
+in the GOFSCO app today. "Off" means a company switch or the company build turns it off.
 
 ### Getting in and running the company
 
 | Capability | What it does | GOFSCO | Page |
 |---|---|---|---|
 | Sign-in and accounts | Sign in with an email code. Microsoft sign-in exists in code but is not set up | On (email code) | [sign-in-and-accounts](../features/sign-in-and-accounts.md) |
-| Admin console | Members, AI key and models, policies, data sources, usage | On, admins only | [admin-console](../features/admin-console.md) |
-| Company switches | Turn whole features on or off for a company; enforced by the server | On (voice, daily brief, data analysis all off) | [company-switches](../features/company-switches.md) |
+| Admin console | Members, AI key and models, policies, data sources, usage; a view-only admin web page on the server | On, admins only; admin web page: all four sections on | [admin-console](../features/admin-console.md) |
+| Company switches | Turn whole features on or off for a company; enforced by the server | On (voice and daily brief off; data analysis, prompt library and company library on) | [company-switches](../features/company-switches.md) |
+| Prompt library | Starter prompts the company publishes for its people | On (server part; app screens in a later desktop build) | [prompt-library](../features/prompt-library.md) |
 | Settings | The person's own preferences: look, shortcuts, writing style | On | [settings](../features/settings.md) |
 | Updates | The app updates itself from the company's update feed | On only if the company feed is enabled | [updates](../features/updates.md) |
 | Analytics | Usage events from the desktop app | Unknown: active only if the build includes a key; to confirm | [analytics](../features/analytics.md) |
@@ -66,7 +67,8 @@ today. "Off" means a company switch or the company build turns it off.
 | Web search | Answers with fresh results and source links | On | [web-search](../features/web-search.md) |
 | Web pages | Reads a page the person links to | On | [web-pages](../features/web-pages.md) |
 | Files | Reads attached files; makes PDF, Word, Excel, CSV, Markdown and PowerPoint (with editable charts) | On | [files](../features/files.md) |
-| Data analysis | Calculations and charts from data, run in a locked sandbox on the server | Off (being built) | [data-analysis](../features/data-analysis.md) |
+| Data analysis | Calculations and charts from data, run in a locked sandbox on the server | On (third security review in progress) | [data-analysis](../features/data-analysis.md) |
+| Company library | Company documents kept on the server, searched and cited with document and page | On (no documents yet) | [company-library](../features/company-library.md) |
 
 ### Remembering and organising
 
@@ -85,7 +87,13 @@ today. "Off" means a company switch or the company build turns it off.
 | Capability | What it does | GOFSCO | Page |
 |---|---|---|---|
 | Integrations | Google and Microsoft 365: mail, calendar, files | Code on; none connected | [integrations](../features/integrations.md) |
-| Company data sources (MCP) | Company systems the agent can query through MCP servers the admin adds | Code on; none connected | [mcp-data-sources](../features/mcp-data-sources.md) |
+| Company data sources (MCP) | Company systems the agent can query through MCP servers the admin adds; result size, time and parallel limits | Code on; none connected | [mcp-data-sources](../features/mcp-data-sources.md) |
+
+### Not released yet
+
+Open pull requests, not in any release: company skills (PR #129), Arabic
+answers and search (PR #127), long tasks in the background (PR #126) and
+central logging (PR #149).
 
 ### Off in company apps
 
@@ -123,7 +131,7 @@ All of these run in Docker on the client's own server:
 | Caddy | HTTPS. Its certificate is self-signed and pinned in the app |
 | TEI | Embeddings (the numbers used to search memory), with a local model |
 | Netdata, Dozzle | Server health and live container logs |
-| Sandbox (coming) | Runs analysis code with no network, under gVisor. Installed but not running yet |
+| Sandbox | Runs analysis code with no network, under gVisor (sandbox 1.2.2) |
 
 The GOFSCO server has 32 CPU cores, 256 GB of memory and no GPU.
 
@@ -142,10 +150,10 @@ The GOFSCO server has 32 CPU cores, 256 GB of memory and no GPU.
 |---|---|
 | Accounts and sign-in | The text of each chat request (question, screen text when allowed, attachment text, recalled memory) goes to the company's AI provider |
 | Chat history and memory store | Memory writing (notes, summaries, titles) goes to the company's AI provider |
-| Embeddings and memory search | Web search queries go to the provider's search tool |
+| Embeddings, memory search and the company library | Web search queries go to the provider's search tool |
 | Notes, snippets, reminders, tasks | Pages the person links to are fetched from the internet |
 | Files the agent makes | Licence check-in to the License Manager |
-| Analysis code and data (once the sandbox is on) | App updates come from the company's update feed |
+| Analysis code and data | App updates come from the company's update feed |
 | Server logs | Desktop analytics, only if the build includes a key (to confirm) |
 
 Desktop logs stay on each PC until central logging (#6) is built.
@@ -202,7 +210,7 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | Memory notes written | Every exchange that should make a note does, also when the provider is down (after the local model) |
 | Cost shown to admins | Within 10 percent of the provider's bill |
 | Open problems | Each one has an issue; fixed server problems retested before close |
-| Adoption at GOFSCO | More than one user once v1.1.1 or later is live |
+| Adoption at GOFSCO | More than one user once a v1.2.0 release is live |
 
 ## Risks and open questions
 
@@ -211,23 +219,24 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | One server for test and live at GOFSCO | Every install is a live change. Mitigation: test workflow, small installs, health checks |
 | Memory stops silently when the provider is down | No retry, no alert. Fixed by the local model and a retry queue |
 | Remembered text can steer later answers | Text on screen can become a lasting preference. Quality fixes planned |
-| Model-written code on the client's server | Sandbox under gVisor; two security reviews done; a third is pending |
+| Model-written code on the client's server | Sandbox under gVisor, memory and processes held by the kernel (sandbox 1.2.2); two security reviews done; a third is in progress |
 | Desktop analytics | It is not known whether the build sends analytics, and where. To confirm with Sami |
 | Desktop logs stay on the PC | Problems are hard to trace until #6 is built |
 | Desktop builds depend on one person | Sami builds and signs; delays block releases |
 | Local model speed | CPU only, no GPU. A speed test decides the model size |
-| Open: which desktop version goes live first | v1.1.1 carries the fixes from the first test round |
+| Open: which desktop version goes live first | v1.2.0-rc.2 is the current test build |
 
 ## Roadmap
 
 | When | Item | Brief or issue |
 |---|---|---|
-| Now | Data analysis sandbox: finish isolation fixes, third security review, install on GOFSCO, switch on | [brief](../briefs/2026-12-04-data-analysis-sandbox.md), #23, PR #41 |
+| Now | Data analysis sandbox: finish the third security review (sandbox installed and switched on at GOFSCO in v1.2.0-rc.1) | [brief](../briefs/2026-12-04-data-analysis-sandbox.md), #23, #88 |
+| Now | Company skills, Arabic, long tasks (open pull requests) | PR #129, PR #127, PR #126 |
 | Now | Local model for memory writing, with queue and retry | [brief](../briefs/2026-12-04-local-memory-model.md) |
 | Now | Standard desktop test workflow for every release | [brief](../briefs/2026-12-04-desktop-test-workflow.md) |
 | Next | Assistant actions on Windows | #26 |
-| Next | Central logging on the client's server | #6 |
-| Next | Desktop v1.1.1 or later to live at GOFSCO, after a passing test round | #20, #40 |
+| Next | Central logging on the client's server | #6, PR #149 |
+| Next | A v1.2.0 desktop release to live at GOFSCO, after a passing test round | #20, #40 |
 | Later | Data analysis part 2: Drive, OneDrive, SharePoint and MCP data | #23 |
 | Later | Memory per company, leaver clean-up, quality fixes, cost meter fix | memory brief |
 | Later | Supporting services for every on-prem server | #9 |
@@ -239,5 +248,6 @@ Desktop logs stay on each PC until central logging (#6) is built.
 
 - Briefs: `../briefs/`
 - Issues: #4, #6, #9, #11, #12, #20, #21, #23, #24, #25, #26, #40
-- Pull requests: #39 (sandbox part 1), #41 (sandbox isolation), #42 (web search on the company key)
+- Pull requests: #39 (sandbox part 1), #41 (sandbox isolation), #42 (web search on the company key), #104 (sandbox 1.2.2), #124 (prompt library), #125 (data source limits), #128 and #130 (company library)
+- Release notes: `CHANGELOG.md`, v1.2.0-rc.1 and v1.2.0-rc.2
 - Earlier QuickMind material: `docs/BRD.md`, `docs/SRS.md` (background only, not reviewed for this product)

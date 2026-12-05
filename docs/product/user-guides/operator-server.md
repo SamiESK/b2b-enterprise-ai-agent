@@ -1,10 +1,10 @@
 # Running the on-prem server
 
-Last updated: 2026-12-04 21:42 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 For: operator
-Applies to: app 1.1.0 / server 2026-12-04 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
 
 This guide is for the person who runs the company's own server for the agent
 (GOFSCO today). You work on the server over SSH, as a user with sudo, through
@@ -21,7 +21,10 @@ should your notes in the repo.
 - Update the server safely, and roll back.
 - Read the logs.
 - Check the certificate fingerprint.
-- Prepare gVisor and the analysis sandbox for data analysis.
+- Look after gVisor and the analysis sandbox for data analysis.
+- Turn sections of the admin web page on and off.
+- Add company documents to the company library.
+- Publish starter prompts in the prompt library.
 
 ## Steps
 
@@ -40,6 +43,8 @@ sudo qm-onprem version
 - Every container and whether it is running.
 
 `version` prints the version installed now. Write it down before any change.
+On a tagged release, `/health` shows the version cut to 7 characters (for
+example `v1.2.0-`, #157); `version` shows it in full.
 
 Healthy means: status ok, database ok, licence active, and all containers up.
 
@@ -52,14 +57,16 @@ within the hour. If the server cannot check in for 7 days, it stops by itself.
 sudo qm-onprem feature                   # list: each feature, on or off, since when
 sudo qm-onprem feature voice off
 sudo qm-onprem feature dailyBrief off
-sudo qm-onprem feature dataAnalysis off
+sudo qm-onprem feature dataAnalysis on
 ```
 
-| Feature | What it controls | GOFSCO now |
-|---|---|---|
-| `voice` | Dictation, spoken commands, read aloud, AI Voice; also hides Dictionary and Snippets | off |
-| `dailyBrief` | The Home card and the morning notification | off |
-| `dataAnalysis` | Calculations and charts in a sandbox | off (being built) |
+| Feature | What it controls | Default | GOFSCO now |
+|---|---|---|---|
+| `voice` | Dictation, spoken commands, read aloud, AI Voice; also hides Dictionary and Snippets | on | off |
+| `dailyBrief` | The Home card and the morning notification | on | off |
+| `dataAnalysis` | Calculations and charts in the sandbox (step 7) | off | on |
+| `promptLibrary` | Starter prompts the company publishes (step 11) | off | on |
+| `library` | Company documents searched and cited in answers (step 10) | off | on |
 
 - The server applies a change within 30 seconds. Apps follow within about 10
   minutes.
@@ -184,16 +191,16 @@ exactly this certificate. So:
 - If the server's address changes, the certificate must be remade and the app
   rebuilt. Plan this with the provider first.
 
-### 7. gVisor and the analysis sandbox (coming with data analysis)
+### 7. gVisor and the analysis sandbox (data analysis)
 
 Data analysis lets the agent run Python on data to calculate and draw charts.
 The code runs in a locked-down `sandbox` container under gVisor (`runsc`): no
-internet, a read-only file system, no keys, limits on memory and time. It is
-off for GOFSCO until the security review is finished. Do not turn it on before
-EWP says so.
+internet, a read-only file system, no keys, limits on memory and time. The
+release pins sandbox 1.2.2 by digest in the stack's `sandbox.pin`. A third
+security review of the sandbox (ADR 0048) is in progress.
 
-gVisor was installed on the GOFSCO server on 2026-12-04. The sandbox is not
-running yet.
+On the GOFSCO server the sandbox 1.2.2 runs under `runsc` and the
+`dataAnalysis` switch is on.
 
 Commands:
 
@@ -202,7 +209,7 @@ sudo qm-onprem gvisor                     # install gVisor (runsc) from its pinn
 sudo docker info --format '{{json .Runtimes}}'   # check: the list includes "runsc"
 sudo qm-onprem sandbox                    # pull the sandbox image and start it
 sudo qm-onprem logs sandbox               # if it does not pass its health check
-sudo qm-onprem feature dataAnalysis on    # only when EWP says so
+sudo qm-onprem feature dataAnalysis on    # turn data analysis on for the company
 ```
 
 Notes:
@@ -213,8 +220,16 @@ Notes:
 - `sudo qm-onprem status` shows the sandbox (image, runtime, running and
   healthy) and warns when it is on and gVisor is missing.
 - Settings live in `/etc/quickmind/onprem.conf`: `SANDBOX_TAG` (pinned image
-  version), `SANDBOX_RUNTIME` (keep `runsc`; `runc` is weaker), `SANDBOX=off`
-  to never start it, `GVISOR_RELEASE` (the dated gVisor release).
+  version; `install`, `update` and `sandbox` take the version and digest from
+  the bundle's `sandbox.pin` unless both are pinned here, as
+  `infra/onprem/README.md` explains), `SANDBOX_RUNTIME`
+  (keep `runsc`; `qm-onprem` does not start the sandbox under `runc` unless
+  `SANDBOX_ALLOW_RUNC=1` is also set), `SANDBOX=off` to never start it,
+  `SANDBOX_MEM_MB` (the sandbox's memory; by default a quarter of the
+  server's memory, at least 5.5 GB and at most 8 GB), `GVISOR_RELEASE` (the
+  dated gVisor release).
+- Each job may use 1 GB per process and 2 processes or threads, held by the
+  kernel; 2 jobs run at a time.
 - Each person can run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
   `/etc/quickmind/settings.env`).
 - Without the registry, EWP can put the image files in the bundle; they are
@@ -234,6 +249,63 @@ Notes:
 - PowerPoint theme: a folder with `theme.json` under
   `/data/quickmind/onprem/pptx-themes/`. No restart needed. See
   `infra/onprem/README.md`.
+
+### 9. Admin web page
+
+The company's admins can open `https://<server>/admin` on the company network
+and sign in with the emailed code. The page is view only and has four
+sections, each off until you turn it on:
+
+```bash
+sudo qm-onprem admin-page                 # list: each section, on or off, since when
+sudo qm-onprem admin-page people on       # sections: people, usage, sources, server
+```
+
+| Section | Shows | GOFSCO now |
+|---|---|---|
+| `people` | People and seats | on |
+| `usage` | Usage and activity | on |
+| `sources` | Data sources and policies | on |
+| `server` | Server health and features | on |
+
+Before admins use the page, the company's IT must make their browsers trust
+the server's certificate (see `infra/onprem/README.md`, "Admin web page for
+the client admin"). Until then keep every section off.
+
+### 10. Company library
+
+With the `library` switch on, you add the company's documents on the server.
+The agent searches them and cites the document and page in answers.
+
+```bash
+sudo qm-onprem library                            # list: documents, status, pages
+sudo qm-onprem library add <file> --title "<title>"   # one file; the title is optional
+sudo qm-onprem library retry                      # queue failed documents again
+sudo qm-onprem library remove <document id>       # ids are in the list
+```
+
+- Files read: PDF (page by page), Word (.docx), PowerPoint (.pptx), Excel
+  (.xlsx), Markdown and text. A scanned PDF has no text and is marked so.
+- A file is read and indexed in the background; `library` shows when it is
+  ready. Adding the same file again queues it again if it failed.
+- Files are kept in the database, so backups hold them: plan disk for about
+  9 times the library's size.
+- The GOFSCO library has no documents yet.
+
+### 11. Prompt library
+
+With the `promptLibrary` switch on, you can publish starter prompts for the
+company's people (company admins can do the same through the API).
+
+```bash
+sudo qm-onprem prompt                                 # list: id, on or off, uses in 30 days, title
+sudo qm-onprem prompt add "<title>" "<prompt text>"
+sudo qm-onprem prompt add "<title>" --file <path>     # prompt text from a file
+sudo qm-onprem prompt off <prompt id>                 # or on
+sudo qm-onprem prompt remove <prompt id>
+```
+
+The app screens for prompts come in a later desktop build.
 
 ## If something goes wrong
 
@@ -257,7 +329,7 @@ Notes:
 When a data source on your network (for example a company MCP server) uses
 its own certificate:
 
-1. Get from the data source's owner the certificate of the CA that signed its certificate (the file may hold the whole chain), or its own self-signed certificate, with the SHA-256 fingerprint.
+1. Get from the data source's administrator the certificate of the CA that signed its certificate (the file may hold the whole chain), or its own self-signed certificate, with the SHA-256 fingerprint.
 2. `sudo qm-onprem trust add <file.pem> <short-name>`. The command accepts a CA or the data source's own self-signed certificate, refuses one that has expired or is signed by someone else without being a CA, shows the subject and SHA-256 fingerprint of each certificate, and asks before adding. Answer `y` only if the fingerprints match. It then restarts the API (about 15 seconds). The CA is used only for hosts in `QM_PRIVATE_HOSTS`, never for the AI providers or other services.
 3. Add the host to `QM_PRIVATE_HOSTS` in `/etc/quickmind/settings.env`, then run `sudo qm-onprem update <current version>` so the setting is applied.
 4. The admin adds the source in Admin > Data sources, with each person signing in.

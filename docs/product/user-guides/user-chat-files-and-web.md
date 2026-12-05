@@ -1,10 +1,10 @@
 # Chat, files and the web
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 For: users
-Applies to: app 1.1.0 / server 2026-12-04 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
 
 ## What you will do
 
@@ -12,6 +12,8 @@ Applies to: app 1.1.0 / server 2026-12-04 and later
 - Attach files and images.
 - Ask for PDF, Word, Excel, CSV, Markdown or PowerPoint files.
 - Use web search and links you paste.
+- Work out numbers and draw charts from your data.
+- Ask about your company's documents.
 - Fix things when no answer appears.
 
 ## Steps
@@ -101,6 +103,25 @@ A deck downloaded again later from an old chat uses the plain look.
 5. It never opens a link it made up itself; only links from you, your
    attached file or your screen.
 
+### 6. Calculations and charts
+
+1. Attach a spreadsheet or CSV file, or put the numbers in your message
+   ("Here are our monthly sales: ... Make a forecast and a chart").
+2. Ask for what you want worked out: totals, trends, comparisons or a chart.
+3. The agent runs the calculation on your company's server and answers with
+   the figures. Charts come back as image files, or inside a PDF, Word or
+   PowerPoint file if you ask for one.
+
+It makes at most 4 charts an answer, and each person can run 60 calculations
+a day.
+
+### 7. Your company's documents
+
+When your company has added documents (policies, procedures, manuals) to the
+company library, just ask about them. The answer names the document and page
+it used, for example "(Travel Policy, p. 12)". Your company has not added any
+documents yet.
+
 ## Tips
 
 - Put the data and the request in the same message. Write "Here is the data:
@@ -121,6 +142,8 @@ A deck downloaded again later from an old chat uses the plain look.
 | No file card, only text | Ask again in one message with the data and the words "make a ... file". |
 | **Download** fails | Check that your **Downloads** folder exists and has space, then press **Download** again. |
 | A message that the file is too big | Split the file, or save only the part you need. |
+| A Word file shows tables as text with `|` signs | A known problem (#154). Ask for the table in Excel instead. |
+| A draft offers **Send via Gmail** but Gmail is not connected | A known problem (#155). Copy the draft into your mail app. |
 | A web page could not be read | It may need a sign-in, be too big (over 5 MB) or too slow (over 10 seconds). Copy the text into the chat instead. |
 | A message about a usage limit | Tell your admin. |
 | The app says it cannot reach the server | Check you are on the company network or VPN, then tell your admin. |
@@ -132,5 +155,4 @@ send them the private content unless they need it.
 
 - [Getting started](user-getting-started.md)
 - [Memory, notes and tasks](user-memory-notes-tasks.md)
-- Data analysis (calculations and charts from your data) is off for your
-  company while it is being built. Your admin can ask for it when it is ready.
+- Data analysis: see step 6.

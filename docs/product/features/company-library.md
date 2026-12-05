@@ -1,13 +1,13 @@
 # Company library
 
-Last updated: 2026-12-04 21:53 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
 ## What it does
 The company's own documents (policies, procedures, manuals) are kept on the
-company's server, read once and indexed there. The agent will search them and
-answer with the document and page it used.
+company's server, read once and indexed there. The agent searches them and
+answers with the document and page it used.
 
 ## Who uses it and when
 The server operator adds documents with `qm-onprem library`. Users ask
@@ -43,13 +43,14 @@ questions in the app as they do today; nothing changes in the app.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | Off (being built) | | Switch `library`, off until turned on. |
-| MODHS | On hold | | |
+| GOFSCO | On | 2026-12-05 | Switch `library`. No documents added yet. Server on v1.2.0-rc.2. |
+| MODHS | On hold | |
+
+Released in v1.2.0-rc.1 (parts 1 and 2: PR #128, PR #130). Off for other
+companies until the switch is turned on. |
 
 ## Limits and known issues
-- Built in two pull requests: storage, reading and indexing (#114, #121),
-  then the search tools and citations in answers (#121). A live scorecard run
-  with library questions is pending.
+- A live scorecard run with library questions is pending.
 - Each search has 3 seconds; after that the AI is told it found nothing.
 - Scheduled tasks do not search the library yet.
 - A scanned PDF has no text to read; it is marked "no text found". Text
@@ -68,6 +69,6 @@ questions in the app as they do today; nothing changes in the app.
   desktop build), and no sync from SharePoint or OneDrive.
 
 ## Related
-- #121, #114, #111
+- #121, #114, #141, #142, #137 (later phases), PR #128, PR #130
 - ADR 0051
 - [Company switches](company-switches.md), [Memory](memory.md)

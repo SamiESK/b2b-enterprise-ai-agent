@@ -1,6 +1,6 @@
 # BRD: Enterprise AI agent
 
-Last updated: 2026-12-04 21:41 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -49,9 +49,9 @@ server.
 
 Current clients:
 
-| Client | Delivery | State on 2026-12-04 |
+| Client | Delivery | State on 2026-12-05 |
 |---|---|---|
-| GOFSCO | On-prem: the client's own server, one server for test and live | Server running and licensed; Windows test app v1.1.0 in retest; one tester so far |
+| GOFSCO | On-prem: the client's own server, one server for test and live | Server on release candidate v1.2.0-rc.2 and licensed; Windows test app 1.2.0-rc.2; one tester so far |
 | MODHS | Cloud: a server we run for the client | On hold |
 
 ## 4. Value
@@ -74,9 +74,11 @@ Current clients:
 - The License Manager (the provider's staff page) and the on-prem licence check.
 - Company admin console: people and invites, AI models and keys, budget,
   policies, data sources, activity.
-- Company switches set per company (voice, daily brief, data analysis).
-- The features listed as "on" for GOFSCO in the [SRS](../prd/srs.md), and the
-  data analysis sandbox now being built (issue #23).
+- Company switches set per company (voice, daily brief, data analysis,
+  prompt library, company library).
+- The features listed as "on" for GOFSCO in the [SRS](../prd/srs.md),
+  including the data analysis sandbox (issue #23; third security review in
+  progress), the company library and the prompt library.
 
 ### Out of scope (for now)
 
@@ -220,7 +222,8 @@ What the repository states, nothing more:
   [desktop test workflow](../briefs/2026-12-04-desktop-test-workflow.md).
 - Feature pages in [`../features/`](../features/README.md).
 - Issues: #6 central logging, #9 supporting services, #20 desktop build, #23
-  data analysis sandbox, #26 Windows agent actions, #40 glass tint slider.
+  data analysis sandbox, #26 Windows agent actions, #40 glass tint slider,
+  #121 company library, #122 company skills and prompt library.
 - ADRs: 0037 enterprise companies, licences and white label; 0040 organisation
   data sources; 0043 Microsoft 365 connector; 0046 a company's own server;
   0047 self-hosted licence and kill switch; proposed: 0048 data analysis
