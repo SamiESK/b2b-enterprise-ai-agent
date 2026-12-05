@@ -1111,6 +1111,7 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_company_prompts_company ON company_prompts(company_id, position)`,
   `ALTER TABLE company_prompts ENABLE ROW LEVEL SECURITY`,
   `ALTER TABLE company_prompts DROP COLUMN IF EXISTS audience`,
+  ...require('./library/schema').statements(DIMS),
 ];
 
 async function runMigrations() {

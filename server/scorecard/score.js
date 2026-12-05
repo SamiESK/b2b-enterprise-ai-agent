@@ -8,7 +8,7 @@ const flat = (sources) => (sources || []).flatMap((s) => (Array.isArray(s) ? s :
 const SOURCE_NAME = {
   screen: 'the screen', notes: 'your saved notes', meetings: 'your recorded meetings', memory: 'what QuickMind remembers',
   calendar: 'your calendar', tasks: 'your scheduled tasks', reminders: 'your reminders', rules: 'your rules', web: 'the web',
-  conversation: 'the answer just given', file: 'the attached file', datasource: 'their company data source', none: 'nothing',
+  conversation: 'the answer just given', file: 'the attached file', datasource: 'their company data source', library: 'the company library', none: 'nothing',
 };
 
 function _whyUnreachable(source, d) {
