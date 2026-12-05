@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-05 15:10 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -48,6 +48,16 @@ https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
 | Send sign-in codes through the client's own mail server | #50 | EWP | Medium | - | idea | |
 | Remove leavers when they leave the client's directory | #51 | EWP | Medium | - | idea | |
 | Web search run from our own server | #52 | EWP | Medium | - | not planned | The AI provider's own search is used instead |
+| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | idea | |
+| Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | idea | |
+| Company brand kit for generated files | #169 | EWP | High | M | idea | |
+| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | idea | |
+| Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | idea | |
+| Diagrams from content: flowcharts, org charts, architecture, timelines, mind maps | #172 | EWP | High | M | idea | |
+| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | idea | |
+| Image generation and editing | #174 | EWP | Medium | M | idea | |
+| Pictures and charts shown inline in the chat | #175 | EWP | High | S | idea | |
+| Better web and news sources | #176 | EWP | Low | S | idea | |
 
 ## How to add an idea
 
