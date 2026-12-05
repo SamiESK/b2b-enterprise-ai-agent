@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +17,13 @@ const REQS = read('infra/sandbox/requirements.txt');
 const WORKFLOW = read('.github/workflows/sandbox-image.yml');
 const VERSION = read('infra/sandbox/VERSION').trim();
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+const RUNNER = read('infra/sandbox/runner.py');
+
+function runnerDefault(key) {
+  const m = new RegExp(`'${key}': _env_int\\(env, '[A-Z_]+', (\\d+)\\)`).exec(RUNNER);
+  if (!m) throw new Error(`no default for ${key} in runner.py`);
+  return Number(m[1]);
+}
 const PIN_TEXT = read('infra/onprem/stack/sandbox.pin');
 const PIN = Object.fromEntries(PIN_TEXT.trim().split('\n').map((l) => l.split('=')));
 
@@ -67,15 +75,26 @@ describe('the sandbox service', () => {
   it('each job slot has its own size-capped space that job users cannot list', () => {
     expect(S).toMatch(/^ {6}- \/jobs\/slot1:size=\d+m,mode=0711$/m);
     expect(S).toMatch(/^ {6}- \/jobs\/slot2:size=\d+m,mode=0711$/m);
-    expect(S).not.toMatch(/- \/tmp/);
     expect(S).not.toMatch(/- \/jobs:/);
   });
 
-  it('memory: 20 GB for the container, and the runner holds each job to 1.5 GB in all and 8 processes', () => {
-    expect(S).toMatch(/^ {4}mem_limit: 20g$/m);
-    expect(S).toMatch(/^ {4}memswap_limit: 20g$/m);
+  it('/tmp is a tiny folder only root can use, because gVisor would otherwise give every job a shared writable /tmp', () => {
+    expect(S).toMatch(/^ {6}- \/tmp:size=1m,mode=0700$/m);
+  });
+
+  it('memory: the container\'s limit comes from the host\'s size, and the runner holds all jobs together below it', () => {
+    expect(S).toMatch(/^ {4}mem_limit: \$\{SANDBOX_MEM_LIMIT:-5632m\}$/m);
+    expect(S).toMatch(/^ {4}memswap_limit: \$\{SANDBOX_MEM_LIMIT:-5632m\}$/m);
+    expect(S).not.toMatch(/mem_limit: \d+g/);
+    expect(S).toMatch(/SANDBOX_TOTAL_RSS_MB: "\$\{SANDBOX_TOTAL_RSS_MB:-4096\}"/);
     expect(S).toMatch(/SANDBOX_JOB_RSS_MB: "1536"/);
-    expect(S).toMatch(/SANDBOX_NPROC: "8"/);
+    expect(S).toMatch(/SANDBOX_NPROC: "2"/);
+    expect(runnerDefault('total_rss_mb')).toBe(4096);
+    expect(runnerDefault('nproc')).toBe(2);
+    const n = (k) => Number(new RegExp(`${k}: "(\\d+)"`).exec(S)[1]);
+    const bound = n('SANDBOX_MAX_JOBS') * n('SANDBOX_NPROC') * n('SANDBOX_MEMORY_MB');
+    expect(bound, 'jobs x processes x memory per process, held by the kernel (RLIMIT_AS, RLIMIT_NPROC)').toBeLessThanOrEqual(4096);
+    expect(RUNNER).toMatch(/if conf\['require_isolation'\] and not memory_bound_ok\(conf\):/);
   });
 
   it('its only volume is the socket the API calls it on; no ports, secrets or settings files', () => {
@@ -110,6 +129,91 @@ describe('the sandbox service', () => {
   });
 });
 
+describe('the API waits longer than the sandbox can take', () => {
+  it('the API\'s wait covers the sandbox\'s queue, the run and the clean-up', () => {
+    const S = block(ONPREM, 'sandbox');
+    const wall = Number(/SANDBOX_WALL_SECONDS: "(\d+)"/.exec(S)[1]);
+    const ipcrm = Number(/^IPCRM_SECONDS = (\d+)$/m.exec(RUNNER)[1]);
+    const worst = runnerDefault('queue_wait_seconds') + wall + 2 * runnerDefault('cleanup_seconds') + ipcrm + 2;
+    expect(RUNNER).toMatch(/return conf\['queue_wait_seconds'\] \+ conf\['wall_seconds'\] \+ 2 \* conf\['cleanup_seconds'\] \+ IPCRM_SECONDS \+ 2$/m);
+    const client = createRequire(import.meta.url)('../server/sandboxClient');
+    expect(client.LIMITS.RUN_TIMEOUT_MS).toBeGreaterThan(worst * 1000);
+  });
+});
+
+describe('qm-onprem sizes the sandbox\'s memory to the host', () => {
+  const size = (memKb, env = {}) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'meminfo-'));
+    try {
+      const file = path.join(dir, 'meminfo');
+      writeFileSync(file, `MemTotal:       ${memKb} kB\nMemFree:        1000 kB\n`);
+      return bash(`die() { echo "$*" >&2; exit 1; }\nMEMINFO=${file}\n${fn('sandbox_memory')}\nsandbox_memory`, env);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+
+  it('a quarter of the host, at least 5.5 GB (two jobs x 2 processes x 1 GB, plus 1.5 GB) and at most 8 GB', () => {
+    expect(size(32 * 1024 * 1024).out.trim()).toBe('8192 6656');
+    expect(size(24 * 1024 * 1024).out.trim()).toBe('6144 4608');
+    expect(size(8 * 1024 * 1024).out.trim()).toBe('5632 4096');
+    expect(size(256 * 1024 * 1024).out.trim()).toBe('8192 6656');
+  });
+
+  it('the operator can set it in onprem.conf, but not below 5.5 GB', () => {
+    expect(size(256 * 1024 * 1024, { SANDBOX_MEM_MB: '12288' }).out.trim()).toBe('12288 10752');
+    const bad = size(256 * 1024 * 1024, { SANDBOX_MEM_MB: '4096' });
+    expect(bad.status).not.toBe(0);
+    expect(bad.err).toMatch(/at least 5632/);
+    expect(size(256 * 1024 * 1024, { SANDBOX_MEM_MB: '8g' }).status).not.toBe(0);
+  });
+
+  it('writes both for compose next to the image and the runtime', () => {
+    expect(fn('write_sandbox_env')).toMatch(/printf 'SANDBOX_MEM_LIMIT=%sm\\nSANDBOX_TOTAL_RSS_MB=%s\\n' "\$\{mem% \*\}" "\$\{mem#\* \}" >> "\$DATA\/sandbox\.env"/);
+    expect(CONF).toMatch(/^SANDBOX_MEM_MB=$/m);
+  });
+});
+
+describe('qm-onprem refuses runc unless the operator accepts the risk', () => {
+  const start = (env) => {
+    const script = [
+      'exec 3>&1',
+      'log() { echo "LOG $*"; }',
+      'dc() { echo "DC $*" >&3; }',
+      'has_runtime() { return 0; }',
+      'runsc_shares_sockets() { return 0; }',
+      `docker() { if [ "\${1:-} \${2:-} \${3:-}" = "image inspect -f" ]; then case "$4" in *Labels*) echo 1.0.0 ;; *) echo "sha256:${'d'.repeat(64)}" ;; esac; fi; return 0; }`,
+      'sleep() { :; }',
+      `DATA=$(mktemp -d) SANDBOX=on SANDBOX_IMAGE_REPO=r SANDBOX_TAG=1.0.0 SANDBOX_DIGEST=sha256:${'a'.repeat(64)} IMAGES=/nowhere`,
+      fn('runc_allowed'),
+      fn('sandbox_image'),
+      fn('sandbox_image_ok'),
+      fn('start_sandbox'),
+      'start_sandbox',
+    ].join('\n');
+    return bash(script, env);
+  };
+
+  it('runc alone does not start the sandbox and stops one that runs', () => {
+    const r = start({ SANDBOX_RUNTIME: 'runc' });
+    expect(r.status).toBe(0);
+    expect(r.out).not.toMatch(/DC up -d sandbox/);
+    expect(r.out).toMatch(/DC rm -sf sandbox/);
+    expect(r.out).toMatch(/not starting the analysis sandbox: SANDBOX_RUNTIME=runc/);
+  });
+
+  it('runc with SANDBOX_ALLOW_RUNC=1 starts it with a warning; runsc starts it', () => {
+    const r = start({ SANDBOX_RUNTIME: 'runc', SANDBOX_ALLOW_RUNC: '1' });
+    expect(r.out).toMatch(/DC up -d sandbox/);
+    expect(r.out).toMatch(/runs without gVisor/);
+    const g = start({ SANDBOX_RUNTIME: 'runsc' });
+    expect(g.out).toMatch(/DC up -d sandbox/);
+    expect(g.out).not.toMatch(/without gVisor/);
+  });
+
+  it('status says when runc was refused', () => {
+    expect(fn('sandbox_status')).toMatch(/refused: SANDBOX_RUNTIME=runc without SANDBOX_ALLOW_RUNC=1/);
+    expect(CONF).toMatch(/^SANDBOX_ALLOW_RUNC=0$/m);
+  });
+});
 describe('the sandbox image is pinned in one place: the stack\'s sandbox.pin', () => {
   it('sandbox.pin holds a version, a registry digest and a config digest, and nothing else', () => {
     expect(Object.keys(PIN)).toEqual(['SANDBOX_PIN_TAG', 'SANDBOX_PIN_DIGEST', 'SANDBOX_PIN_CONFIG']);
@@ -271,7 +375,7 @@ describe('qm-onprem refuses an image whose version label is not the pinned versi
     `docker() { if [ "$1 $2 $3" = "image inspect -f" ]; then case "$4" in *Labels*) echo "${label}" ;; *) echo "sha256:${'d'.repeat(64)}" ;; esac; fi; return 0; }`,
     'sleep() { :; }',
     `DATA=$(mktemp -d) SANDBOX=on SANDBOX_RUNTIME=runsc SANDBOX_IMAGE_REPO=r SANDBOX_TAG=${PIN.SANDBOX_PIN_TAG} SANDBOX_DIGEST=sha256:${'a'.repeat(64)} IMAGES=/nowhere`,
-    fn('sandbox_image'), fn('sandbox_image_ok'), fn('start_sandbox'), 'start_sandbox', 'cat "$DATA/sandbox.image" 2>/dev/null || echo NO-RECORD',
+    fn('runc_allowed'), fn('sandbox_image'), fn('sandbox_image_ok'), fn('start_sandbox'), 'start_sandbox', 'cat "$DATA/sandbox.image" 2>/dev/null || echo NO-RECORD',
   ].join('\n'));
 
   it('the pinned version starts, and the image ID is recorded for compose', () => {
@@ -345,6 +449,35 @@ describe('qm-onprem and the sandbox', () => {
   });
 });
 
+describe('CI runs the isolation tests under gVisor, the runtime the server uses', () => {
+  it('runs every test job under runsc and under runc', () => {
+    expect(WORKFLOW).toMatch(/matrix:\n {8}runtime: \[runsc, runc\]/);
+    expect(WORKFLOW).toMatch(/RUNTIME: \$\{\{ matrix\.runtime \}\}/);
+  });
+
+  it('installs gVisor from the same dated, signed release qm-onprem uses, with the same socket option', () => {
+    const release = /GVISOR_RELEASE="\$\{GVISOR_RELEASE:-(\d{8})\}"/.exec(QM)[1];
+    const fpr = /GVISOR_KEY_FPR=([0-9A-F]{40})/.exec(QM)[1];
+    expect(WORKFLOW).toContain(`GVISOR_RELEASE: '${release}'`);
+    expect(WORKFLOW).toContain(`GVISOR_KEY_FPR: ${fpr}`);
+    expect(WORKFLOW).toMatch(/\[ "\$got" = "\$GVISOR_KEY_FPR" \]/);
+    expect(WORKFLOW).toMatch(/https:\/\/storage\.googleapis\.com\/gvisor\/releases \$\{GVISOR_RELEASE\} main/);
+    expect(WORKFLOW).toMatch(/sudo runsc install -- --host-uds=create/);
+  });
+
+  it('checks the container\'s pids_limit in a throwaway container under each runtime', () => {
+    expect(WORKFLOW).toMatch(/--pids-limit 64 --user 0:0 sandbox:test python -I -c/);
+    expect(WORKFLOW).toMatch(/pids_limit did not hold/);
+    expect(WORKFLOW).not.toMatch(/--pids-limit 64[\s\S]{0,600}\|\| true/);
+    expect(WORKFLOW).toMatch(/grep -qx 'started' \|\| \{ echo "::error::the throwaway container did not start"; exit 1; \}/);
+    expect(WORKFLOW).toMatch(/\[ "\$\{last:-0\}" -lt 64 \]/);
+  });
+
+  it('checks the tests really ran inside gVisor', () => {
+    expect(WORKFLOW).toMatch(/if \[ "\$RUNTIME" = runsc \]; then echo "\$kernel" \| grep -q gvisor;/);
+    expect(WORKFLOW).toMatch(/docker inspect -f '\{\{\.HostConfig\.Runtime\}\}' "\$cid" \| grep -Fx "\$RUNTIME"/);
+  });
+});
 describe('the sandbox image', () => {
   it('starts from Python 3.13 slim bookworm pinned by digest', () => {
     expect(DOCKERFILE).toMatch(/^ARG PYTHON_IMAGE=python:3\.13\.\d+-slim-bookworm@sha256:[0-9a-f]{64}$/m);
@@ -370,7 +503,10 @@ describe('the sandbox image', () => {
 
   it('CI builds it, runs the runner tests inside it locked down, and checks it has no way out', () => {
     expect(WORKFLOW).toMatch(/python3 -I infra\/sandbox\/test_runner\.py/);
-    expect(WORKFLOW).toMatch(/docker run --rm --init --network none --ipc none --read-only/);
+    expect(WORKFLOW).toMatch(/docker run --rm --runtime "\$RUNTIME" --init --network none --ipc none --read-only/);
+    expect(WORKFLOW).toMatch(/cid="\$\(docker run -d --runtime "\$RUNTIME" --init/);
+    expect(WORKFLOW).toMatch(/--tmpfs \/tmp:size=1m,mode=0700 --tmpfs \/testtmp/);
+    expect(WORKFLOW).toMatch(/a job kept running after its caller hung up/);
     expect(WORKFLOW).toMatch(/--cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL/);
     expect(WORKFLOW).toMatch(/--tmpfs \/jobs\/slot1:size=256m,mode=0711 --tmpfs \/jobs\/slot2:size=256m,mode=0711/);
     expect(WORKFLOW).toMatch(/python -I \/tests\/test_runner\.py/);

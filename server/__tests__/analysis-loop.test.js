@@ -99,15 +99,14 @@ describe('the loop', () => {
     }
   });
 
-  it('each run gets only the time the turn has left, never more than the client\'s own limit', async () => {
+  it('each run gets the client\'s full limit once sent, within the time the turn has left', async () => {
     const { complete } = script([toolTurn(call('x')), textTurn('ok')]);
     let got = null;
+    const t = Date.now();
     await A.runAnalysis({ task: 't', files: FILES, deadlineMs: 20_000, deps: { complete, run: async (job, opts) => { got = opts; return okRun(); } } });
-    expect(got.timeoutMs).toBeLessThanOrEqual(19_000);
-    expect(got.timeoutMs).toBeGreaterThan(15_000);
-    const long = script([toolTurn(call('x')), textTurn('ok')]);
-    await A.runAnalysis({ task: 't', files: FILES, deadlineMs: 500_000, deps: { complete: long.complete, run: async (job, opts) => { got = opts; return okRun(); } } });
     expect(got.timeoutMs).toBe(require_('../sandboxClient').LIMITS.RUN_TIMEOUT_MS);
+    expect(got.deadlineAt - t).toBeLessThanOrEqual(19_000);
+    expect(got.deadlineAt - t).toBeGreaterThan(15_000);
   });
 
   it('a run is not started with too little time left', async () => {
@@ -132,7 +131,7 @@ describe('the loop', () => {
     expect(r.failure).toBe('limit');
   });
 
-  it('a run is given back only when it provably never reached the sandbox; a drop mid-job stays counted', async () => {
+  it('a run is given back only when it never reached the sandbox or the API gave up and cancelled it; a drop mid-job stays counted', async () => {
     const cases = [
       [new SandboxError('busy', null, { neverSent: true }), true],
       [new SandboxError('unreachable', null, { neverSent: true }), true],
@@ -140,6 +139,7 @@ describe('the loop', () => {
       [new SandboxError('unreachable'), false],
       [new SandboxError('unreachable', 'status 500'), false],
       [new SandboxError('timeout'), false],
+      [new SandboxError('timeout', null, { cancelled: true }), true],
       [new Error('boom'), false],
     ];
     for (const [err, back] of cases) {

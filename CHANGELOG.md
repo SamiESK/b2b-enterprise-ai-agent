@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Data analysis sandbox: tested under gVisor, memory held by the kernel, runc refused (sandbox 1.2.2)
+- Requested by: internal (review)
+- Area: infra, server
+- Needs: server update and the new stack bundle; sandbox image 1.2.2, released in two steps (publish from `sandbox-v1.2.2`, then the pin pull request)
+- Effect: CI runs the sandbox's isolation tests under gVisor as well as runc. Under gVisor a job could write to a shared `/tmp`, kept System V shared memory and message queues after it ended, and had one process more than its limit; all are fixed. Memory is held by the kernel: 1 GB per process and 2 processes or threads per job, so two jobs never exceed 4 GB; the container gets that plus 1.5 GB (`qm-onprem` sizes it from the server, at least 5.5 GB), and memory files are refused. `qm-onprem` does not start the sandbox under runc unless `SANDBOX_ALLOW_RUNC=1`. The API's 75 seconds start when the job is sent; when it gives up, the job is stopped and the run is not counted, unless its result had started to arrive. Issue #88.
+- Pull request: #104
+
 ### 2026-12-04  Prompt library (server)
 - Requested by: internal
 - Area: server, infra
