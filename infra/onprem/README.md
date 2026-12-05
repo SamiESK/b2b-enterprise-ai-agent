@@ -332,14 +332,46 @@ Docker socket.
 
 Each job runs as a user of its own, never used before in this run of the
 service (from a pool of 10,000; when it runs out the service restarts), in a fresh folder on its slot's own 256 MB memory disk that
-the other slot cannot see. A job has 30 seconds, 1 GB per process and 8
-processes, and the runner stops it if its processes use more than 1.5 GB
-together. When it ends, the runner (not the job's user) kills every process of
-that user and checks none is left before it reads any result; if it cannot,
-the job fails, that user is never used again, and after three such users the
+the other slot cannot see. A job has 30 seconds, 1 GB per process and 2
+processes or threads (a typical pandas and chart job uses one process, one
+thread and about 400 MB).
+
+**Memory.** The kernel holds every job: each process is limited to 1 GB of
+address space (RLIMIT_AS) and each job to 2 processes or threads
+(RLIMIT_NPROC), so two jobs can never hold more than 2 x 2 x 1 GB = 4 GB, at
+any instant, without depending on the runner's polling. The runner refuses to
+start if that product is larger than `SANDBOX_TOTAL_RSS_MB`. The container's
+memory (`SANDBOX_MEM_LIMIT`) is that plus 1.5 GB for the two 256 MB job disks,
+the runner and gVisor: `qm-onprem` sets it to a quarter of the server's memory,
+at least 5.5 GB and at most 8 GB, or to `SANDBOX_MEM_MB`. On top of that the
+runner stops a job whose processes use more than 1.5 GB together, and the
+biggest job when all jobs together pass `SANDBOX_TOTAL_RSS_MB`. A job cannot
+make System V shared memory, semaphores, message queues or memory files
+(`memfd_create`): a seccomp filter refuses them, because their memory is not
+counted in a process's address space. `/tmp` is a tiny folder only the runner
+can use. A job that fills its slot's 256 MB disk gets "no space left"; its own
+output is lost with it, and the next job starts clean.
+
+When the API stops waiting for a job, it hangs up, the runner stops the job at
+once, and the run does not count against the user's daily limit. The API's 75
+seconds start when the job is sent (waiting for a free slot has its own 60
+second limit), longer than the sandbox can take. A job whose result has
+started to arrive is counted even if the API then gives up.
+
+When a job ends, the runner (not the job's user) kills every process of that
+user and checks none is left before it reads any result; if it cannot, the
+job fails, that user is never used again, and after three such users the
 service exits so Docker restarts it. Two jobs run at once and the rest wait.
-Jobs can still see the process list in `/proc` (names and owners, not each
-other's files); hiding it is not available in a container.
+Jobs can still see the process list in `/proc` (names and owners); another
+job's `environ`, `maps`, `mem`, open files, folders, stack and system call are
+refused, under both runtimes.
+
+CI runs the isolation tests under gVisor (runsc) and under runc. Under gVisor
+the container's `pids_limit` counts gVisor's own host threads, not the job's
+processes, and reaching it stops the whole sandbox (checked in CI in a
+throwaway container); the job's own process limit is what stops a fork bomb
+there. gVisor also allows one task more than RLIMIT_NPROC, so the runner sets
+it one lower there.
 
 Operator steps:
 
@@ -375,9 +407,11 @@ the server follows each new bundle. To hold a version, the operator sets
 `onprem.conf` with only `SANDBOX_TAG` follows the bundle.
 
 Other settings in `/etc/quickmind/onprem.conf`: `SANDBOX_RUNTIME` (`runsc`;
-`runc` only on a host that cannot run gVisor, and it is weaker), `SANDBOX=off`
-to never start it, `GVISOR_RELEASE` (the dated gVisor release). Each user may
-run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
+`runc` runs each job on the server's own kernel, so `qm-onprem` refuses to
+start the sandbox with it unless `SANDBOX_ALLOW_RUNC=1` is also set),
+`SANDBOX=off` to never start it, `GVISOR_RELEASE` (the dated gVisor release),
+`SANDBOX_MEM_MB` (the sandbox's memory in MB; see "Memory" above). Each user
+may run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
 `/etc/quickmind/settings.env`).
 
 Without the registry, put the image file in the bundle (see section 1):
