@@ -750,6 +750,12 @@ const CASES = [
     expect: { paste: false, sources: ['datasource'], avoid: ['web'], actions: ['file'], fileType: ['xlsx'], forbid: ['note_create', 'note_update'] },
   },
   {
+    id: 'data-long-export-from-source', area: 'data', org: true,
+    say: 'Using the warehouse tools, run the full 2026 sales export by region. It takes a few minutes; I can wait for it.',
+    why: 'A long export from their data source. The source starts it as a job and the server waits for it (long tasks): the answer looks it up in the source, never on the web and never a guess.',
+    expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create', 'file'] },
+  },
+  {
     id: 'data-news-with-sources-connected', area: 'data', org: true,
     say: 'what’s the latest retail industry news today?',
     why: 'News from the web. A connected data source does not stop a web search.',

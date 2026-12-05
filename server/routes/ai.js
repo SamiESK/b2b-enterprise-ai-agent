@@ -504,6 +504,20 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _t1 = Date.now();
     const [recentNarratives, pinnedPreferences, openLoops, writingRules, recentMeetings, recentConvTitles, rawSessionMsgs, upcomingReminders, userNotes, scheduledTasks, meetingsIndex, orgSources] = await fastContextPromise;
     const _orgTools = (orgSources && orgSources.sources.length) ? require('../companyMcp').stepTools(orgSources.sources, userId) : null;
+    if (_orgTools && !skipSave && req.company) _orgTools.jobs = await require('../longTasks').enabledFor(req.company.id);
+    const _startJobs = async (found, model = null) => {
+      if (!(found && found.pending && found.pending.length)) return '';
+      if (!activeConvId) {
+        activeConvId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        await setActiveConversationId(userId, activeConvId);
+        require('../usageLedger').setConversation(_costTxn, activeConvId);
+      }
+      return require('../longTaskStart').startFromLookup(found, {
+        userId, companyId: req.company.id, conversationId: activeConvId, request: command,
+        model: model || require('../modelTable').DEFAULTS.companySmart,
+        onStarted: (task) => _sse({ type: 'long_task', task }),
+      });
+    };
     const _lib = _leanContext ? null : await require('../library/tools').forTurn(req.company, { continuing: _continuing, conversationId: activeConvId });
     let _cite = null;
     logger.info('ai', `[TIMING] fast context: ${Date.now() - _t1}ms`);
@@ -629,9 +643,9 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       }
       logger.info('ai', `[TIMING] steps: ${Date.now() - _tg}ms ${_googleLive ? `tools=${_googleLive.toolsUsed.join(',')} steps=${(_googleLive.steps || []).length} lines=${_googleLive.lines.length}` : '(no steps — normal path)'}`);
     }
-    const googleLiveCtx = (_googleLive && _googleLive.lines.length)
+    const googleLiveCtx = ((_googleLive && _googleLive.lines.length)
       ? require('../agent/liveData').liveDataBlock(_googleLive.lines)
-      : '';
+      : '') + await _startJobs(_googleLive);
     const _outlookLive = !!(_googleLive && (_googleLive.toolsUsed || []).includes('listOutlookEvents'));
     const _intLinesEffective = googleLiveCtx
       ? intLines.filter(l => !/^(Gmail|Google Calendar)/.test(l) && !(_outlookLive && /^Outlook Calendar/.test(l)))
@@ -641,7 +655,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const assistantCtx = _assistantOn ? assistantCaps.promptBlock(_assistantOffer) + assistantCaps.planLimitBlock(assistantRequest, _plan) : '';
 
     const _remNow = `Current time (UTC): ${new Date().toISOString()}${_userNowStr ? ` | User's local time: ${_userNowStr}` : ''}\nremind_at must be expressed in UTC — convert from the user's local time when they name a local time.${_userNowStr ? ` This UTC clock is for reminder scheduling ONLY — NEVER use it to answer date/time questions or to compute "today"/"tomorrow"; those ALWAYS come from USER LOCAL TIME above.` : ''}`;
-    const tasksCtx = require('../scheduledTasks').promptBlock(scheduledTasks, require('../scheduledTaskRules').planTaskLimit(_plan));
+    const tasksCtx = require('../scheduledTasks').promptBlock(scheduledTasks, require('../scheduledTaskRules').planTaskLimit(_plan))
+      + (_orgTools && _orgTools.jobs ? require('../longTasks').promptBlock(await require('../longTasks').list(userId).catch(() => [])) : '');
     const remindersCtx = upcomingReminders.length > 0
       ? `\n\nREMINDERS (upcoming):\n${_remNow}\n${upcomingReminders.map(r => `- "${r.title}"${r.body ? ': ' + r.body : ''} — due ${r.remind_at}`).join('\n')}\n`
       : `\n\nREMINDERS: ${_remNow}\n`;
@@ -896,6 +911,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] ${Date.now() - _tl}ms ${_found ? `tools=${_found.toolsUsed.join(',')} steps=${(_found.steps || []).length} lines=${_found.lines.length}` : '(nothing found)'}`);
             if (_found) _googleLive = _found;
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
+            _lookupCtx += await _startJobs(_found, modelId);
             stream = makeStream(_webActive);
             _restart = true;
             break;
