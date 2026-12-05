@@ -29,6 +29,13 @@ An entry:
 
 ## v1.2.0-rc.1, 2026-12-05
 
+### 2026-12-05  On-prem servers run sandbox 1.2.2
+- Requested by: internal
+- Area: infra
+- Needs: server update to a release with this pin (the new stack bundle)
+- Effect: `infra/onprem/stack/sandbox.pin` names sandbox 1.2.2 (published from `sandbox-v1.2.2` after approval), so the 1.2.2 runner and its compose settings ship together. Data analysis stays off on client servers until its security review (ADR 0048)
+- Pull request: this release's
+
 ### 2026-12-04  Company library, part 2: answers search the library and cite the page
 - Requested by: internal
 - Area: server
