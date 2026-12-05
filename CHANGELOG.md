@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+## v1.2.0-rc.1, 2026-12-05
+
 ### 2026-12-04  Company library, part 2: answers search the library and cite the page
 - Requested by: internal
 - Area: server
