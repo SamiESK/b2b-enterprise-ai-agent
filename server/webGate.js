@@ -1,7 +1,14 @@
 'use strict';
 
-function bringsOwnData({ screenshot = false, fileThisTurn = false, dataSources = false } = {}) {
-  return !!(screenshot || fileThisTurn || dataSources);
+const OWN_NUMBERS_MIN = 6;
+
+function carriesOwnNumbers(text) {
+  const nums = String(text || '').match(/(?<![\w.])\d[\d,]*(?:\.\d+)?%?(?![\w])/g) || [];
+  return nums.filter((n) => !/^(?:19|20)\d\d$/.test(n)).length >= OWN_NUMBERS_MIN;
+}
+
+function bringsOwnData({ screenshot = false, fileThisTurn = false, dataSources = false, ownNumbers = false } = {}) {
+  return !!(screenshot || fileThisTurn || dataSources || ownNumbers);
 }
 
 function searchFirst(s = {}) {
@@ -11,4 +18,4 @@ function searchFirst(s = {}) {
   return !!(s.place || s.photo || s.local || (s.looksCurrent && !s.screenAnswers));
 }
 
-module.exports = { searchFirst, bringsOwnData };
+module.exports = { searchFirst, bringsOwnData, carriesOwnNumbers, OWN_NUMBERS_MIN };

@@ -702,6 +702,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _noteWrite = require('../noteIntent').writesNote(command, conversationHistory);
     const _wantsWeb = require('../webGate').searchFirst({
       screenshot: _hasShot, fileThisTurn: _freshAttachment, dataSources: !!_orgTools,
+      ownNumbers: require('../webGate').carriesOwnNumbers(command),
       standingAsk: _standingAsk, ownDataAsk: _ownDataAsk, noteWrite: _noteWrite,
       strongCurrent: STRONG_CURRENT_RE.test(command), local: _isLocalLookup,
       place: PLACE_RE.test(command), photo: PHOTO_RE.test(command),
