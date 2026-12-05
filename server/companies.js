@@ -451,10 +451,6 @@ async function setRole(companyId, targetUserId, role) {
 
 async function removeMember(companyId, targetUserId) {
   if (!UUID_RE.test(String(targetUserId))) throw fail(404, 'not_found', 'No such person.');
-  if (!L.wouldLeaveNoAdmin(await _admins(pool, companyId), targetUserId)) {
-    await require('./longTasks').cancelAllFor({ userId: targetUserId, why: 'Stopped: the person left the organization' })
-      .catch((e) => require('./logger').warn('long-tasks', `Stopping the jobs of a removed member failed: ${e.message}`));
-  }
   await withTx(async (db) => {
     await db.query('SELECT id FROM companies WHERE id = $1 FOR UPDATE', [companyId]);
     if (L.wouldLeaveNoAdmin(await _admins(db, companyId), targetUserId)) {
@@ -463,6 +459,8 @@ async function removeMember(companyId, targetUserId) {
     const { rowCount } = await db.query('DELETE FROM company_members WHERE company_id = $1 AND user_id = $2', [companyId, targetUserId]);
     if (!rowCount) throw fail(404, 'not_found', 'No such person.');
   });
+  await require('./longTasks').cancelAllFor({ userId: targetUserId, companyId, why: 'Stopped: the person left the organization' })
+    .catch((e) => require('./logger').warn('long-tasks', `Stopping the jobs of a removed member failed: ${e.message}`));
   companyGate.bust();
   _bustPlans(targetUserId);
 }

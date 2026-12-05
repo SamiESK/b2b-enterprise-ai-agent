@@ -354,6 +354,34 @@ describe.skipIf(!URL_)('long tasks, against a real database', () => {
     expect(asked.sort()).toEqual([a, b].sort());
   });
 
+  it('removing someone from one organization stops only their jobs there, and only after they were removed', async () => {
+    const co = await company();
+    const other = await company();
+    const admin = await user(co);
+    await pool.query(`UPDATE company_members SET role = 'admin' WHERE user_id = $1`, [admin]);
+    const m = await user(other);
+    const theirs = await job(m, other);
+    await expect(require('../companies').removeMember(co, m)).rejects.toMatchObject({ status: 404 });
+    expect((await one('SELECT state, cancel_requested FROM long_tasks WHERE id = $1', [theirs.id]))).toEqual({ state: 'queued', cancel_requested: false });
+    await pool.query(`UPDATE company_members SET company_id = $1 WHERE user_id = $2`, [co, m]);
+    const here = await job(m, co);
+    await require('../companies').removeMember(co, m);
+    expect((await one('SELECT state FROM long_tasks WHERE id = $1', [here.id])).state).toBe('cancelled');
+    expect((await one('SELECT state, cancel_requested FROM long_tasks WHERE id = $1', [theirs.id]))).toEqual({ state: 'queued', cancel_requested: false });
+  });
+
+  it('cancelAllFor with a person and an organization stops only that person\'s jobs in that organization', async () => {
+    const a = await company();
+    const b = await company();
+    const u = await user(a);
+    const inA = await job(u, a);
+    const inB = await job(u, b);
+    const other = await job(await user(a), a);
+    expect(await LT.cancelAllFor({ userId: u, companyId: a, why: 'Stopped: test' }, { cancel: async () => {} })).toBe(1);
+    const st = async (t) => (await one('SELECT state FROM long_tasks WHERE id = $1', [t.id])).state;
+    expect([await st(inA), await st(inB), await st(other)]).toEqual(['cancelled', 'queued', 'queued']);
+  });
+
   it('switching long tasks off, removing a member or deleting an account stops their jobs', async () => {
     const F = require('../companyFeatures');
     const co = await company();

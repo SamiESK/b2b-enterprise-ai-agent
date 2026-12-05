@@ -103,11 +103,13 @@ function salvageText(prefix) {
   return s.replace(/^(?:(?:event|id|retry):[^\n]*\n)*data:\s?/, '');
 }
 
+const CAPPED_METHODS = new Set(['tools/call', 'tasks/result']);
+
 function _toolCallId(init) {
   if (!init || String(init.method || '').toUpperCase() !== 'POST' || typeof init.body !== 'string') return null;
   try {
     const m = JSON.parse(init.body);
-    return m && m.method === 'tools/call' && m.id !== undefined ? m.id : null;
+    return m && CAPPED_METHODS.has(m.method) && m.id !== undefined ? m.id : null;
   } catch { return null; }
 }
 

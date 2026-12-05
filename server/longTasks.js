@@ -292,12 +292,12 @@ async function cancelAllFor({ userId = null, companyId = null, why = 'Cancelled'
   if (!userId && !companyId) return 0;
   const { rows: running } = await db.query(
     `UPDATE long_tasks SET cancel_requested = true, progress = $3, updated_at = NOW()
-      WHERE state = 'running' AND (($1::uuid IS NOT NULL AND user_id = $1) OR ($2::uuid IS NOT NULL AND company_id = $2))
+      WHERE state = 'running' AND ($1::uuid IS NULL OR user_id = $1) AND ($2::uuid IS NULL OR company_id = $2)
       RETURNING id, user_id, input`,
     [userId, companyId, _clip(why, LABEL_MAX)]);
   const { rows: queued } = await db.query(
     `UPDATE long_tasks SET state = 'cancelled', cancel_requested = true, progress = $3, error = $3, finished_at = NOW(), checkpoint = '{}'::jsonb, updated_at = NOW()
-      WHERE state = 'queued' AND (($1::uuid IS NOT NULL AND user_id = $1) OR ($2::uuid IS NOT NULL AND company_id = $2))
+      WHERE state = 'queued' AND ($1::uuid IS NULL OR user_id = $1) AND ($2::uuid IS NULL OR company_id = $2)
       RETURNING id, user_id, input`,
     [userId, companyId, _clip(why, ERROR_MAX)]);
   for (const r of running) await _publishCancel(r.id);
