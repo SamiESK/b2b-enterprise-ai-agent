@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+- **A strip you open yourself stays open, for real this time.** The fix in v1.1.1 never reached the strip: the message that says "the person opened it" was wired to the pill's bridge, not the strip's, so the strip still minimized itself 5 seconds after an answer. It is on the strip's bridge now, and a new check loads the real bridge and fails if anything the strip page calls is missing from it.
+
 - **No stock photos next to your own chart or file.** An answer that ran a calculation, made a chart or made a file no longer shows unrelated web photos under it (a sales chart came back with stock pictures of paperwork). The model is also told that numbers, data and charts are not photo subjects.
 
 ## v1.2.0-rc.1, 2026-12-05
