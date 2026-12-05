@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+- **No stock photos next to your own chart or file.** An answer that ran a calculation, made a chart or made a file no longer shows unrelated web photos under it (a sales chart came back with stock pictures of paperwork). The model is also told that numbers, data and charts are not photo subjects.
+
 ## v1.2.0-rc.1, 2026-12-05
 
 ### 2026-12-05  On-prem servers run sandbox 1.2.2
