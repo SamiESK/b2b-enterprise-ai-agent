@@ -49,6 +49,8 @@ function stepLabel(name, args = {}, ctx = {}) {
     case 'searchMicrosoftFiles': return clip(a.query ? `Searching OneDrive and SharePoint for ${quote(a.query)}` : 'Searching your files');
     case 'readMicrosoftFile':  return 'Reading a file';
     case 'readWebPage':        return clip(_host(a.url) ? `Reading ${_host(a.url)}` : 'Reading a web page');
+    case 'searchLibrary':      return clip(a.query ? `Searching the company library for ${quote(a.query)}` : 'Searching the company library');
+    case 'readLibraryDocument': return 'Reading a company document';
     default:                   return ctx.extra && ctx.extra[name] ? clip(`Looking in ${ctx.extra[name]}`) : 'Looking something up';
   }
 }
@@ -75,15 +77,20 @@ function stepDone(name, args = {}, data = {}, ctx = {}) {
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
       return { label: clip(`Reading ${d.name ? quote(d.name) : 'a file'}`), result: words ? plural(words, 'word') : 'can’t read it' };
     }
+    case 'searchLibrary':      return { label: stepLabel(name, args, ctx), result: d.timedOut ? 'took too long' : plural((d.passages || []).length, 'passage') };
+    case 'readLibraryDocument': return { label: clip(`Reading ${d.title ? quote(d.title) : 'a company document'}${d.found && d.locator && d.locator.page != null ? `, page ${d.locator.page}` : ''}`), result: d.found ? 'read' : 'not found' };
     case 'readWebPage': {
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
       return { label: clip(d.title ? `Reading ${quote(d.title)}` : stepLabel(name, args, ctx)), result: words ? plural(words, 'word') : 'read' };
     }
-    default: return { label: stepLabel(name, args, ctx), result: ctx.extra && ctx.extra[name] ? (d.isError ? 'no answer' : 'found') : 'done' };
+    default: return { label: stepLabel(name, args, ctx), result: ctx.extra && ctx.extra[name] ? (d.isError ? 'no answer' : (d.cut ? 'found, only the first part read' : 'found')) : 'done' };
   }
 }
 
-function stepFailed(name, args = {}, ctx = {}) {
+function stepFailed(name, args = {}, ctx = {}, error = null) {
+  const code = error && error.code;
+  if (code === 'timeout') return { label: stepLabel(name, args, ctx), result: 'didn’t answer in time' };
+  if (code === 'busy' || code === 'turn_full') return { label: stepLabel(name, args, ctx), result: 'not asked' };
   const verb = /^(listCalendarEvents|listOutlookEvents|searchOutlookMail|searchMicrosoftFiles|findPeople)$/.test(name) ? 'couldn’t reach' : 'couldn’t read';
   return { label: stepLabel(name, args, ctx), result: verb };
 }

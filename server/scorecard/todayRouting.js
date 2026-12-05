@@ -131,6 +131,7 @@ function decide(c, fx = fixtures) {
   const screenAnswers = screenMatchesCommand(say, [fileCtx, screenText].filter(Boolean).join('\n\n'));
   const fileThisTurn = !!file && c.fileFrom !== 'earlier';
   const dataSources = !!c.org && fx.ORG.sources.some((s) => s.ready);
+  const library = !!c.library && (fx.LIBRARY || []).length > 0;
   const wantsWeb = searchFirst({
     screenshot: false, fileThisTurn, dataSources,
     standingAsk, ownDataAsk: ownData, noteWrite,
@@ -166,6 +167,7 @@ function decide(c, fx = fixtures) {
     file: !!file && !web,
     datasource: dataSources && !cut,
     skill: !!c.skillId || (!!c.skills && !web),
+    library: library && !cut,
   };
 
   return {

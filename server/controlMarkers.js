@@ -63,4 +63,4 @@ function normalizeControlMarkers(text) {
   return t;
 }
 
-module.exports = { normalizeControlMarkers, closeUnclosedBlocks };
+module.exports = { normalizeControlMarkers, closeUnclosedBlocks, TAGS };

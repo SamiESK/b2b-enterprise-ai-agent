@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import socket
@@ -25,6 +26,7 @@ IPC_TABLES = ('shm', 'sem', 'msg')
 IPCRM = ['ipcrm', '--all']
 CLEAN_SCANS = 3
 CLEAN_GAP_SECONDS = 0.1
+IPCRM_SECONDS = 5
 
 
 def _env_int(env, name, default):
@@ -50,10 +52,11 @@ def load_config(env=None):
         'max_quarantine': _env_int(env, 'SANDBOX_MAX_QUARANTINE', 3),
         'cleanup_seconds': _env_int(env, 'SANDBOX_CLEANUP_SECONDS', 5),
         'job_rss_mb': _env_int(env, 'SANDBOX_JOB_RSS_MB', 1536),
+        'total_rss_mb': _env_int(env, 'SANDBOX_TOTAL_RSS_MB', 4096),
         'rlimit_nproc': env.get('SANDBOX_RLIMIT_NPROC', '1') != '0',
         'wall_seconds': _env_int(env, 'SANDBOX_WALL_SECONDS', 30),
         'memory_mb': _env_int(env, 'SANDBOX_MEMORY_MB', 1024),
-        'nproc': _env_int(env, 'SANDBOX_NPROC', 8),
+        'nproc': _env_int(env, 'SANDBOX_NPROC', 2),
         'nofile': _env_int(env, 'SANDBOX_NOFILE', 256),
         'max_jobs': _env_int(env, 'SANDBOX_MAX_JOBS', 2),
         'max_queue': _env_int(env, 'SANDBOX_MAX_QUEUE', 8),
@@ -74,6 +77,18 @@ def load_config(env=None):
 
 def isolated():
     return os.geteuid() == 0
+
+
+def kernel_bound_mb(conf):
+    return max(1, conf['max_jobs']) * conf['nproc'] * conf['memory_mb']
+
+
+def memory_bound_ok(conf):
+    return conf['rlimit_nproc'] and kernel_bound_mb(conf) <= conf['total_rss_mb']
+
+
+def worst_case_seconds(conf):
+    return conf['queue_wait_seconds'] + conf['wall_seconds'] + 2 * conf['cleanup_seconds'] + IPCRM_SECONDS + 2
 
 
 class BadJob(ValueError):
@@ -184,8 +199,8 @@ def dead(fields):
         return False
 
 
-def procs_of(uid, zombies=False):
-    out = []
+def procs_by_uid(uids, zombies=False):
+    out = {u: [] for u in uids}
     try:
         pids = os.listdir('/proc')
     except OSError:
@@ -194,14 +209,22 @@ def procs_of(uid, zombies=False):
         if not pid.isdigit():
             continue
         fields = _status(pid)
-        if not fields or uid not in _uids(fields) or (not zombies and dead(fields)):
+        if not fields or (not zombies and dead(fields)):
+            continue
+        owners = _uids(fields) & out.keys()
+        if not owners:
             continue
         try:
             rss = int(fields.get('VmRSS', '0 kB').split()[0])
         except ValueError:
             rss = 0
-        out.append((int(pid), rss))
+        for u in owners:
+            out[u].append((int(pid), rss))
     return out
+
+
+def procs_of(uid, zombies=False):
+    return procs_by_uid([uid], zombies)[uid]
 
 
 def _sigkill(pid, uid):
@@ -268,7 +291,7 @@ def clear_ipc(uid):
     ran = False
     try:
         r = subprocess.run(IPCRM, user=uid, group=uid, extra_groups=[], stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, timeout=5, cwd='/',
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, timeout=IPCRM_SECONDS, cwd='/',
                            env={'PATH': '/usr/local/bin:/usr/bin:/bin'})
         ran = r.returncode == 0
         if not ran:
@@ -325,6 +348,10 @@ class UidPool:
 
     def unhealthy(self):
         return len(self.quarantined) >= self.max_quarantine
+
+    def running(self):
+        with self._lock:
+            return set(self.busy)
 
 
 _pools = {}
@@ -449,7 +476,25 @@ def _failed(reason, started, uid=None):
     }
 
 
-def _watch(proc, conf, uid, started):
+def hung_up(sock):
+    try:
+        ready, _, _ = select.select([sock], [], [], 0)
+        if not ready:
+            return False
+        return sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b''
+    except BlockingIOError:
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def over_shared_memory(rss, uid, total_kb):
+    if sum(rss.values()) <= total_kb:
+        return False
+    return max(rss, key=lambda u: (rss[u], u)) == uid
+
+
+def _watch(proc, conf, uid, started, pool=None, cancelled=None):
     deadline = started + conf['wall_seconds']
     while True:
         try:
@@ -458,16 +503,23 @@ def _watch(proc, conf, uid, started):
             pass
         if time.monotonic() >= deadline:
             return None, 'time_limit'
+        if cancelled is not None and cancelled():
+            return None, 'cancelled'
         if uid is None:
             continue
-        procs = procs_of(uid)
+        others = pool.running() if pool is not None else set()
+        seen = procs_by_uid(others | {uid})
+        procs = seen[uid]
         if sum(rss for _, rss in procs) > conf['job_rss_mb'] * 1024:
             return None, 'memory_limit'
         if len(procs) > conf['nproc']:
             return None, 'process_limit'
+        rss = {u: sum(r for _, r in p) for u, p in seen.items()}
+        if over_shared_memory(rss, uid, conf['total_rss_mb'] * 1024):
+            return None, 'memory_limit'
 
 
-def run_job(code, files, conf, slot=0, pool=None):
+def run_job(code, files, conf, slot=0, pool=None, cancelled=None):
     iso = isolated()
     pool = pool or (pool_for(conf) if iso else None)
     started = time.monotonic()
@@ -513,7 +565,7 @@ def run_job(code, files, conf, slot=0, pool=None):
                                 close_fds=True, start_new_session=True, **ids)
         code_rc, reason = None, None
         try:
-            code_rc, reason = _watch(proc, conf, uid, started)
+            code_rc, reason = _watch(proc, conf, uid, started, pool, cancelled)
         finally:
             _kill_group(proc.pid)
             if proc.poll() is None:
@@ -617,7 +669,9 @@ def make_handler(conf, gate, pool):
             healthy = pool is None or not pool.unhealthy()
             return self._send(200 if healthy else 503, {
                 'ok': healthy, 'isolated': isolated(), 'quarantined': len(pool.quarantined) if pool else 0, 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
-                'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc')},
+                'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'total_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc')},
+                'worst_case_seconds': worst_case_seconds(conf),
+                'kernel_bound_mb': kernel_bound_mb(conf),
             })
 
         def do_POST(self):
@@ -639,8 +693,9 @@ def make_handler(conf, gate, pool):
             slot = gate.enter(conf['queue_wait_seconds'])
             if slot is None:
                 return self._send(503, {'error': 'busy'})
+            conn = self.connection
             try:
-                result = run_job(code, files, conf, slot, pool)
+                result = run_job(code, files, conf, slot, pool, cancelled=lambda: hung_up(conn))
             except Exception as e:
                 sys.stderr.write(f'sandbox: job failed to run: {type(e).__name__}: {e}\n')
                 return self._send(500, {'error': 'the job could not be run'})
@@ -718,6 +773,10 @@ def serve():
     conf = load_config()
     if conf['require_isolation'] and not isolated():
         sys.stderr.write('sandbox: refusing to start: each job runs as its own user, so the runner must start as root\n')
+        sys.exit(1)
+    if conf['require_isolation'] and not memory_bound_ok(conf):
+        sys.stderr.write(f"sandbox: refusing to start: {conf['max_jobs']} jobs x {conf['nproc']} processes x {conf['memory_mb']} MB "
+                         f"is more than SANDBOX_TOTAL_RSS_MB ({conf['total_rss_mb']} MB)\n")
         sys.exit(1)
     if isolated():
         for slot in range(max(1, conf['max_jobs'])):

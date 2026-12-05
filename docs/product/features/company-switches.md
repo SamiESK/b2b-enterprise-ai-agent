@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-04 21:49 UTC
+Last updated: 2026-12-05 09:51 UTC
 Maintained by: EWP
 Status: draft
 
@@ -28,6 +28,7 @@ console (Policies).
 | Data analysis | Switch (off unless set) | Off | Default |
 | Prompt library | Switch (off unless set) | Off | Default |
 | Company skills | Switch (off unless set) | Off | Default |
+| Company library | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |
 | Assistant actions | Not released | Off | |
@@ -48,5 +49,5 @@ console (Policies).
 
 ## Related
 - #12, PR #15, PR #18
-- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md),
+- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md),
   [Meetings](meetings.md), [QuickDot](quickdot.md), [Assistant actions](assistant-actions.md)

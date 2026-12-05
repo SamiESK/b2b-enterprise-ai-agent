@@ -1188,6 +1188,7 @@ const STATEMENTS = [
   `CREATE TRIGGER company_skill_file_frozen BEFORE INSERT OR UPDATE OR DELETE ON company_skill_files
      FOR EACH ROW EXECUTE FUNCTION company_skill_file_frozen()`,
   `ALTER TABLE company_prompts ADD COLUMN IF NOT EXISTS skill_id UUID REFERENCES company_skills(id) ON DELETE SET NULL`,
+  ...require('./library/schema').statements(DIMS),
 ];
 
 async function runMigrations() {
