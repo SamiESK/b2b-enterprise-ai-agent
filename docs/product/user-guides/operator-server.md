@@ -66,8 +66,8 @@ sudo qm-onprem feature dataAnalysis off
 - Nothing stored is deleted. Turning a feature back on shows it again.
 - The command reads the admin token from the server's settings and never prints
   it.
-- Change a feature only when the company asks, and record it in
-  the actions log.
+- Change a feature only when it is agreed and the company asks, and record it
+  in the actions log.
 
 Meetings, QuickDot and actions in other apps are always off in company apps.
 They are not server switches.
