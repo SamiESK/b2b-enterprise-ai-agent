@@ -27,6 +27,20 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Data analysis sandbox: tested under gVisor, memory held by the kernel, runc refused (sandbox 1.2.2)
+- Requested by: internal (review)
+- Area: infra, server
+- Needs: server update and the new stack bundle; sandbox image 1.2.2, released in two steps (publish from `sandbox-v1.2.2`, then the pin pull request)
+- Effect: CI runs the sandbox's isolation tests under gVisor as well as runc. Under gVisor a job could write to a shared `/tmp`, kept System V shared memory and message queues after it ended, and had one process more than its limit; all are fixed. Memory is held by the kernel: 1 GB per process and 2 processes or threads per job, so two jobs never exceed 4 GB; the container gets that plus 1.5 GB (`qm-onprem` sizes it from the server, at least 5.5 GB), and memory files are refused. `qm-onprem` does not start the sandbox under runc unless `SANDBOX_ALLOW_RUNC=1`. The API's 75 seconds start when the job is sent; when it gives up, the job is stopped and the run is not counted, unless its result had started to arrive. Issue #88.
+- Pull request: #104
+
+### 2026-12-04  Prompt library (server)
+- Requested by: internal
+- Area: server, infra
+- Needs: server update; the new stack bundle for `qm-onprem prompt`; the switch `promptLibrary` turned on; app screens come in a later desktop build
+- Effect: Nothing changes until the switch is on. Then company admins (or the provider with `qm-onprem prompt` or the staff API) publish starter prompts with a title, text, and optional attachment hint; every member gets the company's enabled prompts from the server. A request sent from a prompt carries its id, and each use is one row in the usage ledger, which gives admins use counts. Part of #122.
+- Pull request: #124
+
 ### 2026-12-04  Sandbox image pinned by digest in one place; published only from a tag on dev
 - Requested by: internal (review)
 - Area: infra
