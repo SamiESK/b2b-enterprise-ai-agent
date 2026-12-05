@@ -49,3 +49,39 @@ jobs:
       - name: Run renderer tests
         run: npm test
         working-directory: desktop
+
+  stack:
+    name: On-prem stack (config checks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Scripts
+        run: |
+          bash -n infra/onprem/qm-onprem
+          for f in infra/onprem/scripts/*.sh infra/onprem/stack/bin/*.sh infra/selfhost/stack/bin/*.sh infra/host/stack/bin/*.sh; do bash -n "$f"; done
+          shellcheck --severity=warning infra/onprem/qm-onprem infra/onprem/scripts/*.sh infra/onprem/stack/bin/*.sh
+
+      - name: Compose (every layer, with the logs profile)
+        run: |
+          sudo mkdir -p /data/quickmind/env
+          sudo touch /data/quickmind/env/db.env /data/quickmind/env/gotrue.env /data/quickmind/env/api.env
+          printf 'API_IMAGE=ghcr.io/example/api:check\nDOMAIN=qm.example.test\nTEI_MODEL=example/model\nEMBEDDINGS_DIMS=1024\n' > "$RUNNER_TEMP/compose.env"
+          printf 'SANDBOX_RUNTIME=runsc\n' > "$RUNNER_TEMP/sandbox.env"
+          printf 'CADDY_ACCESS_LOG=stdout\nDOCKER_SOCK_GID=999\n' > "$RUNNER_TEMP/logs.env"
+          docker compose -p qmcheck \
+            -f infra/host/stack/compose.yaml -f infra/selfhost/stack/compose.selfhost.yaml \
+            -f infra/onprem/stack/compose.onprem.yaml -f infra/onprem/stack/compose.logs.yaml \
+            --env-file "$RUNNER_TEMP/compose.env" --env-file infra/onprem/stack/sandbox.pin \
+            --env-file "$RUNNER_TEMP/sandbox.env" --env-file "$RUNNER_TEMP/logs.env" \
+            --profile logs config -q
+
+      - name: Log store and collector settings
+        run: |
+          image() { sed -n "s|^ *image: \(grafana/$1:.*\)$|\1|p" infra/onprem/stack/compose.logs.yaml; }
+          docker run --rm -v "$PWD/infra/onprem/stack/central-logs/loki.yaml:/etc/loki/loki.yaml:ro" "$(image loki)" \
+            -config.file=/etc/loki/loki.yaml -verify-config
+          docker run --rm -v "$PWD/infra/onprem/stack/central-logs/config.alloy:/etc/alloy/config.alloy:ro" "$(image alloy)" \
+            validate /etc/alloy/config.alloy
+          docker run --rm -v "$PWD/infra/onprem/stack/central-logs/config.alloy:/etc/alloy/config.alloy:ro" "$(image alloy)" \
+            fmt /etc/alloy/config.alloy | diff - infra/onprem/stack/central-logs/config.alloy

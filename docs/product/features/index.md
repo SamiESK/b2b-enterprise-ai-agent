@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-04 21:53 UTC
+Last updated: 2026-12-05 11:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -39,5 +39,6 @@ details, limits and links to GitHub issues.
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | Off (being built, #121) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
+| [Server logs](server-logs.md) | Every server log in one place on the server, kept 30 days, searchable by the operator | Off (switch, server only, #6) |
 
 Template for new pages: [README.md](README.md).

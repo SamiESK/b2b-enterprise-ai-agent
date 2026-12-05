@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-05  Central logging, phase 1: log store, collector and search screen on the on-prem server
+- Requested by: GOFSCO
+- Area: infra
+- Needs: the new stack bundle (for qm-onprem and the compose files); then `qm-onprem central-logs on`
+- Effect: Nothing changes until the operator turns it on (off by default, on-prem servers only). Then every container's log and the proxy's access log go into a log store on the server (Loki, collected by Grafana Alloy), kept 30 days with a disk ceiling (`LOGS_MAX_GB`, 10 by default), and searchable in Grafana on `127.0.0.1:3000` through an SSH tunnel, with a generated password kept in the server's settings. The access log keeps no headers, cookies or query strings. About 300 to 750 MB of memory; images pinned by version and digest (ADR 0052). CI now checks the stack's compose files, the log store and collector settings, and the on-prem scripts. Issue #6.
+- Pull request: #149
+
 ## v1.2.0-rc.1, 2026-12-05
 
 ### 2026-12-05  On-prem servers run sandbox 1.2.2
