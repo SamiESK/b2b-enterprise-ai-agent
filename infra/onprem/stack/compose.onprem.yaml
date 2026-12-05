@@ -78,6 +78,8 @@ services:
 
   caddy:
     profiles: []
+    environment:
+      CADDY_ACCESS_LOG: ${CADDY_ACCESS_LOG:-discard}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /data/quickmind/caddy/data:/data

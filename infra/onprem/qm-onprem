@@ -31,6 +31,10 @@ SANDBOX_FROM_BUNDLE=0
 SANDBOX_RUNTIME="${SANDBOX_RUNTIME:-runsc}"
 GVISOR_RELEASE="${GVISOR_RELEASE:-20261116}"
 GVISOR_KEY_FPR=6F1DF85E3A71C24918E727D56FC6D554E32BD943
+CENTRAL_LOGS="${CENTRAL_LOGS:-off}"
+LOGS_MAX_GB="${LOGS_MAX_GB:-10}"
+UNITS="${QM_UNITS:-/etc/systemd/system}"
+DOCKER_SOCK="${QM_DOCKER_SOCK:-/var/run/docker.sock}"
 PRIMARY="${ADDRESSES%% *}"
 
 write_host_conf() {
@@ -51,11 +55,12 @@ load_stack() {
   . "$STACK/bin/common.sh"
   dc() {
     [ -f "$DATA/compose.env" ] || write_compose_env
+    write_logs_env
     write_sandbox_env
     write_data_source_cas
     docker compose -p quickmind \
-      -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" \
-      --env-file "$DATA/compose.env" --env-file "$SANDBOX_PIN_FILE" --env-file "$DATA/sandbox.env" "$@"
+      -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" -f "$STACK/compose.logs.yaml" \
+      --env-file "$DATA/logs.env" --env-file "$DATA/compose.env" --env-file "$SANDBOX_PIN_FILE" --env-file "$DATA/sandbox.env" "$@"
   }
 }
 
@@ -503,6 +508,7 @@ cmd_install() {
   wait_health "$API_TAG"
   migrate_sandbox_pin
   start_sandbox
+  logs_follow_conf
 }
 
 cmd_update() {
@@ -529,7 +535,151 @@ cmd_update() {
   wait_health "$tag"
   migrate_sandbox_pin
   start_sandbox
+  logs_follow_conf
   docker image prune -af >/dev/null
+}
+
+logs_follow_conf() {
+  [ "$CENTRAL_LOGS" = on ] || return 0
+  ( start_central_logs ) || log "WARNING: the central logs did not start; everything else is installed. Fix the cause, then: sudo qm-onprem central-logs on"
+}
+
+write_logs_env() {
+  local out=discard
+  case "$CENTRAL_LOGS" in
+    on) out=stdout ;;
+    off) ;;
+    *) die "CENTRAL_LOGS is on or off" ;;
+  esac
+  mkdir -p "$DATA"
+  ( umask 077; printf 'CADDY_ACCESS_LOG=%s\nDOCKER_SOCK_GID=%s\n' "$out" "$(stat -c %g "$DOCKER_SOCK" 2>/dev/null || echo 0)" > "$DATA/logs.env" )
+}
+
+logs_secret() {
+  local pw
+  mkdir -p "$ETC" "$DATA/env"
+  chmod 700 "$DATA/env"
+  ( umask 077; touch "$GENERATED" )
+  chmod 600 "$GENERATED"
+  pw="$(setting "$GENERATED" GRAFANA_ADMIN_PASSWORD)"
+  if [ -z "$pw" ]; then
+    pw="$(openssl rand -hex 24)"
+    printf "GRAFANA_ADMIN_PASSWORD='%s'\n" "$pw" >> "$GENERATED"
+    log "generated GRAFANA_ADMIN_PASSWORD in ${GENERATED}"
+  fi
+  ( umask 077; printf "GF_SECURITY_ADMIN_PASSWORD='%s'\n" "$pw" > "$DATA/env/grafana.env" )
+}
+
+logs_timer() {
+  local unit
+  if [ "$1" = on ]; then
+    for unit in qm-logs-guard.service qm-logs-guard.timer; do
+      install -m 644 "$STACK/systemd/$unit" "$UNITS/$unit"
+    done
+    systemctl daemon-reload
+    systemctl enable --now qm-logs-guard.timer >/dev/null
+  else
+    systemctl disable --now qm-logs-guard.timer >/dev/null 2>&1 || true
+    rm -f "$UNITS/qm-logs-guard.service" "$UNITS/qm-logs-guard.timer"
+    systemctl daemon-reload
+  fi
+}
+
+grafana_login_ok() {
+  local code
+  code="$(printf '{"user":"admin","password":"%s"}' "$(setting "$GENERATED" GRAFANA_ADMIN_PASSWORD)" \
+    | curl -sS -o /dev/null -w '%{http_code}' --max-time 5 -H 'Content-Type: application/json' --data @- http://127.0.0.1:3000/login 2>/dev/null)" || return 1
+  [ "$code" = 200 ]
+}
+
+start_central_logs() {
+  logs_secret
+  mkdir -p "$DATA/loki" "$DATA/grafana" "$DATA/alloy"
+  chown 10001:10001 "$DATA/loki"
+  chown 472:0 "$DATA/grafana"
+  chown 473:473 "$DATA/alloy"
+  chmod 700 "$DATA/loki" "$DATA/grafana" "$DATA/alloy"
+  log "start the central logs: loki + alloy + grafana (pinned by digest)"
+  dc up -d --quiet-pull loki alloy grafana
+  dc up -d caddy
+  logs_timer on
+  for _ in $(seq 1 60); do
+    curl -fsS --max-time 3 http://127.0.0.1:3000/api/health >/dev/null 2>&1 && break
+    sleep 2
+  done
+  if ! grafana_login_ok; then
+    setting "$GENERATED" GRAFANA_ADMIN_PASSWORD \
+      | dc exec -T grafana grafana cli --homepath /usr/share/grafana admin reset-admin-password --password-from-stdin >/dev/null 2>&1 || true
+    grafana_login_ok || log "WARNING: the search screen does not accept GRAFANA_ADMIN_PASSWORD yet: sudo qm-onprem logs grafana"
+  fi
+  log "central logs on, kept 30 days, at most ${LOGS_MAX_GB} GB. Search screen: ssh -L 3000:127.0.0.1:3000 <user>@<server>, then http://127.0.0.1:3000, user admin, password: sudo grep GRAFANA_ADMIN_PASSWORD ${GENERATED}"
+}
+
+stop_central_logs() {
+  dc rm -sf loki alloy grafana >/dev/null 2>&1 || true
+  dc up -d caddy
+  logs_timer off
+  log "central logs off; the stored logs stay in $DATA/loki until that folder is removed"
+}
+
+loki_api() {
+  dc exec -T grafana curl -fsS --max-time 60 -X "$1" "http://loki:3100$2"
+}
+
+logs_cutoff() {
+  local used=$(( $1 / 1048576 + 1 )) cap=$(( $2 / 1048576 )) oldest="$3" now="$4" keep
+  keep=$(( (now - oldest) * cap * 8 / (used * 10) ))
+  [ "$keep" -ge 86400 ] || keep=86400
+  printf '%s' "$(( now - keep ))"
+}
+
+logs_guard() {
+  [ "$CENTRAL_LOGS" = on ] || return 0
+  if ! [[ "$LOGS_MAX_GB" =~ ^[1-9][0-9]{0,4}$ ]]; then die "LOGS_MAX_GB is the store's ceiling in whole GB, at least 1"; fi
+  local used cap now oldest cutoff all='%7Bservice%3D~%22.%2B%22%7D'
+  used="$(du -sb "$DATA/loki" | cut -f1)"
+  cap=$(( LOGS_MAX_GB * 1073741824 ))
+  [ "$used" -gt "$cap" ] || return 0
+  if loki_api GET /loki/api/v1/delete | jq -e 'any(.[]; .status == "received")' >/dev/null 2>&1; then
+    log "the log store is above ${LOGS_MAX_GB} GB; an earlier delete is still being processed"
+    return 0
+  fi
+  now="$(date +%s)"
+  oldest="$(loki_api GET "/loki/api/v1/query_range?query=${all}&direction=forward&limit=1&start=$(( now - 2678400 ))&end=${now}" \
+    | jq -r '[.data.result[].values[][0]] | min // empty')"
+  oldest="${oldest:0:10}"
+  [[ "$oldest" =~ ^[0-9]{10}$ ]] || { log "WARNING: the log store is above ${LOGS_MAX_GB} GB and its oldest line could not be read"; return 0; }
+  cutoff="$(logs_cutoff "$used" "$cap" "$oldest" "$now")"
+  if [ "$cutoff" -le "$oldest" ]; then
+    log "WARNING: the log store is above ${LOGS_MAX_GB} GB with one day or less in it: raise LOGS_MAX_GB"
+    return 0
+  fi
+  loki_api POST "/loki/api/v1/delete?query=${all}&start=$(( now - 2678400 ))&end=${cutoff}" >/dev/null
+  log "the log store is above ${LOGS_MAX_GB} GB: lines before $(date -u -d "@${cutoff}" '+%Y-%m-%d %H:%M UTC') are being deleted"
+}
+
+logs_status() {
+  echo "central logs: ${CENTRAL_LOGS} (CENTRAL_LOGS in onprem.conf), kept 30 days, at most ${LOGS_MAX_GB} GB"
+  [ "$CENTRAL_LOGS" = on ] || return 0
+  echo "store: $(du -sh "$DATA/loki" 2>/dev/null | cut -f1) in $DATA/loki"
+  echo "disk ceiling check: $(systemctl is-active qm-logs-guard.timer 2>/dev/null || true)"
+  dc ps loki alloy grafana
+  echo "search screen: http://127.0.0.1:3000 on this server (ssh -L 3000:127.0.0.1:3000 <user>@<server>)"
+}
+
+cmd_central_logs() {
+  case "${1:-status}" in
+    on|off)
+      write_host_conf
+      load_stack
+      take_lock
+      set_conf CENTRAL_LOGS "$1"
+      CENTRAL_LOGS="$1"
+      if [ "$1" = on ]; then start_central_logs; else stop_central_logs; fi ;;
+    status) load_stack; logs_status ;;
+    guard) load_stack; logs_guard ;;
+    *) die "usage: qm-onprem central-logs [status|on|off]" ;;
+  esac
 }
 
 wait_health() {
@@ -557,6 +707,8 @@ cmd_status() {
   echo "fingerprint: $("$STACK/bin/onprem-cert.sh" --fingerprint 2>/dev/null || echo 'none yet')"
   echo "== analysis sandbox =="
   sandbox_status
+  echo "== central logs =="
+  logs_status
   echo "== containers =="
   dc ps
 }
@@ -832,5 +984,6 @@ case "${1:-}" in
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
   library)     shift; cmd_library "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]}" >&2; exit 1 ;;
+  central-logs) shift; cmd_central_logs "$@" ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|central-logs [status|on|off]}" >&2; exit 1 ;;
 esac
