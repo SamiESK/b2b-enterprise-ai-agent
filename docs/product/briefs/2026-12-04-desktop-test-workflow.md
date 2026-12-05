@@ -1,6 +1,6 @@
 # Standard desktop test workflow
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:42 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -33,7 +33,7 @@ agree where client test data may be stored.
 | 1. Prepare | Claude Code (server session) | Check server version and health; pick the run id; write a run sheet with tests for what changed |
 | 2. Run | Claude Cowork on the test PC | Run the standard suite and the change tests; save results and screenshots |
 | 3. Analyse | Claude Code | Match each failure to the server log; sort it as server, desktop or model; fix server problems; open issues for desktop problems |
-| 4. Record | Claude Code | One line per run in the run history; a short report to the owner |
+| 4. Record | Claude Code | One line per run in the run history; a short report to the team |
 
 The standard suite has fixed test ids, by section:
 

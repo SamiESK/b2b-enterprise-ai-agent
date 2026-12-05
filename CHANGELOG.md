@@ -34,12 +34,34 @@ An entry:
 - Effect: Behind a new company switch `longTasks`, off by default, so nothing changes until it is turned on. When a company data source answers that a request will take minutes (a small job object, or MCP Tasks when the source declares them), the chat answer says the job started; a runner on the server waits for the source, writes the answer with one AI call, adds it to the chat and leaves a notice in the bell. Jobs are kept in Postgres with leases and a checkpoint per step, so a restart or update pauses them and they continue. Limits: 4 jobs at once on the server, 3 per company, 1 per person (3 waiting), 15 minutes and $0.50 per job; an unknown model price stops the job. When the company's monthly AI budget is reached, no job starts and a running job stops after its current step, and the user is told to ask an admin; normal chats are not blocked. Every call is in the usage ledger under the job's id. Issue #123.
 - Pull request: #126
 
+### 2026-12-04  Company library, part 2: answers search the library and cite the page
+- Requested by: internal
+- Area: server
+- Needs: server update (after part 1); the `library` switch on
+- Effect: With the switch on and documents indexed, the AI can choose to search the company library (through LOOKUP) and read a page; answers cite the document and page as text, for example "(Travel Policy, p. 12)". At most 8 passages (about 14,000 characters) and one page or section go to the AI; each search has 3 seconds. Cited documents are saved with the answer for a later app version to show as chips; Continue keeps them. Markers inside action blocks (notes, files) are left alone. When the query embedding does not match the stored vectors' size, search uses words only. Each search and read is recorded in the usage ledger. Issues #121, #142.
+- Pull request: #130
+
+### 2026-12-04  Company library, part 1: documents read and indexed on the server
+- Requested by: internal
+- Area: server, infra
+- Needs: server update and the new stack bundle (for qm-onprem); then `qm-onprem feature library on`
+- Effect: Nothing changes until the company switch `library` is turned on (off by default). Then the operator adds company documents with `qm-onprem library add|list|remove`. The server reads PDF (page by page, new), Word, PowerPoint, Excel, Markdown and text in a worker with memory and time limits, cuts them into passages with their page or section, and indexes them with the server's own TEI and an Arabic and English word index. A document that failed (for example during a TEI restart) is queued again by `qm-onprem library retry` or by adding the same file again. Plan disk for about 9 times the library's size, since backups hold the files (ADR 0051). Answers do not use the library yet (part 2). Issues #121, #114, #141.
+- Pull request: #128
+
+
 ### 2026-12-04  Data sources: large results and slow sources are limited
 - Requested by: internal
 - Area: server
 - Needs: server update
 - Effect: A data source answer is used up to 200,000 characters and is cut while it is read, so a 50 MB answer no longer fills memory or a $1+ prompt; the agent and the user are told only part was read, and the agent can ask for a narrower search or the next page. A call that does not answer is given up after 45 s, and the answer says it did not answer in time instead of "nothing matched". Calls at once are limited per data source (4), per company (6) and per server (16), so one company's slow source does not hold up another, and one question reads at most 400,000 characters from data sources. Settings: `MCP_RESULT_MAX_CHARS`, `MCP_CALL_TIMEOUT_MS`, `MCP_MAX_PARALLEL_SOURCE`, `MCP_MAX_PARALLEL_COMPANY`, `MCP_MAX_PARALLEL`, `MCP_TURN_MAX_CHARS`. Issue #111.
 - Pull request: #125
+
+### 2026-12-04  Data analysis sandbox: tested under gVisor, memory held by the kernel, runc refused (sandbox 1.2.2)
+- Requested by: internal (review)
+- Area: infra, server
+- Needs: server update and the new stack bundle; sandbox image 1.2.2, released in two steps (publish from `sandbox-v1.2.2`, then the pin pull request)
+- Effect: CI runs the sandbox's isolation tests under gVisor as well as runc. Under gVisor a job could write to a shared `/tmp`, kept System V shared memory and message queues after it ended, and had one process more than its limit; all are fixed. Memory is held by the kernel: 1 GB per process and 2 processes or threads per job, so two jobs never exceed 4 GB; the container gets that plus 1.5 GB (`qm-onprem` sizes it from the server, at least 5.5 GB), and memory files are refused. `qm-onprem` does not start the sandbox under runc unless `SANDBOX_ALLOW_RUNC=1`. The API's 75 seconds start when the job is sent; when it gives up, the job is stopped and the run is not counted, unless its result had started to arrive. Issue #88.
+- Pull request: #104
 
 ### 2026-12-04  Prompt library (server)
 - Requested by: internal

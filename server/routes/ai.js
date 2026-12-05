@@ -518,6 +518,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         onStarted: (task) => _sse({ type: 'long_task', task }),
       });
     };
+    const _lib = _leanContext ? null : await require('../library/tools').forTurn(req.company, { continuing: _continuing, conversationId: activeConvId });
+    let _cite = null;
     logger.info('ai', `[TIMING] fast context: ${Date.now() - _t1}ms`);
 
     const _t2 = Date.now();
@@ -632,6 +634,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           deadlineMs: parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000,
           orgTools: _orgTools,
           meetings: _meetingsHere,
+          library: _lib,
           onStep: (st) => {
             _sse({ type: 'step', step: st });
             if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
@@ -781,7 +784,9 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _orgIdx = (orgSources && orgSources.sources.length)
         ? require('../companyMcp').sourcesContext(orgSources.sources, { offer: _offer, orgName: orgSources.orgName })
         : '';
-      const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
+      const _libIdx = _lib ? _lib.indexContext({ offer: _offer }) : '';
+      _cite = _lib ? _lib.rewriter({ keep: req.body?.docChips === true }) : null;
+      const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + _libIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
@@ -896,6 +901,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 deadlineMs: parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000,
                 orgTools: _orgTools,
                 meetings: _meetingsHere,
+                library: _lib,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
@@ -960,6 +966,10 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           event.content = _joiner.push(sanitizeOutput(event.content));
           if (!event.content) continue;
         }
+        if (event.type === 'chunk' && _cite) {
+          event.content = _cite.push(event.content);
+          if (!event.content) continue;
+        }
         if (_firstChunk && event.type === 'chunk') {
           _ttfcMs = Date.now() - _t0;
           logger.info('ai', `[TIMING] first chunk: ${_ttfcMs}ms total`);
@@ -1005,6 +1015,18 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             if (_rest && !clientGone) {
               res.write(`data: ${JSON.stringify({ type: 'chunk', content: _rest })}\n\n`);
               fullResponse += _rest;
+            }
+          }
+          if (_cite) {
+            const _citeRest = sanitizeOutput(_cite.end());
+            if (_citeRest && !clientGone) {
+              res.write(`data: ${JSON.stringify({ type: 'chunk', content: _citeRest })}\n\n`);
+              fullResponse += _citeRest;
+            }
+            const _docSources = _lib.sources(_cite.cited);
+            if (_docSources.length) {
+              _sources = [...(Array.isArray(_sources) ? _sources : []), ..._docSources];
+              if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'sources', sources: _sources })}\n\n`);
             }
           }
           if (_answerCut) {

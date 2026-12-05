@@ -29,6 +29,27 @@ function _meetingDoc(m) {
   ].filter(Boolean).join('\n');
 }
 
+function fixtureLibrary(fx = fixtures) {
+  const N = require('../library/normalize');
+  const passages = (fx.LIBRARY || []).flatMap((d) => d.pages.map((text, i) => ({ chunkId: `${d.id}:${i}`, documentId: d.id, title: d.title, locator: { page: i + 1 }, ord: i, content: text })));
+  const S = {
+    SearchTimeout: class extends Error { },
+    async search({ query }) {
+      const words = N.queryWords(query);
+      const scored = passages.map((p) => ({ p, n: words.filter((w) => N.forSearch(p.content).split(' ').some((t) => t.startsWith(w))).length }));
+      return { passages: scored.filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.p) };
+    },
+    async readDocument({ documentId, page }) {
+      const d = (fx.LIBRARY || []).find((x) => x.id === documentId);
+      if (!d) return null;
+      const i = Math.max(1, Number(page) || 1);
+      const text = d.pages[i - 1] || '';
+      return { documentId, title: d.title, pages: d.pages.length, locator: { page: i }, firstPassage: i - 1, lastPassage: i - 1, text, more: false, found: !!text };
+    },
+  };
+  return require('../library/tools').createSession({ companyId: 'fixture', index: { count: (fx.LIBRARY || []).length, titles: (fx.LIBRARY || []).map((d) => d.title) }, deps: { search: S } });
+}
+
 function fixtureService(fx = fixtures) {
   return {
     async listMeetings(_u, { query, since, limit = 10 } = {}) {
@@ -238,6 +259,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   const withFile = file ? [`[Attached file: ${file.name}]\n${file.text}`, scr].filter(Boolean).join('\n\n') : scr;
   const history = Array.isArray(c.history) ? c.history : [];
   const deps = { svc: fixtureService(fx), token: c.google === false ? null : 'fixture', listCalendarEvents: fixtureCalendar(fx), ...stepDeps };
+  const lib = c.library ? fixtureLibrary(fx) : null;
   const nowStr = _local(fx.NOW, fx);
   const run = { flow, variant: v.id || null, case: c.id, usage: [], answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, steps: 0, ms: 0, error: null };
   const t0 = Date.now();
@@ -250,7 +272,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
 
   let extra = '';
   if (flow === 'today' && d.stepLoop && !d.web) {
-    const r = await runSteps({ userId: 'scorecard', command: c.say, userNowStr: nowStr, today: fx.NOW.slice(0, 10), deps });
+    const r = await runSteps({ userId: 'scorecard', command: c.say, userNowStr: nowStr, today: fx.NOW.slice(0, 10), deps, library: lib });
     if (r) { extra = liveDataBlock(r.lines); run.steps += r.steps.length; run.lookups.push('(before the answer)'); }
   }
 
@@ -264,7 +286,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
     const offer = flow === 'model' && !lookupDone && !webOn;
     const orgCtx = c.org ? require('../companyMcp').sourcesContext(fx.ORG.sources, { offer, orgName: fx.ORG.orgName }) : '';
     const ctx = webOn ? contextFor(c, { ...d, web: true }, fx)
-      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (lib ? lib.indexContext({ offer }) : '') + (offer ? PARTIAL_DATA_NOTE : '') + extra;
     const screenNow = webOn ? scr : withFile;
     const opts = {
       preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: screenNow,
@@ -292,7 +314,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
         if (ev.type === 'lookup' && flow === 'model' && !lookupDone) {
           lookupDone = true;
           run.lookups.push(ev.query);
-          const r = await runSteps({ userId: 'scorecard', command: c.say, lookup: ev.query, userNowStr: nowStr, today: fx.NOW.slice(0, 10), deps });
+          const r = await runSteps({ userId: 'scorecard', command: c.say, lookup: ev.query, userNowStr: nowStr, today: fx.NOW.slice(0, 10), deps, library: lib });
           if (r) run.steps += r.steps.length;
           extra = (v.results || resultsContext)(r, ev.query);
           stream = make(); restart = true; break;
@@ -330,4 +352,4 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
 
 const needsSaved = (c) => (c.expect.sources || []).flat().some((s) => SAVED.has(s));
 
-module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, mentions, needsSaved, pastedText };
+module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, mentions, needsSaved, pastedText };

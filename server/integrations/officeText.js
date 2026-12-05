@@ -116,17 +116,45 @@ function docxText(buf) {
   return _docxXmlText(_zipRead(buf, doc).toString('utf8'));
 }
 
-function pptxText(buf) {
+function docxSections(buf) {
+  const z = _zipEntries(buf);
+  const doc = z.get('word/document.xml');
+  if (!doc) throw new Error('not a Word document');
+  const xml = _zipRead(buf, doc).toString('utf8');
+  const sections = [];
+  let cur = { heading: null, paras: [] };
+  const re = /<w:p\b[^>]*?(?:\/>|>[\s\S]*?<\/w:p>)/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const p = m[0];
+    const text = _docxXmlText(p);
+    const isHeading = /<w:pStyle\s+w:val="(?:heading|title)[^"]*"/i.test(p) || /<w:outlineLvl\b/.test(p);
+    if (isHeading && text) {
+      if (cur.heading || cur.paras.length) sections.push(cur);
+      cur = { heading: text.replace(/\s+/g, ' ').slice(0, 200), paras: [] };
+      continue;
+    }
+    if (text) cur.paras.push(text);
+  }
+  if (cur.heading || cur.paras.length) sections.push(cur);
+  return sections.map((x) => ({ heading: x.heading, text: _tidy([x.heading, ...x.paras].filter(Boolean).join('\n')) }));
+}
+
+function pptxSlides(buf) {
   const z = _zipEntries(buf);
   const slides = [...z.keys()]
     .map((n) => [n, (/^ppt\/slides\/slide(\d+)\.xml$/.exec(n) || [])[1]])
     .filter(([, i]) => i)
     .sort((a, b) => +a[1] - +b[1]);
   if (!slides.length) throw new Error('not a PowerPoint deck');
-  return slides.map(([n, i]) => `Slide ${i}:\n${_slideXmlText(_zipRead(buf, z.get(n)).toString('utf8'))}`).join('\n\n');
+  return slides.map(([n, i]) => ({ slide: +i, text: _slideXmlText(_zipRead(buf, z.get(n)).toString('utf8')) }));
 }
 
-async function xlsxText(buf) {
+function pptxText(buf) {
+  return pptxSlides(buf).map((s) => `Slide ${s.slide}:\n${s.text}`).join('\n\n');
+}
+
+async function xlsxSheets(buf) {
   const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
@@ -142,9 +170,13 @@ async function xlsxText(buf) {
       for (let i = 1; i <= row.cellCount; i++) vals.push(cell(row.getCell(i)));
       rows.push(vals.join(',').replace(/,+$/, ''));
     });
-    sheets.push(`Sheet "${ws.name}":\n${rows.join('\n')}`);
+    sheets.push({ sheet: ws.name, text: rows.join('\n') });
   });
-  return sheets.join('\n\n');
+  return sheets;
+}
+
+async function xlsxText(buf) {
+  return (await xlsxSheets(buf)).map((s) => `Sheet "${s.sheet}":\n${s.text}`).join('\n\n');
 }
 
 async function extractText({ name, mime, buffer }) {
@@ -165,4 +197,4 @@ async function extractText({ name, mime, buffer }) {
   }
 }
 
-module.exports = { extractText, fileKind, docxText, pptxText, xlsxText, MAX_FILE_BYTES, MAX_ENTRY_BYTES, _zipEntries, _htmlText };
+module.exports = { extractText, fileKind, docxText, docxSections, pptxText, pptxSlides, xlsxText, xlsxSheets, MAX_FILE_BYTES, MAX_ENTRY_BYTES, _zipEntries, _htmlText };
