@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+- **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.
+
 - **A strip you open yourself stays open, for real this time.** The fix in v1.1.1 never reached the strip: the message that says "the person opened it" was wired to the pill's bridge, not the strip's, so the strip still minimized itself 5 seconds after an answer. It is on the strip's bridge now, and a new check loads the real bridge and fails if anything the strip page calls is missing from it.
 
 - **No stock photos next to your own chart or file.** An answer that ran a calculation, made a chart or made a file no longer shows unrelated web photos under it (a sales chart came back with stock pictures of paperwork). The model is also told that numbers, data and charts are not photo subjects.
