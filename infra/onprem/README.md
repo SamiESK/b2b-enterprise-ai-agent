@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 21:50 UTC
+Last updated: 2026-12-04 21:53 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -492,7 +492,9 @@ replaced. Limits, in `/etc/quickmind/settings.env`:
 (3000000), `LIBRARY_MAX_CHUNKS` (5000 passages a document),
 `LIBRARY_MAX_TOTAL_GB` (20), `LIBRARY_MAX_TOTAL_PASSAGES` (1000000),
 `LIBRARY_EXTRACT_MEMORY_MB` (1024), `LIBRARY_EXTRACT_TIMEOUT_MS` (300000),
-`LIBRARY_EMBED_BATCH` (8), `LIBRARY_EMBED_PAUSE_MS` (200). With more than one
+`LIBRARY_EMBED_BATCH` (8), `LIBRARY_EMBED_PAUSE_MS` (200); for answers,
+`LIBRARY_PASSAGES` (8), `LIBRARY_PASSAGE_CHARS` (14000), `LIBRARY_READ_CHARS`
+(12000), `LIBRARY_SEARCH_TIMEOUT_MS` (3000). With more than one
 company on the server, set `QM_COMPANY=<company id>`.
 
 ## Redis

@@ -202,4 +202,22 @@ const ORG = {
   sources: [{ name: 'warehouse', description: 'Orders, shipments and stock levels by region', ready: true }],
 };
 
-module.exports = { NOW, TIME_ZONE, USER, NOTES, MEETINGS, MEMORY, CALENDAR, TASKS, REMINDERS, SCREENS, RULES, FILES, ORG };
+const LIBRARY = [
+  {
+    id: '0a1b2c3d-0000-4000-8000-000000000001', title: 'Travel and Expenses Policy',
+    pages: [
+      'Travel and Expenses Policy. Applies to all staff of Northwind.',
+      'Conferences abroad: staff receive a daily allowance of 185 US dollars for each day of the conference and one travel day.',
+      'Hotels are booked through the travel desk and must not exceed four stars.',
+    ],
+  },
+  {
+    id: '0a1b2c3d-0000-4000-8000-000000000002', title: 'دليل الموظف',
+    pages: [
+      'الإجازة السنوية للموظف ثلاثون يوما.',
+      'بدل السفر للمؤتمرات خارج المملكة ١٨٥ دولارا أمريكيا عن كل يوم.',
+    ],
+  },
+];
+
+module.exports = { NOW, TIME_ZONE, USER, NOTES, MEETINGS, MEMORY, CALENDAR, TASKS, REMINDERS, SCREENS, RULES, FILES, ORG, LIBRARY };

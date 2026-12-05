@@ -49,6 +49,8 @@ function stepLabel(name, args = {}, ctx = {}) {
     case 'searchMicrosoftFiles': return clip(a.query ? `Searching OneDrive and SharePoint for ${quote(a.query)}` : 'Searching your files');
     case 'readMicrosoftFile':  return 'Reading a file';
     case 'readWebPage':        return clip(_host(a.url) ? `Reading ${_host(a.url)}` : 'Reading a web page');
+    case 'searchLibrary':      return clip(a.query ? `Searching the company library for ${quote(a.query)}` : 'Searching the company library');
+    case 'readLibraryDocument': return 'Reading a company document';
     default:                   return ctx.extra && ctx.extra[name] ? clip(`Looking in ${ctx.extra[name]}`) : 'Looking something up';
   }
 }
@@ -75,6 +77,8 @@ function stepDone(name, args = {}, data = {}, ctx = {}) {
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
       return { label: clip(`Reading ${d.name ? quote(d.name) : 'a file'}`), result: words ? plural(words, 'word') : 'can’t read it' };
     }
+    case 'searchLibrary':      return { label: stepLabel(name, args, ctx), result: d.timedOut ? 'took too long' : plural((d.passages || []).length, 'passage') };
+    case 'readLibraryDocument': return { label: clip(`Reading ${d.title ? quote(d.title) : 'a company document'}${d.found && d.locator && d.locator.page != null ? `, page ${d.locator.page}` : ''}`), result: d.found ? 'read' : 'not found' };
     case 'readWebPage': {
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
       return { label: clip(d.title ? `Reading ${quote(d.title)}` : stepLabel(name, args, ctx)), result: words ? plural(words, 'word') : 'read' };

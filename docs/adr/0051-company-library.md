@@ -50,3 +50,24 @@ not indexed: a long file is sent whole on TEI servers (`server/rag.js`).
   single-company server (on-prem) this costs nothing. On a server with many
   companies, a composite index (`btree_gin` on `company_id, tsv`) would keep
   word search from reading other companies' matches first.
+
+## Addendum (2026-12-04): what an answer gets from the library
+
+The library tools hand the answer at most 8 passages and 14,000 characters
+from searches, plus 12,000 characters from reads, per answer
+(`LIBRARY_PASSAGE_CHARS`, `LIBRARY_READ_CHARS`). This is an exception to ADR
+0040's addendum, which removed per-item caps on lookups. Those caps bounded
+prompt size; this one bounds what leaves the server. GOFSCO requires that only
+the question, the search previews and the chosen passages leave the server.
+The library is the one lookup whose source is an entire document store, so it
+gets a fixed limit, not one sized to the model's window like `fitHistory`. A
+passage found again by a second search is listed as "shown above" and does not
+use the limit again, so later searches lose only new passages, and the model
+is told when that happens.
+
+Citations: the server rewrites `[Dn]` as "(Title, p. 12)" outside action
+blocks only. Inside `[NOTE_CREATE]`, `[FILE]` and the other blocks
+(`controlMarkers.js` `TAGS`) the marker is left as it is, so the server never
+changes the JSON inside a block. Titles lose quotes, brackets and backslashes
+before they are written. On Continue, the server reads the cited documents
+from the saved answer, so the continued text gets the same citations.

@@ -27,12 +27,20 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Company library, part 2: answers search the library and cite the page
+- Requested by: internal
+- Area: server
+- Needs: server update (after part 1); the `library` switch on
+- Effect: With the switch on and documents indexed, the AI can choose to search the company library (through LOOKUP) and read a page; answers cite the document and page as text, for example "(Travel Policy, p. 12)". At most 8 passages (about 14,000 characters) and one page or section go to the AI; each search has 3 seconds. Cited documents are saved with the answer for a later app version to show as chips; Continue keeps them. Markers inside action blocks (notes, files) are left alone. When the query embedding does not match the stored vectors' size, search uses words only. Each search and read is recorded in the usage ledger. Issues #121, #142.
+- Pull request: #130
+
 ### 2026-12-04  Company library, part 1: documents read and indexed on the server
 - Requested by: internal
 - Area: server, infra
 - Needs: server update and the new stack bundle (for qm-onprem); then `qm-onprem feature library on`
 - Effect: Nothing changes until the company switch `library` is turned on (off by default). Then the operator adds company documents with `qm-onprem library add|list|remove`. The server reads PDF (page by page, new), Word, PowerPoint, Excel, Markdown and text in a worker with memory and time limits, cuts them into passages with their page or section, and indexes them with the server's own TEI and an Arabic and English word index. A document that failed (for example during a TEI restart) is queued again by `qm-onprem library retry` or by adding the same file again. Plan disk for about 9 times the library's size, since backups hold the files (ADR 0051). Answers do not use the library yet (part 2). Issues #121, #114, #141.
 - Pull request: #128
+
 
 ### 2026-12-04  Data sources: large results and slow sources are limited
 - Requested by: internal
