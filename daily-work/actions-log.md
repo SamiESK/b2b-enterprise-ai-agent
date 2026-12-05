@@ -1,6 +1,6 @@
 # Actions log
 
-Last updated: 2026-12-05 13:00 UTC
+Last updated: 2026-12-05 13:55 UTC
 
 Every feature and fix installed on a server or released as an app, newest
 first. One row per install or release. Times are UTC.
@@ -21,6 +21,7 @@ possible, or in a small pull request of its own right after the install.
 
 | When (UTC) | Where | Kind | What | Version | Issue | Pull request | By | Result |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-05 13:53 | GOFSCO, server | setting | Client admin page sections `usage`, `sources` and `server` switched on with `qm-onprem admin-page`; company library and prompt library switched on with `qm-onprem feature` (library empty, documents to be added). Server on `v1.2.0-rc.2` (updated at 13:37; database backups at 13:39 and 13:53, kept on the server only; logs saved before the change). Health ok, license active | server `v1.2.0-rc.2` | #91, #121, #122 | #128, #130, #124 | EWP | done, retest pending |
 | 2026-12-05 12:58 | GOFSCO, server | setting | Data analysis switched back on with `qm-onprem feature` (the #88 fix and sandbox 1.2.2 are in v1.2.0-rc.1); client admin page section `people` switched on with `qm-onprem admin-page` (the #91 fix is in the release). Other admin page sections still off | server `v1.2.0-rc.1` | #88, #91 | #104, #96 | Sami | done, retest pending |
 | 2026-12-05 12:56 | GOFSCO, server | update | New stack bundle laid from the tag (`bootstrap.sh`), then `qm-onprem update v1.2.0-rc.1`. Health ok, license active (25 seats), certificate fingerprint matches the one the apps pin, analysis sandbox 1.2.2 pinned by digest, running healthy under runsc. No database backup was taken before the update; one to be taken after | server `v1.2.0-rc.1`; sandbox 1.2.2 | | #148, #150 | Sami | installed, retest pending |
 | 2026-12-05 11:55 | GOFSCO, test apps | release | Test apps built from `v1.2.0-rc.1` by Promote (stage test): Windows signed, Mac signed and notarized. Kept on the run's page, not published | app 1.2.0-rc.1 | | #150 | Sami | built, retest pending |
