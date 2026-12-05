@@ -34,6 +34,15 @@ An entry:
 - Effect: Nothing changes until the operator turns it on (off by default, on-prem servers only). Then every container's log and the proxy's access log go into a log store on the server (Loki, collected by Grafana Alloy), kept 30 days with a disk ceiling (`LOGS_MAX_GB`, 10 by default), and searchable in Grafana on `127.0.0.1:3000` through an SSH tunnel, with a generated password kept in the server's settings. The access log keeps no headers, cookies or query strings. About 300 to 750 MB of memory; images pinned by version and digest (ADR 0052). CI now checks the stack's compose files, the log store and collector settings, and the on-prem scripts. Issue #6.
 - Pull request: #149
 
+## v1.2.0-rc.1, 2026-12-05
+
+### 2026-12-05  On-prem servers run sandbox 1.2.2
+- Requested by: internal
+- Area: infra
+- Needs: server update to a release with this pin (the new stack bundle)
+- Effect: `infra/onprem/stack/sandbox.pin` names sandbox 1.2.2 (published from `sandbox-v1.2.2` after approval), so the 1.2.2 runner and its compose settings ship together. Data analysis stays off on client servers until its security review (ADR 0048)
+- Pull request: this release's
+
 ### 2026-12-04  Company library, part 2: answers search the library and cite the page
 - Requested by: internal
 - Area: server
