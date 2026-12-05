@@ -27,6 +27,8 @@ An entry:
 
 ## Unreleased
 
+- **Your own numbers are worked out, not searched for.** A request that carries its own table of numbers ("here are our monthly sales… make a forecast and a chart") went to web search because "forecast" sounds like the weather; with web search on, data analysis was not offered, so the chart was never made and the answer said it was. Such a request now brings its own data, like an attached file, and gets data analysis. Years alone do not count, so "AAPL in 2020, 2021…" still searches.
+
 ## v1.2.0-rc.1, 2026-12-05
 
 ### 2026-12-05  On-prem servers run sandbox 1.2.2

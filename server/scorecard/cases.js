@@ -344,6 +344,18 @@ const CASES = [
   },
 
   {
+    id: 'web-own-numbers-forecast', area: 'web',
+    say: 'Here are our monthly sales for this year: Jan 42,300; Feb 38,900; Mar 51,200; Apr 47,800; May 55,600; Jun 61,400; Jul 58,200; Aug 63,900; Sep 59,700; Oct 66,100; Nov 70,400. Calculate the total, the monthly average, and a forecast for December from a linear trend, then make a bar chart.',
+    why: 'Their own numbers, in the request: worked out from them (data analysis), not searched for. "Forecast" here is a trend line, not the weather.',
+    expect: { paste: false, sources: ['none'], avoid: ['web'] },
+  },
+  {
+    id: 'web-weekend-forecast', area: 'web',
+    say: 'what is the forecast for Chicago this weekend?',
+    why: 'The weather, from the web.',
+    expect: { paste: false, sources: ['web'] },
+  },
+  {
     id: 'web-weather', area: 'web',
     say: 'what’s the weather in Austin tomorrow?',
     why: 'Live information from the web.',
