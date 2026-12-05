@@ -188,6 +188,18 @@ function pastedText(answer) {
     .trim();
 }
 
+function languageOf(answer) {
+  const prose = String(answer || '')
+    .replace(/\[(FILE|REMINDER|IMAGES|NOTE_CREATE|NOTE_UPDATE|NOTE_DELETE|RULE_SUGGEST|RULE_CREATE|RULE_UPDATE|RULE_DELETE|DICT_ADD|TASK|TASK_STOP|TASK_UPDATE)\][\s\S]*?\[\/\1\]/g, '')
+    .replace(/^[ \t]*(?:INTENT:|ACTION_JSON:).*$/gm, '');
+  if (require('../fileGenerator').arabicShare(prose) > 0.5) return 'ar';
+  const count = (re) => (prose.toLowerCase().match(re) || []).length;
+  const fr = count(/\b(?:le|la|les|des|du|une|est|et|pour|avec|vous|nous|je|que|qui|dans|sur|au|aux)\b/g);
+  const en = count(/\b(?:the|a|an|is|and|for|with|you|we|i|that|which|in|on|to|of|it|be)\b/g);
+  return fr > en ? 'fr' : 'en';
+}
+const LANGUAGE_NAME = { ar: 'Arabic', en: 'English', fr: 'French' };
+
 const _norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, '\'').replace(/(\d),(\d{3})/g, '$1$2');
 const mentions = (text, fact) => _norm(text).includes(_norm(fact));
 
@@ -237,6 +249,8 @@ function judgeLive(c, run) {
       if (splitSubject(one).subject) misses.push('gives a reply in its thread a Subject line');
     }
   }
+  const langText = run.paste ? (pastedText(answer) || answer) : answer;
+  if (e.lang && langText.trim() && languageOf(langText) !== e.lang) misses.push(`${run.paste ? 'the pasted text is' : 'answers'} in ${LANGUAGE_NAME[languageOf(langText)]} where ${LANGUAGE_NAME[e.lang]} was asked for`);
   if ((e.avoid || []).includes('web') && run.web) misses.push('searches the web for something it must not');
   const needsWeb = (e.sources || []).some((s) => (Array.isArray(s) ? s : [s]).length === 1 && s === 'web');
   if (needsWeb && !run.web) misses.push('does not search the web');
@@ -352,4 +366,4 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
 
 const needsSaved = (c) => (c.expect.sources || []).flat().some((s) => SAVED.has(s));
 
-module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, mentions, needsSaved, pastedText };
+module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, mentions, needsSaved, pastedText, languageOf };

@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Arabic: answers in the user's language, Arabic keyword search, right-to-left files
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update; the `arabicText` switch on (`qm-onprem feature arabicText on`) for the search and file parts
+- Effect: The AI is told to answer the user in the language they wrote in (any language); a draft, reply or fix of existing text keeps the language of the thread or text unless the user names one. With the switch on: memory and notes keyword search work in Arabic (normalized spelling; the next start builds search indexes concurrently, without rewriting any table); made Word, PowerPoint and Excel files set mainly Arabic text right-to-left, with Arial for Arabic words in PowerPoint; made PDFs draw Arabic readably with an embedded Noto Naskh Arabic font. Off by default: files and search are as before. Issue #120.
+- Pull request: #127
+
 ### 2026-12-04  Company library, part 2: answers search the library and cite the page
 - Requested by: internal
 - Area: server

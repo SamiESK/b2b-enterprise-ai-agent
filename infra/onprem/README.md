@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 21:53 UTC
+Last updated: 2026-12-05 10:03 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -215,6 +215,7 @@ app's Policies page.
 sudo qm-onprem feature                 # each feature: on or off, and since when
 sudo qm-onprem feature voice off       # dictation, spoken commands, read aloud, AI Voice
 sudo qm-onprem feature dailyBrief off  # the Home card and the morning notification
+sudo qm-onprem feature arabicText on   # right-to-left Arabic in made files, Arabic keyword search in memory and notes (off until set)
 ```
 
 The server applies a change within 30 seconds; apps follow within about 10

@@ -81,7 +81,7 @@ describe('the staff endpoint', () => {
   it('reads a company\'s features, on by default except data analysis', async () => {
     const r = await call('GET', `/companies/${CO}/features`);
     expect(r.status).toBe(200);
-    expect(r.body.features).toEqual({ voice: { on: true, since: null }, dailyBrief: { on: true, since: null }, dataAnalysis: { on: false, since: null }, promptLibrary: { on: false, since: null }, library: { on: false, since: null } });
+    expect(r.body.features).toEqual({ voice: { on: true, since: null }, dailyBrief: { on: true, since: null }, dataAnalysis: { on: false, since: null }, promptLibrary: { on: false, since: null }, library: { on: false, since: null }, arabicText: { on: false, since: null } });
   });
 
   it('turns both off, logs it, and records it in the company change log as the provider', async () => {

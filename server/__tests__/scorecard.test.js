@@ -37,7 +37,8 @@ describe('the cases are well formed', () => {
       for (const a of (c.expect.actions || []).flat()) expect(ACTIONS, `${c.id}: action ${a}`).toContain(a);
       for (const a of c.expect.forbid || []) expect(ACTIONS, `${c.id}: forbid ${a}`).toContain(a);
       for (const s of c.expect.avoid || []) expect(SOURCES, `${c.id}: avoid ${s}`).toContain(s);
-      for (const k of Object.keys(c.expect)) expect(['sources', 'actions', 'forbid', 'avoid', 'mention', 'notMention', 'never', 'says', 'rules', 'code', 'paste', 'pasteHas', 'pasteNot', 'subject', 'fileType', 'chartFigures'], `${c.id}: ${k}`).toContain(k);
+      for (const k of Object.keys(c.expect)) expect(['sources', 'actions', 'forbid', 'avoid', 'mention', 'notMention', 'never', 'says', 'rules', 'code', 'paste', 'pasteHas', 'pasteNot', 'subject', 'fileType', 'chartFigures', 'lang'], `${c.id}: ${k}`).toContain(k);
+      if ('lang' in c.expect) expect(['ar', 'en', 'fr'], `${c.id}: lang`).toContain(c.expect.lang);
       if ('chartFigures' in c.expect) expect(typeof c.expect.chartFigures, `${c.id}: chartFigures`).toBe('boolean');
       if (c.expect.chartFigures === true) expect((c.expect.actions || []).flat(), `${c.id}: a chart without a file asked for`).toContain('file');
       for (const t of c.expect.fileType || []) expect(['md', 'pdf', 'docx', 'xlsx', 'csv'], `${c.id}: fileType ${t}`).toContain(t);

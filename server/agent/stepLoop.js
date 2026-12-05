@@ -95,7 +95,7 @@ function _argsNote(args) {
   return ` (${a.slice(0, 6).map(([k, v]) => `${san(k)}: ${san(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 80)}`).join(', ')})`;
 }
 
-async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null, deadline = null, library = null }) {
+async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null, deadline = null, library = null, arabic = false }) {
   if (library && library.has(name)) return library.run(name, args);
   if (ms && ms.token && MS.TOOL_NAMES.has(name)) {
     return MS.runTool(name, args, { token: ms.token, timeZone: ms.timeZone, fetchImpl: ms.fetchImpl });
@@ -120,7 +120,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
     }
     case 'searchNotes': {
       const lim = Math.max(1, Math.min(20, parseInt(args.limit, 10) || 10));
-      const d = await svc.listNotes(userId, { query: args.query, limit: lim });
+      const d = await svc.listNotes(userId, { query: args.query, limit: lim, ...(arabic ? { arabic } : {}) });
       return { data: d, forModel: d.notes };
     }
     case 'readNote': {
@@ -132,7 +132,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
       return { data, forModel: { id: d.id, ..._preview(d.document, DOC_MAX) } };
     }
     case 'searchMemory': {
-      const d = await svc.searchMemory(userId, { query: args.query, limit: 12 });
+      const d = await svc.searchMemory(userId, { query: args.query, limit: 12, ...(arabic ? { arabic } : {}) });
       return { data: d, forModel: d.results };
     }
     case 'readWebPage': {
@@ -156,7 +156,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
   }
 }
 
-async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null } = {}) {
+async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, arabic = false } = {}) {
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const lines = [], steps = [], toolsUsed = new Set();
   try {
@@ -225,7 +225,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       const _t0 = Date.now();
       const _own = !(ext && ext.has(name));
       try {
-        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library });
+        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library, arabic });
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: true, bytes: require('../usageLedger').sizeOf(r && r.data) }); } catch { } }
         const done = stepDone(name, args, r.data, ctx);
         const step = { id, state: 'done', label: done.label, result: done.result };
