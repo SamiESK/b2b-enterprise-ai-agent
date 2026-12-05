@@ -1,6 +1,6 @@
 # Web search
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -32,7 +32,13 @@ know.
 ## Limits and known issues
 - Searches leave the company network; the search words go to the AI provider.
 - Only public pages. Company intranet pages are not searched.
+- A request that carries its own table of numbers is not sent to web search;
+  it gets data analysis, like an attached file (PR #160, v1.2.0-rc.2).
+- An answer that ran a calculation, made a chart or made a file shows no web
+  photos under it (PR #158, v1.2.0-rc.2).
+- A company question can still go to web search when a connected data source
+  holds the answer (#151).
 
 ## Related
 - [Web pages](web-pages.md), [Chat and history](chat-and-history.md)
-- #21, PR #22, PR #42
+- #21, PR #22, PR #42, PR #158, PR #160, #151

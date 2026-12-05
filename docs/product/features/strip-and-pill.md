@@ -1,6 +1,6 @@
 # Strip and pill
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -37,9 +37,11 @@ to rewrite a paragraph, explain something on screen or draft a reply.
 - The "Record meeting" button and spoken questions are hidden in company
   apps (meetings are always off; voice is off for GOFSCO).
 - The glass tint slider in Settings has no visible effect on Windows (#40).
-- Windows test build v1.1.0 only; not yet published to the live stage.
+- A strip the user opens stays open after an answer; before PR #159
+  (v1.2.0-rc.2) it still minimised itself after 5 seconds.
+- GOFSCO test build 1.2.0-rc.2 only; not yet published to the live stage.
 
 ## Related
 - [Chat and history](chat-and-history.md), [Screen context](screen-context.md),
   [Settings](settings.md), [Voice](voice.md)
-- #40, #20
+- #40, #20, PR #159

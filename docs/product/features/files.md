@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -39,8 +39,11 @@ ready-made report or deck.
   cut and the AI is told so. Excel: up to 5,000 rows per sheet.
 - PowerPoint files can be made but not read as attachments.
 - Calculations and charts from attached data need [data analysis](data-analysis.md),
-  which is off for now.
+  a company switch (on for GOFSCO).
+- No unrelated web photos are shown under an answer that made a file or chart
+  (PR #158, v1.2.0-rc.2).
+- Tables in made Word files come out as pipe-separated text (#154).
 
 ## Related
-- #4, #25, PR #8, PR #17, PR #28
+- #4, #25, #154, PR #8, PR #17, PR #28, PR #158
 - [Data analysis](data-analysis.md), [Integrations](integrations.md)

@@ -1,6 +1,6 @@
 # Integrations (Google and Microsoft 365)
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-05 14:03 UTC
 Maintained by: EWP
 Status: draft
 
@@ -45,6 +45,8 @@ the agent to draft and send for them.
 - Calculations on Drive, OneDrive or SharePoint data are planned for part 2
   of [data analysis](data-analysis.md) (#23).
 - Other providers shown as "Coming soon" are not available.
+- A drafted email can offer "Send via Gmail" when Gmail is not connected
+  (#155).
 
 ## Related
 - [MCP data sources](mcp-data-sources.md), [Admin console](admin-console.md),
