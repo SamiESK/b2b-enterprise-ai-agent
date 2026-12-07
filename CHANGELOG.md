@@ -32,7 +32,7 @@ An entry:
 - Area: tests
 - Needs: nothing
 - Effect: nothing changes for users. A script can now run a fixed set of 42 everyday requests against a server and score what comes back (files, figures, sources, pictures), so each release has a measured number. The requests the agent does not do yet are in the set, each with its idea issue. See docs/testing/capability-test-set.md.
-- Pull request: #PRNUM
+- Pull request: #194
 
 ## v1.2.0-rc.2, 2026-12-05
 
