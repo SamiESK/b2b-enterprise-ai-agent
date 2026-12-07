@@ -58,6 +58,7 @@ const STATEMENTS = [
   `ALTER TABLE messages ADD COLUMN IF NOT EXISTS context_icon  TEXT`,
   `ALTER TABLE messages ADD COLUMN IF NOT EXISTS images JSONB`,
   `ALTER TABLE messages ADD COLUMN IF NOT EXISTS sources JSONB`,
+  `ALTER TABLE messages ADD COLUMN IF NOT EXISTS pictures JSONB`,
   `CREATE TABLE IF NOT EXISTS user_settings (
     user_id    UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     settings   JSONB NOT NULL DEFAULT '{}',
