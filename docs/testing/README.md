@@ -1,6 +1,6 @@
 # Testing
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 18:18 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -17,6 +17,7 @@ Until Sami and GOFSCO agree where client test data may be stored, results, scree
 | [desktop-test-workflow.md](desktop-test-workflow.md) | The reusable workflow: who prepares, runs, analyses and records a test round |
 | [desktop-test-suite.md](desktop-test-suite.md) | The standard test list (ids A to G), run after every app or server change |
 | [desktop-map-conformance-suite.md](desktop-map-conformance-suite.md) | Tests that check the app does what the desktop agent map (drawn from the source code) says (ids M1 to M5) |
+| [capability-test-set.md](capability-test-set.md) | 42 everyday requests run against a server on each release and scored by a script (#190) |
 | [runs/](runs/) | One summary per test run, named after its run id |
 
 ## Run ids
