@@ -44,6 +44,16 @@ const REFUSAL_REASONS = Object.freeze({
   pdf_active: 'the PDF runs something when it is opened',
   unreadable: 'QuickMind could not read it',
 });
+const INPUT_REASONS = Object.freeze({
+  empty: 'it is empty',
+  too_large: 'it is larger than the size limit for one input file',
+  too_many: 'more files were attached than one run takes',
+  job_too_large: 'the attached files together are larger than the limit for one run',
+  type: 'its content is not one of the types a program can be given (PNG, JPEG, GIF, WebP, PDF, Word, Excel, PowerPoint, CSV, TSV, JSON, plain text)',
+  macro: 'it carries macros, and macro files are not allowed',
+  name: 'its name cannot be used for a file',
+  unreadable: 'QuickMind could not read it',
+});
 
 const MESSAGES = {
   not_configured: 'The calculation service is not set up on this server.',
@@ -194,6 +204,19 @@ function cleanFiles(raw) {
   return { files, refused: refused.slice(0, REFUSED_MAX), refusedMore: more };
 }
 
+function cleanInputs(raw) {
+  const inputs = [];
+  for (const f of raw.inputs) {
+    if (f && typeof f.name === 'string' && typeof f.type === 'string') inputs.push({ name: _shownName(f.name), type: f.type.slice(0, 20), bytes: Number.isFinite(f.bytes) ? f.bytes : 0 });
+  }
+  const refused = [];
+  for (const r of Array.isArray(raw.inputs_refused) ? raw.inputs_refused : []) {
+    if (r && typeof r === 'object') refused.push({ name: _shownName(r.name), reason: INPUT_REASONS[r.reason] ? r.reason : 'unreadable' });
+  }
+  const more = Math.max(0, refused.length - REFUSED_MAX) + (Number.isInteger(raw.inputs_refused_more) && raw.inputs_refused_more > 0 ? raw.inputs_refused_more : 0);
+  return { inputs, inputsRefused: refused.slice(0, REFUSED_MAX), inputsRefusedMore: more };
+}
+
 const _str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const _safeName = (n, ext) => {
   const base = String(n || '').split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._ -]+/gu, '_').replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 80);
@@ -227,6 +250,7 @@ function cleanResult(raw) {
     tables,
     chartsDropped: dropped + ((raw.dropped && Number(raw.dropped.charts)) || 0),
     ...(Array.isArray(raw.files) ? cleanFiles(raw) : {}),
+    ...(Array.isArray(raw.inputs) ? cleanInputs(raw) : {}),
   };
 }
 
@@ -236,10 +260,10 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [], outputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+async function runPython({ code, files = [], outputFiles = false, inputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
   const target = sandboxTarget(env);
   if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
-  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}) });
+  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}), ...(inputFiles === true ? { input_files: true } : {}) });
   return limiter.run(async () => {
     const left = Math.min(timeoutMs, deadlineAt - Date.now());
     if (left <= 0) throw new SandboxError('timeout', null, { neverSent: true });
@@ -258,6 +282,6 @@ async function runPython({ code, files = [], outputFiles = false } = {}, { env =
 }
 
 module.exports = {
-  runPython, configured, sandboxTarget, cleanResult, cleanFiles, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS,
+  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS,
   LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };
