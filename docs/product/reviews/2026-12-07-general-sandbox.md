@@ -1,6 +1,6 @@
 # Impact review: general sandbox
 
-Last updated: 2026-12-07 20:15 UTC
+Last updated: 2026-12-07 21:00 UTC
 
 Idea: #182, row in [ideas.md](../ideas.md). Status after this review: reviewed.
 
@@ -64,6 +64,17 @@ without a new feature for each.
   The light renderer is suggested first. Charts come from matplotlib as
   images inside the page. Editable Word and PowerPoint files still come from
   the file builders: converting HTML into them loses the editable structure.
+- Libraries are installed in advance, in the image: a broad, reviewed set,
+  pinned by hash. Nothing is downloaded or installed when a request runs,
+  and the sandbox keeps no network. A request that needs a library the image
+  lacks is told so, and is counted (#186), so the set grows from real use
+  through a new image version.
+- Candidates for the later steps, all CPU only: WeasyPrint (HTML to PDF),
+  Graphviz (diagrams, #172), GeoPandas with public-domain boundary data
+  (maps), LibreOffice headless with Poppler (conversions, and rendering a
+  file to a picture for #171), Tesseract (scanned documents). Each needs a
+  licence check before it is added: no licence that puts conditions on the
+  product's own code. Size per addition is measured and recorded.
 - The isolation settings do not change. The two findings of the third
   security review (#166) should be fixed in this image first.
 
@@ -108,7 +119,9 @@ without a new feature for each.
    (pictures and Excel) plus the first library set.
 2. HTML to PDF and PNG with the light renderer (#168).
 3. Map boundary data and fonts.
-4. More libraries as real requests show the need (see #186).
+4. Diagrams (Graphviz), then conversions and scanned documents
+   (LibreOffice, Poppler, Tesseract).
+5. More libraries as real requests show the need (see #186).
 
 ## Open questions
 
