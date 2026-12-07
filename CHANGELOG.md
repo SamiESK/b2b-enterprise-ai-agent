@@ -32,7 +32,7 @@ An entry:
 - Area: server, desktop
 - Needs: server update, app update; then the company switch `canvas` on
 - Effect: Nothing changes until the switch `canvas` is on (off by default). Then the Chats view has a canvas: one working document per chat, shown as formatted text beside the chat. The person types in it, and the agent changes it in place (whole sections by heading, or the whole document) instead of making a new file for each change; the answer says in a line what changed. Each change is a new version kept on the server with the chat; Back and Next show earlier versions and one can be made current again. Export to Word or PDF; a file the agent made in the last 24 hours opens in the canvas (also from the strip). Limits `CANVAS_MAX_CHARS` (100,000) and `CANVAS_MAX_VERSIONS` (50); a change over the limit is refused, and dropped old versions are named. Deleted with the chat, the person and the company. Tables are view only in step 1. Issue #185.
-- Pull request: PRNUM
+- Pull request: #211
 
 ## v1.2.0-rc.2, 2026-12-05
 
