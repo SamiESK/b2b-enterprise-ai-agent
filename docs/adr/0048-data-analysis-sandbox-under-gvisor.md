@@ -153,6 +153,20 @@ file's name and a reason, so the answer can say it. The API checks type and
 size again before it keeps or sends a file. A job that does not ask for
 files is answered exactly as before.
 
+A code task can also bring the user's own files into the job (#182). When
+the API asks for it (`"input_files": true`), the runner takes pictures (PNG,
+JPEG, GIF, WebP), PDF, DOCX, XLSX and PPTX files beside the text files, and
+checks each one by its content with the same code as on the way out. It
+leaves out other content, an Office file with macros, a file over
+`SANDBOX_IN_FILE_BYTES` (10 MB), more than `SANDBOX_MAX_IN_FILES` (12)
+files, and files past `SANDBOX_IN_TOTAL_BYTES` (20 MB) together, and returns
+each with its name and a reason. A name must pass the same name rule as
+before; two files with one name are both written, the second under a new
+name, and no file is ever written over another. The files are data inside
+the job folder and nothing else changes: the same user per job, no network,
+the same filter and limits. A job that does not ask for this is checked by
+the old rules, unchanged.
+
 The image adds pypdf, reportlab, python-docx, python-pptx and qrcode, with
 lxml, charset-normalizer, typing-extensions and xlsxwriter as their
 dependencies, all pinned by hash. More code inside the sandbox is more code

@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Code tasks: attached files go into the job, every made file comes back
+- Requested by: GOFSCO
+- Area: server | desktop | infra | docs
+- Needs: server update | app update (to send PDF, Word and Excel files themselves, and to show a card for each file) | a sandbox image built with the new runner
+- Effect: a code task can now work on the attached files themselves: merge or split PDFs, turn a Word file into a PDF, resize or stamp a picture. Pictures, PDF, Word, Excel and PowerPoint files are checked by their content before they go in; macro files and files over the limits are left out, and the answer says which and why. Every file the program makes is sent as its own download card (up to 5), not only the first. An app from before this change keeps working: it gets one file and sends text only. When only the text of a file arrived and the request needs the file itself, the answer says so. Data analysis is unchanged.
+- Pull request: #PRNUM
+
 ### 2026-12-07  Code tasks: the sandbox makes pictures and files
 - Requested by: GOFSCO
 - Area: server | infra | docs
