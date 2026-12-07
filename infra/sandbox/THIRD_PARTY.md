@@ -1,6 +1,6 @@
 # Third-party software, fonts and data in the sandbox image
 
-Last updated: 2026-12-07 19:45 UTC
+Last updated: 2026-12-07 20:30 UTC
 
 This file lists what image 1.4.0 adds to image 1.3.0: every Python package,
 system package, font and data set, with its version, licence and size. The
@@ -13,7 +13,9 @@ here.
 
 - Python packages are wheels only, pinned by version and hash in
   `requirements.txt`. System packages are pinned by version in the
-  `Dockerfile`. Data files are pinned by a commit and a SHA-256 each
+  `Dockerfile` and come from the Debian snapshot of `DEBIAN_SNAPSHOT`
+  (`20261123T000000Z`); how to move that date is in ADR 0048, "Updating the
+  image's system packages". Data files are pinned by a commit and a SHA-256 each
   (`naturalearth.sha256`).
 - Nothing under AGPL, SSPL or a non-commercial licence. Nothing under GPL as
   a linked library. A GPL program would have to run as a separate process
@@ -28,9 +30,9 @@ Measured on a local build for linux/amd64.
 
 | | 1.3.0 | 1.4.0 |
 |---|---|---|
-| Size shown by `docker images` | 562 MB | 1.36 GB |
-| Files in the image, unpacked (`du -sm /`) | 401 MB | 973 MB |
-| Download (compressed layers) | 130 MB | 322 MB |
+| Size shown by `docker images` | 562 MB | 1.35 GB |
+| Files in the image, unpacked (`du -sm /`) | 401 MB | 967 MB |
+| Download (compressed layers) | 130 MB | 319 MB |
 
 Added per group, unpacked:
 
@@ -39,10 +41,10 @@ Added per group, unpacked:
 | Libraries (analysis, tables, PDF reading, barcodes, Arabic text) | 456.8 MB | | 456.8 MB |
 | Fonts (8 Noto files) | | 2.9 MB | 2.9 MB |
 | HTML to PDF (WeasyPrint, Pango and what they need) | 19.7 MB | 17.9 MB | 37.6 MB |
-| Diagrams (Graphviz and what it needs) | 0.3 MB | 16.2 MB | 16.5 MB |
+| Diagrams (Graphviz and what it needs) | 0.3 MB | 9.3 MB | 9.6 MB |
 | Maps (Natural Earth, pyshp, shapely) | 9.7 MB | 38.6 MB | 48.3 MB |
 | Compiled bytecode of the new Python packages | 37.5 MB | | 37.5 MB |
-| Total | | | about 600 MB |
+| Total | | | about 593 MB |
 
 The five largest items are scipy (138 MB), duckdb (71 MB), sympy (69 MB),
 statsmodels (59 MB) and scikit-learn (46 MB). The test folders inside scipy,
@@ -123,11 +125,10 @@ the library files in the package.
 
 | Package | Version | Licence | Group | Size (MB) |
 |---|---|---|---|---|
+| Graphviz files copied from `libgvc6` (see the notes) | 2.42.2-7+deb12u1 | EPL-1.0 | Diagrams | 1.7 |
 | fontconfig | 2.14.1-4 | MIT | HTML to PDF | 0.6 |
 | fontconfig-config | 2.14.1-4 | MIT | HTML to PDF | 0.5 |
 | fonts-dejavu-core | 2.37-6 | Bitstream Vera Fonts licence | HTML to PDF | 2.9 |
-| graphviz | 2.42.2-7+deb12u1 | EPL-1.0 | Diagrams | 3.0 |
-| libann0 | 1.1.2+doc-9+b1 | LGPL-2.1-or-later | Diagrams | 0.1 |
 | libbrotli1 | 1.0.9-2+deb12u1 | MIT | HTML to PDF | 0.8 |
 | libbsd0 | 0.11.7-2 | BSD-3-Clause | Diagrams | 0.2 |
 | libcairo2 | 1.16.0-7 | LGPL-2.1 OR MPL-1.1 | Diagrams | 1.3 |
@@ -141,12 +142,8 @@ the library files in the package.
 | libglib2.0-0 | 2.74.6-2+deb12u9 | LGPL-2.1-or-later | HTML to PDF | 4.0 |
 | libgraphite2-3 | 1.3.14-1+deb12u1 | LGPL-2.1-or-later OR MPL-1.1 | HTML to PDF | 0.2 |
 | libgts-0.7-5 | 0.7.6+darcs121130-5+b1 | LGPL-2.0-or-later | Diagrams | 0.4 |
-| libgvc6 | 2.42.2-7+deb12u1 | EPL-1.0 | Diagrams | 1.9 |
-| libgvpr2 | 2.42.2-7+deb12u1 | EPL-1.0 | Diagrams | 0.5 |
 | libharfbuzz-subset0 | 6.0.0+dfsg-3 | MIT | HTML to PDF | 2.5 |
 | libharfbuzz0b | 6.0.0+dfsg-3 | MIT | HTML to PDF | 2.5 |
-| libjpeg62-turbo | 1:2.1.5-2 | IJG, BSD-3-Clause and zlib | Diagrams | 0.7 |
-| liblab-gamut1 | 2.42.2-7+deb12u1 | EPL-1.0 | Diagrams | 2.4 |
 | libltdl7 | 2.4.7-7~deb12u1 | LGPL-2.1-or-later | Diagrams | 0.4 |
 | libpango-1.0-0 | 1.50.12+ds-1 | LGPL-2.0-or-later | HTML to PDF | 0.5 |
 | libpangocairo-1.0-0 | 1.50.12+ds-1 | LGPL-2.0-or-later | Diagrams | 0.1 |
@@ -169,27 +166,32 @@ the library files in the package.
 Notes:
 
 - LGPL libraries (Pango, GLib, cairo, FriBidi, libthai, libdatrie,
-  graphite2, GTS, ANN, libltdl) are the unchanged Debian shared libraries,
-  loaded at run time.
-- Graphviz is EPL-1.0. Its libraries are loaded unchanged into the job's own
-  process by `sandbox_tools.dot_to`; the `dot` program is in the image but a
-  job cannot start it (a job has no child processes).
-- Removed after install, with their plugins: libgd3 and what only it needs
-  (libheif1, libx265-199, libde265-0, libaom3, libdav1d6, libavif15,
-  libgav1-1, librav1e0, libsvtav1enc1, libyuv0, libabsl20220623, libnuma1,
-  libtiff6, libwebp7, libjbig0, liblerc4, libdeflate0, libxpm4) and the X11
-  toolkit libraries (libxaw7, libxmu6, libxt6, libsm6, libice6, x11-common).
-  libx265 is GPL-2.0 and would have been linked through libgd, so Graphviz's
-  gd, webp and xlib plugins are deleted. Graphviz draws SVG with its core
-  plugin and PNG and PDF with cairo and Pango.
-- A builder stage installs gcc to compile `pango_threads.c`. Nothing from
-  that stage except the compiled file reaches the image.
+  graphite2, GTS, libltdl) are the unchanged Debian shared libraries, loaded
+  at run time.
+- Graphviz is EPL-1.0. `libcdt5`, `libcgraph6` and `libpathplan4` are
+  installed as packages. Debian's `libgvc6` package cannot be: it needs
+  libgd3, and libgd3 brings libheif1 and libx265-199, which is GPL-2.0. So
+  `libgvc6` is installed only in the builder stage, and these unchanged
+  files are copied from it: `libgvc.so.6`, the plugins core, dot_layout,
+  neato_layout and pango, the `dot` program, and the package's copyright
+  file (`/usr/share/doc/libgvc6/copyright`). The gd, webp, xlib and visio
+  plugins are not copied. Graphviz draws SVG with its core plugin and PNG
+  and PDF with cairo and Pango.
+- The Graphviz libraries are loaded into the job's own process by
+  `sandbox_tools.dot_to`; the `dot` program is in the image but a job cannot
+  start it (a job has no child processes).
+- The build fails if a package or a file of libx265, libgd or libheif is in
+  the image, and if `dpkg --audit` or `apt-get check` reports a problem.
+- The builder stage also installs gcc to compile `pango_threads.c`. Only
+  the files named here and the fonts below leave that stage.
 
 ## Fonts
 
 From the Debian package `fonts-noto-core` 20201225-1 (SIL Open Font License
-1.1). The package holds fonts for every script (42.6 MB installed); only the
-eight files below are kept, in `/usr/share/fonts/truetype/noto`. They are
+1.1). The package holds fonts for every script (42.6 MB installed), so it is
+installed only in the builder stage. The eight files below are copied to
+`/usr/share/fonts/truetype/noto`, with the package's copyright file in
+`/usr/share/doc/fonts-noto-core/copyright`. They are
 registered with fontconfig (WeasyPrint, Graphviz) and are in matplotlib's
 font list; `sandbox_tools.pdf_fonts()` registers them with reportlab.
 
