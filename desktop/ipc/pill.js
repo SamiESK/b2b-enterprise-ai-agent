@@ -1776,6 +1776,7 @@ function register(deps) {
         const aiPayload = {
           command:             effectiveTranscript,
           sourceChips:         true,
+          fileCards:           true,
           screenContext:       typeof aiScreenContext === 'string' ? aiScreenContext : _hotkeyText,
           appName:             getFocusedAppName(),
           styleSettings:       store.get('styleSettings') || undefined,
@@ -1798,6 +1799,8 @@ function register(deps) {
         } else if (fileCtxForStream) {
           aiPayload.fileText = fileCtxForStream.content;
           aiPayload.fileName = fileCtxForStream.name;
+          const _whole = require('../lib/attachPayload').docsForSending([fileCtxForStream]);
+          if (_whole[0].data || _whole[0].dataLeftOut) aiPayload.files = _whole;
         } else if (state.lastAttachedImages && (Date.now() - state.lastAttachedImages.ts) < 30000) {
           aiPayload.attachImages = state.lastAttachedImages.images;
           console.log(`[QM pill] recovered ${state.lastAttachedImages.images.length} pasted image(s) from main-side latch`);

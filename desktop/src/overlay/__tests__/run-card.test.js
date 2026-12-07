@@ -166,7 +166,7 @@ describe('wiring, in both windows', () => {
 
   it('the reminder, note and file land in their rows at the end', () => {
     expect(strip).toMatch(/_place\('w1', _buildReminderCard\(_reminderData, \{ live: true \}\)\);/);
-    expect(strip).toMatch(/_place\('w3', buildFileCard\(_ready\)\);/);
+    expect(strip).toMatch(/_ready\.forEach\(\(f, i\) => _place\(slotFor\(i\), buildFileCard\(f\)\)\);/);
     expect(ov).toMatch(/if \(_run\) _run\.attach\('w1', rc\);/);
     expect(ov).toMatch(/if \(_run\) _run\.attach\('w3', card\);/);
   });

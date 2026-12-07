@@ -4,6 +4,7 @@ import { State } from './state.js';
 import { $, esc, showOk, showErr } from './utils.js';
 import { actionCard, cardButton, setCardSub, setButton, busyCard, renderDiff, parseFileMeta } from '../shared/action-cards.js';
 import { addDriveButton } from '../shared/drive-save.js';
+import { cardFor, slotFor } from '../shared/file-cards.js';
 import { glyphHTML, setGlyph } from '../shared/status-line.js';
 import { acquireMic } from '../shared/mic.js';
 import { parseUtcInstant } from '../shared/message-time.js';
@@ -1809,7 +1810,8 @@ try {
     const lastAi = aiMsgs[aiMsgs.length - 1];
     if (!lastAi) return;
 
-    const existing = lastAi.querySelector('[data-file-card]') || (_ovRun && _ovRun.el.isConnected ? _ovRun.el.querySelector('[data-file-card]') : null);
+    const cards = [...new Set([...lastAi.querySelectorAll('[data-file-card]'), ...(_ovRun && _ovRun.el.isConnected ? _ovRun.el.querySelectorAll('[data-file-card]') : [])])];
+    const existing = cardFor(cards, file);
     if (existing) {
       existing._driveFile = file;
       const btn = existing.querySelector('.qmac-btn');
@@ -1846,7 +1848,9 @@ try {
     }, file);
     card.dataset.fileCard = '1';
     const _bub = lastAi.querySelector('.chat-msg-bubble');
-    if (_ovRun && _ovRun.el.isConnected) _ovRun.attach('w3', card);
+    const _lastCard = cards[cards.length - 1];
+    if (_ovRun && _ovRun.el.isConnected) _ovRun.attach(slotFor(cards.length), card);
+    else if (_lastCard && _lastCard.parentElement) _lastCard.after(card);
     else if (_bub && _bub.parentElement) _bub.parentElement.insertBefore(card, _bub.nextSibling);
     else lastAi.appendChild(card);
     msgList.scrollTop = msgList.scrollHeight;

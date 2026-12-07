@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const pathMod = require('path');
-const { ATTACH_MAX_BYTES, ATTACH_TEXT_MAX, XLSX_STREAM_ABOVE, megabytes } = require('./attachLimits');
+const { ATTACH_MAX_BYTES, ATTACH_TEXT_MAX, XLSX_STREAM_ABOVE, ATTACH_ORIGINAL_MAX_BYTES, megabytes } = require('./attachLimits');
 const { cutWithNote } = require('./contextBudget');
 
 const ARCHIVE_MAX_SIZE = ATTACH_MAX_BYTES;
@@ -14,6 +14,12 @@ function _stubDomGlobals() {
   if (typeof global.DOMMatrix === "undefined")  global.DOMMatrix  = class DOMMatrix  { constructor() {} };
   if (typeof global.ImageData === "undefined")  global.ImageData  = class ImageData  { constructor() {} };
   if (typeof global.Path2D    === "undefined")  global.Path2D     = class Path2D     { constructor() {} };
+}
+
+function _original(filePath, size, buf) {
+  if (size > ATTACH_ORIGINAL_MAX_BYTES) return { originalLeftOut: 'too_large' };
+  try { return { originalBase64: (buf || fs.readFileSync(filePath)).toString('base64') }; }
+  catch { return {}; }
 }
 
 async function warm() {
@@ -219,7 +225,7 @@ async function parseFileAt(filePath, resolved = filePath) {
     }
     if (text) {
       const content = _attachText(text);
-      return { type: "text", name, content, preview: content.slice(0, 300) };
+      return { type: "text", name, content, preview: content.slice(0, 300), ..._original(filePath, stat.size, buf) };
     }
     const pageImgs = await _extractPdfImages(buf);
     if (pageImgs.length) {
@@ -244,7 +250,7 @@ async function parseFileAt(filePath, resolved = filePath) {
     const mammoth = require("mammoth");
     const result = await mammoth.extractRawText({ path: resolved });
     const content = _attachText(result.value);
-    return { type: "text", name, content, preview: content.slice(0, 300) };
+    return { type: "text", name, content, preview: content.slice(0, 300), ..._original(resolved, stat.size) };
   }
 
   if (ext === ".xls") {
@@ -256,7 +262,7 @@ async function parseFileAt(filePath, resolved = filePath) {
     const ExcelJS = require("exceljs");
     if (stat.size > XLSX_STREAM_ABOVE) {
       const content = await _xlsxTextStreaming(ExcelJS, resolved);
-      return { type: "text", name, content, preview: content.slice(0, 300) };
+      return { type: "text", name, content, preview: content.slice(0, 300), ..._original(resolved, stat.size) };
     }
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(resolved);
@@ -294,7 +300,7 @@ async function parseFileAt(filePath, resolved = filePath) {
       content += `--- Sheet: ${ws.name} ---\n${lines.join('\n')}\n\n`;
     });
     content = _attachText(content);
-    return { type: "text", name, content, preview: content.slice(0, 300) };
+    return { type: "text", name, content, preview: content.slice(0, 300), ..._original(resolved, stat.size) };
   }
 
   if ([".csv", ".txt", ".md", ".json", ".log", ".yaml", ".yml", ".xml", ".html", ".htm"].includes(ext)) {
@@ -358,4 +364,4 @@ async function _xlsxTextStreaming(ExcelJS, filePath) {
   return text;
 }
 
-module.exports = { parseFileAt, warm, ARCHIVE_MAX_SIZE, _extractPdfTextRaw, _textFileHead, _xlsxTextStreaming };
+module.exports = { parseFileAt, warm, ARCHIVE_MAX_SIZE, _extractPdfTextRaw, _textFileHead, _xlsxTextStreaming, _original };

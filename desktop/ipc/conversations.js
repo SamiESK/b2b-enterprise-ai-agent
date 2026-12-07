@@ -514,6 +514,7 @@ function register(deps) {
       command,
       ...(contextChips.length ? { contextChips } : {}),
       sourceChips: true,
+      fileCards: true,
       appName: require('../lib/focusTracker').getFocusedAppName(),
       styleSettings: store.get('styleSettings') || undefined,
       styleContext: require('../lib/focusTracker').focusedStyleContext(),
