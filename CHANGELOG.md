@@ -32,7 +32,7 @@ An entry:
 - Area: server, desktop
 - Needs: server update, app update
 - Effect: a chart made by data analysis shows as a picture under the answer, in the Chats view and the strip, instead of only as a file to download. A click opens it larger, with Save and Copy. Reopening the chat shows the pictures again for 24 hours; after that a placeholder says the picture is no longer kept. An older app with the new server still gets the file card; the new app with an older server works as before.
-- Pull request: #PRNUM
+- Pull request: #196
 
 ## v1.2.0-rc.2, 2026-12-05
 
