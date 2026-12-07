@@ -32,7 +32,7 @@ An entry:
 - Area: server | infra | docs
 - Needs: server update | a setting (`qm-onprem feature codeTasks on`; off unless set) | sandbox image 1.3.0, pinned in a later pull request
 - Effect: when the switch is on, the agent can write and run a short program to make a QR code, a drawing or a file (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, text) and send it with the answer. Each file is checked by its content; macro files, SVG with scripts and files over the size limits are refused, and the answer says which and why. Data analysis is unchanged. The sandbox also refuses namespace calls a job could use to get around its memory limit, and a folder named like a result file no longer breaks a run (#166).
-- Pull request: #PRNUM
+- Pull request: #197
 
 ## v1.2.0-rc.2, 2026-12-05
 
