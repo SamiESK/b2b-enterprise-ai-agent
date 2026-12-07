@@ -760,6 +760,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _emptyRetried = false;
     let _webRetried = false;
     const _EA = require('../emptyAnswer');
+    const _canvasTurn = _continuing ? null : await require('../canvas/turn').forTurn({ company: req.company, userId, conversationId: activeConvId, canvas: req.body?.canvas });
+    const _canvasCtx = _canvasTurn ? _canvasTurn.context : '';
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
       const _offerAnalysis = _analysisOn && !_analysisDone && !webOn;
@@ -777,8 +779,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
       return guardRunawayTranscript(isFollowUp
-        ? processConversationStream(_scrCtx, _history, command, _ctx, _opts)
-        : processCommandStream(_scrCtx, command, 'professional', _ctx, _opts));
+        ? processConversationStream(_scrCtx, _history, command, _ctx + _canvasCtx, _opts)
+        : processCommandStream(_scrCtx, command, 'professional', _ctx + _canvasCtx, _opts));
     };
 
     let _webActive    = useOpenRouterWeb;
@@ -947,6 +949,10 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           continue;
         }
         if (event.type === 'sources') { _sources = event.sources; res.write(`data: ${JSON.stringify(event)}\n\n`); continue; }
+        if (event.type === 'chunk' && _canvasTurn) {
+          event.content = _canvasTurn.push(event.content);
+          if (!event.content) continue;
+        }
         if (event.type === 'chunk' && _joiner) {
           event.content = _joiner.push(sanitizeOutput(event.content));
           if (!event.content) continue;
@@ -1030,6 +1036,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           try { await _assistantBeforeDone(); } catch (e) { logger.warn('ai', `[assistant] before done: ${e.message}`); }
         }
         if (event.type === 'done' && !_noteChecked) await _forcedNoteBeforeDone();
+        if (event.type === 'done' && _canvasTurn) fullResponse += await _canvasTurn.finish((o) => { if (!clientGone) res.write(`data: ${JSON.stringify(o)}\n\n`); });
         if (event.type === 'chunk') event.content = sanitizeOutput(event.content);
         if (event.type === 'model_used' && _plan.enterprise) continue;
         res.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -1326,7 +1333,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         if (_at >= 0) fullResponse = `${fullResponse.slice(0, _at)}[FILE]${JSON.stringify(_fileSpec)}[/FILE]`;
       }
     }
-    if (!_fileSpec && !_screenEdit && !_continuing) {
+    if (_canvasTurn) logger.info('ai', 'A canvas is open: changes go to the canvas, so no file is forced');
+    else if (!_fileSpec && !_screenEdit && !_continuing) {
       const _priorFileInHistory = Array.isArray(conversationHistory)
         && conversationHistory.some(m => m && m.role === 'assistant' && typeof m.content === 'string' && m.content.includes('[FILE]'));
       const _promiseNouns = 'pdf|docx?|word|spreadsheet|excel|sheet|workbook|xlsx?|csv|document|report|resume|letter|file|pptx|power ?point|slides|deck|presentation'
