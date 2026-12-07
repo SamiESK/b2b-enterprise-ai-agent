@@ -1,6 +1,6 @@
 # Web pages
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 19:50 UTC
 Maintained by: EWP
 Status: draft
 
@@ -22,6 +22,11 @@ link to.
 - The server refuses private and internal network addresses unless IT has
   listed them as allowed intranet sites.
 - Nothing is stored apart from the chat.
+- With the "Web files" switch on, a link to a PDF, Word, Excel or PowerPoint
+  file is read the same way, and a link to an image (PNG, JPEG, GIF, WebP) is
+  fetched so a file the agent makes in that answer can include it. The agent
+  does not see what the image shows. What a link holds is decided from its
+  content, not from its name.
 - Outside services: the web site being read. The page text then goes to the
   AI provider with the question.
 
@@ -36,7 +41,13 @@ link to.
   characters of text per page.
 - Only HTML and plain text pages. Pages that need a browser to show content,
   or that need a sign-in, cannot be read.
+- Web files (switch, off unless set): files up to 15 MB and 300 pages, the
+  first 60,000 characters of text; images up to 8 MB, 3 per answer. Office
+  files with macros and all other file types are refused. A fetched image is
+  kept for that answer only.
+- Images found by image search cannot be placed in a file yet; only an image
+  the user linked.
 
 ## Related
-- #24, PR #27
+- #24, PR #27, #183
 - [Web search](web-search.md), [Screen context](screen-context.md)

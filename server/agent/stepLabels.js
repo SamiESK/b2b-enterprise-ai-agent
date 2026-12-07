@@ -80,6 +80,7 @@ function stepDone(name, args = {}, data = {}, ctx = {}) {
     case 'searchLibrary':      return { label: stepLabel(name, args, ctx), result: d.timedOut ? 'took too long' : plural((d.passages || []).length, 'passage') };
     case 'readLibraryDocument': return { label: clip(`Reading ${d.title ? quote(d.title) : 'a company document'}${d.found && d.locator && d.locator.page != null ? `, page ${d.locator.page}` : ''}`), result: d.found ? 'read' : 'not found' };
     case 'readWebPage': {
+      if (d.kind === 'image') return { label: stepLabel(name, args, ctx), result: 'image fetched' };
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
       return { label: clip(d.title ? `Reading ${quote(d.title)}` : stepLabel(name, args, ctx)), result: words ? plural(words, 'word') : 'read' };
     }

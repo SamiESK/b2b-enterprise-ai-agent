@@ -51,7 +51,7 @@ describe('the command route and ANALYZE', () => {
   });
 
   it('charts go into a file made in the same reply, before attached images', () => {
-    expect(AI).toContain("const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages];");
+    expect(AI).toContain("const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages, ..._webImages.map((i) => ({ buffer: i.buffer, mime: i.mime }))];");
     expect(AI).toContain('await generateFile(spec, _fileImages, ');
   });
 

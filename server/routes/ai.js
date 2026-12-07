@@ -753,6 +753,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _lookupDone = false;
     const _AN = require('../agent/analysisLoop');
     const _analysisOn = !_continuing && await _AN.enabledFor(req.company);
+    const _webFilesOn = !!req.company && await companyFeatures.isOn(req.company.id, 'webFiles').catch(() => false);
+    let _webImages = [];
     let _analysisCtx = '';
     let _analysisDone = false;
     let _analysisCharts = [];
@@ -880,7 +882,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
-                webPages: { allowedText: _pageText },
+                webPages: { allowedText: _pageText, files: _webFilesOn },
                 userNowStr: _userNowStr || `${new Date().toISOString().slice(0, 16).replace('T', ' ')} (UTC)`,
                 today: _userToday,
                 timeZone: clientTz,
@@ -896,6 +898,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             } catch (e) { logger.warn('ai', `[lookup] failed: ${e.message}`); }
             logger.info('ai', `[lookup] ${Date.now() - _tl}ms ${_found ? `tools=${_found.toolsUsed.join(',')} steps=${(_found.steps || []).length} lines=${_found.lines.length}` : '(nothing found)'}`);
             if (_found) _googleLive = _found;
+            if (_found && Array.isArray(_found.webImages)) _webImages = _found.webImages;
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
             stream = makeStream(_webActive);
             _restart = true;
@@ -1437,7 +1440,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           }
           return [];
         })();
-        const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages];
+        const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages, ..._webImages.map((i) => ({ buffer: i.buffer, mime: i.mime }))];
         const _emptyWhy = fileSpecGuard.emptyFileReason(spec, _fileImages.length);
         if (_emptyWhy) {
           const _note = `\n\n${fileSpecGuard.noteFor(_emptyWhy)}`;

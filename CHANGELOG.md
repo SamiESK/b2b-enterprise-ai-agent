@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Links to PDF and Office files are read, and a linked image can go in a file
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update, a setting (`qm-onprem feature webFiles on`)
+- Effect: with the Web files switch on, a link the user gives to a PDF, Word, Excel or PowerPoint file is read like a web page, and a linked image can be placed in a file the agent makes in the same answer. Off by default; nothing changes while it is off.
+- Issue: #183
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.
