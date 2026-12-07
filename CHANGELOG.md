@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Tool chaining, lane 1: calculations on looked-up data
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update | a setting
+- Effect: with the new company switch `toolChaining` on (and data analysis on), a lookup can calculate and chart what it found in the same answer, for example work orders per month from a data source as a chart. The data goes to the sandbox from the server, not through the AI. With the switch off nothing changes.
+- Pull request: #PR
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.

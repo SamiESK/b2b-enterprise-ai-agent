@@ -756,6 +756,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _analysisCtx = '';
     let _analysisDone = false;
     let _analysisCharts = [];
+    const _chainOn = _analysisOn && _modelLookups && await require('../agent/calcTool').enabledFor(req.company);
+    if (_chainOn) routingOpts.chaining = true;
     let _emptyCtx = '';
     let _emptyRetried = false;
     let _webRetried = false;
@@ -877,6 +879,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] the model asked for "${String(event.query).slice(0, 120)}"`);
             const _tl = Date.now();
             let _found = null;
+            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, command, model: modelId || require('../modelTable').DEFAULTS.companySmart }) : null;
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
@@ -884,10 +887,11 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 userNowStr: _userNowStr || `${new Date().toISOString().slice(0, 16).replace('T', ' ')} (UTC)`,
                 today: _userToday,
                 timeZone: clientTz,
-                deadlineMs: parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000,
+                deadlineMs: _calc ? _calc.budgetMs : (parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000),
                 orgTools: _orgTools,
                 meetings: _meetingsHere,
                 library: _lib,
+                calc: _calc,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
@@ -896,6 +900,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             } catch (e) { logger.warn('ai', `[lookup] failed: ${e.message}`); }
             logger.info('ai', `[lookup] ${Date.now() - _tl}ms ${_found ? `tools=${_found.toolsUsed.join(',')} steps=${(_found.steps || []).length} lines=${_found.lines.length}` : '(nothing found)'}`);
             if (_found) _googleLive = _found;
+            if (_calc && _calc.charts.length) _analysisCharts = _calc.charts;
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
             stream = makeStream(_webActive);
             _restart = true;

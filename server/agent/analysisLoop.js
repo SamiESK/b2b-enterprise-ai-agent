@@ -108,7 +108,7 @@ function _preview(f) {
   const lines = text.split('\n');
   const head = lines.slice(0, PREVIEW_LINES).join('\n').slice(0, PREVIEW_CHARS);
   const rows = Math.max(0, lines.filter((l) => l.trim()).length - 1);
-  return `${f.name} (${f.source === 'earlierFiles' ? 'a file made earlier in this chat' : 'attached'}, ${_n(Buffer.byteLength(text, 'utf8'))} bytes, about ${_n(rows)} rows after the header). First lines:\n${fence(head)}`;
+  return `${f.name} (${f.source === 'earlierFiles' ? 'a file made earlier in this chat' : (f.source === 'lookup' ? 'a result fetched for this request' : 'attached')}, ${_n(Buffer.byteLength(text, 'utf8'))} bytes, about ${_n(rows)} rows after the header). First lines:\n${fence(head)}`;
 }
 
 function systemPrompt(files) {
@@ -372,6 +372,6 @@ async function chartsFile(charts, { made = null, generate } = {}) {
 
 module.exports = {
   chartsFile,
-  FEATURE, MAX_RUNS, MAX_ROUNDS, RUN_PYTHON, RUN_ENDPOINT, LLM_ENDPOINT, STEP_LABELS,
+  FEATURE, MAX_RUNS, MAX_ROUNDS, MAX_CHARTS, DEADLINE_MS, FAILURES, RUN_PYTHON, RUN_ENDPOINT, LLM_ENDPOINT, STEP_LABELS,
   enabledFor, runsToday, reserveRun, releaseRun, runsPerDay, runAnalysis, resultsContext, analyzeForTurn, systemPrompt,
 };

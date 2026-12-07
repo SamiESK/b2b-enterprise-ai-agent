@@ -1,6 +1,6 @@
 # Data analysis
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 19:47 UTC
 Maintained by: EWP
 Status: draft
 
@@ -25,6 +25,21 @@ comparisons and charts.
 - Outside services: the AI provider writes the program; the data itself is
   worked on only in the sandbox on the server.
 
+### Data that is looked up first (tool chaining, #184)
+- With the company switch `toolChaining` also on, a lookup can calculate and
+  chart what it finds in the same answer. Example: "get the work orders per
+  month from the maintenance system and chart them".
+- The lookup gets the data from a data source, notes, mail, files, the
+  calendar, a web page or the company library. It then calls the
+  calculation tool and names the earlier results to use. Those results go to
+  the sandbox as data files (CSV, JSON or text) directly from the server; the
+  AI does not copy them.
+- Charts made this way reach the user the same way as other analysis
+  charts, and can go into a PDF, Word or PowerPoint file made in the same
+  answer.
+- With `toolChaining` off, nothing changes: calculations run only on
+  attached files and files made earlier in the chat.
+
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
@@ -36,9 +51,15 @@ comparisons and charts.
   is pending. Then install on GOFSCO and switch on.
 - Each run up to 45 seconds; up to 4 runs per answer; 60 runs per user per
   day by default.
-- Part 2 (data from Google Drive, OneDrive, SharePoint and MCP sources) is
-  not started.
+- Calculations on looked-up data need both `dataAnalysis` and
+  `toolChaining` on. A lookup with calculations has one time budget of
+  2 minutes by default (`TOOL_CHAIN_DEADLINE_MS`) for the lookup and its
+  calculations together. A calculation needs at least 20 seconds of it
+  left; when less is left it is not run, and the answer says so.
+- At most 2 calculations in one lookup. The daily runs per user still apply.
+- A data source answer that was only partly read is calculated on that part
+  only, and the answer says so.
 
 ## Related
-- #23, PR #39, PR #41, #9
+- #23, PR #39, PR #41, #9, #167, #184, [ADR 0053](../../adr/0053-tool-chaining-lanes.md)
 - [Files](files.md), [Company switches](company-switches.md)

@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-04 21:24 UTC
+Last updated: 2026-12-07 19:47 UTC
 Maintained by: EWP
 Status: draft
 
@@ -53,10 +53,14 @@ questions about company data.
   up another company.
 - The server's IT can change these numbers in the server settings
   (see the on-prem guide, "Data source limits").
-- Keeping a large result as a file for calculations is not done yet.
-- Calculations on MCP data are planned for part 2 of
-  [data analysis](data-analysis.md) (#23).
+- Calculations and charts on data source results work when the company
+  has both `dataAnalysis` and `toolChaining` on: the lookup passes the
+  result to the sandbox as a file and the chart comes with the answer (see
+  [data analysis](data-analysis.md), #184). With either switch off, data
+  source results are read but not calculated on.
+- The file passed to a calculation holds the part of the answer that was
+  read (up to the 200,000 characters above), not more.
 
 ## Related
 - [Admin console](admin-console.md), [Integrations](integrations.md)
-- #23
+- #23, #167, #184
