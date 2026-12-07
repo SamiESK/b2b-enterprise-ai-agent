@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-07 18:40 UTC
+Last updated: 2026-12-07 19:34 UTC
 Maintained by: EWP
 Status: draft
 
@@ -37,6 +37,9 @@ ready-made report or deck.
     fit its box.
   - Everything is real text, tables, charts and styles, so it can be edited
     in Word and PowerPoint. Nothing is a picture of text.
+- Company look: when the company has a [brand kit](brand-kit.md), Word, PDF,
+  PowerPoint and Excel files get its logo, colours, fonts and footer line
+  without the user asking.
 - Tables: a table the AI wrote as lines of text with "|" between the cells is
   built as a real table with a header row in Word, PDF and PowerPoint. When
   the same table is also given as a table, it appears once.

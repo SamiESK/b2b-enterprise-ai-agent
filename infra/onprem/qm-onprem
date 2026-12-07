@@ -780,6 +780,100 @@ cmd_prompt() {
   log "people see the library only while the promptLibrary feature is on (qm-onprem feature promptLibrary on)"
 }
 
+brand_logo_upload() {
+  local company="$1" file="$2" tok hdr out code rc=0
+  tok="$(setting "$SETTINGS" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || tok="$(setting "$GENERATED" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || die "no ADMIN_API_TOKEN in $SETTINGS or $GENERATED"
+  hdr="$(mktemp)"; out="$(mktemp)"
+  chmod 600 "$hdr"
+  {
+    printf 'x-admin-token: %s\n' "$tok"
+    printf 'content-type: application/octet-stream\n'
+  } > "$hdr"
+  code="$(curl -sS --max-time "${ADMIN_TIMEOUT:-60}" -o "$out" -w '%{http_code}' -X PUT -H "@$hdr" \
+    --data-binary "@$file" "http://127.0.0.1:5000/api/admin/companies/${company}/brand-kit/logo")" || rc=$?
+  rm -f "$hdr"
+  if [ "$rc" != 0 ]; then rm -f "$out"; die "the API did not answer"; fi
+  case "$code" in
+    2??) cat "$out"; rm -f "$out" ;;
+    *) local msg; msg="$(jq -r '.error // empty' "$out" 2>/dev/null || true)"; rm -f "$out"; die "the API answered $code: $msg" ;;
+  esac
+}
+
+brand_show() {
+  jq -r '.brandKit | if . == null then "brand kit: not set (files have the plain look)" else
+    "brand kit: \(if .enabled then "on" else "off (files have the plain look)" end)",
+    "primary colour: \(.primary // "not set")",
+    "accent colour: \(.accent // "not set")",
+    "heading font: \(.headingFont // "not set")",
+    "body font: \(.bodyFont // "not set")",
+    "PDF fonts: \(.pdfFonts.heading) for headings, \(.pdfFonts.body) for text",
+    "footer line: \(.footer // "not set")",
+    "logo: \(if .logo then "\(.logo.type), \(.logo.width) x \(.logo.height) pixels, \(.logo.bytes) bytes" else "not set" end)",
+    "logo on every slide: \(if .logoOnEverySlide then "yes" else "no (title slide only)" end)"
+  end'
+}
+
+cmd_brand() {
+  load_stack
+  local company sub="${1:-show}" body='{}' file size given=0
+  company="$(the_company)"
+  case "$sub" in
+    show)
+      admin_call GET "/companies/${company}/brand-kit" | brand_show
+      return 0
+      ;;
+    set)
+      shift
+      while [ $# -gt 0 ]; do
+        [ $# -ge 2 ] || die "$1 needs a value"
+        case "$1" in
+          --primary) body="$(jq -c --arg v "$2" '.primary = $v' <<<"$body")" ;;
+          --accent) body="$(jq -c --arg v "$2" '.accent = $v' <<<"$body")" ;;
+          --heading-font) body="$(jq -c --arg v "$2" '.headingFont = $v' <<<"$body")" ;;
+          --body-font) body="$(jq -c --arg v "$2" '.bodyFont = $v' <<<"$body")" ;;
+          --footer) body="$(jq -c --arg v "$2" '.footer = $v' <<<"$body")" ;;
+          --logo-on-every-slide)
+            case "$2" in
+              on) body="$(jq -c '.logoOnEverySlide = true' <<<"$body")" ;;
+              off) body="$(jq -c '.logoOnEverySlide = false' <<<"$body")" ;;
+              *) die "--logo-on-every-slide takes on or off" ;;
+            esac
+            ;;
+          *) die "usage: qm-onprem brand set [--primary '#RRGGBB'] [--accent '#RRGGBB'] [--heading-font <font>] [--body-font <font>] [--footer <text>] [--logo-on-every-slide on|off]" ;;
+        esac
+        given=1; shift 2
+      done
+      [ "$given" = 1 ] || die "usage: qm-onprem brand set [--primary '#RRGGBB'] [--accent '#RRGGBB'] [--heading-font <font>] [--body-font <font>] [--footer <text>] [--logo-on-every-slide on|off]"
+      admin_call PUT "/companies/${company}/brand-kit" "$body" | brand_show
+      ;;
+    logo)
+      file="${2:-}"
+      [ -n "$file" ] || die "usage: qm-onprem brand logo <file.png|file.jpg> | logo --remove"
+      if [ "$file" = "--remove" ]; then
+        admin_call PUT "/companies/${company}/brand-kit" '{"logo": null}' | brand_show
+      else
+        if [ ! -f "$file" ] || [ ! -r "$file" ]; then die "no readable file at $file"; fi
+        size="$(wc -c < "$file")"
+        [ "$size" -le 1048576 ] || die "the logo can be up to 1 MB; this file has $size bytes"
+        brand_logo_upload "$company" "$file" | brand_show
+      fi
+      ;;
+    on|off)
+      body="$(jq -cn --argjson on "$([ "$sub" = on ] && echo true || echo false)" '{enabled: $on}')"
+      admin_call PUT "/companies/${company}/brand-kit" "$body" | brand_show
+      ;;
+    remove)
+      admin_call DELETE "/companies/${company}/brand-kit" >/dev/null
+      say "removed: the brand kit (files have the plain look again)"
+      return 0
+      ;;
+    *) die "usage: qm-onprem brand [show | set --primary '#RRGGBB' --accent '#RRGGBB' --heading-font <font> --body-font <font> --footer <text> | logo <file> | logo --remove | on | off | remove]" ;;
+  esac
+  log "the next file the agent makes uses it; files already made do not change"
+}
+
 cmd_usage_export() {
   load_stack
   local month="" from="" to="" q label dir file kind tmp n
@@ -827,10 +921,11 @@ case "${1:-}" in
   agent-name)  shift; cmd_agent_name "$@" ;;
   admin-page)  shift; cmd_admin_page "$@" ;;
   prompt)      shift; cmd_prompt "$@" ;;
+  brand)       shift; cmd_brand "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
   library)     shift; cmd_library "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]}" >&2; exit 1 ;;
 esac

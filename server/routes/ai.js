@@ -1446,7 +1446,13 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
+        let _brandMissed = false;
+        const _brandKit = req.company ? await require('../companyBrandKit').forFiles(req.company.id).catch((e) => {
+          logger.warn('ai', `Brand kit not loaded: ${e.message}`);
+          _brandMissed = true;
+          return null;
+        }) : null;
+        const { buffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null, brandKit: _brandKit });
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
@@ -1457,6 +1463,11 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         if (_madeNote) {
           if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: `\n\n${_madeNote}` })}\n\n`);
           fullResponse += `\n\n${_madeNote}`;
+        }
+        if (_brandMissed) {
+          const _brandNote = '\n\nThe company brand could not be loaded just now, so this file has the plain look. Ask again to get it with the brand.';
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _brandNote })}\n\n`);
+          fullResponse += _brandNote;
         }
         logger.info('ai', `File generated: ${filename} (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }

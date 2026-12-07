@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 21:53 UTC
+Last updated: 2026-12-07 19:34 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -288,6 +288,33 @@ sudo qm-onprem agent-name --clear          # removes it; the agent uses the comp
 The company name stays separate: setting or clearing the agent name does not
 change it. The server applies the change within 30 seconds. With more than one
 company on the server, set `QM_COMPANY=<company id>`.
+
+### Brand kit for files
+
+A company's logo, colours, fonts and footer line, used in every Word, PDF,
+PowerPoint and Excel file the agent makes for its people. Until a kit is set,
+files have the plain look.
+
+```bash
+sudo qm-onprem brand                                    # shows the kit, or "not set"
+sudo qm-onprem brand set --primary '#1A4F8B' --accent '#B8451F' \
+  --heading-font Georgia --body-font Calibri --footer "Northfield Supplies, internal"
+sudo qm-onprem brand set --logo-on-every-slide on       # the logo also small on content slides
+sudo qm-onprem brand logo logo.png                      # PNG or JPEG, up to 1 MB
+sudo qm-onprem brand logo --remove                      # takes the logo off, keeps the rest
+sudo qm-onprem brand off                                # files have the plain look; on brings the kit back
+sudo qm-onprem brand remove                             # deletes the kit
+```
+
+`set` changes only the fields it is given; an empty value (`--footer ""`)
+clears one. Fonts are one of Calibri, Arial, Verdana, Tahoma, Trebuchet MS,
+Cambria, Georgia, Garamond, Times New Roman, Courier New. A PDF uses the
+nearest built-in font (Helvetica, Times or Courier); `qm-onprem brand` shows
+which. A colour too light to read on a white page, a font not on the list, a
+footer over 100 characters or a file that is not really a PNG or JPEG is
+refused with the reason. The next file the agent makes uses the kit. With
+more than one company on the server, set `QM_COMPANY=<company id>`. Details:
+`docs/product/features/brand-kit.md`.
 
 ### Usage ledger (costing)
 

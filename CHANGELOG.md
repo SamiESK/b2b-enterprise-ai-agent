@@ -27,6 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Brand kit: company logo, colours and fonts in generated files
+- Requested by: GOFSCO
+- Area: server | infra | docs
+- Needs: server update and the new stack bundle (for qm-onprem); no new app
+- Effect: A company can have a brand kit: a logo, a primary and an accent colour, a heading and a body font, and a short footer line. While it is on, every Word, PDF, PowerPoint and Excel file the agent makes for that company's people uses it without being asked. It is set with `qm-onprem brand` or the admin API; there is no app screen yet. A company with no kit sees no change: its files are the same as before.
+- Issue: #169
+- Pull request: #PENDING
+
 ### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
 - Requested by: GOFSCO
 - Area: server | docs

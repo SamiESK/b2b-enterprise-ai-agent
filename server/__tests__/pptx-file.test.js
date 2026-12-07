@@ -246,7 +246,7 @@ describe('the theme', () => {
   });
 
   it('the route picks the theme by the user\'s company', () => {
-    expect(read('routes/ai.js')).toContain("await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null })");
+    expect(read('routes/ai.js')).toContain("await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null, brandKit: _brandKit })");
     expect(read('fileGenerator.js')).toContain("loadTheme({ companyId: opts.companyId })");
   });
 });
