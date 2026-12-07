@@ -27,6 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Count of requests the agent could not do
+- Requested by: GOFSCO
+- Area: server | admin
+- Needs: server update (adds one table at start); the Usage section of the admin web page must be on to see it
+- Effect: when the agent says it cannot do something, or gives a weaker answer in its place, the server counts it by kind of request (image, diagram, file conversion and so on). Admins see the counts per kind in the Usage section of the admin web page. The question and the answer are not kept.
+- Issue: #186
+- Pull request: #PRNUM
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.

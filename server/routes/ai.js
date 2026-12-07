@@ -849,6 +849,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     };
 
     let _answerCut = false;
+    let _unmet = null;
     let _restart = true;
     while (_restart) {
       _restart = false;
@@ -857,6 +858,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         if (event.type === 'usage') { _realUsage = event.usage; continue; }
         if (event.type === 'cut') { _answerCut = true; continue; }
         if (event.type === 'images_query') { imgDecision = event.query; continue; }
+        if (event.type === 'intent') _unmet = null;
+        if (event.type === 'unmet') { _unmet = event.kind; continue; }
         if (event.type === 'intent' && _assistantAsked && event.paste) {
           event.paste = false;
           logger.info('ai', '[assistant] PASTE:true overruled for an Assistant request');
@@ -1037,6 +1040,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       }
     }
     logger.info('ai', `[TIMING] stream complete: ${Date.now() - _t0}ms total`);
+    if (_unmet) require('../usageLedger').recordUnmet({ kind: _unmet });
     logger.info('ai', `[lat] ctx=${_ctxReadyMs}ms prefill=${Math.max(0, _ttfcMs - _ctxReadyMs)}ms gen=${Math.max(0, (Date.now() - _t0) - _ttfcMs)}ms total=${Date.now() - _t0}ms model=${modelUsed || modelId || '?'} lean=${_leanContext ? 1 : 0}`);
 
     {
