@@ -11,6 +11,8 @@ try {
   if (!_app.isPackaged) {
     const _dir = _ed.company ? `quickmind-company-${_ed.company.id.slice(0, 8)}` : (_ed.enterprise ? "quickmind-enterprise" : "quickmind");
     try { _app.setPath("userData", _path.join(_app.getPath("appData"), _dir)); } catch {}
+  } else if (_ed.bundled && _ed.company && _ed.company.dataDir) {
+    try { _app.setPath("userData", require("./lib/companyDataDir").resolve({ appData: _app.getPath("appData"), name: _ed.company.name, dataDir: _ed.company.dataDir })); } catch {}
   }
 } catch {}
 

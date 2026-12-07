@@ -34,6 +34,25 @@ An entry:
 - Effect: Nothing changes until the switch is on. Then a company's admins (or the provider with `qm-onprem skill` or the staff API) write skills: when to use it, instructions, reference text and Word, Excel or PowerPoint templates, published as versions that never change. The agent sees a short list of skills, asks for one with a new `SKILL:` header field (or gets it straight from a library prompt's `skillId`), follows its instructions, and fills the company's Word or Excel template or uses its PowerPoint look. Templates with macros, external links or embedded objects are refused. Each use is a usage ledger row. Deleting the account of an admin who wrote a published version keeps the version and clears only its author (#140). Closes #122.
 - Pull request: #129
 
+## v1.2.0-rc.2, 2026-12-05
+
+- **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.
+
+- **Your own numbers are worked out, not searched for.** A request that carries its own table of numbers ("here are our monthly sales… make a forecast and a chart") went to web search because "forecast" sounds like the weather; with web search on, data analysis was not offered, so the chart was never made and the answer said it was. Such a request now brings its own data, like an attached file, and gets data analysis. Years alone do not count, so "AAPL in 2020, 2021…" still searches.
+
+- **A strip you open yourself stays open, for real this time.** The fix in v1.1.1 never reached the strip: the message that says "the person opened it" was wired to the pill's bridge, not the strip's, so the strip still minimized itself 5 seconds after an answer. It is on the strip's bridge now, and a new check loads the real bridge and fails if anything the strip page calls is missing from it.
+
+- **No stock photos next to your own chart or file.** An answer that ran a calculation, made a chart or made a file no longer shows unrelated web photos under it (a sales chart came back with stock pictures of paperwork). The model is also told that numbers, data and charts are not photo subjects.
+
+## v1.2.0-rc.1, 2026-12-05
+
+### 2026-12-05  On-prem servers run sandbox 1.2.2
+- Requested by: internal
+- Area: infra
+- Needs: server update to a release with this pin (the new stack bundle)
+- Effect: `infra/onprem/stack/sandbox.pin` names sandbox 1.2.2 (published from `sandbox-v1.2.2` after approval), so the 1.2.2 runner and its compose settings ship together. Data analysis stays off on client servers until its security review (ADR 0048)
+- Pull request: this release's
+
 ### 2026-12-04  Company library, part 2: answers search the library and cite the page
 - Requested by: internal
 - Area: server

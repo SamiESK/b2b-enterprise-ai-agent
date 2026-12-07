@@ -68,17 +68,18 @@ function stripMeetingInfo(appPath, { exec = null, exists = fs.existsSync } = {})
   return removed;
 }
 
-function companyConfig(build, { companyId, name, dir = OUT_REL }) {
+function companyConfig(build, { companyId, name, installName = null, dir = OUT_REL }) {
   const company = buildableCompany({ companyId, name });
+  const install = installName ? buildableCompany({ companyId, name: installName }).name : company.name;
   const at = (f) => `${dir}/${f}`;
   const c = JSON.parse(JSON.stringify(build || {}));
 
   c.appId = edition.appIdFor(company.id);
-  c.productName = company.name;
+  c.productName = install;
   c.copyright = '';
   c.extraMetadata = {
     ...(c.extraMetadata || {}),
-    name: packageName(company),
+    name: packageName({ ...company, name: install }),
     description: company.name,
     author: { name: company.name },
   };
@@ -99,6 +100,7 @@ function companyConfig(build, { companyId, name, dir = OUT_REL }) {
     info.NSAppleEventsUsageDescription = `${company.name} uses AppleScript to detect the focused app and paste results.`;
   }
   for (const k of MEETING_ONLY_INFO) delete info[k];
+  info.CFBundleDisplayName = company.name;
   if ('NSScreenRecordingUsageDescription' in info) {
     info.NSScreenRecordingUsageDescription = `${company.name} captures your screen to provide context-aware AI responses about what you're looking at.`;
   }
@@ -129,6 +131,7 @@ function companyConfig(build, { companyId, name, dir = OUT_REL }) {
   c.nsis = {
     ...(c.nsis || {}),
     shortcutName: company.name,
+    uninstallDisplayName: company.name,
     artifactName: '${productName}-Setup-${version}.${ext}',
     installerSidebar: at('installer-sidebar.bmp'),
     uninstallerSidebar: at('installer-sidebar.bmp'),
@@ -458,14 +461,15 @@ async function main(argv = process.argv.slice(2)) {
 
   const company = buildableCompany(src);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const config = companyConfig(pkg.build, { companyId: company.id, name: company.name });
+  const installName = args['install-name'] ? buildableCompany({ companyId: company.id, name: String(args['install-name']) }).name : company.name;
+  const config = companyConfig(pkg.build, { companyId: company.id, name: company.name, installName });
   const art = await makeArt(src.logo);
 
   const out = path.join(ROOT, OUT_REL);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const write = (f, data) => fs.writeFileSync(path.join(out, f), data);
-  write('company.json', `${JSON.stringify({ companyId: company.id, name: company.name }, null, 2)}\n`);
+  write('company.json', `${JSON.stringify({ companyId: company.id, name: company.name, dataDir: installName }, null, 2)}\n`);
   write('company-logo.png', src.logo);
   for (const [f, data] of Object.entries(art.files)) write(f, data);
   write('electron-builder.json', `${JSON.stringify(config, null, 2)}\n`);

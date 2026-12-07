@@ -1,6 +1,6 @@
 # Memory
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-04 21:41 UTC
 Maintained by: EWP
 Status: draft
 
@@ -36,7 +36,7 @@ each chat. Users open the Memory view when they want to check or correct it.
 | MODHS | On hold | | |
 
 ## Limits and known issues
-From the session memory review (2026-12-04). Owner decisions are made; work
+From the session memory review (2026-12-04). The direction is agreed; work
 has not started:
 - If the AI provider is down, note-taking stops without warning. Planned:
   move note-taking to a local model on the server, queue and retry, never

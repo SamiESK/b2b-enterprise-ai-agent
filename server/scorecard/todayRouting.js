@@ -9,7 +9,7 @@ const { isQuestion } = require('../questionIntent');
 const { withoutClockPhrases } = require('../clockIntent');
 const { editsWhatsOnScreen, asksForDeck } = require('../screenEditIntent');
 const { planTaskLimit, looksLikeStandingTask } = require('../scheduledTaskRules');
-const { searchFirst } = require('../webGate');
+const { searchFirst, carriesOwnNumbers } = require('../webGate');
 const { PLANS, NOTES: NOTES_CFG } = require('../config');
 const fixtures = require('./fixtures');
 
@@ -133,7 +133,7 @@ function decide(c, fx = fixtures) {
   const dataSources = !!c.org && fx.ORG.sources.some((s) => s.ready);
   const library = !!c.library && (fx.LIBRARY || []).length > 0;
   const wantsWeb = searchFirst({
-    screenshot: false, fileThisTurn, dataSources,
+    screenshot: false, fileThisTurn, dataSources, ownNumbers: carriesOwnNumbers(say),
     standingAsk, ownDataAsk: ownData, noteWrite,
     strongCurrent: R.STRONG_CURRENT_RE.test(say), local,
     place: R.PLACE_RE.test(say), photo: R.PHOTO_RE.test(say),
