@@ -142,7 +142,10 @@ describe('the prompt', () => {
     const r = P().MAKE_RULES;
     expect(r).toMatch(/a QR code/);
     expect(r).toMatch(/is still a \[FILE\] block, not a MAKE/);
-    expect(r).toMatch(/no internet, no map or boundary data and no web page renderer/);
+    expect(r).toMatch(/no internet and nothing can be installed/);
+    expect(r).toMatch(/a map of countries or regions/);
+    expect(r).toMatch(/no streets, no cities, no satellite pictures/);
+    expect(r).toMatch(/runs no JavaScript and opens no web address/);
     expect(r).toMatch(/output NOTHING after the header line/);
     expect(r).toMatch(/Set MAKE:none when nothing has to be made by a program/);
   });

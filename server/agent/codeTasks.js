@@ -28,7 +28,7 @@ const RUN_PYTHON = {
   type: 'function',
   function: {
     name: 'run_python',
-    description: 'Run a Python 3 program in a locked sandbox with no internet. It has pillow, matplotlib, reportlab, pypdf, python-docx, python-pptx, openpyxl, qrcode, pandas and numpy. '
+    description: 'Run a Python 3 program in a locked sandbox with no internet. It has only the libraries and helpers named in your instructions, and nothing can be installed. '
       + 'The user\'s files are in the current folder. Save what you make in the current folder as PNG, JPEG, SVG, PDF, DOCX, XLSX, PPTX, CSV or TXT. '
       + 'Returns what was printed, any error, the files that were accepted, and the files that were refused with the reason.',
     parameters: {
@@ -60,10 +60,19 @@ function systemPrompt(files) {
   const list = files.length ? files.map(_preview).join('\n') : '(none: make it from the request itself)';
   return 'You make a picture or a file by writing a short Python program and running it with the run_python tool in a locked sandbox '
     + `(no internet; each run starts fresh; at most ${AN.MAX_RUNS} runs, 30 seconds and 1 GB each). `
-    + 'Libraries: pillow and matplotlib (pictures and drawings), qrcode (QR codes), reportlab and pypdf (PDF), python-docx (Word), python-pptx (PowerPoint), '
-    + 'openpyxl (Excel), pandas and numpy. Nothing else is there: no other library, no map or boundary data, no web page renderer, and only the fonts these libraries carry, '
-    + 'so Arabic and other joined or right-to-left scripts may not draw correctly in a picture or a PDF. '
-    + 'When the task needs something that is not there, do not make a weaker stand-in: reply in words with what is missing and stop.\n'
+    + 'Libraries: pillow, matplotlib and seaborn (pictures and charts), qrcode and python-barcode, reportlab, pypdf and pdfplumber (PDF), python-docx (Word), '
+    + 'python-pptx (PowerPoint), openpyxl and xlsxwriter (Excel), pandas, numpy, scipy, scikit-learn, statsmodels, sympy, networkx, duckdb, beautifulsoup4, lxml, jinja2, tabulate, '
+    + 'shapely and pyshp. Helpers, from the module sandbox_tools:\n'
+    + '- html_to_pdf(html, "name.pdf") and html_to_png(html, "name.png") turn a page you write in HTML and CSS into a PDF or a picture (WeasyPrint: no JavaScript; '
+    + 'a page loads only data: URLs and files in the current folder). pdf_to_png(pdf, "name.png", page=1) turns a PDF page into a picture.\n'
+    + '- dot_to(dot_text, "name.svg") draws a Graphviz diagram from DOT text as .svg, .png or .pdf. Child processes are not allowed, so the dot command and graphviz render() and pipe() do not run.\n'
+    + '- map_shapes("countries") and map_shapes("regions", where=lambda r: r["admin"] == "Jordan") return (fields, shapely shape) pairs to draw with matplotlib, from the Natural Earth files in '
+    + '/opt/naturalearth (country fields NAME, ISO_A3, CONTINENT; region fields name, admin). When you draw a map, say in your reply that the borders come from Natural Earth and are not official.\n'
+    + '- Fonts: Noto Sans, Noto Naskh Arabic and Noto Sans Arabic. An HTML page and a Graphviz .png join Arabic letters and order them right to left by themselves (use dir="rtl" in HTML). '
+    + 'matplotlib, pillow and reportlab do not: pass every Arabic string through ar(text) first; call chart_fonts() before a matplotlib chart; call pdf_fonts() before reportlab and use the font names '
+    + 'NotoSans and NotoNaskhArabic; font_path("NotoNaskhArabic") is the font file for pillow.\n'
+    + 'Nothing else is there, and nothing can be installed or downloaded. '
+    + 'When the task needs a library or data that is not there, do not make a weaker stand-in: reply in plain words with what is missing, by name, and stop.\n'
     + 'Save the result in the current folder under a short clear name. Allowed types: PNG, JPEG, SVG, PDF, DOCX, XLSX, PPTX, CSV, TXT. '
     + 'Every file is checked by its content, not its name. A file of another type, an Office file with macros, an SVG with a script or a link outside the file, '
     + `a PDF that runs something when opened, or a file over ${_n(sandbox.LIMITS.OUT_FILE_MAX_BYTES)} bytes is refused, and the tool result tells you which and why. `
