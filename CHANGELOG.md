@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Pictures and charts shown in the answer
+- Requested by: GOFSCO
+- Area: server, desktop
+- Needs: server update, app update
+- Effect: a chart made by data analysis shows as a picture under the answer, in the Chats view and the strip, instead of only as a file to download. A click opens it larger, with Save and Copy. Reopening the chat shows the pictures again for 24 hours; after that a placeholder says the picture is no longer kept. An older app with the new server still gets the file card; the new app with an older server works as before.
+- Pull request: #PRNUM
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.

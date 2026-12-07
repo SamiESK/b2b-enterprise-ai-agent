@@ -1,6 +1,6 @@
 # Data analysis
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 18:36 UTC
 Maintained by: EWP
 Status: draft
 
@@ -22,6 +22,16 @@ comparisons and charts.
 - The server gives the results, tables and up to 4 charts back to the AI,
   which writes the answer using only those figures.
 - Nothing runs on the user's PC. Results stay in the chat.
+- Each chart is shown as a picture under the answer text, sized to the chat.
+  A click opens it larger; Save puts the PNG in Downloads and Copy puts the
+  picture on the clipboard. This works in the Chats view and in the strip.
+- The server sends each chart as a small "picture" event (an id, a name, a
+  type and a size, never the bytes). The app then fetches the picture by its
+  id with the user's sign-in. Only the user it was made for can fetch it.
+- The server still sends the charts as a downloadable file as before (one
+  chart as a PNG, several as `charts.pdf`). An older app shows that file
+  card. A newer app leaves the card out when it already shows every chart
+  in it as a picture.
 - Outside services: the AI provider writes the program; the data itself is
   worked on only in the sandbox on the server.
 
@@ -36,9 +46,14 @@ comparisons and charts.
   is pending. Then install on GOFSCO and switch on.
 - Each run up to 45 seconds; up to 4 runs per answer; 60 runs per user per
   day by default.
+- Chart pictures are kept on the server for 24 hours, like other made
+  files. After that a reopened chat shows a placeholder with the chart's
+  name and "This picture is no longer kept. Ask again to make a new one."
+- An answer that also makes a PDF, Word or PowerPoint file puts the charts
+  in that file and shows them as pictures too.
 - Part 2 (data from Google Drive, OneDrive, SharePoint and MCP sources) is
   not started.
 
 ## Related
-- #23, PR #39, PR #41, #9
+- #23, PR #39, PR #41, #9, #175
 - [Files](files.md), [Company switches](company-switches.md)

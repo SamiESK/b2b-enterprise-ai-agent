@@ -246,6 +246,26 @@ describe('pictures saved with the answer, and read back with the chat', () => {
   });
 });
 
+describe('a chat the app uploads or lists keeps its pictures', () => {
+  const CONVS = read('db/conversations.js');
+
+  it('an uploaded chat stores each answer\'s pictures as small records', () => {
+    expect(CONVS).toContain("const pictures = m.role === 'assistant' ? forHistory(m.pictures) : [];");
+    expect(CONVS).toContain('INSERT INTO messages (conversation_id, role, content, position, pictures) VALUES');
+  });
+
+  it('the chat list returns them with the answer', () => {
+    expect(CONVS).toContain('SELECT conversation_id, role, content, position, pictures, created_at');
+    expect(CONVS).toContain('...(Array.isArray(m.pictures) && m.pictures.length ? { pictures: m.pictures } : {}),');
+  });
+
+  it('the app asks for a picture with the signed-in request and tells "gone" from "unreachable"', () => {
+    const API = read('apiClient.js');
+    expect(API).toContain("await request('GET', `/api/files/generated/${encodeURIComponent(String(id || ''))}`, undefined, { timeoutMs: 30000 });");
+    expect(API).toContain('return { ok: false, gone: !!(e && e.statusCode === 404), error: e && e.message };');
+  });
+});
+
 describe('the command route', () => {
   const AI = read('routes/ai.js');
   const block = AI.slice(AI.indexOf('if (_analysisCharts.length && !clientGone) {'), AI.indexOf('if (!_made.action && _emailAsked) {'));

@@ -749,6 +749,16 @@ async function saveFileToDrive(payload) {
   }
 }
 
+async function getGeneratedFile(id) {
+  try {
+    const f = await request('GET', `/api/files/generated/${encodeURIComponent(String(id || ''))}`, undefined, { timeoutMs: 30000 });
+    if (!f || typeof f.base64 !== 'string' || !f.base64) return { ok: false, gone: false };
+    return { ok: true, id: f.id, filename: f.filename, mime: f.mime, size: f.size, base64: f.base64 };
+  } catch (e) {
+    return { ok: false, gone: !!(e && e.statusCode === 404), error: e && e.message };
+  }
+}
+
 async function revokeConnectorGrant(id) {
   return request('DELETE', `/api/connector/grants/${encodeURIComponent(id)}`, undefined, { noQueue: true });
 }
@@ -1201,7 +1211,7 @@ module.exports = {
   AuthExpiredError,
   aiAppsGet,
   getAiKeys, saveAiKey, checkAiKey, setActiveAiKey, removeAiKey,
-  listConnectorGrants, revokeConnectorGrant, saveFileToDrive,
+  listConnectorGrants, revokeConnectorGrant, saveFileToDrive, getGeneratedFile,
   agentStep,
   setOnMfaRequired, getMfaStatus, mintRecoveryCodes, deleteRecoveryCodes, recoverMfa,
   runMigrations,

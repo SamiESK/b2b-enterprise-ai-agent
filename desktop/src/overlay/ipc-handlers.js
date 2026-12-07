@@ -36,6 +36,7 @@ import { renderCitations } from '../shared/citations.js';
 import { taskBlockCards } from './tasks.js';
 import { togglePicker, addAttachment, getContextPayload, getContextChipsForMessage, clearAllContext, renderChips, isScreenCtxEnabled } from './context-picker.js';
 import { openImageLightbox } from '../shared/image-lightbox.js';
+import { placePictures, coversFile } from '../shared/inline-pictures.js';
 import { appendAssistantNote } from '../shared/assistant-note.js';
 import { createAssistantSurface } from '../shared/assistant-surface.js';
 
@@ -1491,6 +1492,21 @@ try {
     }
   });
 
+  const _pictureApi = {
+    fetchPicture: (id) => window.electronAPI.fetchPicture(id),
+    downloadFile: (name, base64) => window.electronAPI.downloadFile(name, base64),
+    copyPicture: (base64) => window.electronAPI.copyPicture(base64),
+  };
+
+  window.electronAPI.onOverlayChatPicture?.(({ picture }) => {
+    if (!msgList || !picture) return;
+    const aiMsgs = msgList.querySelectorAll('.chat-msg-ai');
+    const lastAi = aiMsgs[aiMsgs.length - 1];
+    if (!lastAi) return;
+    placePictures(lastAi, [picture], _pictureApi, { after: lastAi.querySelector('.chat-msg-bubble') });
+    try { msgList.scrollTop = msgList.scrollHeight; } catch {}
+  });
+
   window.electronAPI.onOverlayChatImages?.(({ images }) => {
     if (!msgList || !images || !images.length) return;
     const aiMsgs = msgList.querySelectorAll('.chat-msg-ai');
@@ -1808,6 +1824,7 @@ try {
     const aiMsgs = msgList.querySelectorAll('.chat-msg-ai');
     const lastAi = aiMsgs[aiMsgs.length - 1];
     if (!lastAi) return;
+    if (coversFile(lastAi, file)) return;
 
     const existing = lastAi.querySelector('[data-file-card]') || (_ovRun && _ovRun.el.isConnected ? _ovRun.el.querySelector('[data-file-card]') : null);
     if (existing) {
@@ -2221,6 +2238,7 @@ try {
         }
         aiDiv.appendChild(bubble);
         if (_histFileCard) aiDiv.appendChild(_histFileCard);
+        if (Array.isArray(m.pictures) && m.pictures.length) placePictures(aiDiv, m.pictures, _pictureApi, { after: bubble });
         for (const c of _histTaskCards) aiDiv.appendChild(c);
         if (_aTime && !_aTime.parentElement) aiDiv.appendChild(_aTime);
         msgList.appendChild(aiDiv);

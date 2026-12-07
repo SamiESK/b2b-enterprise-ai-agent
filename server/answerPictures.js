@@ -1,15 +1,13 @@
 'use strict';
 
-const MAX_NAME = 120;
-
 function _meta(kept, src) {
   return {
     id: kept.id,
-    name: String(kept.name || 'picture.png').slice(0, MAX_NAME),
+    name: String(kept.name || 'picture.png'),
     mime: kept.mime,
     size: kept.size,
-    kind: typeof src.kind === 'string' && src.kind ? src.kind.slice(0, 40) : 'chart',
-    ...(typeof src.alt === 'string' && src.alt ? { alt: src.alt.slice(0, 300) } : {}),
+    kind: typeof src.kind === 'string' && src.kind ? src.kind : 'chart',
+    ...(typeof src.alt === 'string' && src.alt ? { alt: src.alt } : {}),
   };
 }
 
@@ -33,7 +31,7 @@ function forHistory(value) {
     if (!p || typeof p.id !== 'string' || !p.id) continue;
     out.push({
       id: p.id,
-      name: String(p.name || 'picture.png').slice(0, MAX_NAME),
+      name: String(p.name || 'picture.png'),
       mime: String(p.mime || 'image/png'),
       size: Number.isFinite(p.size) ? p.size : 0,
       kind: String(p.kind || 'chart'),
