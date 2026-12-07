@@ -1,6 +1,6 @@
 # Impact review: general sandbox
 
-Last updated: 2026-12-07 18:40 UTC
+Last updated: 2026-12-07 20:15 UTC
 
 Idea: #182, row in [ideas.md](../ideas.md). Status after this review: reviewed.
 
@@ -52,6 +52,18 @@ without a new feature for each.
 - Maps need boundary data inside the image, because the sandbox has no
   network: a public-domain boundary set (countries and first-level regions)
   and a small reader library. This is a separate step with its own size.
+- Designed documents (#168): the program writes an HTML and CSS page and a
+  renderer inside the sandbox turns it into a PDF or a PNG. This gives free
+  layout, colours and fonts, which the fixed file builders cannot. Two ways:
+
+  | Renderer | For | Against |
+  |---|---|---|
+  | Light renderer (WeasyPrint) | Small; no JavaScript, so little to attack; good for reports and one-pagers | No JavaScript charts or web fonts fetched at run time; some modern CSS missing |
+  | Headless browser (Chromium) | Renders anything a browser does | Several hundred MB; a large attack surface; its own sandbox does not run as-is under the current seccomp and user settings |
+
+  The light renderer is suggested first. Charts come from matplotlib as
+  images inside the page. Editable Word and PowerPoint files still come from
+  the file builders: converting HTML into them loses the editable structure.
 - The isolation settings do not change. The two findings of the third
   security review (#166) should be fixed in this image first.
 
@@ -94,8 +106,9 @@ without a new feature for each.
 
 1. Output files of the fixed types, with the libraries already in the image
    (pictures and Excel) plus the first library set.
-2. Map boundary data and fonts.
-3. More libraries as real requests show the need (see #186).
+2. HTML to PDF and PNG with the light renderer (#168).
+3. Map boundary data and fonts.
+4. More libraries as real requests show the need (see #186).
 
 ## Open questions
 
@@ -104,5 +117,7 @@ without a new feature for each.
 - Should the general tool wait for tool chaining (#184), or ship first as a
   second first-line field beside `ANALYZE:`?
 - Which boundary data set, and how are disputed borders shown?
+- Is the light renderer enough for designed documents, or is a headless
+  browser wanted later?
 - Is a third job slot needed, and what memory does the server need for it?
 - Does skills work (#122, PR #129) want to call this tool for its templates?

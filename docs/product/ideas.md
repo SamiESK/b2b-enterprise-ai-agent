@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-07 19:10 UTC
+Last updated: 2026-12-07 20:15 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -67,7 +67,7 @@ addresses, names or user data.
 | Remove leavers when they leave the client's directory | #51 | EWP | Medium | - | idea | |
 | Web search run from our own server | #52 | EWP | Medium | - | not planned | The AI provider's own search is used instead |
 | Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | idea | |
-| Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | idea | |
+| Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | reviewed | Covered in the [general sandbox review](reviews/2026-12-07-general-sandbox.md): HTML rendered to PDF and PNG |
 | Company brand kit for generated files | #169 | EWP | High | M | idea | |
 | Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | idea | |
 | Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | idea | |
