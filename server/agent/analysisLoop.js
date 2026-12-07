@@ -245,7 +245,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
       emit({ id, state: 'run', label: STEP_LABELS.run(out.runs) });
       const _t0 = Date.now();
       try {
-        const r = await run({ code, files: job.files }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: Date.now() + left });
+        const r = await run({ code, files: job.files }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: deadline - 1000 });
         try { require('../usageLedger').recordTool({ kind: 'sandbox', source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
         if (r.ok) {
           out.okRuns++;
