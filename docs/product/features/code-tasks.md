@@ -1,6 +1,6 @@
 # Code tasks
 
-Last updated: 2026-12-07 19:45 UTC
+Last updated: 2026-12-07 20:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -82,7 +82,7 @@ Users who ask for something that has to be built by a program, for example
 - Arabic is joined in matplotlib, pillow and reportlab only when the program
   uses the helper. Other joined scripts (for example Devanagari) are drawn
   correctly in HTML pages only, and only if one of the fonts has the script.
-- The image is larger: about 1.36 GB on the server's disk, up from 562 MB.
+- The image is larger: about 1.35 GB on the server's disk, up from 562 MB.
 - The PDF check looks for the plain markers of JavaScript and launch
   actions. It does not open compressed parts of the PDF.
 - Usage: each run is recorded in the usage ledger as `code_task`, apart from

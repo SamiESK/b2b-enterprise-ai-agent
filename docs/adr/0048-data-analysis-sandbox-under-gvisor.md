@@ -2,7 +2,7 @@
 
 Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami)
 
-Last updated: 2026-12-07 19:45 UTC
+Last updated: 2026-12-07 20:30 UTC
 
 ## Context
 
@@ -183,9 +183,11 @@ What image 1.4.0 adds:
 - Fonts: Noto Sans, Noto Naskh Arabic and Noto Sans Arabic.
 - `sandbox_tools.py`, a small helper module for jobs.
 
-Python packages are pinned by hash, system packages by version, and the map
-files by commit and SHA-256. Versions, licences and sizes are in
-`infra/sandbox/THIRD_PARTY.md`. The image grows from 562 MB to 1.36 GB.
+Python packages are pinned by hash and the map files by commit and SHA-256.
+System packages are pinned by version and come from one dated Debian
+snapshot (see "Updating the image's system packages" below), so the same
+commit builds the same image. Versions, licences and sizes are in
+`infra/sandbox/THIRD_PARTY.md`. The image grows from 562 MB to 1.35 GB.
 
 Why the isolation is unchanged:
 
@@ -214,10 +216,43 @@ Why the isolation is unchanged:
   `socket`, `fork`, `unshare`, `memfd_create` and `shmget` through cffi
   inside a job and checks that the kernel-level walls answer as before.
 - More code in the image is more code a job can attack, but only inside the
-  same walls. No GPL, AGPL or SSPL library is linked: Graphviz's gd plugin
-  and the libraries only it needs (libx265 among them) are removed.
+  same walls. No GPL, AGPL or SSPL library is linked. Debian's `libgvc6`
+  package needs libgd, which brings libx265 (GPL-2.0), so that package is
+  installed only in a builder stage. The image gets Graphviz's main library,
+  four plugins (core, dot, neato, pango) and the `dot` program copied from
+  there, without the gd plugin. The build fails if libx265, libgd or libheif
+  is in the image, and if `dpkg --audit` or `apt-get check` reports a
+  problem.
 
 Tests: `infra/sandbox/test_libs.py` runs inside the image in CI, under runsc
 and under runc, with the server's container settings. Every job goes through
 the runner as its own user, and every result comes back through the checks
 on returned files.
+
+### Updating the image's system packages
+
+The system packages come from `snapshot.debian.org` at one fixed date. The
+date is `DEBIAN_SNAPSHOT` at the top of `infra/sandbox/Dockerfile`
+(`20261123T000000Z`, the date the base Python image itself was built from).
+Both stages of the build use it. Package signatures are still checked with
+Debian's keyring; only the "this list is too old" check is off, because a
+snapshot is old on purpose.
+
+To move it forward, in a pull request of its own:
+
+1. Set `DEBIAN_SNAPSHOT` to the new date. When the base image
+   (`PYTHON_IMAGE`) is raised too, use the date written in its
+   `/etc/apt/sources.list.d/debian.sources`.
+2. Build. A pinned version that the new date no longer has stops the build
+   with the package's name. Raise that pin to the version the snapshot has
+   (`apt-cache policy <package>` in the base stage shows it).
+3. Check that the build's own checks pass (no libx265, libgd or libheif,
+   `dpkg --audit`, `apt-get check`) and that `test_runner.py` and
+   `test_libs.py` pass under runsc and under runc. CI does both.
+4. Update the versions and sizes in `infra/sandbox/THIRD_PARTY.md`, raise
+   `infra/sandbox/VERSION`, and note the change in the changelog.
+
+A weekly CI run (Monday 03:17 UTC, `sandbox-image.yml`) builds the image
+from `dev` and runs the same tests. It publishes nothing. It shows whether
+the snapshot, PyPI, the map files and the pinned gVisor release can still be
+fetched, and whether the tests still pass on GitHub's current runners.
