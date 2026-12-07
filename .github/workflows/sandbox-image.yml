@@ -13,6 +13,9 @@ on:
       - 'infra/sandbox/**'
       - 'infra/onprem/stack/sandbox.pin'
       - '.github/workflows/sandbox-image.yml'
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
 
 concurrency:
   group: sandbox-image-${{ github.ref_name }}
