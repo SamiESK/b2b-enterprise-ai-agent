@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-05 15:20 UTC
+Last updated: 2026-12-07 18:05 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -76,6 +76,15 @@ addresses, names or user data.
 | Image generation and editing | #174 | EWP | Medium | M | idea | |
 | Pictures and charts shown inline in the chat | #175 | EWP | High | S | idea | |
 | Better web and news sources | #176 | EWP | Low | S | idea | |
+| General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | idea | Builds on the data analysis sandbox |
+| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | idea | Needs limits on size, type and addresses |
+| Tool chaining: several tools in one answer | #184 | EWP | High | L | idea | Change in the core request flow |
+| Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | idea | Mostly desktop work |
+| Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | idea | Counts only, no user text |
+| Approved skills from solved requests | #187 | EWP | Medium | M | idea | Needs company skills (#122) and #182; a person approves each one |
+| Tool catalogue: load only the tools a task needs | #188 | EWP | Medium | M | idea | |
+| Sub-agents: split big work into parallel parts | #189 | EWP | Low | L | idea | Needs long tasks (#123) |
+| Capability test set scored on every release | #190 | EWP | High: a measured gap against leading AI assistants | S | idea | |
 
 ## How to add an idea
 
