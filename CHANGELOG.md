@@ -33,7 +33,7 @@ An entry:
 - Needs: server update (adds one table at start); the Usage section of the admin web page must be on to see it
 - Effect: when the agent says it cannot do something, or gives a weaker answer in its place, the server counts it by kind of request (image, diagram, file conversion and so on). Admins see the counts per kind in the Usage section of the admin web page. The question and the answer are not kept.
 - Issue: #186
-- Pull request: #PRNUM
+- Pull request: #193
 
 ## v1.2.0-rc.2, 2026-12-05
 
