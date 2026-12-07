@@ -34,6 +34,16 @@ An entry:
 - Effect: Nothing changes until the operator turns it on (off by default, on-prem servers only). Then every container's log and the proxy's access log go into a log store on the server (Loki, collected by Grafana Alloy), kept 30 days with a disk ceiling (`LOGS_MAX_GB`, 10 by default), and searchable in Grafana on `127.0.0.1:3000` through an SSH tunnel, with a generated password kept in the server's settings. The access log keeps no headers, cookies or query strings. About 300 to 750 MB of memory; images pinned by version and digest (ADR 0052). CI now checks the stack's compose files, the log store and collector settings, and the on-prem scripts. Issue #6.
 - Pull request: #149
 
+## v1.2.0-rc.2, 2026-12-05
+
+- **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.
+
+- **Your own numbers are worked out, not searched for.** A request that carries its own table of numbers ("here are our monthly sales… make a forecast and a chart") went to web search because "forecast" sounds like the weather; with web search on, data analysis was not offered, so the chart was never made and the answer said it was. Such a request now brings its own data, like an attached file, and gets data analysis. Years alone do not count, so "AAPL in 2020, 2021…" still searches.
+
+- **A strip you open yourself stays open, for real this time.** The fix in v1.1.1 never reached the strip: the message that says "the person opened it" was wired to the pill's bridge, not the strip's, so the strip still minimized itself 5 seconds after an answer. It is on the strip's bridge now, and a new check loads the real bridge and fails if anything the strip page calls is missing from it.
+
+- **No stock photos next to your own chart or file.** An answer that ran a calculation, made a chart or made a file no longer shows unrelated web photos under it (a sales chart came back with stock pictures of paperwork). The model is also told that numbers, data and charts are not photo subjects.
+
 ## v1.2.0-rc.1, 2026-12-05
 
 ### 2026-12-05  On-prem servers run sandbox 1.2.2

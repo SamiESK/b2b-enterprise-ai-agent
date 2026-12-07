@@ -702,6 +702,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _noteWrite = require('../noteIntent').writesNote(command, conversationHistory);
     const _wantsWeb = require('../webGate').searchFirst({
       screenshot: _hasShot, fileThisTurn: _freshAttachment, dataSources: !!_orgTools,
+      ownNumbers: require('../webGate').carriesOwnNumbers(command),
       standingAsk: _standingAsk, ownDataAsk: _ownDataAsk, noteWrite: _noteWrite,
       strongCurrent: STRONG_CURRENT_RE.test(command), local: _isLocalLookup,
       place: PLACE_RE.test(command), photo: PHOTO_RE.test(command),
@@ -1514,6 +1515,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
     }
 
     if (!_continuing) {
+      const _madeOwnVisual = _analysisDone || _analysisCharts.length > 0 || !!_made.file;
       let imgQuery = null;
       let imgMode = 'gallery';
       if (imgDecision !== undefined) {
@@ -1525,6 +1527,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
           intent:           _intentLabel,
           hasScreenContext: _hasShot || _hasScreenText,
           isLocalLookup:    _isLocalLookup,
+          madeOwnVisual:    _madeOwnVisual,
         });
         if (verdict.show) {
           imgQuery = terms;
@@ -1553,6 +1556,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             terms: imgQuery, command: command || '', paste: _pasteDecision,
             intent: _intentLabel, hasScreenContext: _hasShot || _hasScreenText,
             isLocalLookup: _isLocalLookup,
+            madeOwnVisual: _madeOwnVisual,
           });
           if (!v.show) {
             logger.info('ai', `[images] suppressed derived query "${imgQuery}" — ${v.reason}`);
