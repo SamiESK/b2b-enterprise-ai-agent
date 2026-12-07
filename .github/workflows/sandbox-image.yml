@@ -156,7 +156,7 @@ jobs:
           done
           body="$(docker exec "$cid" python -I /app/runner.py --status)"
           echo "$body"
-          echo "$body" | jq -e '.ok == true and .isolated == true and .versions.pandas == "2.3.3" and .versions.numpy == "2.3.5" and .versions.matplotlib == "3.10.9" and .versions.openpyxl == "3.1.5"' >/dev/null
+          echo "$body" | jq -e '.ok == true and .isolated == true and .versions.pandas == "2.3.3" and .versions.numpy == "2.3.5" and .versions.matplotlib == "3.10.9" and .versions.openpyxl == "3.1.5" and .versions.pypdf == "7.3.0" and .versions.reportlab == "5.1.0" and .versions["python-docx"] == "1.2.0" and .versions["python-pptx"] == "1.0.2" and .versions.qrcode == "8.2"' >/dev/null
           docker inspect -f '{{.HostConfig.Runtime}}' "$cid" | grep -Fx "$RUNTIME"
           docker run --rm --network none --user 1000:1000 -v sbx-sock:/run/sandbox --entrypoint python sandbox:test -I /app/runner.py --health
           echo "ok: the API's user (1000) reaches the socket"

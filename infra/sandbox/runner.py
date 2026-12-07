@@ -1,4 +1,6 @@
 import base64
+import html
+import io
 import json
 import os
 import re
@@ -13,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 from http.server import BaseHTTPRequestHandler
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +23,32 @@ BOOTSTRAP = os.path.join(APP_DIR, 'bootstrap.py')
 NAME_RE = re.compile(r'^[^\W_][\w. -]{0,119}$')
 INPUT_EXTS = ('.csv', '.tsv', '.txt', '.json', '.xlsx')
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
+JPEG_MAGIC = b'\xff\xd8\xff'
+PDF_MAGIC = b'%PDF-'
+ZIP_MAGIC = b'PK\x03\x04'
+PDF_ACTIVE = (b'/JavaScript', b'/Launch')
+CONTENT_TYPES = '[Content_Types].xml'
+CONTENT_TYPES_BYTES = 1_000_000
+ZIP_ENTRIES = 5000
+OFFICE_TYPES = (
+    ('word/document.xml', b'wordprocessingml.document.main+xml', 'docx'),
+    ('xl/workbook.xml', b'spreadsheetml.sheet.main+xml', 'xlsx'),
+    ('ppt/presentation.xml', b'presentationml.presentation.main+xml', 'pptx'),
+)
+TEXT_EXTS = {'.csv': 'csv', '.txt': 'txt'}
+SVG_ROOT_RE = re.compile(r'<\s*(?:[\w.-]+:)?svg[\s>/]', re.I)
+SVG_ACTIVE_RE = re.compile(
+    r'<\s*/?\s*(?:[\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\b'
+    r'|<!ENTITY|<\?xml-stylesheet'
+    r'|\son[a-z]+\s*=|javascript\s*:|vbscript\s*:|@import|xml:base'
+    r'|attributeName\s*=\s*["\']\s*(?:xlink:)?href|\\', re.I)
+SVG_LINK_RE = re.compile(r'(?:href|src)\s*=\s*["\']?\s*', re.I)
+SVG_URL_RE = re.compile(r'url\(\s*["\']?\s*', re.I)
+SVG_INLINE_IMAGES = ('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,')
+SVG_DOCTYPE = '<!doctype'
+SVG_ENCODING_RE = re.compile(r'<\?xml[^>]*encoding\s*=\s*["\']([^"\']*)', re.I)
+REFUSED_LIST = 20
+NAME_SHOWN = 120
 CODE_FILE = '.analysis.py'
 MPL_DIR = '.mpl'
 IPC_TABLES = ('shm', 'sem', 'msg')
@@ -72,6 +101,9 @@ def load_config(env=None):
         'chart_bytes': _env_int(env, 'SANDBOX_CHART_BYTES', 1_500_000),
         'max_tables': _env_int(env, 'SANDBOX_MAX_TABLES', 5),
         'table_bytes': _env_int(env, 'SANDBOX_TABLE_BYTES', 50_000),
+        'max_out_files': _env_int(env, 'SANDBOX_MAX_OUT_FILES', 5),
+        'out_file_bytes': _env_int(env, 'SANDBOX_OUT_FILE_BYTES', 5_000_000),
+        'out_total_bytes': _env_int(env, 'SANDBOX_OUT_TOTAL_BYTES', 8_000_000),
     }
 
 
@@ -459,6 +491,124 @@ def _outputs(job, inputs, conf):
     return charts, tables, dropped
 
 
+def _office_type(data):
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            infos = z.infolist()
+            if len(infos) > ZIP_ENTRIES:
+                return None, 'type'
+            names = {i.filename for i in infos}
+            if any(n.lower().rsplit('/', 1)[-1] == 'vbaproject.bin' for n in names):
+                return None, 'macro'
+            if CONTENT_TYPES not in names:
+                return None, 'type'
+            with z.open(CONTENT_TYPES) as f:
+                types = f.read(CONTENT_TYPES_BYTES + 1)
+    except Exception:
+        return None, 'type'
+    if len(types) > CONTENT_TYPES_BYTES:
+        return None, 'type'
+    low = types.lower()
+    if b'macroenabled' in low or b'vbaproject' in low:
+        return None, 'macro'
+    for part, main, kind in OFFICE_TYPES:
+        if part in names and main in types:
+            return kind, None
+    return None, 'type'
+
+
+def _svg_doctype_ok(text):
+    low = text.lower()
+    at = low.find(SVG_DOCTYPE)
+    if at < 0:
+        return True
+    end = text.find('>', at)
+    return end >= 0 and '[' not in text[at:end] and low.find(SVG_DOCTYPE, at + 1) < 0
+
+
+def _svg_safe(text):
+    enc = SVG_ENCODING_RE.search(text[:200])
+    if enc and enc.group(1).strip().lower() not in ('utf-8', 'utf8'):
+        return False
+    for t in (text, html.unescape(text)):
+        if SVG_ACTIVE_RE.search(t) or not _svg_doctype_ok(t):
+            return False
+        for m in SVG_LINK_RE.finditer(t):
+            if not t.startswith('#', m.end()) and not t[m.end():m.end() + 24].lower().startswith(SVG_INLINE_IMAGES):
+                return False
+        if any(not t.startswith('#', m.end()) for m in SVG_URL_RE.finditer(t)):
+            return False
+    return True
+
+
+def file_type(name, data):
+    if not data:
+        return None, 'empty'
+    if data.startswith(PNG_MAGIC):
+        return 'png', None
+    if data.startswith(JPEG_MAGIC):
+        return 'jpeg', None
+    if data.startswith(PDF_MAGIC):
+        if any(mark in data for mark in PDF_ACTIVE):
+            return None, 'pdf_active'
+        return 'pdf', None
+    if data.startswith(ZIP_MAGIC):
+        return _office_type(data)
+    if b'\x00' in data:
+        return None, 'type'
+    try:
+        text = data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return None, 'type'
+    ext = os.path.splitext(name)[1].lower()
+    looks_svg = text.lstrip().startswith('<') and SVG_ROOT_RE.search(text) is not None
+    if looks_svg:
+        return ('svg', None) if _svg_safe(text) else (None, 'svg_active')
+    if ext == '.svg':
+        return None, 'type'
+    if ext in TEXT_EXTS:
+        return TEXT_EXTS[ext], None
+    return None, 'type'
+
+
+def _shown(name):
+    return name.encode('utf-8', 'replace').decode('utf-8')[:NAME_SHOWN]
+
+
+def _output_files(job, inputs, conf):
+    files, refused = [], []
+    total = 0
+    dfd = os.open(job, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        with os.scandir(dfd) as it:
+            names = sorted(e.name for e in it)
+        for fn in names:
+            if fn.startswith('.') or fn in inputs:
+                continue
+            if len(files) >= conf['max_out_files']:
+                refused.append({'name': _shown(fn), 'reason': 'too_many'})
+                continue
+            data = _read_at(dfd, fn, conf['out_file_bytes'])
+            if data is None:
+                refused.append({'name': _shown(fn), 'reason': 'not_a_file'})
+                continue
+            if len(data) > conf['out_file_bytes']:
+                refused.append({'name': _shown(fn), 'reason': 'too_large'})
+                continue
+            kind, why = file_type(fn, data)
+            if kind is None:
+                refused.append({'name': _shown(fn), 'reason': why})
+                continue
+            if total + len(data) > conf['out_total_bytes']:
+                refused.append({'name': _shown(fn), 'reason': 'job_too_large'})
+                continue
+            total += len(data)
+            files.append({'name': _shown(fn), 'type': kind, 'bytes': len(data), 'base64': base64.b64encode(data).decode('ascii')})
+    finally:
+        os.close(dfd)
+    return files, refused[:REFUSED_LIST], max(0, len(refused) - REFUSED_LIST)
+
+
 def _seed_mpl(job, conf):
     dest = os.path.join(job, MPL_DIR)
     os.mkdir(dest, 0o700)
@@ -530,7 +680,7 @@ def _watch(proc, conf, uid, started, pool=None, cancelled=None):
             return None, 'memory_limit'
 
 
-def run_job(code, files, conf, slot=0, pool=None, cancelled=None):
+def run_job(code, files, conf, slot=0, pool=None, cancelled=None, output_files=False):
     iso = isolated()
     pool = pool or (pool_for(conf) if iso else None)
     started = time.monotonic()
@@ -594,10 +744,18 @@ def run_job(code, files, conf, slot=0, pool=None, cancelled=None):
         if not clean:
             pool.quarantine(uid)
             sys.stderr.write(f'sandbox: slot {slot + 1}: uid {uid} could not be cleaned up; it is never used again\n')
-            return _failed('cleanup_failed', started, uid)
+            failed = _failed('cleanup_failed', started, uid)
+            if output_files:
+                failed.update({'files': [], 'refused': [], 'refused_more': 0})
+            return failed
         stdout, stdout_cut = _read_fd(so, conf['stdout_bytes'])
         stderr, stderr_cut = _read_fd(se, conf['stderr_bytes'], tail=True)
-        charts, tables, dropped = _outputs(job, inputs, conf)
+        made = None
+        if output_files:
+            charts, tables, dropped = [], [], {'charts': 0, 'tables': 0}
+            made = _output_files(job, inputs, conf)
+        else:
+            charts, tables, dropped = _outputs(job, inputs, conf)
         if reason is None:
             if code_rc == -signal.SIGXCPU:
                 reason = 'cpu_limit'
@@ -607,7 +765,7 @@ def run_job(code, files, conf, slot=0, pool=None, cancelled=None):
                 reason = 'killed'
             elif code_rc != 0 and 'MemoryError' in stderr:
                 reason = 'memory_limit'
-        return {
+        result = {
             'ok': code_rc == 0 and reason is None,
             'exit_code': code_rc,
             'timed_out': reason == 'time_limit',
@@ -622,6 +780,9 @@ def run_job(code, files, conf, slot=0, pool=None, cancelled=None):
             'dropped': dropped,
             'uid': uid,
         }
+        if made is not None:
+            result['files'], result['refused'], result['refused_more'] = made
+        return result
     finally:
         so.close()
         se.close()
@@ -640,7 +801,7 @@ def _versions():
         from importlib.metadata import version, PackageNotFoundError
     except ImportError:
         return out
-    for pkg in ('pandas', 'numpy', 'matplotlib', 'openpyxl'):
+    for pkg in ('pandas', 'numpy', 'matplotlib', 'openpyxl', 'pypdf', 'reportlab', 'python-docx', 'python-pptx', 'qrcode'):
         try:
             out[pkg] = version(pkg)
         except PackageNotFoundError:
@@ -680,7 +841,8 @@ def make_handler(conf, gate, pool):
             healthy = pool is None or not pool.unhealthy()
             return self._send(200 if healthy else 503, {
                 'ok': healthy, 'isolated': isolated(), 'quarantined': len(pool.quarantined) if pool else 0, 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
-                'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'total_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc')},
+                'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'total_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc',
+                                                     'max_out_files', 'out_file_bytes', 'out_total_bytes')},
                 'worst_case_seconds': worst_case_seconds(conf),
                 'kernel_bound_mb': kernel_bound_mb(conf),
             })
@@ -697,6 +859,7 @@ def make_handler(conf, gate, pool):
             try:
                 body = json.loads(self.rfile.read(length) or b'null')
                 code, files = validate_job(body, conf)
+                output_files = body.get('output_files') is True
             except BadJob as e:
                 return self._send(400, {'error': str(e)})
             except ValueError:
@@ -706,14 +869,14 @@ def make_handler(conf, gate, pool):
                 return self._send(503, {'error': 'busy'})
             conn = self.connection
             try:
-                result = run_job(code, files, conf, slot, pool, cancelled=lambda: hung_up(conn))
+                result = run_job(code, files, conf, slot, pool, cancelled=lambda: hung_up(conn), output_files=output_files)
             except Exception as e:
                 sys.stderr.write(f'sandbox: job failed to run: {type(e).__name__}: {e}\n')
                 return self._send(500, {'error': 'the job could not be run'})
             finally:
                 gate.leave(slot)
             sys.stderr.write(f"sandbox: slot {slot + 1} job {'ok' if result['ok'] else result['stopped'] or 'error'} "
-                             f"{result['duration_ms']}ms charts={len(result['charts'])}\n")
+                             f"{result['duration_ms']}ms charts={len(result['charts'])} files={len(result.get('files', []))} refused={len(result.get('refused', []))}\n")
             result.pop('uid', None)
             self._send(200, result)
             if pool is not None and pool.unhealthy() and conf['exit_when_unhealthy']:

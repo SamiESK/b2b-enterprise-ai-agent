@@ -21,6 +21,7 @@ bootstrap = importlib.import_module('bootstrap')
 
 HAVE_PANDAS = importlib.util.find_spec('pandas') is not None
 HAVE_MPL = importlib.util.find_spec('matplotlib') is not None
+HAVE_BUILDERS = all(importlib.util.find_spec(m) is not None for m in ('pypdf', 'reportlab', 'docx', 'pptx', 'qrcode', 'openpyxl'))
 ROOT = os.geteuid() == 0
 IN_CONTAINER = os.environ.get('SANDBOX_TEST_CONTAINER') == '1'
 try:
@@ -263,6 +264,285 @@ class RunnerTest(unittest.TestCase):
         r = self.run_code(code, memory_mb=1024, wall_seconds=30)
         self.assertTrue(r['ok'], r)
         self.assertEqual(r['stdout'].strip(), '3')
+
+
+OFFICE_MAIN = {
+    'docx': ('word/document.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'),
+    'xlsx': ('xl/workbook.xml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'),
+    'pptx': ('ppt/presentation.xml', 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml'),
+}
+PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 64
+JPEG = b'\xff\xd8\xff\xe0' + b'0' * 64
+PDF = b'%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'
+SVG = b'<?xml version="1.0" encoding="utf-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>\n'
+WRITE_OFFICE = (
+    "import zipfile\n"
+    "def office(name, part, main, extra=(), types_extra=''):\n"
+    "    with zipfile.ZipFile(name, 'w') as z:\n"
+    "        z.writestr('[Content_Types].xml', '<Types><Override PartName=\"/' + part + '\" ContentType=\"' + main + '\"/>' + types_extra + '</Types>')\n"
+    "        z.writestr(part, '<x/>')\n"
+    "        for n in extra: z.writestr(n, 'x')\n"
+)
+
+
+def office_call(name, kind, extra=(), types_extra=''):
+    part, main = OFFICE_MAIN[kind]
+    return f"office({name!r}, {part!r}, {main!r}, {tuple(extra)!r}, {types_extra!r})\n"
+
+
+class OutputFilesTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = new_tmp()
+        self.conf = conf(self._tmp.name, max_out_files=12, out_file_bytes=200_000, out_total_bytes=1_000_000)
+
+    def tearDown(self):
+        for slot in range(2):
+            d = runner.slot_dir(self.conf, slot)
+            if os.path.isdir(d):
+                runner._clear(d)
+        self._tmp.cleanup()
+
+    def make(self, code, files=(), **over):
+        return runner.run_job(code, list(files), dict(self.conf, **over), 0, output_files=True)
+
+    def types(self, r):
+        return {f['name']: f['type'] for f in r['files']}
+
+    def reasons(self, r):
+        return {f['name']: f['reason'] for f in r['refused']}
+
+    def test_every_allowed_type_is_returned_with_its_type_and_content(self):
+        code = (
+            WRITE_OFFICE
+            + f"open('a.png', 'wb').write({PNG!r})\n"
+            + f"open('b.jpg', 'wb').write({JPEG!r})\n"
+            + f"open('c.svg', 'wb').write({SVG!r})\n"
+            + f"open('d.pdf', 'wb').write({PDF!r})\n"
+            + office_call('e.docx', 'docx') + office_call('f.xlsx', 'xlsx') + office_call('g.pptx', 'pptx')
+            + "open('h.csv', 'w').write('a,b\\n1,2\\n')\n"
+            + "open('i.txt', 'w', encoding='utf-8').write('caf\\u00e9 \\u0645\\u0631\\u062d\\u0628\\u0627\\n')\n"
+        )
+        r = self.make(code)
+        self.assertTrue(r['ok'], r)
+        self.assertEqual(self.types(r), {'a.png': 'png', 'b.jpg': 'jpeg', 'c.svg': 'svg', 'd.pdf': 'pdf', 'e.docx': 'docx',
+                                         'f.xlsx': 'xlsx', 'g.pptx': 'pptx', 'h.csv': 'csv', 'i.txt': 'txt'})
+        self.assertEqual(r['refused'], [])
+        self.assertEqual(r['refused_more'], 0)
+        self.assertEqual(r['charts'], [])
+        self.assertEqual(r['tables'], [])
+        by = {f['name']: f for f in r['files']}
+        self.assertEqual(base64.b64decode(by['a.png']['base64']), PNG)
+        self.assertEqual(by['d.pdf']['bytes'], len(PDF))
+
+    def test_the_type_comes_from_the_content_and_not_from_the_name(self):
+        code = (
+            WRITE_OFFICE
+            + f"open('picture.txt', 'wb').write({PNG!r})\n"
+            + f"open('report.docx', 'wb').write({PDF!r})\n"
+            + f"open('drawing.csv', 'wb').write({SVG!r})\n"
+            + office_call('sheet.pdf', 'xlsx')
+        )
+        r = self.make(code)
+        self.assertEqual(self.types(r), {'picture.txt': 'png', 'report.docx': 'pdf', 'drawing.csv': 'svg', 'sheet.pdf': 'xlsx'})
+
+    def test_wrong_content_is_refused_for_every_type(self):
+        code = (
+            "import zipfile\n"
+            "open('a.png', 'wb').write(b'not a png')\n"
+            "open('b.jpg', 'wb').write(b'GIF89a' + bytes(20))\n"
+            "open('c.svg', 'w').write('just words')\n"
+            "open('d.pdf', 'wb').write(b'MZ' + bytes(50))\n"
+            "for n in ('e.docx', 'f.xlsx', 'g.pptx'):\n"
+            "    with zipfile.ZipFile(n, 'w') as z: z.writestr('hello.txt', 'hi')\n"
+            "open('h.csv', 'wb').write(b'a,b\\x00\\n')\n"
+            "open('i.txt', 'wb').write(b'\\xff\\xfe\\x00bad')\n"
+            "open('j.json', 'w').write('{}')\n"
+            "open('k.html', 'w').write('<html><script>x()</script></html>')\n"
+            "open('l.exe', 'wb').write(b'MZ' + bytes(50))\n"
+            "open('m.zip', 'wb').write(b'PK\\x03\\x04 broken')\n"
+            "open('n.txt', 'w').write('')\n"
+            "open('o.doc', 'wb').write(bytes.fromhex('d0cf11e0a1b11ae1') + bytes(50))\n"
+        )
+        r = self.make(code, max_out_files=20)
+        self.assertTrue(r['ok'], r)
+        self.assertEqual(r['files'], [])
+        want = {n: 'type' for n in ('a.png', 'b.jpg', 'c.svg', 'd.pdf', 'e.docx', 'f.xlsx', 'g.pptx', 'h.csv', 'i.txt', 'j.json', 'k.html', 'l.exe', 'm.zip', 'o.doc')}
+        want['n.txt'] = 'empty'
+        self.assertEqual(self.reasons(r), want)
+
+    def test_an_office_file_must_carry_its_own_main_part(self):
+        code = WRITE_OFFICE + (
+            "office('a.docx', 'word/document.xml', 'application/x-other')\n"
+            "office('b.xlsx', 'word/other.xml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml')\n"
+        )
+        r = self.make(code)
+        self.assertEqual(self.reasons(r), {'a.docx': 'type', 'b.xlsx': 'type'})
+
+    def test_macro_files_are_refused(self):
+        code = (
+            WRITE_OFFICE
+            + office_call('a.docx', 'docx', extra=['word/vbaProject.bin'])
+            + office_call('b.xlsx', 'xlsx', extra=['xl/VBAPROJECT.BIN'])
+            + office_call('c.pptx', 'pptx', extra=['ppt/vbaProject.bin'])
+            + "office('d.docm', 'word/document.xml', 'application/vnd.ms-word.document.macroEnabled.main+xml')\n"
+            + "office('e.xlsx', 'xl/workbook.xml', 'application/vnd.ms-excel.sheet.macroEnabled.main+xml')\n"
+            + office_call('f.docx', 'docx', types_extra='<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/>')
+            + office_call('g.docx', 'docx')
+        )
+        r = self.make(code)
+        self.assertEqual(self.types(r), {'g.docx': 'docx'})
+        self.assertEqual(self.reasons(r), {n: 'macro' for n in ('a.docx', 'b.xlsx', 'c.pptx', 'd.docm', 'e.xlsx', 'f.docx')})
+
+    def test_an_svg_with_a_script_or_an_outside_reference_is_refused(self):
+        bad = {
+            'a.svg': '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+            'b.svg': '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
+            'c.svg': '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><rect/></a></svg>',
+            'd.svg': '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/x.png"/></svg>',
+            'e.svg': '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="other.svg#a"/></svg>',
+            'f.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url(https://example.com/a)"/></svg>',
+            'g.svg': '<svg xmlns="http://www.w3.org/2000/svg"><style>@import "https://example.com/a.css";</style></svg>',
+            'h.svg': '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><body/></foreignObject></svg>',
+            'i.svg': '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>',
+            'j.svg': '<svg xmlns="http://www.w3.org/2000/svg"><a href="&#106;avascript:alert(1)"><rect/></a></svg>',
+            'k.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:&#117;rl(https://example.com/a)"/></svg>',
+            'l.svg': '<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:script>alert(1)</svg:script></svg:svg>',
+            'm.svg': '<svg xmlns="http://www.w3.org/2000/svg"><set attributeName="href" to="x"/></svg>',
+            'n.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:u\\\\72l(x)"/></svg>',
+            'o.svg': '<?xml version="1.0" encoding="utf-7"?><svg xmlns="http://www.w3.org/2000/svg"/>',
+            'p.svg': '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:text/html;base64,PHNjcmlwdD4="/></svg>',
+            'q.txt': '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        }
+        good = {
+            'ok1.svg': '<?xml version="1.0" encoding="utf-8" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"\n  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n'
+                       '<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="p1"><rect/></clipPath></defs>'
+                       '<g clip-path="url(#p1)"><use xlink:href="#p1"/></g></svg>',
+            'ok2.svg': '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,iVBORw0KGgo="/><text>&#1605;&#1585;&#1581;&#1576;&#1575;</text></svg>',
+        }
+        code = f"for n, t in {dict(bad, **good)!r}.items(): open(n, 'w', encoding='utf-8').write(t)\n"
+        r = self.make(code, max_out_files=30)
+        self.assertTrue(r['ok'], r)
+        self.assertEqual(self.types(r), {'ok1.svg': 'svg', 'ok2.svg': 'svg'})
+        self.assertEqual(self.reasons(r), {n: 'svg_active' for n in bad})
+
+    def test_more_svg_forms_that_point_outside_the_file_are_refused(self):
+        bad = {
+            'r.svg': '<!DOCTYPE svg PUBLIC "a" "b"><!DOCTYPE svg [<!ELEMENT x ANY>]><svg xmlns="http://www.w3.org/2000/svg"/>',
+            's.svg': '<svg xmlns="http://www.w3.org/2000/svg"><image href=https://example.com/x.png /></svg>',
+            't.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url( \'https://example.com/a\' )"/></svg>',
+            'u.svg': '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/svg+xml;base64,PHN2Zz4="/></svg>',
+        }
+        for name, text in bad.items():
+            self.assertEqual(runner.file_type(name, text.encode()), (None, 'svg_active'), name)
+
+    def test_the_svg_check_stays_fast_on_text_built_to_slow_it_down(self):
+        head = '<svg xmlns="http://www.w3.org/2000/svg">'
+        for filler in ('href="', 'url(', '<!DOCTYPE ', ' on', '<a:', 'href =  ', '&#', 'data:image/png;base64,'):
+            text = (head + filler * (400_000 // len(filler))).encode()
+            t = time.monotonic()
+            runner.file_type('x.svg', text)
+            self.assertLess(time.monotonic() - t, 3, filler)
+        t = time.monotonic()
+        self.assertEqual(runner.file_type('x.svg', (head + '<rect/>' * 60_000 + '</svg>').encode()), ('svg', None))
+        self.assertLess(time.monotonic() - t, 3)
+
+    def test_a_pdf_that_runs_something_when_opened_is_refused(self):
+        code = (
+            "open('a.pdf', 'wb').write(b'%PDF-1.4\\n1 0 obj\\n<< /S /JavaScript /JS (app.alert(1)) >>\\nendobj\\n')\n"
+            "open('b.pdf', 'wb').write(b'%PDF-1.4\\n1 0 obj\\n<< /S /Launch /F (cmd.exe) >>\\nendobj\\n')\n"
+        )
+        r = self.make(code)
+        self.assertEqual(r['files'], [])
+        self.assertEqual(self.reasons(r), {'a.pdf': 'pdf_active', 'b.pdf': 'pdf_active'})
+
+    def test_a_file_over_the_size_cap_is_refused(self):
+        code = f"open('big.png', 'wb').write({PNG!r} + bytes(300))\nopen('small.png', 'wb').write({PNG!r})\nopen('big.txt', 'w').write('x' * 400)\n"
+        r = self.make(code, out_file_bytes=300)
+        self.assertEqual(self.types(r), {'small.png': 'png'})
+        self.assertEqual(self.reasons(r), {'big.png': 'too_large', 'big.txt': 'too_large'})
+
+    def test_files_past_the_size_cap_of_the_job_are_refused(self):
+        code = "for i in range(4): open(f't{i}.txt', 'w').write('x' * 100)\nopen('t9.txt', 'w').write('y' * 10)\n"
+        r = self.make(code, out_total_bytes=250)
+        self.assertEqual(sorted(self.types(r)), ['t0.txt', 't1.txt', 't9.txt'])
+        self.assertEqual(self.reasons(r), {'t2.txt': 'job_too_large', 't3.txt': 'job_too_large'})
+
+    def test_files_past_the_count_cap_are_refused(self):
+        code = "for i in range(5): open(f't{i}.txt', 'w').write('x')\n"
+        r = self.make(code, max_out_files=3)
+        self.assertEqual(sorted(self.types(r)), ['t0.txt', 't1.txt', 't2.txt'])
+        self.assertEqual(self.reasons(r), {'t3.txt': 'too_many', 't4.txt': 'too_many'})
+
+    def test_the_caps_are_set_from_the_environment(self):
+        c = runner.load_config({'SANDBOX_MAX_OUT_FILES': '7', 'SANDBOX_OUT_FILE_BYTES': '123', 'SANDBOX_OUT_TOTAL_BYTES': '456'})
+        self.assertEqual((c['max_out_files'], c['out_file_bytes'], c['out_total_bytes']), (7, 123, 456))
+        d = runner.load_config({})
+        self.assertEqual((d['max_out_files'], d['out_file_bytes'], d['out_total_bytes']), (5, 5_000_000, 8_000_000))
+        self.assertLess(d['out_total_bytes'] * 4 / 3 + d['stdout_bytes'] + d['stderr_bytes'], 12 * 1024 * 1024)
+
+    def test_folders_links_and_pipes_are_named_as_refused_and_never_read(self):
+        code = "import os\nos.mkdir('out.pdf')\nopen('out.pdf/inner.pdf', 'wb').write(b'%PDF-1.4')\nos.symlink('/etc/passwd', 'link.txt')\nos.mkfifo('pipe.txt')\n"
+        before = len(os.listdir('/proc/self/fd'))
+        r = self.make(code, hook=False)
+        self.assertTrue(r['ok'], r)
+        self.assertEqual(r['files'], [])
+        self.assertEqual(self.reasons(r), {'out.pdf': 'not_a_file', 'link.txt': 'not_a_file', 'pipe.txt': 'not_a_file'})
+        self.assertNotIn('root:', json.dumps(r))
+        self.assertEqual(len(os.listdir('/proc/self/fd')), before)
+
+    def test_input_files_and_hidden_files_are_not_returned(self):
+        r = self.make("open('in.csv', 'a').write('more\\n')\nopen('.hidden.txt', 'w').write('x')\nopen('out.txt', 'w').write('x')\n", [('in.csv', b'a\n1\n')])
+        self.assertEqual(self.types(r), {'out.txt': 'txt'})
+        self.assertEqual(r['refused'], [])
+
+    def test_a_long_list_of_refusals_is_cut_and_the_rest_is_counted(self):
+        r = self.make("for i in range(30): open(f'f{i:02}.bin', 'wb').write(b'\\x01\\x02')\n")
+        self.assertEqual(len(r['refused']), 20)
+        self.assertEqual(r['refused_more'], 10)
+
+    def test_a_failed_run_still_names_what_it_left(self):
+        r = self.make("open('half.txt', 'w').write('x')\nraise SystemExit(3)")
+        self.assertFalse(r['ok'])
+        self.assertEqual(self.types(r), {'half.txt': 'txt'})
+
+    def test_a_calculation_job_is_answered_as_before(self):
+        code = f"open('c.png', 'wb').write({PNG!r})\nopen('t.csv', 'w').write('a\\n1\\n')\nopen('d.pdf', 'wb').write({PDF!r})\n"
+        r = runner.run_job(code, [], self.conf, 0)
+        self.assertEqual(sorted(r), ['charts', 'dropped', 'duration_ms', 'exit_code', 'ok', 'stderr', 'stderr_truncated', 'stdout',
+                                     'stdout_truncated', 'stopped', 'tables', 'timed_out', 'uid'])
+        self.assertEqual([c['name'] for c in r['charts']], ['c.png'])
+        self.assertEqual([t['name'] for t in r['tables']], ['t.csv'])
+
+    @unittest.skipUnless(HAVE_BUILDERS and HAVE_MPL, 'the file builders are in the image only')
+    def test_the_libraries_in_the_image_make_files_that_pass(self):
+        code = (
+            "import io\n"
+            "import matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\n"
+            "fig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 4, 8])\nax.set_title('Growth')\n"
+            "fig.savefig('chart.svg')\nfig.savefig('chart.jpg')\nfig.savefig('chart.png')\nplt.close('all')\n"
+            "from reportlab.lib.pagesizes import A4\nfrom reportlab.pdfgen import canvas\n"
+            "for n in ('one.pdf', 'two.pdf'):\n"
+            "    c = canvas.Canvas(n, pagesize=A4)\n    c.drawString(72, 720, 'Page ' + n)\n    c.drawImage('chart.png', 72, 400, width=200, height=150)\n    c.showPage()\n    c.save()\n"
+            "from pypdf import PdfReader, PdfWriter\n"
+            "w = PdfWriter()\n"
+            "for n in ('one.pdf', 'two.pdf'):\n"
+            "    for p in PdfReader(n).pages: w.add_page(p)\n"
+            "w.write('merged.pdf')\n"
+            "print('pages', len(PdfReader('merged.pdf').pages))\n"
+            "import os\nos.remove('one.pdf'); os.remove('two.pdf')\n"
+            "from docx import Document\nd = Document()\nd.add_heading('Report', 1)\nd.add_paragraph('Hello')\nd.add_picture('chart.png')\nd.save('report.docx')\n"
+            "from pptx import Presentation\np = Presentation()\ns = p.slides.add_slide(p.slide_layouts[0])\ns.shapes.title.text = 'Deck'\np.save('deck.pptx')\n"
+            "from openpyxl import Workbook\nwb = Workbook()\nwb.active.append(['a', 'b'])\nwb.active.append([1, 2])\nwb.save('book.xlsx')\n"
+            "import qrcode, qrcode.image.svg\n"
+            "qrcode.make('https://example.com').save('qr.png')\n"
+            "qrcode.make('https://example.com', image_factory=qrcode.image.svg.SvgPathImage).save('qr.svg')\n"
+        )
+        r = self.make(code, max_out_files=12, out_file_bytes=2_000_000, out_total_bytes=6_000_000, wall_seconds=30)
+        self.assertTrue(r['ok'], r)
+        self.assertIn('pages 2', r['stdout'])
+        self.assertEqual(r['refused'], [], r['refused'])
+        self.assertEqual(self.types(r), {'chart.svg': 'svg', 'chart.jpg': 'jpeg', 'chart.png': 'png', 'merged.pdf': 'pdf', 'report.docx': 'docx',
+                                         'deck.pptx': 'pptx', 'book.xlsx': 'xlsx', 'qr.png': 'png', 'qr.svg': 'svg'})
 
 
 @unittest.skipUnless(ROOT, 'each job runs as its own user only when the runner is root (the container)')
@@ -961,6 +1241,16 @@ class HttpTest(unittest.TestCase):
         status, body = self.call('POST', '/run', {'code': 'print(6*7)', 'files': [{'name': 'a.csv', 'text': 'x'}]})
         self.assertEqual(status, 200)
         self.assertEqual(body['stdout'].strip(), '42')
+
+    def test_run_that_asks_for_files(self):
+        status, body = self.call('POST', '/run', {'code': "open('note.txt', 'w').write('hi')\nopen('x.bin', 'wb').write(b'\\x01')", 'output_files': True})
+        self.assertEqual(status, 200)
+        self.assertEqual([(f['name'], f['type'], base64.b64decode(f['base64'])) for f in body['files']], [('note.txt', 'txt', b'hi')])
+        self.assertEqual(body['refused'], [{'name': 'x.bin', 'reason': 'type'}])
+        status, body = self.call('POST', '/run', {'code': "open('note.txt', 'w').write('hi')", 'output_files': 'yes'})
+        self.assertNotIn('files', body)
+        limits = self.call('GET', '/health')[1]['limits']
+        self.assertEqual((limits['max_out_files'], limits['out_file_bytes'], limits['out_total_bytes']), (5, 5_000_000, 8_000_000))
 
     def test_bad_and_large_jobs(self):
         self.assertEqual(self.call('POST', '/run', {'code': ''})[0], 400)
