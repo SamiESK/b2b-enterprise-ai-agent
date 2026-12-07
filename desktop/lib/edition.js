@@ -12,7 +12,10 @@ function parseCompany(json) {
   const id = String(json.companyId || '').trim();
   const name = String(json.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
   if (!UUID_RE.test(id) || !name || name.length > NAME_MAX) return null;
-  return { id: id.toLowerCase(), name };
+  const dataDir = String(json.dataDir || '').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '').replace(/\s+/g, ' ').trim();
+  return dataDir && dataDir.length <= NAME_MAX && !/^\.+$/.test(dataDir)
+    ? { id: id.toLowerCase(), name, dataDir }
+    : { id: id.toLowerCase(), name };
 }
 
 function _readCompanyFile(file) {

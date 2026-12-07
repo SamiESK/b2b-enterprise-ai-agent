@@ -18,9 +18,12 @@ const PERSONAL_DATA = /\b(calendars?|schedules?|agendas?|inbox|e-?mails?|gmail|o
 
 function shouldShowImages({
   terms, command = '', paste = false, intent = '', hasScreenContext = false, isLocalLookup = false,
+  madeOwnVisual = false,
 } = {}) {
   const t = (terms || '').trim();
   if (!t || t.toLowerCase() === 'none') return { show: false, reason: 'no terms' };
+
+  if (madeOwnVisual) return { show: false, reason: 'the answer made its own chart, file or calculation' };
 
   if (EXPLICIT_PHOTOS.test(command)) return { show: true, reason: 'explicit photo request' };
 

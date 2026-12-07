@@ -53,7 +53,8 @@ describe('companyConfig: package.json\'s build, as the company\'s app', () => {
     expect(seen).not.toMatch(/quick\s?mind|quick\s?dot/i);
     expect(c.mac.extendInfo.NSMicrophoneUsageDescription).toMatch(/^Acme uses the microphone/);
     expect(c.mac.extendInfo.NSAppleEventsUsageDescription).toBe('Acme uses AppleScript to detect the focused app and paste results.');
-    expect(Object.keys(c.mac.extendInfo).sort()).toEqual(Object.keys(PKG.build.mac.extendInfo).filter((k) => !CB.MEETING_ONLY_INFO.includes(k)).sort());
+    expect(Object.keys(c.mac.extendInfo).sort()).toEqual([...Object.keys(PKG.build.mac.extendInfo).filter((k) => !CB.MEETING_ONLY_INFO.includes(k)), 'CFBundleDisplayName'].sort());
+    expect(c.mac.extendInfo.CFBundleDisplayName).toBe('Acme');
   });
 
   it('takes no quickmind:// links, and updates from its OWN feed: the company\'s folder on QuickMind\'s update host', () => {

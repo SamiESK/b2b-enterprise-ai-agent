@@ -48,6 +48,7 @@ function problems(c) {
   if (!ID_RE.test(c.companyId || '')) out.push('companyId: the company\'s id (License Manager → the company)');
   if (!['cloud', 'onprem'].includes(c.edition)) out.push('edition: "cloud" or "onprem"');
   if (!API_RE.test(c.api || '')) out.push('api: an https origin, nothing after it');
+  if (c.installName !== undefined && !NAME_RE.test(c.installName || '')) out.push('installName: the name its first install used (its folders keep it), 1-60 letters, digits, spaces or & \' . , ( ) -');
   const v = c.versions;
   if (!v || typeof v !== 'object') out.push('versions: { "test": <version or null>, "live": <version or null> }');
   else {
@@ -66,7 +67,7 @@ function appVersion(tag) {
 }
 
 const entry = (c) => ({
-  slug: c.slug, name: c.name, id: c.companyId, api: c.api, edition: c.edition, logo: c.logo, cert: c.cert,
+  slug: c.slug, name: c.name, install: c.installName || c.name, id: c.companyId, api: c.api, edition: c.edition, logo: c.logo, cert: c.cert,
 });
 
 function pick(all, { client }) {

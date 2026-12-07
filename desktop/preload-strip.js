@@ -17,6 +17,7 @@ const onMeetingFinished    = (cb) => ipcRenderer.on('meeting:finished', (_, data
 const onMeetingDegraded    = (cb) => ipcRenderer.on('meeting:degraded', (_, data) => cb(data));
 
 contextBridge.exposeInMainWorld("stripAPI", {
+  onStripOpenedBy: (cb) => ipcRenderer.on("strip-opened-by", (_, by) => cb(by)),
   getSettings,
   saveSettings: (settings) => ipcRenderer.invoke("save-settings", settings),
   onMagicDotChanged: (cb) => ipcRenderer.on("settings:magic-dot-changed", (_, val) => cb(val)),
@@ -344,7 +345,6 @@ contextBridge.exposeInMainWorld("floatAPI", {
   closeStrip: () => ipcRenderer.send("pill-close-strip"),
 
   onStripStateChange: (cb) => ipcRenderer.on("strip-state-changed", (_, data) => cb(data)),
-  onStripOpenedBy: (cb) => ipcRenderer.on("strip-opened-by", (_, by) => cb(by)),
 
   onStripMicActive: (cb) => ipcRenderer.on('pill-strip-mic-active', () => cb()),
   onStripMicIdle:   (cb) => ipcRenderer.on('pill-strip-mic-idle',   () => cb()),

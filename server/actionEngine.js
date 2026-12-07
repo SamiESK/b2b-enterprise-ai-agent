@@ -112,7 +112,7 @@ ${DRAFT_RULES}
 
 IMAGES field rules — decide whether the user would benefit from SEEING photos:
 - Set IMAGES to 2-4 word visual SEARCH TERMS (not a sentence) when the topic is something concrete and visual: a place, city, country, region, landmark, building, food or dish, animal, plant, product, artwork, or a "what is X like / about", "show me X", "what does X look like" question. Examples: IMAGES:ireland coast cliffs — IMAGES:pad thai dish — IMAGES:eiffel tower paris.
-- Set IMAGES:none for everything else — code, math, writing/rewriting, abstract or conceptual topics, opinions, how-to steps, personal questions, or anything a photo would not help.
+- Set IMAGES:none for everything else — code, math, numbers, data, calculations, charts or graphs, statistics, a file the user asked for, writing/rewriting, abstract or conceptual topics, opinions, how-to steps, personal questions, or anything a photo would not help.
 - NEVER set IMAGES when the user is asking about THEIR OWN data, apps, or tools — their calendar, events, schedule, email, meetings, notes, tasks, reminders, files, settings. A stock photo of a generic calendar next to "your events today" is noise, not help. Random web photos are only for concrete visual SUBJECTS the user wants to see. When in doubt, IMAGES:none.
 - SIZE the display by appending |single or |gallery after the terms:
   - |gallery (the default if you omit it) — the user explicitly wants to browse visuals: "show me X", "pictures of X", "what does X look like", travel/food/place exploration. Example: IMAGES:kyoto temples|gallery

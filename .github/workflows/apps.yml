@@ -119,6 +119,7 @@ jobs:
       API_BASE_URL: ${{ inputs.api_url || matrix.client.api }}
       SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
       CLIENT_NAME: ${{ matrix.client.name }}
+      CLIENT_INSTALL_NAME: ${{ matrix.client.install || matrix.client.name }}
       CLIENT_LOGO: ${{ matrix.client.logo }}
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
@@ -192,13 +193,13 @@ jobs:
         run: |
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/_client/$CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/_client/$CLIENT_LOGO" --install-name "$CLIENT_INSTALL_NAME"
           elif [ -n "$SERVER_CERT_PEM" ]; then
             echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1
           else
             echo "Brand (name + logo) from: $API_BASE_URL"
-            node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+            node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL" --install-name "$CLIENT_INSTALL_NAME"
           fi
           echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
 
@@ -320,6 +321,7 @@ jobs:
       API_BASE_URL: ${{ inputs.api_url || matrix.client.api }}
       SERVER_CERT_PEM: ${{ inputs.server_cert_b64 }}
       CLIENT_NAME: ${{ matrix.client.name }}
+      CLIENT_INSTALL_NAME: ${{ matrix.client.install || matrix.client.name }}
       CLIENT_LOGO: ${{ matrix.client.logo }}
       CLIENT_CERT: ${{ matrix.client.cert }}
     steps:
@@ -391,13 +393,13 @@ jobs:
         run: |
           if [ -n "$CLIENT_LOGO" ]; then
             echo "Brand from the client's folder: $CLIENT_NAME, $CLIENT_LOGO"
-            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/_client/$CLIENT_LOGO"
+            node scripts/company-build.js --company "$COMPANY_ID" --name "$CLIENT_NAME" --logo "$GITHUB_WORKSPACE/_client/$CLIENT_LOGO" --install-name "$CLIENT_INSTALL_NAME"
           elif [ -n "$SERVER_CERT_PEM" ]; then
             echo "::error::An on-prem client needs clients/<slug>/logo.png: the runner cannot reach its server for the brand."
             exit 1
           else
             echo "Brand (name + logo) from: $API_BASE_URL"
-            node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL"
+            node scripts/company-build.js --company "$COMPANY_ID" --api "$API_BASE_URL" --install-name "$CLIENT_INSTALL_NAME"
           fi
           echo "name=$(node -p "require('./build/company/company.json').name")" >> "$GITHUB_OUTPUT"
 

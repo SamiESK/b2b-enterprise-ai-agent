@@ -124,3 +124,36 @@ describe('the prompt no longer licenses the combination', () => {
     expect(AE).toMatch(/NEVER set IMAGES together with PASTE:true/);
   });
 });
+
+describe('an answer that made its own chart, file or calculation gets no stock photos', () => {
+  const SALES = {
+    terms: 'monthly sales chart',
+    command: 'Using data analysis, calculate the total and the monthly average, then make a bar chart of monthly sales with the trend line.',
+    intent: 'general',
+  };
+
+  it('vetoes the photos when the answer made its own visual', () => {
+    const v = shouldShowImages({ ...SALES, madeOwnVisual: true });
+    expect(v.show).toBe(false);
+    expect(v.reason).toMatch(/own chart/);
+  });
+
+  it('vetoes even an explicit "show me" when the answer made its own chart', () => {
+    expect(shouldShowImages({ terms: 'sales chart', command: 'show me a chart of these sales', madeOwnVisual: true }).show).toBe(false);
+  });
+
+  it('still shows photos for a visual subject when nothing was made', () => {
+    expect(shouldShowImages({ terms: 'kyoto temples', command: 'what is kyoto like?', intent: 'general' }).show).toBe(true);
+  });
+
+  it('the command route passes what the answer made to the gate', () => {
+    const src = readFileSync(new URL('../routes/ai.js', import.meta.url), 'utf8');
+    expect(src).toMatch(/_madeOwnVisual = _analysisDone \|\| _analysisCharts\.length > 0 \|\| !!_made\.file/);
+    expect((src.match(/madeOwnVisual:\s+_madeOwnVisual/g) || []).length).toBe(2);
+  });
+
+  it('the prompt tells the model data and charts are not photo subjects', () => {
+    const src = readFileSync(new URL('../actionEngine.js', import.meta.url), 'utf8');
+    expect(src).toMatch(/IMAGES:none for everything else — code, math, numbers, data, calculations, charts or graphs/);
+  });
+});
