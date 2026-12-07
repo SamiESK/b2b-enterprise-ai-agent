@@ -9,6 +9,7 @@ const FEATURES = Object.freeze({
   dataAnalysis: Object.freeze({ title: 'Data analysis', detail: 'Calculations and charts from attached data, run in the server\'s sandbox', offUnlessSet: true }),
   promptLibrary: Object.freeze({ title: 'Prompt library', detail: 'Starter prompts the company publishes for its people', offUnlessSet: true }),
   library: Object.freeze({ title: 'Company library', detail: 'Company documents added on the server, searched and cited in answers', offUnlessSet: true }),
+  fileCheck: Object.freeze({ title: 'File check', detail: 'The agent checks a Word, PDF or PowerPoint file it made and fixes it once before sending it', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -28,6 +29,7 @@ const OFF_MESSAGES = {
   dataAnalysis: 'Data analysis is turned off for your organization.',
   promptLibrary: 'The prompt library is turned off for your organization.',
   library: 'The company library is turned off for your organization.',
+  fileCheck: 'The file check is turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({

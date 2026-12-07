@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-04 21:53 UTC
+Last updated: 2026-12-07 19:50 UTC
 Maintained by: EWP
 Status: draft
 
@@ -38,6 +38,7 @@ details, limits and links to GitHub issues.
 | [Data analysis](data-analysis.md) | Calculations and charts in a sandbox on the server | Off (being built, #23) |
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | Off (being built, #121) |
+| [File check](file-check.md) | The agent checks a Word, PDF or PowerPoint file it made and fixes it once before sending it | Off (switch, server only, #171) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
 
 Template for new pages: [README.md](README.md).
