@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Skill proposals: a solved request can become an approved skill (server)
+- Requested by: internal
+- Area: server, infra
+- Needs: server update; the new stack bundle for `qm-onprem skill-proposals`; the switches `skillProposals`, `dataAnalysis` and `skills` turned on
+- Effect: Nothing changes until the switch is on. Then a program that worked in a calculation is kept as a proposal: the cleaned program, a one-line description the model writes from the program alone, input and output kinds and the columns it uses. Never the request, the answer, the data or the file names. Proposals that may hold data values are marked. Admins (or the provider with `qm-onprem skill-proposals`) approve one as a new skill or a new version, or reject it. An approved skill's program runs first, as a normal sandbox run, when the skill is used. Proposals go with the person, the company and "Wipe All Data", and after 30 days unseen. Part of #187.
+- Pull request: #PR
+
 ### 2026-12-04  Company skills (server)
 - Requested by: internal
 - Area: server, infra

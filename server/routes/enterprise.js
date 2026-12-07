@@ -683,6 +683,7 @@ router.delete('/prompts/:id', authenticate, requireAdmin, promptsOn, async (req,
 });
 
 router.use('/skills', authenticate, require('./skills').companyRoutes({ upsertUser, limited }));
+router.use('/skill-proposals', authenticate, require('./skillProposals').companyRoutes({ upsertUser, limited }));
 
 const POLICY_TITLES = { screenContext: 'Screen context', magicDot: 'MagicDot', runningApps: 'Open apps and tabs in the + menu' };
 const POLICY_WORDS = { 'on-locked': 'On for everyone', on: 'On, each person can turn it off', off: 'Off, each person can turn it on', 'off-locked': 'Off for everyone' };

@@ -948,7 +948,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[analysis] the model asked for "${String(event.query).slice(0, 120)}"`);
             try {
               const _an = await _AN.analyzeForTurn({
-                userId, query: event.query, command,
+                userId, query: event.query, command, program: _skill && _skill.script ? _skill.script.code : null,
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
@@ -959,6 +959,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               });
               _analysisCtx = _an.context;
               _analysisCharts = _an.charts;
+              require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files, model: modelId || require('../modelTable').DEFAULTS.companySmart }).catch((e) => logger.warn('ai', `[skill-proposals] not kept: ${e.message}`));
             } catch (e) {
               logger.warn('ai', `[analysis] failed: ${e.message}`);
               _analysisCtx = _AN.resultsContext(null, event.query);

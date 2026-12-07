@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-05 09:50 UTC
+Last updated: 2026-12-07 20:19 UTC
 Maintained by: EWP
 Status: draft
 
@@ -38,6 +38,7 @@ details, limits and links to GitHub issues.
 | [Data analysis](data-analysis.md) | Calculations and charts in a sandbox on the server | Off (being built, #23) |
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
 | [Company skills](company-skills.md) | The company's own task instructions and Word, Excel and PowerPoint templates | Off (switch, server only) |
+| [Skill proposals](skill-proposals.md) | Programs that solved a request, kept for an admin to approve as skills | Off (switch, server only) |
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | Off (being built, #121) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
 

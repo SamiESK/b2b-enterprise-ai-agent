@@ -14,6 +14,7 @@ function world({ customer = null, configured = true, subs = [], cancelFails = nu
       if (s.startsWith('SELECT stripe_customer_id')) return { rows: [{ stripe_customer_id: customer }] };
       if (s.startsWith('DELETE FROM users')) return { rowCount: 1, rows: [] };
       if (s.startsWith('DELETE FROM usage_calls') || s.startsWith('DELETE FROM usage_tool_calls')) return { rowCount: 2, rows: [] };
+      if (s.startsWith('DELETE FROM skill_proposal')) return { rowCount: 0, rows: [] };
       throw new Error(`unexpected SQL ${s} ${params}`);
     },
   };
@@ -74,8 +75,8 @@ describe('deleting one account', () => {
     const id = { userId: '99999999-8888-4777-8666-555555555555', sub: 'sub-1' };
     const { log, deps } = world();
     await deleteAccount(id, deps);
-    const order = log.filter((l) => l.startsWith('sql DELETE'));
-    expect(order).toEqual(['sql DELETE FROM usage_calls WHERE user_id = $1', 'sql DELETE FROM usage_tool_calls WHERE user_id = $1', 'sql DELETE FROM users WHERE id = $1']);
+    const order = log.filter((l) => l.startsWith('sql DELETE')).map((l) => l.split(' WHERE')[0]);
+    expect(order).toEqual(['sql DELETE FROM usage_calls', 'sql DELETE FROM usage_tool_calls', 'sql DELETE FROM skill_proposals p', 'sql DELETE FROM skill_proposal_sightings', 'sql DELETE FROM users']);
     const refused = world({ customer: 'cus_1', configured: false });
     await deleteAccount(id, refused.deps).catch(() => {});
     expect(refused.log.some((l) => l.includes('DELETE FROM usage_'))).toBe(false);

@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-05 09:50 UTC
+Last updated: 2026-12-07 20:19 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -261,6 +261,31 @@ The JSON file holds `name`, `slug`, `description` (when to use it),
 (`{"sources": ["data source name"], "web": false, "analysis": false}`) and
 `output` (`{"type": "docx", "template": "board-report.docx", "filename": "Operations report"}`).
 A template is refused when it has macros, external links or embedded objects.
+
+### Skill proposals
+
+When the agent solves a request with a calculation in the sandbox, the program
+that worked can be kept as a proposal for a company skill. Nothing becomes a
+skill until it is approved. Proposals are kept only while the
+`skillProposals` feature is on; approved skills are used while `skills` is on.
+The request, the answer, the data and the file names are never kept. A
+proposal is marked "may hold data" when its program has long text values,
+long written-out lists, many large numbers, a very long number or an email
+address: read the program before approving it.
+
+```bash
+sudo qm-onprem feature skillProposals on
+sudo qm-onprem skill-proposals                          # id, status, times seen, the data mark, description
+sudo qm-onprem skill-proposals show <id>                # the description, inputs, columns, outputs and the program
+sudo qm-onprem skill-proposals approve <id> --name "Totals by region" [--description "..."]
+sudo qm-onprem skill-proposals approve <id> --skill <skill id>   # a new version of an existing skill
+sudo qm-onprem skill-proposals reject <id>              # keeps only a fingerprint, so it is not proposed again
+sudo qm-onprem skill-proposals remove <id>
+```
+
+A proposal that is not approved or rejected is deleted when it has not been
+seen for 30 days; set `SKILL_PROPOSAL_DAYS` in the server settings to change
+that. At most 200 proposals wait at a time.
 
 ### Admin web page for the client admin
 
