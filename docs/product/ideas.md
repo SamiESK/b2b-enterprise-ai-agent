@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-07 18:05 UTC
+Last updated: 2026-12-07 18:40 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -76,7 +76,7 @@ addresses, names or user data.
 | Image generation and editing | #174 | EWP | Medium | M | idea | |
 | Pictures and charts shown inline in the chat | #175 | EWP | High | S | idea | |
 | Better web and news sources | #176 | EWP | Low | S | idea | |
-| General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | idea | Builds on the data analysis sandbox |
+| General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | reviewed | [Review](reviews/2026-12-07-general-sandbox.md). Builds on the data analysis sandbox |
 | Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | idea | Needs limits on size, type and addresses |
 | Tool chaining: several tools in one answer | #184 | EWP | High | L | idea | Change in the core request flow |
 | Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | idea | Mostly desktop work |

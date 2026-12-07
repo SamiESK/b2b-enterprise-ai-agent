@@ -1,0 +1,108 @@
+# Impact review: general sandbox
+
+Last updated: 2026-12-07 18:40 UTC
+
+Idea: #182, row in [ideas.md](../ideas.md). Status after this review: reviewed.
+
+## What is wanted and why
+
+Let the agent write and run a short program for any request that has no
+dedicated tool, and give back the picture or file it made: a map, a drawing,
+a converted file, merged PDFs, a QR code. Today such requests end with "I
+can't do that" or a weaker substitute. One general tool covers many of them
+without a new feature for each.
+
+## What exists today
+
+- The sandbox (image 1.2.2, gVisor, no network) runs Python for data analysis
+  only. Libraries: numpy, pandas, matplotlib, openpyxl, pillow.
+- It accepts `.csv`, `.tsv`, `.txt`, `.json` and `.xlsx` files, and returns
+  printed text, up to 4 PNG charts and up to 5 CSV tables. Anything else the
+  program writes is dropped.
+- Limits: 4 runs per answer, 30 seconds and 1 GB per run, 150 seconds per
+  answer, 2 jobs at once, 60 runs per user per day.
+- The model asks for it once per answer through the `ANALYZE:` field of the
+  first line, and the loop's prompt is written for calculations
+  (`server/agent/analysisLoop.js`).
+- It is behind the `dataAnalysis` company switch.
+
+## What changes
+
+### Server
+- A second use of the same loop, "run a program to make something", with its
+  own prompt and its own field on the first line. The calculation path stays
+  as it is.
+- Output files: accept a fixed list of types (PNG, JPEG, SVG, PDF, DOCX, XLSX,
+  PPTX, CSV, TXT), each checked by its content and not its name, with a size
+  cap per file and per answer. Macro-enabled Office types are refused.
+- Returned files become normal generated files (download card, same storage
+  and clean-up rules). Returned pictures use the existing chart path.
+- Input files: also pass attached PDF, Word, PowerPoint and image files into
+  the job folder, within the current size caps.
+- A new company switch, off by default, separate from `dataAnalysis`, so a
+  company can keep calculations on without the wider tool.
+- Usage: runs already land in `usage_tool_calls` with CPU seconds; add the
+  new kind so it shows apart from data analysis.
+- When output is cut or a file is refused, the answer says so (ADR 0045).
+
+### Sandbox image
+- New image version with more libraries, all pinned by hash as today. First
+  set, pure Python or with binary wheels: pypdf, reportlab, python-docx,
+  python-pptx, qrcode. Arabic-capable fonts for drawings and PDFs.
+- Maps need boundary data inside the image, because the sandbox has no
+  network: a public-domain boundary set (countries and first-level regions)
+  and a small reader library. This is a separate step with its own size.
+- The isolation settings do not change. The two findings of the third
+  security review (#166) should be fixed in this image first.
+
+### Desktop
+- None for a first version: charts and file cards already show. Larger
+  inline pictures are #175.
+
+### Install kit
+- New sandbox pin and digest; a larger image to download and store.
+
+### Docs and tests
+- Feature page, company-switches page, admin guide line, changelog.
+- Runner tests for each output type (accepted, wrong content, too large,
+  macro type refused); loop tests for the new field; one end-to-end test per
+  output type on a server with gVisor.
+
+## Size and cost
+
+- Work: large. Server loop and file handling: medium. Image and tests:
+  medium. Map data pack: small to medium.
+- Image size grows. To be measured: the first library set is expected to add
+  tens of MB; boundary data and fonts tens of MB more.
+- Memory and CPU per job do not change (1 GB, 2 jobs at once). More requests
+  will use the sandbox, so waiting when both slots are busy becomes more
+  likely.
+- AI cost: each run is an extra model round, as for data analysis.
+
+## Risks and how they are contained
+
+| Risk | Containment |
+|---|---|
+| A generated file harms the PC that opens it | Fixed list of types, content check, no macro types, size caps |
+| More libraries widen the attack surface inside the sandbox | Isolation unchanged (gVisor, no network, per-job user, seccomp); hashes pinned; fix #166 first |
+| Text inside an attached file steers the program | Same rule as today: file contents are data, never instructions; nothing in the sandbox can reach the network or company data |
+| Wrong but confident results, for example a map with disputed borders drawn one way | The answer names the boundary data used; no claim of official borders |
+| Both slots busy with long drawing jobs | Same per-user daily cap; the per-company fairness asked for long tasks applies here too |
+| Licences of bundled data and fonts | Only public-domain or permissive sets, recorded in the image notes |
+
+## Suggested steps
+
+1. Output files of the fixed types, with the libraries already in the image
+   (pictures and Excel) plus the first library set.
+2. Map boundary data and fonts.
+3. More libraries as real requests show the need (see #186).
+
+## Open questions
+
+- One switch for the general tool, or a list of allowed output types per
+  company?
+- Should the general tool wait for tool chaining (#184), or ship first as a
+  second first-line field beside `ANALYZE:`?
+- Which boundary data set, and how are disputed borders shown?
+- Is a third job slot needed, and what memory does the server need for it?
+- Does skills work (#122, PR #129) want to call this tool for its templates?
