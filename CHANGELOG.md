@@ -32,7 +32,7 @@ An entry:
 - Area: server
 - Needs: server update; no switch
 - Effect: When the tools one question could use are described in more than 12,000 characters (about 3,000 tokens), the lookup step first gets a short catalogue (each tool's name and one line, grouped by calendar, mail, files, notes, meetings, memory, web pages, library and each data source) and a `findTools` tool, and only the tools it loads are sent after that. With two data sources of 9 and 30 tools the first step sends about 4,900 characters of tools instead of 27,600, and the next about 10,400 when one source is loaded. Smaller setups (no data source; Microsoft 365, calendar and library) send exactly what they sent before. Loading tools counts as a step, not a round. Switched-off tools are never listed. `STEP_TOOLS_CATALOGUE_CHARS` changes the size. Issue #188
-- Pull request: to follow
+- Pull request: #207
 
 ## v1.2.0-rc.2, 2026-12-05
 
