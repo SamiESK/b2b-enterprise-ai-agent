@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Tool catalogue: the AI loads only the tools a question needs
+- Requested by: internal
+- Area: server
+- Needs: server update; no switch
+- Effect: When the tools one question could use are described in more than 12,000 characters (about 3,000 tokens), the lookup step first gets a short catalogue (each tool's name and one line, grouped by calendar, mail, files, notes, meetings, memory, web pages, library and each data source) and a `findTools` tool, and only the tools it loads are sent after that. With two data sources of 9 and 30 tools the first step sends about 4,900 characters of tools instead of 27,600, and the next about 10,400 when one source is loaded. Smaller setups (no data source; Microsoft 365, calendar and library) send exactly what they sent before. Loading tools counts as a step, not a round. Switched-off tools are never listed. `STEP_TOOLS_CATALOGUE_CHARS` changes the size. Issue #188
+- Pull request: to follow
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.
