@@ -715,6 +715,7 @@ def run_job(code, files, conf, slot=0, pool=None, cancelled=None, output_files=F
             'OPENBLAS_NUM_THREADS': '1',
             'OMP_NUM_THREADS': '1',
             'MKL_NUM_THREADS': '1',
+            'JOBLIB_MULTIPROCESSING': '0',
             'PYTHONHASHSEED': '0',
             'PYTHONIOENCODING': 'utf-8',
         }

@@ -110,6 +110,20 @@ jobs:
           if grep -E '^test_.*skipped' runner-tests.log; then echo "::error::a runner test was skipped inside the image"; exit 1; fi
           grep -E '^OK$' runner-tests.log >/dev/null
 
+      - name: Library tests inside the image (every library, Arabic text, HTML to PDF and PNG, diagrams, maps)
+        run: |
+          set -euo pipefail
+          docker run --rm --runtime "$RUNTIME" --init --network none --ipc none --read-only \
+            --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID --cap-add KILL \
+            --security-opt no-new-privileges:true --pids-limit 256 --memory 6g --cpus 2 --user 0:0 \
+            --tmpfs /jobs/slot1:size=256m,mode=0711 --tmpfs /jobs/slot2:size=256m,mode=0711 \
+            --tmpfs /tmp:size=1m,mode=0700 --tmpfs /testtmp:size=64m,mode=0711 \
+            -e TMPDIR=/testtmp -e SANDBOX_TEST_CONTAINER=1 -e SANDBOX_TEST_JOBS_DIR=/jobs -e SANDBOX_APP_DIR=/app \
+            -v "$PWD/infra/sandbox/test_libs.py:/tests/test_libs.py:ro" \
+            sandbox:test python -I /tests/test_libs.py 2>&1 | tee library-tests.log
+          if grep -E '^test_.*skipped' library-tests.log; then echo "::error::a library test was skipped inside the image"; exit 1; fi
+          grep -E '^OK$' library-tests.log >/dev/null
+
       - name: The container's pids_limit holds (root in a throwaway container forks past it)
         run: |
           set -euo pipefail
