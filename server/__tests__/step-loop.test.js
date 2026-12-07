@@ -302,6 +302,7 @@ describe('the command route', () => {
 
   it('meters every round', () => {
     const src = readFileSync(path.join(SERVER, 'agent/stepLoop.js'), 'utf8');
-    expect(src).toMatch(/meterLLM\(userId, \{\s*\n\s*model: TL\._toolModel\(\), endpoint: 'steps'/);
+    expect(src).toMatch(/meterLLM\(userId, \{\s*\n\s*model: TL\._toolModel\(\), endpoint: meterLabel,/);
+    expect(src).toMatch(/meterLabel = 'steps'/);
   });
 });

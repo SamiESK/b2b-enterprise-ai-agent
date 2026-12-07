@@ -156,7 +156,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
   }
 }
 
-async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null } = {}) {
+async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, maxRounds = MAX_ROUNDS, maxSteps = MAX_STEPS, meterLabel = 'steps', gate = null, split = null } = {}) {
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const lines = [], steps = [], toolsUsed = new Set();
   try {
@@ -169,18 +169,18 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
     const ext = orgTools && Array.isArray(orgTools.tools) && orgTools.tools.length ? orgTools : null;
     const data = meetings ? DATA_SCHEMAS : DATA_SCHEMAS.filter((t) => !MEETING_TOOLS.has(t.function.name));
     const webText = webPages && typeof webPages.allowedText === 'string' ? webPages.allowedText : '';
-    const web = webText && WEB.linksIn(webText).length
+    const web = webPages && webPages.shared ? webPages.shared : webText && WEB.linksIn(webText).length
       ? { allowedText: webText, reader: deps.readWebPage || WEB.readWebPage, read: 0 }
       : null;
     const tools = [...(token ? [CALENDAR_SCHEMA] : []), ...(ms ? MS.TOOL_SCHEMAS : []), ...data, ...(web ? [WEB_PAGE_SCHEMA] : []), ...(library ? library.tools : []), ...(ext ? ext.tools : [])];
     let extra = TOOL_EXTRA;
-    const complete = deps.complete || (async (messages, remaining) => {
-      try { return await TL._toolCompletion(TL._toolModel(), messages, remaining, tools, extra); }
+    const complete = deps.complete || (async (messages, remaining, offered = tools) => {
+      try { return await TL._toolCompletion(TL._toolModel(), messages, remaining, offered, extra); }
       catch (e) {
         if (e && e.status === 400 && extra !== undefined) {
           logger.warn('steps', `tool model refused the step options (${e.message.slice(0, 120)}) — retrying without`);
           extra = undefined;
-          return TL._toolCompletion(TL._toolModel(), messages, remaining, tools);
+          return TL._toolCompletion(TL._toolModel(), messages, remaining, offered);
         }
         throw e;
       }
@@ -210,6 +210,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         `Do not write the answer and do not create, send or change anything yourself. Use as few calls as the request allows. ` +
         `When you have enough, or nothing here can help, reply DONE.` +
         (lookup ? ` The assistant answering the user, who can see their screen and the conversation, has decided what is needed and asked for it: find it and read what you find. If what it asked for does not fit the user's request, go by the request. When it names a note or meeting and what you read there does not hold what the request needs, search the other notes and meetings for it before you reply DONE.` : '') +
+        (split ? split.prompt : '') +
         _guides(ext) },
       { role: 'user', content: lookup
         ? `Find this in the user's QuickMind data: ${String(lookup).slice(0, 400)}\n\nThe user's request, for context: ${String(command || '')}`
@@ -253,14 +254,16 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       }
     };
 
-    for (let round = 0; round < MAX_ROUNDS && total < MAX_STEPS; round++) {
+    let splitDone = false;
+    for (let round = 0; round < maxRounds && total < maxSteps; round++) {
       const remaining = deadline - Date.now();
       if (remaining <= 500) break;
-      const data = await complete(messages, remaining, tools);
+      const offered = split && round === 0 ? [...tools, split.schema] : tools;
+      const data = await (gate ? gate(() => complete(messages, remaining, offered), deadline) : complete(messages, remaining, offered));
       const msg = data && data.choices && data.choices[0] && data.choices[0].message;
       if (!deps.complete) {
         meterLLM(userId, {
-          model: TL._toolModel(), endpoint: 'steps', usage: data && data.usage || undefined,
+          model: TL._toolModel(), endpoint: meterLabel, usage: data && data.usage || undefined,
           inputText: messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'),
           outputText: (msg && msg.content || '') + JSON.stringify(msg && msg.tool_calls || ''),
           countRequest: false,
@@ -284,7 +287,17 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const name = tc.function && tc.function.name;
         let args = {};
         try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
-        if (total >= MAX_STEPS || Date.now() > deadline) {
+        if (name === 'splitLookup') {
+          const r = split && round === 0 && !splitDone
+            ? await split.run(args, { deadline, emit, base: { userId, command, userNowStr, today, timeZone, deps, orgTools, meetings, library, webPages: web ? { allowedText: webText, shared: web } : webPages } })
+            : { error: 'splitLookup is not available here' };
+          if (r.error) { messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: r.error }) }); continue; }
+          splitDone = true;
+          lines.push(...r.lines); steps.push(...r.steps); r.toolsUsed.forEach((t) => toolsUsed.add(t));
+          messages.push({ role: 'tool', tool_call_id: tc.id, content: r.forModel });
+          continue;
+        }
+        if (total >= maxSteps || Date.now() > deadline) {
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'step limit reached' }) });
           continue;
         }
@@ -295,13 +308,14 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const content = await runOne(name, args);
         messages.push({ role: 'tool', tool_call_id: tc.id, content });
       }
+      if (splitDone) break;
     }
 
     if (lookup) {
       for (const [search, read] of Object.entries(READ_FOR)) {
         const ids = found[search];
         if (!ids || ids.length > READ_FOUND_MAX || toolsUsed.has(read)) continue;
-        if (total >= MAX_STEPS || Date.now() > deadline) break;
+        if (total >= maxSteps || Date.now() > deadline) break;
         logger.info('steps', `${search} found ${ids.length} and none was read: reading the top one`);
         await runOne(read, { id: ids[0] });
       }

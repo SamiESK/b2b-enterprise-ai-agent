@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-04 21:53 UTC
+Last updated: 2026-12-07 20:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -38,6 +38,7 @@ details, limits and links to GitHub issues.
 | [Data analysis](data-analysis.md) | Calculations and charts in a sandbox on the server | Off (being built, #23) |
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | Off (being built, #121) |
+| [Sub-agents](sub-agents.md) | A big lookup is split into parts that are looked up at the same time | Off (switch, #189) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
 
 Template for new pages: [README.md](README.md).

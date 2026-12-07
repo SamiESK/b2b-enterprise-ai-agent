@@ -1,0 +1,60 @@
+# Sub-agents
+
+Last updated: 2026-12-07 20:30 UTC
+Maintained by: EWP
+Status: draft
+
+## What it does
+A lookup that covers several separate things is split into parts that are
+looked up at the same time. For example: "compare last quarter's work orders,
+the open purchase orders and what my emails say about the two suppliers".
+Without this, one lookup has 5 rounds and 8 steps in about 20 seconds, and a
+request like this runs out of steps or time.
+
+## Who uses it and when
+Anyone in a company that has the switch on, when the AI decides a request
+needs several separate lookups. Nothing changes for the person: they see the
+steps of each part and one answer.
+
+## How it works (in plain words)
+- In the first round of a lookup the AI is offered one more tool,
+  `splitLookup`. It gives 2 to 4 parts, each a short lookup that makes sense on
+  its own. The AI decides this; there are no word lists.
+- The server runs one lookup per part at the same time. Each part has 3
+  rounds and 4 steps, and all parts share the answer's one deadline
+  (`STEPS_DEADLINE_MS`, 20 seconds by default).
+- Parts use the same tools and the same rules as a normal lookup: only links
+  the person gave, tools that are switched off are not offered, results are
+  fenced as data. A part cannot split again.
+- The results come back labelled by part ("Part 2 of 3 ..."), and the answer
+  combines them. The lookup stops after the split.
+- In the app, each part shows a row ("Part 1 of 3: ...") and its own steps.
+  The steps carry a `part` number, which the app can use later to group them.
+
+## Limits and cost
+- At most 4 parts. If the AI asks for more, only the first 4 are looked up and
+  the answer is told to say the rest was not.
+- At most 8 AI calls from parts run at once for one company
+  (`SUBAGENTS_MAX_PARALLEL`). A call that cannot start before the deadline
+  gives up.
+- A part that fails or runs out of time is reported in the answer; the other
+  parts still count.
+- The results of all parts together stay within the normal size limit; each
+  part gets an equal share, and any cut is said.
+- Every AI call is recorded in the usage ledger. Calls made by parts have the
+  label `steps-part` (a normal lookup uses `steps`). A split costs one call to
+  decide it plus up to 3 calls per part.
+
+## Not in this step
+- Work that takes minutes. That belongs with long tasks (#126). Step 2 would
+  let a long task run its parts in the background, each with a bigger budget,
+  report progress per part, and combine the results when all are done.
+
+## Switch
+- `subAgents`, off unless set. Off: the lookup sends exactly what it sent
+  before.
+
+## Related
+- #189
+- [Company switches](company-switches.md), [Web pages](web-pages.md),
+  [Company library](company-library.md)

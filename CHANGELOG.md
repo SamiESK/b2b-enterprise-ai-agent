@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Sub-agents, step 1: a big lookup runs as parts at the same time
+- Requested by: internal
+- Area: server
+- Needs: server update and a setting (the `subAgents` switch; off unless set)
+- Effect: with the switch on, a lookup that covers several separate things can be split by the AI into 2 to 4 parts that are looked up at the same time, inside the same 20-second deadline. Each part shows its own steps; a part that fails or runs out of time is said in the answer. Calls made by parts are in the usage ledger as `steps-part`. Switch off: nothing changes
+- Pull request: see #189
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.
