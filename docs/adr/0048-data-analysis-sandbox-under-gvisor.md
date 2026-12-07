@@ -2,7 +2,7 @@
 
 Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami)
 
-Last updated: 2026-12-07 22:30 UTC
+Last updated: 2026-12-07 19:45 UTC
 
 ## Context
 
@@ -161,3 +161,63 @@ a job can attack, but only inside the same walls.
 The `codeTasks` company switch is separate from `dataAnalysis` and off
 unless set.
 
+## Addendum, 2026-12-07: libraries are installed in advance (image 1.4.0)
+
+Code tasks need more than the first library set: designed pages (#168),
+diagrams (#172), maps and Arabic text (#182). The decision is to put a
+broad, reviewed set into the image in advance. Nothing is downloaded or
+installed when a request runs, and the sandbox still has no network. A
+request that needs something the image lacks is told so.
+
+What image 1.4.0 adds:
+
+- Libraries: scipy, scikit-learn, statsmodels, sympy, networkx, seaborn,
+  duckdb, pdfplumber, beautifulsoup4, jinja2, tabulate, python-barcode,
+  arabic-reshaper and python-bidi, with the dependencies they need.
+- HTML to PDF and PNG: WeasyPrint with Pango, HarfBuzz and fontconfig. A PDF
+  page becomes a PNG through PDFium, which pdfplumber already brings.
+- Diagrams: Graphviz and the `graphviz` Python package.
+- Maps: Natural Earth 5.1.2 countries (1:50m) and first-level regions
+  (1:10m) in `/opt/naturalearth`, read with pyshp and shapely. geopandas was
+  left out: it adds about 146 MB against 10 MB.
+- Fonts: Noto Sans, Noto Naskh Arabic and Noto Sans Arabic.
+- `sandbox_tools.py`, a small helper module for jobs.
+
+Python packages are pinned by hash, system packages by version, and the map
+files by commit and SHA-256. Versions, licences and sizes are in
+`infra/sandbox/THIRD_PARTY.md`. The image grows from 562 MB to 1.36 GB.
+
+Why the isolation is unchanged:
+
+- gVisor, no network, the read-only file system, the per-job user, the
+  seccomp filter, the limits (30 seconds, 1 GB, 2 processes or threads) and
+  the checks on returned files are the same. `bootstrap.py` is not changed.
+  `runner.py` gets one more environment variable for the job
+  (`JOBLIB_MULTIPROCESSING=0`, which stops a warning).
+- A job still cannot start a child process, so the `dot` program is not
+  used. `sandbox_tools.dot_to` loads the Graphviz libraries into the job's
+  own process. With the audit hook off, `dot` as a child also fails: it is
+  the job's second process and its first thread would be a third.
+- Pango starts two short threads for every font lookup, which is one more
+  than a job may have. The limit was not raised. A small library
+  (`pango_threads.c`, loaded before Pango) runs these two lookups on the
+  calling thread. After a page or a diagram is drawn the job has one thread
+  (tested).
+- WeasyPrint's default loader is replaced in the image by one that reads
+  only `data:` URLs and files inside the job's folder, and never opens a
+  network address. It applies to `sandbox_tools.html_to_pdf` and to a
+  program that calls WeasyPrint directly.
+- WeasyPrint needs cffi. With cffi a job can call native code without
+  passing the Python audit hook (the hook stops `ctypes`, child processes
+  and sockets at the Python level). The hook was never the wall: the
+  isolation tests have always run with the hook off. A new test calls
+  `socket`, `fork`, `unshare`, `memfd_create` and `shmget` through cffi
+  inside a job and checks that the kernel-level walls answer as before.
+- More code in the image is more code a job can attack, but only inside the
+  same walls. No GPL, AGPL or SSPL library is linked: Graphviz's gd plugin
+  and the libraries only it needs (libx265 among them) are removed.
+
+Tests: `infra/sandbox/test_libs.py` runs inside the image in CI, under runsc
+and under runc, with the server's container settings. Every job goes through
+the runner as its own user, and every result comes back through the checks
+on returned files.
