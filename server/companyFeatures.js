@@ -9,6 +9,7 @@ const FEATURES = Object.freeze({
   dataAnalysis: Object.freeze({ title: 'Data analysis', detail: 'Calculations and charts from attached data, run in the server\'s sandbox', offUnlessSet: true }),
   promptLibrary: Object.freeze({ title: 'Prompt library', detail: 'Starter prompts the company publishes for its people', offUnlessSet: true }),
   library: Object.freeze({ title: 'Company library', detail: 'Company documents added on the server, searched and cited in answers', offUnlessSet: true }),
+  codeTasks: Object.freeze({ title: 'Code tasks', detail: 'Pictures and files made by a short program, run in the server\'s sandbox', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -28,12 +29,14 @@ const OFF_MESSAGES = {
   dataAnalysis: 'Data analysis is turned off for your organization.',
   promptLibrary: 'The prompt library is turned off for your organization.',
   library: 'The company library is turned off for your organization.',
+  codeTasks: 'Code tasks are turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({
   voice: 'Voice (dictation, spoken commands, read aloud and AI Voice)',
   dailyBrief: 'the daily brief',
   dataAnalysis: 'data analysis (calculations and charts run on attached data)',
+  codeTasks: 'code tasks (a picture or a file made by running a short program, such as a QR code, a drawing or a converted file)',
 });
 
 const NOT_IN_APP_NAMES = Object.freeze({

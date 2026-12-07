@@ -85,7 +85,7 @@ describe('content that is still to come is not turned into a file', () => {
 describe('the route applies both', () => {
   it('the forced path stands down when the content is still to come and nothing is attached', () => {
     expect(AI).toMatch(/fileSpecGuard\.contentComesLater\(command\)/);
-    expect(AI).toMatch(/if \(_cmdWantsFile && !_nothingYet\) \{/);
+    expect(AI).toMatch(/if \(_cmdWantsFile && !_nothingYet && !_codeDone\) \{/);
   });
 
   it('the plan is checked after the images are gathered and before the file is generated', () => {

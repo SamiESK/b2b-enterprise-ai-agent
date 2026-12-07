@@ -264,3 +264,110 @@ describe('at most two runs at once', () => {
     await expect(L.run(async () => 'ok')).resolves.toBe('ok');
   });
 });
+
+describe('output files', () => {
+  const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
+  const ZIP = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('rest')]);
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('rest')]);
+  const b64 = (b) => b.toString('base64');
+  const made = (files, refused = [], more = 0) => ({ ...good, charts: [], tables: [], files, refused, refused_more: more });
+
+  it('are asked for only when the caller says so', async () => {
+    handler = (req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(good)); };
+    seen.length = 0;
+    await S.runPython({ code: 'x' }, { env: ENV(), limiter: new S.Limiter() });
+    await S.runPython({ code: 'x', outputFiles: true }, { env: ENV(), limiter: new S.Limiter() });
+    await S.runPython({ code: 'x', outputFiles: 'yes' }, { env: ENV(), limiter: new S.Limiter() });
+    expect(seen.map((r) => JSON.parse(r.body).output_files)).toEqual([undefined, true, undefined]);
+  });
+
+  it('a calculation result carries no file fields', () => {
+    const r = S.cleanResult(good);
+    expect('files' in r).toBe(false);
+    expect('refused' in r).toBe(false);
+  });
+
+  it('every allowed type comes back with a safe name, the right ending and its mime type', () => {
+    const r = S.cleanResult(made([
+      { name: 'a.png', type: 'png', base64: b64(PNG) },
+      { name: 'photo.jpeg', type: 'jpeg', base64: b64(JPEG) },
+      { name: 'drawing.svg', type: 'svg', base64: b64(Buffer.from('<svg/>')) },
+      { name: 'report.pdf', type: 'pdf', base64: b64(PDF) },
+      { name: 'letter.docx', type: 'docx', base64: b64(ZIP) },
+    ]));
+    expect(r.files.map((f) => [f.name, f.type, f.mime])).toEqual([
+      ['a.png', 'png', 'image/png'],
+      ['photo.jpg', 'jpeg', 'image/jpeg'],
+      ['drawing.svg', 'svg', 'image/svg+xml'],
+      ['report.pdf', 'pdf', 'application/pdf'],
+      ['letter.docx', 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    ]);
+    expect(r.files[3].buffer.equals(PDF)).toBe(true);
+    expect(r.refused).toEqual([]);
+    const more = S.cleanResult(made([
+      { name: 'book.xlsx', type: 'xlsx', base64: b64(ZIP) },
+      { name: 'deck.pptx', type: 'pptx', base64: b64(ZIP) },
+      { name: 'table.csv', type: 'csv', base64: b64(Buffer.from('a,b\n1,2\n')) },
+      { name: 'notes.txt', type: 'txt', base64: b64(Buffer.from('مرحبا')) },
+    ]));
+    expect(more.files.map((f) => [f.name, f.mime])).toEqual([
+      ['book.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+      ['deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+      ['table.csv', 'text/csv'],
+      ['notes.txt', 'text/plain'],
+    ]);
+  });
+
+  it('the ending follows the type the sandbox found, not the name the program gave', () => {
+    const r = S.cleanResult(made([{ name: 'invoice.pdf.exe', type: 'pdf', base64: b64(PDF) }, { name: '../../etc/x<script>.txt', type: 'png', base64: b64(PNG) }, { name: 'letter.docx', type: 'pdf', base64: b64(PDF) }]));
+    expect(r.files.map((f) => f.name)).toEqual(['invoice.pdf', 'x_script_.png', 'letter.pdf']);
+  });
+
+  it('content is checked again here: a type that does not match its bytes is refused and named', () => {
+    const r = S.cleanResult(made([
+      { name: 'fake.pdf', type: 'pdf', base64: b64(Buffer.from('MZ not a pdf')) },
+      { name: 'fake.docx', type: 'docx', base64: b64(PDF) },
+      { name: 'fake.png', type: 'png', base64: b64(JPEG) },
+      { name: 'fake.txt', type: 'txt', base64: b64(Buffer.from([0x61, 0x00, 0x62])) },
+      { name: 'fake.svg', type: 'svg', base64: b64(Buffer.from([0xff, 0xfe, 0x3c])) },
+      { name: 'run.exe', type: 'exe', base64: b64(Buffer.from('MZ')) },
+      { name: 'proto.txt', type: '__proto__', base64: b64(Buffer.from('x')) },
+      { name: 'empty.txt', type: 'txt', base64: '' },
+      { name: 'nodata.txt', type: 'txt' },
+    ]));
+    expect(r.files).toEqual([]);
+    expect(r.refused).toEqual([
+      { name: 'fake.pdf', reason: 'type' }, { name: 'fake.docx', reason: 'type' }, { name: 'fake.png', reason: 'type' },
+      { name: 'fake.txt', reason: 'type' }, { name: 'fake.svg', reason: 'type' }, { name: 'run.exe', reason: 'type' },
+      { name: 'proto.txt', reason: 'type' }, { name: 'empty.txt', reason: 'empty' }, { name: 'nodata.txt', reason: 'unreadable' },
+    ]);
+  });
+
+  it('size and count caps hold here too, and each file left out is named', () => {
+    const big = Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(S.LIMITS.OUT_FILE_MAX_BYTES)]);
+    const r = S.cleanResult(made([{ name: 'big.pdf', type: 'pdf', base64: b64(big) }, ...[1, 2, 3, 4, 5, 6].map((i) => ({ name: `t${i}.txt`, type: 'txt', base64: b64(Buffer.from('x')) }))]));
+    expect(r.files.map((f) => f.name)).toEqual(['t1.txt', 't2.txt', 't3.txt', 't4.txt', 't5.txt']);
+    expect(r.refused).toEqual([{ name: 'big.pdf', reason: 'too_large' }, { name: 't6.txt', reason: 'too_many' }]);
+    const part = Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(3_000_000)]);
+    const total = S.cleanResult(made([1, 2, 3].map((i) => ({ name: `p${i}.pdf`, type: 'pdf', base64: b64(part) }))));
+    expect(total.files.map((f) => f.name)).toEqual(['p1.pdf', 'p2.pdf']);
+    expect(total.refused).toEqual([{ name: 'p3.pdf', reason: 'job_too_large' }]);
+    expect(S.LIMITS.OUT_TOTAL_MAX_BYTES * 4 / 3 + S.LIMITS.STDOUT_MAX + S.LIMITS.STDERR_MAX).toBeLessThan(S.LIMITS.MAX_RESPONSE_BYTES);
+  });
+
+  it('what the sandbox refused is passed on with its reason, names cleaned, and the count of the rest', () => {
+    const r = S.cleanResult(made([], [{ name: 'macro.docx', reason: 'macro' }, { name: 'x.svg', reason: 'svg_active' }, { name: 'a\nb.bin', reason: 'something new' }, null, 'junk'], 4));
+    expect(r.refused).toEqual([{ name: 'macro.docx', reason: 'macro' }, { name: 'x.svg', reason: 'svg_active' }, { name: 'a_b.bin', reason: 'unreadable' }]);
+    expect(r.refusedMore).toBe(4);
+    const long = S.cleanResult(made([], Array.from({ length: 30 }, (_, i) => ({ name: `f${i}.bin`, reason: 'type' })), 2));
+    expect(long.refused).toHaveLength(20);
+    expect(long.refusedMore).toBe(12);
+  });
+
+  it('every reason the sandbox can give has words', () => {
+    for (const reason of ['not_a_file', 'empty', 'too_large', 'too_many', 'job_too_large', 'type', 'macro', 'svg_active', 'pdf_active', 'unreadable']) {
+      expect(typeof S.REFUSAL_REASONS[reason]).toBe('string');
+    }
+    expect(Object.keys(S.FILE_TYPES)).toEqual(['png', 'jpeg', 'svg', 'pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt']);
+  });
+});

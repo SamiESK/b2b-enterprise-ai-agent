@@ -21,7 +21,7 @@ describe('the prompt knows what the organization turned off', () => {
     for (const assistant of [true, false]) {
       const note = F.offNote(all(false), { assistant });
       const offLine = note.slice(note.indexOf('TURNED OFF BY THE ORGANIZATION:'), note.indexOf('NOT IN THIS APP:'));
-      expect(offLine).toBe('TURNED OFF BY THE ORGANIZATION: Voice (dictation, spoken commands, read aloud and AI Voice); the daily brief; data analysis (calculations and charts run on attached data). When the user asks for one of these, or how to use or turn it on, say plainly that it is turned off by their organization and that an admin can ask for it to be turned on. ');
+      expect(offLine).toBe('TURNED OFF BY THE ORGANIZATION: Voice (dictation, spoken commands, read aloud and AI Voice); the daily brief; data analysis (calculations and charts run on attached data); code tasks (a picture or a file made by running a short program, such as a QR code, a drawing or a converted file). When the user asks for one of these, or how to use or turn it on, say plainly that it is turned off by their organization and that an admin can ask for it to be turned on. ');
       expect(offLine).not.toMatch(/meeting|QuickDot|assistant actions/);
     }
   });

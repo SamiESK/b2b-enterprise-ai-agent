@@ -52,6 +52,9 @@ async function find(userId, spec, { db = _db() } = {}) {
 async function fileFor(userId, spec, { db, generate } = {}) {
   const found = await find(userId, spec, db ? { db } : {});
   if (found) return { ...found, kept: true };
+  if (spec && spec.source === 'code_task') {
+    throw Object.assign(new Error('That file is no longer kept. Ask for it again.'), { code: 'file_gone' });
+  }
   const g = await (generate || require('./fileGenerator').generateFile)(spec, []);
   return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false };
 }

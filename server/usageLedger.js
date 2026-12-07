@@ -8,7 +8,7 @@ const QUEUE_MAX = 5000;
 const BATCH = 200;
 const FLUSH_MS = 2000;
 const KEEP_MONTHS = 13;
-const TOOL_KINDS = Object.freeze(['data_source', 'tool', 'web_search', 'sandbox', 'file']);
+const TOOL_KINDS = Object.freeze(['data_source', 'tool', 'web_search', 'sandbox', 'file', 'code_task']);
 const ROUTES = Object.freeze({ company: 'company_key', user: 'own_key', quickmind: 'vendor_openrouter' });
 
 const CALL_COLS = ['created_at', 'request_id', 'conversation_id', 'company_id', 'user_id', 'feature', 'label', 'provider', 'route',

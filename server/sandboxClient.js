@@ -16,6 +16,34 @@ const CHART_MAX_BYTES = 2 * 1024 * 1024;
 const MAX_TABLES = 5;
 const TABLE_MAX = 50_000;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const MAX_OUT_FILES = 5;
+const OUT_FILE_MAX_BYTES = 5_000_000;
+const OUT_TOTAL_MAX_BYTES = 8_000_000;
+const REFUSED_MAX = 20;
+const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
+const FILE_TYPES = Object.freeze({
+  png: { ext: '.png', mime: 'image/png', magic: [...PNG_MAGIC] },
+  jpeg: { ext: '.jpg', mime: 'image/jpeg', magic: [0xff, 0xd8, 0xff] },
+  svg: { ext: '.svg', mime: 'image/svg+xml', text: true },
+  pdf: { ext: '.pdf', mime: 'application/pdf', magic: [0x25, 0x50, 0x44, 0x46, 0x2d] },
+  docx: { ext: '.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', magic: ZIP_MAGIC },
+  xlsx: { ext: '.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', magic: ZIP_MAGIC },
+  pptx: { ext: '.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', magic: ZIP_MAGIC },
+  csv: { ext: '.csv', mime: 'text/csv', text: true },
+  txt: { ext: '.txt', mime: 'text/plain', text: true },
+});
+const REFUSAL_REASONS = Object.freeze({
+  not_a_file: 'it is a folder or a link, not a file',
+  empty: 'it is empty',
+  too_large: 'it is larger than the size limit for one file',
+  too_many: 'the program made more files than the limit for one run',
+  job_too_large: 'the files of this run together are larger than the limit',
+  type: 'its content is not one of the allowed types (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, plain text)',
+  macro: 'it carries macros, and macro files are not allowed',
+  svg_active: 'the SVG has a script or points outside the file',
+  pdf_active: 'the PDF runs something when it is opened',
+  unreadable: 'QuickMind could not read it',
+});
 
 const MESSAGES = {
   not_configured: 'The calculation service is not set up on this server.',
@@ -131,6 +159,41 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
   });
 }
 
+const _hasMagic = (buffer, magic) => magic.every((b, i) => buffer[i] === b);
+
+function _isText(buffer) {
+  if (buffer.includes(0)) return false;
+  try { new TextDecoder('utf-8', { fatal: true }).decode(buffer); return true; } catch { return false; }
+}
+
+const _shownName = (n) => String(n == null ? '' : n).split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 80) || 'file';
+
+function cleanFiles(raw) {
+  const files = [];
+  const refused = [];
+  let total = 0;
+  const refuse = (name, reason) => refused.push({ name: _shownName(name), reason: REFUSAL_REASONS[reason] ? reason : 'unreadable' });
+  for (const f of Array.isArray(raw.files) ? raw.files : []) {
+    const name = f && f.name;
+    const type = f && typeof f.type === 'string' && Object.prototype.hasOwnProperty.call(FILE_TYPES, f.type) ? FILE_TYPES[f.type] : null;
+    if (!f || typeof f.base64 !== 'string') { refuse(name, 'unreadable'); continue; }
+    if (!type) { refuse(name, 'type'); continue; }
+    if (files.length >= MAX_OUT_FILES) { refuse(name, 'too_many'); continue; }
+    const buffer = Buffer.from(f.base64, 'base64');
+    if (!buffer.length) { refuse(name, 'empty'); continue; }
+    if (buffer.length > OUT_FILE_MAX_BYTES) { refuse(name, 'too_large'); continue; }
+    if (type.magic ? !_hasMagic(buffer, type.magic) : !_isText(buffer)) { refuse(name, 'type'); continue; }
+    if (total + buffer.length > OUT_TOTAL_MAX_BYTES) { refuse(name, 'job_too_large'); continue; }
+    total += buffer.length;
+    files.push({ name: _safeName(String(name || '').replace(/\.[A-Za-z0-9]{1,5}$/, ''), type.ext), type: f.type, mime: type.mime, buffer });
+  }
+  for (const r of Array.isArray(raw.refused) ? raw.refused : []) {
+    if (r && typeof r === 'object') refuse(r.name, typeof r.reason === 'string' ? r.reason : 'unreadable');
+  }
+  const more = Math.max(0, refused.length - REFUSED_MAX) + (Number.isInteger(raw.refused_more) && raw.refused_more > 0 ? raw.refused_more : 0);
+  return { files, refused: refused.slice(0, REFUSED_MAX), refusedMore: more };
+}
+
 const _str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const _safeName = (n, ext) => {
   const base = String(n || '').split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._ -]+/gu, '_').replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 80);
@@ -163,6 +226,7 @@ function cleanResult(raw) {
     charts,
     tables,
     chartsDropped: dropped + ((raw.dropped && Number(raw.dropped.charts)) || 0),
+    ...(Array.isArray(raw.files) ? cleanFiles(raw) : {}),
   };
 }
 
@@ -172,10 +236,10 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [] } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+async function runPython({ code, files = [], outputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
   const target = sandboxTarget(env);
   if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
-  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files) });
+  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}) });
   return limiter.run(async () => {
     const left = Math.min(timeoutMs, deadlineAt - Date.now());
     if (left <= 0) throw new SandboxError('timeout', null, { neverSent: true });
@@ -194,6 +258,6 @@ async function runPython({ code, files = [] } = {}, { env = process.env, timeout
 }
 
 module.exports = {
-  runPython, configured, sandboxTarget, cleanResult, post, Limiter, SandboxError, MESSAGES,
-  LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX },
+  runPython, configured, sandboxTarget, cleanResult, cleanFiles, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS,
+  LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };
