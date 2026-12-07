@@ -113,3 +113,15 @@ describe('what check refuses', () => {
   it('an api with a path', () => expect(C.problems(folder({ ...good, api: 'https://acme.example.com/api' })[0]).join()).toMatch(/api:/));
   it('no versions block', () => { const { versions, ...rest } = good; void versions; expect(C.problems(folder(rest)[0]).join()).toMatch(/versions:/); });
 });
+
+describe('a client renamed after its first install keeps its install name', () => {
+  it('GOFSCO shows "GOFSCO AI Agent" and installs as "GOFSCO", the name its people already have', () => {
+    expect(C.pick(all, { client: 'gofsco' })).toMatchObject({ name: 'GOFSCO AI Agent', install: 'GOFSCO' });
+  });
+  it('a client with no installName installs under its name', () => {
+    expect(C.pick(folder(good), { client: 'acme' }).install).toBe('Acme');
+  });
+  it('a bad installName is refused', () => {
+    expect(C.problems(folder({ ...good, installName: 'a/b' })[0]).join()).toMatch(/installName:/);
+  });
+});

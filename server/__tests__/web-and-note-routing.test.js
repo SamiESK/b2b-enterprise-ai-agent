@@ -71,7 +71,8 @@ describe('a request that brings its own data is not sent to web search by a word
     expect(searchFirst({ looksCurrent: true, fileThisTurn: true })).toBe(false);
     expect(searchFirst({ looksCurrent: true, dataSources: true })).toBe(false);
     expect(searchFirst({ place: true, screenshot: true })).toBe(false);
-    expect(read('scorecard/todayRouting.js')).toContain("const { searchFirst } = require('../webGate');");
+    expect(searchFirst({ looksCurrent: true, ownNumbers: true })).toBe(false);
+    expect(read('scorecard/todayRouting.js')).toContain("const { searchFirst, carriesOwnNumbers } = require('../webGate');");
     expect(AI).toContain('screenshot: _hasShot, fileThisTurn: _freshAttachment, dataSources: !!_orgTools,');
   });
 
