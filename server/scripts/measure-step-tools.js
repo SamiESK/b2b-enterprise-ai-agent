@@ -5,7 +5,7 @@ const { stepTools } = require('../companyMcp');
 const LIB = require('../library/tools');
 const CAT = require('../agent/toolCatalogue');
 
-const FIELDS = ['customer', 'status', 'owner', 'region', 'from', 'to', 'limit', 'offset'];
+const FIELDS = ['customer', 'status', 'assignee', 'region', 'from', 'to', 'limit', 'offset'];
 
 function madeUpTools(prefix, count) {
   const verbs = ['list', 'get', 'search', 'count', 'summarize'];
