@@ -27,6 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
+- Requested by: GOFSCO
+- Area: server | docs
+- Needs: server update
+- Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Files that use none of this look as before.
+- Issue: #170, #179, #180, #154
+- Pull request: #PRNUM
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.

@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 18:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -24,6 +24,27 @@ ready-made report or deck.
   and the server builds the file (PDF, Word, Excel, CSV, Markdown or
   PowerPoint). The user can download it, show it in its folder, or save it to
   Google Drive or OneDrive if connected.
+- Layout: the AI fills a description of the file and the server builds it.
+  All layout parts are optional; a file that uses none looks as it did before.
+  - Word and PDF: heading levels 1 to 3, bullet and numbered lists, a callout
+    box, a quote, a row of key figures, tables with column widths and a header
+    colour, a subtitle, a title page of its own, a page header and footer, and
+    page numbers.
+  - Word only: a table of contents and landscape sections.
+  - PowerPoint: slide layouts (title, section divider, bullets, two columns,
+    picture with caption, big number, table, chart, closing), speaker notes,
+    and one theme of colours and fonts for the whole deck. Text is sized to
+    fit its box.
+  - Everything is real text, tables, charts and styles, so it can be edited
+    in Word and PowerPoint. Nothing is a picture of text.
+- Tables: a table the AI wrote as lines of text with "|" between the cells is
+  built as a real table with a header row in Word, PDF and PowerPoint. When
+  the same table is also given as a table, it appears once.
+- Page count (PDF): when the user asks for a number of pages, the server
+  tries smaller text to reach it. If the file still has a different number
+  of pages, a sentence with the real count is added to the answer. For Word
+  the answer says the count could not be checked, because Word lays out the
+  pages when it opens the file.
 - Outside services: the AI provider used for chat. No outside service builds
   the files.
 
@@ -38,9 +59,18 @@ ready-made report or deck.
 - Only the first 200,000 characters of a file's text are sent; the rest is
   cut and the AI is told so. Excel: up to 5,000 rows per sheet.
 - PowerPoint files can be made but not read as attachments.
+- A table of contents in Word is filled in by Word: on opening the file Word
+  asks to update the fields; answer Yes. Other programs may show it empty
+  until it is updated by hand.
+- Landscape sections and the table of contents are not made in PDF.
+- A section has a fixed order: heading, text, bullets, numbered list,
+  callout, quote, key figures, table, image. Another order needs more
+  sections.
+- Text lines that hold a "|" on two or more lines in a row, with the same
+  number of cells, are read as a table.
 - Calculations and charts from attached data need [data analysis](data-analysis.md),
   which is off for now.
 
 ## Related
-- #4, #25, PR #8, PR #17, PR #28
+- #4, #25, #170, #179, #180, #154, PR #8, PR #17, PR #28
 - [Data analysis](data-analysis.md), [Integrations](integrations.md)

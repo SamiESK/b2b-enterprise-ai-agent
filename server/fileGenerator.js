@@ -181,6 +181,79 @@ function _mdSplitRow(line) {
   if (s.endsWith('|')) s = s.slice(0, -1);
   return s.split('|').map(c => c.trim());
 }
+function _mdTableAt(lines, i) {
+  if (!_mdIsTableRow(lines[i])) return null;
+  let j;
+  if (i + 1 < lines.length && _mdIsTableSep(lines[i + 1])) {
+    const rows = [];
+    j = i + 2;
+    while (j < lines.length && _mdIsTableRow(lines[j]) && !_mdIsTableSep(lines[j])) rows.push(_mdSplitRow(lines[j++]));
+    return { headers: _mdSplitRow(lines[i]), rows, next: j };
+  }
+  const width = _mdSplitRow(lines[i]).length;
+  if (width < 2 || _mdIsTableSep(lines[i])) return null;
+  j = i;
+  while (j < lines.length && _mdIsTableRow(lines[j]) && !_mdIsTableSep(lines[j]) && _mdSplitRow(lines[j]).length === width) j++;
+  if (j - i < 2) return null;
+  const all = lines.slice(i, j).map(_mdSplitRow);
+  return { headers: all[0], rows: all.slice(1), next: j };
+}
+const _cellKey = (c) => _parseInline(String(c == null ? '' : c)).map((x) => x.text).join('').replace(/\s+/g, ' ').trim().toLowerCase();
+const _rowKey = (r) => (Array.isArray(r) ? r : [r]).map(_cellKey).join('\u0001');
+function _sameTable(t, table) {
+  if (!t || !table || typeof table !== 'object') return false;
+  const rows = new Set((Array.isArray(table.rows) ? table.rows : []).map(_rowKey));
+  const head = _rowKey(Array.isArray(table.headers) ? table.headers : []);
+  const body = _rowKey(t.headers) === head ? t.rows : [t.headers, ...t.rows];
+  return body.every((r) => rows.has(_rowKey(r)));
+}
+function _echoesTable(line, table) {
+  if (!table || typeof table !== 'object' || !_mdIsTableRow(line) || _mdIsTableSep(line)) return false;
+  const key = _rowKey(_mdSplitRow(line));
+  return key === _rowKey(Array.isArray(table.headers) ? table.headers : []) || (Array.isArray(table.rows) ? table.rows : []).some((r) => _rowKey(r) === key);
+}
+function _splitBodyTables(body) {
+  const lines = String(body == null ? '' : body).replace(/\r\n?/g, '\n').split('\n');
+  const text = [];
+  const tables = [];
+  for (let i = 0; i < lines.length;) {
+    const t = _mdTableAt(lines, i);
+    if (t) { tables.push({ headers: t.headers, rows: t.rows }); i = t.next; } else text.push(lines[i++]);
+  }
+  return { text: text.join('\n'), tables };
+}
+function _listItems(v) {
+  const list = Array.isArray(v) ? v : (typeof v === 'string' ? v.split('\n') : []);
+  return list.map((b) => {
+    const o = b && typeof b === 'object';
+    const text = String(o ? (b.text == null ? '' : b.text) : (b == null ? '' : b)).trim();
+    return { text, level: o ? Math.min(2, Math.max(0, Math.round(Number(b.level)) || 0)) : 0 };
+  }).filter((b) => b.text);
+}
+function _noteBlock(v, second) {
+  if (v == null) return null;
+  const o = typeof v === 'object' && !Array.isArray(v);
+  const text = String(o ? (v.text == null ? '' : v.text) : v).trim();
+  const extra = o && v[second] != null ? String(v[second]).trim() : '';
+  return text || extra ? { text, [second]: extra } : null;
+}
+function _figureItems(v) {
+  return (Array.isArray(v) ? v : []).map((f) => (f && typeof f === 'object'
+    ? { value: String(f.value == null ? '' : f.value).trim(), label: String(f.label == null ? '' : f.label).trim() }
+    : { value: String(f == null ? '' : f).trim(), label: '' })).filter((f) => f.value);
+}
+const _headingLevel = (v) => Math.min(3, Math.max(1, Math.round(Number(v)) || 1));
+const _hexColor = (v, fallback) => { const m = typeof v === 'string' && v.trim().match(/^#?([0-9a-f]{6})$/i); return m ? m[1].toUpperCase() : fallback; };
+function _colWidths(widths, n) {
+  const w = Array.isArray(widths) ? widths.map(Number) : [];
+  if (w.length !== n || !w.every((x) => Number.isFinite(x) && x > 0)) return null;
+  const sum = w.reduce((a, b) => a + b, 0);
+  return w.map((x) => x / sum);
+}
+function _contrastText(hex) {
+  const n = parseInt(hex, 16);
+  return (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 140 ? 'FFFFFF' : '000000';
+}
 const _pdfFontFor = (s) => s.bold
   ? (s.italic ? 'Helvetica-BoldOblique' : 'Helvetica-Bold')
   : (s.italic ? 'Helvetica-Oblique' : 'Helvetica');
@@ -205,19 +278,19 @@ function _pdfParagraph(doc, text, opts = {}) {
   doc.moveDown(0.35);
 }
 
-function _renderPdfBody(doc, body) {
+function _renderPdfBody(doc, body, opts = {}) {
   const lines = String(body || '').split('\n');
   for (let i = 0; i < lines.length;) {
     const line = lines[i];
-    if (_mdIsTableRow(line) && i + 1 < lines.length && _mdIsTableSep(lines[i + 1])) {
-      const headers = _mdSplitRow(line);
-      const rows = [];
-      i += 2;
-      while (i < lines.length && _mdIsTableRow(lines[i]) && !_mdIsTableSep(lines[i])) { rows.push(_mdSplitRow(lines[i])); i++; }
-      _pdfTable(doc, headers, rows);
+    const t = _mdTableAt(lines, i);
+    if (t) {
+      i = t.next;
+      if (_sameTable(t, opts.table)) continue;
+      _pdfTable(doc, t.headers, t.rows);
       doc.moveDown(0.4);
       continue;
     }
+    if (_echoesTable(line, opts.table)) { i++; continue; }
     if (!line.trim()) { doc.moveDown(0.3); i++; continue; }
     const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
     const b = line.match(/^\s*[*\-+]\s+(.*)$/);
@@ -230,38 +303,135 @@ function _renderPdfBody(doc, body) {
   }
 }
 
+function _pdfSectionExtras(doc, section) {
+  const left = doc.page.margins.left;
+  const width = doc.page.width - doc.page.margins.right - left;
+  for (const b of _listItems(section.bullets)) _pdfParagraph(doc, b.text, { indent: 12 + b.level * 14, prefix: '•  ' });
+  const counters = [0, 0, 0];
+  for (const b of _listItems(section.numbered)) {
+    counters[b.level] += 1;
+    counters.fill(0, b.level + 1);
+    _pdfParagraph(doc, b.text, { indent: 12 + b.level * 14, prefix: `${counters[b.level]}.  ` });
+  }
+  const callout = _noteBlock(section.callout, 'title');
+  if (callout) {
+    const text = [callout.title ? `**${callout.title}**` : '', callout.text].filter(Boolean).join('\n');
+    doc.font('Helvetica').fontSize(11);
+    const h = doc.heightOfString(_parseInline(text).map((x) => x.text).join(''), { width: width - 28, lineGap: 3 }) + 22;
+    if (doc.y + h > doc.page.height - doc.page.margins.bottom) doc.addPage();
+    const y = doc.y;
+    doc.rect(left, y, width, h).fillColor('#eef3f8').fill();
+    doc.rect(left, y, 3, h).fillColor('#2f5d8a').fill();
+    doc.y = y + 9;
+    for (const line of text.split('\n')) _pdfParagraph(doc, line, { indent: 14 });
+    doc.y = Math.max(doc.y, y + h) + 8;
+    doc.x = left;
+  }
+  const quote = _noteBlock(section.quote, 'by');
+  if (quote) {
+    if (quote.text) _pdfParagraph(doc, `*${quote.text.replace(/\*/g, '')}*`, { indent: 24 });
+    if (quote.by) { doc.font('Helvetica').fontSize(9).fillColor('#666666').text(quote.by, left + 24, doc.y, { width: width - 24 }); doc.fillColor('#000'); doc.moveDown(0.5); }
+  }
+  const figures = _figureItems(section.figures);
+  for (let at = 0; at < figures.length; at += 4) {
+    const row = figures.slice(at, at + 4);
+    const w = width / row.length;
+    if (doc.y + 70 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+    const y = doc.y + 6;
+    let bottom = y;
+    row.forEach((f, i) => {
+      doc.font('Helvetica-Bold').fontSize(22).fillColor('#2f5d8a').text(f.value, left + i * w, y, { width: w - 8, align: 'center' });
+      if (f.label) doc.font('Helvetica').fontSize(9).fillColor('#666666').text(f.label, left + i * w, doc.y + 2, { width: w - 8, align: 'center' });
+      bottom = Math.max(bottom, doc.y);
+    });
+    doc.fillColor('#000');
+    doc.x = left;
+    doc.y = bottom + 12;
+  }
+}
+
+function _pdfFurniture(doc, spec) {
+  const header = typeof spec.header === 'string' ? spec.header.trim() : '';
+  const footer = typeof spec.footer === 'string' ? spec.footer.trim() : '';
+  if (!header && !footer && spec.pageNumbers !== true) return;
+  const range = doc.bufferedPageRange();
+  for (let i = 0; i < range.count; i++) {
+    if (spec.titlePage === true && i === 0 && range.count > 1) continue;
+    doc.switchToPage(range.start + i);
+    const m = doc.page.margins;
+    const keep = { top: m.top, bottom: m.bottom };
+    m.top = 0; m.bottom = 0;
+    const width = doc.page.width - m.left - m.right;
+    doc.font('Helvetica').fontSize(8).fillColor('#666666');
+    const right = (t, y) => doc.text(t, m.left + width - doc.widthOfString(t), y, { lineBreak: false });
+    if (header) right(header, 24);
+    const y = doc.page.height - 34;
+    if (footer) doc.text(footer, m.left, y, { lineBreak: false });
+    if (spec.pageNumbers === true) right(`Page ${i + 1} of ${range.count}`, y);
+    doc.fillColor('#000');
+    m.top = keep.top; m.bottom = keep.bottom;
+  }
+}
+
+const _PDF_SCALES = [1, 0.92, 0.85, 0.78];
+
 async function generatePdf(spec, images = []) {
+  const asked = Number.isInteger(spec.pages) && spec.pages > 0 ? spec.pages : null;
+  let made;
+  for (const scale of asked ? _PDF_SCALES : [1]) {
+    made = await _buildPdf(spec, images, scale);
+    if (!asked || made.pages <= asked) break;
+  }
+  require('./fileSpecGuard').recordMade(made.buffer, { type: 'pdf', pages: made.pages, asked, titlePage: made.titlePage });
+  return made.buffer;
+}
+
+function _buildPdf(spec, images, scale) {
   const PDFDocument = require('pdfkit');
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ margin: 50, size: 'A4' });
+    const furniture = !!(spec.header || spec.footer || spec.pageNumbers === true);
+    const doc = new PDFDocument({ margin: 50, size: 'A4', ...(furniture ? { bufferPages: true } : {}) });
     const chunks = [];
+    let pages = 1;
+    let titlePage = false;
+    doc.on('pageAdded', () => { pages++; });
     doc.on('data', c => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('end', () => resolve({ buffer: Buffer.concat(chunks), pages, titlePage }));
     doc.on('error', reject);
+    if (scale !== 1) {
+      const setSize = doc.fontSize.bind(doc);
+      doc.fontSize = (n) => setSize(n * scale);
+    }
 
     const usedImages = new Set();
     const explicit = _specHasExplicitImage(spec);
     const nextImage = _makeImageCursor(images, usedImages);
+    const sections = Array.isArray(spec.sections) ? spec.sections.filter((x) => x && typeof x === 'object') : [];
+    const subtitle = typeof spec.subtitle === 'string' ? spec.subtitle.trim() : '';
+    titlePage = spec.titlePage === true && !!spec.title && (sections.length > 0 || !!spec.content || images.length > 0);
 
     if (spec.title) {
-      doc.fontSize(20).font('Helvetica-Bold').text(spec.title, { align: 'center' });
-      doc.moveDown(1);
+      if (titlePage) doc.y = doc.page.height * 0.36;
+      doc.fontSize(titlePage ? 28 : 20).font('Helvetica-Bold').text(spec.title, { align: 'center' });
+      if (subtitle) { doc.moveDown(0.4); doc.fontSize(titlePage ? 14 : 12).font('Helvetica').fillColor('#555555').text(subtitle, { align: 'center' }); doc.fillColor('#000'); }
+      if (titlePage) doc.addPage(); else doc.moveDown(1);
     }
 
     let _firstSection = true;
-    for (const section of (spec.sections || [])) {
+    for (const section of sections) {
       if (section.heading) {
         if (!_firstSection) doc.moveDown(1.1);
-        doc.fontSize(14).font('Helvetica-Bold').text(section.heading);
+        doc.fontSize([14, 12.5, 11.5][_headingLevel(section.level) - 1]).font('Helvetica-Bold').text(section.heading);
         doc.moveDown(0.45);
       }
       _firstSection = false;
       if (section.body) {
-        _renderPdfBody(doc, section.body);
+        _renderPdfBody(doc, section.body, { table: section.table });
         doc.moveDown(0.3);
       }
+      _pdfSectionExtras(doc, section);
       if (section.table) {
-        _pdfTable(doc, section.table.headers || [], section.table.rows || []);
+        _pdfTable(doc, section.table.headers || [], section.table.rows || [], section.table);
         doc.moveDown(0.6);
       }
       const secImg = _resolveImage(section.image, images);
@@ -284,6 +454,7 @@ async function generatePdf(spec, images = []) {
       if (img && img.buffer && !usedImages.has(i)) _pdfImage(doc, img.buffer, '');
     });
 
+    if (furniture) _pdfFurniture(doc, spec);
     doc.end();
   });
 }
@@ -327,11 +498,15 @@ function _pdfImage(doc, buffer, caption) {
   }
 }
 
-function _pdfTable(doc, headers, rows) {
+function _pdfTable(doc, headers, rows, opts = {}) {
   const left = doc.page.margins.left;
   const tableW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const nCols = Math.max(headers.length || 0, ...rows.map(r => r.length), 1);
-  const colW = tableW / nCols;
+  const share = _colWidths(opts.widths, nCols) || Array(nCols).fill(1 / nCols);
+  const colWs = share.map((x) => x * tableW);
+  const colXs = colWs.map((_, i) => left + colWs.slice(0, i).reduce((a, b) => a + b, 0));
+  const headFill = `#${_hexColor(opts.headerFill, 'EEF0F4')}`;
+  const headText = opts.headerFill && _hexColor(opts.headerFill, null) ? _contrastText(_hexColor(opts.headerFill, null)) : '000000';
   const pad = 4, fs = 9;
   const bottom = () => doc.page.height - doc.page.margins.bottom;
   const plain = (c) => _parseInline(c).map(s => s.text).join('');
@@ -340,22 +515,23 @@ function _pdfTable(doc, headers, rows) {
     doc.fontSize(fs).font(header ? 'Helvetica-Bold' : 'Helvetica');
     let mh = 0;
     for (let i = 0; i < nCols; i++) {
-      const h = doc.heightOfString(plain(cells[i] ?? ''), { width: colW - pad * 2 });
+      const h = doc.heightOfString(plain(cells[i] ?? ''), { width: colWs[i] - pad * 2 });
       if (h > mh) mh = h;
     }
     return Math.max(mh + pad * 2, 16);
   };
   const drawRow = (cells, y, header) => {
     const h = rowHeight(cells, header);
-    if (header) doc.rect(left, y, tableW, h).fillColor('#eef0f4').fill();
+    if (header) doc.rect(left, y, tableW, h).fillColor(headFill).fill();
     for (let i = 0; i < nCols; i++) {
-      const x = left + i * colW;
+      const x = colXs[i];
+      const colW = colWs[i];
       doc.lineWidth(0.5).strokeColor('#c8ccd4').rect(x, y, colW, h).stroke();
       const segs = _parseInline(String(cells[i] ?? ''));
       let started = false;
       for (const s of segs) {
         const seg = header ? { ...s, bold: true } : s;
-        doc.font(_pdfFontFor(seg)).fontSize(fs).fillColor('#000');
+        doc.font(_pdfFontFor(seg)).fontSize(fs).fillColor(header ? `#${headText}` : '#000');
         if (!started) { doc.text(seg.text, x + pad, y + pad, { width: colW - pad * 2, continued: true }); started = true; }
         else doc.text(seg.text, { width: colW - pad * 2, continued: true });
       }
@@ -377,59 +553,188 @@ function _pdfTable(doc, headers, rows) {
 }
 
 
+const _DOCX_ACCENT = '2F5D8A';
+
+function _docxList(docx, items, numbering) {
+  const { Paragraph, TextRun } = docx;
+  return items.map((b) => new Paragraph({
+    ...(numbering ? { numbering: { ...numbering, level: b.level } } : { bullet: { level: b.level } }),
+    children: _docxInlineRuns(TextRun, b.text),
+    spacing: { after: 60 },
+  }));
+}
+
+function _docxCallout(docx, callout) {
+  const { Paragraph, TextRun, BorderStyle, ShadingType } = docx;
+  const box = {
+    shading: { type: ShadingType.CLEAR, fill: 'EEF3F8', color: 'auto' },
+    border: { left: { style: BorderStyle.SINGLE, size: 18, color: _DOCX_ACCENT, space: 8 } },
+    indent: { left: 240, right: 240 },
+  };
+  const lines = callout.text.split('\n').filter((l) => l.trim());
+  const out = [];
+  if (callout.title) out.push(new Paragraph({ ...box, keepNext: lines.length > 0, spacing: { before: 120, after: lines.length ? 40 : 120 }, children: _docxInlineRuns(TextRun, callout.title, true) }));
+  lines.forEach((l, i) => out.push(new Paragraph({ ...box, spacing: { before: i === 0 && !callout.title ? 120 : 0, after: i === lines.length - 1 ? 120 : 40 }, children: _docxInlineRuns(TextRun, l) })));
+  return out;
+}
+
+function _docxQuote(docx, quote) {
+  const { Paragraph, TextRun, BorderStyle } = docx;
+  const box = { border: { left: { style: BorderStyle.SINGLE, size: 12, color: 'BBBBBB', space: 10 } }, indent: { left: 480, right: 480 } };
+  const out = quote.text.split('\n').filter((l) => l.trim()).map((l) => new Paragraph({
+    ...box, spacing: { before: 60, after: 60 },
+    children: _parseInline(l).map((x) => new TextRun({ text: x.text, bold: x.bold, italics: true, size: 24 })),
+  }));
+  if (quote.by) out.push(new Paragraph({ ...box, spacing: { after: 120 }, children: [new TextRun({ text: quote.by, size: 20, color: '666666' })] }));
+  return out;
+}
+
+function _docxFigures(docx, figures) {
+  const { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, AlignmentType } = docx;
+  const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const borders = { top: none, bottom: none, left: none, right: none };
+  const out = [];
+  for (let at = 0; at < figures.length; at += 4) {
+    const row = figures.slice(at, at + 4);
+    out.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: { ...borders, insideHorizontal: none, insideVertical: none },
+      columnWidths: row.map(() => Math.floor(9000 / row.length)),
+      rows: [new TableRow({
+        children: row.map((f) => new TableCell({
+          borders,
+          width: { size: Math.floor(100 / row.length), type: WidthType.PERCENTAGE },
+          children: [
+            new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 20 }, children: [new TextRun({ text: f.value, bold: true, size: 44, color: _DOCX_ACCENT })] }),
+            new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: f.label, size: 18, color: '666666' })] }),
+          ],
+        })),
+      })],
+    }));
+    out.push(new Paragraph({ children: [new TextRun({ text: '', size: 8 })] }));
+  }
+  return out;
+}
+
+function _docxFurniture(docx, spec) {
+  const { Header, Footer, Paragraph, TextRun, PageNumber, AlignmentType, TabStopType, TabStopPosition, Tab } = docx;
+  const header = typeof spec.header === 'string' ? spec.header.trim() : '';
+  const footer = typeof spec.footer === 'string' ? spec.footer.trim() : '';
+  const out = {};
+  if (header) out.headers = { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: header, size: 18, color: '666666' })] })] }) };
+  if (footer || spec.pageNumbers === true) {
+    const runs = [];
+    if (footer) runs.push(new TextRun({ text: footer, size: 18, color: '666666' }));
+    if (spec.pageNumbers === true) runs.push(new TextRun({ children: [new Tab(), 'Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 18, color: '666666' }));
+    out.footers = { default: new Footer({ children: [new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }], children: runs })] }) };
+  }
+  return out;
+}
+
 async function generateDocx(spec, images = []) {
   const docx = require('docx');
-  const { Document, Packer, Paragraph, TextRun, HeadingLevel } = docx;
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, PageOrientation, TableOfContents, LevelFormat } = docx;
 
   const children = [];
+  const groups = [{ landscape: false, children }];
+  let target = children;
+  let lists = 0;
   const usedImages = new Set();
   const explicit = _specHasExplicitImage(spec);
   const nextImage = _makeImageCursor(images, usedImages);
+  const sections = Array.isArray(spec.sections) ? spec.sections.filter((x) => x && typeof x === 'object') : [];
+  const subtitle = typeof spec.subtitle === 'string' ? spec.subtitle.trim() : '';
+  const titlePage = spec.titlePage === true && !!spec.title && (sections.length > 0 || !!spec.content || images.length > 0);
+  const toc = spec.toc === true && sections.some((x) => x.heading);
 
   if (spec.title) {
     children.push(new Paragraph({
       text: spec.title,
       heading: HeadingLevel.TITLE,
-      spacing: { after: 300 },
+      ...(titlePage ? { alignment: AlignmentType.CENTER, spacing: { before: 3600, after: 300 } } : { spacing: { after: 300 } }),
     }));
+    if (subtitle) children.push(new Paragraph({ ...(titlePage ? { alignment: AlignmentType.CENTER } : {}), spacing: { after: 300 }, children: [new TextRun({ text: subtitle, size: 28, color: '555555' })] }));
+    if (titlePage) children.push(new Paragraph({ children: [new PageBreak()] }));
+  }
+  if (toc) {
+    children.push(new Paragraph({ spacing: { after: 160 }, children: [new TextRun({ text: 'Contents', bold: true, size: 32 })] }));
+    children.push(new TableOfContents('Contents', { hyperlink: true, headingStyleRange: '1-3' }));
+    children.push(new Paragraph({ children: [new PageBreak()] }));
   }
 
-  for (const section of (spec.sections || [])) {
+  for (const section of sections) {
+    const landscape = section.landscape === true;
+    const group = groups[groups.length - 1];
+    if (landscape !== group.landscape) {
+      if (group.children.length) groups.push({ landscape, children: [] }); else group.landscape = landscape;
+      target = groups[groups.length - 1].children;
+    }
     if (section.heading) {
-      children.push(new Paragraph({
+      target.push(new Paragraph({
         text: section.heading,
-        heading: HeadingLevel.HEADING_1,
+        heading: HeadingLevel[`HEADING_${_headingLevel(section.level)}`],
         spacing: { before: 200, after: 100 },
       }));
     }
     if (section.body) {
-      children.push(..._renderDocxBody(docx, section.body));
+      target.push(..._renderDocxBody(docx, section.body, { table: section.table }));
     }
+    target.push(..._docxList(docx, _listItems(section.bullets)));
+    const numbered = _listItems(section.numbered);
+    if (numbered.length) target.push(..._docxList(docx, numbered, { reference: 'numbered', instance: lists++ }));
+    const callout = _noteBlock(section.callout, 'title');
+    if (callout) target.push(..._docxCallout(docx, callout));
+    const quote = _noteBlock(section.quote, 'by');
+    if (quote) target.push(..._docxQuote(docx, quote));
+    target.push(..._docxFigures(docx, _figureItems(section.figures)));
     if (section.table) {
-      children.push(_docxTable(section.table.headers || [], section.table.rows || []));
+      target.push(_docxTable(section.table.headers || [], section.table.rows || [], section.table));
     }
     const secImg = _resolveImage(section.image, images);
     if (secImg) {
-      children.push(..._docxImage(docx, secImg.buffer, secImg.caption)); usedImages.add(secImg.index);
+      target.push(..._docxImage(docx, secImg.buffer, secImg.caption)); usedImages.add(secImg.index);
     } else if (!explicit && _sectionRefsImage(section)) {
       const i = nextImage();
-      if (i >= 0) { children.push(..._docxImage(docx, images[i].buffer, '')); usedImages.add(i); }
+      if (i >= 0) { target.push(..._docxImage(docx, images[i].buffer, '')); usedImages.add(i); }
     }
   }
 
   if (spec.content && !spec.sections) {
-    children.push(..._renderDocxBody(docx, spec.content));
+    target.push(..._renderDocxBody(docx, spec.content));
   }
 
   const topImg = _resolveImage(spec.image, images);
-  if (topImg) { children.push(..._docxImage(docx, topImg.buffer, topImg.caption)); usedImages.add(topImg.index); }
+  if (topImg) { target.push(..._docxImage(docx, topImg.buffer, topImg.caption)); usedImages.add(topImg.index); }
 
   images.forEach((img, i) => {
-    if (img && img.buffer && !usedImages.has(i)) children.push(..._docxImage(docx, img.buffer, ''));
+    if (img && img.buffer && !usedImages.has(i)) target.push(..._docxImage(docx, img.buffer, ''));
   });
 
-  const doc = new Document({ sections: [{ children }] });
-  return Packer.toBuffer(doc);
+  const furniture = _docxFurniture(docx, spec);
+  const numbering = lists ? {
+    numbering: {
+      config: [{
+        reference: 'numbered',
+        levels: [0, 1, 2].map((level) => ({
+          level, format: [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN][level], text: `%${level + 1}.`, alignment: AlignmentType.START,
+          style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } },
+        })),
+      }],
+    },
+  } : {};
+  const doc = new Document({
+    ...numbering,
+    ...(toc ? { features: { updateFields: true } } : {}),
+    sections: groups.map((g, i) => {
+      const page = g.landscape ? { page: { size: { orientation: PageOrientation.LANDSCAPE } } } : {};
+      const first = titlePage && i === 0 && (furniture.headers || furniture.footers) ? { titlePage: true } : {};
+      const properties = { ...page, ...first };
+      return { ...(Object.keys(properties).length ? { properties } : {}), ...furniture, children: g.children };
+    }),
+  });
+  const buffer = await Packer.toBuffer(doc);
+  if (Number.isInteger(spec.pages) && spec.pages > 0) require('./fileSpecGuard').recordMade(buffer, { type: 'docx', asked: spec.pages });
+  return buffer;
 }
 
 function _docxImage(docx, buffer, caption) {
@@ -461,21 +766,21 @@ function _docxInlineRuns(TextRun, text, forceBold = false, size = 24) {
   }));
 }
 
-function _renderDocxBody(docx, body) {
+function _renderDocxBody(docx, body, opts = {}) {
   const { Paragraph, TextRun } = docx;
   const out = [];
   const lines = String(body || '').split('\n');
   for (let i = 0; i < lines.length;) {
     const line = lines[i];
-    if (_mdIsTableRow(line) && i + 1 < lines.length && _mdIsTableSep(lines[i + 1])) {
-      const headers = _mdSplitRow(line);
-      const rows = [];
-      i += 2;
-      while (i < lines.length && _mdIsTableRow(lines[i]) && !_mdIsTableSep(lines[i])) { rows.push(_mdSplitRow(lines[i])); i++; }
-      out.push(_docxTable(headers, rows));
+    const t = _mdTableAt(lines, i);
+    if (t) {
+      i = t.next;
+      if (_sameTable(t, opts.table)) continue;
+      out.push(_docxTable(t.headers, t.rows));
       out.push(new Paragraph({ children: [new TextRun({ text: '', size: 8 })] }));
       continue;
     }
+    if (_echoesTable(line, opts.table)) { i++; continue; }
     if (!line.trim()) { i++; continue; }
     const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
     const b = line.match(/^\s*[*\-+]\s+(.*)$/);
@@ -489,22 +794,30 @@ function _renderDocxBody(docx, body) {
   return out;
 }
 
-function _docxTable(headers, rows) {
+function _docxTable(headers, rows, opts = {}) {
   const docx = require('docx');
   const { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle } = docx;
   const border = { style: BorderStyle.SINGLE, size: 1, color: 'CCCCCC' };
-  const shading = { fill: 'EEF0F4' };
-  const mkCell = (text, header = false) => new TableCell({
-    children: [new Paragraph({ children: _docxInlineRuns(TextRun, String(text ?? ''), header, 20) })],
+  const fill = _hexColor(opts.headerFill, null);
+  const shading = { fill: fill || 'EEF0F4' };
+  const headColor = fill ? _contrastText(fill) : null;
+  const widths = _colWidths(opts.widths, Math.max(headers.length, ...rows.map((r) => (Array.isArray(r) ? r.length : 0)), 0));
+  const runs = (text, header) => (header && headColor
+    ? _parseInline(text).map((s) => new TextRun({ text: s.text, bold: true, italics: s.italic, size: 20, color: headColor }))
+    : _docxInlineRuns(TextRun, text, header, 20));
+  const mkCell = (text, header = false, i = 0) => new TableCell({
+    children: [new Paragraph({ children: runs(String(text ?? ''), header) })],
     borders: { top: border, bottom: border, left: border, right: border },
     ...(header ? { shading } : {}),
+    ...(widths ? { width: { size: Math.round(widths[i] * 100), type: WidthType.PERCENTAGE } } : {}),
   });
 
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
+    ...(widths ? { columnWidths: widths.map((w) => Math.round(w * 9000)) } : {}),
     rows: [
-      new TableRow({ children: headers.map(h => mkCell(h, true)), tableHeader: true }),
-      ...rows.map(row => new TableRow({ children: row.map(c => mkCell(c)) })),
+      new TableRow({ children: headers.map((h, i) => mkCell(h, true, i)), tableHeader: true }),
+      ...rows.map(row => new TableRow({ children: row.map((c, i) => mkCell(c, false, i)) })),
     ],
   });
 }
@@ -569,6 +882,15 @@ function generateMarkdown(spec) {
       if (!sec || typeof sec !== 'object') continue;
       if (sec.heading) parts.push(`## ${_mdLines(sec.heading).trim()}`);
       if (sec.body) parts.push(_mdLines(sec.body).trim());
+      const bullets = _listItems(sec.bullets);
+      if (bullets.length) parts.push(bullets.map((b) => `${'  '.repeat(b.level)}- ${b.text}`).join('\n'));
+      const numbered = _listItems(sec.numbered);
+      if (numbered.length) parts.push(numbered.map((b) => `${'   '.repeat(b.level)}1. ${b.text}`).join('\n'));
+      for (const note of [_noteBlock(sec.callout, 'title'), _noteBlock(sec.quote, 'by')]) {
+        if (note) parts.push([note.title ? `**${note.title}**` : '', ...note.text.split('\n'), note.by || ''].filter(Boolean).map((l) => `> ${l}`).join('\n'));
+      }
+      const figures = _figureItems(sec.figures);
+      if (figures.length) parts.push(figures.map((f) => `- **${f.value}**${f.label ? ` ${f.label}` : ''}`).join('\n'));
       if (sec.table) parts.push(_mdTable(sec.table.headers, sec.table.rows));
     }
     if (spec.headers || spec.rows) parts.push(_mdTable(spec.headers, spec.rows));
@@ -677,7 +999,14 @@ function _pptTableRows(table) {
 function _pptSlidesOf(spec) {
   if (Array.isArray(spec.slides) && spec.slides.length) return spec.slides.filter((s) => s && typeof s === 'object');
   if (Array.isArray(spec.sections) && spec.sections.length) {
-    return spec.sections.filter((s) => s && typeof s === 'object').map((s) => ({ title: s.heading, body: s.body, bullets: s.bullets, table: s.table, chart: s.chart, image: s.image, notes: s.notes }));
+    return spec.sections.filter((s) => s && typeof s === 'object').map((s) => {
+      const notes = [_noteBlock(s.callout, 'title'), _noteBlock(s.quote, 'by')].filter(Boolean).map((n) => [n.title, n.text, n.by].filter(Boolean).join('\n'));
+      const figures = _figureItems(s.figures).map((f) => `- ${f.value}${f.label ? ` ${f.label}` : ''}`);
+      const body = [s.body, ...notes, ...figures].filter(Boolean).join('\n');
+      const numbered = _listItems(s.numbered);
+      const bullets = numbered.length ? [..._listItems(s.bullets), ...numbered] : s.bullets;
+      return { title: s.heading, body: body || s.body, bullets, table: s.table, chart: s.chart, image: s.image, notes: s.notes };
+    });
   }
   if (typeof spec.content === 'string' && spec.content.trim()) return [{ title: '', body: spec.content }];
   return [];
@@ -795,19 +1124,88 @@ function _pptAddImage(slide, img, theme, area) {
   if (img.caption) slide.addText(_pptText(img.caption, 200), { x: area.x, y: area.y + h + 0.05, w: area.w, h: 0.35, fontFace: theme.fonts.body, fontSize: 12, italic: true, color: theme.colors.muted, align: 'center' });
 }
 
+const _PPT_LAYOUTS = new Set(['title', 'section', 'closing', 'bullets', 'twocolumns', 'picture', 'bignumber', 'table', 'chart']);
+const _pptLayout = (v) => { const k = String(v == null ? '' : v).toLowerCase().replace(/[^a-z]/g, ''); return _PPT_LAYOUTS.has(k) ? k : ''; };
+
+function _pptColumn(v) {
+  const list = Array.isArray(v) ? v : (typeof v === 'string' ? v.split('\n') : []);
+  const bullet = Array.isArray(v);
+  return list.slice(0, PPTX_LIMITS.bullets).map((b) => {
+    const o = b && typeof b === 'object';
+    const text = _pptText(o ? b.text : b, 400).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '');
+    return { text, bullet, level: o ? Math.min(3, Math.max(0, Number(b.level) || 0)) : 0 };
+  }).filter((p) => p.text);
+}
+
+function _pptThemeWith(base, over) {
+  if (!over || typeof over !== 'object') return base;
+  const c = over.colors && typeof over.colors === 'object' ? over.colors : {};
+  const f = over.fonts && typeof over.fonts === 'object' ? over.fonts : {};
+  const colors = { ...base.colors, chart: base.colors.chart.slice() };
+  for (const k of Object.keys(base.colors)) {
+    if (k !== 'chart') colors[k] = _hexColor(c[k], base.colors[k]);
+  }
+  if (colors.accent !== base.colors.accent) {
+    for (const k of ['sectionBackground', 'tableHeader']) {
+      if (!_hexColor(c[k], null) && base.colors[k] === base.colors.accent) colors[k] = colors.accent;
+    }
+    if (colors.chart[0] === base.colors.accent) colors.chart[0] = colors.accent;
+  }
+  const chart = Array.isArray(c.chart) ? c.chart.map((x) => _hexColor(x, null)).filter(Boolean).slice(0, 12) : [];
+  if (chart.length) colors.chart = chart;
+  const font = (v, fallback) => (typeof v === 'string' && /^[A-Za-z0-9 .'-]{1,40}$/.test(v.trim()) ? v.trim() : fallback);
+  return { ...base, colors, fonts: { heading: font(f.heading, base.fonts.heading), body: font(f.body, base.fonts.body) } };
+}
+
+function _pptHeadline(slide, text, theme, area, opts = {}) {
+  const size = _pptFitSize([{ text, bullet: false }], area.w, area.h, opts.size || theme.sizes.body);
+  slide.addText(text, { x: area.x, y: area.y, w: area.w, h: area.h, fontFace: opts.heading ? theme.fonts.heading : theme.fonts.body, fontSize: size, bold: !!opts.bold, color: opts.color || theme.colors.text, align: opts.align || 'left', valign: opts.valign || 'middle', fit: 'shrink' });
+}
+
+function _pptSpecial(slide, s, theme, area) {
+  const gap = 0.3;
+  const rest = s.paras.length || s.chart || s.table || s.image;
+  if (s.layout === 'bignumber' && s.number) {
+    const h = rest ? area.h * 0.5 : area.h;
+    const labelH = s.label ? Math.min(0.9, h * 0.3) : 0;
+    const numH = h - labelH;
+    _pptHeadline(slide, s.number, theme, { x: area.x, y: area.y, w: area.w, h: numH }, { size: Math.min(96, Math.floor(numH * 72 / 1.4)), bold: true, heading: true, color: theme.colors.accent, align: 'center', valign: rest ? 'middle' : 'bottom' });
+    if (s.label) _pptHeadline(slide, s.label, theme, { x: area.x, y: area.y + numH, w: area.w, h: labelH }, { size: theme.sizes.subtitle, color: theme.colors.muted, align: 'center', valign: 'top' });
+    return rest ? { x: area.x, y: area.y + h + gap, w: area.w, h: area.h - h - gap } : null;
+  }
+  if (s.layout === 'twocolumns' && (s.left.length || s.right.length)) {
+    const h = rest ? area.h * 0.58 : area.h;
+    const w = (area.w - gap) / 2;
+    const headH = s.leftTitle || s.rightTitle ? 0.5 : 0;
+    [[s.leftTitle, s.left, area.x], [s.rightTitle, s.right, area.x + w + gap]].forEach(([title, paras, x]) => {
+      if (title) _pptHeadline(slide, title, theme, { x, y: area.y, w, h: headH }, { size: theme.sizes.body + 2, bold: true, heading: true, color: theme.colors.accent, valign: 'bottom' });
+      _pptAddText(slide, paras, theme, { x, y: area.y + headH + (headH ? 0.1 : 0), w, h: h - headH - (headH ? 0.1 : 0) });
+    });
+    return rest ? { x: area.x, y: area.y + h + gap, w: area.w, h: area.h - h - gap } : null;
+  }
+  return area;
+}
+
 function _pptContentSlide(pptx, theme, box, s) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const slide = pptx.addSlide({ masterName: 'QM_CONTENT' });
   const titleW = box.W - box.m * 2 - (theme.logo && theme.logo.on.includes('content') && theme.logo.place === 'top-right' ? theme.logo.w + 0.2 : 0);
   if (s.title) slide.addText(s.title, { x: box.m, y: 0.3, w: titleW, h: 0.85, fontFace: F.heading, fontSize: s.title.length > 55 ? Math.round(S.heading * 0.78) : S.heading, bold: true, color: C.text, valign: 'bottom', fit: 'shrink' });
-  const area = { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top };
+  const area = s.layout ? _pptSpecial(slide, s, theme, { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top }) : { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top };
+  if (!area) { if (s.notes) slide.addNotes(s.notes); return slide; }
   const visuals = [];
   if (s.chart) visuals.push((a) => _pptAddChart(pptx, slide, s.chart, theme, a));
   if (s.table) visuals.push((a) => _pptAddTable(slide, s.table, theme, a));
   if (s.image) visuals.push((a) => _pptAddImage(slide, s.image, theme, a));
   const gap = 0.3;
   let vArea = area;
-  if (s.paras.length && visuals.length) {
+  const stacked = s.layout === 'picture' || s.layout === 'table' || s.layout === 'chart' || s.layout === 'bignumber' || s.layout === 'twocolumns';
+  if (s.paras.length && visuals.length && stacked) {
+    const size = _pptFitSize(s.paras, area.w, area.h * 0.3, theme.sizes.body - 2);
+    const th = Math.min(area.h * 0.3, Math.max(0.5, (s.paras.length * size * 1.6) / 72));
+    vArea = { x: area.x, y: area.y, w: area.w, h: area.h - th - gap };
+    _pptAddText(slide, s.paras, theme, { x: area.x, y: area.y + vArea.h + gap, w: area.w, h: th });
+  } else if (s.paras.length && visuals.length) {
     const tw = area.w * 0.42;
     _pptAddText(slide, s.paras, theme, { x: area.x, y: area.y, w: tw, h: area.h });
     vArea = { x: area.x + tw + gap, y: area.y, w: area.w - tw - gap, h: area.h };
@@ -824,7 +1222,7 @@ function _pptContentSlide(pptx, theme, box, s) {
 
 async function generatePptx(spec, images = [], { theme } = {}) {
   const PptxGenJS = require('pptxgenjs');
-  const th = theme || require('./pptxTheme').loadTheme();
+  const th = _pptThemeWith(theme || require('./pptxTheme').loadTheme(), spec.theme);
   const pptx = new PptxGenJS();
   pptx.layout = th.layout;
   pptx.author = 'QuickMind';
@@ -844,7 +1242,7 @@ async function generatePptx(spec, images = [], { theme } = {}) {
 
   for (const raw of _pptSlidesOf(spec)) {
     if (!room()) break;
-    const layout = String(raw.layout || '').toLowerCase();
+    const layout = _pptLayout(raw.layout);
     const sTitle = _pptText(raw.title || raw.heading, 200);
     if (layout === 'title' || layout === 'section' || layout === 'closing') {
       const s = _pptCoverSlide(pptx, th, box, layout === 'section' ? 'QM_SECTION' : layout === 'closing' ? 'QM_CLOSING' : 'QM_TITLE', sTitle, _pptText(raw.subtitle || raw.body, 300));
@@ -858,8 +1256,13 @@ async function generatePptx(spec, images = [], { theme } = {}) {
       const i = nextImage();
       if (i >= 0) { img = { buffer: images[i].buffer, caption: '', index: i }; usedImages.add(i); }
     }
-    const table = _pptTableRows(raw.table);
-    const base = { title: sTitle, paras: _pptParagraphs(raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000) };
+    const inBody = _splitBodyTables(raw.body);
+    const bodyTables = inBody.tables.filter((t) => !_sameTable(t, raw.table)).map(_pptTableRows).filter(Boolean);
+    const table = _pptTableRows(raw.table) || bodyTables.shift() || null;
+    const base = {
+      title: sTitle, paras: _pptParagraphs(inBody.tables.length ? { ...raw, body: inBody.text } : raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000),
+      ...(layout && layout !== 'bullets' ? { layout, number: _pptText(raw.number, 40), label: _pptText(raw.label, 200), left: _pptColumn(raw.left), right: _pptColumn(raw.right), leftTitle: _pptText(raw.leftTitle, 120), rightTitle: _pptText(raw.rightTitle, 120) } : {}),
+    };
     if (table && table.rows.length > PPTX_LIMITS.tableRows) {
       for (let at = 0; at < table.rows.length && room(); at += PPTX_LIMITS.tableRows) {
         const part = { ...table, rows: table.rows.slice(at, at + PPTX_LIMITS.tableRows) };
@@ -870,6 +1273,12 @@ async function generatePptx(spec, images = [], { theme } = {}) {
     } else {
       _pptContentSlide(pptx, th, box, { ...base, table });
       count++;
+    }
+    for (const extra of bodyTables) {
+      for (let at = 0; at < extra.rows.length && room(); at += PPTX_LIMITS.tableRows) {
+        _pptContentSlide(pptx, th, box, { title: sTitle ? `${sTitle} (continued)` : '', paras: [], table: { ...extra, rows: extra.rows.slice(at, at + PPTX_LIMITS.tableRows) } });
+        count++;
+      }
     }
   }
 
@@ -916,6 +1325,7 @@ function _filenameFor(spec, type) {
 }
 
 async function generateFile(spec, images = [], opts = {}) {
+  spec = require('./fileSpecGuard').cleanSpec(spec);
   const type = _typeOf(spec);
   if (Array.isArray(images) && images.length) {
     let _normOk = 0;

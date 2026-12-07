@@ -1453,6 +1453,11 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec } })}\n\n`);
         _made.file = { filename, size, spec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
+        const _madeNote = fileSpecGuard.madeNote(buffer);
+        if (_madeNote) {
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: `\n\n${_madeNote}` })}\n\n`);
+          fullResponse += `\n\n${_madeNote}`;
+        }
         logger.info('ai', `File generated: ${filename} (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       } catch (e) {
