@@ -1,6 +1,6 @@
 # Running the on-prem server
 
-Last updated: 2026-12-04 21:42 UTC
+Last updated: 2026-12-07 23:00 UTC
 Maintained by: EWP
 Status: draft
 For: operator
@@ -60,6 +60,7 @@ sudo qm-onprem feature dataAnalysis off
 | `voice` | Dictation, spoken commands, read aloud, AI Voice; also hides Dictionary and Snippets | off |
 | `dailyBrief` | The Home card and the morning notification | off |
 | `dataAnalysis` | Calculations and charts in a sandbox | off (being built) |
+| `codeTasks` | Pictures and files made by a short program in the same sandbox. Needs sandbox image 1.3.0 | off |
 
 - The server applies a change within 30 seconds. Apps follow within about 10
   minutes.

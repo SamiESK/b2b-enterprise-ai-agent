@@ -134,3 +134,30 @@ Tests: `infra/sandbox/test_runner.py` checks the filter's program, and inside
 the image (under runsc and under runc in CI) that `unshare`, `setns`,
 `clone3` and `clone` with each namespace flag fail in a job while a thread
 still starts.
+
+## Addendum, 2026-12-07: the sandbox also gives back files (image 1.3.0)
+
+The same sandbox now serves a second use, code tasks (#182): a program that
+makes a picture or a file. The isolation is the same for both uses: gVisor,
+no network, a new user per job, the seccomp filter and the limits above.
+
+What is new is on the way out. When the API asks for files, the runner reads
+each file the job left with the same no-follow, regular-file-only read as
+for charts, and checks it by its content: PNG, JPEG, SVG, PDF, DOCX, XLSX,
+PPTX, CSV and TXT only. It refuses an Office file with macros, an SVG with a
+script or a reference outside the file, a PDF with a JavaScript or launch
+action in plain sight, a file over `SANDBOX_OUT_FILE_BYTES` (5 MB), more
+than `SANDBOX_MAX_OUT_FILES` (5) files, and files past
+`SANDBOX_OUT_TOTAL_BYTES` (8 MB) together. Each refusal is returned with the
+file's name and a reason, so the answer can say it. The API checks type and
+size again before it keeps or sends a file. A job that does not ask for
+files is answered exactly as before.
+
+The image adds pypdf, reportlab, python-docx, python-pptx and qrcode, with
+lxml, charset-normalizer, typing-extensions and xlsxwriter as their
+dependencies, all pinned by hash. More code inside the sandbox is more code
+a job can attack, but only inside the same walls.
+
+The `codeTasks` company switch is separate from `dataAnalysis` and off
+unless set.
+
