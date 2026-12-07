@@ -32,7 +32,7 @@ An entry:
 - Area: server
 - Needs: server update | a setting
 - Effect: with the new company switch `toolChaining` on (and data analysis on), a lookup can calculate and chart what it found in the same answer, for example work orders per month from a data source as a chart. The data goes to the sandbox from the server, not through the AI. With the switch off nothing changes.
-- Pull request: #PR
+- Pull request: #203
 
 ## v1.2.0-rc.2, 2026-12-05
 
