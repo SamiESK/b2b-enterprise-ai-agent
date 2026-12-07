@@ -690,6 +690,7 @@ async function generateDocx(spec, images = []) {
     if (section.table) {
       target.push(_docxTable(section.table.headers || [], section.table.rows || [], section.table));
     }
+    if (section.diagram) target.push(...require('./diagramLayout').docxDiagram(docx, section.diagram, spec.theme && spec.theme.colors), new Paragraph({ text: '' }));
     const secImg = _resolveImage(section.image, images);
     if (secImg) {
       target.push(..._docxImage(docx, secImg.buffer, secImg.caption)); usedImages.add(secImg.index);
@@ -1005,7 +1006,7 @@ function _pptSlidesOf(spec) {
       const body = [s.body, ...notes, ...figures].filter(Boolean).join('\n');
       const numbered = _listItems(s.numbered);
       const bullets = numbered.length ? [..._listItems(s.bullets), ...numbered] : s.bullets;
-      return { title: s.heading, body: body || s.body, bullets, table: s.table, chart: s.chart, image: s.image, notes: s.notes };
+      return { title: s.heading, body: body || s.body, bullets, table: s.table, chart: s.chart, image: s.image, notes: s.notes, ...(s.diagram ? { layout: 'diagram', diagram: s.diagram } : {}) };
     });
   }
   if (typeof spec.content === 'string' && spec.content.trim()) return [{ title: '', body: spec.content }];
@@ -1124,7 +1125,7 @@ function _pptAddImage(slide, img, theme, area) {
   if (img.caption) slide.addText(_pptText(img.caption, 200), { x: area.x, y: area.y + h + 0.05, w: area.w, h: 0.35, fontFace: theme.fonts.body, fontSize: 12, italic: true, color: theme.colors.muted, align: 'center' });
 }
 
-const _PPT_LAYOUTS = new Set(['title', 'section', 'closing', 'bullets', 'twocolumns', 'picture', 'bignumber', 'table', 'chart']);
+const _PPT_LAYOUTS = new Set(['title', 'section', 'closing', 'bullets', 'twocolumns', 'picture', 'bignumber', 'table', 'chart', 'diagram']);
 const _pptLayout = (v) => { const k = String(v == null ? '' : v).toLowerCase().replace(/[^a-z]/g, ''); return _PPT_LAYOUTS.has(k) ? k : ''; };
 
 function _pptColumn(v) {
@@ -1197,9 +1198,10 @@ function _pptContentSlide(pptx, theme, box, s) {
   if (s.chart) visuals.push((a) => _pptAddChart(pptx, slide, s.chart, theme, a));
   if (s.table) visuals.push((a) => _pptAddTable(slide, s.table, theme, a));
   if (s.image) visuals.push((a) => _pptAddImage(slide, s.image, theme, a));
+  if (s.diagram) visuals.push((a) => require('./diagramLayout').drawPptDiagram(slide, s.diagram, theme, a));
   const gap = 0.3;
   let vArea = area;
-  const stacked = s.layout === 'picture' || s.layout === 'table' || s.layout === 'chart' || s.layout === 'bignumber' || s.layout === 'twocolumns';
+  const stacked = s.layout === 'picture' || s.layout === 'table' || s.layout === 'chart' || s.layout === 'bignumber' || s.layout === 'twocolumns' || s.layout === 'diagram';
   if (s.paras.length && visuals.length && stacked) {
     const size = _pptFitSize(s.paras, area.w, area.h * 0.3, theme.sizes.body - 2);
     const th = Math.min(area.h * 0.3, Math.max(0.5, (s.paras.length * size * 1.6) / 72));
@@ -1260,7 +1262,7 @@ async function generatePptx(spec, images = [], { theme } = {}) {
     const bodyTables = inBody.tables.filter((t) => !_sameTable(t, raw.table)).map(_pptTableRows).filter(Boolean);
     const table = _pptTableRows(raw.table) || bodyTables.shift() || null;
     const base = {
-      title: sTitle, paras: _pptParagraphs(inBody.tables.length ? { ...raw, body: inBody.text } : raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000),
+      title: sTitle, paras: _pptParagraphs(inBody.tables.length ? { ...raw, body: inBody.text } : raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000), diagram: raw.diagram || null,
       ...(layout && layout !== 'bullets' ? { layout, number: _pptText(raw.number, 40), label: _pptText(raw.label, 200), left: _pptColumn(raw.left), right: _pptColumn(raw.right), leftTitle: _pptText(raw.leftTitle, 120), rightTitle: _pptText(raw.rightTitle, 120) } : {}),
     };
     if (table && table.rows.length > PPTX_LIMITS.tableRows) {
@@ -1349,6 +1351,8 @@ async function generateFile(spec, images = [], opts = {}) {
     case 'pptx': buffer = await generatePptx(spec, images || [], { theme: opts.theme || require('./pptxTheme').loadTheme({ companyId: opts.companyId }) }); break;
     default:     buffer = Buffer.from(spec.content || '', 'utf8'); break;
   }
+  const notes = require('./fileSpecGuard').specNotes(spec);
+  if (notes.length) require('./fileSpecGuard').recordMade(buffer, { notes });
   const filename = _filenameFor(spec, type);
   return { buffer, mime: MIME[type] || 'application/octet-stream', filename };
 }

@@ -27,6 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Editable diagrams in PowerPoint and Word
+- Requested by: GOFSCO
+- Area: server | desktop | docs
+- Needs: server update, app update
+- Effect: A slide or a Word section can hold a flow chart, org chart, timeline, cycle, layer diagram or 2x2 matrix. In PowerPoint every box and arrow is a real shape that can be clicked and edited, in the deck colours. In Word the diagram is built as a table. A diagram that is too big or broken becomes a bullet list and the answer says why. Files without a diagram look as before.
+- Issue: #173, #172
+- Pull request: (this one)
+
 ### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
 - Requested by: GOFSCO
 - Area: server | docs
