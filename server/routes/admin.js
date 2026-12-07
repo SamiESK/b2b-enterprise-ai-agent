@@ -752,6 +752,7 @@ router.put('/companies/:id/features', async (req, res) => {
 });
 
 router.use('/companies/:id/library', require('./libraryAdmin'));
+router.use('/companies/:id/web-search', require('./webSearchAdmin'));
 
 const companyPrompts = require('../companyPrompts');
 

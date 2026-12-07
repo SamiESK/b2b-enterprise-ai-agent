@@ -912,6 +912,7 @@ const STATEMENTS = [
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `ALTER TABLE company_ai_settings ENABLE ROW LEVEL SECURITY`,
+  `ALTER TABLE company_ai_settings ADD COLUMN IF NOT EXISTS web_search JSONB NOT NULL DEFAULT '{}'::jsonb`,
   `CREATE TABLE IF NOT EXISTS company_requests (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     company_id        UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,

@@ -669,6 +669,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _assistantNudge = assistantCaps.nudgeBlock(_assistantAsked);
 
     const fullContext = userCtx + timeCtx + _planCapsCtx + styleCtx + writingRulesCtx + integrationContext + assistantCtx + continuityCtx + preferencesCtx + recentActivityCtx + sessionContext + openLoopsCtx + memoryContext + meetingsCtx + googleLiveCtx + recallCtx + remindersCtx + tasksCtx + notesCtx + _emailFactGuard + _assistantNudge;
+    const _webSearch = req.company ? await require('../webSearchSettings').current(req.company.id).catch(() => null) : null;
     const _webContext = timeCtx + _planCapsCtx + writingRulesCtx;
     const _ctxReadyMs = Date.now() - _t0;
     logger.info('ai', `[TIMING] context ready, starting stream: ${_ctxReadyMs}ms total`);
@@ -733,6 +734,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       companyName: req.company ? (req.company.agentName || req.company.name) : null,
       featuresNote: req.company ? offNote(await companyFeatures.current(req.company.id).catch(() => null), { assistant: _assistantOn }) : '',
       reportCut: true,
+      webSearch: _webSearch,
     };
     if (_plan.premiumModels && routingOpts.allowPremium === false) {
       const _pickedId = OPENROUTER.models[_effectiveModel];
@@ -946,7 +948,13 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           }
           continue;
         }
-        if (event.type === 'sources') { _sources = event.sources; res.write(`data: ${JSON.stringify(event)}\n\n`); continue; }
+        if (event.type === 'sources') {
+          const _ranked = require('../webSources').orderSources(event.sources, _webSearch);
+          if (_ranked.blocked || _ranked.merged) logger.info('ai', `[sources] ${_ranked.blocked} from blocked sites left out, ${_ranked.merged} repeat(s) of the same story merged`);
+          _sources = _ranked.sources;
+          res.write(`data: ${JSON.stringify({ ...event, sources: _sources })}\n\n`);
+          continue;
+        }
         if (event.type === 'chunk' && _joiner) {
           event.content = _joiner.push(sanitizeOutput(event.content));
           if (!event.content) continue;

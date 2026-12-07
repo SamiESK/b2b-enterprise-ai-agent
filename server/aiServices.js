@@ -931,14 +931,14 @@ async function* fastChatCompletionStream(systemPrompt, userMessage, routingOpts 
   const model = _onUserKey(_companyTask(_clampToPlan(_maybeWebModel(_selectModel(routingOpts), routingOpts), routingOpts), routingOpts));
   yield { __modelUsed: _modelDisplayName(model), __modelId: model.id, __clamped: !!model._clamped };
   logger.info('ai', `Routing via ${_routeName(model.id)}: ${model.id}${routingOpts.web ? ' +web' : ''}${model._clamped ? ' (clamped→base:free)' : ''}`);
-  yield* llmStream(systemPrompt, userMessage, model.id, { web: !!routingOpts.web, reportCut: !!routingOpts.reportCut });
+  yield* llmStream(systemPrompt, userMessage, model.id, { web: !!routingOpts.web, reportCut: !!routingOpts.reportCut, webSearch: routingOpts.webSearch });
 }
 
 async function* fastChatCompletionStreamWithHistory(systemPrompt, messages, routingOpts = {}) {
   const model = _onUserKey(_companyTask(_clampToPlan(_maybeWebModel(_selectModel(routingOpts), routingOpts), routingOpts), routingOpts));
   yield { __modelUsed: _modelDisplayName(model), __modelId: model.id, __clamped: !!model._clamped };
   logger.info('ai', `Routing via ${_routeName(model.id)} (history): ${model.id}${routingOpts.web ? ' +web' : ''}${model._clamped ? ' (clamped→base:free)' : ''}`);
-  yield* llmStreamWithHistory(systemPrompt, messages, model.id, { web: !!routingOpts.web, reportCut: !!routingOpts.reportCut });
+  yield* llmStreamWithHistory(systemPrompt, messages, model.id, { web: !!routingOpts.web, reportCut: !!routingOpts.reportCut, webSearch: routingOpts.webSearch });
 }
 
 const chatCompletionWithMessages = backgroundCompletionWithMessages;

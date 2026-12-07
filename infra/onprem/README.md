@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-04 21:53 UTC
+Last updated: 2026-12-07 20:01 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -288,6 +288,32 @@ sudo qm-onprem agent-name --clear          # removes it; the agent uses the comp
 The company name stays separate: setting or clearing the agent name does not
 change it. The server applies the change within 30 seconds. With more than one
 company on the server, set `QM_COMPANY=<company id>`.
+
+### Web search sites and location
+
+Sites the agent must not search, sites it should look at first, and the place
+used for local results. With none set, web search works as before.
+
+```bash
+sudo qm-onprem web-search                               # blocked sites, preferred sites, location
+sudo qm-onprem web-search block example.com other.org   # never search or show these sites
+sudo qm-onprem web-search unblock example.com
+sudo qm-onprem web-search prefer example.com            # search and show these first
+sudo qm-onprem web-search unprefer example.com
+sudo qm-onprem web-search location SA Riyadh            # two-letter country code, city optional
+sudo qm-onprem web-search location --clear
+```
+
+- Sites are plain names like `example.com`, with no `https://`, path or port.
+  A site includes its subdomains. Up to 100 blocked and 20 preferred sites; a
+  site cannot be in both lists.
+- Preferred sites are not the only sites searched: other sites still appear,
+  after them.
+- Blocked sites and the location go to the AI provider's search tool when it
+  takes them (Anthropic does). With other providers the agent is told about
+  them, and links from blocked sites are left out of the answer.
+- The server applies a change within 30 seconds. With more than one company on
+  the server, set `QM_COMPANY=<company id>`.
 
 ### Usage ledger (costing)
 
