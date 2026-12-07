@@ -32,7 +32,7 @@ An entry:
 - Area: server | infra
 - Needs: server update | a setting
 - Effect: Each company can block sites from web search, name sites to look at first, and set a country and city for local results (`qm-onprem web-search`). Answers now cite the original publisher over an aggregator or re-post, use more than one outlet for news, and show the same story from the same publisher once. With no settings, the request to the AI provider is unchanged.
-- Pull request: #PR
+- Pull request: #205
 
 ## v1.2.0-rc.2, 2026-12-05
 
