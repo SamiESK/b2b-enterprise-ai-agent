@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-07 18:40 UTC
+Last updated: 2026-12-07 19:10 UTC
 Maintained by: EWP
 Status: agreed
 
@@ -73,12 +73,12 @@ addresses, names or user data.
 | Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | idea | |
 | Diagrams from content: flowcharts, org charts, architecture, timelines, mind maps | #172 | EWP | High | M | idea | |
 | Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | idea | |
-| Image generation and editing | #174 | EWP | Medium | M | idea | |
+| Image generation and editing | #174 | EWP | Medium | M | reviewed | [Review](reviews/2026-12-07-image-generation.md). |
 | Pictures and charts shown inline in the chat | #175 | EWP | High | S | idea | |
 | Better web and news sources | #176 | EWP | Low | S | idea | |
 | General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | reviewed | [Review](reviews/2026-12-07-general-sandbox.md). Builds on the data analysis sandbox |
-| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | idea | Needs limits on size, type and addresses |
-| Tool chaining: several tools in one answer | #184 | EWP | High | L | idea | Change in the core request flow |
+| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | reviewed | [Review](reviews/2026-12-07-web-fetch.md). Needs limits on size, type and addresses |
+| Tool chaining: several tools in one answer | #184 | EWP | High | L | reviewed | [Review](reviews/2026-12-07-tool-chaining.md). Change in the core request flow |
 | Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | idea | Mostly desktop work |
 | Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | idea | Counts only, no user text |
 | Approved skills from solved requests | #187 | EWP | Medium | M | idea | Needs company skills (#122) and #182; a person approves each one |
