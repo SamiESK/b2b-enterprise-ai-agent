@@ -4,7 +4,7 @@ const { pool } = require('./db');
 const logger = require('./logger');
 
 const FEATURE = 'longTasks';
-const KINDS = Object.freeze(['data_job']);
+const KINDS = Object.freeze(['data_job', 'calculation']);
 const OPEN = Object.freeze(['queued', 'running']);
 const ENDED = Object.freeze(['done', 'failed', 'cancelled']);
 const CANCEL_CHANNEL = 'long-task:cancel';
@@ -50,6 +50,7 @@ function publicTask(row) {
     state: row.state,
     conversationId: row.conversation_id || null,
     source: (row.input && row.input.source) || null,
+    files: row.input && Array.isArray(row.input.outputs) ? row.input.outputs.map((f) => ({ name: f.name, mime: f.mime, size: f.size })) : [],
     progress: row.progress || null,
     stepsDone: Number(row.steps_done) || 0,
     stepsPlanned: row.steps_planned == null ? null : Number(row.steps_planned),
@@ -84,7 +85,21 @@ async function budgetBlock(companyId, { get } = {}) {
   return b.reached ? { code: 'budget_reached', message: BUDGET_REACHED } : null;
 }
 
-async function create({ userId, companyId = null, conversationId = null, kind, request = '', input = {}, checkpoint = {}, costCapUsd, wallMs, priceVersion = null }, { db = pool, env = process.env } = {}) {
+const LOCK_WAIT_MS = 5000;
+
+async function _openOfKind(client, { userId, companyId, kind, perKind }) {
+  const { rows } = await client.query(
+    `SELECT count(*) FILTER (WHERE user_id = $1)::int AS mine,
+            count(*) FILTER (WHERE $2::uuid IS NOT NULL AND company_id = $2)::int AS org
+       FROM long_tasks
+      WHERE kind = $3 AND state IN ('queued', 'running') AND (user_id = $1 OR ($2::uuid IS NOT NULL AND company_id = $2))`,
+    [userId, companyId || null, kind]);
+  if (rows[0].mine >= perKind.perUser) return perKind.userCode || 'too_many';
+  if (companyId && rows[0].org >= perKind.perCompany) return perKind.companyCode || 'company_busy';
+  return null;
+}
+
+async function create({ userId, companyId = null, conversationId = null, kind, request = '', input = {}, checkpoint = {}, costCapUsd, wallMs, priceVersion = null, perKind = null }, { db = pool, env = process.env, lockWaitMs = LOCK_WAIT_MS } = {}) {
   if (!KINDS.includes(kind)) throw new Error(`unknown long task kind: ${kind}`);
   const L = limits(env);
   const cap = Number(costCapUsd);
@@ -92,8 +107,16 @@ async function create({ userId, companyId = null, conversationId = null, kind, r
   const client = await db.connect();
   try {
     await client.query('BEGIN');
+    await client.query(`SELECT set_config('lock_timeout', $1, true)`, [`${Math.max(1, Math.round(lockWaitMs))}ms`]);
     if (companyId) await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`long_tasks:company:${companyId}`]);
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`long_tasks:user:${userId}`]);
+    if (perKind) {
+      const code = await _openOfKind(client, { userId, companyId, kind, perKind });
+      if (code) {
+        await client.query('ROLLBACK');
+        return { ok: false, code };
+      }
+    }
     const { rows: q } = await client.query(
       `SELECT count(*)::int AS n FROM long_tasks WHERE user_id = $1 AND state = 'queued'`, [userId]);
     if (q[0].n >= L.queuedPerUser) {
@@ -119,6 +142,10 @@ async function create({ userId, companyId = null, conversationId = null, kind, r
     return { ok: true, task: rows[0] };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
+    if (e && e.code === '55P03') {
+      logger.warn('long-tasks', `Saving a ${kind} long task waited over ${lockWaitMs} ms for its start check`);
+      return { ok: false, code: 'busy' };
+    }
     throw e;
   } finally {
     client.release();
@@ -162,7 +189,7 @@ async function claim({ runner, now = new Date(), env = process.env, budget = bud
         const attempts = Number(row.attempts) + (interrupted ? 1 : 0);
         if (interrupted && attempts >= L.maxAttempts) {
           const { rows } = await client.query(
-            `UPDATE long_tasks SET state = 'failed', attempts = $2, lease_until = NULL, runner = NULL, checkpoint = '{}'::jsonb,
+            `UPDATE long_tasks SET state = 'failed', attempts = $2, lease_until = NULL, runner = NULL, checkpoint = '{}'::jsonb, input = input - 'files',
                     error = $3, progress = NULL, finished_at = $4, updated_at = $4
               WHERE id = $1 RETURNING *`,
             [row.id, attempts, 'It was interrupted too many times.', now]);
@@ -174,7 +201,7 @@ async function claim({ runner, now = new Date(), env = process.env, budget = bud
           const block = blocks.get(row.company_id);
           if (block) {
             const { rows } = await client.query(
-              `UPDATE long_tasks SET state = 'failed', attempts = $2, lease_until = NULL, runner = NULL, checkpoint = '{}'::jsonb,
+              `UPDATE long_tasks SET state = 'failed', attempts = $2, lease_until = NULL, runner = NULL, checkpoint = '{}'::jsonb, input = input - 'files',
                       error = $3, progress = NULL, finished_at = $4, updated_at = $4
                 WHERE id = $1 RETURNING *`,
               [row.id, attempts, block.message, now]);
@@ -247,7 +274,7 @@ async function finish(id, runner, { state, error = null, progress = null, spentU
   if (!ENDED.includes(state)) throw new Error(`not an end state: ${state}`);
   const { rows } = await db.query(
     `UPDATE long_tasks SET state = $3, error = $4, progress = $5, spent_usd = COALESCE($6, spent_usd),
-            result_message_pos = $7, checkpoint = '{}'::jsonb, lease_until = NULL, runner = NULL,
+            result_message_pos = $7, checkpoint = '{}'::jsonb, input = input - 'files', lease_until = NULL, runner = NULL,
             finished_at = NOW(), updated_at = NOW()
       WHERE id = $1 AND runner = $2 AND state = 'running'
       RETURNING *`,
@@ -272,6 +299,7 @@ async function requestCancel(userId, id, { db = pool } = {}) {
         state = CASE WHEN state = 'queued' THEN 'cancelled' ELSE state END,
         finished_at = CASE WHEN state = 'queued' THEN NOW() ELSE finished_at END,
         checkpoint = CASE WHEN state = 'queued' THEN '{}'::jsonb ELSE checkpoint END,
+        input = CASE WHEN state = 'queued' THEN input - 'files' ELSE input END,
         progress = CASE WHEN state = 'queued' THEN 'Cancelled' ELSE 'Cancelling' END,
         updated_at = NOW()
       WHERE id = $1 AND user_id = $2 AND state IN ('queued', 'running')
@@ -288,18 +316,20 @@ function _sourceCancel() {
   return require('./dataSourceJobs').create({ callTool: M.callTool, taskCall: M.taskCall, resultText: M.resultText }).cancel;
 }
 
-async function cancelAllFor({ userId = null, companyId = null, why = 'Cancelled' } = {}, { db = pool, cancel = null, waitMs = SOURCE_CANCEL_MS } = {}) {
+async function cancelAllFor({ userId = null, companyId = null, conversationId = null, kind = null, why = 'Cancelled' } = {}, { db = pool, cancel = null, waitMs = SOURCE_CANCEL_MS } = {}) {
   if (!userId && !companyId) return 0;
   const { rows: running } = await db.query(
     `UPDATE long_tasks SET cancel_requested = true, progress = $3, updated_at = NOW()
       WHERE state = 'running' AND ($1::uuid IS NULL OR user_id = $1) AND ($2::uuid IS NULL OR company_id = $2)
+        AND ($4::text IS NULL OR conversation_id = $4) AND ($5::text IS NULL OR kind = $5)
       RETURNING id, user_id, input`,
-    [userId, companyId, _clip(why, LABEL_MAX)]);
+    [userId, companyId, _clip(why, LABEL_MAX), conversationId, kind]);
   const { rows: queued } = await db.query(
-    `UPDATE long_tasks SET state = 'cancelled', cancel_requested = true, progress = $3, error = $3, finished_at = NOW(), checkpoint = '{}'::jsonb, updated_at = NOW()
+    `UPDATE long_tasks SET state = 'cancelled', cancel_requested = true, progress = $3, error = $3, finished_at = NOW(), checkpoint = '{}'::jsonb, input = input - 'files', updated_at = NOW()
       WHERE state = 'queued' AND ($1::uuid IS NULL OR user_id = $1) AND ($2::uuid IS NULL OR company_id = $2)
+        AND ($4::text IS NULL OR conversation_id = $4) AND ($5::text IS NULL OR kind = $5)
       RETURNING id, user_id, input`,
-    [userId, companyId, _clip(why, ERROR_MAX)]);
+    [userId, companyId, _clip(why, ERROR_MAX), conversationId, kind]);
   for (const r of running) await _publishCancel(r.id);
   const all = [...running, ...queued].filter((r) => r.input && r.input.serverId && r.input.job);
   if (all.length) {
@@ -308,6 +338,17 @@ async function cancelAllFor({ userId = null, companyId = null, why = 'Cancelled'
     await Promise.race([done, new Promise((r) => { const t = setTimeout(r, waitMs); if (t.unref) t.unref(); })]);
   }
   return running.length + queued.length;
+}
+
+async function removeForChat(userId, conversationId = null, { db = pool, cancel = null, waitMs = SOURCE_CANCEL_MS } = {}) {
+  if (!userId) return { removed: 0, tasks: [] };
+  const { rows: ids } = await db.query(
+    `SELECT id, kind, input FROM long_tasks WHERE user_id = $1 AND ($2::text IS NULL OR conversation_id = $2)`, [userId, conversationId]);
+  if (!ids.length) return { removed: 0, tasks: [] };
+  if (conversationId) await cancelAllFor({ userId, conversationId, why: 'Stopped: the chat was deleted' }, { db, cancel, waitMs });
+  else await cancelAllFor({ userId, why: 'Stopped: the chats were deleted' }, { db, cancel, waitMs });
+  const { rows: gone } = await db.query(`DELETE FROM long_tasks WHERE id = ANY($1::uuid[]) RETURNING id, kind, input`, [ids.map((r) => r.id)]);
+  return { removed: gone.length, tasks: gone };
 }
 
 async function get(userId, id, { db = pool } = {}) {
@@ -321,9 +362,13 @@ async function steps(taskId, { db = pool, limit = 100 } = {}) {
   return rows.reverse().map((s) => ({ at: new Date(s.at).toISOString(), kind: s.kind, label: s.label, ok: s.ok, ms: s.ms }));
 }
 
+const PUBLIC_COLUMNS = `id, kind, state, conversation_id, progress, steps_done, steps_planned, spent_usd, cost_cap_usd, cancel_requested,
+  error, delivered, created_at, started_at, finished_at,
+  jsonb_strip_nulls(jsonb_build_object('source', input->'source', 'outputs', input->'outputs')) AS input`;
+
 async function list(userId, { db = pool, limit = 20 } = {}) {
   const { rows } = await db.query(
-    `SELECT * FROM long_tasks WHERE user_id = $1
+    `SELECT ${PUBLIC_COLUMNS} FROM long_tasks WHERE user_id = $1
       AND (state IN ('queued', 'running') OR finished_at > NOW() - interval '7 days')
       ORDER BY created_at DESC LIMIT $2`,
     [userId, limit]);
@@ -332,7 +377,7 @@ async function list(userId, { db = pool, limit = 20 } = {}) {
 
 async function pendingResults(userId, { db = pool } = {}) {
   const { rows } = await db.query(
-    `SELECT * FROM long_tasks WHERE user_id = $1 AND delivered = false AND state IN ('done', 'failed', 'cancelled')
+    `SELECT ${PUBLIC_COLUMNS} FROM long_tasks WHERE user_id = $1 AND delivered = false AND state IN ('done', 'failed', 'cancelled')
       ORDER BY finished_at LIMIT 20`,
     [userId]);
   return rows;
@@ -359,7 +404,7 @@ function promptBlock(rows) {
   if (!list.length) return '';
   const lines = list.map((r) => {
     const t = publicTask(r);
-    const what = t.source ? `a job on ${_clip(t.source, 60).replace(/["[\]\n]/g, '')}` : 'a background job';
+    const what = r.kind === 'calculation' ? 'a background calculation' : t.source ? `a job on ${_clip(t.source, 60).replace(/["[\]\n]/g, '')}` : 'a background job';
     const when = t.createdAt ? ` started ${t.createdAt.slice(0, 16).replace('T', ' ')} UTC` : '';
     const state = t.state === 'running' ? 'running' : t.state === 'queued' ? 'waiting to start' : t.state === 'done' ? 'finished: its answer is in its chat' : t.state;
     const progress = t.state === 'running' && t.progress ? `\n  last progress line:\n  │ ${_clip(t.progress, 120).replace(/[\r\n]+/g, ' ')}` : '';
@@ -371,5 +416,5 @@ function promptBlock(rows) {
 module.exports = {
   FEATURE, KINDS, OPEN, ENDED, CANCEL_CHANNEL, BUDGET_REACHED, BUDGET_UNCHECKED,
   limits, budgetBlock, publicTask, enabledFor, create, claim, renew, save, addStep, release, finish,
-  requestCancel, cancelAllFor, get, steps, list, pendingResults, markDelivered, prune, promptBlock,
+  requestCancel, cancelAllFor, removeForChat, get, steps, list, pendingResults, markDelivered, prune, promptBlock,
 };

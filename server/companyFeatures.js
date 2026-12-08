@@ -154,6 +154,9 @@ async function set(companyId, body, { db = pool } = {}) {
   if (changed.includes('longTasks') && !after.longTasks.on) {
     await require('./longTasks').cancelAllFor({ companyId: id, why: 'Stopped: long tasks were turned off for the organization' })
       .catch((e) => logger.warn('features', `company ${id}: stopping its long tasks failed: ${e && e.message}`));
+  } else if (changed.includes('dataAnalysis') && !after.dataAnalysis.on) {
+    await require('./longTasks').cancelAllFor({ companyId: id, kind: 'calculation', why: 'Stopped: data analysis was turned off for the organization' })
+      .catch((e) => logger.warn('features', `company ${id}: stopping its background calculations failed: ${e && e.message}`));
   }
   return { features: after, changed };
 }

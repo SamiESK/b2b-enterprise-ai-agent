@@ -505,13 +505,17 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const [recentNarratives, pinnedPreferences, openLoops, writingRules, recentMeetings, recentConvTitles, rawSessionMsgs, upcomingReminders, userNotes, scheduledTasks, meetingsIndex, orgSources] = await fastContextPromise;
     const _orgTools = (orgSources && orgSources.sources.length) ? require('../companyMcp').stepTools(orgSources.sources, userId) : null;
     if (_orgTools && !skipSave && req.company) _orgTools.jobs = await require('../longTasks').enabledFor(req.company.id);
-    const _startJobs = async (found, model = null) => {
-      if (!(found && found.pending && found.pending.length)) return '';
+    const _jobConv = async () => {
       if (!activeConvId) {
         activeConvId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         await setActiveConversationId(userId, activeConvId);
         require('../usageLedger').setConversation(_costTxn, activeConvId);
       }
+      return activeConvId;
+    };
+    const _startJobs = async (found, model = null) => {
+      if (!(found && found.pending && found.pending.length)) return '';
+      await _jobConv();
       return require('../longTaskStart').startFromLookup(found, {
         userId, companyId: req.company.id, conversationId: activeConvId, request: command,
         model: model || require('../modelTable').DEFAULTS.companySmart,
@@ -931,6 +935,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                background: (!skipSave && req.company) ? await require('../longTaskCalc').offerFor(req.company.id) : null,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'analysis', label: `${st.label}…`, step: true });
@@ -938,6 +943,13 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               });
               _analysisCtx = _an.context;
               _analysisCharts = _an.charts;
+              if (_an.result && _an.result.background) {
+                _analysisCtx = await require('../longTaskCalc').startFromAnalysis(_an, {
+                  userId, companyId: req.company.id, conversationId: await _jobConv(), request: command,
+                  model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                  onStarted: (task) => _sse({ type: 'long_task', task }),
+                });
+              }
             } catch (e) {
               logger.warn('ai', `[analysis] failed: ${e.message}`);
               _analysisCtx = _AN.resultsContext(null, event.query);

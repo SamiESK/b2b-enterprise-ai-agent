@@ -1,6 +1,6 @@
 # Long tasks
 
-Last updated: 2026-12-05 09:58 UTC
+Last updated: 2026-12-08 12:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -34,6 +34,33 @@ they ask: the data source itself says that its answer will take a while.
   and when the company or the account is deleted.
 - What the data source sends is treated as data, never as instructions.
 
+## Background calculations
+A data analysis calculation can also run as a long task, when both data
+analysis and long tasks are on for the company. The AI that writes the
+calculation chooses it when the work does not fit in one answer. Details are
+in [Data analysis](data-analysis.md). In short:
+- The data files go with the job and are deleted when it ends (done, failed
+  or cancelled).
+- It runs the same calculation loop with more runs and more time, and saves
+  its progress after each run. After a restart it continues with the runs it
+  has left; the runs already made stay counted.
+- The answer, and a list of the chart and table files, go into the same chat;
+  the files can be downloaded with `GET /api/long-tasks/<id>/files/<name>`
+  for 24 hours. The task's `files` field lists them.
+- Cancel stops the loop and the run in the sandbox at once.
+- Deleting the chat deletes its jobs (data source jobs too), their inputs and
+  their files. If a job is just saving its files when the chat is deleted,
+  it removes them itself and writes nothing. Turning data analysis off for
+  the company cancels its background calculations.
+- The per-person and per-company counts are checked when the job is saved,
+  in the same short database transaction, with locks that end with it. A
+  start uses one database connection and never waits for a second one, so
+  many starts at once cannot use up the connection pool. A start that waits
+  more than 5 seconds for the check is refused with a plain line: the
+  server was too busy to save the job.
+- The task list and the pending results read only what the app shows, not
+  the job's data files.
+
 ## Limits (defaults; each an environment setting on the server)
 | Limit | Default | Setting |
 |---|---|---|
@@ -46,6 +73,11 @@ they ask: the data source itself says that its answer will take a while.
 | Longest a check waits for a free data source slot | 2 seconds (then it tries at the next check) | `LONG_TASK_POLL_WAIT_MS` |
 | Longest a data source job may take | 15 minutes | `LONG_TASK_DATA_JOB_MINUTES` |
 | Most a job may spend on AI | $0.50 | `LONG_TASK_DATA_JOB_CAP_USD` |
+| Runs of one background calculation | 10 (at most 30) | `LONG_CALC_RUNS` |
+| Longest a background calculation may take | 15 minutes | `LONG_CALC_MINUTES` |
+| Most a background calculation may spend on AI | $1.00 | `LONG_CALC_CAP_USD` |
+| Background calculations per person (running or waiting) | 1 | `LONG_CALCS_PER_USER` |
+| Background calculations per company (running or waiting) | 2 | `LONG_CALCS_PER_COMPANY` |
 | Finished jobs kept | 30 days (labels and costs only) | `LONG_TASK_KEEP_DAYS` |
 
 Cost limits fail closed: when the price of the AI model is not in the
@@ -116,6 +148,6 @@ to build first.
   client needs them.
 
 ## Related
-- #123, #111
+- #123, #111, #167
 - [MCP data sources](mcp-data-sources.md), [Company switches](company-switches.md),
   [Scheduled tasks](scheduled-tasks.md), [Reminders](reminders.md)

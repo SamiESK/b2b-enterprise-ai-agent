@@ -6,7 +6,7 @@ const STATEMENTS = [
     user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     company_id         UUID REFERENCES companies(id) ON DELETE CASCADE,
     conversation_id    TEXT,
-    kind               TEXT NOT NULL CHECK (kind IN ('data_job', 'research')),
+    kind               TEXT NOT NULL CHECK (kind IN ('data_job', 'research', 'calculation')),
     state              TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done', 'failed', 'cancelled')),
     request            TEXT NOT NULL DEFAULT '',
     input              JSONB NOT NULL DEFAULT '{}'::jsonb,

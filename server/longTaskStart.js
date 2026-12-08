@@ -10,6 +10,7 @@ const WHY = {
   company_busy: 'their organization has as many long tasks waiting as allowed; they can ask again when some have finished',
   too_many: 'they already have as many long tasks waiting as allowed; they can ask again when one has finished',
   unpriced: 'the price of the AI model their organization uses is not known to this server, so no job may run on it',
+  busy: 'the server was too busy to save the job just now; they can try again in a moment',
   failed: 'the server could not save the job',
 };
 
