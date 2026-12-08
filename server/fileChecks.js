@@ -300,30 +300,36 @@ function _csvDelimiters(text) {
 }
 
 function _csvMarks(text, d, marks) {
-  let field = '';
+  const sep = d.charCodeAt(0);
+  let from = 0;
   let quoted = false;
-  let started = false;
-  let mark = 0;
-  const end = () => { if (_csvCell(field)) marks.add(mark); };
+  let open = false;
+  let close = -1;
+  const end = (to) => {
+    const mark = quoted ? from + 1 : from;
+    const first = text.charCodeAt(mark);
+    if (first > 32 && first < 127 && !CSV_FORMULA_START.includes(text[mark])) return;
+    const field = quoted
+      ? text.slice(mark, close < 0 ? to : close).replace(/""/g, '"') + (close < 0 ? '' : text.slice(close + 1, to))
+      : text.slice(from, to);
+    if (_csvCell(field)) marks.add(mark);
+  };
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch !== '"') field += ch;
-      else if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+    const ch = text.charCodeAt(i);
+    if (open) {
+      if (ch !== 34) continue;
+      if (text.charCodeAt(i + 1) === 34) i++; else { open = false; close = i; }
       continue;
     }
-    if (ch === '"' && !started) { quoted = true; started = true; mark = i + 1; continue; }
-    if (ch === d || ch === '\n' || ch === '\r') {
-      end();
-      field = '';
-      started = false;
-      mark = i + 1;
-      continue;
+    if (ch === 34 && i === from) { open = true; quoted = true; continue; }
+    if (ch === sep || ch === 10 || ch === 13) {
+      end(i);
+      from = i + 1;
+      quoted = false;
+      close = -1;
     }
-    field += ch;
-    started = true;
   }
-  end();
+  end(text.length);
 }
 
 function _csvAllMarks(text, delimiters) {

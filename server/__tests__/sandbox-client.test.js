@@ -374,7 +374,7 @@ describe('output files', () => {
       { name: 'script.svg', reason: 'svg_active' }, { name: 'bare.pdf', reason: 'unchecked' }, { name: 'no_table.pdf', reason: 'unchecked' },
     ]);
     expect(S.REFUSAL_REASONS.pdf_active).toContain('Links are not allowed in made PDF files');
-    const grown = S.cleanResult(made([{ name: 'big.csv', type: 'csv', base64: b64(Buffer.from('=1+1\n'.repeat(Math.floor(S.LIMITS.OUT_FILE_MAX_BYTES / 5)))) }]));
+    const grown = S.cleanResult(made([{ name: 'big.csv', type: 'csv', base64: b64(Buffer.from(`${'x'.repeat(S.LIMITS.OUT_FILE_MAX_BYTES - 6)}\n=1+1\n`)) }]));
     expect(grown.files).toEqual([]);
     expect(grown.refused).toEqual([{ name: 'big.csv', reason: 'too_large' }]);
   });
