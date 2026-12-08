@@ -1,8 +1,18 @@
 # Impact review: tool chaining
 
-Last updated: 2026-12-07 19:10 UTC
+Last updated: 2026-12-08 11:00 UTC
 
-Idea: #184, row in [ideas.md](../ideas.md). Status after this review: reviewed.
+Idea: #184, row in [ideas.md](../ideas.md). Status: scheduled.
+
+## Where this stands
+
+Option C below is being built, one lane at a time. #203 is lane 1:
+calculations and charts as a tool in the step loop, behind the company
+switch `toolChaining`, off by default, with the design in ADR 0053. #203 is
+open and waits for review; nothing is merged or released yet. The other
+lanes (web search, images, file building) have no pull request.
+
+The sections below are the review as written before the work started.
 
 ## What is wanted and why
 
@@ -33,8 +43,9 @@ need three tools in a row.
 | B. One loop for all tools | Move analysis, web search, images and file building into the step loop as tools; the first line only says "tools needed" | Any combination works; new tools are one schema each | Larger change in the core path; answers take longer; needs new limits and tests for the whole flow |
 | C. B behind a switch, lane by lane | Add the tools to the step loop one at a time, each lane kept until its tool version passes the scorecard | Same end state as B with a way back at each step | Two paths to keep for a while |
 
-Option C is suggested for discussion. The choice is a design decision for
-the core request flow.
+Option C is the one #203 starts to build. It is a design decision for the
+core request flow, so it is settled only when #203 and ADR 0053 are
+reviewed and merged.
 
 ## What changes (options B and C)
 
@@ -78,7 +89,8 @@ the core request flow.
 
 ## Open questions
 
-- Option A, B or C?
+- Option A, B or C? #203 builds lane 1 of option C; to be confirmed in its
+  review.
 - Can the provider's own web search run inside the loop, or does chaining
   need a search the server calls itself (#52, currently not planned)?
 - What is the right budget for an interactive answer before it becomes a

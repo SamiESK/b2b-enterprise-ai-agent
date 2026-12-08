@@ -1,8 +1,8 @@
 # Feature ideas
 
-Last updated: 2026-12-07 20:15 UTC
+Last updated: 2026-12-08 10:55 UTC
 Maintained by: EWP
-Status: agreed
+Status: the list is agreed; "How an idea moves" is a proposal, not agreed yet
 
 One list of suggested features: what each is, who asked, its value, and how
 far it has got. How a feature is built and released is worked out in its
@@ -10,11 +10,15 @@ issue and pull requests.
 
 Every idea also has a GitHub issue with the label `idea`. An idea that is not
 scheduled is normally closed (the open issues list holds scheduled work) and
-is reopened when it is scheduled. Some older entries (#26, #112) are open
-issues already. All idea issues:
+is reopened when it is scheduled. An idea with an open pull request has an
+open issue. Some older entries (#26, #112) are open issues already. All idea
+issues:
 https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
 
-## How an idea moves
+## How an idea moves (proposal)
+
+Proposed steps, not agreed yet. Until they are agreed, "How to add an idea"
+at the end of this page is the process in use.
 
 1. Add a row here (status idea) and an issue labelled `idea`, closed while it
    is not scheduled.
@@ -66,25 +70,25 @@ addresses, names or user data.
 | Send sign-in codes through the client's own mail server | #50 | EWP | Medium | - | idea | |
 | Remove leavers when they leave the client's directory | #51 | EWP | Medium | - | idea | |
 | Web search run from our own server | #52 | EWP | Medium | - | not planned | The AI provider's own search is used instead |
-| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | idea | |
-| Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | reviewed | Covered in the [general sandbox review](reviews/2026-12-07-general-sandbox.md): HTML rendered to PDF and PNG |
-| Company brand kit for generated files | #169 | EWP | High | M | idea | |
-| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | idea | |
-| Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | idea | |
-| Diagrams from content: flowcharts, org charts, architecture, timelines, mind maps | #172 | EWP | High | M | idea | |
-| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | idea | |
-| Image generation and editing | #174 | EWP | Medium | M | reviewed | [Review](reviews/2026-12-07-image-generation.md). |
-| Pictures and charts shown inline in the chat | #175 | EWP | High | S | idea | |
-| Better web and news sources | #176 | EWP | Low | S | idea | |
-| General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | reviewed | [Review](reviews/2026-12-07-general-sandbox.md). Builds on the data analysis sandbox |
-| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | reviewed | [Review](reviews/2026-12-07-web-fetch.md). Needs limits on size, type and addresses |
-| Tool chaining: several tools in one answer | #184 | EWP | High | L | reviewed | [Review](reviews/2026-12-07-tool-chaining.md). Change in the core request flow |
-| Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | idea | Mostly desktop work |
-| Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | idea | Counts only, no user text |
-| Approved skills from solved requests | #187 | EWP | Medium | M | idea | Needs company skills (#122) and #182; a person approves each one |
-| Tool catalogue: load only the tools a task needs | #188 | EWP | Medium | M | idea | |
-| Sub-agents: split big work into parallel parts | #189 | EWP | Low | L | idea | Needs long tasks (#123) |
-| Capability test set scored on every release | #190 | EWP | High: a measured gap against leading AI assistants | S | idea | |
+| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | scheduled | PR #210 open, not released |
+| Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | scheduled | PR #202 open, not released. Covered in the [general sandbox review](reviews/2026-12-07-general-sandbox.md): HTML rendered to PDF and PNG |
+| Company brand kit for generated files | #169 | EWP | High | M | scheduled | PR #199 open, not released |
+| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | scheduled | PR #195 open, not released |
+| Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | scheduled | PR #204 open, not released |
+| Diagrams from content: flowcharts, org charts, architecture, timelines, mind maps | #172 | EWP | High | M | scheduled | PR #202 open, not released |
+| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | scheduled | PR #206 open, not released |
+| Image generation and editing | #174 | EWP | Medium | M | reviewed | [Review](reviews/2026-12-07-image-generation.md). No pull request; waits for a choice of image provider |
+| Pictures and charts shown inline in the chat | #175 | EWP | High | S | scheduled | PR #196 open, not released |
+| Better web and news sources | #176 | EWP | Low | S | scheduled | PR #205 open, not released |
+| General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | scheduled | [Review](reviews/2026-12-07-general-sandbox.md). PRs #197, #198 and #202 open, not released. Builds on the data analysis sandbox |
+| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | scheduled | [Review](reviews/2026-12-07-web-fetch.md). PR #192 open, not released |
+| Tool chaining: several tools in one answer | #184 | EWP | High | L | scheduled | [Review](reviews/2026-12-07-tool-chaining.md). PR #203 open (lane 1), not released. Change in the core request flow |
+| Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | scheduled | PR #211 open (step 1), not released |
+| Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | scheduled | PR #193 open, not released. Counts only, no user text |
+| Approved skills from solved requests | #187 | EWP | Medium | M | scheduled | PR #209 open, not released. Needs company skills (#122) and #182; a person approves each one |
+| Tool catalogue: load only the tools a task needs | #188 | EWP | Medium | M | scheduled | PR #207 open, not released |
+| Sub-agents: split big work into parallel parts | #189 | EWP | Low | L | scheduled | PR #208 open (step 1), not released |
+| Capability test set scored on every release | #190 | EWP | High: a measured gap against leading AI assistants | S | scheduled | PR #194 open, not released |
 
 ## How to add an idea
 

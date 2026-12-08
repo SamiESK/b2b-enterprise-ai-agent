@@ -1,8 +1,22 @@
 # Impact review: general sandbox
 
-Last updated: 2026-12-07 21:00 UTC
+Last updated: 2026-12-08 11:00 UTC
 
-Idea: #182, row in [ideas.md](../ideas.md). Status after this review: reviewed.
+Idea: #182, row in [ideas.md](../ideas.md). Status: scheduled.
+
+## Where this stands
+
+This is being built. Nothing is merged or released yet: every pull request
+below is open and waits for review.
+
+| Pull request | What it builds |
+|---|---|
+| #197 | The code task: the sandbox makes files of fixed types (image 1.3.0), behind the company switch `codeTasks`, off by default |
+| #198 | Attached files go into the job; every made file comes back |
+| #202 | Image 1.4.0: more libraries, Arabic text, HTML to PDF and PNG (#168), diagrams (#172), map boundary data |
+
+The sections below are the review as written before the work started. Where
+a pull request settles a point, the point says so.
 
 ## What is wanted and why
 
@@ -113,7 +127,10 @@ without a new feature for each.
 | Both slots busy with long drawing jobs | Same per-user daily cap; the per-company fairness asked for long tasks applies here too |
 | Licences of bundled data and fonts | Only public-domain or permissive sets, recorded in the image notes |
 
-## Suggested steps
+## Steps
+
+Steps 1 to 4 are in the open pull requests (#197, #198, #202), except
+LibreOffice, Poppler and Tesseract, which are not in them.
 
 1. Output files of the fixed types, with the libraries already in the image
    (pictures and Excel) plus the first library set.
@@ -126,11 +143,14 @@ without a new feature for each.
 ## Open questions
 
 - One switch for the general tool, or a list of allowed output types per
-  company?
+  company? #197 builds one switch (`codeTasks`) with a fixed list of output
+  types.
 - Should the general tool wait for tool chaining (#184), or ship first as a
-  second first-line field beside `ANALYZE:`?
+  second first-line field beside `ANALYZE:`? #197 builds it as its own
+  first-line field (`MAKE:`), without waiting for #184.
 - Which boundary data set, and how are disputed borders shown?
 - Is the light renderer enough for designed documents, or is a headless
-  browser wanted later?
+  browser wanted later? #202 uses the light renderer; a browser is still
+  open.
 - Is a third job slot needed, and what memory does the server need for it?
 - Does skills work (#122, PR #129) want to call this tool for its templates?
