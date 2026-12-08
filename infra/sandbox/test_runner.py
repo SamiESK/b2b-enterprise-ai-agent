@@ -1643,6 +1643,35 @@ class SharedMemoryTest(unittest.TestCase):
         self.assertTrue(runner.over_shared_memory({1: 500, 2: 500}, 2, 800))
         self.assertFalse(runner.over_shared_memory({1: 500, 2: 500}, 1, 800))
 
+    def test_two_jobs_of_near_equal_size_are_not_both_stopped(self):
+        pool = runner.UidPool(1, 9, 3, on_exhausted=lambda: None)
+        pool.busy = {1, 2}
+        readings = [{1: 474, 2: 475}, {1: 476, 2: 475}]
+        asked = []
+
+        def sample(uids):
+            asked.append(set(uids))
+            now = readings[len(asked) - 1]
+            return {u: [(0, now[u])] for u in uids}
+
+        self.assertTrue(pool.over_shared_memory(2, 800, sample))
+        self.assertFalse(pool.over_shared_memory(1, 800, sample))
+        self.assertEqual(asked, [{1, 2}, {1}])
+        self.assertEqual(pool.stopping, {2})
+        pool.give_back(2)
+        self.assertEqual(pool.stopping, set())
+
+    def test_a_second_job_is_stopped_only_while_the_rest_are_still_over(self):
+        pool = runner.UidPool(1, 9, 3, on_exhausted=lambda: None)
+        pool.busy = {1, 2, 3}
+        sample = lambda uids: {u: [(0, 500)] for u in uids}
+        self.assertTrue(pool.over_shared_memory(3, 800, sample))
+        self.assertFalse(pool.over_shared_memory(1, 800, sample))
+        self.assertTrue(pool.over_shared_memory(2, 800, sample))
+        self.assertFalse(pool.over_shared_memory(1, 800, sample))
+        pool.quarantine(3)
+        self.assertEqual(pool.stopping, {2})
+
     def test_the_default_cap_holds_two_jobs_at_their_kernel_limits(self):
         c = runner.load_config({})
         self.assertGreaterEqual(c['total_rss_mb'], c['max_jobs'] * c['nproc'] * c['memory_mb'])

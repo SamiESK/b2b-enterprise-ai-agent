@@ -306,8 +306,8 @@ describe('the command route and MAKE', () => {
     expect(block).toContain('_codeCtx = _mk.context;');
     expect(block).toContain('stream = makeStream(_webActive);');
     expect(block).toContain('_restart = true;');
-    expect(AI).toContain('processConversationStream(_scrCtx, _history, command, _ctx + _codeCtx, _opts)');
-    expect(AI).toContain("processCommandStream(_scrCtx, command, 'professional', _ctx + _codeCtx, _opts)");
+    expect(AI).toContain('processConversationStream(_scrCtx, _history, command, _ctx + _codeCtx + _canvasCtx, _opts)');
+    expect(AI).toContain("processCommandStream(_scrCtx, command, 'professional', _ctx + _codeCtx + _canvasCtx, _opts)");
   });
 
   it('a failure still restarts the answer, told that nothing was made', () => {

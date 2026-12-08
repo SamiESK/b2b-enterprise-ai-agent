@@ -67,6 +67,8 @@ async function deleteAccount({ userId, sub }, deps = {}) {
     }
   }
 
+  await require('./longTasks').cancelAllFor({ userId, why: 'Stopped: the account was deleted' })
+    .catch((e) => logger.warn('long-tasks', `Stopping the jobs of a deleted account failed: ${e.message}`));
   await require('./usageLedger').forgetUser(userId, { db: pool });
   await pool.query('DELETE FROM users WHERE id = $1', [userId]);
   logger.info('auth', `Account data deleted for user ${userId}`);

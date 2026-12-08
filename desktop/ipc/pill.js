@@ -1725,6 +1725,7 @@ function register(deps) {
         let fullResult = "";
         let _turnSources = null;
         let _turnSaved = false;
+        const _turnPictures = require('./pictures').tracker();
         let intent = "general";
         let shouldPaste = false;
         let _assistantActed = false;
@@ -2006,6 +2007,7 @@ function register(deps) {
             if (shouldPaste && (_assistantActed || require('./assistant').replyHasAssistantAction(fullResult))) shouldPaste = false;
             const _srcs = _turnSources && _turnSources.length ? { sources: _turnSources } : {};
             if (transcript) state.lastConversation.push({ role: "assistant", content: fullResult, ts: Date.now(), ..._srcs });
+            if (transcript) _turnPictures.attach(fullResult, state.lastConversation);
             _turnSaved = true;
             if (mode === "command") state.lastScreenContext = scDisplay;
 
@@ -2017,6 +2019,7 @@ function register(deps) {
             if (userHistoryContent) {
               state.sessionMessages.push({ role: 'user', content: userHistoryContent, ts: Date.now() });
               state.sessionMessages.push({ role: 'assistant', content: fullResult, ts: Date.now(), ..._srcs });
+              _turnPictures.attach(fullResult, state.sessionMessages);
             }
 
             saveToChatHistory(scDisplay);
@@ -2062,6 +2065,11 @@ function register(deps) {
           } else if (event.type === "file_ready") {
             _revealStripForAnswer('file ready');
             sendToStrip("strip-file-ready", event.file);
+          } else if (event.type === "picture") {
+            if (_turnPictures.add(event.picture)) {
+              _revealStripForAnswer('picture');
+              sendToStrip("strip-picture", { picture: event.picture });
+            }
           } else if (event.type === "images") {
             _revealStripForAnswer('images');
             sendToStrip("strip-search-images", { images: event.images });

@@ -5,7 +5,7 @@ import { updateActiveConvoBar } from './conversation-viewer.js';
 import { openNoteViewer } from './notes-panel.js';
 import { openImageLightbox, buildImageGrid } from '../shared/image-lightbox.js';
 import { stripControlBlocks } from '../shared/control-blocks.js';
-import { buildFileCard } from './conv-renderer.js';
+import { buildFileCard, placeStripPictures } from './conv-renderer.js';
 import { MEETING_CONTEXT_CLASS } from './thread-content.js';
 import { featureOff } from '../shared/company-features.js';
 
@@ -348,6 +348,9 @@ async function openHistoryViewer(id) {
       textEl.className = 'viewer-msg-text';
       textEl.innerHTML = content.replace(/</g, '&lt;').replace(/\n/g, '<br>');
       wrap.appendChild(textEl);
+      if (role === 'ai' && Array.isArray(m.pictures) && m.pictures.length) {
+        try { placeStripPictures(wrap, m.pictures); } catch {}
+      }
       body.appendChild(wrap);
     }
 

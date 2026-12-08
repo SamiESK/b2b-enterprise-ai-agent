@@ -9,6 +9,10 @@ const FEATURES = Object.freeze({
   dataAnalysis: Object.freeze({ title: 'Data analysis', detail: 'Calculations and charts from attached data, run in the server\'s sandbox', offUnlessSet: true }),
   promptLibrary: Object.freeze({ title: 'Prompt library', detail: 'Starter prompts the company publishes for its people', offUnlessSet: true }),
   library: Object.freeze({ title: 'Company library', detail: 'Company documents added on the server, searched and cited in answers', offUnlessSet: true }),
+  longTasks: Object.freeze({ title: 'Long tasks', detail: 'Data source jobs that take minutes run on the server in the background; the answer is added to the chat when done', offUnlessSet: true }),
+  canvas: Object.freeze({ title: 'Canvas', detail: 'A document beside the chat that the person and the agent change in place', offUnlessSet: true }),
+  webFiles: Object.freeze({ title: 'Web files', detail: 'Reading PDF and Office files, and using images, from links people give', offUnlessSet: true }),
+  toolChaining: Object.freeze({ title: 'Tool chaining', detail: 'Calculations and charts on looked-up data (data sources, notes, mail) within one answer; needs data analysis', offUnlessSet: true }),
   codeTasks: Object.freeze({ title: 'Code tasks', detail: 'Pictures and files made by a short program, run in the server\'s sandbox', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
@@ -29,6 +33,10 @@ const OFF_MESSAGES = {
   dataAnalysis: 'Data analysis is turned off for your organization.',
   promptLibrary: 'The prompt library is turned off for your organization.',
   library: 'The company library is turned off for your organization.',
+  longTasks: 'Long tasks are turned off for your organization.',
+  canvas: 'The canvas is turned off for your organization.',
+  webFiles: 'Reading files and images from web links is turned off for your organization.',
+  toolChaining: 'Tool chaining is turned off for your organization.',
   codeTasks: 'Code tasks are turned off for your organization.',
 };
 
@@ -152,6 +160,13 @@ async function set(companyId, body, { db = pool } = {}) {
   bust(id);
   const after = await _read(id, db);
   const changed = KEYS.filter((k) => before[k].on !== after[k].on);
+  if (changed.includes('longTasks') && !after.longTasks.on) {
+    await require('./longTasks').cancelAllFor({ companyId: id, why: 'Stopped: long tasks were turned off for the organization' })
+      .catch((e) => logger.warn('features', `company ${id}: stopping its long tasks failed: ${e && e.message}`));
+  } else if (changed.includes('dataAnalysis') && !after.dataAnalysis.on) {
+    await require('./longTasks').cancelAllFor({ companyId: id, kind: 'calculation', why: 'Stopped: data analysis was turned off for the organization' })
+      .catch((e) => logger.warn('features', `company ${id}: stopping its background calculations failed: ${e && e.message}`));
+  }
   return { features: after, changed };
 }
 

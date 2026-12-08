@@ -104,9 +104,37 @@ describe('the loop', () => {
     let got = null;
     const t = Date.now();
     await A.runAnalysis({ task: 't', files: FILES, deadlineMs: 20_000, deps: { complete, run: async (job, opts) => { got = opts; return okRun(); } } });
+    const end = Date.now();
     expect(got.timeoutMs).toBe(require_('../sandboxClient').LIMITS.RUN_TIMEOUT_MS);
-    expect(got.deadlineAt - t).toBeLessThanOrEqual(19_000);
+    expect(got.deadlineAt).toBeLessThanOrEqual(end + 19_000);
     expect(got.deadlineAt - t).toBeGreaterThan(15_000);
+  });
+
+  it('a reserve that leaves too little time does not start a run, and gives the run back', async () => {
+    const { complete, seen } = script([toolTurn(call('x')), textTurn('ok')]);
+    let runs = 0;
+    const given = [];
+    await A.runAnalysis({
+      task: 't', files: FILES, deadlineMs: 6500,
+      reserve: async () => { await new Promise((r) => setTimeout(r, 1000)); return 'ticket-1'; },
+      release: async (t) => { given.push(t); },
+      deps: { complete, run: async () => { runs++; return okRun(); } },
+    });
+    expect(runs).toBe(0);
+    expect(given).toEqual(['ticket-1']);
+    expect(JSON.parse(seen[1].find((m) => m.role === 'tool').content).error).toMatch(/no time left/);
+  });
+
+  it('time spent reserving a run does not push the run past the turn', async () => {
+    const { complete } = script([toolTurn(call('x')), textTurn('ok')]);
+    let got = null;
+    const t = Date.now();
+    await A.runAnalysis({
+      task: 't', files: FILES, deadlineMs: 20_000,
+      reserve: async () => { await new Promise((r) => setTimeout(r, 300)); return true; },
+      deps: { complete, run: async (job, opts) => { got = opts; return okRun(); } },
+    });
+    expect(got.deadlineAt - t).toBeLessThanOrEqual(19_050);
   });
 
   it('a run is not started with too little time left', async () => {

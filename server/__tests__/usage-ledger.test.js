@@ -259,7 +259,7 @@ describe('the roll-up after 13 months', () => {
       release() { seen.push('release'); },
     };
     const r = await L.rollUp({ db: { connect: async () => client } });
-    expect(seen).toEqual(['BEGIN', 'SELECT date_trunc(\'month\', NOW()', 'INSERT INTO usage_monthly', 'INSERT INTO usage_monthly', 'DELETE FROM usage_calls', 'DELETE FROM usage_tool_calls', 'COMMIT', 'release']);
+    expect(seen).toEqual(['BEGIN', 'SELECT date_trunc(\'month\', NOW()', 'INSERT INTO usage_monthly', 'INSERT INTO usage_monthly', 'DELETE FROM usage_calls', 'DELETE FROM usage_tool_calls', 'DELETE FROM usage_unmet', 'COMMIT', 'release']);
     expect(r).toEqual({ calls: 2, tools: 2 });
   });
 
@@ -291,6 +291,7 @@ describe('deleting a person, a chat or a company', () => {
     expect(dels.map((q) => [q.sql, q.params])).toEqual([
       ['DELETE FROM usage_calls WHERE user_id = $1', [USER]],
       ['DELETE FROM usage_tool_calls WHERE user_id = $1', [USER]],
+      ['DELETE FROM usage_unmet WHERE user_id = $1', [USER]],
     ]);
   });
 
@@ -321,6 +322,7 @@ describe('deleting a person, a chat or a company', () => {
       'UPDATE usage_tool_calls SET conversation_id = NULL WHERE user_id = $1 AND conversation_id IS NOT NULL',
       'UPDATE usage_calls SET conversation_id = NULL, user_id = NULL WHERE user_id = $1',
       'UPDATE usage_tool_calls SET conversation_id = NULL, user_id = NULL WHERE user_id = $1',
+      'UPDATE usage_unmet SET user_id = NULL WHERE user_id = $1',
     ]);
   });
 
@@ -339,7 +341,7 @@ describe('deleting a person, a chat or a company', () => {
   it('deleting a company deletes its detail rows and keeps the monthly totals, which hold no person', async () => {
     await L.forgetCompany(COMPANY, { db });
     const dels = db.seen.filter((q) => /^DELETE/.test(q.sql)).map((q) => q.sql);
-    expect(dels).toEqual(['DELETE FROM usage_calls WHERE company_id = $1', 'DELETE FROM usage_tool_calls WHERE company_id = $1']);
+    expect(dels).toEqual(['DELETE FROM usage_calls WHERE company_id = $1', 'DELETE FROM usage_tool_calls WHERE company_id = $1', 'DELETE FROM usage_unmet WHERE company_id = $1']);
     const mig = readFileSync(path.resolve(HERE, '..', 'migrations.js'), 'utf8');
     const monthly = mig.slice(mig.indexOf('CREATE TABLE IF NOT EXISTS usage_monthly'), mig.indexOf('ALTER TABLE usage_monthly ENABLE ROW LEVEL SECURITY'));
     expect(monthly).not.toMatch(/user_id|conversation_id|request_id/);

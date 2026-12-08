@@ -68,6 +68,7 @@ const MESSAGES = {
   unreachable: 'The calculation service could not be reached.',
   bad_response: 'The calculation service sent back something unreadable.',
   rejected: 'The calculation service refused the job.',
+  cancelled: 'The calculation was stopped.',
 };
 
 class SandboxError extends Error {
@@ -131,7 +132,7 @@ function post(target, path, body, opts) {
   return request(target, 'POST', path, body, opts);
 }
 
-function request(target, method, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+function request(target, method, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES, signal = null } = {}) {
   return new Promise((resolve, reject) => {
     let opts;
     let lib = http;
@@ -149,12 +150,18 @@ function request(target, method, path, body, { timeoutMs, maxBytes = MAX_RESPONS
       if (done) return;
       done = true;
       clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
       fn(v);
     };
     let connected = false;
     let answered = false;
-    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected, cancelled: code === 'timeout' && !answered })); if (req) req.destroy(); };
+    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected, cancelled: (code === 'timeout' || code === 'cancelled') && !answered })); if (req) req.destroy(); };
+    const onAbort = () => fail('cancelled');
     const timer = setTimeout(() => fail('timeout'), Math.max(1, timeoutMs));
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
     req = lib.request(opts, (res) => {
       answered = true;
       const declared = Number(res.headers['content-length']);
@@ -274,14 +281,15 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [], outputFiles = false, inputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+async function runPython({ code, files = [], outputFiles = false, inputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES, signal = null } = {}) {
   const target = sandboxTarget(env);
   if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
   const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}), ...(inputFiles === true ? { input_files: true } : {}) });
   return limiter.run(async () => {
     const left = Math.min(timeoutMs, deadlineAt - Date.now());
     if (left <= 0) throw new SandboxError('timeout', null, { neverSent: true });
-    const res = await post(target, '/run', body, { timeoutMs: left, maxBytes });
+    if (signal && signal.aborted) throw new SandboxError('cancelled', null, { neverSent: true });
+    const res = await post(target, '/run', body, { timeoutMs: left, maxBytes, signal });
     if (res.status === 503) throw new SandboxError('busy', null, { neverSent: true });
     if (res.status === 400 || res.status === 413) {
       let why = '';
@@ -320,6 +328,6 @@ const _resetCapabilities = () => { _caps = null; };
 
 module.exports = {
   capabilities, takesInputFiles, _resetCapabilities,
-  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS,
+  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS, shared,
   LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };

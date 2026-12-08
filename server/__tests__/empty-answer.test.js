@@ -144,7 +144,7 @@ describe('an empty answer', () => {
       expect(block).toContain('_emptyCtx = _EA.retryNote(_webFailed);');
       expect(block).toContain('stream = makeStream(false);');
       expect(block).toContain('_restart = true;');
-      expect(route).toContain("+ _lookupCtx + _analysisCtx + _emptyCtx;");
+      expect(route).toContain("+ _lookupCtx + _analysisCtx + require('../webPage').imageIndexNote(_webImages, _analysisCharts.length + _webImagesAfter) + _emptyCtx;");
     });
 
     it('and if it is empty again, the user is told so in words, not left an empty bubble', () => {
