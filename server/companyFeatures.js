@@ -11,6 +11,7 @@ const FEATURES = Object.freeze({
   library: Object.freeze({ title: 'Company library', detail: 'Company documents added on the server, searched and cited in answers', offUnlessSet: true }),
   longTasks: Object.freeze({ title: 'Long tasks', detail: 'Data source jobs that take minutes run on the server in the background; the answer is added to the chat when done', offUnlessSet: true }),
   canvas: Object.freeze({ title: 'Canvas', detail: 'A document beside the chat that the person and the agent change in place', offUnlessSet: true }),
+  webFiles: Object.freeze({ title: 'Web files', detail: 'Reading PDF and Office files, and using images, from links people give', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -32,6 +33,7 @@ const OFF_MESSAGES = {
   library: 'The company library is turned off for your organization.',
   longTasks: 'Long tasks are turned off for your organization.',
   canvas: 'The canvas is turned off for your organization.',
+  webFiles: 'Reading files and images from web links is turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({
