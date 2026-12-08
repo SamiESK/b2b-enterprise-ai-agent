@@ -320,6 +320,8 @@ class UidPool:
         self._next = first
         self._lock = threading.Lock()
         self.busy = set()
+        self.stopping = set()
+        self._memory = threading.Lock()
         self.quarantined = set()
         self.max_quarantine = max(1, max_quarantine)
         self.on_exhausted = on_exhausted
@@ -340,10 +342,12 @@ class UidPool:
     def give_back(self, uid):
         with self._lock:
             self.busy.discard(uid)
+            self.stopping.discard(uid)
 
     def quarantine(self, uid):
         with self._lock:
             self.busy.discard(uid)
+            self.stopping.discard(uid)
             self.quarantined.add(uid)
 
     def unhealthy(self):
@@ -352,6 +356,18 @@ class UidPool:
     def running(self):
         with self._lock:
             return set(self.busy)
+
+    def over_shared_memory(self, uid, total_kb, sample=None):
+        with self._memory:
+            with self._lock:
+                live = (self.busy | {uid}) - self.stopping
+            seen = (sample or procs_by_uid)(live)
+            rss = {u: sum(r for _, r in p) for u, p in seen.items()}
+            if not over_shared_memory(rss, uid, total_kb):
+                return False
+            with self._lock:
+                self.stopping.add(uid)
+            return True
 
 
 _pools = {}
@@ -413,10 +429,21 @@ def _read_at(dfd, name, limit):
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dfd)
     except OSError:
         return None
-    with os.fdopen(fd, 'rb') as f:
-        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
             return None
-        return f.read(limit + 1)
+        chunks, left = [], limit + 1
+        while left > 0:
+            part = os.read(fd, min(left, 1 << 20))
+            if not part:
+                break
+            chunks.append(part)
+            left -= len(part)
+        return b''.join(chunks)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
 
 
 def _outputs(job, inputs, conf):
@@ -514,6 +541,10 @@ def _watch(proc, conf, uid, started, pool=None, cancelled=None):
             return None, 'memory_limit'
         if len(procs) > conf['nproc']:
             return None, 'process_limit'
+        if pool is not None:
+            if pool.over_shared_memory(uid, conf['total_rss_mb'] * 1024):
+                return None, 'memory_limit'
+            continue
         rss = {u: sum(r for _, r in p) for u, p in seen.items()}
         if over_shared_memory(rss, uid, conf['total_rss_mb'] * 1024):
             return None, 'memory_limit'

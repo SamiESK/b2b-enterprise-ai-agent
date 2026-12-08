@@ -275,6 +275,26 @@ describe('the size in the cut note', () => {
   });
 });
 
+describe('a job result is read with the same cap as a tool call', () => {
+  it('tasks/result stops reading at the cap instead of holding the whole answer', async () => {
+    const seen = {};
+    let pulled = 0;
+    const endless = () => new ReadableStream({ pull(c) { pulled += 65536; c.enqueue(new Uint8Array(65536).fill(120)); } });
+    const f = LIM.cappedFetch(async () => new Response(endless(), { headers: { 'content-type': 'application/json' } }), { maxBytes: 100000, seen });
+    const res = await f('http://x/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tasks/result', params: { taskId: 't1' } }) });
+    expect(seen.cut.readBytes).toBe(100000);
+    expect(pulled).toBeLessThan(400000);
+    expect((await res.json()).id).toBe(9);
+  });
+  it('other requests, such as tasks/get, are passed through untouched', async () => {
+    const seen = {};
+    const f = LIM.cappedFetch(async () => new Response('{"jsonrpc":"2.0","id":3,"result":{}}', { headers: { 'content-type': 'application/json' } }), { maxBytes: 10, seen });
+    const res = await f('http://x/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tasks/get', params: {} }) });
+    expect(await res.text()).toBe('{"jsonrpc":"2.0","id":3,"result":{}}');
+    expect(seen.cut).toBeUndefined();
+  });
+});
+
 describe('salvaging the start of a cut answer', () => {
   it('decodes the text of a cut JSON-RPC answer, SSE or plain, without a half escape at the end', () => {
     const msg = JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'line "one"\nline é two' }] } });

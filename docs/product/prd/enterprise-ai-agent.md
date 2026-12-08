@@ -67,7 +67,7 @@ in the GOFSCO app today. "Off" means a company switch or the company build turns
 | Web search | Answers with fresh results and source links | On | [web-search](../features/web-search.md) |
 | Web pages | Reads a page the person links to | On | [web-pages](../features/web-pages.md) |
 | Files | Reads attached files; makes PDF, Word, Excel, CSV, Markdown and PowerPoint (with editable charts) | On | [files](../features/files.md) |
-| Data analysis | Calculations and charts from data, run in a locked sandbox on the server | On (third security review in progress) | [data-analysis](../features/data-analysis.md) |
+| Data analysis | Calculations and charts from data, run in a locked sandbox on the server | On (third security review done; two fixes in `dev` (PR #232, sandbox 1.2.4), not released yet) | [data-analysis](../features/data-analysis.md) |
 | Company library | Company documents kept on the server, searched and cited with document and page | On (no documents yet) | [company-library](../features/company-library.md) |
 
 ### Remembering and organising

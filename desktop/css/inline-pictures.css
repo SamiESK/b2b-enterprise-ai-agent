@@ -1,0 +1,49 @@
+.qm-pictures {
+  display: flex; flex-direction: column; gap: 10px;
+  margin-block: 10px 6px; max-width: 100%; min-width: 0;
+}
+.qm-picture {
+  margin: 0; max-width: 100%; min-width: 0; overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--bdr, rgba(128,128,128,.25));
+  background: var(--bg-surf, rgba(128,128,128,.08));
+  color: var(--t1, inherit);
+  font-family: 'DM Sans', system-ui, sans-serif;
+}
+.qm-picture-img {
+  display: block; width: 100%; max-width: 100%; height: auto; max-height: 560px;
+  object-fit: contain; background: #fff; cursor: zoom-in;
+}
+.qm-picture-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; padding-inline-start: 12px;
+  border-block-start: 1px solid var(--bdr, rgba(128,128,128,.25));
+}
+.qm-picture-name {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; text-align: start; color: var(--t2, inherit); opacity: .9;
+}
+.qm-picture-acts { display: flex; flex: 0 0 auto; gap: 6px; }
+.qm-picture-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px; border-radius: 8px; cursor: pointer;
+  font: inherit; font-size: 12px; line-height: 1.3;
+  color: var(--t1, inherit);
+  background: transparent;
+  border: 1px solid var(--bdr-hi, rgba(128,128,128,.35));
+  -webkit-app-region: no-drag;
+}
+.qm-picture-btn:hover { background: var(--bg-hovr, rgba(128,128,128,.16)); }
+.qm-picture-btn:focus-visible { outline: 2px solid var(--ac, #7b6ef6); outline-offset: 1px; }
+.qm-picture-btn:disabled { opacity: .55; cursor: default; }
+.qm-picture-wait {
+  padding: 22px 14px; font-size: 12.5px; text-align: center; color: var(--t2, inherit);
+}
+.qm-picture--gone { border-style: dashed; }
+.qm-picture-gone {
+  display: flex; align-items: center; gap: 12px; padding: 14px;
+}
+.qm-picture-gone-icon { flex: 0 0 auto; display: inline-flex; color: var(--t2, inherit); opacity: .8; }
+.qm-picture-gone-text { flex: 1 1 auto; min-width: 0; text-align: start; }
+.qm-picture-gone .qm-picture-name { color: var(--t1, inherit); font-size: 12.5px; }
+.qm-picture-why { margin-block-start: 2px; font-size: 12px; line-height: 1.4; color: var(--t2, inherit); }

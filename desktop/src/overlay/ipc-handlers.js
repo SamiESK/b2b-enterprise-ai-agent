@@ -8,6 +8,7 @@ import { glyphHTML, setGlyph } from '../shared/status-line.js';
 import { acquireMic } from '../shared/mic.js';
 import { parseUtcInstant } from '../shared/message-time.js';
 import { stripControlBlocks, normalizeControlMarkers } from '../shared/control-blocks.js';
+import { addCanvasButton } from '../shared/canvas-button.js';
 import { noteCardSummary, addedPreviewHtml, fillNoteTitle, withPreview } from '../shared/note-card.js';
 import { isPlanLimitCode, buildPlanLimitCard } from '../shared/plan-limit.js';
 import { isOwnKeyCode, buildOwnKeyCard } from '../shared/own-key-card.js';
@@ -36,6 +37,7 @@ import { renderCitations } from '../shared/citations.js';
 import { taskBlockCards } from './tasks.js';
 import { togglePicker, addAttachment, getContextPayload, getContextChipsForMessage, clearAllContext, renderChips, isScreenCtxEnabled } from './context-picker.js';
 import { openImageLightbox } from '../shared/image-lightbox.js';
+import { placePictures, coversFile } from '../shared/inline-pictures.js';
 import { appendAssistantNote } from '../shared/assistant-note.js';
 import { createAssistantSurface } from '../shared/assistant-surface.js';
 
@@ -1236,7 +1238,11 @@ try {
 
     const meetingCtx = ctxPayload?.meetingContext || _silentMeetingCtx || undefined;
     _silentMeetingCtx = null;
-    window.electronAPI.overlayChatSend(msg, attachments, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled());
+    const _canvas = window._qm_canvas && window._qm_canvas.state.open ? window._qm_canvas : null;
+    if (_canvas) {
+      const _sendArgs = [msg, Array.isArray(attachments) ? attachments.slice() : attachments, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled()];
+      _canvas.beforeSend().catch(() => null).then((canvas) => window.electronAPI.overlayChatSend(..._sendArgs, canvas || undefined));
+    } else window.electronAPI.overlayChatSend(msg, attachments, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled());
     clearAllContext();
   }
 
@@ -1491,6 +1497,21 @@ try {
     }
   });
 
+  const _pictureApi = {
+    fetchPicture: (id) => window.electronAPI.fetchPicture(id),
+    downloadFile: (name, base64) => window.electronAPI.downloadFile(name, base64),
+    copyPicture: (base64) => window.electronAPI.copyPicture(base64),
+  };
+
+  window.electronAPI.onOverlayChatPicture?.(({ picture }) => {
+    if (!msgList || !picture) return;
+    const aiMsgs = msgList.querySelectorAll('.chat-msg-ai');
+    const lastAi = aiMsgs[aiMsgs.length - 1];
+    if (!lastAi) return;
+    placePictures(lastAi, [picture], _pictureApi, { after: lastAi.querySelector('.chat-msg-bubble') });
+    try { msgList.scrollTop = msgList.scrollHeight; } catch {}
+  });
+
   window.electronAPI.onOverlayChatImages?.(({ images }) => {
     if (!msgList || !images || !images.length) return;
     const aiMsgs = msgList.querySelectorAll('.chat-msg-ai');
@@ -1645,8 +1666,9 @@ try {
           const fname = fSpec.filename || `file.${fSpec.type || 'txt'}`;
           parent.dataset.pendingFile = '1';
           const card = _buildFileCard(fname, null, null, async () => {
-            const result = await window.electronAPI.regenFile(fSpec);
+            const result = await window.electronAPI.regenFile(fSpec, { server: true });
             if (result && result.success) {
+              if (result.note) { try { showErr(result.note); } catch {} }
               return await window.electronAPI.downloadFile(result.filename, result.base64);
             }
           }, { spec: fSpec });
@@ -1808,6 +1830,7 @@ try {
     const aiMsgs = msgList.querySelectorAll('.chat-msg-ai');
     const lastAi = aiMsgs[aiMsgs.length - 1];
     if (!lastAi) return;
+    if (coversFile(lastAi, file)) return;
 
     const existing = lastAi.querySelector('[data-file-card]') || (_ovRun && _ovRun.el.isConnected ? _ovRun.el.querySelector('[data-file-card]') : null);
     if (existing) {
@@ -1872,6 +1895,7 @@ try {
     });
     card._driveFile = driveFile || null;
     addDriveButton(card, window.electronAPI, (msg) => { try { showErr(msg); } catch {} });
+    addCanvasButton(card, { isOn: () => window.electronAPI.canvasOn(), open: (spec) => window._qm_canvas?.openFromFile(spec) });
     return card;
   }
 
@@ -2189,8 +2213,9 @@ try {
             const fSpec = JSON.parse(fMatch[1]);
             const fname = fSpec.filename || `file.${fSpec.type || 'txt'}`;
             _histFileCard = _buildFileCard(fname, null, null, async () => {
-              const result = await window.electronAPI.regenFile(fSpec);
+              const result = await window.electronAPI.regenFile(fSpec, { server: true });
               if (result && result.success) {
+                if (result.note) { try { showErr(result.note); } catch {} }
                 return await window.electronAPI.downloadFile(result.filename, result.base64);
               }
             }, { spec: fSpec });
@@ -2221,6 +2246,7 @@ try {
         }
         aiDiv.appendChild(bubble);
         if (_histFileCard) aiDiv.appendChild(_histFileCard);
+        if (Array.isArray(m.pictures) && m.pictures.length) placePictures(aiDiv, m.pictures, _pictureApi, { after: bubble });
         for (const c of _histTaskCards) aiDiv.appendChild(c);
         if (_aTime && !_aTime.parentElement) aiDiv.appendChild(_aTime);
         msgList.appendChild(aiDiv);

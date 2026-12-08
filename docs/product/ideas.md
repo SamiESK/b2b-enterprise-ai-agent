@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-08 10:45 UTC
+Last updated: 2026-12-08 20:20 UTC
 Maintained by: EWP
 Status: the list is agreed; "How an idea moves" is a proposal, not agreed yet
 
@@ -55,7 +55,7 @@ addresses, names or user data.
 | Company document library: search company documents with page citations | #121 | EWP | High: answers from policies, procedures, contracts | L (phase 0: M) | released | Phase 0 (#128, #130) in v1.2.0-rc.1. Later phases in #137 |
 | Company skills: reusable task packages with templates | #122 | EWP | High: repeatable outputs in company format | L | scheduled | PR #129 open, not released. Prompt library in #124 |
 | Prompt library: admin-published starter prompts | #122 (with skills) | EWP | Medium | S | released | Server part (#124) in v1.2.0-rc.1. App cards need a desktop build |
-| Long tasks: background jobs with notifications | #123 | EWP | Medium to high; needed for long data source jobs | L | scheduled | PR #126 open, not released |
+| Long tasks: background jobs with notifications | #123 | EWP | Medium to high; needed for long data source jobs | L | built | Merged into `dev` by PR #126, not released. |
 | Arabic: answers in the user's language, Arabic search, right-to-left files | #120 | EWP | High in the Gulf | M | scheduled | PR #127 open, not released |
 | Search Windows file server contents from the desktop app | #131 | EWP | High | L | reviewed | Windows first; needs facts about the file servers before scheduling |
 | Research mode: deep research reports | #132 | EWP | High | L | reviewed | Uses the AI provider's own search. Needs long tasks |
@@ -70,25 +70,25 @@ addresses, names or user data.
 | Send sign-in codes through the client's own mail server | #50 | EWP | Medium | - | idea | |
 | Remove leavers when they leave the client's directory | #51 | EWP | Medium | - | idea | |
 | Web search run from our own server | #52 | EWP | Medium | - | not planned | The AI provider's own search is used instead |
-| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | scheduled | PR #210 open, not released |
+| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | built | Merged into `dev` by PR #210, not released. |
 | Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | scheduled | PR #202 open, not released |
-| Company brand kit for generated files | #169 | EWP | High | M | scheduled | PR #199 open, not released |
-| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | scheduled | PR #195 open, not released |
+| Company brand kit for generated files | #169 | EWP | High | M | built | Merged into `dev` by PR #199, not released. |
+| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | built | Merged into `dev` by PR #195, not released. |
 | Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | scheduled | PR #204 open, not released |
 | Diagrams from content: flowcharts, org charts, architecture, timelines, mind maps | #172 | EWP | High | M | scheduled | PR #202 open, not released |
-| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | scheduled | PR #206 open, not released |
+| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | built | Merged into `dev` by PR #206, not released. |
 | Image generation and editing | #174 | EWP | Medium | M | idea | No pull request; waits for a choice of image provider |
-| Pictures and charts shown inline in the chat | #175 | EWP | High | S | scheduled | PR #196 open, not released |
-| Better web and news sources | #176 | EWP | Low | S | scheduled | PR #205 open, not released |
-| General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | scheduled | PRs #197, #198 and #202 open, not released. Builds on the data analysis sandbox |
-| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | scheduled | PR #192 open, not released |
-| Tool chaining: several tools in one answer | #184 | EWP | High | L | scheduled | PR #203 open (lane 1), not released. Change in the core request flow |
-| Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | scheduled | PR #211 open (step 1), not released |
-| Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | scheduled | PR #193 open, not released. Counts only, no user text |
+| Pictures and charts shown inline in the chat | #175 | EWP | High | S | built | Merged into `dev` by PR #196, not released. |
+| Better web and news sources | #176 | EWP | Low | S | built | Merged into `dev` by PR #205, not released. |
+| General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | scheduled | PR #197 open (with #198 merged into it) and PR #202 open, not released. Builds on the data analysis sandbox |
+| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | built | Merged into `dev` by PR #192, not released. |
+| Tool chaining: several tools in one answer | #184 | EWP | High | L | built | Merged into `dev` by PR #203 (lane 1), not released. Change in the core request flow |
+| Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | built | Merged into `dev` by PR #211 (step 1), not released. |
+| Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | built | Merged into `dev` by PR #193, not released. Counts only, no user text |
 | Approved skills from solved requests | #187 | EWP | Medium | M | scheduled | PR #209 open, not released. Needs company skills (#122) and #182; a person approves each one |
-| Tool catalogue: load only the tools a task needs | #188 | EWP | Medium | M | scheduled | PR #207 open, not released |
+| Tool catalogue: load only the tools a task needs | #188 | EWP | Medium | M | built | Merged into `dev` by PR #207, not released. |
 | Sub-agents: split big work into parallel parts | #189 | EWP | Low | L | scheduled | PR #208 open (step 1), not released |
-| Capability test set scored on every release | #190 | EWP | High: a measured gap against leading AI assistants | S | scheduled | PR #194 open, not released |
+| Capability test set scored on every release | #190 | EWP | High: a measured gap against leading AI assistants | S | built | Merged into `dev` by PR #194, not released. |
 
 ## How to add an idea
 
