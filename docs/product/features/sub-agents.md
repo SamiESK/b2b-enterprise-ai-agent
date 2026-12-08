@@ -1,6 +1,6 @@
 # Sub-agents
 
-Last updated: 2026-12-08 12:00 UTC
+Last updated: 2026-12-08 19:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -28,12 +28,23 @@ steps of each part and one answer.
   fenced as data. A part cannot split again.
 - The results come back labelled by part ("Part 2 of 3 ..."), and the answer
   combines them. The parts also get every other option of the lookup (for
-  example the shared web page counter and its files and images).
+  example the shared web page counter and its files and images). A data
+  source job that a part starts in the background (long tasks) is handed back
+  with the lookup, so its answer is still added to the chat.
+- With the tool catalogue (PR #207) the first offer is `findTools` and
+  `splitLookup`. Each part has its own catalogue: it loads the tools it needs
+  with `findTools` and then calls them.
 - Each result of a part has its own id (`p1s2` is step 2 of part 1). After the
   split the main lookup is told these ids. If the lookup has a tool that works
   on earlier results (the calculation tool `runCalculation`, PR #203), the
   main lookup goes on with only that tool, so it can calculate or chart what
   the parts found. Without such a tool the lookup stops after the split.
+- Parts only look up. They keep their results for the calculation but are not
+  offered the calculation tool: the main lookup runs it once, after the split,
+  on the results of all parts.
+- A part ends with the main lookup. Its deadline is never later than the main
+  lookup's, whatever the part asks for; the longer time for a calculation
+  (`TOOL_CHAIN_DEADLINE_MS`) starts only when the main lookup asks for one.
 - In the app, each part shows a row ("Part 1 of 3: ...") and its own steps.
   The steps carry a `part` number, which the app can use later to group them.
 
@@ -44,6 +55,17 @@ steps of each part and one answer.
   can raise it. Each part has its first AI call kept for it; later calls are
   taken from what is left. Each part may use an equal share of the tool calls,
   and at most 3 rounds and 4 tool calls.
+- Loading tools with `findTools` is counted the same way as in a lookup
+  without a split: it uses one of the tool calls and none of the AI calls
+  that run tools (a step, not a round). So with the catalogue on, the split
+  and all parts together run tools in at most 5 AI calls, and loads plus tool
+  calls are at most 8. AI calls of any kind can never be more than 5 + 8, the
+  same ceiling as one lookup without a split.
+- With the catalogue on a part is given at least 2 tool calls (one to load,
+  one to use), so there are fewer parts when few tool calls are left; the
+  parts left out are said in the answer.
+- When the main lookup has the calculation tool, one AI call and one tool
+  call are kept for it, so the parts cannot use up the calculation's turn.
 - At most 4 parts, and no more parts than there are AI calls left (one call is
   kept for the main lookup when it has a tool that works on results). If the
   AI asks for more, only the first ones are looked up and the answer is told
@@ -75,5 +97,6 @@ steps of each part and one answer.
 
 ## Related
 - #189, PR #208, review #226
+- ADR 0053 (tool chaining), [Data analysis](data-analysis.md), [Long tasks](long-tasks.md)
 - [Company switches](company-switches.md), [Web pages](web-pages.md),
   [Company library](company-library.md)

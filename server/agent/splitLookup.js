@@ -111,15 +111,16 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
     schema: SCHEMA,
     prompt: PROMPT,
     budget: () => answerBudget(env),
-    async run(args, { deadline, emit = () => {}, base = {}, budget = answerBudget(env), reserve = 0 } = {}) {
+    async run(args, { deadline, emit = () => {}, base = {}, budget = answerBudget(env), reserve = 0, minSteps = 1 } = {}) {
       const asked = cleanParts(args);
       if (asked.length < MIN_PARTS) return { error: `Give ${MIN_PARTS} to ${MAX_PARTS} parts, each a short lookup that makes sense on its own, or look it up without splitting.` };
-      const room = Math.min(MAX_PARTS, budget.calls - reserve, budget.steps);
+      const free = budget.steps - reserve;
+      const room = Math.min(MAX_PARTS, budget.calls - reserve, Math.floor(free / minSteps));
       if (room < MIN_PARTS) return { error: 'This answer has too few calls left to split: look it up without splitting.' };
       const parts = asked.slice(0, room);
       const n = parts.length;
       budget.calls -= n + reserve;
-      const partSteps = Math.min(PART_STEPS, Math.max(1, Math.floor(budget.steps / n)));
+      const partSteps = Math.min(PART_STEPS, Math.floor(free / n));
       const end = deadline - END_MARGIN_MS;
       const share = Math.floor(SL.LINES_MAX_CHARS / n);
       const t0 = Date.now();
@@ -130,6 +131,7 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
         ...base,
         lookup: p,
         deadlineMs: Math.max(0, end - Date.now()),
+        endBy: end,
         maxRounds: PART_ROUNDS,
         maxSteps: partSteps,
         meterLabel: LABEL,
@@ -143,7 +145,7 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
       }).then((r) => ({ r, at: Date.now() }))));
       budget.calls += reserve;
 
-      const lines = [], steps = [], toolsUsed = new Set();
+      const lines = [], steps = [], toolsUsed = new Set(), pending = [];
       if (asked.length > n) {
         lines.push(`(The lookup was split into ${asked.length} parts and only the first ${n} were looked up: tell the user the rest was not looked up.)`);
       }
@@ -166,6 +168,7 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
         if (r) {
           steps.push(...r.steps.map((x) => ({ ...x, part: i + 1 })));
           r.toolsUsed.forEach((t) => toolsUsed.add(t));
+          if (r.pending) pending.push(...r.pending);
         }
         if (s.status === 'rejected') logger.warn('steps', `part ${i + 1} of ${n} failed: ${s.reason && s.reason.message}`);
         outcome.push(ok ? 'done' : 'not done');
@@ -173,7 +176,7 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
       });
       logger.info('steps', `split into ${n} parts: ${Date.now() - t0}ms (${outcome.join(', ')}), ${budget.calls} model calls and ${budget.steps} tool calls left`);
       return {
-        lines, steps, toolsUsed: [...toolsUsed],
+        lines, steps, toolsUsed: [...toolsUsed], pending,
         forModel: JSON.stringify({ parts: n, note: 'The parts were looked up; their results go to the answer. A tool that works on earlier results can use these result ids.', results }),
       };
     },

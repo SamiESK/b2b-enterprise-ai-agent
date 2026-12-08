@@ -169,7 +169,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
   }
 }
 
-async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, calc = null, maxRounds = MAX_ROUNDS, maxSteps = MAX_STEPS, meterLabel = 'steps', gate = null, split = null, budget: budgetIn = null, paidCalls = 0, idPrefix = '', sourceGate = null } = {}) {
+async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, calc = null, maxRounds = MAX_ROUNDS, maxSteps = MAX_STEPS, meterLabel = 'steps', gate = null, split = null, budget: budgetIn = null, paidCalls = 0, idPrefix = '', sourceGate = null, endBy = Infinity } = {}) {
   const opts = arguments[0] || {};
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const lines = [], steps = [], toolsUsed = new Set(), pending = [];
@@ -207,7 +207,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       || new Date().toISOString().slice(0, 10);
     const ctx = { today, extra: ext ? ext.labels : null };
     const started = Date.now();
-    let deadline = started + deadlineMs;
+    let deadline = Math.min(started + deadlineMs, endBy);
 
     const messages = [
       { role: 'system', content:
@@ -334,17 +334,24 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
         if (name === 'splitLookup') {
           const r = split && round === 0 && !splitDone
-            ? await split.run(args, { deadline, emit, budget, reserve: onResults.length ? 1 : 0, base: { ...opts, today, budget, webPages: web ? { ...(webPages || {}), allowedText: webText, shared: web } : webPages } })
+            ? await split.run(args, {
+              deadline, emit, budget, reserve: onResults.length ? 1 : 0, minSteps: cat ? 2 : 1,
+              base: { ...opts, today, budget, calc: calc ? { tools: [], prompt: '', budgetMs: 0, has: () => false, keep: calc.keep } : null, webPages: web ? { ...(webPages || {}), allowedText: webText, shared: web } : webPages },
+            })
             : { error: 'splitLookup is not available here' };
           if (r.error) { messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: r.error }) }); continue; }
           splitDone = true;
           lines.push(...r.lines); steps.push(...r.steps); r.toolsUsed.forEach((t) => toolsUsed.add(t));
+          if (r.pending) pending.push(...r.pending);
           messages.push({ role: 'tool', tool_call_id: tc.id, content: r.forModel });
           continue;
         }
         if (calc && calc.has(name) && calc.budgetMs > deadline - started) {
-          deadline = started + calc.budgetMs;
-          logger.info('steps', `a calculation was asked for: the lookup budget is now ${calc.budgetMs}ms`);
+          const to = Math.min(started + calc.budgetMs, endBy);
+          if (to > deadline) {
+            deadline = to;
+            logger.info('steps', `a calculation was asked for: the lookup budget is now ${deadline - started}ms`);
+          }
         }
         if (total >= maxSteps || budget.steps <= 0 || Date.now() > deadline) {
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'step limit reached' }) });
