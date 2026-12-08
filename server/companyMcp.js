@@ -724,12 +724,14 @@ function stepTools(sources, userId, { call = callTool } = {}) {
   let used = 0;
   const about = sources.filter((s) => s && s.ready).map((s) => `${_cell(s.name, NAME_MAX)}${s.description ? ` (${_cell(s.description, 160)})` : ''}`);
   const guides = sources.filter((s) => s && s.ready && s.guide).map((s) => ({ source: _cell(s.name, NAME_MAX), text: String(s.guide).slice(0, GUIDE_MAX) }));
-  return {
+  const out = {
     tools,
     sources: about,
     guides,
+    jobs: false,
     labels: Object.fromEntries([...byName].map(([fn, v]) => [fn, v.source])),
     has: (name) => byName.has(name),
+    where: (name) => byName.get(name) || null,
     read: () => used,
     async run(name, args, { deadline = null } = {}) {
       const v = byName.get(name);
@@ -741,7 +743,7 @@ function stepTools(sources, userId, { call = callTool } = {}) {
       const t0 = Date.now();
       let r;
       try {
-        r = await call(v.serverId, userId, v.tool, args, opts);
+        r = await call(v.serverId, userId, v.tool, args, out.jobs ? { ...opts, jobs: true } : opts);
       } catch (e) {
         try { require('./companyActivity').addSource({ name: v.source, tool: v.tool, ms: Date.now() - t0, ok: false, error: e && e.message }); } catch { }
         try { require('./usageLedger').recordTool({ kind: 'data_source', source: v.source, tool: v.tool, durationMs: Date.now() - t0, ok: false }); } catch { }
@@ -757,15 +759,18 @@ function stepTools(sources, userId, { call = callTool } = {}) {
       return { source: v.source, tool: v.tool, ...r };
     },
   };
+  return out;
 }
 
-async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.callTimeoutMs(), maxChars = LIM.resultMaxChars(), waitMs = timeoutMs } = {}) {
+async function _withSource(serverId, userId, toolName, { timeoutMs = LIM.callTimeoutMs(), maxChars = LIM.resultMaxChars(), waitMs = timeoutMs } = {}, fn) {
   const server = await _server(serverId);
   if (!server) throw new Error('that data source is gone');
   const { rows } = await pool.query(`SELECT 1 FROM company_members WHERE company_id = $1 AND user_id = $2`, [server.company_id, userId]);
   if (!rows.length) throw new Error('not a member of this organization');
-  const enabled = new Set(Array.isArray(server.enabled_tools) ? server.enabled_tools : []);
-  if (!enabled.has(toolName)) throw new Error('an admin has not allowed that tool');
+  if (toolName != null) {
+    const enabled = new Set(Array.isArray(server.enabled_tools) ? server.enabled_tools : []);
+    if (!enabled.has(toolName)) throw new Error('an admin has not allowed that tool');
+  }
   const slot = server.sign_in === 'shared' ? 'shared' : 'member';
   const provider = new CompanyOAuthProvider({ serverId, userId, slot });
   const waiting = new AbortController();
@@ -779,9 +784,7 @@ async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.call
     timer = setTimeout(() => stop.abort(), timeoutMs);
     const limit = (base) => LIM.cappedFetch(base, { maxBytes: LIM.readMaxBytes(maxChars), signal: stop.signal, seen });
     session = await mcp.openSession(provider, server.server_url, { limit, signal: stop.signal });
-    const result = await session.client.callTool({ name: toolName, arguments: args && typeof args === 'object' ? args : {} }, undefined,
-      { signal: stop.signal, timeout: timeoutMs + 1000 });
-    return resultText(result, { maxChars, cut: seen.cut });
+    return await fn(session, { server, seen, maxChars, request: { signal: stop.signal, timeout: timeoutMs + 1000 } });
   } catch (e) {
     if (provider.capturedAuthorizationUrl) {
       await _clearSlot(serverId, slot, userId, 'Sign in again').catch(() => {});
@@ -797,7 +800,29 @@ async function callTool(serverId, userId, toolName, args, { timeoutMs = LIM.call
   }
 }
 
+async function callTool(serverId, userId, toolName, args, opts = {}) {
+  return _withSource(serverId, userId, toolName, opts, async (session, { server, seen, maxChars, request }) => {
+    const a = args && typeof args === 'object' ? args : {};
+    const DJ = require('./dataSourceJobs');
+    if (opts.jobs && DJ.taskSupport(server, toolName) && DJ.serverTakesTasks(session.client)) {
+      const t = await DJ.startTask(session.client, toolName, a, { request });
+      if (t.started) return { text: '', isError: false, cut: false, chars: 0, job: t.started };
+      return resultText(t.result, { maxChars, cut: seen.cut });
+    }
+    const result = await session.client.callTool({ name: toolName, arguments: a }, undefined, request);
+    const out = resultText(result, { maxChars, cut: seen.cut });
+    const job = opts.jobs ? DJ.jobOf(result, server) : null;
+    if (job) return { ...out, job };
+    return opts.raw ? { ...out, raw: result } : out;
+  });
+}
+
+async function taskCall(serverId, userId, op, taskId, opts = {}) {
+  return _withSource(serverId, userId, null, opts, (session, { request }) => require('./dataSourceJobs').taskOp(session.client, op, taskId, request));
+}
+
 module.exports = {
+  taskCall,
   list, add, startSignIn, complete, refreshTools, setTools, update, remove, disconnect,
   sourcesForUser, stepTools, callTool, sourcesContext,
   cleanInput, defaultEnabled, cleanSchema, toolSchema, toolFnName, resultText, publicServer, signInFailure,
