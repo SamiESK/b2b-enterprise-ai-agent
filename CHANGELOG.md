@@ -33,6 +33,16 @@ An entry:
 - Needs: a new sandbox image (1.2.3), then a server update
 - Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
 - Issue: #230
+### 2026-12-07  Data analysis: a run ends within the answer's time limit
+- Area: server
+- Needs: server update
+- Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
+- Issue: #200, #217. Pull request: #201
+### 2026-12-04  Long tasks: data source jobs run in the background on the server
+- Requested by: GOFSCO
+- Needs: server update and `qm-onprem feature longTasks on`; no app update (a job card with progress and Cancel comes with a later app build)
+- Effect: Behind a new company switch `longTasks`, off by default, so nothing changes until it is turned on. When a company data source answers that a request will take minutes (a small job object, or MCP Tasks when the source declares them), the chat answer says the job started; a runner on the server waits for the source, writes the answer with one AI call, adds it to the chat and leaves a notice in the bell. Jobs are kept in Postgres with leases and a checkpoint per step, so a restart or update pauses them and they continue. Limits: 4 jobs at once on the server, 3 per company, 1 per person (3 waiting), 15 minutes and $0.50 per job; an unknown model price stops the job. When the company's monthly AI budget is reached, no job starts and a running job stops after its current step, and the user is told to ask an admin; normal chats are not blocked. Every call is in the usage ledger under the job's id. Issue #123.
+- Pull request: #126
 
 ## v1.2.0-rc.2, 2026-12-05
 
