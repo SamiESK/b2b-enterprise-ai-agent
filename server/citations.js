@@ -1,5 +1,7 @@
 'use strict';
 
+const { storyKey } = require('./webSources');
+
 function domainOf(url) {
   try {
     const u = new URL(/^https?:\/\//i.test(url) ? url : 'https://' + url);
@@ -77,17 +79,27 @@ const MAX_SOURCES = 8;
 
 function createCollector() {
   const seen = new Map();
+  const stories = new Map();
+  const alias = new Map();
   let next = 1;
 
   function _add(url, title, span) {
     if (!url || typeof url !== 'string') return;
-    const key = normUrl(url);
+    const key = alias.get(normUrl(url)) || normUrl(url);
     if (!key) return;
     const had = seen.get(key);
     if (had) {
       if (!had.span && span) had.span = span;
       return;
     }
+    const story = storyKey({ url, title });
+    if (story && stories.has(story)) {
+      alias.set(key, stories.get(story));
+      const first = seen.get(stories.get(story));
+      if (first && !first.span && span) first.span = span;
+      return;
+    }
+    if (story) stories.set(story, key);
     seen.set(key, {
       n: next++,
       url,
@@ -124,7 +136,7 @@ function createCollector() {
       for (const u of Array.isArray(list) ? list : []) {
         if (!u || !u.url) continue;
         _add(u.url, u.title, null);
-        urls.push(normUrl(u.url));
+        urls.push(alias.get(normUrl(u.url)) || normUrl(u.url));
       }
       const shown = new Map(this.resolve(promptUrls).map((s) => [normUrl(s.url), s.n]));
       const out = [];

@@ -6,6 +6,7 @@ import os
 import shutil
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ import unittest
 APP_DIR = os.environ.get('SANDBOX_APP_DIR') or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP_DIR)
 runner = importlib.import_module('runner')
+bootstrap = importlib.import_module('bootstrap')
 
 HAVE_PANDAS = importlib.util.find_spec('pandas') is not None
 HAVE_MPL = importlib.util.find_spec('matplotlib') is not None
@@ -196,6 +198,15 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue(r['ok'], r)
         self.assertEqual(r['tables'], [])
         self.assertEqual(r['dropped']['tables'], 2)
+
+    def test_a_folder_named_like_a_result_is_dropped_and_no_file_handle_is_left_open(self):
+        before = len(os.listdir('/proc/self/fd'))
+        r = self.run_code("import os\nos.mkdir('x.csv')\nos.mkdir('x.png')\nopen('real.csv', 'w').write('a\\n1\\n')\nprint('done')")
+        self.assertTrue(r['ok'], r)
+        self.assertEqual([t['name'] for t in r['tables']], ['real.csv'])
+        self.assertEqual(r['charts'], [])
+        self.assertEqual(r['dropped'], {'charts': 1, 'tables': 1})
+        self.assertEqual(len(os.listdir('/proc/self/fd')), before)
 
     def test_written_files_are_capped(self):
         r = self.run_code("open('big.bin','wb').write(b'0' * (16 * 1024 * 1024))\nprint('WROTE')")
@@ -575,6 +586,30 @@ class IsolationTest(unittest.TestCase):
         r = self.run_code(code)
         self.assertEqual(r['stdout'].splitlines(), ['-1 1', 'blocked 1'], r)
 
+    def test_a_job_cannot_make_or_join_a_namespace(self):
+        code = (
+            "import ctypes, os, threading\n"
+            "l = ctypes.CDLL(None, use_errno=True)\n"
+            "def call(*a):\n"
+            "    ctypes.set_errno(0)\n"
+            "    print(l.syscall(*a), ctypes.get_errno())\n"
+            "call(272, 0x10000000)\n"
+            "call(272, 0x00020000)\n"
+            "call(308, 0, 0)\n"
+            "call(435, 0, 0)\n"
+            "for flag in (0x10000000, 0x00020000, 0x40000000, 0x20000000, 0x08000000, 0x04000000, 0x02000000, 0x00000080):\n"
+            "    call(56, flag | 17, 0, 0, 0, 0)\n"
+            "try:\n"
+            "    os.unshare(os.CLONE_NEWUSER); print('UNSHARED')\n"
+            "except OSError as e:\n"
+            "    print('blocked', e.errno)\n"
+            "t = threading.Thread(target=lambda: print('thread ran'))\n"
+            "t.start(); t.join()\n"
+        )
+        r = self.run_code(code)
+        self.assertEqual(r['stdout'].splitlines(), ['-1 1', '-1 1', '-1 1', '-1 38'] + ['-1 1'] * 8 + ['blocked 1', 'thread ran'], r)
+        self.assertNoJobLeft(r)
+
     @unittest.skipUnless(IN_CONTAINER, 'the slot is a 256 MB memory disk in the container')
     def test_a_job_that_fills_its_slot_stops_at_the_slot_size(self):
         code = (
@@ -713,6 +748,64 @@ class IsolationTest(unittest.TestCase):
             again.server_close()
 
 
+class CallFilterTest(unittest.TestCase):
+    ALLOW = 0x7FFF0000
+    EPERM = 0x00050001
+    ENOSYS = 0x00050026
+    ARCH = 0xC000003E
+
+    def verdict(self, nr, arg0=0, arch=ARCH):
+        code, count = bootstrap.denied_calls_filter()
+        prog = [struct.unpack('HBBI', code[i * 8:i * 8 + 8]) for i in range(count)]
+        data = struct.pack('<IIQ6Q', nr, arch, 0, arg0, 0, 0, 0, 0, 0)
+        acc, pc = 0, 0
+        for _ in range(count + 1):
+            op, jt, jf, k = prog[pc]
+            pc += 1
+            if op == 0x20:
+                acc = struct.unpack_from('<I', data, k)[0]
+            elif op == 0x15:
+                pc += jt if acc == k else jf
+            elif op == 0x35:
+                pc += jt if acc >= k else jf
+            elif op == 0x45:
+                pc += jt if acc & k else jf
+            elif op == 0x06:
+                return k
+            else:
+                self.fail(f'unknown instruction {op:#x}')
+        self.fail('the filter did not return')
+
+    def test_namespace_calls_are_refused(self):
+        self.assertEqual(self.verdict(272), self.EPERM)
+        self.assertEqual(self.verdict(308), self.EPERM)
+        self.assertEqual(self.verdict(435), self.ENOSYS)
+
+    def test_clone_is_refused_only_with_a_namespace_flag(self):
+        for flag in (0x00020000, 0x02000000, 0x04000000, 0x08000000, 0x10000000, 0x20000000, 0x40000000, 0x00000080):
+            self.assertEqual(self.verdict(56, flag | 17), self.EPERM, hex(flag))
+            self.assertEqual(self.verdict(56, flag | 0x003D0F00), self.EPERM, hex(flag))
+        self.assertEqual(self.verdict(56, 17), self.ALLOW)
+        self.assertEqual(self.verdict(56, 0x003D0F00), self.ALLOW)
+        self.assertEqual(self.verdict(56, 0x01200011), self.ALLOW)
+
+    def test_the_earlier_refusals_and_everything_else_are_unchanged(self):
+        for nr in (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220, 319, 447):
+            self.assertEqual(self.verdict(nr), self.EPERM, nr)
+        for nr in (0, 1, 2, 9, 57, 58, 59, 60, 202, 231, 257):
+            self.assertEqual(self.verdict(nr), self.ALLOW, nr)
+        self.assertEqual(self.verdict(0x40000000 + 1), self.EPERM)
+        self.assertEqual(self.verdict(1, arch=0x40000003), self.EPERM)
+
+    def test_every_jump_stays_inside_the_filter(self):
+        code, count = bootstrap.denied_calls_filter()
+        self.assertEqual(len(code), count * 8)
+        for i in range(count):
+            op, jt, jf, _ = struct.unpack('HBBI', code[i * 8:i * 8 + 8])
+            if op in (0x15, 0x35, 0x45):
+                self.assertLess(i + 1 + max(jt, jf), count)
+
+
 class SharedMemoryTest(unittest.TestCase):
     def test_the_kernel_limits_fit_under_the_shared_cap(self):
         c = runner.load_config({})
@@ -727,6 +820,35 @@ class SharedMemoryTest(unittest.TestCase):
         self.assertFalse(runner.over_shared_memory({1: 300, 2: 600}, 1, 800))
         self.assertTrue(runner.over_shared_memory({1: 500, 2: 500}, 2, 800))
         self.assertFalse(runner.over_shared_memory({1: 500, 2: 500}, 1, 800))
+
+    def test_two_jobs_of_near_equal_size_are_not_both_stopped(self):
+        pool = runner.UidPool(1, 9, 3, on_exhausted=lambda: None)
+        pool.busy = {1, 2}
+        readings = [{1: 474, 2: 475}, {1: 476, 2: 475}]
+        asked = []
+
+        def sample(uids):
+            asked.append(set(uids))
+            now = readings[len(asked) - 1]
+            return {u: [(0, now[u])] for u in uids}
+
+        self.assertTrue(pool.over_shared_memory(2, 800, sample))
+        self.assertFalse(pool.over_shared_memory(1, 800, sample))
+        self.assertEqual(asked, [{1, 2}, {1}])
+        self.assertEqual(pool.stopping, {2})
+        pool.give_back(2)
+        self.assertEqual(pool.stopping, set())
+
+    def test_a_second_job_is_stopped_only_while_the_rest_are_still_over(self):
+        pool = runner.UidPool(1, 9, 3, on_exhausted=lambda: None)
+        pool.busy = {1, 2, 3}
+        sample = lambda uids: {u: [(0, 500)] for u in uids}
+        self.assertTrue(pool.over_shared_memory(3, 800, sample))
+        self.assertFalse(pool.over_shared_memory(1, 800, sample))
+        self.assertTrue(pool.over_shared_memory(2, 800, sample))
+        self.assertFalse(pool.over_shared_memory(1, 800, sample))
+        pool.quarantine(3)
+        self.assertEqual(pool.stopping, {2})
 
     def test_the_default_cap_holds_two_jobs_at_their_kernel_limits(self):
         c = runner.load_config({})

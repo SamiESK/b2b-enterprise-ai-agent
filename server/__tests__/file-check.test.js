@@ -298,8 +298,8 @@ describe('the fileCheck switch', () => {
     expect(AI).toContain("ask: (sys, msg, { signal } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', userId, signal }),");
   });
 
-  it('the fix rebuild uses the same builder options as the first file (#213)', () => {
-    expect(AI).toContain('const _fileOpts = { companyId: req.company ? req.company.id : null };');
+  it('the fix rebuild uses the same builder options as the first file, brand kit included (#213)', () => {
+    expect(AI).toContain('const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };');
     expect(AI).toContain('build: (s) => generateFile(s, _fileImages, _fileOpts),');
   });
 

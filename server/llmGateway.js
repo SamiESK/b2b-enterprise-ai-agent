@@ -35,7 +35,7 @@ async function* llmStream(systemPrompt, userMessage, model, opts = {}) {
   if (!p) { yield* OR.openrouterStream(systemPrompt, userMessage, model, { ...opts, auth }); return; }
   yield* ADAPTERS[p]().stream({
     auth, system: systemPrompt, messages: [{ role: 'user', content: toContent(userMessage) }],
-    model: directModel(p, model), web: !!opts.web, reportCut: !!opts.reportCut,
+    model: directModel(p, model), web: !!opts.web, reportCut: !!opts.reportCut, webSearch: opts.webSearch,
   });
 }
 
@@ -53,7 +53,7 @@ async function* llmStreamWithHistory(systemPrompt, openaiMessages, model, opts =
   const messages = _history(_fitted(systemPrompt, openaiMessages, directModel(p, model).native));
   yield* ADAPTERS[p]().stream({
     auth, system: systemPrompt, messages, model: directModel(p, model), web: !!opts.web,
-    reportCut: !!opts.reportCut,
+    reportCut: !!opts.reportCut, webSearch: opts.webSearch,
     cacheAt: messages.length - 1,
   });
 }

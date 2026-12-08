@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-07 19:50 UTC
+Last updated: 2026-12-07 20:35 UTC
 Maintained by: EWP
 Status: draft
 
@@ -28,6 +28,9 @@ console (Policies).
 | Data analysis | Switch (off unless set) | Off | Default |
 | Prompt library | Switch (off unless set) | Off | Default |
 | Company library | Switch (off unless set) | Off | Default |
+| Long tasks | Switch (off unless set) | Off | Default |
+| Canvas | Switch (off unless set) | Off | Default |
+| Web files | Switch (off unless set) | Off | Default |
 | File check | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |
@@ -49,5 +52,5 @@ console (Policies).
 
 ## Related
 - #12, PR #15, PR #18
-- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md), [File check](file-check.md),
+- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md), [Long tasks](long-tasks.md) [Canvas](canvas.md), [File check](file-check.md),
   [Meetings](meetings.md), [QuickDot](quickdot.md), [Assistant actions](assistant-actions.md)

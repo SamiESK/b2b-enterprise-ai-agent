@@ -363,7 +363,7 @@ router.post('/summarize', activity.track('meeting'), withLlmAuthOrRefusal, async
     );
 
     const meetingId = rows[0].id;
-    logger.info('meeting', `Meeting saved: ${meetingId} — "${summary.slice(0, 80)}"`);
+    logger.info('meeting', `Meeting saved: ${meetingId} (summary ${summary.length} chars)`);
     try {
       const { track } = require('../analytics');
       track(userId, 'meeting_summarized', {
@@ -453,7 +453,7 @@ router.post('/:id/resummarize', activity.track('meeting'), withLlmAuth, async (r
        JSON.stringify(notes.topicsDiscussed), JSON.stringify(notes.notableQuotes), meeting.id, userId,
        savedNotes ? JSON.stringify(savedNotes) : null]
     );
-    logger.info('meeting', `Meeting ${meeting.id} resummarized — "${notes.summary.slice(0, 80)}"`);
+    logger.info('meeting', `Meeting ${meeting.id} resummarized (summary ${notes.summary.length} chars)`);
     res.json({
       id: meeting.id,
       title: meetingTitle({ summary: notes.summary, topics_discussed: notes.topicsDiscussed, app_context: meeting.app_context }),
@@ -502,7 +502,7 @@ router.post('/:id/keep', withLlmAuth, async (req, res) => {
     const segments = meeting.transcript_json || [];
     logger.info('meeting', `Keep: building messages from ${segments.length} segments`);
     if (segments.length > 0) {
-      logger.info('meeting', `Keep: first segment speaker=${segments[0] && segments[0].speaker} textLen=${segments[0] && typeof segments[0].text === 'string' ? segments[0].text.length : 0}`);
+      logger.info('meeting', `Keep: first segment textLen=${segments[0] && typeof segments[0].text === 'string' ? segments[0].text.length : 0}`);
     }
 
     const messages = segments.map(s => ({

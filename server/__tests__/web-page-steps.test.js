@@ -113,6 +113,6 @@ describe('the answer asks for a page through LOOKUP', () => {
     expect(at).toBeGreaterThan(0);
     const block = AI.slice(at, at + 1200);
     expect(block).toMatch(/_WP\.userText\(\{\s*command,\s*screenText:[^\n]*screenContext[^\n]*,\s*fileText:[^\n]*,\s*history: conversationHistory,\s*\}\)/);
-    expect(block).toMatch(/webPages: \{ allowedText: _pageText \},/);
+    expect(block).toMatch(/webPages: \{ allowedText: _pageText, files: _webFilesOn \},/);
   });
 });
