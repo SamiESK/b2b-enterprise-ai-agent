@@ -63,11 +63,19 @@ fits, or uses the one a library prompt names.
   path; plain web and mail links are kept), Word fields that load or link to
   something outside the file (INCLUDETEXT, INCLUDEPICTURE, INCLUDE, LINK,
   DDE, DDEAUTO, IMPORT, DATABASE, RD, EMBED, a HYPERLINK field to a file or
-  network path, or a field whose name is built from another field), Excel
+  network path, or a field whose name is built, wholly or partly, from
+  another field; a HYPERLINK whose target comes from another field), Excel
   formulas that reach outside (DDE, WEBSERVICE, RTD, IMAGE, CALL, REGISTER),
   embedded or OLE objects and ActiveX controls, unpacks to far more than its
   size, or (Excel) has charts, pivot tables or slicers that filling would
   lose. The refusal names what was found and the part of the file it is in.
+  Fields are found however they are written: with any prefix or none, as
+  CDATA (refused), with comments, processing instructions or hidden
+  characters inside the name, in any part of the file whatever its name or
+  folder, and in parts saved as UTF-16. A part that cannot be read for
+  checking (a document type declaration, broken markup, or an encoding such
+  as UTF-7 or UTF-32) is refused. Parts declared as pictures are not read.
+  Excel formulas are read the same way.
   The admin sees the placeholders and the text the server found in the file.
   The model sees only the placeholder names, never the template's text.
 - The same checks run again each time a file is built from a template. If a
