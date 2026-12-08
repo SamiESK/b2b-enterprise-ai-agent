@@ -120,7 +120,13 @@ describe('the command route and SKILL', () => {
   it('a file names a template only from the skill loaded this turn; otherwise it is made without one', () => {
     expect(AI).toContain('const _tpl = _fileSpec && _fileSpec.template ? await _SK.templateFor(_skill, _fileSpec.template).catch(() => null) : null;');
     expect(AI).toContain("const spec = _fileSpec && _fileSpec.template && !_tpl ? require('../fileTemplates').plainSpec(_fileSpec) : _fileSpec;");
-    expect(AI).toContain("? await require('../fileTemplates').generate(spec, _tpl, _fileImages)");
-    expect(AI).toContain("source: _tpl ? 'template' : 'file'");
+    expect(AI).toContain('_fromTpl = await _FT.generate(spec, _tpl, _fileImages);');
+    expect(AI).toContain("source: _usedTpl ? 'template' : 'file'");
+  });
+
+  it('a template that fails the safety check when the file is built is left out, and the answer says so (#219)', () => {
+    expect(AI).toContain("if (!e || e.code !== 'template_refused') throw e;");
+    expect(AI).toContain('was not used: ${e.message} A company admin can replace it. The file below was made without it.');
+    expect(AI).toContain('_fromTpl = await generateFile(_FT.plainSpec(spec), _fileImages, ');
   });
 });

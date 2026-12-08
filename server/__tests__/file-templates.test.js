@@ -227,3 +227,147 @@ describe('a template file that cannot be used', () => {
     expect(FT.plainSpec({ type: 'xlsx', template: 'x.xlsx', fields: { month: 'Nov' } }).sheets[0].rows).toEqual([['Month', 'Nov']]);
   });
 });
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+async function withBody(buf, xml) {
+  return rezip(buf, async (z) => {
+    const d = await z.file('word/document.xml').async('string');
+    z.file('word/document.xml', d.replace('<w:body>', `<w:body>${xml}`));
+  });
+}
+
+async function withRel(buf, file, rel) {
+  return rezip(buf, async (z) => {
+    const f = z.file(file);
+    const rels = f ? await f.async('string') : '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+    z.file(file, rels.replace('</Relationships>', `${rel}</Relationships>`));
+  });
+}
+
+const complexField = (instr) => `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>${instr.map((t) => `<w:r><w:instrText xml:space="preserve">${t}</w:instrText></w:r>`).join('')}<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>x</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+
+async function withSheetXml(buf, change) {
+  return rezip(buf, async (z) => {
+    const name = Object.keys(z.files).find((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+    z.file(name, change(await z.file(name).async('string')));
+  });
+}
+
+describe('fields, links and objects that reach outside the file (#219)', () => {
+  it('refuses Word fields that fetch or link to something outside, naming the field', async () => {
+    for (const [instr, name] of [
+      [[' INCLUDEPICTURE "\\\\\\\\files\\\\share\\\\x.png" \\d '], 'INCLUDEPICTURE'],
+      [[' INCLUDETEXT "C:\\\\x.docx" '], 'INCLUDETEXT'],
+      [[' LINK Excel.Sheet.8 "x.xlsx" "" \\\\a '], 'LINK'],
+      [[' DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe "/k calc" '], 'DDEAUTO'],
+      [[' DDE app topic '], 'DDE'],
+      [[' INCL', 'UDEPICTURE "http://example.com/a.png" '], 'INCLUDEPICTURE'],
+      [[' includepicture "http://example.com/a.png" '], 'INCLUDEPICTURE'],
+      [[' IMPORT "x.png" '], 'IMPORT'],
+      [[' HYPERLINK "\\\\\\\\files\\\\share\\\\x.docx" '], 'HYPERLINK'],
+      [[' HYPERLINK "file:///c:/x.docx" '], 'HYPERLINK'],
+    ]) {
+      const e = await refusal('a.docx', await withBody(wordTemplate, complexField(instr)));
+      expect(e && e.reason, instr.join('')).toBe('fields');
+      expect(e.message).toContain(name);
+      expect(e.message).toContain('word/document.xml');
+    }
+  });
+
+  it('refuses a simple field and a field in the header', async () => {
+    const simple = await withBody(wordTemplate, `<w:p><w:fldSimple w:instr=" INCLUDETEXT &quot;\\\\files\\x.docx&quot; "><w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>`);
+    expect((await refusal('a.docx', simple)).reason).toBe('fields');
+    const header = await rezip(wordTemplate, async (z) => {
+      const name = Object.keys(z.files).find((n) => /^word\/header\d*\.xml$/.test(n));
+      const h = await z.file(name).async('string');
+      z.file(name, h.replace(/<w:p\b/, `${complexField([' INCLUDEPICTURE "http://example.com/a.png" '])}<w:p`));
+    });
+    const e = await refusal('a.docx', header);
+    expect(e.reason).toBe('fields');
+    expect(e.message).toMatch(/word\/header\d*\.xml/);
+  });
+
+  it('refuses a field whose name is built from another field', async () => {
+    const nested = `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>${complexField([' QUOTE "INCLUDEPICTURE" ']).replace(/^<w:p>|<\/w:p>$/g, '')}<w:r><w:instrText> "http://example.com/a.png" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+    expect((await refusal('a.docx', await withBody(wordTemplate, nested))).reason).toBe('fields');
+  });
+
+  it('keeps ordinary fields: page numbers, a table of contents and web links', async () => {
+    const ok = await withBody(wordTemplate, [
+      complexField([' PAGE ']),
+      complexField([' TOC \\o "1-3" \\h ']),
+      complexField([' HYPERLINK \\l "_Toc1" ']),
+      complexField([' HYPERLINK "https://example.com/a" ']),
+      '<w:p><w:fldSimple w:instr=" DATE \\@ &quot;d MMMM yyyy&quot; "><w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>',
+    ].join(''));
+    expect((await FT.inspect('a.docx', ok)).markers).toContain('month');
+  });
+
+  it('refuses a link to a file or network path, and keeps web and mail links', async () => {
+    for (const target of ['file:///c:/x.docx', '\\\\files\\share\\x.docx', 'smb://files/x']) {
+      const e = await refusal('a.docx', await withRel(wordTemplate, 'word/_rels/document.xml.rels', `<Relationship Id="rIdH" Type="${REL}/hyperlink" Target="${target}" TargetMode="External"/>`));
+      expect(e && e.reason, target).toBe('external');
+      expect(e.message).toContain('word/_rels/document.xml.rels');
+    }
+    const mail = await withRel(wordTemplate, 'word/_rels/document.xml.rels', `<Relationship Id="rIdH" Type="${REL}/hyperlink" Target="mailto:info@example.com" TargetMode="External"/>`);
+    expect((await FT.inspect('a.docx', mail)).kind).toBe('docx');
+  });
+
+  it('names the remote template that was found', async () => {
+    const e = await refusal('a.docx', await withRel(wordTemplate, 'word/_rels/settings.xml.rels', `<Relationship Id="rIdT" Type="${REL}/attachedTemplate" Target="https://example.com/t.dotm" TargetMode="External"/>`));
+    expect(e.reason).toBe('external');
+    expect(e.message).toContain('attachedTemplate');
+  });
+
+  it('refuses OLE objects and controls written in the document itself', async () => {
+    const ole = await withBody(wordTemplate, '<w:p><w:r><w:object><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" Type="Embed" ProgID="Package"/></w:object></w:r></w:p>');
+    const e = await refusal('a.docx', ole);
+    expect(e.reason).toBe('embedded');
+    expect(e.message).toContain('OLEObject');
+    const deckOle = await rezip(deckTemplate, async (z) => {
+      const s = await z.file('ppt/slides/slide1.xml').async('string');
+      z.file('ppt/slides/slide1.xml', s.replace('</p:spTree>', '<p:graphicFrame><a:graphic><a:graphicData><p:oleObj progId="Package"/></a:graphicData></a:graphic></p:graphicFrame></p:spTree>'));
+    });
+    expect((await refusal('deck.pptx', deckOle)).reason).toBe('embedded');
+  });
+
+  it('PowerPoint: refuses linked media and a link that starts a program', async () => {
+    const media = await withRel(deckTemplate, 'ppt/slides/_rels/slide1.xml.rels', `<Relationship Id="rIdV" Type="${REL}/video" Target="\\\\files\\share\\v.mp4" TargetMode="External"/>`);
+    expect((await refusal('deck.pptx', media)).reason).toBe('external');
+    const program = await withRel(deckTemplate, 'ppt/slides/_rels/slide1.xml.rels', `<Relationship Id="rIdP" Type="${REL}/hyperlink" Target="file:///c:/windows/system32/calc.exe" TargetMode="External"/>`);
+    expect((await refusal('deck.pptx', program)).reason).toBe('external');
+  });
+
+  it('Excel: refuses formulas that reach outside, Excel 4 macro sheets and data connections', async () => {
+    for (const f of ["cmd|'/c calc'!A1", 'WEBSERVICE("https://example.com/x")', 'RTD("x.server",,"a")', 'IMAGE("https://example.com/a.png")', 'CALL("kernel32","x","J")', "'\\\\files\\share\\[book.xlsx]Sheet1'!A1", '[1]Sheet1!A1']) {
+      const bad = await withSheetXml(excelTemplate, (s) => s.replace(/<f>SUM\(B5:B9\)<\/f>/, `<f>${f.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</f>`));
+      const e = await refusal('a.xlsx', bad);
+      expect(e && e.reason, f).toBe('formulas');
+      expect(e.message).toMatch(/xl\/worksheets\/sheet\d+\.xml/);
+    }
+    const strOk = await withSheetXml(excelTemplate, (s) => s.replace(/<f>SUM\(B5:B9\)<\/f>/, '<f>CONCAT("a|b","[1]")</f>'));
+    expect((await FT.inspect('a.xlsx', strOk)).kind).toBe('xlsx');
+    const named = await rezip(excelTemplate, async (z) => {
+      const w = await z.file('xl/workbook.xml').async('string');
+      z.file('xl/workbook.xml', w.replace('</definedNames>', '<definedName name="pull">WEBSERVICE("https://example.com")</definedName></definedNames>'));
+    });
+    expect((await refusal('a.xlsx', named)).reason).toBe('formulas');
+    const xlm = await rezip(excelTemplate, (z) => { z.file('xl/macrosheets/sheet1.xml', '<xm:macrosheet/>'); });
+    expect((await refusal('a.xlsx', xlm)).reason).toBe('macros');
+    const conn = await rezip(excelTemplate, (z) => { z.file('xl/connections.xml', '<connections/>'); });
+    const ce = await refusal('a.xlsx', conn);
+    expect(ce.reason).toBe('external');
+    expect(ce.message).toContain('xl/connections.xml');
+  });
+
+  it('checks the template again when a file is built from it, for every kind', async () => {
+    const word = await withBody(wordTemplate, complexField([' INCLUDEPICTURE "\\\\\\\\files\\\\share\\\\x.png" ']));
+    await expect(FT.generate({ type: 'docx', template: 'a.docx', fields: { month: 'Nov' } }, { filename: 'a.docx', bytes: word })).rejects.toMatchObject({ code: 'template_refused', reason: 'fields' });
+    const book = await withSheetXml(excelTemplate, (s) => s.replace(/<f>SUM\(B5:B9\)<\/f>/, '<f>WEBSERVICE("https://example.com")</f>'));
+    await expect(FT.generate({ type: 'xlsx', template: 'a.xlsx', fields: { month: 'Nov' } }, { filename: 'a.xlsx', bytes: book })).rejects.toMatchObject({ reason: 'formulas' });
+    const deck = await withRel(deckTemplate, 'ppt/slides/_rels/slide1.xml.rels', `<Relationship Id="rIdX" Type="${REL}/image" Target="https://example.com/a.png" TargetMode="External"/>`);
+    await expect(FT.generate({ type: 'pptx', template: 'deck.pptx', slides: [{ title: 'A' }] }, { filename: 'deck.pptx', bytes: deck })).rejects.toMatchObject({ reason: 'external' });
+  });
+});

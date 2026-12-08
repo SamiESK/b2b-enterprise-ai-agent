@@ -778,6 +778,15 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       return true;
     };
     if (_skillsOn && req.body?.skillId) await _useSkill({ id: req.body.skillId });
+    if (_continuing && req.company && await _SK.enabledFor(req.company)) {
+      _skillDone = true;
+      _skill = await _SK.forContinue(req.company.id, userId, activeConvId).catch((e) => { logger.warn('ai', `[skill] not loaded to continue: ${e.message}`); return null; });
+      if (_skill) {
+        _skillCtx = _SK.skillBlock(_skill, _skillSources);
+        _sse({ type: 'step', step: _SK.step(_skill) });
+        logger.info('ai', `[skill] continuing with ${_skill.slug}@v${_skill.version}`);
+      }
+    }
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
       const _offerAnalysis = _analysisOn && !_analysisDone && !webOn;
@@ -1487,10 +1496,24 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer, mime, filename } = _tpl
-          ? await require('../fileTemplates').generate(spec, _tpl, _fileImages)
-          : await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
-        const _madeSpec = _tpl ? _SK.madeSpec(spec, _skill) : spec;
+        const _FT = require('../fileTemplates');
+        let _usedTpl = _tpl;
+        let _fromTpl = null;
+        if (_tpl) {
+          try {
+            _fromTpl = await _FT.generate(spec, _tpl, _fileImages);
+          } catch (e) {
+            if (!e || e.code !== 'template_refused') throw e;
+            _usedTpl = null;
+            logger.warn('ai', `[skill] the template "${String(_tpl.filename).slice(0, 80)}" did not pass the safety check (${e.reason}): made without it`);
+            const _note = `\n\nThe organization's template "${_tpl.filename}" was not used: ${e.message} A company admin can replace it. The file below was made without it.`;
+            if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _note })}\n\n`);
+            fullResponse += _note;
+            _fromTpl = await generateFile(_FT.plainSpec(spec), _fileImages, { companyId: req.company ? req.company.id : null });
+          }
+        }
+        const { buffer, mime, filename } = _fromTpl || await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
+        const _madeSpec = _usedTpl ? _SK.madeSpec(spec, _skill) : (_tpl ? _FT.plainSpec(spec) : spec);
         require('../generatedFiles').keep(userId, _madeSpec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
@@ -1498,7 +1521,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         _made.file = { filename, size, spec: _madeSpec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
         logger.info('ai', `File generated: ${filename} (${size} bytes)`);
-        try { require('../usageLedger').recordTool({ kind: 'file', source: _tpl ? 'template' : 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
+        try { require('../usageLedger').recordTool({ kind: 'file', source: _usedTpl ? 'template' : 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       } catch (e) {
         logger.warn('ai', `File generation failed: ${e.message}`);
         _wsSend('file', _SL.writeFailed('file', _fileSpec));
@@ -1886,6 +1909,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         };
         const _actType = (fullResponse.match(/ACTION_JSON:\s*\{[^}]*"type"\s*:\s*"([a-z_]+)"/) || [])[1];
         const _savedResponse = _stripped || _ACTION_SUMMARY[_actType] || 'Prepared an action for you to confirm.';
+        _sources = _SK.withSource(_sources, _skill);
         const savedCount = await appendExchange(activeConvId, userId, command, _savedResponse, _ctxLabel, _ctxIcon, _shownImages, _sources);
 
         let _savedTitle = null;
