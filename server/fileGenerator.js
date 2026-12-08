@@ -194,7 +194,8 @@ function _mdTableAt(lines, i) {
   if (width < 2 || _mdIsTableSep(lines[i])) return null;
   j = i;
   while (j < lines.length && _mdIsTableRow(lines[j]) && !_mdIsTableSep(lines[j]) && _mdSplitRow(lines[j]).length === width) j++;
-  if (j - i < 2) return null;
+  const fenced = lines.slice(i, j).every((l) => /^\s*\|.*\|\s*$/.test(l));
+  if (j - i < (fenced ? 2 : 3)) return null;
   const all = lines.slice(i, j).map(_mdSplitRow);
   return { headers: all[0], rows: all.slice(1), next: j };
 }
@@ -658,7 +659,8 @@ async function generateDocx(spec, images = []) {
   }
   if (toc) {
     children.push(new Paragraph({ spacing: { after: 160 }, children: [new TextRun({ text: 'Contents', bold: true, size: 32 })] }));
-    children.push(new TableOfContents('Contents', { hyperlink: true, headingStyleRange: '1-3' }));
+    const entries = sections.filter((x) => x.heading).map((x) => ({ title: String(x.heading), level: _headingLevel(x.level) }));
+    children.push(new TableOfContents('Contents', { hyperlink: true, headingStyleRange: '1-3', cachedEntries: entries, beginDirty: false }));
     children.push(new Paragraph({ children: [new PageBreak()] }));
   }
 
@@ -725,7 +727,6 @@ async function generateDocx(spec, images = []) {
   } : {};
   const doc = new Document({
     ...numbering,
-    ...(toc ? { features: { updateFields: true } } : {}),
     sections: groups.map((g, i) => {
       const page = g.landscape ? { page: { size: { orientation: PageOrientation.LANDSCAPE } } } : {};
       const first = titlePage && i === 0 && (furniture.headers || furniture.footers) ? { titlePage: true } : {};

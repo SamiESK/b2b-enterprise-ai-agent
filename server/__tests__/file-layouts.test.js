@@ -106,6 +106,16 @@ describe('a table written as pipe lines becomes a real table (#179, #154)', () =
     expect(plain.count(/<w:tr>|<w:tr /g)).toBe(4);
   });
 
+  it('two lines of prose with a pipe stay text; two lines fenced with pipes, or three lines, are a table', async () => {
+    const prose = await word({ sections: [{ heading: 'Choice', body: 'Option A | Option B\nPlan X | Plan Y' }] });
+    expect(prose.count(/<w:tbl>/g)).toBe(0);
+    expect(prose.texts).toEqual(expect.arrayContaining(['Option A | Option B', 'Plan X | Plan Y']));
+    const fenced = await word({ sections: [{ heading: 'Sites', body: '| Site | Open |\n| North | 4 |' }] });
+    expect(fenced.count(/<w:tbl>/g)).toBe(1);
+    const three = await word({ sections: [{ heading: 'Sites', body: 'Site | Open\nNorth | 4\nSouth | 9' }] });
+    expect(three.count(/<w:tbl>/g)).toBe(1);
+  });
+
   it('Word: a different table in the text is kept beside the section table, and one line with a pipe stays text', async () => {
     const d = await word({ sections: [{ heading: 'Summary', body: 'Site | Open\nNorth | 4\nSouth | 9\n\nUse A | B as the separator.', table: ORDERS }] });
     expect(d.count(/<w:tbl>/g)).toBe(2);
@@ -233,7 +243,10 @@ describe('Word layout fields', () => {
     const d = await word({ title: 'T', toc: true, sections: [{ heading: 'One', body: 'a' }, { heading: 'Two', level: 2, body: 'b' }] });
     expect(d.xml).toMatch(/<w:instrText[^>]*>TOC [^<]*\\o &quot;1-3&quot;/);
     expect(d.xml).toContain('<w:sdt>');
-    expect(await d.part('word/settings.xml')).toContain('<w:updateFields/>');
+    expect(await d.part('word/settings.xml')).not.toContain('updateFields');
+    expect(d.xml).not.toContain('w:dirty="true"');
+    expect(d.texts).toEqual(expect.arrayContaining(['One', 'Two']));
+    expect(d.count(/<w:pStyle w:val="TOC2"\/>/g)).toBe(1);
     const none = await word({ title: 'T', toc: true, sections: [{ body: 'no headings' }] });
     expect(none.xml).not.toContain('TOC ');
   });

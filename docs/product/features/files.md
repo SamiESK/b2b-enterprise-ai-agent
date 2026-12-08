@@ -61,6 +61,11 @@ ready-made report or deck.
 - Tables: a table the AI wrote as lines of text with "|" between the cells is
   built as a real table with a header row in Word, PDF and PowerPoint. When
   the same table is also given as a table, it appears once.
+- Numbers: key figures and a big-number slide follow the same rule as
+  charts. Their numbers come only from the user, the screen or the
+  conversation, a lookup, a file or a cited web source. With none of these
+  the AI asks for the numbers or leaves them out and says why; it never
+  makes up example figures.
 - Page count (PDF): when the user asks for a number of pages, the server
   tries smaller text to reach it. If the file still has a different number
   of pages, a sentence with the real count is added to the answer. For Word
@@ -80,15 +85,17 @@ ready-made report or deck.
 - Only the first 200,000 characters of a file's text are sent; the rest is
   cut and the AI is told so. Excel: up to 5,000 rows per sheet.
 - PowerPoint files can be made but not read as attachments.
-- A table of contents in Word is filled in by Word: on opening the file Word
-  asks to update the fields; answer Yes. Other programs may show it empty
-  until it is updated by hand.
+- A table of contents in Word lists the headings when the file opens, with
+  no page numbers and no question about updating fields. Right-click it and
+  choose Update Field to add the page numbers.
 - Landscape sections and the table of contents are not made in PDF.
 - A section has a fixed order: heading, text, bullets, numbered list,
   callout, quote, key figures, table, image. Another order needs more
   sections.
-- Text lines that hold a "|" on two or more lines in a row, with the same
-  number of cells, are read as a table.
+- Text lines with a "|" and the same number of cells are read as a table
+  when there is a dashes line under the first, when there are three or more
+  of them, or when each starts and ends with "|". Two plain lines such as
+  "Option A | Option B" stay text.
 - Diagrams are laid out by fixed rules per kind. Lines can cross a box in a
   flow with branches that skip a step. Groups are drawn only in flow
   diagrams. In Word a diagram is a table, not shapes.
