@@ -539,6 +539,7 @@ function register(deps) {
     let doneSent = false;
     let _overlayImages = null;
     let _overlaySources = null;
+    const _overlayPictures = require('./pictures').tracker();
     try {
       require('./assistant').logRequest(payload);
       const stream = streamAICommand(payload);
@@ -572,6 +573,8 @@ function register(deps) {
           state.sendToWindow(win, 'overlay-chat:file-ready', event.file);
         } else if (event.type === 'canvas_updated') {
           state.sendToWindow(win, 'canvas:updated', { conversationId: _sendConvId, canvas: event.canvas });
+        } else if (event.type === 'picture') {
+          if (_overlayPictures.add(event.picture)) state.sendToWindow(win, 'overlay-chat:picture', { picture: event.picture });
         } else if (event.type === 'images') {
           _overlayImages = event.images;
           state.sendToWindow(win, 'overlay-chat:images', { images: event.images });
@@ -633,6 +636,7 @@ function register(deps) {
         ts: Date.now(),
         ...(_overlayImages && _overlayImages.length ? { images: _overlayImages } : {}),
         ...(_overlaySources && _overlaySources.length ? { sources: _overlaySources } : {}),
+        ...(_overlayPictures.list.length ? { pictures: _overlayPictures.list.slice() } : {}),
       });
       saveToChatHistory(_overlayChatHistory, null, store, { sessionId: _overlayChatConvId || _sendConvId });
     }

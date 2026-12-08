@@ -372,6 +372,7 @@ try {
     return _driveApi.saveFileToDrive(p);
   });
 } catch (e) { console.warn('[drive-save] register failed:', e.message); }
+try { require('./ipc/pictures').register({ ipcMain, api: require(path.join(serverPath, 'apiClient')), clipboard: require('electron').clipboard, nativeImage }); } catch (e) { console.warn('[pictures] register failed:', e.message); }
 ipcMeeting.register({ store, summarizeMeeting, resummarizeMeeting, getMeetings, getSubscription, liveNotes, liveChat: _liveChat });
 require('./ipc/dailyBrief').register({ store, getDailyBrief });
 ipcMagicDot.register({ store, streamAICommand, streamQuickDot, getQuickDotPromptsAPI, saveQuickDotPromptAPI, deleteQuickDotPromptAPI, resetQuickDotPromptsAPI });

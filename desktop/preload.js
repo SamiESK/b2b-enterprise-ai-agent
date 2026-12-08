@@ -395,6 +395,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onOverlayChatDone: (cb)   => ipcRenderer.on('overlay-chat:done',  (_, d) => cb(d || {})),
   onOverlayChatError:(cb)   => ipcRenderer.on('overlay-chat:error', (_, d) => cb(d)),
   onOverlayChatImages:(cb)  => ipcRenderer.on('overlay-chat:images', (_, d) => cb(d)),
+  onOverlayChatPicture:(cb) => ipcRenderer.on('overlay-chat:picture', (_, d) => cb(d)),
+  fetchPicture:    (id)     => ipcRenderer.invoke('picture:fetch', id),
+  copyPicture:     (base64) => ipcRenderer.invoke('picture:copy', base64),
   onOverlayChatSources:(cb) => ipcRenderer.on('overlay-chat:sources', (_, d) => cb(d)),
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
 
