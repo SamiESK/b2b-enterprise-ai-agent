@@ -459,6 +459,8 @@ async function removeMember(companyId, targetUserId) {
     const { rowCount } = await db.query('DELETE FROM company_members WHERE company_id = $1 AND user_id = $2', [companyId, targetUserId]);
     if (!rowCount) throw fail(404, 'not_found', 'No such person.');
   });
+  await require('./longTasks').cancelAllFor({ userId: targetUserId, companyId, why: 'Stopped: the person left the organization' })
+    .catch((e) => require('./logger').warn('long-tasks', `Stopping the jobs of a removed member failed: ${e.message}`));
   companyGate.bust();
   _bustPlans(targetUserId);
 }
@@ -483,6 +485,8 @@ async function deleteCompany(id, { confirmName, deleteUserIds = [] } = {}, deps 
     throw fail(400, 'not_a_member', "Only the company's own people can be deleted with it.");
   }
 
+  await require('./longTasks').cancelAllFor({ companyId: company.id, why: 'Stopped: the organization was deleted' })
+    .catch((e) => require('./logger').warn('long-tasks', `Stopping the jobs of a deleted company failed: ${e.message}`));
   const deleteAccount = deps.deleteAccount || require('./accountDeletion').deleteAccount;
   const deleted = [];
   const refused = [];

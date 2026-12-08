@@ -103,11 +103,13 @@ function salvageText(prefix) {
   return s.replace(/^(?:(?:event|id|retry):[^\n]*\n)*data:\s?/, '');
 }
 
+const CAPPED_METHODS = new Set(['tools/call', 'tasks/result']);
+
 function _toolCallId(init) {
   if (!init || String(init.method || '').toUpperCase() !== 'POST' || typeof init.body !== 'string') return null;
   try {
     const m = JSON.parse(init.body);
-    return m && m.method === 'tools/call' && m.id !== undefined ? m.id : null;
+    return m && CAPPED_METHODS.has(m.method) && m.id !== undefined ? m.id : null;
   } catch { return null; }
 }
 
@@ -184,5 +186,5 @@ const inFlight = () => ({ busy: _slots.all, waiting: _slots.waiting.length, comp
 
 module.exports = {
   DEFAULTS, resultMaxChars, callTimeoutMs, maxParallel, maxParallelCompany, maxParallelSource, turnMaxChars, readMaxBytes,
-  sizeText, limitError, timeoutError, cutNote, readCapped, salvageText, cappedFetch, acquire, inFlight,
+  sizeText, limitError, timeoutError, cutNote, readCapped, salvageText, jsonString: _jsonString, cappedFetch, acquire, inFlight,
 };

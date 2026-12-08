@@ -1124,6 +1124,7 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_usage_unmet_user ON usage_unmet(user_id)`,
   `ALTER TABLE usage_unmet ENABLE ROW LEVEL SECURITY`,
   ...require('./library/schema').statements(DIMS),
+  ...require('./longTaskSchema').STATEMENTS,
 ];
 
 async function runMigrations() {
@@ -1159,11 +1160,11 @@ async function runMigrations() {
       if (i < 1) continue;
       const email = ov.slice(0, i).trim();
       const plan = ov.slice(i + 1).trim().toLowerCase();
-      if (!require('./config').PLAN_KEYS.includes(plan)) { console.warn(`[DB] plan override skipped (bad plan): ${ov}`); continue; }
+      if (!require('./config').PLAN_KEYS.includes(plan)) { console.warn(`[DB] plan override skipped (bad plan): ${plan}`); continue; }
       try {
         const r = await conn.query('UPDATE users SET plan = $1 WHERE LOWER(email) = LOWER($2)', [plan, email]);
-        console.log(`[DB] plan override: ${email} → ${plan} (${r.rowCount} row${r.rowCount === 1 ? '' : 's'})`);
-      } catch (e) { console.warn(`[DB] plan override failed for ${email}: ${e.message}`); }
+        console.log(`[DB] plan override → ${plan} (${r.rowCount} row${r.rowCount === 1 ? '' : 's'})`);
+      } catch (e) { console.warn(`[DB] plan override to ${plan} failed: ${e.message}`); }
     }
     console.log('[DB] Migrations complete');
   } finally {
