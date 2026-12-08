@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Data analysis: a run ends within the answer's time limit
+- Requested by: internal
+- Area: server
+- Needs: server update
+- Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
+- Issue: #200, #217. Pull request: #201
+
 ## v1.2.0-rc.2, 2026-12-05
 
 - **Renaming a client's app no longer makes a second app.** The app's name also named its install folder, its program and its data folder, so "GOFSCO" → "GOFSCO AI Agent" installed beside the old app with an empty data folder (signed out, settings gone). A client can now keep an `installName` in `client.json` (GOFSCO's is "GOFSCO"): folders, program and updater keep it, while shortcuts, Installed apps, the windows and the Mac app show the new name. Someone who only ever ran a build under the new name has their data folder moved back on first start.

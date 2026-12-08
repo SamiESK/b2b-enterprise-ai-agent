@@ -110,6 +110,21 @@ describe('the loop', () => {
     expect(got.deadlineAt - t).toBeGreaterThan(15_000);
   });
 
+  it('a reserve that leaves too little time does not start a run, and gives the run back', async () => {
+    const { complete, seen } = script([toolTurn(call('x')), textTurn('ok')]);
+    let runs = 0;
+    const given = [];
+    await A.runAnalysis({
+      task: 't', files: FILES, deadlineMs: 6500,
+      reserve: async () => { await new Promise((r) => setTimeout(r, 1000)); return 'ticket-1'; },
+      release: async (t) => { given.push(t); },
+      deps: { complete, run: async () => { runs++; return okRun(); } },
+    });
+    expect(runs).toBe(0);
+    expect(given).toEqual(['ticket-1']);
+    expect(JSON.parse(seen[1].find((m) => m.role === 'tool').content).error).toMatch(/no time left/);
+  });
+
   it('time spent reserving a run does not push the run past the turn', async () => {
     const { complete } = script([toolTurn(call('x')), textTurn('ok')]);
     let got = null;

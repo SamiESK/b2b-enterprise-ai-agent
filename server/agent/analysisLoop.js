@@ -239,6 +239,11 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
           reply({ error: 'the daily limit of calculations is reached: answer now with what you have' });
           continue;
         }
+        if (deadline - Date.now() - 1000 < MIN_RUN_MS) {
+          if (release && ticket) { try { await release(ticket); } catch (err) { logger.warn('analysis', `could not give back a run: ${err && err.message}`); } }
+          reply({ error: `run limit reached (${MAX_RUNS} runs, or no time left): answer now with what you have` });
+          continue;
+        }
       }
       out.runs++;
       const id = `a${out.runs}`;
