@@ -65,8 +65,10 @@ function systemPrompt(files) {
     + 'so Arabic and other joined or right-to-left scripts may not draw correctly in a picture or a PDF. '
     + 'When the task needs something that is not there, do not make a weaker stand-in: reply in words with what is missing and stop.\n'
     + 'Save the result in the current folder under a short clear name. Allowed types: PNG, JPEG, SVG, PDF, DOCX, XLSX, PPTX, CSV, TXT. '
-    + 'Every file is checked by its content, not its name. A file of another type, an Office file with macros, an SVG with a script or a link outside the file, '
-    + `a PDF that runs something when opened, or a file over ${_n(sandbox.LIMITS.OUT_FILE_MAX_BYTES)} bytes is refused, and the tool result tells you which and why. `
+    + 'Every file is checked by its content, not its name. A file of another type, an Office file with macros, outside links (web links too), embedded objects, '
+    + 'or fields and formulas that call out, a PDF with actions, links or attached files, an SVG with a script or a link outside the file, '
+    + 'a CSV cell that starts with =, +, - or @ and is not a number, '
+    + `or a file over ${_n(sandbox.LIMITS.OUT_FILE_MAX_BYTES)} bytes is refused, and the tool result tells you which and why. Write a web address as plain text. `
     + `Make ONE file, or up to ${MAX_PICTURES} PNG pictures: ${ONE_FILE}, so anything more is not sent. `
     + 'Delete helper files before the program ends (os.remove), so only the result is left in the folder.\n'
     + 'The user\'s files, when there are any, are text files in the current folder: read them by their exact names. Spreadsheet sheets are CSV files named "<file> - <sheet>.csv". '

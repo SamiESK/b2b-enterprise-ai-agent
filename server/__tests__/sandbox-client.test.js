@@ -7,6 +7,7 @@ import path from 'node:path';
 
 const require_ = createRequire(import.meta.url);
 const S = require_('../sandboxClient');
+const { makeOffice } = require_('./fixtures/makeOffice');
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('chart')]);
 
@@ -267,7 +268,9 @@ describe('at most two runs at once', () => {
 
 describe('output files', () => {
   const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
-  const ZIP = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('rest')]);
+  const DOCX = makeOffice('docx');
+  const XLSX = makeOffice('xlsx');
+  const PPTX = makeOffice('pptx');
   const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('rest')]);
   const b64 = (b) => b.toString('base64');
   const made = (files, refused = [], more = 0) => ({ ...good, charts: [], tables: [], files, refused, refused_more: more });
@@ -293,7 +296,7 @@ describe('output files', () => {
       { name: 'photo.jpeg', type: 'jpeg', base64: b64(JPEG) },
       { name: 'drawing.svg', type: 'svg', base64: b64(Buffer.from('<svg/>')) },
       { name: 'report.pdf', type: 'pdf', base64: b64(PDF) },
-      { name: 'letter.docx', type: 'docx', base64: b64(ZIP) },
+      { name: 'letter.docx', type: 'docx', base64: b64(DOCX) },
     ]));
     expect(r.files.map((f) => [f.name, f.type, f.mime])).toEqual([
       ['a.png', 'png', 'image/png'],
@@ -305,8 +308,8 @@ describe('output files', () => {
     expect(r.files[3].buffer.equals(PDF)).toBe(true);
     expect(r.refused).toEqual([]);
     const more = S.cleanResult(made([
-      { name: 'book.xlsx', type: 'xlsx', base64: b64(ZIP) },
-      { name: 'deck.pptx', type: 'pptx', base64: b64(ZIP) },
+      { name: 'book.xlsx', type: 'xlsx', base64: b64(XLSX) },
+      { name: 'deck.pptx', type: 'pptx', base64: b64(PPTX) },
       { name: 'table.csv', type: 'csv', base64: b64(Buffer.from('a,b\n1,2\n')) },
       { name: 'notes.txt', type: 'txt', base64: b64(Buffer.from('مرحبا')) },
     ]));
@@ -343,6 +346,27 @@ describe('output files', () => {
     ]);
   });
 
+  it('the content checks run here too, so a file the sandbox passed by mistake is still refused and named', () => {
+    const rels = '<Relationships><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="https://example.com/t.dotm" TargetMode="External"/></Relationships>';
+    const r = S.cleanResult(made([
+      { name: 'js.pdf', type: 'pdf', base64: b64(Buffer.from('%PDF-1.4\n1 0 obj << /OpenAction << /S /J#61vaScript /JS (x) >> >> endobj\n')) },
+      { name: 'packed.pdf', type: 'pdf', base64: b64(Buffer.from('%PDF-1.5\n2 0 obj << /Type /ObjStm /N 1 /First 4 >> endobj\n')) },
+      { name: 'template.docx', type: 'docx', base64: b64(makeOffice('docx', { 'word/_rels/settings.xml.rels': rels })) },
+      { name: 'macro.xlsx', type: 'xlsx', base64: b64(makeOffice('xlsx', { 'xl/vbaProject.bin': 'x' })) },
+      { name: 'ole.pptx', type: 'pptx', base64: b64(makeOffice('pptx', { 'ppt/embeddings/oleObject1.bin': 'x' })) },
+      { name: 'other.docx', type: 'docx', base64: b64(XLSX) },
+      { name: 'script.svg', type: 'svg', base64: b64(Buffer.from('<svg><script>alert(1)</script></svg>')) },
+      { name: 'formula.csv', type: 'csv', base64: b64(Buffer.from('a,b\n1,=HYPERLINK("https://example.com")\n')) },
+      { name: 'fine.csv', type: 'csv', base64: b64(Buffer.from('a,b\n1,-2\n')) },
+    ], [], 0));
+    expect(r.files.map((f) => f.name)).toEqual(['fine.csv']);
+    expect(r.refused).toEqual([
+      { name: 'js.pdf', reason: 'pdf_active' }, { name: 'packed.pdf', reason: 'unchecked' }, { name: 'template.docx', reason: 'office_external' },
+      { name: 'macro.xlsx', reason: 'macro' }, { name: 'ole.pptx', reason: 'office_active' }, { name: 'other.docx', reason: 'type' },
+      { name: 'script.svg', reason: 'svg_active' }, { name: 'formula.csv', reason: 'csv_formula' },
+    ]);
+  });
+
   it('size and count caps hold here too, and each file left out is named', () => {
     const big = Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(S.LIMITS.OUT_FILE_MAX_BYTES)]);
     const r = S.cleanResult(made([{ name: 'big.pdf', type: 'pdf', base64: b64(big) }, ...[1, 2, 3, 4, 5, 6].map((i) => ({ name: `t${i}.txt`, type: 'txt', base64: b64(Buffer.from('x')) }))]));
@@ -365,7 +389,7 @@ describe('output files', () => {
   });
 
   it('every reason the sandbox can give has words', () => {
-    for (const reason of ['not_a_file', 'empty', 'too_large', 'too_many', 'job_too_large', 'type', 'macro', 'svg_active', 'pdf_active', 'unreadable']) {
+    for (const reason of ['not_a_file', 'empty', 'too_large', 'too_many', 'job_too_large', 'type', 'macro', 'svg_active', 'pdf_active', 'office_external', 'office_active', 'csv_formula', 'unchecked', 'unreadable']) {
       expect(typeof S.REFUSAL_REASONS[reason]).toBe('string');
     }
     expect(Object.keys(S.FILE_TYPES)).toEqual(['png', 'jpeg', 'svg', 'pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt']);
