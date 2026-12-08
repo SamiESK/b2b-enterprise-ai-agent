@@ -39,8 +39,8 @@ An entry:
 - Requested by: GOFSCO
 - Area: server | docs
 - Needs: server update
-- Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Files that use none of this look as before.
-- Issue: #170, #179, #180, #154
+- Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Key figures and big numbers follow the chart rule: they hold only numbers someone gave or a source holds, never made-up ones. A Word table of contents lists the headings on opening without asking to update fields. Two plain lines with a "|" stay text. Files that use none of this look as before.
+- Issue: #170, #179, #180, #154, #222
 - Pull request: #195
 
 ## v1.2.0-rc.2, 2026-12-05
