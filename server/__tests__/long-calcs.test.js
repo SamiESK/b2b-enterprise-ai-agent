@@ -54,7 +54,7 @@ function ctxFor({ signal = new AbortController().signal, budgetStop = null, save
         runsPerDay: () => 60,
         reserve: async () => 'ticket',
         release: async () => {},
-        saveOutputs: async () => {},
+        saveOutputs: async () => true,
         ...calc,
       },
     },
@@ -231,7 +231,7 @@ describe('a background calculation job', () => {
             : okRun({ stdout: 'forecast 50', stdoutTruncated: true, charts: charts.slice(3).map((name) => ({ name, buffer: PNG })), tables: [{ name: 'f.csv', csv: 'm,v\n1,50\n', truncated: true }] });
         },
         keep: async (userId, spec, f) => { kept.push([userId, spec, f.filename, f.mime]); return f.filename !== 'd.png'; },
-        saveOutputs: async (db, id, o) => { outputs.push(...o); },
+        saveOutputs: async (db, id, o) => { outputs.push(...o); return true; },
       },
     });
     const out = await CALC.run(row({ input: { ...row().input, dropped: 1 } }), ctx);
@@ -252,6 +252,26 @@ describe('a background calculation job', () => {
     expect(saves[saves.length - 1].progress).toBe('Writing the answer');
     expect(steps.map((s) => s.label)).toEqual(['Ran a calculation', 'Ran a calculation', 'Calculation finished after 2 runs']);
     expect(out.spentUsd).toBeGreaterThan(0);
+  });
+
+  it('a job whose task was removed while it kept its files removes those files and writes no answer', async () => {
+    const m = script([say('', [call('c1', 'run_python', { code: 'one' })]), say('Done.')]);
+    const forgotten = [];
+    let answered = 0;
+    const ctx = ctxFor({
+      complete: async () => { answered += 1; return 'x'; },
+      calc: {
+        toolCompletion: m.fn,
+        run: async () => okRun({ charts: [{ name: 'a.png', buffer: PNG }], tables: [{ name: 't.csv', csv: 'a\n1\n' }] }),
+        saveOutputs: async () => false,
+        forget: async (userId, tasks) => { forgotten.push([userId, tasks]); return 2; },
+      },
+    });
+    const out = await CALC.run(row(), ctx);
+    expect(out.state).toBe('cancelled');
+    expect(answered).toBe(0);
+    expect(forgotten).toEqual([[row().user_id, [{ id: row().id, input: { outputs: [
+      { name: 'a.png', mime: 'image/png', size: PNG.length }, { name: 't.csv', mime: 'text/csv', size: 4 }] } }]]]);
   });
 
   it('a resumed job with its result saved only writes the answer', async () => {
@@ -346,7 +366,7 @@ describe('starting a background calculation from a turn', () => {
     let saved = null;
     const started = [];
     let kicked = 0;
-    const db = { connect: async () => ({ query: async (sql) => (/count/.test(sql) ? { rows: [{ mine: 0, org: 0 }] } : { rows: [] }), release: () => {} }) };
+    const db = { connect: async () => { throw new Error('the start check must not take its own connection'); } };
     const ctx = await CALC.startFromAnalysis(an, {
       userId: 'u', companyId: '00000000-0000-4000-9000-000000000009', conversationId: 'qm_1', request: 'forecast', model: MODEL,
       onStarted: (t) => started.push(t),
@@ -356,6 +376,7 @@ describe('starting a background calculation from a turn', () => {
       },
     });
     expect(saved.kind).toBe('calculation');
+    expect(saved.perKind).toEqual({ perUser: 1, perCompany: 2, userCode: 'calc_user_busy', companyCode: 'calc_company_busy' });
     expect(saved.input.files).toEqual([{ name: 'a.csv', source: null, text: 'x\n1\n' }, { name: 'b.xlsx', source: null, base64: Buffer.from('PK').toString('base64') }]);
     expect(saved.input).toMatchObject({ task: 'forecast 2027', model: MODEL, dropped: 1, maxRuns: 10 });
     expect([saved.costCapUsd, saved.wallMs]).toEqual([1, 15 * 60 * 1000]);

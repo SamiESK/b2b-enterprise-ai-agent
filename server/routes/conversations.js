@@ -130,6 +130,7 @@ router.delete('/', async (req, res, next) => {
     await clearConversations(userId, { allData: req.query && req.query.scope === 'all' });
     await require('../generatedFiles').forget(userId).catch(() => {});
     await require('../longTasks').removeForChat(userId, null)
+      .then((gone) => require('../longTaskCalc').forgetOutputs(userId, gone.tasks))
       .catch((e) => logger.warn('conversations', `Removing long tasks failed: ${e.message}`));
     res.json({ success: true });
   } catch (err) {

@@ -1,6 +1,6 @@
 # Long tasks
 
-Last updated: 2026-12-07 20:20 UTC
+Last updated: 2026-12-08 12:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -49,8 +49,17 @@ in [Data analysis](data-analysis.md). In short:
   for 24 hours. The task's `files` field lists them.
 - Cancel stops the loop and the run in the sandbox at once.
 - Deleting the chat deletes its jobs (data source jobs too), their inputs and
-  their files. Turning data analysis off for the company cancels its
-  background calculations.
+  their files. If a job is just saving its files when the chat is deleted,
+  it removes them itself and writes nothing. Turning data analysis off for
+  the company cancels its background calculations.
+- The per-person and per-company counts are checked when the job is saved,
+  in the same short database transaction, with locks that end with it. A
+  start uses one database connection and never waits for a second one, so
+  many starts at once cannot use up the connection pool. A start that waits
+  more than 5 seconds for the check is refused with a plain line: the
+  server was too busy to save the job.
+- The task list and the pending results read only what the app shows, not
+  the job's data files.
 
 ## Limits (defaults; each an environment setting on the server)
 | Limit | Default | Setting |

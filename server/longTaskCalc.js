@@ -85,24 +85,7 @@ function _loopFiles(files) {
 }
 
 async function _create(args, { db, LT, L }) {
-  const client = await db.connect();
-  const keys = [args.companyId ? `long_calcs:company:${args.companyId}` : null, `long_calcs:user:${args.userId}`].filter(Boolean);
-  const held = [];
-  try {
-    for (const k of keys) { await client.query('SELECT pg_advisory_lock(hashtext($1))', [k]); held.push(k); }
-    const { rows } = await client.query(
-      `SELECT count(*) FILTER (WHERE user_id = $1)::int AS mine,
-              count(*) FILTER (WHERE $2::uuid IS NOT NULL AND company_id = $2)::int AS org
-         FROM long_tasks
-        WHERE kind = $3 AND state IN ('queued', 'running') AND (user_id = $1 OR ($2::uuid IS NOT NULL AND company_id = $2))`,
-      [args.userId, args.companyId || null, KIND]);
-    if (rows[0].mine >= L.perUser) return { ok: false, code: 'calc_user_busy' };
-    if (args.companyId && rows[0].org >= L.perCompany) return { ok: false, code: 'calc_company_busy' };
-    return await LT.create(args, { db });
-  } finally {
-    for (const k of held.reverse()) await client.query('SELECT pg_advisory_unlock(hashtext($1))', [k]).catch(() => {});
-    client.release();
-  }
+  return LT.create({ ...args, perKind: { perUser: L.perUser, perCompany: L.perCompany, userCode: 'calc_user_busy', companyCode: 'calc_company_busy' } }, { db });
 }
 
 async function startFromAnalysis(an, { userId, companyId = null, conversationId, request, model, onStarted, env = process.env, deps = {} } = {}) {
@@ -210,9 +193,11 @@ function _calcDeps(over = {}) {
     reserve: (userId, cap) => _AN().reserveRun(userId, cap),
     release: (ticket) => _AN().releaseRun(ticket),
     saveOutputs: async (db, id, outputs) => {
-      await db.query(`UPDATE long_tasks SET input = input || jsonb_build_object('outputs', $2::jsonb), updated_at = NOW() WHERE id = $1 AND state = 'running'`,
+      const { rowCount } = await db.query(`UPDATE long_tasks SET input = input || jsonb_build_object('outputs', $2::jsonb), updated_at = NOW() WHERE id = $1 AND state = 'running'`,
         [id, JSON.stringify(outputs)]);
+      return rowCount > 0;
     },
+    forget: (userId, tasks, db) => forgetOutputs(userId, tasks, { db }),
     ...over,
   };
 }
@@ -315,7 +300,11 @@ async function run(row, ctx) {
       if (ok) outputs.push({ name: f.name, mime: f.mime, size: f.buffer.length });
       else notSaved.push(f.name);
     }
-    if (outputs.length) await c.saveOutputs(ctx.deps.db, row.id, outputs);
+    if (outputs.length && !(await c.saveOutputs(ctx.deps.db, row.id, outputs))) {
+      const n = await c.forget(row.user_id, [{ id: row.id, input: { outputs } }], ctx.deps.db).catch(() => 0);
+      logger.info('long-tasks', `Long task ${row.id} ended or was removed before its files were listed; removed ${n} of ${outputs.length} kept file(s)`);
+      return { state: 'cancelled', spentUsd: state.spent };
+    }
     const stopped = state.stop || (out.failure ? (_AN().FAILURES[out.failure] || out.failure) : null);
     cp.result = {
       task: input.task, okRuns: out.okRuns, runs: out.runs, summary: out.summary, stdout: out.stdout, stdoutCut: state.stdoutCut,

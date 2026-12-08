@@ -111,6 +111,95 @@ describe.skipIf(!URL_)('background calculations, against a real database', () =>
     expect(all.filter((x) => x.includes('handed to a background job'))).toHaveLength(1);
   });
 
+  it('many starts at once with a small pool: one short transaction each, no stall, the limits still hold', async () => {
+    const { Pool } = require('pg');
+    const small = new Pool({ connectionString: URL_, max: 3, connectionTimeoutMillis: 2000 });
+    try {
+      const co = await company();
+      const people = [];
+      for (let i = 0; i < 6; i++) people.push(await user(co));
+      const solo = await user();
+      const go = (u, c) => CALC.startFromAnalysis(an(), { userId: u, companyId: c, request: 'forecast', model: MODEL, deps: { db: small, kick: () => {} } });
+      const t0 = Date.now();
+      const out = await Promise.all([
+        ...people.flatMap((u) => [go(u, co), go(u, co)]),
+        ...Array.from({ length: 6 }, () => go(solo, null)),
+      ]);
+      expect(Date.now() - t0).toBeLessThan(2000);
+      expect(out.filter((x) => x.includes(CALC.WHY.failed) || x.includes(CALC.WHY.busy))).toEqual([]);
+      expect(out.filter((x) => x.includes('handed to a background job'))).toHaveLength(3);
+      expect((await one(`SELECT count(*)::int AS n FROM long_tasks WHERE company_id = $1`, [co])).n).toBe(2);
+      expect((await openCalcs(solo))).toHaveLength(1);
+      expect([small.totalCount <= 3, small.waitingCount]).toEqual([true, 0]);
+    } finally {
+      await small.end();
+    }
+  });
+
+  it('a start that waits too long for the start check says the server is busy instead of holding its connection', async () => {
+    const u = await user();
+    const hold = await pool.connect();
+    try {
+      await hold.query('BEGIN');
+      await hold.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`long_tasks:user:${u}`]);
+      const t0 = Date.now();
+      const r = await LT.create({ userId: u, kind: 'calculation', costCapUsd: 1, wallMs: 60000, perKind: { perUser: 1, perCompany: 2 } }, { db: pool, lockWaitMs: 300 });
+      expect(r).toEqual({ ok: false, code: 'busy' });
+      expect(Date.now() - t0).toBeLessThan(3000);
+    } finally {
+      await hold.query('ROLLBACK').catch(() => {});
+      hold.release();
+    }
+    expect(await openCalcs(u)).toEqual([]);
+  }, 10000);
+
+  it('the task list and pending results do not load the input files', async () => {
+    const u = await user();
+    const conv = await chat(u);
+    await start(u, null, conv);
+    const [full] = await openCalcs(u);
+    await pool.query(`UPDATE long_tasks SET input = input || '{"outputs":[{"name":"f.png","mime":"image/png","size":3}]}'::jsonb WHERE id = $1`, [full.id]);
+    const [listed] = await LT.list(u);
+    expect(full.input.files).toHaveLength(1);
+    expect(listed.input).toEqual({ outputs: [{ name: 'f.png', mime: 'image/png', size: 3 }] });
+    const [again] = await openCalcs(u);
+    expect(LT.publicTask(listed)).toEqual(LT.publicTask(again));
+    await pool.query(`UPDATE long_tasks SET state = 'done', finished_at = NOW() WHERE id = $1`, [full.id]);
+    const [pending] = await LT.pendingResults(u);
+    expect(pending.input.files).toBeUndefined();
+    expect(LT.promptBlock([pending])).toContain('a background calculation');
+  });
+
+  it('deleting the chat while the job keeps its files: the files are removed and nothing is written', async () => {
+    const u = await user();
+    const conv = await chat(u);
+    await start(u, null, conv);
+    const [t] = await openCalcs(u);
+    let removed = false;
+    let runs = 0;
+    const { seen, fakes } = runnerWith({
+      toolCompletion: async () => (runs ? say('Forecast is 50.') : say('', [call('run_python', { code: 'x' })])),
+      run: async () => { runs += 1; return okRun({ charts: [{ name: 'forecast.png', buffer: PNG }], tables: [{ name: 'forecast.csv', csv: 'm,v\n1,50\n' }] }); },
+      keep: async (...a) => {
+        const ok = await GF.keep(...a);
+        if (!removed) {
+          removed = true;
+          const gone = await LT.removeForChat(u, conv, { waitMs: 10 });
+          await CALC.forgetOutputs(u, gone.tasks);
+        }
+        return ok;
+      },
+    });
+    const R = RUN.createRunner({ ...fakes, runnerId: 'D' });
+    await R.tick();
+    await settle(R);
+    expect(removed).toBe(true);
+    expect(seen.completes).toBe(0);
+    expect((await one('SELECT count(*)::int AS n FROM long_tasks WHERE id = $1', [t.id])).n).toBe(0);
+    expect((await one('SELECT count(*)::int AS n FROM generated_files WHERE user_id = $1', [u])).n).toBe(0);
+    expect((await one('SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1', [conv])).n).toBe(2);
+  });
+
   it('the daily limit is shared with interactive analysis: no start when it is reached', async () => {
     process.env.ANALYSIS_RUNS_PER_DAY = '2';
     const u = await user();

@@ -85,7 +85,21 @@ async function budgetBlock(companyId, { get } = {}) {
   return b.reached ? { code: 'budget_reached', message: BUDGET_REACHED } : null;
 }
 
-async function create({ userId, companyId = null, conversationId = null, kind, request = '', input = {}, checkpoint = {}, costCapUsd, wallMs, priceVersion = null }, { db = pool, env = process.env } = {}) {
+const LOCK_WAIT_MS = 5000;
+
+async function _openOfKind(client, { userId, companyId, kind, perKind }) {
+  const { rows } = await client.query(
+    `SELECT count(*) FILTER (WHERE user_id = $1)::int AS mine,
+            count(*) FILTER (WHERE $2::uuid IS NOT NULL AND company_id = $2)::int AS org
+       FROM long_tasks
+      WHERE kind = $3 AND state IN ('queued', 'running') AND (user_id = $1 OR ($2::uuid IS NOT NULL AND company_id = $2))`,
+    [userId, companyId || null, kind]);
+  if (rows[0].mine >= perKind.perUser) return perKind.userCode || 'too_many';
+  if (companyId && rows[0].org >= perKind.perCompany) return perKind.companyCode || 'company_busy';
+  return null;
+}
+
+async function create({ userId, companyId = null, conversationId = null, kind, request = '', input = {}, checkpoint = {}, costCapUsd, wallMs, priceVersion = null, perKind = null }, { db = pool, env = process.env, lockWaitMs = LOCK_WAIT_MS } = {}) {
   if (!KINDS.includes(kind)) throw new Error(`unknown long task kind: ${kind}`);
   const L = limits(env);
   const cap = Number(costCapUsd);
@@ -93,8 +107,16 @@ async function create({ userId, companyId = null, conversationId = null, kind, r
   const client = await db.connect();
   try {
     await client.query('BEGIN');
+    await client.query(`SELECT set_config('lock_timeout', $1, true)`, [`${Math.max(1, Math.round(lockWaitMs))}ms`]);
     if (companyId) await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`long_tasks:company:${companyId}`]);
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`long_tasks:user:${userId}`]);
+    if (perKind) {
+      const code = await _openOfKind(client, { userId, companyId, kind, perKind });
+      if (code) {
+        await client.query('ROLLBACK');
+        return { ok: false, code };
+      }
+    }
     const { rows: q } = await client.query(
       `SELECT count(*)::int AS n FROM long_tasks WHERE user_id = $1 AND state = 'queued'`, [userId]);
     if (q[0].n >= L.queuedPerUser) {
@@ -120,6 +142,10 @@ async function create({ userId, companyId = null, conversationId = null, kind, r
     return { ok: true, task: rows[0] };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
+    if (e && e.code === '55P03') {
+      logger.warn('long-tasks', `Saving a ${kind} long task waited over ${lockWaitMs} ms for its start check`);
+      return { ok: false, code: 'busy' };
+    }
     throw e;
   } finally {
     client.release();
@@ -321,8 +347,8 @@ async function removeForChat(userId, conversationId = null, { db = pool, cancel 
   if (!ids.length) return { removed: 0, tasks: [] };
   if (conversationId) await cancelAllFor({ userId, conversationId, why: 'Stopped: the chat was deleted' }, { db, cancel, waitMs });
   else await cancelAllFor({ userId, why: 'Stopped: the chats were deleted' }, { db, cancel, waitMs });
-  const { rowCount } = await db.query(`DELETE FROM long_tasks WHERE id = ANY($1::uuid[])`, [ids.map((r) => r.id)]);
-  return { removed: rowCount || 0, tasks: ids };
+  const { rows: gone } = await db.query(`DELETE FROM long_tasks WHERE id = ANY($1::uuid[]) RETURNING id, kind, input`, [ids.map((r) => r.id)]);
+  return { removed: gone.length, tasks: gone };
 }
 
 async function get(userId, id, { db = pool } = {}) {
@@ -336,9 +362,13 @@ async function steps(taskId, { db = pool, limit = 100 } = {}) {
   return rows.reverse().map((s) => ({ at: new Date(s.at).toISOString(), kind: s.kind, label: s.label, ok: s.ok, ms: s.ms }));
 }
 
+const PUBLIC_COLUMNS = `id, kind, state, conversation_id, progress, steps_done, steps_planned, spent_usd, cost_cap_usd, cancel_requested,
+  error, delivered, created_at, started_at, finished_at,
+  jsonb_strip_nulls(jsonb_build_object('source', input->'source', 'outputs', input->'outputs')) AS input`;
+
 async function list(userId, { db = pool, limit = 20 } = {}) {
   const { rows } = await db.query(
-    `SELECT * FROM long_tasks WHERE user_id = $1
+    `SELECT ${PUBLIC_COLUMNS} FROM long_tasks WHERE user_id = $1
       AND (state IN ('queued', 'running') OR finished_at > NOW() - interval '7 days')
       ORDER BY created_at DESC LIMIT $2`,
     [userId, limit]);
@@ -347,7 +377,7 @@ async function list(userId, { db = pool, limit = 20 } = {}) {
 
 async function pendingResults(userId, { db = pool } = {}) {
   const { rows } = await db.query(
-    `SELECT * FROM long_tasks WHERE user_id = $1 AND delivered = false AND state IN ('done', 'failed', 'cancelled')
+    `SELECT ${PUBLIC_COLUMNS} FROM long_tasks WHERE user_id = $1 AND delivered = false AND state IN ('done', 'failed', 'cancelled')
       ORDER BY finished_at LIMIT 20`,
     [userId]);
   return rows;
