@@ -1123,6 +1123,25 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_usage_unmet_company_time ON usage_unmet(company_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_usage_unmet_user ON usage_unmet(user_id)`,
   `ALTER TABLE usage_unmet ENABLE ROW LEVEL SECURITY`,
+  `DO $$ BEGIN
+    IF to_regclass('conversations') IS NOT NULL AND to_regclass('companies') IS NOT NULL THEN
+      CREATE TABLE IF NOT EXISTS canvas_versions (
+        id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        company_id      UUID REFERENCES companies(id) ON DELETE CASCADE,
+        version         INTEGER NOT NULL CHECK (version >= 1),
+        content         TEXT NOT NULL,
+        made_by         TEXT NOT NULL CHECK (made_by IN ('person', 'agent', 'file', 'restore')),
+        note            TEXT,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (conversation_id, version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_canvas_versions_user ON canvas_versions(user_id);
+      CREATE INDEX IF NOT EXISTS idx_canvas_versions_company ON canvas_versions(company_id);
+      ALTER TABLE canvas_versions ENABLE ROW LEVEL SECURITY;
+    END IF;
+  END $$`,
   ...require('./library/schema').statements(DIMS),
   ...require('./longTaskSchema').STATEMENTS,
 ];

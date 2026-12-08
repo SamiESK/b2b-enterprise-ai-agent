@@ -27,6 +27,12 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Canvas, step 1: a document beside the chat, changed in place
+- Requested by: internal
+- Area: server, desktop
+- Needs: server update, app update; then the company switch `canvas` on
+- Effect: Nothing changes until the switch `canvas` is on (off by default). Then the Chats view has a canvas: one working document per chat, shown as formatted text beside the chat. The person types in it, and the agent changes it in place (whole sections by heading, or the whole document) instead of making a new file for each change; the answer says in a line what changed. Each change is a new version kept on the server with the chat; Back and Next show earlier versions and one can be made current again. Export to Word or PDF; a file the agent made in the last 24 hours opens in the canvas (also from the strip). Limits `CANVAS_MAX_CHARS` (100,000) and `CANVAS_MAX_VERSIONS` (50); a change over the limit is refused, and dropped old versions are named. Deleted with the chat, the person and the company. Tables are view only in step 1. Issue #185.
+- Pull request: #211
 ### 2026-12-08  Sandbox: a job cannot step outside its memory limit
 - Requested by: internal (third security review)
 - Area: infra
@@ -36,7 +42,6 @@ An entry:
 
 ### 2026-12-07  Long calculations: data analysis runs in the background
 ### 2026-12-07  Capability test set: 42 everyday requests, scored
-- Requested by: internal
 - Area: tests
 - Needs: nothing
 - Effect: nothing changes for users. A script can now run a fixed set of 42 everyday requests against a server and score what comes back (files, figures, sources, pictures), so each release has a measured number. The requests the agent does not do yet are in the set, each with its idea issue. See docs/testing/capability-test-set.md.

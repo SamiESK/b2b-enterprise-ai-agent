@@ -10,6 +10,7 @@ const FEATURES = Object.freeze({
   promptLibrary: Object.freeze({ title: 'Prompt library', detail: 'Starter prompts the company publishes for its people', offUnlessSet: true }),
   library: Object.freeze({ title: 'Company library', detail: 'Company documents added on the server, searched and cited in answers', offUnlessSet: true }),
   longTasks: Object.freeze({ title: 'Long tasks', detail: 'Data source jobs that take minutes run on the server in the background; the answer is added to the chat when done', offUnlessSet: true }),
+  canvas: Object.freeze({ title: 'Canvas', detail: 'A document beside the chat that the person and the agent change in place', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -30,6 +31,7 @@ const OFF_MESSAGES = {
   promptLibrary: 'The prompt library is turned off for your organization.',
   library: 'The company library is turned off for your organization.',
   longTasks: 'Long tasks are turned off for your organization.',
+  canvas: 'The canvas is turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({
