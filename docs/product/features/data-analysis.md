@@ -1,6 +1,6 @@
 # Data analysis
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 20:20 UTC
 Maintained by: EWP
 Status: draft
 
@@ -25,6 +25,31 @@ comparisons and charts.
 - Outside services: the AI provider writes the program; the data itself is
   worked on only in the sandbox on the server.
 
+## Longer calculations in the background
+With long tasks also on for the company, a calculation that does not fit in
+one answer can run in the background as a long task (see
+[Long tasks](long-tasks.md)).
+- The AI that writes the program decides this, from the data it sees (for
+  example a year of records with a forecast). It has a tool for it; there is
+  no list of words.
+- The chat answer says the calculation runs in the background. The data
+  files from the chat are saved with the job, with the same limits as a
+  normal calculation (12 files, 20 MB), and deleted when the job ends. A file
+  left out over those limits is named in the answer.
+- The job runs the same way with more room: up to 10 runs and 15 minutes in
+  total by default. Each single run keeps the sandbox's own limit (30 seconds,
+  1 GB): a calculation that needs more than that in one run still does not
+  fit, and the background job does not change that.
+- When it is done, the answer is added to the same chat and the user gets a
+  notice. Charts and result tables are saved as files for 24 hours, like
+  other made files, and the answer lists them. Anything cut or left out
+  (printed output, a table, a chart over the limit of 4, a file that could
+  not be saved) is said in the answer.
+- Runs count against the same daily limit as normal calculations.
+- The sandbox has 2 job slots. A background job uses at most one, and only
+  starts a run when no normal request is waiting and the other slot stays
+  free, so normal answers keep priority.
+
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
@@ -36,9 +61,12 @@ comparisons and charts.
   is pending. Then install on GOFSCO and switch on.
 - Each run up to 45 seconds; up to 4 runs per answer; 60 runs per user per
   day by default.
+- The app does not show the files of a background calculation yet; they can
+  be downloaded with `GET /api/long-tasks/<id>/files/<name>` until the app
+  has a place for them.
 - Part 2 (data from Google Drive, OneDrive, SharePoint and MCP sources) is
   not started.
 
 ## Related
-- #23, PR #39, PR #41, #9
+- #23, PR #39, PR #41, #9, #167
 - [Files](files.md), [Company switches](company-switches.md)
