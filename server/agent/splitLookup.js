@@ -1,7 +1,7 @@
 'use strict';
 
 const logger = require('../logger');
-const { runSteps, _internal: SL } = require('./stepLoop');
+const { runSteps, MAX_ROUNDS, MAX_STEPS, _internal: SL } = require('./stepLoop');
 const { _internal: TL } = require('../integrations/toolLoop');
 
 const FEATURE = 'subAgents';
@@ -13,6 +13,7 @@ const PART_MAX_CHARS = 400;
 const END_MARGIN_MS = 250;
 const LATE_MS = 600;
 const DEFAULT_PARALLEL = 8;
+const DEFAULT_SOURCE_PARALLEL = 2;
 const LABEL = 'steps-part';
 const LABEL_MAX = 80;
 
@@ -41,9 +42,23 @@ const PROMPT = ' When the request covers several separate things that each need 
 const san = (v) => TL._sanitizeField(v);
 const clip = (s, n = LABEL_MAX) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
+const _env = (env, name, dflt, min, max) => {
+  const n = parseInt(env && env[name], 10);
+  return Number.isFinite(n) && n >= min ? Math.min(n, max) : dflt;
+};
+
 function maxParallel(env = process.env) {
   const n = parseInt(env && env.SUBAGENTS_MAX_PARALLEL, 10);
   return n > 0 ? n : DEFAULT_PARALLEL;
+}
+
+const maxSourceParallel = (env = process.env) => _env(env, 'SUBAGENTS_SOURCE_PARALLEL', DEFAULT_SOURCE_PARALLEL, 1, 64);
+
+function answerBudget(env = process.env) {
+  return {
+    calls: _env(env, 'SUBAGENTS_MODEL_CALLS', MAX_ROUNDS, MIN_PARTS + 1, 16),
+    steps: _env(env, 'SUBAGENTS_TOOL_CALLS', MAX_STEPS, MIN_PARTS, 32),
+  };
 }
 
 const _slots = new Map();
@@ -89,15 +104,22 @@ function _why(settled, late, r) {
 }
 
 function make({ companyId, env = process.env, run = runSteps } = {}) {
-  const gate = gateFor(String(companyId || ''), maxParallel(env));
+  const co = String(companyId || '');
+  const gate = gateFor(co, maxParallel(env));
+  const sourceGate = gateFor(`${co}/sources`, maxSourceParallel(env));
   return {
     schema: SCHEMA,
     prompt: PROMPT,
-    async run(args, { deadline, emit = () => {}, base = {} } = {}) {
+    budget: () => answerBudget(env),
+    async run(args, { deadline, emit = () => {}, base = {}, budget = answerBudget(env), reserve = 0 } = {}) {
       const asked = cleanParts(args);
       if (asked.length < MIN_PARTS) return { error: `Give ${MIN_PARTS} to ${MAX_PARTS} parts, each a short lookup that makes sense on its own, or look it up without splitting.` };
-      const parts = asked.slice(0, MAX_PARTS);
+      const room = Math.min(MAX_PARTS, budget.calls - reserve, budget.steps);
+      if (room < MIN_PARTS) return { error: 'This answer has too few calls left to split: look it up without splitting.' };
+      const parts = asked.slice(0, room);
       const n = parts.length;
+      budget.calls -= n + reserve;
+      const partSteps = Math.min(PART_STEPS, Math.max(1, Math.floor(budget.steps / n)));
       const end = deadline - END_MARGIN_MS;
       const share = Math.floor(SL.LINES_MAX_CHARS / n);
       const t0 = Date.now();
@@ -109,18 +131,23 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
         lookup: p,
         deadlineMs: Math.max(0, end - Date.now()),
         maxRounds: PART_ROUNDS,
-        maxSteps: PART_STEPS,
+        maxSteps: partSteps,
         meterLabel: LABEL,
         gate,
+        sourceGate,
         split: null,
-        onStep: (s) => emit({ ...s, id: `p${i + 1}${s.id}`, part: i + 1 }),
+        budget,
+        paidCalls: 1,
+        idPrefix: `p${i + 1}`,
+        onStep: (s) => emit({ ...s, part: i + 1 }),
       }).then((r) => ({ r, at: Date.now() }))));
+      budget.calls += reserve;
 
       const lines = [], steps = [], toolsUsed = new Set();
-      if (asked.length > MAX_PARTS) {
-        lines.push(`(The lookup was split into ${asked.length} parts and only the first ${MAX_PARTS} were looked up: tell the user the rest was not looked up.)`);
+      if (asked.length > n) {
+        lines.push(`(The lookup was split into ${asked.length} parts and only the first ${n} were looked up: tell the user the rest was not looked up.)`);
       }
-      const summary = [];
+      const summary = [], results = [];
       settled.forEach((s, i) => {
         const r = s.status === 'fulfilled' ? s.value.r : null;
         const late = s.status === 'fulfilled' && s.value.at >= end - LATE_MS;
@@ -137,16 +164,17 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
         steps.push(step);
         emit(step);
         if (r) {
-          steps.push(...r.steps.map((x) => ({ ...x, id: `p${i + 1}${x.id}`, part: i + 1 })));
+          steps.push(...r.steps.map((x) => ({ ...x, part: i + 1 })));
           r.toolsUsed.forEach((t) => toolsUsed.add(t));
         }
         if (s.status === 'rejected') logger.warn('steps', `part ${i + 1} of ${n} failed: ${s.reason && s.reason.message}`);
         summary.push(ok ? 'done' : 'not done');
+        results.push({ part: i + 1, lookup: parts[i], done: ok, results: r ? r.steps.filter((x) => x.state === 'done').map((x) => ({ id: x.id, step: x.label })) : [] });
       });
-      logger.info('steps', `split into ${n} parts: ${Date.now() - t0}ms (${summary.join(', ')})`);
+      logger.info('steps', `split into ${n} parts: ${Date.now() - t0}ms (${summary.join(', ')}), ${budget.calls} model calls and ${budget.steps} tool calls left`);
       return {
         lines, steps, toolsUsed: [...toolsUsed],
-        forModel: JSON.stringify({ parts: n, results: 'The parts were looked up; their results go to the answer.' }),
+        forModel: JSON.stringify({ parts: n, note: 'The parts were looked up; their results go to the answer. A tool that works on earlier results can use these result ids.', results }),
       };
     },
   };
@@ -160,4 +188,4 @@ async function forTurn(company, { isOn, env = process.env } = {}) {
   return on ? make({ companyId: company.id, env }) : null;
 }
 
-module.exports = { forTurn, make, maxParallel, SCHEMA, PROMPT, FEATURE, MIN_PARTS, MAX_PARTS, PART_ROUNDS, PART_STEPS, LABEL, _internal: { _acquire, gateFor, cleanParts, _slots } };
+module.exports = { forTurn, make, maxParallel, maxSourceParallel, answerBudget, SCHEMA, PROMPT, FEATURE, MIN_PARTS, MAX_PARTS, PART_ROUNDS, PART_STEPS, LABEL, _internal: { _acquire, gateFor, cleanParts, _slots } };

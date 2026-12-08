@@ -1,6 +1,6 @@
 # Sub-agents
 
-Last updated: 2026-12-07 20:30 UTC
+Last updated: 2026-12-08 12:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -20,20 +20,40 @@ steps of each part and one answer.
 - In the first round of a lookup the AI is offered one more tool,
   `splitLookup`. It gives 2 to 4 parts, each a short lookup that makes sense on
   its own. The AI decides this; there are no word lists.
-- The server runs one lookup per part at the same time. Each part has 3
-  rounds and 4 steps, and all parts share the answer's one deadline
-  (`STEPS_DEADLINE_MS`, 20 seconds by default).
+- The server runs one lookup per part at the same time. All parts share the
+  answer's one deadline (`STEPS_DEADLINE_MS`, 20 seconds by default) and the
+  answer's one budget of AI calls and tool calls (see Limits and cost).
 - Parts use the same tools and the same rules as a normal lookup: only links
   the person gave, tools that are switched off are not offered, results are
   fenced as data. A part cannot split again.
 - The results come back labelled by part ("Part 2 of 3 ..."), and the answer
-  combines them. The lookup stops after the split.
+  combines them. The parts also get every other option of the lookup (for
+  example the shared web page counter and its files and images).
+- Each result of a part has its own id (`p1s2` is step 2 of part 1). After the
+  split the main lookup is told these ids. If the lookup has a tool that works
+  on earlier results (the calculation tool `runCalculation`, PR #203), the
+  main lookup goes on with only that tool, so it can calculate or chart what
+  the parts found. Without such a tool the lookup stops after the split.
 - In the app, each part shows a row ("Part 1 of 3: ...") and its own steps.
   The steps carry a `part` number, which the app can use later to group them.
 
 ## Limits and cost
-- At most 4 parts. If the AI asks for more, only the first 4 are looked up and
-  the answer is told to say the rest was not.
+- One budget for the whole answer: the split and all parts together make at
+  most 5 AI calls and 8 tool calls, the same as one lookup without a split.
+  `SUBAGENTS_MODEL_CALLS` (at most 16) and `SUBAGENTS_TOOL_CALLS` (at most 32)
+  can raise it. Each part has its first AI call kept for it; later calls are
+  taken from what is left. Each part may use an equal share of the tool calls,
+  and at most 3 rounds and 4 tool calls.
+- At most 4 parts, and no more parts than there are AI calls left (one call is
+  kept for the main lookup when it has a tool that works on results). If the
+  AI asks for more, only the first ones are looked up and the answer is told
+  to say the rest was not. With fewer than 2 calls left the split is refused
+  and the lookup goes on without it.
+- Data source calls from parts: at most 2 at once per company
+  (`SUBAGENTS_SOURCE_PARALLEL`). The normal limits of every data source call
+  still apply too (`MCP_MAX_PARALLEL_COMPANY`, `MCP_MAX_PARALLEL_SOURCE`, and
+  the most one answer reads from data sources). A call that cannot start
+  before the deadline fails and is reported.
 - At most 8 AI calls from parts run at once for one company
   (`SUBAGENTS_MAX_PARALLEL`). A call that cannot start before the deadline
   gives up.
@@ -42,8 +62,7 @@ steps of each part and one answer.
 - The results of all parts together stay within the normal size limit; each
   part gets an equal share, and any cut is said.
 - Every AI call is recorded in the usage ledger. Calls made by parts have the
-  label `steps-part` (a normal lookup uses `steps`). A split costs one call to
-  decide it plus up to 3 calls per part.
+  label `steps-part` (a normal lookup uses `steps`).
 
 ## Not in this step
 - Work that takes minutes. That belongs with long tasks (#126). Step 2 would
@@ -55,6 +74,6 @@ steps of each part and one answer.
   before.
 
 ## Related
-- #189, PR #208
+- #189, PR #208, review #226
 - [Company switches](company-switches.md), [Web pages](web-pages.md),
   [Company library](company-library.md)

@@ -31,7 +31,7 @@ An entry:
 - Requested by: internal
 - Area: server
 - Needs: server update and a setting (the `subAgents` switch; off unless set)
-- Effect: with the switch on, a lookup that covers several separate things can be split by the AI into 2 to 4 parts that are looked up at the same time, inside the same 20-second deadline. Each part shows its own steps; a part that fails or runs out of time is said in the answer. Calls made by parts are in the usage ledger as `steps-part`. Switch off: nothing changes
+- Effect: with the switch on, a lookup that covers several separate things can be split by the AI into 2 to 4 parts that are looked up at the same time, inside the same 20-second deadline. All parts together use at most the AI calls and tool calls of one lookup without a split (5 and 8 by default), and data source calls from parts are limited to 2 at once per company. Each part shows its own steps; a part that fails or runs out of time is said in the answer. When the lookup also has the calculation tool, it can calculate and chart what the parts found (#226). Calls made by parts are in the usage ledger as `steps-part`. Switch off: nothing changes
 - Pull request: #208
 
 ## v1.2.0-rc.2, 2026-12-05

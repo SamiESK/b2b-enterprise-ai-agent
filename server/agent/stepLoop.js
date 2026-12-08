@@ -13,6 +13,7 @@ const WEB = require('../webPage');
 const MAX_ROUNDS = 5;
 const MAX_STEPS = 8;
 const LINES_MAX_CHARS = 500000;
+const ON_RESULTS = new Set(['runCalculation']);
 const DOC_MAX = 6000;
 const STEER_MAX = 5000;
 const READ_FOUND_MAX = 3;
@@ -156,7 +157,8 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
   }
 }
 
-async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, maxRounds = MAX_ROUNDS, maxSteps = MAX_STEPS, meterLabel = 'steps', gate = null, split = null } = {}) {
+async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, maxRounds = MAX_ROUNDS, maxSteps = MAX_STEPS, meterLabel = 'steps', gate = null, split = null, budget: budgetIn = null, paidCalls = 0, idPrefix = '', sourceGate = null } = {}) {
+  const opts = arguments[0] || {};
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const lines = [], steps = [], toolsUsed = new Set();
   try {
@@ -219,14 +221,23 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
 
     let total = 0;
     const found = {};
+    const budget = budgetIn || (split ? split.budget() : { calls: maxRounds, steps: maxSteps });
+    let paid = paidCalls;
+    const takeCall = () => {
+      if (paid > 0) { paid--; return true; }
+      if (budget.calls > 0) { budget.calls--; return true; }
+      return false;
+    };
     const runOne = async (name, args) => {
       total++;
-      const id = `s${total}`;
+      budget.steps--;
+      const id = `${idPrefix}s${total}`;
       emit({ id, state: 'run', label: stepLabel(name, args, ctx) });
       const _t0 = Date.now();
       const _own = !(ext && ext.has(name));
       try {
-        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library });
+        const go = () => _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library });
+        const r = await (sourceGate && !_own ? sourceGate(go, deadline) : go());
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: true, bytes: require('../usageLedger').sizeOf(r && r.data) }); } catch { } }
         const done = stepDone(name, args, r.data, ctx);
         const step = { id, state: 'done', label: done.label, result: done.result };
@@ -255,10 +266,13 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
     };
 
     let splitDone = false;
-    for (let round = 0; round < maxRounds && total < maxSteps; round++) {
+    const onResults = tools.filter((t) => ON_RESULTS.has(t.function.name));
+    const offer = (round) => (splitDone ? onResults : split && round === 0 ? [...tools, split.schema] : tools);
+    for (let round = 0; round < maxRounds && total < maxSteps && budget.steps > 0; round++) {
       const remaining = deadline - Date.now();
       if (remaining <= 500) break;
-      const offered = split && round === 0 ? [...tools, split.schema] : tools;
+      if (!takeCall()) break;
+      const offered = offer(round);
       const data = await (gate ? gate(() => complete(messages, remaining, offered), deadline) : complete(messages, remaining, offered));
       const msg = data && data.choices && data.choices[0] && data.choices[0].message;
       if (!deps.complete) {
@@ -289,7 +303,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
         if (name === 'splitLookup') {
           const r = split && round === 0 && !splitDone
-            ? await split.run(args, { deadline, emit, base: { userId, command, userNowStr, today, timeZone, deps, orgTools, meetings, library, webPages: web ? { allowedText: webText, shared: web } : webPages } })
+            ? await split.run(args, { deadline, emit, budget, reserve: onResults.length ? 1 : 0, base: { ...opts, today, budget, webPages: web ? { ...(webPages || {}), allowedText: webText, shared: web } : webPages } })
             : { error: 'splitLookup is not available here' };
           if (r.error) { messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: r.error }) }); continue; }
           splitDone = true;
@@ -297,7 +311,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
           messages.push({ role: 'tool', tool_call_id: tc.id, content: r.forModel });
           continue;
         }
-        if (total >= maxSteps || Date.now() > deadline) {
+        if (total >= maxSteps || budget.steps <= 0 || Date.now() > deadline) {
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'step limit reached' }) });
           continue;
         }
@@ -308,14 +322,14 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const content = await runOne(name, args);
         messages.push({ role: 'tool', tool_call_id: tc.id, content });
       }
-      if (splitDone) break;
+      if (splitDone && !onResults.length) break;
     }
 
     if (lookup) {
       for (const [search, read] of Object.entries(READ_FOR)) {
         const ids = found[search];
         if (!ids || ids.length > READ_FOUND_MAX || toolsUsed.has(read)) continue;
-        if (total >= maxSteps || Date.now() > deadline) break;
+        if (total >= maxSteps || budget.steps <= 0 || Date.now() > deadline) break;
         logger.info('steps', `${search} found ${ids.length} and none was read: reading the top one`);
         await runOne(read, { id: ids[0] });
       }
@@ -343,4 +357,4 @@ function cutLines(lines, max = LINES_MAX_CHARS) {
   return out;
 }
 
-module.exports = { runSteps, MAX_STEPS, MAX_ROUNDS, DATA_SCHEMAS, CALENDAR_SCHEMA, WEB_PAGE_SCHEMA, _internal: { LINES_MAX_CHARS, DOC_MAX, STEER_MAX, cutLines, fence } };
+module.exports = { runSteps, MAX_STEPS, MAX_ROUNDS, DATA_SCHEMAS, CALENDAR_SCHEMA, WEB_PAGE_SCHEMA, _internal: { LINES_MAX_CHARS, ON_RESULTS, DOC_MAX, STEER_MAX, cutLines, fence } };

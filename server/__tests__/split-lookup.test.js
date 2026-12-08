@@ -115,13 +115,13 @@ describe('sub-agents: parts run at the same time', () => {
     expect(r.toolsUsed).toContain('searchNotes');
   });
 
-  it('each part has its own smaller budget and gets the same tools, without splitLookup', async () => {
+  it('each part has a fair share of the steps and gets the same tools, without splitLookup', async () => {
     let n = 0;
     const m = fakeModel({ partScript: (p, k) => reply([call('searchMemory', { query: `${p}${k}a` }, `${p}${k}a`), call('searchMemory', { query: `${p}${k}b` }, `${p}${k}b`)]) });
     const r = await runSteps({ ...base(), split: SP.make({ companyId: CO }), deps: { token: null, svc, complete: m.complete } });
     for (const p of ['A', 'B', 'C']) {
       expect(m.seen.part[p].length).toBeLessThanOrEqual(SP.PART_ROUNDS);
-      expect(r.steps.filter((s) => s.part === ['A', 'B', 'C'].indexOf(p) + 1 && /^p\ds\d+$/.test(s.id)).length).toBe(SP.PART_STEPS);
+      expect(r.steps.filter((s) => s.part === ['A', 'B', 'C'].indexOf(p) + 1 && /^p\ds\d+$/.test(s.id)).length).toBe(Math.min(SP.PART_STEPS, Math.floor(8 / 3)));
       for (const c of m.seen.part[p]) {
         expect(c.names).not.toContain('splitLookup');
         expect(c.names).toEqual(m.seen.main[0].names.filter((x) => x !== 'splitLookup'));
@@ -135,7 +135,7 @@ describe('sub-agents: parts run at the same time', () => {
   it('a part cannot split again', async () => {
     const m = fakeModel({ partScript: (p, k) => reply(k === 1 ? [call('splitLookup', { parts: ['x', 'y'] }, `${p}s`)] : []) });
     const r = await runSteps({ ...base(), split: SP.make({ companyId: CO }), deps: { token: null, svc, complete: m.complete } });
-    expect(Object.values(m.seen.part).flat().length).toBe(6);
+    expect(Object.values(m.seen.part).flat().length).toBe(4);
     expect(r.steps.filter((s) => /^p\dp/.test(s.id))).toHaveLength(0);
     expect(r.lines.join('\n')).toContain('Part 1 of 3 ("PART-A find it"): it could not be looked up');
   });
@@ -162,7 +162,7 @@ describe('sub-agents: parts run at the same time', () => {
     expect(text).toMatch(/Notes matching "A"/);
     expect(text).toMatch(/Notes matching "C"/);
 
-    const sp = SP.make({ companyId: CO, run: async ({ lookup }) => { if (/two/.test(lookup)) throw new Error('boom'); return { lines: [`found ${lookup}`], steps: [{ id: 's1', state: 'done', label: 'x' }], toolsUsed: ['searchNotes'] }; } });
+    const sp = SP.make({ companyId: CO, run: async ({ lookup, idPrefix }) => { if (/two/.test(lookup)) throw new Error('boom'); return { lines: [`found ${lookup}`], steps: [{ id: `${idPrefix}s1`, state: 'done', label: 'x' }], toolsUsed: ['searchNotes'] }; } });
     const out = await sp.run({ parts: ['one', 'two'] }, { deadline: Date.now() + 5000 });
     expect(out.lines).toEqual(['Part 1 of 2 ("one"):', 'found one', 'Part 2 of 2 ("two"): it failed. Nothing was read for this part: tell the user so, and do not answer it as if nothing matched.']);
     expect(out.steps.map((s) => [s.id, s.state, s.part])).toEqual([['p1', 'done', 1], ['p1s1', 'done', 1], ['p2', 'fail', 2]]);
@@ -240,6 +240,114 @@ describe('sub-agents: what the person sees and what it costs', () => {
     const partCalls = Object.values(m.seen.part).flat().length;
     expect(labels.filter((l) => l === 'steps')).toHaveLength(m.seen.main.length);
     expect(labels.filter((l) => l === 'steps-part')).toHaveLength(partCalls);
-    expect(partCalls).toBe(6);
+    expect(partCalls).toBe(4);
+  });
+});
+
+const ERP = 'erp_find';
+function fakeSource({ ms = 0, seen = { inFlight: 0, max: 0, calls: 0 }, extra = [] } = {}) {
+  const names = new Set([ERP, ...extra.map((t) => t.function.name)]);
+  return {
+    seen,
+    tools: [{ type: 'function', function: { name: ERP, description: '[ERP] find', parameters: { type: 'object', properties: { q: { type: 'string' } } } } }, ...extra],
+    sources: ['ERP'], guides: [], labels: Object.fromEntries([...names].map((n) => [n, 'ERP'])),
+    has: (n) => names.has(n),
+    read: () => 0,
+    async run(name, args) {
+      seen.calls++; seen.inFlight++; seen.max = Math.max(seen.max, seen.inFlight);
+      try { if (ms) await sleep(ms); return { source: 'ERP', tool: name, text: `${name} ${JSON.stringify(args)}` }; } finally { seen.inFlight--; }
+    },
+  };
+}
+
+describe('sub-agents: one budget for the whole answer (#226)', () => {
+  it('all parts together use no more model calls and tool calls than one lookup', async () => {
+    const m = fakeModel({ parts: ['PART-A', 'PART-B', 'PART-C', 'PART-D'], partScript: (p, k) => reply([0, 1, 2, 3].map((j) => call('searchMemory', { query: `${p}${k}${j}` }, `${p}${k}${j}`))) });
+    const r = await runSteps({ ...base(), split: SP.make({ companyId: CO }), deps: { token: null, svc, complete: m.complete } });
+    const partCalls = Object.values(m.seen.part).flat().length;
+    expect(m.seen.main.length + partCalls).toBeLessThanOrEqual(5);
+    expect(Object.keys(m.seen.part).sort()).toEqual(['A', 'B', 'C', 'D']);
+    expect(r.steps.filter((s) => /^p\ds\d+$/.test(s.id)).length).toBeLessThanOrEqual(8);
+  });
+
+  it('the budget for a split answer can be raised by env, within a cap', async () => {
+    expect(SP.answerBudget({})).toEqual({ calls: 5, steps: 8 });
+    expect(SP.answerBudget({ SUBAGENTS_MODEL_CALLS: '9', SUBAGENTS_TOOL_CALLS: '12' })).toEqual({ calls: 9, steps: 12 });
+    expect(SP.answerBudget({ SUBAGENTS_MODEL_CALLS: '999', SUBAGENTS_TOOL_CALLS: '999' })).toEqual({ calls: 16, steps: 32 });
+    const m = fakeModel({ partScript: (p, k) => reply([call('searchMemory', { query: `${p}${k}` }, `${p}${k}`)]) });
+    await runSteps({ ...base(), split: SP.make({ companyId: CO, env: { SUBAGENTS_MODEL_CALLS: '10', SUBAGENTS_TOOL_CALLS: '12' } }), deps: { token: null, svc, complete: m.complete } });
+    expect(m.seen.main.length + Object.values(m.seen.part).flat().length).toBeLessThanOrEqual(10);
+  });
+
+  it('parts asked for when too few calls are left are not looked up, and that is said', async () => {
+    const sp = SP.make({ companyId: CO, run: async ({ lookup }) => ({ lines: [`found ${lookup}`], steps: [{ id: 's1', state: 'done', label: 'x' }], toolsUsed: [] }) });
+    const out = await sp.run({ parts: ['one', 'two', 'three'] }, { deadline: Date.now() + 5000, budget: { calls: 2, steps: 8 } });
+    expect(out.lines[0]).toBe('(The lookup was split into 3 parts and only the first 2 were looked up: tell the user the rest was not looked up.)');
+    expect((await sp.run({ parts: ['one', 'two'] }, { deadline: Date.now() + 5000, budget: { calls: 1, steps: 8 } })).error).toMatch(/too few calls left/);
+  });
+
+  it('data source calls from parts wait for a per-company slot (env)', async () => {
+    expect(SP.maxSourceParallel({})).toBe(2);
+    expect(SP.maxSourceParallel({ SUBAGENTS_SOURCE_PARALLEL: '1' })).toBe(1);
+    const src = fakeSource({ ms: 150 });
+    const m = fakeModel({ parts: ['PART-A', 'PART-B', 'PART-C', 'PART-D'], partScript: (p, k) => reply(k === 1 ? [call(ERP, { q: p }, `${p}e`)] : []) });
+    const r = await runSteps({ ...base(), orgTools: src, split: SP.make({ companyId: CO }), deps: { token: null, svc, complete: m.complete } });
+    expect(src.seen.calls).toBe(4);
+    expect(src.seen.max).toBe(2);
+    expect(r.lines.join('\n')).toContain('From ERP');
+    expect(SP._internal._slots.size).toBe(0);
+  });
+});
+
+describe('sub-agents: results of parts can be calculated on (#226)', () => {
+  const CALC = { type: 'function', function: { name: 'runCalculation', description: 'calc', parameters: { type: 'object', properties: { results: { type: 'array', items: { type: 'string' } } } } } };
+
+  it('after a split, the main loop goes on with only the tools that work on results, and gets the result ids', async () => {
+    const src = fakeSource({ extra: [CALC] });
+    const seen = [];
+    let partCalls = 0;
+    const complete = async (messages, _r, tools) => {
+      const names = tools.map((t) => t.function.name);
+      const p = partOf(messages);
+      if (p) partCalls++;
+      if (p) return reply(messages.length === 2 ? [call(ERP, { q: p }, `${p}e`)] : []);
+      seen.push({ names, last: messages[messages.length - 1] });
+      if (seen.length === 1) return reply([call('splitLookup', { parts: ['PART-A site', 'PART-B site'] }, 'sp')]);
+      if (seen.length === 2) return reply([call('runCalculation', { results: ['p1s1', 'p2s1'] }, 'c1')]);
+      return reply([]);
+    };
+    const r = await runSteps({ ...base(), orgTools: src, split: SP.make({ companyId: CO }), deps: { token: null, svc, complete } });
+    expect(seen).toHaveLength(2);
+    expect(seen.length + partCalls).toBeLessThanOrEqual(5);
+    expect(seen[1].names).toEqual(['runCalculation']);
+    const told = JSON.parse(seen[1].last.content);
+    expect(told.results.map((x) => x.results.map((y) => y.id))).toEqual([['p1s1'], ['p2s1']]);
+    expect(r.toolsUsed).toContain('runCalculation');
+    expect(r.steps.map((s) => s.id)).toContain('s1');
+  });
+
+  it('without such a tool the main loop still stops after the split', async () => {
+    const m = fakeModel();
+    await runSteps({ ...base(), split: SP.make({ companyId: CO }), deps: { token: null, svc, complete: m.complete } });
+    expect(m.seen.main).toHaveLength(1);
+  });
+
+  it('parts get every option of the main lookup, the shared web object with all its fields, and their own result ids', async () => {
+    const got = [];
+    const calc = { marker: true };
+    const sp = SP.make({ companyId: CO, run: async (o) => { got.push(o); return { lines: ['x'], steps: [{ id: `${o.idPrefix}s1`, state: 'done', label: 'x' }], toolsUsed: [] }; } });
+    const m = fakeModel();
+    const webPages = { allowedText: 'see https://example.com/a', files: ['f1'], images: ['i1'] };
+    await runSteps({ ...base(), calc, webPages, split: sp, deps: { token: null, svc, complete: m.complete, readWebPage: async () => ({}) } });
+    expect(got).toHaveLength(3);
+    for (const [i, o] of got.entries()) {
+      expect(o.calc).toBe(calc);
+      expect(o.webPages.files).toEqual(['f1']);
+      expect(o.webPages.images).toEqual(['i1']);
+      expect(o.webPages.shared).toBe(got[0].webPages.shared);
+      expect(o.idPrefix).toBe(`p${i + 1}`);
+      expect(o.split).toBe(null);
+      expect(o.budget).toBe(got[0].budget);
+    }
   });
 });
