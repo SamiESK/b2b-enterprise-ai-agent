@@ -144,20 +144,53 @@ no network, a new user per job, the seccomp filter and the limits above.
 What is new is on the way out. When the API asks for files, the runner reads
 each file the job left with the same no-follow, regular-file-only read as
 for charts, and checks it by its content: PNG, JPEG, SVG, PDF, DOCX, XLSX,
-PPTX, CSV and TXT only. It refuses an Office file with macros, an SVG with a
-script or a reference outside the file, a PDF with a JavaScript or launch
-action in plain sight, a file over `SANDBOX_OUT_FILE_BYTES` (5 MB), more
-than `SANDBOX_MAX_OUT_FILES` (5) files, and files past
-`SANDBOX_OUT_TOTAL_BYTES` (8 MB) together. Each refusal is returned with the
-file's name and a reason, so the answer can say it. The API checks type and
-size again before it keeps or sends a file. A job that does not ask for
-files is answered exactly as before.
+PPTX, CSV and TXT only. It refuses a file over `SANDBOX_OUT_FILE_BYTES`
+(5 MB), more than `SANDBOX_MAX_OUT_FILES` (5) files, files past
+`SANDBOX_OUT_TOTAL_BYTES` (8 MB) together, and content that can run or
+reach outside the file when it is opened (#220):
+
+- Office: macros; any relationship with `TargetMode="External"` (web links
+  included); remote or attached templates, frames, sub-documents, external
+  workbook links, data connections and query tables; OLE objects, ActiveX
+  parts and controls, and any other embedded part except a Word, Excel or
+  PowerPoint package, which is checked the same way one level down; fields
+  that call out (DDE, INCLUDE*, IMPORT, LINK, HYPERLINK, DATABASE) read
+  across runs, with comments removed and character references decoded;
+  formulas and defined names that call out (DDE `|`, WEBSERVICE, IMAGE,
+  HYPERLINK, RTD, CALL, REGISTER); slide actions other than jumps between
+  slides; and XML with a DOCTYPE, an entity or CDATA. Parts are read in
+  UTF-8 or UTF-16, with a 64 MB cap on what is unpacked.
+- PDF: name escapes (`#xx`) are decoded first, then any JavaScript, launch,
+  URI, form submit or import, remote go-to, thread, sound, movie,
+  rendition, rich media, 3D, XFA, embedded or attached file, `/AA`, or an
+  `/OpenAction` that is not a plain destination array is refused. A PDF
+  that is encrypted, or has object streams or cross-reference streams, is
+  refused as not checkable. Objects inside a compressed object stream are
+  only reachable through those streams, so refusing them leaves every
+  object in plain sight. This was chosen over unpacking the streams in the
+  runner (pypdf or our own decoder) because it adds no PDF parser to the
+  trusted side, and none of the libraries in the image write object
+  streams.
+- SVG: a script or a reference outside the file.
+- CSV: a cell that starts with `=`, `+`, `-` or `@` (or their full-width
+  forms) and is not a plain number, under comma, semicolon or tab.
+
+Each refusal is returned with the file's name and a reason, so the answer
+can say it. The API runs the same content checks again
+(`server/fileChecks.js`), not only the type and size, before it keeps or
+sends a file. A job that does not ask for files is answered exactly as
+before.
 
 A code task can also bring the user's own files into the job (#182). When
 the API asks for it (`"input_files": true`), the runner takes pictures (PNG,
 JPEG, GIF, WebP), PDF, DOCX, XLSX and PPTX files beside the text files, and
-checks each one by its content with the same code as on the way out. It
-leaves out other content, an Office file with macros, a file over
+checks each one by its content with the same code as on the way out, but
+only for its type and for macros: the link, object, action and formula
+checks of #220 are left out for inputs, because nothing opens an input
+except the program, which has no network, and every file the program makes
+from it, a copy included, gets the full checks on the way out. The API does
+the same (`server/agent/codeInputs.js` calls `fileChecks.officeType` with
+`deep: false`). It leaves out other content, an Office file with macros, a file over
 `SANDBOX_IN_FILE_BYTES` (10 MB), more than `SANDBOX_MAX_IN_FILES` (12)
 files, and files past `SANDBOX_IN_TOTAL_BYTES` (20 MB) together, and returns
 each with its name and a reason. A name must pass the same name rule as

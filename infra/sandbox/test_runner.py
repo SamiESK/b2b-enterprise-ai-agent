@@ -1,5 +1,6 @@
 import base64
 import http.client
+import io
 import importlib.util
 import json
 import os
@@ -13,6 +14,8 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
+import zlib
 
 APP_DIR = os.environ.get('SANDBOX_APP_DIR') or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP_DIR)
@@ -290,6 +293,25 @@ def office_call(name, kind, extra=(), types_extra=''):
     return f"office({name!r}, {part!r}, {main!r}, {tuple(extra)!r}, {types_extra!r})\n"
 
 
+def office_bytes(kind, parts=None, types_extra='', main_xml='<x/>'):
+    part, main = OFFICE_MAIN[kind]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('[Content_Types].xml', '<Types><Override PartName="/' + part + '" ContentType="' + main + '"/>' + types_extra + '</Types>')
+        z.writestr(part, main_xml)
+        for n, body in (parts or {}).items():
+            z.writestr(n, body)
+    return buf.getvalue()
+
+
+def pdf_with(body):
+    return b'%PDF-1.7\n' + body + b'\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'
+
+
+REL = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>'
+RT = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+
+
 class OutputFilesTest(unittest.TestCase):
     def setUp(self):
         self._tmp = new_tmp()
@@ -455,6 +477,93 @@ class OutputFilesTest(unittest.TestCase):
         self.assertEqual(r['files'], [])
         self.assertEqual(self.reasons(r), {'a.pdf': 'pdf_active', 'b.pdf': 'pdf_active'})
 
+    def test_pdf_actions_hidden_by_name_escapes_or_object_streams_are_refused(self):
+        packed = zlib.compress(b'5 0 << /S /JavaScript /JS (app.alert(1)) >>')
+        bad = {
+            'escaped_js.pdf': (pdf_with(b'1 0 obj\n<< /Type /Catalog /OpenAction << /S /J#61vaScript /J#53 (app.alert(1)) >> >>\nendobj'), 'pdf_active'),
+            'escaped_launch.pdf': (pdf_with(b'1 0 obj\n<< /S /L#61#75nch /F (cmd.exe) >>\nendobj'), 'pdf_active'),
+            'nul_launch.pdf': (pdf_with(b'1 0 obj\n<< /S /L#61unch\x00/F (cmd.exe) >>\nendobj'), 'pdf_active'),
+            'open_uri.pdf': (pdf_with(b'1 0 obj\n<< /Type /Catalog /OpenAction << /S /URI /URI (https://example.com/x) >> >>\nendobj'), 'pdf_active'),
+            'link.pdf': (pdf_with(b'4 0 obj\n<< /Type /Annot /Subtype /Link /A << /S /URI /URI (https://example.com) >> >>\nendobj'), 'pdf_active'),
+            'open_ref.pdf': (pdf_with(b'1 0 obj\n<< /Type /Catalog /OpenAction 5 0 R >>\nendobj'), 'pdf_active'),
+            'page_aa.pdf': (pdf_with(b'3 0 obj\n<< /Type /Page /AA << /O 6 0 R >> >>\nendobj'), 'pdf_active'),
+            'submit.pdf': (pdf_with(b'1 0 obj\n<< /S /SubmitForm /F (https://example.com) >>\nendobj'), 'pdf_active'),
+            'import.pdf': (pdf_with(b'1 0 obj\n<< /S /ImportData /F (x.fdf) >>\nendobj'), 'pdf_active'),
+            'gotor.pdf': (pdf_with(b'1 0 obj\n<< /S /GoToR /F (\\\\\\\\host\\\\share\\\\x.pdf) >>\nendobj'), 'pdf_active'),
+            'attached.pdf': (pdf_with(b'1 0 obj\n<< /Type /EmbeddedFile /Length 1 >>\nstream\nx\nendstream\nendobj'), 'pdf_active'),
+            'richmedia.pdf': (pdf_with(b'1 0 obj\n<< /Subtype /RichMedia >>\nendobj'), 'pdf_active'),
+            'xfa.pdf': (pdf_with(b'1 0 obj\n<< /AcroForm << /XFA 7 0 R >> >>\nendobj'), 'pdf_active'),
+            'object_stream.pdf': (pdf_with(b'2 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length %d >>\nstream\n' % len(packed) + packed + b'\nendstream\nendobj'), 'unchecked'),
+            'escaped_objstm.pdf': (pdf_with(b'2 0 obj\n<< /Type /O#62jStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n' + packed + b'\nendstream\nendobj'), 'unchecked'),
+            'xref_stream.pdf': (pdf_with(b'9 0 obj\n<< /Type /XRef /Size 10 /W [1 2 1] >>\nstream\n\nendstream\nendobj'), 'unchecked'),
+            'hybrid.pdf': (b'%PDF-1.5\ntrailer\n<< /Root 1 0 R /XRefStm 900 >>\n%%EOF\n', 'unchecked'),
+            'locked.pdf': (b'%PDF-1.5\ntrailer\n<< /Root 1 0 R /Encrypt 8 0 R >>\n%%EOF\n', 'unchecked'),
+        }
+        for name, (data, why) in bad.items():
+            self.assertEqual(runner.file_type(name, data), (None, why), name)
+        good = {
+            'fit.pdf': pdf_with(b'1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OpenAction [3 0 R /Fit] >>\nendobj'),
+            'goto.pdf': pdf_with(b'4 0 obj\n<< /Type /Annot /Subtype /Link /A << /S /GoTo /D [3 0 R /Fit] >> >>\nendobj'),
+            'words.pdf': pdf_with(b'5 0 obj\n<< /Length 30 >>\nstream\nBT (A JSON report) Tj ET\nendstream\nendobj'),
+        }
+        for name, data in good.items():
+            self.assertEqual(runner.file_type(name, data), ('pdf', None), name)
+
+    def test_office_files_that_reach_outside_or_carry_objects_are_refused(self):
+        rel = lambda body: REL.format(body)
+        doc_rels = 'word/_rels/document.xml.rels'
+        bad = {
+            'template.docx': (office_bytes('docx', {'word/_rels/settings.xml.rels': rel(f'<Relationship Id="r1" Type="{RT}attachedTemplate" Target="file://host/share/t.dotm" TargetMode="External"/>')}), 'office_external'),
+            'template_inside.docx': (office_bytes('docx', {'word/_rels/settings.xml.rels': rel(f'<Relationship Id="r1" Type="{RT}attachedTemplate" Target="t.dotx"/>')}), 'office_external'),
+            'mode_escaped.docx': (office_bytes('docx', {doc_rels: rel(f'<Relationship Id="r1" Type="{RT}image" Target="https://example.com/a.png" TargetMode="&#69;xternal"/>')}), 'office_external'),
+            'link.xlsx': (office_bytes('xlsx', {'xl/worksheets/_rels/sheet1.xml.rels': rel(f"<Relationship Id='r1' Type='{RT}hyperlink' Target='https://example.com' TargetMode = 'External'/>")}), 'office_external'),
+            'unc.pptx': (office_bytes('pptx', {'ppt/slides/_rels/slide1.xml.rels': rel(f'<Relationship Id="r1" Type="{RT}image" Target="\\\\host\\share\\a.png"/>')}), 'office_external'),
+            'utf16.docx': (office_bytes('docx', {doc_rels: rel(f'<Relationship Id="r1" Type="{RT}frame" Target="https://example.com" TargetMode="External"/>').encode('utf-16')}), 'office_external'),
+            'ole.docx': (office_bytes('docx', {'word/embeddings/oleObject1.bin': b'\xd0\xcf\x11\xe0'}), 'office_active'),
+            'ole_rel.pptx': (office_bytes('pptx', {'ppt/slides/_rels/slide1.xml.rels': rel(f'<Relationship Id="r1" Type="{RT}oleObject" Target="../embeddings/x.xlsx"/>')}), 'office_active'),
+            'activex.docx': (office_bytes('docx', {'word/activeX/activeX1.xml': '<ax/>'}), 'office_active'),
+            'activex_type.xlsx': (office_bytes('xlsx', types_extra='<Default Extension="ax" ContentType="application/vnd.ms-office.activeX+xml"/>'), 'office_active'),
+            'other_embed.pptx': (office_bytes('pptx', {'ppt/embeddings/run.exe': b'MZ'}), 'office_active'),
+            'macro_embed.pptx': (office_bytes('pptx', {'ppt/embeddings/Book1.xlsx': office_bytes('xlsx', {'xl/vbaProject.bin': b'x'})}), 'macro'),
+            'link_embed.pptx': (office_bytes('pptx', {'ppt/embeddings/Book1.xlsx': office_bytes('xlsx', {'xl/_rels/workbook.xml.rels': rel(f'<Relationship Id="r9" Type="{RT}externalLink" Target="externalLinks/externalLink1.xml"/>')})}), 'office_external'),
+            'dde.docx': (office_bytes('docx', main_xml='<w:document><w:r><w:instrText>DD</w:instrText></w:r><w:r><w:instrText xml:space="preserve">EAUTO c:\\\\windows\\\\cmd.exe "/c calc"</w:instrText></w:r></w:document>'), 'office_active'),
+            'dde_comment.docx': (office_bytes('docx', main_xml='<w:document><w:instrText>D<!-- x -->DE x</w:instrText></w:document>'), 'office_active'),
+            'include.docx': (office_bytes('docx', {'word/header1.xml': '<w:hdr><w:fldSimple w:instr=" INCLUDEPICTURE &quot;https://example.com/a.png&quot; \\\\d"/></w:hdr>'}), 'office_external'),
+            'include_ref.docx': (office_bytes('docx', main_xml='<w:document><w:instrText>&#73;NCLUDETEXT "x.docx"</w:instrText></w:document>'), 'office_external'),
+            'mailmerge.docx': (office_bytes('docx', {'word/settings.xml': '<w:settings><w:mailMerge><w:connectString w:val="x"/></w:mailMerge></w:settings>'}), 'office_external'),
+            'ole_element.docx': (office_bytes('docx', main_xml='<w:document><w:object><o:OLEObject Type="Link" ProgID="Excel"/></w:object></w:document>'), 'office_active'),
+            'dde.xlsx': (office_bytes('xlsx', {'xl/worksheets/sheet1.xml': "<worksheet><c r='A1'><f>cmd|' /C calc'!A0</f></c></worksheet>"}), 'office_active'),
+            'web.xlsx': (office_bytes('xlsx', {'xl/worksheets/sheet1.xml': '<worksheet><c r="A1"><f>WEBSERVICE("https://example.com")</f></c></worksheet>'}), 'office_external'),
+            'name.xlsx': (office_bytes('xlsx', main_xml='<workbook><definedNames><definedName name="x">HYPERLINK("https://example.com")</definedName></definedNames></workbook>'), 'office_external'),
+            'external.xlsx': (office_bytes('xlsx', {'xl/externalLinks/externalLink1.xml': '<externalLink/>'}), 'office_active'),
+            'query.xlsx': (office_bytes('xlsx', {'xl/connections.xml': '<connections/>'}), 'office_active'),
+            'program.pptx': (office_bytes('pptx', {'ppt/slides/slide1.xml': '<p:sld><a:hlinkClick r:id="" action="ppaction://program"/></p:sld>'}), 'office_active'),
+            'doctype.docx': (office_bytes('docx', main_xml='<!DOCTYPE x [<!ENTITY e SYSTEM "https://example.com">]><w:document>&e;</w:document>'), 'unchecked'),
+            'twice.docx': (office_bytes('docx', {'Word/document.xml': '<x/>'}), 'type'),
+        }
+        for name, (data, why) in bad.items():
+            self.assertEqual(runner.file_type(name, data), (None, why), name)
+        good = {
+            'jump.pptx': office_bytes('pptx', {'ppt/slides/slide1.xml': '<p:sld><a:hlinkClick r:id="" action="ppaction://hlinkshowjump?jump=nextslide"/></p:sld>'}),
+            'page.docx': office_bytes('docx', main_xml='<w:document><w:fldSimple w:instr=" PAGE "/><w:instrText> NUMPAGES </w:instrText></w:document>'),
+            'sum.xlsx': office_bytes('xlsx', {'xl/worksheets/sheet1.xml': '<worksheet><c r="A3"><f>SUM(A1:A2)</f></c></worksheet>'}),
+            'inner.docx': office_bytes('docx', {doc_rels: rel(f'<Relationship Id="r1" Type="{RT}image" Target="media/image1.png"/>'), 'word/media/image1.png': PNG}),
+            'printer.pptx': office_bytes('pptx', {'ppt/printerSettings/printerSettings1.bin': b'\x00' * 10, 'ppt/embeddings/Book1.xlsx': office_bytes('xlsx')}),
+        }
+        for name, data in good.items():
+            self.assertEqual(runner.file_type(name, data), (name.rsplit('.', 1)[1], None), name)
+
+    def test_a_csv_cell_that_would_run_as_a_formula_is_refused(self):
+        bad = ['name,link\nx,=HYPERLINK("https://example.com","click")\n', 'a\n+cmd|\' /C calc\'!A0\n', 'a;b\n1;@SUM(1+1)\n',
+               'a\tb\n1\t-2+3+cmd|x!A0\n', 'a,b\n1," =1+1"\n', 'a\n\uff1dSUM(1)\n']
+        for i, text in enumerate(bad):
+            self.assertEqual(runner.file_type(f'b{i}.csv', text.encode()), (None, 'csv_formula'), text)
+        good = 'name,change,share\nA,-5,+3.5%\nB,-0.25,1e-3\nC,-,"a, b"\nD,x=y,email@example.com\n'
+        self.assertEqual(runner.file_type('good.csv', good.encode()), ('csv', None))
+        self.assertEqual(runner.file_type('note.txt', b'=1+1\n'), ('txt', None))
+        r = self.make("open('t.csv', 'w').write('a\\n=1+1\\n')\n")
+        self.assertEqual(self.reasons(r), {'t.csv': 'csv_formula'})
+
     def test_a_file_over_the_size_cap_is_refused(self):
         code = f"open('big.png', 'wb').write({PNG!r} + bytes(300))\nopen('small.png', 'wb').write({PNG!r})\nopen('big.txt', 'w').write('x' * 400)\n"
         r = self.make(code, out_file_bytes=300)
@@ -519,7 +628,7 @@ class OutputFilesTest(unittest.TestCase):
             "import io\n"
             "import matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\n"
             "fig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 4, 8])\nax.set_title('Growth')\n"
-            "fig.savefig('chart.svg')\nfig.savefig('chart.jpg')\nfig.savefig('chart.png')\nplt.close('all')\n"
+            "fig.savefig('chart.svg')\nfig.savefig('chart.jpg')\nfig.savefig('chart.png')\nfig.savefig('chart.pdf')\nplt.close('all')\n"
             "from reportlab.lib.pagesizes import A4\nfrom reportlab.pdfgen import canvas\n"
             "for n in ('one.pdf', 'two.pdf'):\n"
             "    c = canvas.Canvas(n, pagesize=A4)\n    c.drawString(72, 720, 'Page ' + n)\n    c.drawImage('chart.png', 72, 400, width=200, height=150)\n    c.showPage()\n    c.save()\n"
@@ -531,7 +640,10 @@ class OutputFilesTest(unittest.TestCase):
             "print('pages', len(PdfReader('merged.pdf').pages))\n"
             "import os\nos.remove('one.pdf'); os.remove('two.pdf')\n"
             "from docx import Document\nd = Document()\nd.add_heading('Report', 1)\nd.add_paragraph('Hello')\nd.add_picture('chart.png')\nd.save('report.docx')\n"
-            "from pptx import Presentation\np = Presentation()\ns = p.slides.add_slide(p.slide_layouts[0])\ns.shapes.title.text = 'Deck'\np.save('deck.pptx')\n"
+            "from pptx import Presentation\nfrom pptx.chart.data import CategoryChartData\nfrom pptx.enum.chart import XL_CHART_TYPE\nfrom pptx.util import Inches\n"
+            "p = Presentation()\ns = p.slides.add_slide(p.slide_layouts[5])\ns.shapes.title.text = 'Deck'\ncd = CategoryChartData()\ncd.categories = ['a', 'b']\ncd.add_series('s', (1, 2))\n"
+            "s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(4), Inches(3), cd)\np.save('deck.pptx')\n"
+            "import pandas as pd\npd.DataFrame({'name': ['a', 'b'], 'change': [-5, 2.5]}).to_csv('table.csv', index=False)\n"
             "from openpyxl import Workbook\nwb = Workbook()\nwb.active.append(['a', 'b'])\nwb.active.append([1, 2])\nwb.save('book.xlsx')\n"
             "import qrcode, qrcode.image.svg\n"
             "qrcode.make('https://example.com').save('qr.png')\n"
@@ -542,20 +654,8 @@ class OutputFilesTest(unittest.TestCase):
         self.assertIn('pages 2', r['stdout'])
         self.assertEqual(r['refused'], [], r['refused'])
         self.assertEqual(self.types(r), {'chart.svg': 'svg', 'chart.jpg': 'jpeg', 'chart.png': 'png', 'merged.pdf': 'pdf', 'report.docx': 'docx',
-                                         'deck.pptx': 'pptx', 'book.xlsx': 'xlsx', 'qr.png': 'png', 'qr.svg': 'svg'})
-
-
-def office_bytes(kind, extra=(), types_extra=''):
-    import io
-    import zipfile
-    part, main = OFFICE_MAIN[kind]
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, 'w') as z:
-        z.writestr('[Content_Types].xml', f'<Types><Override PartName="/{part}" ContentType="{main}"/>{types_extra}</Types>')
-        z.writestr(part, '<x/>')
-        for n in extra:
-            z.writestr(n, 'x')
-    return buf.getvalue()
+                                         'deck.pptx': 'pptx', 'book.xlsx': 'xlsx', 'qr.png': 'png', 'qr.svg': 'svg',
+                                         'chart.pdf': 'pdf', 'table.csv': 'csv'})
 
 
 GIF = b'GIF89a' + b'0' * 64
@@ -614,14 +714,22 @@ class InputFilesTest(unittest.TestCase):
 
     def test_office_files_with_macros_are_refused(self):
         macro_type = '<Override PartName="/word/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/>'
-        files = [('a.docx', office_bytes('docx', extra=('word/vbaProject.bin',))),
-                 ('b.xlsx', office_bytes('xlsx', extra=('xl/VBAPROJECT.BIN',))),
+        files = [('a.docx', office_bytes('docx', {'word/vbaProject.bin': 'x'})),
+                 ('b.xlsx', office_bytes('xlsx', {'xl/VBAPROJECT.BIN': 'x'})),
                  ('c.pptx', office_bytes('pptx', types_extra=macro_type)),
                  ('d.docx', office_bytes('docx', types_extra='<Override PartName="/word/other.xml" ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/>')),
                  ('e.docx', office_bytes('docx'))]
         got, refused, _ = self.check(files)
         self.assertEqual(got, {'e.docx': 'docx'})
         self.assertEqual(refused, {'a.docx': 'macro', 'b.xlsx': 'macro', 'c.pptx': 'macro', 'd.docx': 'macro'})
+
+    def test_inputs_get_the_type_and_macro_checks_and_outputs_the_full_checks(self):
+        link = office_bytes('docx', {'word/_rels/document.xml.rels': REL.format(f'<Relationship Id="r1" Type="{RT}hyperlink" Target="https://example.com" TargetMode="External"/>')})
+        uri = pdf_with(b'4 0 obj\n<< /Type /Annot /Subtype /Link /A << /S /URI /URI (https://example.com) >> >>\nendobj')
+        got, refused, _ = self.check([('letter.docx', link), ('paper.pdf', uri)])
+        self.assertEqual((got, refused), ({'letter.docx': 'docx', 'paper.pdf': 'pdf'}, {}))
+        self.assertEqual(runner.file_type('letter.docx', link), (None, 'office_external'))
+        self.assertEqual(runner.file_type('paper.pdf', uri), (None, 'pdf_active'))
 
     def test_a_file_over_the_size_cap_is_refused_and_the_others_stay(self):
         got, refused, _ = self.check([('big.pdf', PDF + b'0' * 500), ('small.pdf', PDF), ('big.csv', b'a' * 600)], in_file_bytes=500)
@@ -1489,7 +1597,7 @@ class HttpTest(unittest.TestCase):
         job = {'code': "import os\nprint(sorted(n for n in os.listdir('.') if not n.startswith('.')))\nopen('out.txt', 'w').write('ok')",
                'input_files': True, 'output_files': True,
                'files': [{'name': 'a.png', 'base64': b64(PNG)}, {'name': 'a.png', 'base64': b64(PNG)}, {'name': 'b.pdf', 'base64': b64(PNG)},
-                         {'name': 'c.docx', 'base64': b64(office_bytes('docx', extra=('word/vbaProject.bin',)))}, {'name': 'd.csv', 'text': 'a,b\n'}]}
+                         {'name': 'c.docx', 'base64': b64(office_bytes('docx', {'word/vbaProject.bin': 'x'}))}, {'name': 'd.csv', 'text': 'a,b\n'}]}
         status, body = self.call('POST', '/run', job)
         self.assertEqual(status, 200)
         self.assertEqual(body['stdout'].strip(), "['a.png', 'a_2.png', 'd.csv']")

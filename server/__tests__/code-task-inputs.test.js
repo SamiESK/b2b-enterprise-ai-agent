@@ -122,6 +122,14 @@ describe('the content check of an attached file', () => {
     expect(why(office('docx', { types: '<Default Extension="docm" ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/>', deflate: true }))).toBe('macro');
   });
 
+  it('checks an input for its type and macros only, while a made file gets the full checks', () => {
+    const { makeOffice } = require_('./fixtures/makeOffice');
+    const FC = require_('../fileChecks');
+    const linked = makeOffice('docx', { 'word/_rels/document.xml.rels': '<Relationships><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com" TargetMode="External"/></Relationships>' });
+    expect(I.contentType(linked)).toEqual({ type: 'docx' });
+    expect(FC.contentCheck('docx', linked)).toBe('office_external');
+  });
+
   it('does not unpack a content types part that is too large', () => {
     const big = zip([['[Content_Types].xml', `<Types>${' '.repeat(1_100_000)}${MAIN.docx[1]}</Types>`], ['word/document.xml', '<x/>']], { deflate: true });
     expect(big.length).toBeLessThan(20_000);

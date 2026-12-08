@@ -1,7 +1,7 @@
 'use strict';
 
 
-const zlib = require('zlib');
+const FILE_CHECKS = require('../fileChecks');
 const sandbox = require('../sandboxClient');
 const DATA = require('./analysisData');
 
@@ -9,10 +9,6 @@ const MAX_FILES = 12;
 const FILE_BYTES = 10_000_000;
 const TOTAL_BYTES = 20_000_000;
 const MAX_NAME = DATA.LIMITS.MAX_NAME;
-const ZIP_ENTRIES = 5000;
-const CONTENT_TYPES = '[Content_Types].xml';
-const CONTENT_TYPES_BYTES = 1_000_000;
-const EOCD_SPAN = 65_557;
 const TYPES = Object.freeze({
   png: { ext: '.png', label: 'PNG picture' },
   jpeg: { ext: '.jpg', label: 'JPEG picture' },
@@ -28,11 +24,6 @@ const TYPES = Object.freeze({
   txt: { ext: '.txt', label: 'text file' },
 });
 const PICTURES = new Set(['png', 'jpeg', 'gif', 'webp']);
-const OFFICE = [
-  ['word/document.xml', 'wordprocessingml.document.main+xml', 'docx'],
-  ['xl/workbook.xml', 'spreadsheetml.sheet.main+xml', 'xlsx'],
-  ['ppt/presentation.xml', 'presentationml.presentation.main+xml', 'pptx'],
-];
 const ORIGINAL_EXTS = new Set(['.pdf', '.docx', '.xlsx', '.pptx']);
 const APP_TOO_LARGE = 'it is larger than the app sends as a file, so only its text arrived';
 
@@ -51,60 +42,7 @@ function limits(env = process.env) {
 
 const _starts = (b, bytes, at = 0) => b.length >= at + bytes.length && bytes.every((v, i) => b[at + i] === v);
 
-function _zipEntries(b) {
-  const from = Math.max(0, b.length - EOCD_SPAN);
-  let at = -1;
-  for (let i = b.length - 22; i >= from; i--) {
-    if (b.readUInt32LE(i) === 0x06054b50) { at = i; break; }
-  }
-  if (at < 0) return null;
-  const count = b.readUInt16LE(at + 10);
-  let p = b.readUInt32LE(at + 16);
-  if (count > ZIP_ENTRIES || count === 0xffff || p === 0xffffffff) return null;
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    if (p + 46 > b.length || b.readUInt32LE(p) !== 0x02014b50) return null;
-    const nameLen = b.readUInt16LE(p + 28);
-    out.push({
-      name: b.toString('utf8', p + 46, p + 46 + nameLen),
-      method: b.readUInt16LE(p + 10),
-      size: b.readUInt32LE(p + 20),
-      offset: b.readUInt32LE(p + 42),
-    });
-    p += 46 + nameLen + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
-  }
-  return out;
-}
-
-function _zipRead(b, e, max) {
-  const p = e.offset;
-  if (p + 30 > b.length || b.readUInt32LE(p) !== 0x04034b50) return null;
-  const start = p + 30 + b.readUInt16LE(p + 26) + b.readUInt16LE(p + 28);
-  if (e.size === 0xffffffff || start + e.size > b.length) return null;
-  const raw = b.subarray(start, start + e.size);
-  if (e.method === 0) return raw.length > max ? null : raw;
-  if (e.method !== 8) return null;
-  try { return zlib.inflateRawSync(raw, { maxOutputLength: max }); } catch { return null; }
-}
-
-function officeType(b) {
-  let entries = null;
-  try { entries = _zipEntries(b); } catch { entries = null; }
-  if (!entries) return { reason: 'type' };
-  if (entries.some((e) => e.name.toLowerCase().split('/').pop() === 'vbaproject.bin')) return { reason: 'macro' };
-  const ct = entries.find((e) => e.name === CONTENT_TYPES);
-  let types = null;
-  try { types = ct ? _zipRead(b, ct, CONTENT_TYPES_BYTES) : null; } catch { types = null; }
-  if (!types) return { reason: 'type' };
-  const text = types.toString('latin1');
-  const low = text.toLowerCase();
-  if (low.includes('macroenabled') || low.includes('vbaproject')) return { reason: 'macro' };
-  const names = new Set(entries.map((e) => e.name));
-  for (const [part, main, type] of OFFICE) {
-    if (names.has(part) && text.includes(main)) return { type };
-  }
-  return { reason: 'type' };
-}
+const officeType = (b) => FILE_CHECKS.officeType(b, { deep: false });
 
 function contentType(b) {
   if (!Buffer.isBuffer(b) || !b.length) return { reason: 'empty' };

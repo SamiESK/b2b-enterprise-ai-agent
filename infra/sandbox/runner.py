@@ -1,4 +1,5 @@
 import base64
+import csv
 import html
 import io
 import json
@@ -33,10 +34,42 @@ PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
 JPEG_MAGIC = b'\xff\xd8\xff'
 PDF_MAGIC = b'%PDF-'
 ZIP_MAGIC = b'PK\x03\x04'
-PDF_ACTIVE = (b'/JavaScript', b'/Launch')
+PDF_DELIM = rb'(?=[\x00\s/<>\[\]()%{}]|\Z)'
+PDF_ESCAPE_RE = re.compile(rb'#([0-9A-Fa-f]{2})')
+PDF_ACTIVE_RE = re.compile(
+    rb'/(?:JavaScript|JS|Launch|URI|SubmitForm|ImportData|GoToR|GoToE|GoToDp|Thread|Sound|Movie|Rendition|RichMedia\w*'
+    rb'|EmbeddedFiles?|FileAttachment|XFA|3D|AA|OpenAction(?![\x00\s]*\[))' + PDF_DELIM)
+PDF_UNCHECKED_RE = re.compile(rb'/(?:Encrypt|ObjStm|XRef|XRefStm)' + PDF_DELIM)
 CONTENT_TYPES = '[Content_Types].xml'
 CONTENT_TYPES_BYTES = 1_000_000
 ZIP_ENTRIES = 5000
+OFFICE_READ_BYTES = 64_000_000
+OFFICE_DEPTH = 1
+OFFICE_PRINTER_RE = re.compile(r'(?:^|/)printerSettings/printerSettings\d+\.bin$', re.I)
+OFFICE_PACKAGE_RE = re.compile(r'(?:^|/)embeddings/[^/]+\.(?:docx|xlsx|pptx)$', re.I)
+OFFICE_ACTIVE_PART_RE = re.compile(r'(?:^|/)(?:embeddings|activeX|externalLinks|queryTables)/|(?:^|/)connections\.xml$|\.bin$', re.I)
+OFFICE_ACTIVE_TYPES = (b'oleobject', b'activex', b'externallink', b'connections+xml', b'querytable', b'ms-office.control')
+OFFICE_EXTERNAL_RELS = {'attachedtemplate', 'subdocument', 'frame', 'externallink', 'externallinkpath', 'externalreference', 'connections', 'querytable'}
+OFFICE_ACTIVE_RELS = {'oleobject', 'control', 'activexcontrol', 'activexcontrolbinary', 'afchunk', 'vbaproject', 'wordvbadata'}
+OFFICE_DTD_RE = re.compile(rb'<!\s*(?:DOCTYPE|ENTITY)|<!\[CDATA\[', re.I)
+OFFICE_NOISE_RE = re.compile(r'<!--.*?-->|<\?.*?\?>', re.S)
+OFFICE_REL_TYPE_RE = re.compile(r'\bType\s*=\s*["\']([^"\']*)', re.I)
+OFFICE_REL_TARGET_RE = re.compile(r'\bTarget\s*=\s*["\']([^"\']*)', re.I)
+OFFICE_REL_MODE_RE = re.compile(r'\bTargetMode\s*=\s*["\']\s*External', re.I)
+OFFICE_INSTR_RE = re.compile(r'<(?:[\w.-]+:)?instrText\b[^>]*>([^<]*)<|\binstr\s*=\s*"([^"]*)"|\binstr\s*=\s*\'([^\']*)\'', re.I)
+OFFICE_FIELD_ACTIVE_RE = re.compile(r'DDE')
+OFFICE_FIELD_EXTERNAL_RE = re.compile(r'INCLUDE|IMPORT|LINK|DATABASE')
+OFFICE_FORMULA_RE = re.compile(r'<(?:[\w.-]+:)?(?:f|definedName)\b[^>]*>([^<]*)<', re.I)
+OFFICE_FORMULA_EXTERNAL_RE = re.compile(r'\b(?:WEBSERVICE|IMAGE|HYPERLINK|RTD|FILTERXML)\s*\(', re.I)
+OFFICE_FORMULA_ACTIVE_RE = re.compile(r'\||\b(?:CALL|REGISTER|REGISTER\.ID|EXEC|DDE)\s*\(', re.I)
+OFFICE_OBJECT_RE = re.compile(r'<(?:[\w.-]+:)?(?:OLEObject|oleObj|control|ddeLink|ddeItem)\b', re.I)
+OFFICE_MAILMERGE_RE = re.compile(r'<(?:[\w.-]+:)?mailMerge\b', re.I)
+OFFICE_ACTION_RE = re.compile(r'\baction\s*=\s*["\']([^"\']*)', re.I)
+OFFICE_ACTIONS_OK = ('ppaction://hlinkshowjump', 'ppaction://hlinksldjump', 'ppaction://noaction')
+CSV_FORMULA_START = ('=', '+', '-', '@', '＝', '＋', '－', '＠')
+CSV_NUMBER_RE = re.compile(r'[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?%?')
+CSV_DELIMITERS = (',', ';', '\t')
+CSV_FIELD_BYTES = 1 << 30
 OFFICE_TYPES = (
     ('word/document.xml', b'wordprocessingml.document.main+xml', 'docx'),
     ('xl/workbook.xml', b'spreadsheetml.sheet.main+xml', 'xlsx'),
@@ -222,7 +255,11 @@ def input_type(name, data):
         kind = 'webp'
     elif data.startswith(PDF_MAGIC):
         kind = 'pdf'
-    elif data.startswith((PNG_MAGIC, JPEG_MAGIC, ZIP_MAGIC)):
+    elif data.startswith(ZIP_MAGIC):
+        kind, why = _office_type(data, deep=False)
+        if kind is None:
+            return None, why
+    elif data.startswith((PNG_MAGIC, JPEG_MAGIC)):
         kind, why = file_type(name, data)
         if kind is None:
             return None, why
@@ -597,30 +634,134 @@ def _outputs(job, inputs, conf):
     return charts, tables, dropped
 
 
-def _office_type(data):
+def _office_text(raw):
+    if raw.startswith((b'\xff\xfe', b'\xfe\xff')):
+        return raw.decode('utf-16', 'replace')
+    if raw.startswith(b'<\x00'):
+        return raw.decode('utf-16-le', 'replace')
+    if raw.startswith(b'\x00<'):
+        return raw.decode('utf-16-be', 'replace')
+    return raw.decode('utf-8', 'replace')
+
+
+def _office_rels(text):
+    if OFFICE_REL_MODE_RE.search(text):
+        return 'office_external'
+    for t in OFFICE_REL_TYPE_RE.findall(text):
+        kind = t.strip().rstrip('/').rsplit('/', 1)[-1].lower()
+        if kind in OFFICE_ACTIVE_RELS:
+            return 'office_active'
+        if kind in OFFICE_EXTERNAL_RELS:
+            return 'office_external'
+    for t in OFFICE_REL_TARGET_RE.findall(text):
+        t = t.strip()
+        if ':' in t or t.startswith(('//', '\\\\')):
+            return 'office_external'
+    return None
+
+
+def _office_part(text):
+    if OFFICE_OBJECT_RE.search(text):
+        return 'office_active'
+    if OFFICE_MAILMERGE_RE.search(text):
+        return 'office_external'
+    instr = ''.join(html.unescape(''.join(m)) for m in OFFICE_INSTR_RE.findall(text)).upper()
+    if OFFICE_FIELD_ACTIVE_RE.search(instr):
+        return 'office_active'
+    if OFFICE_FIELD_EXTERNAL_RE.search(instr):
+        return 'office_external'
+    for f in OFFICE_FORMULA_RE.findall(text):
+        f = html.unescape(f)
+        if OFFICE_FORMULA_ACTIVE_RE.search(f):
+            return 'office_active'
+        if OFFICE_FORMULA_EXTERNAL_RE.search(f):
+            return 'office_external'
+    for a in OFFICE_ACTION_RE.findall(text):
+        a = html.unescape(a).strip().lower()
+        if a and not a.startswith(OFFICE_ACTIONS_OK):
+            return 'office_active'
+    return None
+
+
+def _office_type(data, depth=0, budget=None, deep=True):
+    budget = budget if budget is not None else [OFFICE_READ_BYTES]
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             infos = z.infolist()
             if len(infos) > ZIP_ENTRIES:
                 return None, 'type'
             names = {i.filename for i in infos}
+            if len({n.lower() for n in names}) != len(infos):
+                return None, 'type'
             if any(n.lower().rsplit('/', 1)[-1] == 'vbaproject.bin' for n in names):
                 return None, 'macro'
             if CONTENT_TYPES not in names:
                 return None, 'type'
             with z.open(CONTENT_TYPES) as f:
                 types = f.read(CONTENT_TYPES_BYTES + 1)
+            if len(types) > CONTENT_TYPES_BYTES:
+                return None, 'type'
+            low = types.lower()
+            if b'macroenabled' in low or b'vbaproject' in low:
+                return None, 'macro'
+            kind = next((k for part, main, k in OFFICE_TYPES if part in names and main in types), None)
+            if kind is None:
+                return None, 'type'
+            if not deep:
+                return kind, None
+            if any(t in low for t in OFFICE_ACTIVE_TYPES):
+                return None, 'office_active'
+            for info in infos:
+                name = info.filename
+                if name.endswith('/'):
+                    continue
+                package = OFFICE_PACKAGE_RE.search(name) is not None
+                if not package and not OFFICE_PRINTER_RE.search(name) and OFFICE_ACTIVE_PART_RE.search(name):
+                    return None, 'office_active'
+                if package and depth >= OFFICE_DEPTH:
+                    return None, 'office_active'
+                with z.open(info) as f:
+                    raw = f.read(budget[0] + 1)
+                budget[0] -= len(raw)
+                if budget[0] < 0:
+                    return None, 'unchecked'
+                if package:
+                    inner, why = _office_type(raw, depth + 1, budget)
+                    if inner is None:
+                        return None, why if why != 'type' else 'office_active'
+                    continue
+                if OFFICE_PRINTER_RE.search(name):
+                    continue
+                if OFFICE_DTD_RE.search(raw):
+                    return None, 'unchecked'
+                text = OFFICE_NOISE_RE.sub('', _office_text(raw))
+                why = _office_rels(html.unescape(text)) if name.lower().endswith('.rels') else None
+                why = why or _office_part(text)
+                if why:
+                    return None, why
     except Exception:
         return None, 'type'
-    if len(types) > CONTENT_TYPES_BYTES:
-        return None, 'type'
-    low = types.lower()
-    if b'macroenabled' in low or b'vbaproject' in low:
-        return None, 'macro'
-    for part, main, kind in OFFICE_TYPES:
-        if part in names and main in types:
-            return kind, None
-    return None, 'type'
+    return kind, None
+
+
+def _csv_formula(text):
+    csv.field_size_limit(CSV_FIELD_BYTES)
+    for delim in CSV_DELIMITERS:
+        for row in csv.reader(io.StringIO(text, newline=''), delimiter=delim):
+            for cell in row:
+                c = cell.strip()
+                if len(c) > 1 and c.startswith(CSV_FORMULA_START) and not CSV_NUMBER_RE.fullmatch(c):
+                    return True
+    return False
+
+
+def _pdf_check(data):
+    plain = PDF_ESCAPE_RE.sub(lambda m: bytes([int(m.group(1), 16)]), data)
+    if PDF_ACTIVE_RE.search(plain):
+        return 'pdf_active'
+    if PDF_UNCHECKED_RE.search(plain):
+        return 'unchecked'
+    return None
 
 
 def _svg_doctype_ok(text):
@@ -655,9 +796,8 @@ def file_type(name, data):
     if data.startswith(JPEG_MAGIC):
         return 'jpeg', None
     if data.startswith(PDF_MAGIC):
-        if any(mark in data for mark in PDF_ACTIVE):
-            return None, 'pdf_active'
-        return 'pdf', None
+        why = _pdf_check(data)
+        return (None, why) if why else ('pdf', None)
     if data.startswith(ZIP_MAGIC):
         return _office_type(data)
     if b'\x00' in data:
@@ -672,6 +812,12 @@ def file_type(name, data):
         return ('svg', None) if _svg_safe(text) else (None, 'svg_active')
     if ext == '.svg':
         return None, 'type'
+    if ext == '.csv':
+        try:
+            bad = _csv_formula(text)
+        except csv.Error:
+            return None, 'type'
+        return (None, 'csv_formula') if bad else ('csv', None)
     if ext in TEXT_EXTS:
         return TEXT_EXTS[ext], None
     return None, 'type'

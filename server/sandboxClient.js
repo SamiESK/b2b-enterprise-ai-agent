@@ -3,6 +3,7 @@
 
 const http = require('http');
 const https = require('https');
+const { contentCheck } = require('./fileChecks');
 
 const RUN_TIMEOUT_MS = 75_000;
 const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
@@ -41,7 +42,11 @@ const REFUSAL_REASONS = Object.freeze({
   type: 'its content is not one of the allowed types (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, plain text)',
   macro: 'it carries macros, and macro files are not allowed',
   svg_active: 'the SVG has a script or points outside the file',
-  pdf_active: 'the PDF runs something when it is opened',
+  pdf_active: 'the PDF has an action, a link or an attached file that runs or opens something',
+  office_external: 'the Office file reaches outside itself (a web link, a remote template, an outside file or data source)',
+  office_active: 'the Office file carries an embedded object, an ActiveX control, or a field or formula that starts another program',
+  csv_formula: 'a cell starts with =, +, - or @ and would run as a formula in a spreadsheet',
+  unchecked: 'it is packed or locked in a way QuickMind cannot check, such as an encrypted PDF or a PDF with compressed object streams',
   unreadable: 'QuickMind could not read it',
 });
 const INPUT_REASONS = Object.freeze({
@@ -193,6 +198,8 @@ function cleanFiles(raw) {
     if (!buffer.length) { refuse(name, 'empty'); continue; }
     if (buffer.length > OUT_FILE_MAX_BYTES) { refuse(name, 'too_large'); continue; }
     if (type.magic ? !_hasMagic(buffer, type.magic) : !_isText(buffer)) { refuse(name, 'type'); continue; }
+    const unsafe = contentCheck(f.type, buffer);
+    if (unsafe) { refuse(name, unsafe); continue; }
     if (total + buffer.length > OUT_TOTAL_MAX_BYTES) { refuse(name, 'job_too_large'); continue; }
     total += buffer.length;
     files.push({ name: _safeName(String(name || '').replace(/\.[A-Za-z0-9]{1,5}$/, ''), type.ext), type: f.type, mime: type.mime, buffer });

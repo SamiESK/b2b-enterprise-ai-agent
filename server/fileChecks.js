@@ -1,0 +1,274 @@
+'use strict';
+
+
+const zlib = require('zlib');
+
+const ZIP_ENTRIES = 5000;
+const EOCD_SPAN = 65_557;
+const CONTENT_TYPES = '[Content_Types].xml';
+const CONTENT_TYPES_BYTES = 1_000_000;
+const OFFICE_READ_BYTES = 64_000_000;
+const OFFICE_DEPTH = 1;
+const OFFICE_TYPES = [
+  ['word/document.xml', 'wordprocessingml.document.main+xml', 'docx'],
+  ['xl/workbook.xml', 'spreadsheetml.sheet.main+xml', 'xlsx'],
+  ['ppt/presentation.xml', 'presentationml.presentation.main+xml', 'pptx'],
+];
+const OFFICE_PRINTER_RE = /(?:^|\/)printerSettings\/printerSettings\d+\.bin$/i;
+const OFFICE_PACKAGE_RE = /(?:^|\/)embeddings\/[^/]+\.(?:docx|xlsx|pptx)$/i;
+const OFFICE_ACTIVE_PART_RE = /(?:^|\/)(?:embeddings|activeX|externalLinks|queryTables)\/|(?:^|\/)connections\.xml$|\.bin$/i;
+const OFFICE_ACTIVE_TYPES = ['oleobject', 'activex', 'externallink', 'connections+xml', 'querytable', 'ms-office.control'];
+const OFFICE_EXTERNAL_RELS = new Set(['attachedtemplate', 'subdocument', 'frame', 'externallink', 'externallinkpath', 'externalreference', 'connections', 'querytable']);
+const OFFICE_ACTIVE_RELS = new Set(['oleobject', 'control', 'activexcontrol', 'activexcontrolbinary', 'afchunk', 'vbaproject', 'wordvbadata']);
+const OFFICE_DTD_RE = /<!\s*(?:DOCTYPE|ENTITY)|<!\[CDATA\[/i;
+const OFFICE_NOISE_RE = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g;
+const OFFICE_REL_TYPE_RE = /\bType\s*=\s*["']([^"']*)/gi;
+const OFFICE_REL_TARGET_RE = /\bTarget\s*=\s*["']([^"']*)/gi;
+const OFFICE_REL_MODE_RE = /\bTargetMode\s*=\s*["']\s*External/i;
+const OFFICE_INSTR_RE = /<(?:[\w.-]+:)?instrText\b[^>]*>([^<]*)<|\binstr\s*=\s*"([^"]*)"|\binstr\s*=\s*'([^']*)'/gi;
+const OFFICE_FIELD_ACTIVE_RE = /DDE/;
+const OFFICE_FIELD_EXTERNAL_RE = /INCLUDE|IMPORT|LINK|DATABASE/;
+const OFFICE_FORMULA_RE = /<(?:[\w.-]+:)?(?:f|definedName)\b[^>]*>([^<]*)</gi;
+const OFFICE_FORMULA_EXTERNAL_RE = /\b(?:WEBSERVICE|IMAGE|HYPERLINK|RTD|FILTERXML)\s*\(/i;
+const OFFICE_FORMULA_ACTIVE_RE = /\||\b(?:CALL|REGISTER|REGISTER\.ID|EXEC|DDE)\s*\(/i;
+const OFFICE_OBJECT_RE = /<(?:[\w.-]+:)?(?:OLEObject|oleObj|control|ddeLink|ddeItem)\b/i;
+const OFFICE_MAILMERGE_RE = /<(?:[\w.-]+:)?mailMerge\b/i;
+const OFFICE_ACTION_RE = /\baction\s*=\s*["']([^"']*)/gi;
+const OFFICE_ACTIONS_OK = ['ppaction://hlinkshowjump', 'ppaction://hlinksldjump', 'ppaction://noaction'];
+const PDF_DELIM = '(?=[\\x00\\s/<>\\[\\]()%{}]|$)';
+const PDF_ESCAPE_RE = /#([0-9A-Fa-f]{2})/g;
+const PDF_ACTIVE_RE = new RegExp('/(?:JavaScript|JS|Launch|URI|SubmitForm|ImportData|GoToR|GoToE|GoToDp|Thread|Sound|Movie|Rendition|RichMedia\\w*'
+  + '|EmbeddedFiles?|FileAttachment|XFA|3D|AA|OpenAction(?![\\x00\\s]*\\[))' + PDF_DELIM);
+const PDF_UNCHECKED_RE = new RegExp('/(?:Encrypt|ObjStm|XRef|XRefStm)' + PDF_DELIM);
+const CSV_FORMULA_START = ['=', '+', '-', '@', '\uff1d', '\uff0b', '\uff0d', '\uff20'];
+const CSV_NUMBER_RE = /^[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?%?$/;
+const CSV_DELIMITERS = [',', ';', '\t'];
+const SVG_ROOT_RE = /<\s*(?:[\w.-]+:)?svg[\s>/]/i;
+const SVG_ACTIVE_RE = new RegExp(
+  '<\\s*/?\\s*(?:[\\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\\b'
+  + '|<!ENTITY|<\\?xml-stylesheet'
+  + '|\\son[a-z]+\\s*=|javascript\\s*:|vbscript\\s*:|@import|xml:base'
+  + '|attributeName\\s*=\\s*["\']\\s*(?:xlink:)?href|\\\\', 'i');
+const SVG_LINK_RE = /(?:href|src)\s*=\s*["']?\s*/gi;
+const SVG_URL_RE = /url\(\s*["']?\s*/gi;
+const SVG_INLINE_IMAGES = ['data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,'];
+const SVG_DOCTYPE = '<!doctype';
+const SVG_ENCODING_RE = /<\?xml[^>]*encoding\s*=\s*["']([^"']*)/i;
+const XML_NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+const _unescape = (s) => String(s).replace(/&(?:#[xX]([0-9A-Fa-f]{1,6})|#([0-9]{1,7})|(amp|lt|gt|quot|apos));?/g, (m, hex, dec, named) => {
+  if (named) return XML_NAMED[named];
+  const code = hex ? parseInt(hex, 16) : parseInt(dec, 10);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+});
+
+function zipEntries(b) {
+  const from = Math.max(0, b.length - EOCD_SPAN);
+  let at = -1;
+  for (let i = b.length - 22; i >= from; i--) {
+    if (b.readUInt32LE(i) === 0x06054b50) { at = i; break; }
+  }
+  if (at < 0) return null;
+  const count = b.readUInt16LE(at + 10);
+  let p = b.readUInt32LE(at + 16);
+  if (count > ZIP_ENTRIES || count === 0xffff || p === 0xffffffff) return null;
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (p + 46 > b.length || b.readUInt32LE(p) !== 0x02014b50) return null;
+    const nameLen = b.readUInt16LE(p + 28);
+    out.push({
+      name: b.toString('utf8', p + 46, p + 46 + nameLen),
+      flags: b.readUInt16LE(p + 8),
+      method: b.readUInt16LE(p + 10),
+      size: b.readUInt32LE(p + 20),
+      offset: b.readUInt32LE(p + 42),
+    });
+    p += 46 + nameLen + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+  }
+  return out;
+}
+
+function zipRead(b, e, max) {
+  const p = e.offset;
+  if (e.flags & 1) return null;
+  if (p + 30 > b.length || b.readUInt32LE(p) !== 0x04034b50) return null;
+  const nameLen = b.readUInt16LE(p + 26);
+  if (b.toString('utf8', p + 30, p + 30 + nameLen) !== e.name) return null;
+  const start = p + 30 + nameLen + b.readUInt16LE(p + 28);
+  if (e.size === 0xffffffff || start + e.size > b.length) return null;
+  const raw = b.subarray(start, start + e.size);
+  if (e.method === 0) return raw.length > max ? null : raw;
+  if (e.method !== 8) return null;
+  try { return zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, max) }); } catch { return null; }
+}
+
+function _officeText(raw) {
+  if ((raw[0] === 0xff && raw[1] === 0xfe) || (raw[0] === 0x3c && raw[1] === 0x00)) return new TextDecoder('utf-16le').decode(raw);
+  if ((raw[0] === 0xfe && raw[1] === 0xff) || (raw[0] === 0x00 && raw[1] === 0x3c)) return new TextDecoder('utf-16be').decode(raw);
+  return raw.toString('utf8');
+}
+
+function _officeRels(text) {
+  if (OFFICE_REL_MODE_RE.test(text)) return 'office_external';
+  for (const m of text.matchAll(OFFICE_REL_TYPE_RE)) {
+    const kind = m[1].trim().replace(/\/+$/, '').split('/').pop().toLowerCase();
+    if (OFFICE_ACTIVE_RELS.has(kind)) return 'office_active';
+    if (OFFICE_EXTERNAL_RELS.has(kind)) return 'office_external';
+  }
+  for (const m of text.matchAll(OFFICE_REL_TARGET_RE)) {
+    const t = m[1].trim();
+    if (t.includes(':') || t.startsWith('//') || t.startsWith('\\\\')) return 'office_external';
+  }
+  return null;
+}
+
+function _officePart(text) {
+  if (OFFICE_OBJECT_RE.test(text)) return 'office_active';
+  if (OFFICE_MAILMERGE_RE.test(text)) return 'office_external';
+  const instr = [...text.matchAll(OFFICE_INSTR_RE)].map((m) => _unescape((m[1] || '') + (m[2] || '') + (m[3] || ''))).join('').toUpperCase();
+  if (OFFICE_FIELD_ACTIVE_RE.test(instr)) return 'office_active';
+  if (OFFICE_FIELD_EXTERNAL_RE.test(instr)) return 'office_external';
+  for (const m of text.matchAll(OFFICE_FORMULA_RE)) {
+    const f = _unescape(m[1]);
+    if (OFFICE_FORMULA_ACTIVE_RE.test(f)) return 'office_active';
+    if (OFFICE_FORMULA_EXTERNAL_RE.test(f)) return 'office_external';
+  }
+  for (const m of text.matchAll(OFFICE_ACTION_RE)) {
+    const a = _unescape(m[1]).trim().toLowerCase();
+    if (a && !OFFICE_ACTIONS_OK.some((ok) => a.startsWith(ok))) return 'office_active';
+  }
+  return null;
+}
+
+function officeType(b, { deep = true, depth = 0, budget = { left: OFFICE_READ_BYTES } } = {}) {
+  let entries = null;
+  try { entries = zipEntries(b); } catch { entries = null; }
+  if (!entries) return { reason: 'type' };
+  if (new Set(entries.map((e) => e.name.toLowerCase())).size !== entries.length) return { reason: 'type' };
+  if (entries.some((e) => e.name.toLowerCase().split('/').pop() === 'vbaproject.bin')) return { reason: 'macro' };
+  const ct = entries.find((e) => e.name === CONTENT_TYPES);
+  let types = null;
+  try { types = ct ? zipRead(b, ct, CONTENT_TYPES_BYTES) : null; } catch { types = null; }
+  if (!types) return { reason: 'type' };
+  const text = types.toString('latin1');
+  const low = text.toLowerCase();
+  if (low.includes('macroenabled') || low.includes('vbaproject')) return { reason: 'macro' };
+  const names = new Set(entries.map((e) => e.name));
+  const found = OFFICE_TYPES.find(([part, main]) => names.has(part) && text.includes(main));
+  if (!found) return { reason: 'type' };
+  if (!deep) return { type: found[2] };
+  if (OFFICE_ACTIVE_TYPES.some((t) => low.includes(t))) return { reason: 'office_active' };
+  for (const e of entries) {
+    if (e.name.endsWith('/')) continue;
+    const pkg = OFFICE_PACKAGE_RE.test(e.name);
+    const printer = OFFICE_PRINTER_RE.test(e.name);
+    if (!pkg && !printer && OFFICE_ACTIVE_PART_RE.test(e.name)) return { reason: 'office_active' };
+    if (pkg && depth >= OFFICE_DEPTH) return { reason: 'office_active' };
+    if (budget.left <= 0) return { reason: 'unchecked' };
+    let raw = null;
+    try { raw = zipRead(b, e, budget.left); } catch { raw = null; }
+    if (!raw) return { reason: e.size > 0 ? 'unchecked' : 'type' };
+    budget.left -= raw.length;
+    if (pkg) {
+      const inner = officeType(raw, { depth: depth + 1, budget });
+      if (!inner.type) return { reason: inner.reason === 'type' ? 'office_active' : inner.reason };
+      continue;
+    }
+    if (printer) continue;
+    if (OFFICE_DTD_RE.test(raw.toString('latin1'))) return { reason: 'unchecked' };
+    const part = _officeText(raw).replace(OFFICE_NOISE_RE, '');
+    const why = (e.name.toLowerCase().endsWith('.rels') ? _officeRels(_unescape(part)) : null) || _officePart(part);
+    if (why) return { reason: why };
+  }
+  return { type: found[2] };
+}
+
+function pdfCheck(b) {
+  const plain = b.toString('latin1').replace(PDF_ESCAPE_RE, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  if (PDF_ACTIVE_RE.test(plain)) return 'pdf_active';
+  if (PDF_UNCHECKED_RE.test(plain)) return 'unchecked';
+  return null;
+}
+
+const _csvCell = (field) => {
+  const c = field.trim();
+  return c.length > 1 && CSV_FORMULA_START.includes(c[0]) && !CSV_NUMBER_RE.test(c);
+};
+
+function csvFormula(text) {
+  for (const d of CSV_DELIMITERS) {
+    let field = '';
+    let quoted = false;
+    let started = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch !== '"') field += ch;
+        else if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+        continue;
+      }
+      if (ch === '"' && !started) { quoted = true; started = true; continue; }
+      if (ch === d || ch === '\n' || ch === '\r') {
+        if (_csvCell(field)) return true;
+        field = '';
+        started = false;
+        continue;
+      }
+      field += ch;
+      started = true;
+    }
+    if (_csvCell(field)) return true;
+  }
+  return false;
+}
+
+function _svgDoctypeOk(text) {
+  const low = text.toLowerCase();
+  const at = low.indexOf(SVG_DOCTYPE);
+  if (at < 0) return true;
+  const end = text.indexOf('>', at);
+  return end >= 0 && !text.slice(at, end).includes('[') && low.indexOf(SVG_DOCTYPE, at + 1) < 0;
+}
+
+function svgSafe(text) {
+  const enc = SVG_ENCODING_RE.exec(text.slice(0, 200));
+  if (enc && !['utf-8', 'utf8'].includes(enc[1].trim().toLowerCase())) return false;
+  for (const t of [text, _unescape(text)]) {
+    if (SVG_ACTIVE_RE.test(t) || !_svgDoctypeOk(t)) return false;
+    for (const m of t.matchAll(SVG_LINK_RE)) {
+      const after = m.index + m[0].length;
+      const head = t.slice(after, after + 24).toLowerCase();
+      if (t[after] !== '#' && !SVG_INLINE_IMAGES.some((p) => head.startsWith(p))) return false;
+    }
+    for (const m of t.matchAll(SVG_URL_RE)) {
+      if (t[m.index + m[0].length] !== '#') return false;
+    }
+  }
+  return true;
+}
+
+const _text = (b) => {
+  if (b.includes(0)) return null;
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(b); } catch { return null; }
+};
+
+function contentCheck(type, b) {
+  if (type === 'pdf') return pdfCheck(b);
+  if (type === 'docx' || type === 'xlsx' || type === 'pptx') {
+    const r = officeType(b);
+    if (r.type) return r.type === type ? null : 'type';
+    return r.reason;
+  }
+  if (type === 'svg' || type === 'csv' || type === 'txt') {
+    const text = _text(b);
+    if (text == null) return 'type';
+    if (type === 'svg') {
+      if (!text.trimStart().startsWith('<') || !SVG_ROOT_RE.test(text)) return 'type';
+      return svgSafe(text) ? null : 'svg_active';
+    }
+    if (type === 'csv') return csvFormula(text) ? 'csv_formula' : null;
+  }
+  return null;
+}
+
+module.exports = { contentCheck, officeType, pdfCheck, csvFormula, svgSafe, zipEntries, zipRead };
