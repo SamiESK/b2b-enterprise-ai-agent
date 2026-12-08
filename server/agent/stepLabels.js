@@ -51,6 +51,7 @@ function stepLabel(name, args = {}, ctx = {}) {
     case 'readWebPage':        return clip(_host(a.url) ? `Reading ${_host(a.url)}` : 'Reading a web page');
     case 'searchLibrary':      return clip(a.query ? `Searching the company library for ${quote(a.query)}` : 'Searching the company library');
     case 'readLibraryDocument': return 'Reading a company document';
+    case 'runCalculation':     return clip(a.task ? `Calculating ${quote(a.task)}` : 'Running a calculation');
     default:                   return ctx.extra && ctx.extra[name] ? clip(`Looking in ${ctx.extra[name]}`) : 'Looking something up';
   }
 }
@@ -79,6 +80,7 @@ function stepDone(name, args = {}, data = {}, ctx = {}) {
     }
     case 'searchLibrary':      return { label: stepLabel(name, args, ctx), result: d.timedOut ? 'took too long' : plural((d.passages || []).length, 'passage') };
     case 'readLibraryDocument': return { label: clip(`Reading ${d.title ? quote(d.title) : 'a company document'}${d.found && d.locator && d.locator.page != null ? `, page ${d.locator.page}` : ''}`), result: d.found ? 'read' : 'not found' };
+    case 'runCalculation':     return { label: stepLabel(name, args, ctx), result: (d.charts || []).length ? plural(d.charts.length, 'chart') : 'done' };
     case 'readWebPage': {
       if (d.kind === 'image') return { label: stepLabel(name, args, ctx), result: 'image fetched' };
       const words = String(d.text || '').split(/\s+/).filter(Boolean).length;
@@ -88,8 +90,15 @@ function stepDone(name, args = {}, data = {}, ctx = {}) {
   }
 }
 
+const CALC_FAILED = {
+  time: 'not enough time left', calls: 'too many in one answer', refs: 'no data named', empty: 'no data named',
+  limit: 'daily limit reached', busy: 'calculation service busy', unreachable: 'calculation service unreachable',
+  timeout: 'didn’t answer in time', not_configured: 'not set up here', unverified: 'couldn’t check the limit',
+};
+
 function stepFailed(name, args = {}, ctx = {}, error = null) {
   const code = error && error.code;
+  if (name === 'runCalculation') return { label: stepLabel(name, args, ctx), result: CALC_FAILED[code] || 'didn’t run' };
   if (code === 'timeout') return { label: stepLabel(name, args, ctx), result: 'didn’t answer in time' };
   if (code === 'busy' || code === 'turn_full') return { label: stepLabel(name, args, ctx), result: 'not asked' };
   const verb = /^(listCalendarEvents|listOutlookEvents|searchOutlookMail|searchMicrosoftFiles|findPeople)$/.test(name) ? 'couldn’t reach' : 'couldn’t read';

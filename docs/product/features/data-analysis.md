@@ -59,6 +59,20 @@ one answer can run in the background as a long task (see
 - The sandbox has 2 job slots. A background job uses at most one, and only
   starts a run when no normal request is waiting and the other slot stays
   free, so normal answers keep priority.
+### Data that is looked up first (tool chaining, #184)
+- With the company switch `toolChaining` also on, a lookup can calculate and
+  chart what it finds in the same answer. Example: "get the work orders per
+  month from the maintenance system and chart them".
+- The lookup gets the data from a data source, notes, mail, files, the
+  calendar, a web page or the company library. It then calls the
+  calculation tool and names the earlier results to use. Those results go to
+  the sandbox as data files (CSV, JSON or text) directly from the server; the
+  AI does not copy them.
+- Charts made this way reach the user the same way as other analysis
+  charts, and can go into a PDF, Word or PowerPoint file made in the same
+  answer.
+- With `toolChaining` off, nothing changes: calculations run only on
+  attached files and files made earlier in the chat.
 
 ## Status per client
 | Client | On or off | Since | Notes |
@@ -85,4 +99,19 @@ one answer can run in the background as a long task (see
 ## Related
 - #23, PR #39, PR #41, #9, #167
 - #23, PR #39, PR #41, #9, #175
+- Calculations on looked-up data need both `dataAnalysis` and
+  `toolChaining` on. A lookup keeps its normal 20 second budget; only when
+  it asks for a calculation does the budget grow to 2 minutes by default
+  (`TOOL_CHAIN_DEADLINE_MS`) for the lookup and its calculations together.
+  A calculation needs at least 20 seconds of it left; when less is left it
+  is not run, and the answer says so.
+- When one answer makes charts both in a lookup and with `ANALYZE`, both
+  sets go with the answer, at most 4 charts in all; any chart over that is
+  left out and the answer says so.
+- At most 2 calculations in one lookup. The daily runs per user still apply.
+- A data source answer that was only partly read is calculated on that part
+  only, and the answer says so.
+
+## Related
+- #23, PR #39, PR #41, #9, #167, #184, [ADR 0053](../../adr/0053-tool-chaining-lanes.md)
 - [Files](files.md), [Company switches](company-switches.md)

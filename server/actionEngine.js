@@ -303,7 +303,14 @@ const _basePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
   ? _candidate(routingOpts.lookupPrompt) || COMBINED_SYSTEM_PROMPT_LOOKUPS
   : _candidate(routingOpts && routingOpts.plainPrompt) || COMBINED_SYSTEM_PROMPT);
 function livePrompt(routingOpts) {
-  return _livePrompt(routingOpts) + featuresNote(routingOpts);
+  return _withChaining(_livePrompt(routingOpts), routingOpts) + featuresNote(routingOpts);
+}
+
+const CHAIN_ANCHOR = 'A page already in your context as [Web page: …] has been read.';
+const CHAIN_RULE = '- A LOOKUP can also calculate and chart what it finds, so when the data must be looked up first (a data source, notes, mail), put the calculation or chart in the LOOKUP instead of ANALYZE, for example LOOKUP:work orders per month this year as a bar chart.';
+function _withChaining(prompt, routingOpts) {
+  if (!(routingOpts && routingOpts.chaining && routingOpts.lookups) || !prompt.includes(CHAIN_ANCHOR)) return prompt;
+  return prompt.replace(CHAIN_ANCHOR, `${CHAIN_ANCHOR}\n${CHAIN_RULE}`);
 }
 
 function _livePrompt(routingOpts) {
@@ -642,3 +649,4 @@ module.exports = {
   __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
   __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
 };
+module.exports.__prompt.CHAIN_RULE = CHAIN_RULE;

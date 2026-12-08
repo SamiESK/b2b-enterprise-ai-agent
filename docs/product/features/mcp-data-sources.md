@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-04 21:32 UTC
+Last updated: 2026-12-07 19:47 UTC
 Maintained by: EWP
 Status: draft
 
@@ -23,6 +23,14 @@ questions about company data.
 - When a user asks something, the server gives the AI the tools that are on.
   The AI calls them through the server, and the results go into the answer.
   Calls that change something ask the user to confirm first.
+- When there are many tools, the AI is not shown all of them at once. It gets
+  a short catalogue instead: each tool's name and one line about it, grouped
+  by where it reads (calendar, mail, files, notes, meetings, memory, web
+  pages, library, and each data source by its name). The AI loads the groups
+  or tools it needs with `findTools`, and only those are sent from then on.
+  Tools an admin switched off are not in the catalogue. A small set (for
+  example Microsoft 365, calendar and the library, with no data source) is
+  sent in full, as before (#188).
 - Sign-in tokens are kept, encrypted, in the server's database.
 - Outside services: the company's own MCP server. Its results go to the AI
   provider with the question.
@@ -53,6 +61,19 @@ questions about company data.
   up another company.
 - The server's IT can change these numbers in the server settings
   (see the on-prem guide, "Data source limits").
+- Calculations and charts on data source results work when the company
+  has both `dataAnalysis` and `toolChaining` on: the lookup passes the
+  result to the sandbox as a file and the chart comes with the answer (see
+  [data analysis](data-analysis.md), #184). With either switch off, data
+  source results are read but not calculated on.
+- The file passed to a calculation holds the part of the answer that was
+  read (up to the 200,000 characters above), not more.
+- The catalogue is used when the tools' descriptions together are over
+  12,000 characters (about 3,000 tokens). With two data sources of 9 and 30
+  tools, the first step sends about 4,900 characters instead of 27,600.
+  IT can change the number with `STEP_TOOLS_CATALOGUE_CHARS` in the server
+  settings. Loading tools counts as one of the 8 steps of a question but not
+  as one of its 5 rounds.
 - Keeping a large result as a file for calculations is not done yet.
 - Calculations on MCP data are planned for part 2 of
   [data analysis](data-analysis.md) (#23).
@@ -60,4 +81,4 @@ questions about company data.
 ## Related
 - [Long tasks](long-tasks.md): how a data source says an answer will take minutes (the job convention)
 - [Admin console](admin-console.md), [Integrations](integrations.md)
-- #23
+- #23, #167, #184

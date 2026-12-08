@@ -114,6 +114,15 @@ MCP_MAX_PARALLEL=16           # calls at once on this server (backstop)
 A cut result or a call that gave up is told to the user and the model. Apply
 a change with `sudo qm-onprem update $(sudo qm-onprem version)`.
 
+When the tools one question could use are described in more than 12,000
+characters in all (for example two data sources with many tools), the model
+first gets a short catalogue and loads only the tools it needs. To change the
+size where this starts:
+
+```
+STEP_TOOLS_CATALOGUE_CHARS=12000   # tool descriptions above this: catalogue first
+```
+
 ### PowerPoint theme
 
 The agent makes PowerPoint decks (`.pptx`) with a clean neutral look by

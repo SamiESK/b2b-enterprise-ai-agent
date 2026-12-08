@@ -95,7 +95,7 @@ describe('runSteps', () => {
 
   it('offers the calendar only with a Google connection, and never Gmail or Drive', async () => {
     const src = readFileSync(path.join(SERVER, 'agent/stepLoop.js'), 'utf8');
-    expect(src).toMatch(/const tools = \[\.\.\.\(token \? \[CALENDAR_SCHEMA\] : \[\]\), \.\.\.\(ms \? MS\.TOOL_SCHEMAS : \[\]\), \.\.\.data, \.\.\.\(web \? \[web\.files \? WEB_FILE_SCHEMA : WEB_PAGE_SCHEMA\] : \[\]\), \.\.\.\(library \? library\.tools : \[\]\), \.\.\.\(ext \? ext\.tools : \[\]\)\];/);
+    expect(src).toMatch(/const tools = \[\.\.\.\(token \? \[CALENDAR_SCHEMA\] : \[\]\), \.\.\.\(ms \? MS\.TOOL_SCHEMAS : \[\]\), \.\.\.data, \.\.\.\(web \? \[web\.files \? WEB_FILE_SCHEMA : WEB_PAGE_SCHEMA\] : \[\]\), \.\.\.\(library \? library\.tools : \[\]\), \.\.\.\(ext \? ext\.tools : \[\]\), \.\.\.\(calc \? calc\.tools : \[\]\)\];/);
     expect(src).toContain("const data = meetings ? DATA_SCHEMAS : DATA_SCHEMAS.filter((t) => !MEETING_TOOLS.has(t.function.name));");
     expect(src).not.toMatch(/searchGmail|searchDrive|readDriveFile/);
   });
