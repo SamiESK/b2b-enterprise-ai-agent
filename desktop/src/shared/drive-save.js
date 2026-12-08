@@ -46,6 +46,7 @@ export function addDriveButton(card, api, onError) {
     if (r && r.ok) {
       if (r.link) btn.dataset.driveLink = r.link;
       setButton(btn, { label: 'Open in Drive', icon: CHECK_ICON, variant: 'done' });
+      if (r.note) { try { onError && onError(String(r.note)); } catch {} }
     } else if (r && (r.code === 'google_reconnect' || r.code === 'google_not_connected') && typeof api.connectIntegration === 'function') {
       btn.dataset.driveReconnect = '1';
       setButton(btn, { label: r.code === 'google_reconnect' ? 'Reconnect Google' : 'Connect Google', icon: DRIVE_ICON });

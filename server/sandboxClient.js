@@ -3,7 +3,7 @@
 
 const http = require('http');
 const https = require('https');
-const { contentCheck } = require('./fileChecks');
+const { contentCheck, csvSafe } = require('./fileChecks');
 
 const RUN_TIMEOUT_MS = 75_000;
 const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
@@ -42,11 +42,21 @@ const REFUSAL_REASONS = Object.freeze({
   type: 'its content is not one of the allowed types (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, plain text)',
   macro: 'it carries macros, and macro files are not allowed',
   svg_active: 'the SVG has a script or points outside the file',
-  pdf_active: 'the PDF has an action, a link or an attached file that runs or opens something',
+  pdf_active: 'the PDF has a link, an action or an attached file. Links are not allowed in made PDF files: write the address as plain text',
   office_external: 'the Office file reaches outside itself (a web link, a remote template, an outside file or data source)',
   office_active: 'the Office file carries an embedded object, an ActiveX control, or a field or formula that starts another program',
-  csv_formula: 'a cell starts with =, +, - or @ and would run as a formula in a spreadsheet',
-  unchecked: 'it is packed or locked in a way QuickMind cannot check, such as an encrypted PDF or a PDF with compressed object streams',
+  csv_formula: 'a cell starts with =, +, - or @, would run as a formula in a spreadsheet, and could not be turned into plain text',
+  unchecked: 'it is packed or locked in a way QuickMind cannot check, such as an encrypted PDF, or a PDF with compressed object streams or without a plain cross-reference table at its end',
+  unreadable: 'QuickMind could not read it',
+});
+const INPUT_REASONS = Object.freeze({
+  empty: 'it is empty',
+  too_large: 'it is larger than the size limit for one input file',
+  too_many: 'more files were attached than one run takes',
+  job_too_large: 'the attached files together are larger than the limit for one run',
+  type: 'its content is not one of the types a program can be given (PNG, JPEG, GIF, WebP, PDF, Word, Excel, PowerPoint, CSV, TSV, JSON, plain text)',
+  macro: 'it carries macros, and macro files are not allowed',
+  name: 'its name cannot be used for a file',
   unreadable: 'QuickMind could not read it',
 });
 
@@ -58,6 +68,7 @@ const MESSAGES = {
   unreachable: 'The calculation service could not be reached.',
   bad_response: 'The calculation service sent back something unreadable.',
   rejected: 'The calculation service refused the job.',
+  cancelled: 'The calculation was stopped.',
 };
 
 class SandboxError extends Error {
@@ -117,7 +128,11 @@ class Limiter {
 
 const shared = new Limiter();
 
-function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+function post(target, path, body, opts) {
+  return request(target, 'POST', path, body, opts);
+}
+
+function request(target, method, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES, signal = null } = {}) {
   return new Promise((resolve, reject) => {
     let opts;
     let lib = http;
@@ -127,20 +142,26 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       opts = { protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname };
       if (u.protocol === 'https:') lib = https;
     }
-    opts.method = 'POST';
-    opts.headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) };
+    opts.method = method;
+    opts.headers = method === 'POST' ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {};
     let done = false;
     let req = null;
     const finish = (fn, v) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
       fn(v);
     };
     let connected = false;
     let answered = false;
-    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected, cancelled: code === 'timeout' && !answered })); if (req) req.destroy(); };
+    const fail = (code) => { finish(reject, new SandboxError(code, null, { neverSent: code === 'unreachable' && !connected, cancelled: (code === 'timeout' || code === 'cancelled') && !answered })); if (req) req.destroy(); };
+    const onAbort = () => fail('cancelled');
     const timer = setTimeout(() => fail('timeout'), Math.max(1, timeoutMs));
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
     req = lib.request(opts, (res) => {
       answered = true;
       const declared = Number(res.headers['content-length']);
@@ -160,7 +181,7 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       else sock.once('connect', () => { connected = true; });
     });
     req.on('error', () => fail('unreachable'));
-    req.end(body);
+    if (method === 'POST') req.end(body); else req.end();
   });
 }
 
@@ -184,10 +205,13 @@ function cleanFiles(raw) {
     if (!f || typeof f.base64 !== 'string') { refuse(name, 'unreadable'); continue; }
     if (!type) { refuse(name, 'type'); continue; }
     if (files.length >= MAX_OUT_FILES) { refuse(name, 'too_many'); continue; }
-    const buffer = Buffer.from(f.base64, 'base64');
-    if (!buffer.length) { refuse(name, 'empty'); continue; }
+    const given = Buffer.from(f.base64, 'base64');
+    if (!given.length) { refuse(name, 'empty'); continue; }
+    if (given.length > OUT_FILE_MAX_BYTES) { refuse(name, 'too_large'); continue; }
+    if (type.magic ? !_hasMagic(given, type.magic) : !_isText(given)) { refuse(name, 'type'); continue; }
+    const buffer = f.type === 'csv' ? csvSafe(given) : given;
+    if (!buffer) { refuse(name, 'csv_formula'); continue; }
     if (buffer.length > OUT_FILE_MAX_BYTES) { refuse(name, 'too_large'); continue; }
-    if (type.magic ? !_hasMagic(buffer, type.magic) : !_isText(buffer)) { refuse(name, 'type'); continue; }
     const unsafe = contentCheck(f.type, buffer);
     if (unsafe) { refuse(name, unsafe); continue; }
     if (total + buffer.length > OUT_TOTAL_MAX_BYTES) { refuse(name, 'job_too_large'); continue; }
@@ -199,6 +223,19 @@ function cleanFiles(raw) {
   }
   const more = Math.max(0, refused.length - REFUSED_MAX) + (Number.isInteger(raw.refused_more) && raw.refused_more > 0 ? raw.refused_more : 0);
   return { files, refused: refused.slice(0, REFUSED_MAX), refusedMore: more };
+}
+
+function cleanInputs(raw) {
+  const inputs = [];
+  for (const f of raw.inputs) {
+    if (f && typeof f.name === 'string' && typeof f.type === 'string') inputs.push({ name: _shownName(f.name), type: f.type.slice(0, 20), bytes: Number.isFinite(f.bytes) ? f.bytes : 0 });
+  }
+  const refused = [];
+  for (const r of Array.isArray(raw.inputs_refused) ? raw.inputs_refused : []) {
+    if (r && typeof r === 'object') refused.push({ name: _shownName(r.name), reason: INPUT_REASONS[r.reason] ? r.reason : 'unreadable' });
+  }
+  const more = Math.max(0, refused.length - REFUSED_MAX) + (Number.isInteger(raw.inputs_refused_more) && raw.inputs_refused_more > 0 ? raw.inputs_refused_more : 0);
+  return { inputs, inputsRefused: refused.slice(0, REFUSED_MAX), inputsRefusedMore: more };
 }
 
 const _str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -234,6 +271,7 @@ function cleanResult(raw) {
     tables,
     chartsDropped: dropped + ((raw.dropped && Number(raw.dropped.charts)) || 0),
     ...(Array.isArray(raw.files) ? cleanFiles(raw) : {}),
+    ...(Array.isArray(raw.inputs) ? cleanInputs(raw) : {}),
   };
 }
 
@@ -243,14 +281,15 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [], outputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+async function runPython({ code, files = [], outputFiles = false, inputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES, signal = null } = {}) {
   const target = sandboxTarget(env);
   if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
-  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}) });
+  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}), ...(inputFiles === true ? { input_files: true } : {}) });
   return limiter.run(async () => {
     const left = Math.min(timeoutMs, deadlineAt - Date.now());
     if (left <= 0) throw new SandboxError('timeout', null, { neverSent: true });
-    const res = await post(target, '/run', body, { timeoutMs: left, maxBytes });
+    if (signal && signal.aborted) throw new SandboxError('cancelled', null, { neverSent: true });
+    const res = await post(target, '/run', body, { timeoutMs: left, maxBytes, signal });
     if (res.status === 503) throw new SandboxError('busy', null, { neverSent: true });
     if (res.status === 400 || res.status === 413) {
       let why = '';
@@ -264,7 +303,31 @@ async function runPython({ code, files = [], outputFiles = false } = {}, { env =
   }, Math.max(0, Math.min(waitMs, deadlineAt - Date.now())));
 }
 
+const CAPS_TTL_MS = 60_000;
+const CAPS_TIMEOUT_MS = 3000;
+const CAPS_MAX_BYTES = 64 * 1024;
+let _caps = null;
+
+async function capabilities({ env = process.env, now = Date.now() } = {}) {
+  const target = sandboxTarget(env);
+  if (!target) return [];
+  const key = JSON.stringify(target);
+  if (_caps && _caps.key === key && now - _caps.at < CAPS_TTL_MS) return _caps.list;
+  let list = [];
+  try {
+    const res = await request(target, 'GET', '/health', '', { timeoutMs: CAPS_TIMEOUT_MS, maxBytes: CAPS_MAX_BYTES });
+    const raw = JSON.parse(res.buffer.toString('utf8'));
+    list = Array.isArray(raw && raw.capabilities) ? raw.capabilities.filter((c) => typeof c === 'string' && c.length <= 40).slice(0, 20) : [];
+  } catch { list = []; }
+  _caps = { key, at: now, list };
+  return list;
+}
+
+const takesInputFiles = async (opts) => (await capabilities(opts)).includes('input_files');
+const _resetCapabilities = () => { _caps = null; };
+
 module.exports = {
-  runPython, configured, sandboxTarget, cleanResult, cleanFiles, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS,
+  capabilities, takesInputFiles, _resetCapabilities,
+  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS, shared,
   LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };

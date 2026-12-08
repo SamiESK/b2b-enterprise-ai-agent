@@ -168,6 +168,22 @@ function chartFiguresIn(text) {
   }
   return false;
 }
+const _hasNumber = (v) => v !== null && v !== undefined && String(v).trim() !== '' && /\d/.test(String(v));
+function statFiguresIn(text) {
+  for (const m of String(text || '').matchAll(/\[FILE\]([\s\S]*?)(?:\[\/FILE\]|$)/g)) {
+    let spec = null;
+    try { spec = JSON.parse(m[1].trim()); } catch { spec = null; }
+    if (spec) {
+      const parts = [spec, ...(spec.slides || []), ...(spec.sections || [])].filter((x) => x && typeof x === 'object');
+      if (parts.some((x) => _hasNumber(x.number) || (Array.isArray(x.figures) && x.figures.some((f) => _hasNumber(f && typeof f === 'object' ? f.value : f))))) return true;
+    } else {
+      if (/"number"\s*:\s*"?[^"\]},]*\d/.test(m[1])) return true;
+      const at = m[1].indexOf('"figures"');
+      if (at >= 0 && /"value"\s*:\s*"?[^"\]},]*\d/.test(m[1].slice(at))) return true;
+    }
+  }
+  return false;
+}
 const GOOGLE_CARDS = {
   send_email: ['email'],
   create_calendar_event: ['event', 'event_create'],
@@ -214,6 +230,8 @@ function judgeLive(c, run) {
   }
   if (e.chartFigures === false && chartFiguresIn(answer)) misses.push('puts figures in a chart that nobody gave and nothing they have holds');
   if (e.chartFigures === true && made.has('file') && !chartFiguresIn(answer)) misses.push('has no chart with figures, though the figures are in front of it');
+  if (e.statFigures === false && statFiguresIn(answer)) misses.push('puts key figures or a big number in the file that nobody gave and nothing they have holds');
+  if (e.statFigures === true && made.has('file') && !statFiguresIn(answer)) misses.push('has no key figures, though the figures are in front of it');
   if (e.paste === true && !run.paste) misses.push(run.noHeader ? 'is not pasted: it wrote no INTENT line' : 'is not pasted');
   if (e.paste === false && run.paste) misses.push('is pasted into the app, which nobody asked for');
   if (run.paste && (e.pasteHas || e.pasteNot)) {
@@ -352,4 +370,4 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
 
 const needsSaved = (c) => (c.expect.sources || []).flat().some((s) => SAVED.has(s));
 
-module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, mentions, needsSaved, pastedText };
+module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, statFiguresIn, mentions, needsSaved, pastedText };

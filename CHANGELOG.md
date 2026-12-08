@@ -30,16 +30,109 @@ An entry:
 ### 2026-12-07  Sandbox image 1.4.0: more libraries, Arabic text, HTML to PDF, diagrams, maps
 - Requested by: GOFSCO
 - Area: server | infra | docs
-- Needs: server update | sandbox image 1.4.0, pinned in a later pull request (about 1.35 GB on disk, up from 562 MB)
+- Needs: server update | sandbox image 1.4.0, published with the next sandbox release (about 1.35 GB on disk, up from 562 MB)
 - Effect: with code tasks on, the agent can make a designed page as a PDF or a picture (HTML and CSS), a Graphviz diagram, a map with country and region borders (Natural Earth; the answer says the borders are not official), and charts and PDFs with Arabic text joined and right to left. More libraries are there for calculations and files (scipy, scikit-learn, statsmodels, sympy, networkx, seaborn, duckdb, pdfplumber and others). Everything is installed in the image in advance: nothing is downloaded when a request runs, and when a library is missing the answer says so. The sandbox's isolation is unchanged. Licences and sizes are in `infra/sandbox/THIRD_PARTY.md` (#182, #168, #172). The image's system packages come from one dated Debian snapshot, so the same commit builds the same image, and a weekly CI run builds and tests the image without publishing it.
 - Pull request: #202
+
+### 2026-12-07  Code tasks: attached files go into the job, every made file comes back
+- Requested by: GOFSCO
+- Area: server | desktop | infra | docs
+- Needs: server update | app update (to send PDF, Word and Excel files themselves, and to show a card for each file) | sandbox image 1.4.0 (with the new runner) for files to go into the job
+- Effect: a code task can now work on the attached files themselves: merge or split PDFs, turn a Word file into a PDF, resize or stamp a picture. Pictures, PDF, Word, Excel and PowerPoint files are checked by their content before they go in; macro files and files over the limits are left out, and the answer says which and why. Every file the program makes is sent as its own download card (up to 5), not only the first. An app from before this change keeps working: it gets one file and sends text only. When only the text of a file arrived and the request needs the file itself, the answer says so. The app sends the files themselves only when code tasks are on, and within one 20 MB budget for the whole request with the pictures; a request over the server's 25 MB limit gets a plain message instead of a bare error. A server whose sandbox image is older than 1.4.0 (its runner does not report `input_files`) gives the program the text only and the answer says the sandbox needs an update. Data analysis is unchanged.
+- Pull request: #198
 
 ### 2026-12-07  Code tasks: the sandbox makes pictures and files
 - Requested by: GOFSCO
 - Area: server | infra | docs
-- Needs: server update | a setting (`qm-onprem feature codeTasks on`; off unless set) | sandbox image 1.3.0, pinned in a later pull request
-- Effect: when the switch is on, the agent can write and run a short program to make a QR code, a drawing or a file (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, text) and send it with the answer. Each file is checked by its content, in the sandbox and again on the server; macro files, Office files with outside links, remote templates, OLE or ActiveX objects or calling fields and formulas, PDF files with actions, links or attached files (also when hidden by name escapes) or with compressed object streams, SVG with scripts, CSV cells that would run as formulas, and files over the size limits are refused, and the answer says which and why (#220). Data analysis is unchanged. The sandbox also refuses namespace calls a job could use to get around its memory limit, and a folder named like a result file no longer breaks a run (#166).
+- Needs: server update | a setting (`qm-onprem feature codeTasks on`; off unless set) | the sandbox image that is published with the next sandbox release
+- Effect: when the switch is on, the agent can write and run a short program to make a QR code, a drawing or a file (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, text) and send it with the answer. Each file is checked by its content, in the sandbox and again on the server; macro files, Office files with outside links, remote templates, OLE or ActiveX objects or calling fields and formulas, PDF files with actions, links or attached files (also when hidden by name escapes), with compressed object streams or cross-reference streams (named or not) or without a plain cross-reference table, SVG with scripts, and files over the size limits are refused, and the answer says which and why. Links are not allowed in made PDF files. A CSV cell that would run as a formula is kept as text with a `'` in front, so the file stays usable (#220). Data analysis is unchanged. The sandbox also refuses namespace calls a job could use to get around its memory limit, and a folder named like a result file no longer breaks a run (#166).
 - Pull request: #197
+
+### 2026-12-07  Tool catalogue: the AI loads only the tools a question needs
+- Requested by: internal
+- Area: server
+- Needs: server update; no switch
+- Effect: When the tools one question could use are described in more than 12,000 characters (about 3,000 tokens), the lookup step first gets a short catalogue (each tool's name and one line, grouped by calendar, mail, files, notes, meetings, memory, web pages, library and each data source) and a `findTools` tool, and only the tools it loads are sent after that. With two data sources of 9 and 30 tools the first step sends about 4,900 characters of tools instead of 27,600, and the next about 10,400 when one source is loaded. Smaller setups (no data source; Microsoft 365, calendar and library) send exactly what they sent before. Loading tools counts as a step, not a round. Switched-off tools are never listed. `STEP_TOOLS_CATALOGUE_CHARS` changes the size. Issue #188
+- Pull request: #207
+### 2026-12-07  Tool chaining, lane 1: calculations on looked-up data
+- Requested by: GOFSCO
+- Needs: server update | a setting
+- Effect: with the new company switch `toolChaining` on (and data analysis on), a lookup can calculate and chart what it found in the same answer, for example work orders per month from a data source as a chart. The data goes to the sandbox from the server, not through the AI. A lookup keeps its normal 20 second budget unless it runs a calculation (then up to 2 minutes). Charts from a lookup and from a calculation on attached files in the same answer both go with it, at most 4 in all. With the switch off nothing changes.
+- Pull request: #203 (review fixes: #225)
+### 2026-12-07  Links to PDF and Office files are read, and a linked image can go in a file
+- Needs: server update, a setting (`qm-onprem feature webFiles on`)
+- Effect: with the Web files switch on, a link the user gives to a PDF, Word, Excel or PowerPoint file is read like a web page, and a linked image can be placed in a file the agent makes in the same answer, at the image index the agent is given. A file read ends within the lookup's time limit, and the server parses one linked file at a time (`WEB_FILE_READS_MAX`). Off by default; nothing changes while it is off.
+- Issue: #183, #224
+### 2026-12-07  Web search: blocked and preferred sites, location, better sources
+- Area: server | infra
+- Effect: Each company can block sites from web search, name sites to look at first, and set a country and city for local results (`qm-onprem web-search`). Answers now cite the original publisher over an aggregator or re-post, use more than one outlet for news, and show the same story from the same publisher once. With no settings, the request to the AI provider is unchanged.
+- Pull request: #205
+### 2026-12-07  Brand kit: company logo, colours and fonts in generated files
+- Area: server | infra | docs
+- Needs: server update and the new stack bundle (for qm-onprem); an app update for downloads from history to carry the kit
+- Effect: A company can have a brand kit: a logo, a primary and an accent colour, a heading and a body font, and a short footer line. While it is on, every Word, PDF, PowerPoint and Excel file the agent makes for that company's people uses it without being asked. It is set with `qm-onprem brand` or the admin API; there is no app screen yet. A company with no kit sees no change: its files are the same as before. Files made again later keep the kit: Save to Drive or email after the 24-hour copy is gone, and a download from chat history in the app, which now asks the server to build the file. If the server cannot be reached the app builds it on the computer without the kit and says so.
+- Issue: #169, #223
+- Pull request: #199
+### 2026-12-07  Editable diagrams in PowerPoint and Word
+- Area: server | desktop | docs
+- Needs: server update, app update
+- Effect: A slide or a Word section can hold a flow chart, org chart, timeline, cycle, layer diagram or 2x2 matrix. In PowerPoint every box and arrow is a real shape that can be clicked and edited, in the deck colours. In Word the diagram is built as a table. A diagram that is too big or broken becomes a bullet list and the answer says why. Files without a diagram look as before.
+- Issue: #173, #172
+- Pull request: #206
+
+### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
+### 2026-12-07  Pictures and charts shown in the answer
+- Area: server, desktop
+- Effect: a chart made by data analysis shows as a picture under the answer, in the Chats view and the strip, instead of only as a file to download. A click opens it larger, with Save and Copy. Reopening the chat shows the pictures again for 24 hours; after that a placeholder says the picture is no longer kept. An older app with the new server still gets the file card; the new app with an older server works as before.
+- Pull request: #196
+- Area: server | docs
+- Needs: server update
+- Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Key figures and big numbers follow the chart rule: they hold only numbers someone gave or a source holds, never made-up ones. A Word table of contents lists the headings on opening without asking to update fields. Two plain lines with a "|" stay text. Files that use none of this look as before.
+- Issue: #170, #179, #180, #154, #222
+- Pull request: #195
+### 2026-12-07  Canvas, step 1: a document beside the chat, changed in place
+- Needs: server update, app update; then the company switch `canvas` on
+- Effect: Nothing changes until the switch `canvas` is on (off by default). Then the Chats view has a canvas: one working document per chat, shown as formatted text beside the chat. The person types in it, and the agent changes it in place (whole sections by heading, or the whole document) instead of making a new file for each change; the answer says in a line what changed. Each change is a new version kept on the server with the chat; Back and Next show earlier versions and one can be made current again. Export to Word or PDF; a file the agent made in the last 24 hours opens in the canvas (also from the strip). Limits `CANVAS_MAX_CHARS` (100,000) and `CANVAS_MAX_VERSIONS` (50); a change over the limit is refused, and dropped old versions are named. Deleted with the chat, the person and the company. Tables are view only in step 1. Issue #185.
+- Pull request: #211
+### 2026-12-08  Sandbox: a job cannot step outside its memory limit
+- Requested by: internal (third security review)
+- Area: infra
+- Needs: a new sandbox image (1.2.4), then a server update
+- Effect: a calculation can no longer make its own namespace and memory disk, which the per-job memory limits did not count; one job could use memory up to the sandbox's cap and end other people's running calculations. A job that leaves a folder named like a result file (x.csv, x.png) no longer makes the run fail with an error.
+- Issue: #166
+
+### 2026-12-07  Long calculations: data analysis runs in the background
+### 2026-12-07  Capability test set: 42 everyday requests, scored
+- Area: tests
+- Needs: nothing
+- Effect: nothing changes for users. A script can now run a fixed set of 42 everyday requests against a server and score what comes back (files, figures, sources, pictures), so each release has a measured number. The requests the agent does not do yet are in the set, each with its idea issue. See docs/testing/capability-test-set.md.
+- Pull request: #194
+### 2026-12-07  Count of requests the agent could not do
+- Area: server | admin
+- Needs: server update (adds one table at start); the Usage section of the admin web page must be on to see it
+- Effect: when the agent says it cannot do something, or gives a weaker answer in its place, the server counts it by kind of request (image, diagram, file conversion and so on). Admins see the counts per kind in the Usage section of the admin web page. The question and the answer are not kept.
+- Issue: #186
+- Pull request: #193
+### 2026-12-05  Central logging, phase 1: log store, collector and search screen on the on-prem server
+- Area: infra
+- Needs: the new stack bundle (for qm-onprem and the compose files); then `qm-onprem central-logs on`
+- Effect: Nothing changes until the operator turns it on (off by default, on-prem servers only). Then every container's log and the proxy's access log go into a log store on the server (Loki, collected by Grafana Alloy), kept 30 days with a disk ceiling (`LOGS_MAX_GB`, 10 by default), and searchable in Grafana on `127.0.0.1:3000` through an SSH tunnel, with a generated password kept in the server's settings. The access log keeps no headers, cookies or query strings. The store keeps no user text: the API's log lines print sizes and ids instead of what people asked, answers, file names, titles and email addresses, and the collector replaces quoted text in API and database lines and every email address before a line is stored. Loki is on its own internal network, reachable only by the collector and the search screen. `qm-onprem central-logs purge --yes` deletes the stored logs after `off`. About 300 to 750 MB of memory; images pinned by version and digest (ADR 0052). CI now checks the stack's compose files, the log store and collector settings, and the on-prem scripts. Issue #6.
+- Pull request: #149
+### 2026-12-07  Long calculations: data analysis runs in the background
+- Needs: server update, with both `dataAnalysis` and `longTasks` on; no app update (the app does not show the chart files of a background calculation yet)
+- Effect: When a calculation does not fit in one answer (for example a year of records with a forecast), the AI that writes it can hand it to a background job. The chat answer says so; the job runs the same calculation with up to 10 runs and 15 minutes (each run keeps the sandbox's 30 second limit), adds the answer to the chat and leaves a notice in the bell. Charts and tables are saved as files for 24 hours and listed in the answer; every cut is said. Runs count against the same daily limit; at most 1 background calculation per person and 2 per company at once; a background job uses at most one of the sandbox's 2 slots and only when no normal request waits. Cancel stops the run in the sandbox. Deleting a chat deletes its long tasks and their files, also when the job is saving them at that moment. The start check takes one database connection in one short transaction, so many starts at once cannot stall the connection pool; a start that waits over 5 seconds is refused with a plain line. The task list no longer loads the jobs' data files. Part of #167; review fixes #216.
+- Pull request: #210
+### 2026-12-04  Long tasks: data source jobs run in the background on the server
+### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
+- Needs: a new sandbox image (1.2.3), then a server update
+- Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
+- Issue: #230
+### 2026-12-07  Data analysis: a run ends within the answer's time limit
+- Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
+- Issue: #200, #217. Pull request: #201
+- Needs: server update and `qm-onprem feature longTasks on`; no app update (a job card with progress and Cancel comes with a later app build)
+- Effect: Behind a new company switch `longTasks`, off by default, so nothing changes until it is turned on. When a company data source answers that a request will take minutes (a small job object, or MCP Tasks when the source declares them), the chat answer says the job started; a runner on the server waits for the source, writes the answer with one AI call, adds it to the chat and leaves a notice in the bell. Jobs are kept in Postgres with leases and a checkpoint per step, so a restart or update pauses them and they continue. Limits: 4 jobs at once on the server, 3 per company, 1 per person (3 waiting), 15 minutes and $0.50 per job; an unknown model price stops the job. When the company's monthly AI budget is reached, no job starts and a running job stops after its current step, and the user is told to ask an admin; normal chats are not blocked. Every call is in the usage ledger under the job's id. Issue #123.
+- Pull request: #126
 
 ## v1.2.0-rc.2, 2026-12-05
 

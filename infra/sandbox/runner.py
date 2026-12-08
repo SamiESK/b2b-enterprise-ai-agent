@@ -23,6 +23,13 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 BOOTSTRAP = os.path.join(APP_DIR, 'bootstrap.py')
 NAME_RE = re.compile(r'^[^\W_][\w. -]{0,119}$')
 INPUT_EXTS = ('.csv', '.tsv', '.txt', '.json', '.xlsx')
+INPUT_TEXT_EXTS = {'.csv': 'csv', '.tsv': 'tsv', '.txt': 'txt', '.json': 'json'}
+INPUT_KIND_EXTS = {
+    'png': ('.png',), 'jpeg': ('.jpg', '.jpeg'), 'gif': ('.gif',), 'webp': ('.webp',),
+    'pdf': ('.pdf',), 'docx': ('.docx',), 'xlsx': ('.xlsx',), 'pptx': ('.pptx',),
+}
+GIF_MAGICS = (b'GIF87a', b'GIF89a')
+NAME_TRIES = 1000
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
 JPEG_MAGIC = b'\xff\xd8\xff'
 PDF_MAGIC = b'%PDF-'
@@ -33,6 +40,19 @@ PDF_ACTIVE_RE = re.compile(
     rb'/(?:JavaScript|JS|Launch|URI|SubmitForm|ImportData|GoToR|GoToE|GoToDp|Thread|Sound|Movie|Rendition|RichMedia\w*'
     rb'|EmbeddedFiles?|FileAttachment|XFA|3D|AA|OpenAction(?![\x00\s]*\[))' + PDF_DELIM)
 PDF_UNCHECKED_RE = re.compile(rb'/(?:Encrypt|ObjStm|XRef|XRefStm)' + PDF_DELIM)
+PDF_SPACE = rb'[\x00\t\n\x0c\r ]'
+PDF_REGULAR = rb'[^\x00\t\n\x0c\r /<>\[\](){}%]'
+PDF_SKIP_RE = re.compile(rb'(?:' + PDF_SPACE + rb'+|%[^\r\n]*)*')
+PDF_TOKEN_RE = re.compile(
+    PDF_SPACE + rb'+|%[^\r\n]*|<<|>>|<[^>]*>|\(|/' + PDF_REGULAR + rb'*|[\[\]{})]|' + PDF_REGULAR + rb'+')
+PDF_STRING_RE = re.compile(rb'[()\\]')
+PDF_ANCHOR_RE = re.compile(rb'obj|trailer')
+PDF_STARTXREF_RE = re.compile(rb'startxref(?:' + PDF_SPACE + rb'+([0-9]{1,12})(?![0-9]))?')
+PDF_PREV_RE = re.compile(
+    rb'/Prev' + PDF_DELIM + rb'(?:' + PDF_SPACE + rb'+([0-9]{1,12})(?![0-9])(' + PDF_SPACE + rb'+[0-9]+' + PDF_SPACE + rb'+R' + PDF_DELIM + rb')?)?')
+PDF_PACKED_NAMES = ({b'N', b'First'}, {b'W', b'Size'})
+PDF_SCAN_FACTOR = 8
+PDF_SCAN_SPARE = 1_000_000
 CONTENT_TYPES = '[Content_Types].xml'
 CONTENT_TYPES_BYTES = 1_000_000
 ZIP_ENTRIES = 5000
@@ -60,8 +80,16 @@ OFFICE_MAILMERGE_RE = re.compile(r'<(?:[\w.-]+:)?mailMerge\b', re.I)
 OFFICE_ACTION_RE = re.compile(r'\baction\s*=\s*["\']([^"\']*)', re.I)
 OFFICE_ACTIONS_OK = ('ppaction://hlinkshowjump', 'ppaction://hlinksldjump', 'ppaction://noaction')
 CSV_FORMULA_START = ('=', '+', '-', '@', '＝', '＋', '－', '＠')
-CSV_NUMBER_RE = re.compile(r'[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?%?')
+CSV_NUMBER_RE = re.compile(r'[+-]?[.,]?[0-9][0-9.,]*(?:[eE][+-]?[0-9]+)?%?')
 CSV_DELIMITERS = (',', ';', '\t')
+CSV_FIELD = r'(?:"([^"]*(?:""[^"]*)*)(?:"|\Z)([^%s\r\n]*)|([^%s\r\n]*))(?:[%s\r\n]|\Z)'
+CSV_SPLIT_RE = re.compile('[,;\t]')
+CSV_CALL_RE = re.compile('[(|!#\uff08\uff5c\uff01\uff03]')
+CSV_SEP_RE = re.compile(r'\s*"?sep=([^\r\n]?)', re.I)
+CSV_SEP_BAD = ('', '"', "'") + CSV_FORMULA_START
+CSV_QUOTE = "'"
+CSV_PASSES = 3
+UTF8_BOM = b'\xef\xbb\xbf'
 CSV_FIELD_BYTES = 1 << 30
 OFFICE_TYPES = (
     ('word/document.xml', b'wordprocessingml.document.main+xml', 'docx'),
@@ -137,6 +165,9 @@ def load_config(env=None):
         'max_out_files': _env_int(env, 'SANDBOX_MAX_OUT_FILES', 5),
         'out_file_bytes': _env_int(env, 'SANDBOX_OUT_FILE_BYTES', 5_000_000),
         'out_total_bytes': _env_int(env, 'SANDBOX_OUT_TOTAL_BYTES', 8_000_000),
+        'max_in_files': _env_int(env, 'SANDBOX_MAX_IN_FILES', 12),
+        'in_file_bytes': _env_int(env, 'SANDBOX_IN_FILE_BYTES', 10_000_000),
+        'in_total_bytes': _env_int(env, 'SANDBOX_IN_TOTAL_BYTES', 20_000_000),
     }
 
 
@@ -191,7 +222,7 @@ class Gate:
             self._cond.notify()
 
 
-def validate_job(body, conf):
+def _job_code(body, conf):
     if not isinstance(body, dict):
         raise BadJob('send a JSON object')
     code = body.get('code')
@@ -199,6 +230,11 @@ def validate_job(body, conf):
         raise BadJob('code is required')
     if len(code) > conf['code_chars']:
         raise BadJob('code is too long')
+    return code
+
+
+def validate_job(body, conf):
+    code = _job_code(body, conf)
     files = body.get('files') or []
     if not isinstance(files, list):
         raise BadJob('files must be a list')
@@ -228,6 +264,101 @@ def validate_job(body, conf):
             raise BadJob('the files are too large')
         out.append((name, data))
     return code, out
+
+
+def input_type(name, data):
+    ext = os.path.splitext(name)[1].lower()
+    if not data:
+        return None, 'empty'
+    if data.startswith(GIF_MAGICS):
+        kind = 'gif'
+    elif data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        kind = 'webp'
+    elif data.startswith(PDF_MAGIC):
+        kind = 'pdf'
+    elif data.startswith(ZIP_MAGIC):
+        kind, why = _office_type(data, deep=False)
+        if kind is None:
+            return None, why
+    elif data.startswith((PNG_MAGIC, JPEG_MAGIC)):
+        kind, why = file_type(name, data)
+        if kind is None:
+            return None, why
+    else:
+        if ext not in INPUT_TEXT_EXTS or b'\x00' in data:
+            return None, 'type'
+        try:
+            data.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            return None, 'type'
+        return INPUT_TEXT_EXTS[ext], None
+    if ext not in INPUT_KIND_EXTS[kind]:
+        return None, 'type'
+    return kind, None
+
+
+def _free_name(name, taken):
+    if name.lower() not in taken:
+        return name
+    stem, ext = os.path.splitext(name)
+    for n in range(2, NAME_TRIES):
+        tail = f'_{n}{ext}'
+        other = stem[:120 - len(tail)] + tail
+        if other.lower() not in taken and NAME_RE.match(other):
+            return other
+    return None
+
+
+def validate_inputs(body, conf):
+    code = _job_code(body, conf)
+    files = body.get('files') or []
+    if not isinstance(files, list):
+        raise BadJob('files must be a list')
+    out, refused, taken, total = [], [], set(), 0
+    for f in files:
+        if not isinstance(f, dict):
+            raise BadJob('each file must be an object')
+        name = f.get('name')
+        shown = _shown(name) if isinstance(name, str) else ''
+        if not isinstance(name, str) or not NAME_RE.match(name) or '..' in name:
+            refused.append({'name': shown, 'reason': 'name'})
+            continue
+        if len(out) >= conf['max_in_files']:
+            refused.append({'name': shown, 'reason': 'too_many'})
+            continue
+        if isinstance(f.get('text'), str):
+            if len(f['text']) > conf['in_file_bytes']:
+                refused.append({'name': shown, 'reason': 'too_large'})
+                continue
+            data = f['text'].encode('utf-8')
+        elif isinstance(f.get('base64'), str):
+            if len(f['base64']) > conf['in_file_bytes'] * 4 // 3 + 4:
+                refused.append({'name': shown, 'reason': 'too_large'})
+                continue
+            try:
+                data = base64.b64decode(f['base64'], validate=True)
+            except ValueError:
+                raise BadJob('bad base64') from None
+        else:
+            raise BadJob('each file needs text or base64')
+        if len(data) > conf['in_file_bytes']:
+            refused.append({'name': shown, 'reason': 'too_large'})
+            continue
+        kind, why = input_type(name, data)
+        if kind is None:
+            refused.append({'name': shown, 'reason': why})
+            continue
+        if total + len(data) > conf['in_total_bytes']:
+            refused.append({'name': shown, 'reason': 'job_too_large'})
+            continue
+        free = _free_name(name, taken)
+        if free is None:
+            refused.append({'name': shown, 'reason': 'name'})
+            continue
+        taken.add(free.lower())
+        total += len(data)
+        out.append((free, data, kind))
+    return code, out, refused[:REFUSED_LIST], max(0, len(refused) - REFUSED_LIST)
 
 
 def slot_dir(conf, slot):
@@ -385,6 +516,8 @@ class UidPool:
         self._next = first
         self._lock = threading.Lock()
         self.busy = set()
+        self.stopping = set()
+        self._memory = threading.Lock()
         self.quarantined = set()
         self.max_quarantine = max(1, max_quarantine)
         self.on_exhausted = on_exhausted
@@ -405,10 +538,12 @@ class UidPool:
     def give_back(self, uid):
         with self._lock:
             self.busy.discard(uid)
+            self.stopping.discard(uid)
 
     def quarantine(self, uid):
         with self._lock:
             self.busy.discard(uid)
+            self.stopping.discard(uid)
             self.quarantined.add(uid)
 
     def unhealthy(self):
@@ -417,6 +552,18 @@ class UidPool:
     def running(self):
         with self._lock:
             return set(self.busy)
+
+    def over_shared_memory(self, uid, total_kb, sample=None):
+        with self._memory:
+            with self._lock:
+                live = (self.busy | {uid}) - self.stopping
+            seen = (sample or procs_by_uid)(live)
+            rss = {u: sum(r for _, r in p) for u, p in seen.items()}
+            if not over_shared_memory(rss, uid, total_kb):
+                return False
+            with self._lock:
+                self.stopping.add(uid)
+            return True
 
 
 _pools = {}
@@ -573,7 +720,7 @@ def _office_part(text):
     return None
 
 
-def _office_type(data, depth=0, budget=None):
+def _office_type(data, depth=0, budget=None, deep=True):
     budget = budget if budget is not None else [OFFICE_READ_BYTES]
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -597,6 +744,8 @@ def _office_type(data, depth=0, budget=None):
             kind = next((k for part, main, k in OFFICE_TYPES if part in names and main in types), None)
             if kind is None:
                 return None, 'type'
+            if not deep:
+                return kind, None
             if any(t in low for t in OFFICE_ACTIVE_TYPES):
                 return None, 'office_active'
             for info in infos:
@@ -632,22 +781,157 @@ def _office_type(data, depth=0, budget=None):
     return kind, None
 
 
-def _csv_formula(text):
+def _csv_cell(cell):
+    c = cell.strip()
+    if len(c) < 2 or not c.startswith(CSV_FORMULA_START) or CSV_NUMBER_RE.fullmatch(c):
+        return False
+    first = CSV_SPLIT_RE.split(c, maxsplit=1)
+    return len(first) == 1 or not CSV_NUMBER_RE.fullmatch(first[0].strip()) or CSV_CALL_RE.search(c) is not None
+
+
+def _csv_delimiters(text):
+    named = CSV_SEP_RE.match(text)
+    if not named:
+        return CSV_DELIMITERS
+    sep = named.group(1)
+    if sep in CSV_SEP_BAD or ord(sep) > 0xffff or sep.isalnum():
+        return None
+    return CSV_DELIMITERS if sep in CSV_DELIMITERS else CSV_DELIMITERS + (sep,)
+
+
+def _csv_formula(text, delimiters=CSV_DELIMITERS):
     csv.field_size_limit(CSV_FIELD_BYTES)
-    for delim in CSV_DELIMITERS:
+    for delim in delimiters:
         for row in csv.reader(io.StringIO(text, newline=''), delimiter=delim):
-            for cell in row:
-                c = cell.strip()
-                if len(c) > 1 and c.startswith(CSV_FORMULA_START) and not CSV_NUMBER_RE.fullmatch(c):
-                    return True
+            if any(_csv_cell(cell) for cell in row):
+                return True
     return False
 
 
+def _csv_marks(text, delimiters=CSV_DELIMITERS):
+    marks = set()
+    for delim in delimiters:
+        d = re.escape(delim)
+        for m in re.compile(CSV_FIELD % (d, d, d)).finditer(text):
+            quoted, tail, bare = m.groups()
+            cell = bare if quoted is None else quoted.replace('""', '"') + tail
+            if _csv_cell(cell):
+                marks.add(m.start() + (0 if quoted is None else 1))
+    return sorted(marks)
+
+
+def _csv_clean(text):
+    delimiters = _csv_delimiters(text)
+    if delimiters is None:
+        return None
+    for _ in range(CSV_PASSES):
+        if not _csv_formula(text, delimiters):
+            return text
+        marks = _csv_marks(text, delimiters)
+        if not marks:
+            return None
+        parts, last = [], 0
+        for at in marks:
+            parts.append(text[last:at])
+            parts.append(CSV_QUOTE)
+            last = at
+        parts.append(text[last:])
+        text = ''.join(parts)
+    return None if _csv_formula(text, delimiters) else text
+
+
+def _pdf_plain(data):
+    return PDF_ESCAPE_RE.sub(lambda m: bytes([int(m.group(1), 16)]), data)
+
+
+def _pdf_string_end(data, at, left):
+    depth = 1
+    while depth:
+        m = PDF_STRING_RE.search(data, at)
+        if not m:
+            return -1
+        left[0] -= m.end() - at
+        if left[0] < 0:
+            raise OverflowError
+        at = m.end()
+        if m.group() == b'\\':
+            at += 1
+        elif m.group() == b'(':
+            depth += 1
+        else:
+            depth -= 1
+    return at
+
+
+def _pdf_dict(data, at, left):
+    at = PDF_SKIP_RE.match(data, at).end()
+    if not data.startswith(b'<<', at):
+        return None
+    start, depth, names = at, 0, set()
+    while True:
+        m = PDF_TOKEN_RE.match(data, at)
+        if not m:
+            return None
+        left[0] -= m.end() - at
+        if left[0] < 0:
+            raise OverflowError
+        tok, at = m.group(), m.end()
+        if tok == b'<<':
+            depth += 1
+        elif tok == b'>>':
+            depth -= 1
+            if depth == 0:
+                return names, start, at
+        elif tok == b'(':
+            at = _pdf_string_end(data, at, left)
+            if at < 0:
+                return None
+        elif tok[:1] == b'/':
+            names.add(_pdf_plain(tok[1:]))
+
+
+def _pdf_at_table(data, offset):
+    at = PDF_SKIP_RE.match(data, offset).end() if offset < len(data) else len(data)
+    return data.startswith(b'xref', at) and data[at + 4:at + 5] in (b'\x00', b'\t', b'\n', b'\x0c', b'\r', b' ')
+
+
+def _pdf_plain_layout(data, plain):
+    found = False
+    for m in PDF_STARTXREF_RE.finditer(data):
+        if m.group(1) is None or not _pdf_at_table(data, int(m.group(1))):
+            return False
+        found = True
+    if not found:
+        return False
+    for m in PDF_PREV_RE.finditer(plain):
+        if m.group(1) is None:
+            return False
+        if m.group(2) is None and not _pdf_at_table(data, int(m.group(1))):
+            return False
+    left = [PDF_SCAN_FACTOR * len(data) + PDF_SCAN_SPARE]
+    try:
+        for m in PDF_ANCHOR_RE.finditer(data):
+            got = _pdf_dict(data, m.end(), left)
+            if got is None:
+                continue
+            names, start, end = got
+            if m.group() == b'trailer':
+                if any(p.group(2) is not None for p in PDF_PREV_RE.finditer(_pdf_plain(data[start:end]))):
+                    return False
+            elif data.startswith(b'stream', PDF_SKIP_RE.match(data, end).end()) and any(p <= names for p in PDF_PACKED_NAMES):
+                return False
+    except OverflowError:
+        return False
+    return True
+
+
 def _pdf_check(data):
-    plain = PDF_ESCAPE_RE.sub(lambda m: bytes([int(m.group(1), 16)]), data)
+    plain = _pdf_plain(data)
     if PDF_ACTIVE_RE.search(plain):
         return 'pdf_active'
     if PDF_UNCHECKED_RE.search(plain):
+        return 'unchecked'
+    if not _pdf_plain_layout(data, plain):
         return 'unchecked'
     return None
 
@@ -676,39 +960,47 @@ def _svg_safe(text):
     return True
 
 
-def file_type(name, data):
+def checked_file(name, data):
     if not data:
-        return None, 'empty'
+        return None, 'empty', data
     if data.startswith(PNG_MAGIC):
-        return 'png', None
+        return 'png', None, data
     if data.startswith(JPEG_MAGIC):
-        return 'jpeg', None
+        return 'jpeg', None, data
     if data.startswith(PDF_MAGIC):
         why = _pdf_check(data)
-        return (None, why) if why else ('pdf', None)
+        return (None, why, data) if why else ('pdf', None, data)
     if data.startswith(ZIP_MAGIC):
-        return _office_type(data)
+        return _office_type(data) + (data,)
     if b'\x00' in data:
-        return None, 'type'
+        return None, 'type', data
     try:
         text = data.decode('utf-8-sig')
     except UnicodeDecodeError:
-        return None, 'type'
+        return None, 'type', data
     ext = os.path.splitext(name)[1].lower()
     looks_svg = text.lstrip().startswith('<') and SVG_ROOT_RE.search(text) is not None
     if looks_svg:
-        return ('svg', None) if _svg_safe(text) else (None, 'svg_active')
+        return ('svg', None, data) if _svg_safe(text) else (None, 'svg_active', data)
     if ext == '.svg':
-        return None, 'type'
+        return None, 'type', data
     if ext == '.csv':
         try:
-            bad = _csv_formula(text)
-        except csv.Error:
-            return None, 'type'
-        return (None, 'csv_formula') if bad else ('csv', None)
+            clean = _csv_clean(text)
+        except (csv.Error, TypeError, ValueError):
+            return None, 'type', data
+        if clean is None:
+            return None, 'csv_formula', data
+        if clean != text:
+            data = (UTF8_BOM if data.startswith(UTF8_BOM) else b'') + clean.encode('utf-8')
+        return 'csv', None, data
     if ext in TEXT_EXTS:
-        return TEXT_EXTS[ext], None
-    return None, 'type'
+        return TEXT_EXTS[ext], None, data
+    return None, 'type', data
+
+
+def file_type(name, data):
+    return checked_file(name, data)[:2]
 
 
 def _shown(name):
@@ -735,9 +1027,12 @@ def _output_files(job, inputs, conf):
             if len(data) > conf['out_file_bytes']:
                 refused.append({'name': _shown(fn), 'reason': 'too_large'})
                 continue
-            kind, why = file_type(fn, data)
+            kind, why, data = checked_file(fn, data)
             if kind is None:
                 refused.append({'name': _shown(fn), 'reason': why})
+                continue
+            if len(data) > conf['out_file_bytes']:
+                refused.append({'name': _shown(fn), 'reason': 'too_large'})
                 continue
             if total + len(data) > conf['out_total_bytes']:
                 refused.append({'name': _shown(fn), 'reason': 'job_too_large'})
@@ -815,6 +1110,10 @@ def _watch(proc, conf, uid, started, pool=None, cancelled=None):
             return None, 'memory_limit'
         if len(procs) > conf['nproc']:
             return None, 'process_limit'
+        if pool is not None:
+            if pool.over_shared_memory(uid, conf['total_rss_mb'] * 1024):
+                return None, 'memory_limit'
+            continue
         rss = {u: sum(r for _, r in p) for u, p in seen.items()}
         if over_shared_memory(rss, uid, conf['total_rss_mb'] * 1024):
             return None, 'memory_limit'
@@ -835,7 +1134,7 @@ def run_job(code, files, conf, slot=0, pool=None, cancelled=None, output_files=F
             uid = pool.take()
         inputs = set()
         for name, data in files:
-            with open(os.path.join(job, name), 'wb') as f:
+            with open(os.path.join(job, name), 'xb') as f:
                 f.write(data)
             inputs.add(name)
         with open(os.path.join(job, CODE_FILE), 'w', encoding='utf-8') as f:
@@ -950,6 +1249,9 @@ def _versions():
     return out
 
 
+CAPABILITIES = ('output_files', 'input_files')
+
+
 def make_handler(conf, gate, pool):
     versions = _versions()
 
@@ -982,8 +1284,10 @@ def make_handler(conf, gate, pool):
             healthy = pool is None or not pool.unhealthy()
             return self._send(200 if healthy else 503, {
                 'ok': healthy, 'isolated': isolated(), 'quarantined': len(pool.quarantined) if pool else 0, 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
+                'capabilities': list(CAPABILITIES),
                 'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'total_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc',
-                                                     'max_out_files', 'out_file_bytes', 'out_total_bytes')},
+                                                     'max_out_files', 'out_file_bytes', 'out_total_bytes',
+                                                     'max_in_files', 'in_file_bytes', 'in_total_bytes')},
                 'worst_case_seconds': worst_case_seconds(conf),
                 'kernel_bound_mb': kernel_bound_mb(conf),
             })
@@ -999,7 +1303,13 @@ def make_handler(conf, gate, pool):
                 return self._send(413, {'error': 'the job is too large'})
             try:
                 body = json.loads(self.rfile.read(length) or b'null')
-                code, files = validate_job(body, conf)
+                given = None
+                if isinstance(body, dict) and body.get('input_files') is True:
+                    code, typed, in_refused, in_more = validate_inputs(body, conf)
+                    files = [(name, data) for name, data, _ in typed]
+                    given = [{'name': name, 'type': kind, 'bytes': len(data)} for name, data, kind in typed]
+                else:
+                    code, files = validate_job(body, conf)
                 output_files = body.get('output_files') is True
             except BadJob as e:
                 return self._send(400, {'error': str(e)})
@@ -1019,6 +1329,8 @@ def make_handler(conf, gate, pool):
             sys.stderr.write(f"sandbox: slot {slot + 1} job {'ok' if result['ok'] else result['stopped'] or 'error'} "
                              f"{result['duration_ms']}ms charts={len(result['charts'])} files={len(result.get('files', []))} refused={len(result.get('refused', []))}\n")
             result.pop('uid', None)
+            if given is not None:
+                result.update({'inputs': given, 'inputs_refused': in_refused, 'inputs_refused_more': in_more})
             self._send(200, result)
             if pool is not None and pool.unhealthy() and conf['exit_when_unhealthy']:
                 sys.stderr.write('sandbox: too many job users could not be cleaned up; exiting so the container restarts\n')

@@ -80,7 +80,7 @@ describe('the loop, used to make something', () => {
     const jobs = [];
     const steps = [];
     const r = await make({ onStep: (s) => steps.push(s), deps: { complete, run: async (j) => { jobs.push(j); return okRun({ files: [file('qr.png', 'png', PNG)] }); } } });
-    expect(jobs).toEqual([{ code: 'make()', files: [{ name: 'list.csv', text: FILES[0].text, data: undefined }], outputFiles: true }]);
+    expect(jobs).toEqual([{ code: 'make()', files: [{ name: 'list.csv', text: FILES[0].text, data: undefined }], outputFiles: true, inputFiles: true }]);
     expect(seen[0][0].content).toBe(C.systemPrompt(FILES));
     expect(seen[0][0].content).not.toBe(A.systemPrompt(FILES));
     expect(seen[0][1].content.startsWith('Make: a QR code')).toBe(true);
@@ -135,7 +135,7 @@ describe('the loop, used to make something', () => {
     const r = await make({ deps: { complete, run: async () => ({ ...okRun({ files: [file('half.pdf', 'pdf', PDF)] }), ok: false, stderr: 'Traceback' }) } });
     expect(r.okRuns).toBe(0);
     expect(r.files).toEqual([]);
-    expect(C.delivery(r)).toEqual({ file: null, pictures: [], notSent: [] });
+    expect(C.delivery(r)).toEqual({ file: null, files: [], pictures: [], notSent: [] });
   });
 
   it('the prompt lists the libraries and the limits, and treats file contents as data', () => {
@@ -312,8 +312,8 @@ describe('the command route and MAKE', () => {
     expect(block).toContain('_codeCtx = _mk.context;');
     expect(block).toContain('stream = makeStream(_webActive);');
     expect(block).toContain('_restart = true;');
-    expect(AI).toContain('processConversationStream(_scrCtx, _history, command, _ctx + _codeCtx, _opts)');
-    expect(AI).toContain("processCommandStream(_scrCtx, command, 'professional', _ctx + _codeCtx, _opts)");
+    expect(AI).toContain('processConversationStream(_scrCtx, _history, command, _ctx + _codeCtx + _canvasCtx, _opts)');
+    expect(AI).toContain("processCommandStream(_scrCtx, command, 'professional', _ctx + _codeCtx + _canvasCtx, _opts)");
   });
 
   it('a failure still restarts the answer, told that nothing was made', () => {
@@ -322,7 +322,7 @@ describe('the command route and MAKE', () => {
 
   it('pictures take the chart path, and a file is kept and sent like any made file', () => {
     expect(block).toContain('_analysisCharts = _mk.charts;');
-    expect(block).toContain('_codeFile = _mk.file;');
+    expect(block).toContain('_codeFile = _mk.manyFiles ? null : _mk.file;');
     const tail = cut('if (_codeFile && !clientGone) {', 'if (_analysisCharts.length && !clientGone) {');
     expect(tail).toContain("require('../generatedFiles').keep(userId, spec, { filename, mime, buffer })");
     expect(tail).toContain("type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec }");

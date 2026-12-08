@@ -1,5 +1,6 @@
 import { conversation, streamText, CFG, modelDisplayLabel, getResolvedModel, getStatusLabel } from './state.js';
 import { buildCreditsOutCard } from '../shared/credits-out.js';
+import { cardFor, slotFor, filesReady } from '../shared/file-cards.js';
 import { isWriteStep, DEFAULT_TAIL } from '../shared/step-trail.js';
 import { createRunCard, buildConfirmRow, isShowableLabel } from '../shared/run-card.js';
 import { convThread, _streamingBubbleEl, setStreamingBubbleEl, _streamingThinkRowEl, setStreamingThinkRowEl, _firstChunkReceived, setFirstChunkReceived, _hideThinking, setConvScrollTop } from './elements.js';
@@ -8,12 +9,14 @@ import { makeSpeakBtn, speak, ttsStreamReset, ttsStreamFeed, ttsStreamFlush } fr
 import { renderMarkdown, renderReply } from '../shared/markdown.js';
 import { openImageLightbox, buildImageGrid } from '../shared/image-lightbox.js';
 import { renderCitations } from '../shared/citations.js';
+import { placePictures } from '../shared/inline-pictures.js';
 import { parseUtcInstant } from '../shared/message-time.js';
 import { stripControlBlocks, normalizeControlMarkers } from '../shared/control-blocks.js';
 import { hasDraft, stripDraftMarkers, emailWithoutBlock } from '../shared/drafts.js';
 import { noteCardSummary, addedPreviewHtml, fillNoteTitle, withPreview } from '../shared/note-card.js';
 import { actionCard, cardButton, setCardSub, setButton, busyCard, renderDiff, parseFileMeta } from '../shared/action-cards.js';
 import { addDriveButton } from '../shared/drive-save.js';
+import { addCanvasButton } from '../shared/canvas-button.js';
 import { glyphHTML, setGlyph } from '../shared/status-line.js';
 import { taskBlocks } from '../shared/tasks.js';
 import { taskCard, taskFailedCard } from '../shared/task-card.js';
@@ -147,8 +150,9 @@ export function buildFileCard(file) {
       let filename = f.filename || (f.spec && f.spec.filename) || fname;
       let base64 = f.base64;
       if (!base64 && f.spec) {
-        const result = await window.stripAPI.regenFile(f.spec);
+        const result = await window.stripAPI.regenFile(f.spec, { server: true });
         if (!result || !result.success) throw new Error('regen failed');
+        if (result.note) { try { window._qm_showError?.(result.note); } catch {} }
         filename = result.filename; base64 = result.base64;
       }
       if (!base64) throw new Error('no file bytes');
@@ -168,6 +172,7 @@ export function buildFileCard(file) {
   });
   card._driveFile = file;
   addDriveButton(card, window.stripAPI, (msg) => { try { window._qm_showError?.(msg); } catch {} });
+  addCanvasButton(card, { isOn: () => window.stripAPI.canvasOn?.(), open: (spec) => window.stripAPI.openCanvas?.(spec) });
   return card;
 }
 
@@ -700,7 +705,20 @@ function _clampLongUser(span) {
   span.after(more);
 }
 
-export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx, userImage, animate = false, userMsg = null, aiImages = null, aiSources = null) {
+export const stripPictureApi = {
+  fetchPicture: (id) => window.stripAPI.fetchPicture(id),
+  downloadFile: (name, base64) => window.stripAPI.downloadFile(name, base64),
+  copyPicture: (base64) => window.stripAPI.copyPicture(base64),
+  onSettled: () => { try { adjustHeight(); } catch {} },
+};
+
+export function placeStripPictures(bubble, pictures) {
+  if (!bubble || !Array.isArray(pictures) || !pictures.length) return null;
+  const text = bubble.querySelector('.conv-md, .conv-artifact-body');
+  return placePictures(bubble, pictures, stripPictureApi, { after: text && text.parentElement === bubble ? text : null });
+}
+
+export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx, userImage, animate = false, userMsg = null, aiImages = null, aiSources = null, aiPictures = null) {
   const wrap = document.createElement('div');
   wrap.className = animate ? 'conv-exchange conv-exchange--enter' : 'conv-exchange';
   const uBubble = document.createElement('div');
@@ -814,6 +832,7 @@ export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx
   }
 
   try { renderCitations(aBubble, Array.isArray(aiSources) ? aiSources : []); } catch { }
+  placeStripPictures(aBubble, aiPictures);
   for (const c of _histTaskCards) aBubble.appendChild(c);
 
   wrap.appendChild(uBubble);
@@ -827,7 +846,7 @@ export function renderConvThread() {
   setStreamingBubbleEl(null);
   for (let i = 0; i < conversation.length; i++) {
     if (conversation[i].role === 'user' && conversation[i + 1]?.role === 'assistant') {
-      _appendCompletedExchange(conversation[i].content, conversation[i + 1].content, null, conversation[i + 1].ts, i / 2, conversation[i].image, false, conversation[i], conversation[i + 1].images, conversation[i + 1].sources);
+      _appendCompletedExchange(conversation[i].content, conversation[i + 1].content, null, conversation[i + 1].ts, i / 2, conversation[i].image, false, conversation[i], conversation[i + 1].images, conversation[i + 1].sources, conversation[i + 1].pictures);
       i++;
     }
   }
@@ -841,7 +860,9 @@ export function beginStreamingBubble(userText, messageChips) {
   _hideThinking();
   setFirstChunkReceived(false);
   window._qm_lastFileReady = null;
+  window._qm_filesReady = null;
   window._qm_lastSources = null;
+  window._qm_lastPictures = null;
   window._qm_premiumExhausted = null;
   _run = null; _runMarks = {}; _fileMetaKey = '';
   try { window._qm_pauseTitleObserver && window._qm_pauseTitleObserver(); } catch {}
@@ -897,6 +918,7 @@ export function resumeStreamingBubble(bubbleEl, priorText, { sources = null } = 
   const prior = String(priorText || '');
   _hideThinking();
   window._qm_lastFileReady = null;
+  window._qm_filesReady = null;
   window._qm_lastSources = Array.isArray(sources) && sources.length ? sources : null;
   window._qm_premiumExhausted = null;
   try { window._qm_pauseTitleObserver && window._qm_pauseTitleObserver(); } catch {}
@@ -1127,9 +1149,10 @@ export function reattachAssistantRun(el) {
 
 export function placeLateFile(file) {
   const run = _lastRun && _lastRun.el.isConnected ? _lastRun : null;
-  const existing = (run && run.el.querySelector('[data-file-card]')) || null;
+  const cards = run ? [...run.el.querySelectorAll('[data-file-card]')] : [];
+  const existing = cardFor(cards, file);
   if (existing) { upgradeFileCard(existing, file); return true; }
-  if (run) { run.attach('w3', buildFileCard(file)); _runResized(); return true; }
+  if (run) { run.attach(slotFor(cards.length), buildFileCard(file)); _runResized(); return true; }
   return false;
 }
 
@@ -1294,10 +1317,11 @@ function _finishFinalize() {
         for (const c of _taskCardsFrom(_cardsSrc)) _streamingBubbleEl.appendChild(c);
       }
       _reconcileTaskActions();
-      const _ready = window._qm_lastFileReady;
-      if (_ready && (_ready.filename || _ready.spec)) {
-        _place('w3', buildFileCard(_ready));
+      const _ready = filesReady(window._qm_filesReady, window._qm_lastFileReady);
+      if (_ready.length) {
+        _ready.forEach((f, i) => _place(slotFor(i), buildFileCard(f)));
         window._qm_lastFileReady = null;
+        window._qm_filesReady = null;
       } else if (_fileSpec) {
         _place('w3', buildFileCard({ spec: _fileSpec, filename: _fileSpec.filename }));
       }
@@ -1316,6 +1340,10 @@ function _finishFinalize() {
       const _src = window._qm_lastSources;
       try { renderCitations(mdDiv, Array.isArray(_src) ? _src : []); } catch { }
       if (Array.isArray(_src) && _src.length) window._qm_lastSources = null;
+    }
+    if (Array.isArray(window._qm_lastPictures) && window._qm_lastPictures.length) {
+      placeStripPictures(_streamingBubbleEl, window._qm_lastPictures);
+      window._qm_lastPictures = null;
     }
     if (CFG.aiVoiceMode && snapshotText && snapshotText.trim() && !artifact) {
       try { ttsStreamFlush(snapshotText); } catch {}

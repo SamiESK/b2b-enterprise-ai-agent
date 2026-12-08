@@ -1725,6 +1725,7 @@ function register(deps) {
         let fullResult = "";
         let _turnSources = null;
         let _turnSaved = false;
+        const _turnPictures = require('./pictures').tracker();
         let intent = "general";
         let shouldPaste = false;
         let _assistantActed = false;
@@ -1776,6 +1777,7 @@ function register(deps) {
         const aiPayload = {
           command:             effectiveTranscript,
           sourceChips:         true,
+          fileCards:           true,
           screenContext:       typeof aiScreenContext === 'string' ? aiScreenContext : _hotkeyText,
           appName:             getFocusedAppName(),
           styleSettings:       store.get('styleSettings') || undefined,
@@ -1798,6 +1800,8 @@ function register(deps) {
         } else if (fileCtxForStream) {
           aiPayload.fileText = fileCtxForStream.content;
           aiPayload.fileName = fileCtxForStream.name;
+          const _whole = require('../lib/attachPayload').docsForSending([fileCtxForStream]);
+          if (_whole[0].data || _whole[0].dataLeftOut) aiPayload.files = _whole;
         } else if (state.lastAttachedImages && (Date.now() - state.lastAttachedImages.ts) < 30000) {
           aiPayload.attachImages = state.lastAttachedImages.images;
           console.log(`[QM pill] recovered ${state.lastAttachedImages.images.length} pasted image(s) from main-side latch`);
@@ -1924,6 +1928,7 @@ function register(deps) {
         const _hasCapture = !!aiPayload.screenCapture;
         console.log(`[startStreaming] payload: cmd=${(effectiveTranscript||'').length} ctx=${_ctxLen} capture=${_hasCapture} history=${(aiPayload.conversationHistory||[]).length}`);
         console.log("[startStreaming] calling streamAICommand, command:", JSON.stringify(effectiveTranscript?.slice(0, 60)));
+        require('../lib/attachPayload').fitOriginals(aiPayload);
         require('./assistant').logRequest(aiPayload);
         const _streamT0 = Date.now();
         const stream = streamAICommand(aiPayload, undefined, {
@@ -2002,6 +2007,7 @@ function register(deps) {
             if (shouldPaste && (_assistantActed || require('./assistant').replyHasAssistantAction(fullResult))) shouldPaste = false;
             const _srcs = _turnSources && _turnSources.length ? { sources: _turnSources } : {};
             if (transcript) state.lastConversation.push({ role: "assistant", content: fullResult, ts: Date.now(), ..._srcs });
+            if (transcript) _turnPictures.attach(fullResult, state.lastConversation);
             _turnSaved = true;
             if (mode === "command") state.lastScreenContext = scDisplay;
 
@@ -2013,6 +2019,7 @@ function register(deps) {
             if (userHistoryContent) {
               state.sessionMessages.push({ role: 'user', content: userHistoryContent, ts: Date.now() });
               state.sessionMessages.push({ role: 'assistant', content: fullResult, ts: Date.now(), ..._srcs });
+              _turnPictures.attach(fullResult, state.sessionMessages);
             }
 
             saveToChatHistory(scDisplay);
@@ -2058,6 +2065,11 @@ function register(deps) {
           } else if (event.type === "file_ready") {
             _revealStripForAnswer('file ready');
             sendToStrip("strip-file-ready", event.file);
+          } else if (event.type === "picture") {
+            if (_turnPictures.add(event.picture)) {
+              _revealStripForAnswer('picture');
+              sendToStrip("strip-picture", { picture: event.picture });
+            }
           } else if (event.type === "images") {
             _revealStripForAnswer('images');
             sendToStrip("strip-search-images", { images: event.images });

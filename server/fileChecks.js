@@ -41,8 +41,26 @@ const PDF_ACTIVE_RE = new RegExp('/(?:JavaScript|JS|Launch|URI|SubmitForm|Import
   + '|EmbeddedFiles?|FileAttachment|XFA|3D|AA|OpenAction(?![\\x00\\s]*\\[))' + PDF_DELIM);
 const PDF_UNCHECKED_RE = new RegExp('/(?:Encrypt|ObjStm|XRef|XRefStm)' + PDF_DELIM);
 const CSV_FORMULA_START = ['=', '+', '-', '@', '\uff1d', '\uff0b', '\uff0d', '\uff20'];
-const CSV_NUMBER_RE = /^[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?%?$/;
+const PDF_SPACE = '[\\x00\\t\\n\\f\\r ]';
+const PDF_REGULAR = '[^\\x00\\t\\n\\f\\r /<>\\[\\](){}%]';
+const PDF_SKIP_RE = new RegExp(`(?:${PDF_SPACE}+|%[^\\r\\n]*)*`, 'y');
+const PDF_TOKEN_RE = new RegExp(`${PDF_SPACE}+|%[^\\r\\n]*|<<|>>|<[^>]*>|\\(|/${PDF_REGULAR}*|[\\[\\]{})]|${PDF_REGULAR}+`, 'y');
+const PDF_STRING_RE = /[()\\]/g;
+const PDF_ANCHOR_RE = /obj|trailer/g;
+const PDF_STARTXREF_RE = new RegExp(`startxref(?:${PDF_SPACE}+([0-9]{1,12})(?![0-9]))?`, 'g');
+const PDF_PREV_RE = new RegExp(`/Prev${PDF_DELIM}(?:${PDF_SPACE}+([0-9]{1,12})(?![0-9])(${PDF_SPACE}+[0-9]+${PDF_SPACE}+R${PDF_DELIM})?)?`, 'g');
+const PDF_PACKED_NAMES = [['N', 'First'], ['W', 'Size']];
+const PDF_TABLE_END = ['\x00', '\t', '\n', '\f', '\r', ' '];
+const PDF_SCAN_FACTOR = 8;
+const PDF_SCAN_SPARE = 1_000_000;
+const CSV_NUMBER_RE = /^[+-]?[.,]?[0-9][0-9.,]*(?:[eE][+-]?[0-9]+)?%?$/;
 const CSV_DELIMITERS = [',', ';', '\t'];
+const CSV_QUOTE = "'";
+const CSV_SPLIT_RE = /[,;\t]/;
+const CSV_CALL_RE = /[(|!#\uff08\uff5c\uff01\uff03]/;
+const CSV_SEP_RE = /^\s*"?sep=([^\r\n]?)/i;
+const CSV_SEP_BAD_RE = /^(?:["']|[\p{L}\p{N}]|[\ud800-\udfff])?$/u;
+const CSV_PASSES = 3;
 const SVG_ROOT_RE = /<\s*(?:[\w.-]+:)?svg[\s>/]/i;
 const SVG_ACTIVE_RE = new RegExp(
   '<\\s*/?\\s*(?:[\\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\\b'
@@ -140,7 +158,7 @@ function _officePart(text) {
   return null;
 }
 
-function officeType(b, depth = 0, budget = { left: OFFICE_READ_BYTES }) {
+function officeType(b, { deep = true, depth = 0, budget = { left: OFFICE_READ_BYTES } } = {}) {
   let entries = null;
   try { entries = zipEntries(b); } catch { entries = null; }
   if (!entries) return { reason: 'type' };
@@ -156,6 +174,7 @@ function officeType(b, depth = 0, budget = { left: OFFICE_READ_BYTES }) {
   const names = new Set(entries.map((e) => e.name));
   const found = OFFICE_TYPES.find(([part, main]) => names.has(part) && text.includes(main));
   if (!found) return { reason: 'type' };
+  if (!deep) return { type: found[2] };
   if (OFFICE_ACTIVE_TYPES.some((t) => low.includes(t))) return { reason: 'office_active' };
   for (const e of entries) {
     if (e.name.endsWith('/')) continue;
@@ -169,7 +188,7 @@ function officeType(b, depth = 0, budget = { left: OFFICE_READ_BYTES }) {
     if (!raw) return { reason: e.size > 0 ? 'unchecked' : 'type' };
     budget.left -= raw.length;
     if (pkg) {
-      const inner = officeType(raw, depth + 1, budget);
+      const inner = officeType(raw, { depth: depth + 1, budget });
       if (!inner.type) return { reason: inner.reason === 'type' ? 'office_active' : inner.reason };
       continue;
     }
@@ -182,43 +201,165 @@ function officeType(b, depth = 0, budget = { left: OFFICE_READ_BYTES }) {
   return { type: found[2] };
 }
 
+const _pdfPlain = (s) => s.replace(PDF_ESCAPE_RE, (m, h) => String.fromCharCode(parseInt(h, 16)));
+const _at = (re, s, at) => { re.lastIndex = at; return re.exec(s); };
+const _spend = (left, n) => { left.n -= n; if (left.n < 0) throw new RangeError('scan'); };
+
+function _pdfStringEnd(s, from, left) {
+  let at = from;
+  let depth = 1;
+  while (depth) {
+    const m = _at(PDF_STRING_RE, s, at);
+    if (!m) return -1;
+    _spend(left, m.index + 1 - at);
+    at = m.index + 1;
+    if (m[0] === '\\') at += 1; else if (m[0] === '(') depth += 1; else depth -= 1;
+  }
+  return at;
+}
+
+function _pdfDict(s, from, left) {
+  let at = from + _at(PDF_SKIP_RE, s, from)[0].length;
+  if (!s.startsWith('<<', at)) return null;
+  const start = at;
+  const names = new Set();
+  let depth = 0;
+  for (;;) {
+    const m = _at(PDF_TOKEN_RE, s, at);
+    if (!m) return null;
+    _spend(left, m[0].length);
+    const tok = m[0];
+    at += tok.length;
+    if (tok === '<<') depth += 1;
+    else if (tok === '>>') {
+      depth -= 1;
+      if (depth === 0) return { names, start, end: at };
+    } else if (tok === '(') {
+      at = _pdfStringEnd(s, at, left);
+      if (at < 0) return null;
+    } else if (tok[0] === '/') names.add(_pdfPlain(tok.slice(1)));
+  }
+}
+
+function _pdfAtTable(s, offset) {
+  if (offset >= s.length) return false;
+  const at = offset + _at(PDF_SKIP_RE, s, offset)[0].length;
+  return s.startsWith('xref', at) && PDF_TABLE_END.includes(s[at + 4]);
+}
+
+function _pdfPlainLayout(s, plain) {
+  let found = false;
+  for (const m of s.matchAll(PDF_STARTXREF_RE)) {
+    if (m[1] == null || !_pdfAtTable(s, Number(m[1]))) return false;
+    found = true;
+  }
+  if (!found) return false;
+  for (const m of plain.matchAll(PDF_PREV_RE)) {
+    if (m[1] == null) return false;
+    if (m[2] == null && !_pdfAtTable(s, Number(m[1]))) return false;
+  }
+  const left = { n: PDF_SCAN_FACTOR * s.length + PDF_SCAN_SPARE };
+  try {
+    for (const m of s.matchAll(PDF_ANCHOR_RE)) {
+      const got = _pdfDict(s, m.index + m[0].length, left);
+      if (!got) continue;
+      if (m[0] === 'trailer') {
+        for (const p of _pdfPlain(s.slice(got.start, got.end)).matchAll(PDF_PREV_RE)) if (p[2] != null) return false;
+      } else if (s.startsWith('stream', got.end + _at(PDF_SKIP_RE, s, got.end)[0].length)
+        && PDF_PACKED_NAMES.some((pair) => pair.every((n) => got.names.has(n)))) return false;
+    }
+  } catch (e) {
+    if (e instanceof RangeError) return false;
+    throw e;
+  }
+  return true;
+}
+
 function pdfCheck(b) {
-  const plain = b.toString('latin1').replace(PDF_ESCAPE_RE, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  const s = b.toString('latin1');
+  const plain = _pdfPlain(s);
   if (PDF_ACTIVE_RE.test(plain)) return 'pdf_active';
   if (PDF_UNCHECKED_RE.test(plain)) return 'unchecked';
+  if (!_pdfPlainLayout(s, plain)) return 'unchecked';
   return null;
 }
 
 const _csvCell = (field) => {
   const c = field.trim();
-  return c.length > 1 && CSV_FORMULA_START.includes(c[0]) && !CSV_NUMBER_RE.test(c);
+  if (c.length < 2 || !CSV_FORMULA_START.includes(c[0]) || CSV_NUMBER_RE.test(c)) return false;
+  const at = c.search(CSV_SPLIT_RE);
+  return at < 0 || !CSV_NUMBER_RE.test(c.slice(0, at).trim()) || CSV_CALL_RE.test(c);
 };
 
-function csvFormula(text) {
-  for (const d of CSV_DELIMITERS) {
-    let field = '';
-    let quoted = false;
-    let started = false;
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (quoted) {
-        if (ch !== '"') field += ch;
-        else if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
-        continue;
-      }
-      if (ch === '"' && !started) { quoted = true; started = true; continue; }
-      if (ch === d || ch === '\n' || ch === '\r') {
-        if (_csvCell(field)) return true;
-        field = '';
-        started = false;
-        continue;
-      }
-      field += ch;
-      started = true;
+function _csvDelimiters(text) {
+  const named = CSV_SEP_RE.exec(text);
+  if (!named) return CSV_DELIMITERS;
+  const sep = named[1];
+  if (CSV_SEP_BAD_RE.test(sep) || CSV_FORMULA_START.includes(sep)) return null;
+  return CSV_DELIMITERS.includes(sep) ? CSV_DELIMITERS : [...CSV_DELIMITERS, sep];
+}
+
+function _csvMarks(text, d, marks) {
+  const sep = d.charCodeAt(0);
+  let from = 0;
+  let quoted = false;
+  let open = false;
+  let close = -1;
+  const end = (to) => {
+    const mark = quoted ? from + 1 : from;
+    const first = text.charCodeAt(mark);
+    if (first > 32 && first < 127 && !CSV_FORMULA_START.includes(text[mark])) return;
+    const field = quoted
+      ? text.slice(mark, close < 0 ? to : close).replace(/""/g, '"') + (close < 0 ? '' : text.slice(close + 1, to))
+      : text.slice(from, to);
+    if (_csvCell(field)) marks.add(mark);
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    if (open) {
+      if (ch !== 34) continue;
+      if (text.charCodeAt(i + 1) === 34) i++; else { open = false; close = i; }
+      continue;
     }
-    if (_csvCell(field)) return true;
+    if (ch === 34 && i === from) { open = true; quoted = true; continue; }
+    if (ch === sep || ch === 10 || ch === 13) {
+      end(i);
+      from = i + 1;
+      quoted = false;
+      close = -1;
+    }
   }
-  return false;
+  end(text.length);
+}
+
+function _csvAllMarks(text, delimiters) {
+  const marks = new Set();
+  for (const d of delimiters) _csvMarks(text, d, marks);
+  return [...marks].sort((a, b) => a - b);
+}
+
+function csvFormula(text) {
+  const delimiters = _csvDelimiters(text);
+  return !delimiters || _csvAllMarks(text, delimiters).length > 0;
+}
+
+function csvClean(text) {
+  const delimiters = _csvDelimiters(text);
+  if (!delimiters) return null;
+  let out = text;
+  for (let pass = 0; pass < CSV_PASSES; pass++) {
+    const marks = _csvAllMarks(out, delimiters);
+    if (!marks.length) return out;
+    const parts = [];
+    let last = 0;
+    for (const at of marks) {
+      parts.push(out.slice(last, at), CSV_QUOTE);
+      last = at;
+    }
+    parts.push(out.slice(last));
+    out = parts.join('');
+  }
+  return csvFormula(out) ? null : out;
 }
 
 function _svgDoctypeOk(text) {
@@ -270,4 +411,14 @@ function contentCheck(type, b) {
   return null;
 }
 
-module.exports = { contentCheck, officeType, pdfCheck, csvFormula, svgSafe, zipEntries, zipRead };
+function csvSafe(b) {
+  const text = _text(b);
+  if (text == null) return b;
+  const clean = csvClean(text);
+  if (clean == null) return null;
+  if (clean === text) return b;
+  const bom = b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf;
+  return Buffer.concat([bom ? b.subarray(0, 3) : Buffer.alloc(0), Buffer.from(clean, 'utf8')]);
+}
+
+module.exports = { contentCheck, officeType, pdfCheck, csvFormula, csvClean, csvSafe, svgSafe, zipEntries, zipRead };
