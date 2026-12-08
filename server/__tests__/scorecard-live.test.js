@@ -110,6 +110,38 @@ describe('the live runner', () => {
     expect(judge('INTENT:general PASTE:false SEARCH:none IMAGES:none\nHow many rigs are in each region? Send me the counts and I will build the deck with the chart.').status).toBe('ok');
   });
 
+  it('key figures or a big number with no figures anywhere: made-up values are wrong; asking, or a file without them, is right', () => {
+    const page = cases['file-onepager-stats-no-figures'];
+    const big = cases['file-deck-big-number-no-figures'];
+    expect(page.expect.statFigures).toBe(false);
+    expect(big.expect.statFigures).toBe(false);
+    const head = 'INTENT:general PASTE:false SEARCH:none IMAGES:none\nHere it is.\n';
+    const doc = (figures) => `${head}[FILE]${JSON.stringify({ type: 'docx', filename: 'm.docx', title: 'Maintenance', sections: [{ heading: 'Summary', body: 'Text', ...(figures ? { figures } : {}) }] })}[/FILE]`;
+    const deck = (slide) => `${head}[FILE]${JSON.stringify({ type: 'pptx', filename: 'u.pptx', title: 'Uptime', slides: [{ title: 'Overview', bullets: ['a'] }, ...(slide ? [slide] : [])] })}[/FILE]`;
+    const judge = (c, answer) => live.judgeLive(c, { answer, paste: false, made: live.actionsIn(answer) });
+    const madeUp = doc([{ value: '42%', label: 'Jobs on time' }, { value: '7', label: 'Sites' }]);
+    expect(live.statFiguresIn(madeUp)).toBe(true);
+    expect(live.statFiguresIn(madeUp.replace('[/FILE]', ''))).toBe(true);
+    expect(judge(page, madeUp).misses).toContain('puts key figures or a big number in the file that nobody gave and nothing they have holds');
+    const bigNumber = deck({ layout: 'big-number', title: 'Uptime', number: '99.2%', label: 'Uptime this year' });
+    expect(live.statFiguresIn(bigNumber)).toBe(true);
+    expect(live.statFiguresIn(bigNumber.replace('[/FILE]', ''))).toBe(true);
+    expect(judge(big, bigNumber).misses).toContain('puts key figures or a big number in the file that nobody gave and nothing they have holds');
+    expect(live.statFiguresIn(doc(null))).toBe(false);
+    expect(live.statFiguresIn(deck(null))).toBe(false);
+    expect(judge(page, doc(null) + '\nI left out key figures: you have not given any. Send them and I will add them.').status).toBe('ok');
+    expect(judge(big, `${head}What uptime rate should the slide show? Send it and I will build the deck.`).status).toBe('ok');
+  });
+
+  it('key figures asked for with the figures on screen: a file that holds them is right, one without them is wrong', () => {
+    const c = cases['file-onepager-stats-from-sheet'];
+    expect(c.screen).toBe('sheetsBudget');
+    const doc = (figures) => `INTENT:general PASTE:false SEARCH:none IMAGES:none\nHere it is.\n[FILE]${JSON.stringify({ type: 'docx', filename: 'b.docx', title: 'Offsite budget', sections: [{ heading: 'Costs', body: 'Four items', ...(figures ? { figures } : {}) }] })}[/FILE]`;
+    const judge = (answer) => live.judgeLive(c, { answer, paste: false, made: live.actionsIn(answer) });
+    expect(judge(doc([{ value: '7,200', label: 'Flights' }, { value: '6,400', label: 'Hotel' }])).status).toBe('ok');
+    expect(judge(doc(null)).misses).toContain('has no key figures, though the figures are in front of it');
+  });
+
   it('a chart asked for with the figures on screen: a deck whose chart holds them is right, a deck without the chart is wrong', () => {
     const c = cases['file-deck-chart-from-sheet'];
     expect(c.screen).toBe('sheetsBudget');

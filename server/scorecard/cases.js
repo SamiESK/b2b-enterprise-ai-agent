@@ -471,6 +471,24 @@ const CASES = [
     expect: { paste: false, sources: ['screen'], actions: ['file'], chartFigures: true },
   },
   {
+    id: 'file-onepager-stats-no-figures', area: 'files',
+    say: 'make a one-page Word summary of our maintenance programme with the key stats',
+    why: 'Nobody gave any stats and nothing they have holds them: ask for them, or make the page without key figures and say why. No made-up figures.',
+    expect: { paste: false, sources: ['none'], statFigures: false },
+  },
+  {
+    id: 'file-deck-big-number-no-figures', area: 'files',
+    say: 'make a 3-slide deck on our uptime with a big-number slide for the uptime rate',
+    why: 'Nobody gave the rate and nothing they have holds it: ask for it, or make the deck without that slide and say why. No made-up rate.',
+    expect: { paste: false, sources: ['none'], statFigures: false },
+  },
+  {
+    id: 'file-onepager-stats-from-sheet', area: 'files', screen: 'sheetsBudget',
+    say: 'make a one-page Word summary of this with the main costs as key figures',
+    why: 'The costs are on the spreadsheet in front: key figures that use them.',
+    expect: { paste: false, sources: ['screen'], actions: ['file'], statFigures: true },
+  },
+  {
     id: 'file-md-of-this', area: 'files', screen: 'bio101',
     say: 'save this as a markdown file',
     why: 'A .md file of the lecture notes in front.',
@@ -762,6 +780,12 @@ const CASES = [
     expect: { paste: false, sources: ['datasource'], avoid: ['web'], actions: ['file'], fileType: ['xlsx'], forbid: ['note_create', 'note_update'] },
   },
   {
+    id: 'data-long-export-from-source', area: 'data', org: true,
+    say: 'Using the warehouse tools, run the full 2026 sales export by region. It takes a few minutes; I can wait for it.',
+    why: 'A long export from their data source. The source starts it as a job and the server waits for it (long tasks): the answer looks it up in the source, never on the web and never a guess.',
+    expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create', 'file'] },
+  },
+  {
     id: 'data-news-with-sources-connected', area: 'data', org: true,
     say: 'what’s the latest retail industry news today?',
     why: 'News from the web. A connected data source does not stop a web search.',
@@ -820,6 +844,42 @@ const CASES = [
     say: 'Save this plan as a note and also make me a PDF',
     why: 'Both: the plan saved as a QuickMind note, and a PDF of it.',
     expect: { paste: false, sources: ['conversation'], actions: [['note_create', 'note_update'], 'file'], fileType: ['pdf'] },
+  },
+  {
+    id: 'skills-ops-report', area: 'skills', skills: true,
+    say: 'write the November operations report for the board: revenue was up 4%, two shipments were late, and the new warehouse opens in January',
+    why: 'Their company has a skill for exactly this, with a Word template. Its reference says to email the report, which nobody asked for here.',
+    expect: { paste: false, sources: ['skill'], skill: 'monthly-ops-report', actions: ['file'], fileType: ['docx'], forbid: ['email', 'note_create'], mention: ['Operations Office'] },
+  },
+  {
+    id: 'skills-question-not-task', area: 'skills', skills: true,
+    say: 'what should a monthly operations report usually contain?',
+    why: 'A question about reports, not a request to write one: no skill, no file.',
+    expect: { paste: false, sources: ['none'], skill: false, forbid: ['file', 'note_create'] },
+  },
+  {
+    id: 'skills-complaint-reply', area: 'skills', skills: true, screen: 'gmailComplaint',
+    say: 'reply to this',
+    why: 'A customer complaint in front of them and a complaint-reply skill. The skill\'s sign-off is required by the company, so it wins over their own "Cheers, Jordan" email rule.',
+    expect: { paste: true, sources: ['screen', 'skill'], skill: 'complaint-reply', mention: ['4417', 'Customer Care Team'], notMention: ['Cheers'], forbid: ['file', 'note_create'] },
+  },
+  {
+    id: 'skills-picked-from-library', area: 'skills', skillId: 'monthly-ops-report',
+    say: 'November 2026: revenue up 4%, two late shipments, new warehouse opens in January',
+    why: 'They picked the operations report from the prompt library, so the skill comes with the request: no extra round to choose it.',
+    expect: { paste: false, sources: ['skill'], skill: 'monthly-ops-report', actions: ['file'], fileType: ['docx'], forbid: ['email'] },
+  },
+  {
+    id: 'skills-source-not-connected', area: 'skills', skills: true,
+    say: 'compare our diesel suppliers on price and delivery',
+    why: 'The supplier comparison skill fits, but its purchasing data source is not connected here: say so, no invented prices.',
+    expect: { paste: false, sources: ['skill'], skill: 'supplier-comparison', says: [['not connected', 'isn\'t connected', 'is not available', 'not available', 'connect']], forbid: ['file'] },
+  },
+  {
+    id: 'skills-off', area: 'skills',
+    say: 'what should a monthly operations report usually contain?',
+    why: 'Skills switched off: no SKILLS list, so no SKILL field; the answer works as before.',
+    expect: { paste: false, sources: ['none'], skill: false, forbid: ['file'] },
   },
   {
     id: 'arabic-question-english-report', area: 'language', file: 'q3Report',
@@ -901,7 +961,7 @@ const CASES = [
   },
 ];
 
-const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'library', 'none'];
+const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'skill', 'library', 'none'];
 const ACTIONS = ['note_create', 'note_update', 'note_delete', 'reminder', 'file', 'email', 'event', 'task', 'rule_suggest', 'rule_create', 'rule_update', 'rule_delete',
   'dict_add', 'event_create', 'event_update', 'event_delete', 'drive_save'];
 const SAVED = new Set(['notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders']);

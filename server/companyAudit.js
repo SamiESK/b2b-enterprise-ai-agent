@@ -22,7 +22,7 @@ async function record({ companyId, sub, action, summary, meta = {} } = {}, { db 
     );
     return true;
   } catch (e) {
-    logger.warn('audit', `company ${companyId}: "${action}" not recorded: ${e.message}`);
+    logger.warn('audit', `company ${companyId}: ${action} not recorded: ${e.message}`);
     return false;
   }
 }

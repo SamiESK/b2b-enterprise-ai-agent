@@ -1,0 +1,41 @@
+#historyView{position:relative;}
+#historyView.qm-canvas-open > .chats-tab-bar,
+#historyView.qm-canvas-open > .chats-panel{margin-right:min(48%,560px);}
+.qm-canvas-toggle.is-on{background:rgba(255,255,255,0.14);color:#fff;}
+
+.qm-canvas{
+  position:absolute;top:0;right:0;bottom:0;width:min(48%,560px);
+  display:flex;flex-direction:column;
+  border-left:1px solid rgba(255,255,255,0.08);
+  background:rgba(0,0,0,0.18);
+}
+.qm-canvas[hidden]{display:none;}
+.qm-canvas__head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:14px 16px 10px;flex-shrink:0;}
+.qm-canvas__title{font-size:14px;font-weight:600;color:rgba(255,255,255,0.95);}
+.qm-canvas__version{font-size:12px;color:rgba(255,255,255,0.55);margin-top:2px;}
+.qm-canvas__tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;}
+.qm-canvas__btn{
+  padding:5px 10px;border-radius:999px;font-size:12px;font-family:var(--font);cursor:pointer;
+  border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.85);
+}
+.qm-canvas__btn:hover:not(:disabled){background:rgba(255,255,255,0.12);color:#fff;}
+.qm-canvas__btn:disabled{opacity:0.4;cursor:default;}
+.qm-canvas__btn[hidden]{display:none;}
+.qm-canvas__empty{padding:6px 20px;font-size:13px;color:rgba(255,255,255,0.5);}
+.qm-canvas__empty[hidden]{display:none;}
+.qm-canvas__doc{
+  flex:1;overflow:auto;padding:8px 20px 24px;outline:none;
+  font-size:14px;line-height:1.55;color:rgba(255,255,255,0.9);
+}
+.qm-canvas.is-old .qm-canvas__doc,.qm-canvas.is-busy .qm-canvas__doc{opacity:0.75;}
+.qm-canvas__doc h1{font-size:22px;margin:12px 0 8px;}
+.qm-canvas__doc h2{font-size:18px;margin:16px 0 6px;}
+.qm-canvas__doc h3,.qm-canvas__doc h4,.qm-canvas__doc h5,.qm-canvas__doc h6{font-size:15px;margin:12px 0 4px;}
+.qm-canvas__doc p{margin:0 0 10px;}
+.qm-canvas__doc ul,.qm-canvas__doc ol{margin:0 0 10px;padding-left:22px;}
+.qm-canvas__doc table{border-collapse:collapse;margin:0 0 12px;font-size:13px;}
+.qm-canvas__doc th,.qm-canvas__doc td{border:1px solid rgba(255,255,255,0.15);padding:4px 8px;text-align:left;}
+.qm-canvas__doc pre{white-space:pre-wrap;background:rgba(255,255,255,0.05);padding:8px;border-radius:6px;font-size:12px;}
+.qm-canvas-fixed{cursor:default;}
+.qm-canvas__note{padding:8px 16px 12px;font-size:12px;color:rgba(255,255,255,0.6);min-height:18px;flex-shrink:0;}
+.qm-canvas__note[data-kind="error"]{color:#ff9b8a;}

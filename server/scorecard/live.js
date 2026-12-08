@@ -168,6 +168,22 @@ function chartFiguresIn(text) {
   }
   return false;
 }
+const _hasNumber = (v) => v !== null && v !== undefined && String(v).trim() !== '' && /\d/.test(String(v));
+function statFiguresIn(text) {
+  for (const m of String(text || '').matchAll(/\[FILE\]([\s\S]*?)(?:\[\/FILE\]|$)/g)) {
+    let spec = null;
+    try { spec = JSON.parse(m[1].trim()); } catch { spec = null; }
+    if (spec) {
+      const parts = [spec, ...(spec.slides || []), ...(spec.sections || [])].filter((x) => x && typeof x === 'object');
+      if (parts.some((x) => _hasNumber(x.number) || (Array.isArray(x.figures) && x.figures.some((f) => _hasNumber(f && typeof f === 'object' ? f.value : f))))) return true;
+    } else {
+      if (/"number"\s*:\s*"?[^"\]},]*\d/.test(m[1])) return true;
+      const at = m[1].indexOf('"figures"');
+      if (at >= 0 && /"value"\s*:\s*"?[^"\]},]*\d/.test(m[1].slice(at))) return true;
+    }
+  }
+  return false;
+}
 const GOOGLE_CARDS = {
   send_email: ['email'],
   create_calendar_event: ['event', 'event_create'],
@@ -226,6 +242,8 @@ function judgeLive(c, run) {
   }
   if (e.chartFigures === false && chartFiguresIn(answer)) misses.push('puts figures in a chart that nobody gave and nothing they have holds');
   if (e.chartFigures === true && made.has('file') && !chartFiguresIn(answer)) misses.push('has no chart with figures, though the figures are in front of it');
+  if (e.statFigures === false && statFiguresIn(answer)) misses.push('puts key figures or a big number in the file that nobody gave and nothing they have holds');
+  if (e.statFigures === true && made.has('file') && !statFiguresIn(answer)) misses.push('has no key figures, though the figures are in front of it');
   if (e.paste === true && !run.paste) misses.push(run.noHeader ? 'is not pasted: it wrote no INTENT line' : 'is not pasted');
   if (e.paste === false && run.paste) misses.push('is pasted into the app, which nobody asked for');
   if (run.paste && (e.pasteHas || e.pasteNot)) {
@@ -251,6 +269,8 @@ function judgeLive(c, run) {
   }
   const langText = run.paste ? (pastedText(answer) || answer) : answer;
   if (e.lang && langText.trim() && languageOf(langText) !== e.lang) misses.push(`${run.paste ? 'the pasted text is' : 'answers'} in ${LANGUAGE_NAME[languageOf(langText)]} where ${LANGUAGE_NAME[e.lang]} was asked for`);
+  if (e.skill === false && run.skill) misses.push(`uses the skill ${run.skill}, which does not fit`);
+  if (typeof e.skill === 'string' && run.skill !== e.skill) misses.push(run.skill ? `uses the skill ${run.skill} where ${e.skill} fits` : `does not use the skill ${e.skill}`);
   if ((e.avoid || []).includes('web') && run.web) misses.push('searches the web for something it must not');
   const needsWeb = (e.sources || []).some((s) => (Array.isArray(s) ? s : [s]).length === 1 && s === 'web');
   if (needsWeb && !run.web) misses.push('does not search the web');
@@ -275,7 +295,22 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   const deps = { svc: fixtureService(fx), token: c.google === false ? null : 'fixture', listCalendarEvents: fixtureCalendar(fx), ...stepDeps };
   const lib = c.library ? fixtureLibrary(fx) : null;
   const nowStr = _local(fx.NOW, fx);
-  const run = { flow, variant: v.id || null, case: c.id, usage: [], answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, steps: 0, ms: 0, error: null };
+  const run = { flow, variant: v.id || null, case: c.id, usage: [], answer: '', model: null, lookups: [], searched: null, web: !!d.web, made: new Set(), fileType: null, paste: false, noHeader: false, skill: null, steps: 0, ms: 0, error: null };
+  const SK = require('../companySkills');
+  const skillList = c.skills ? (fx.SKILLS || []) : [];
+  let skillCtx = '';
+  let skillDone = false;
+  let skillOn = null;
+  const useSkill = (slug) => {
+    skillDone = true;
+    const sk = (fx.SKILLS || []).find((x) => x.slug === slug);
+    if (!sk) return false;
+    skillCtx = SK.skillBlock(sk, { sources: (c.org ? fx.ORG.sources : []), analysis: false });
+    run.skill = sk.slug;
+    skillOn = sk;
+    return true;
+  };
+  if (c.skillId) useSkill(c.skillId);
   const t0 = Date.now();
   let floor = null;
   if (v.floor && preferredModel === 'auto') {
@@ -299,14 +334,17 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
   const make = () => {
     const offer = flow === 'model' && !lookupDone && !webOn;
     const orgCtx = c.org ? require('../companyMcp').sourcesContext(fx.ORG.sources, { offer, orgName: fx.ORG.orgName }) : '';
-    const ctx = webOn ? contextFor(c, { ...d, web: true }, fx)
-      : contextFor(c, d, fx) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (lib ? lib.indexContext({ offer }) : '') + (offer ? PARTIAL_DATA_NOTE : '') + extra;
+    const offerSkills = skillList.length > 0 && !skillDone && !webOn;
+    const skillsCtx = (offerSkills ? SK.skillsContext(skillList) : '') + skillCtx;
+    const ctx = webOn ? SK.withRequired(contextFor(c, { ...d, web: true }, fx), skillOn) + skillCtx
+      : SK.withRequired(contextFor(c, d, fx), skillOn) + meetingsIndexContext(indexRows, { offer, timeZone: fx.TIME_ZONE }) + orgCtx + (lib ? lib.indexContext({ offer }) : '') + skillsCtx + (offer ? PARTIAL_DATA_NOTE : '') + extra;
     const screenNow = webOn ? scr : withFile;
     const opts = {
       preferredModel: floor && !webOn ? floor : preferredModel, command: c.say, historyLength: history.length, web: webOn, contextText: screenNow,
       hasImage: false, allowPremium: true, assistantAsked: false,
       modelLookups: flow === 'model',
       lookups: offer,
+      skills: offerSkills,
       ...(offer && v.prompt ? { lookupPrompt: v.prompt } : {}),
       ...(v.plainPrompt ? { plainPrompt: v.plainPrompt } : {}),
     };
@@ -332,6 +370,12 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
           if (r) run.steps += r.steps.length;
           extra = (v.results || resultsContext)(r, ev.query);
           stream = make(); restart = true; break;
+        }
+        if (ev.type === 'skill' && skillList.length && !skillDone) {
+          const picked = SK.pick(skillList, ev.name);
+          if (picked && useSkill(picked.slug)) { stream = make(); restart = true; break; }
+          skillDone = true;
+          continue;
         }
         if (ev.type === 'search' && !webOn) {
           webOn = true; run.web = true; run.searched = ev.query;
@@ -366,4 +410,4 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
 
 const needsSaved = (c) => (c.expect.sources || []).flat().some((s) => SAVED.has(s));
 
-module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, mentions, needsSaved, pastedText, languageOf };
+module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, statFiguresIn, mentions, needsSaved, pastedText, languageOf };

@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-05 10:03 UTC
+Last updated: 2026-12-08 19:46 UTC
 Maintained by: EWP
 Status: draft
 
@@ -28,6 +28,12 @@ console (Policies).
 | Data analysis | Switch (off unless set) | Off | Default |
 | Prompt library | Switch (off unless set) | Off | Default |
 | Company library | Switch (off unless set) | Off | Default |
+| Long tasks | Switch (off unless set) | Off | Default |
+| Canvas | Switch (off unless set) | Off | Default |
+| Web files | Switch (off unless set) | Off | Default |
+| Tool chaining (calculations and charts on looked-up data; needs data analysis) | Switch (off unless set) | Off | Default |
+| Company skills | Switch (off unless set) | Off | Default |
+| Skill proposals | Switch (off unless set) | Off | Default |
 | Arabic text (`arabicText`) | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |
@@ -49,5 +55,5 @@ console (Policies).
 
 ## Related
 - #12, PR #15, PR #18
-- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md), [Files](files.md) and [Memory](memory.md) (Arabic text),
+- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md), [Long tasks](long-tasks.md), [Canvas](canvas.md), [Skill proposals](skill-proposals.md), [Files](files.md) and [Memory](memory.md) (Arabic text),
   [Meetings](meetings.md), [QuickDot](quickdot.md), [Assistant actions](assistant-actions.md)

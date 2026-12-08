@@ -1,0 +1,97 @@
+logging {
+	level  = "warn"
+	format = "logfmt"
+}
+
+discovery.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "15s"
+}
+
+discovery.relabel "containers" {
+	targets = []
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "project"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+
+	rule {
+		source_labels = ["service", "container"]
+		separator     = ";"
+		regex         = ";(.+)"
+		target_label  = "service"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_log_stream"]
+		target_label  = "stream"
+	}
+}
+
+loki.source.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	targets          = discovery.docker.containers.targets
+	relabel_rules    = discovery.relabel.containers.rules
+	refresh_interval = "15s"
+	forward_to       = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+	stage.match {
+		selector = "{service=\"caddy\"} |~ \"\\\"logger\\\":\\\"http\\\\.log\\\\.access\""
+
+		stage.json {
+			expressions = {
+				status = "status",
+				method = "request.method",
+			}
+		}
+
+		stage.static_labels {
+			values = {
+				kind = "access",
+			}
+		}
+
+		stage.structured_metadata {
+			values = {
+				status = "",
+				method = "",
+			}
+		}
+	}
+
+	stage.match {
+		selector = "{service=~\"api|postgres\"}"
+
+		stage.replace {
+			expression = "\"([^\"]+)\""
+			replace    = "<removed>"
+		}
+	}
+
+	stage.replace {
+		expression = "([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+)"
+		replace    = "<email>"
+	}
+
+	forward_to = [loki.write.store.receiver]
+}
+
+loki.write "store" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

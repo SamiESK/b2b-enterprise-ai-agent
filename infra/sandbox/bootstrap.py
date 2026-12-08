@@ -23,13 +23,18 @@ PATH_EVENTS = frozenset({
 PLOTS_RE = re.compile(r'matplotlib|\bplt\b|\.plot\b|\.hist\(|\.boxplot\(')
 AUDIT_ARCH_X86_64 = 0xC000003E
 X32_SYSCALL_BIT = 0x40000000
-DENIED_X86_64 = (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220, 319, 447)
+DENIED_X86_64 = (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220, 272, 308, 319, 447)
+NOT_IMPLEMENTED_X86_64 = (435,)
+CLONE_X86_64 = 56
+CLONE_NEW_FLAGS = 0x7E020080
+ARG0_LOW_OFFSET = 16
 PR_SET_NO_NEW_PRIVS = 38
 PR_SET_SECCOMP = 22
 SECCOMP_MODE_FILTER = 2
 SECCOMP_RET_ALLOW = 0x7FFF0000
 SECCOMP_RET_ERRNO = 0x00050000
 EPERM = 1
+ENOSYS = 38
 
 
 def _limit(which, value):
@@ -59,13 +64,24 @@ def apply_limits(mem_bytes, cpu_seconds, file_bytes, nproc=0, nofile=256):
 
 
 def denied_calls_filter():
-    ld_abs, jeq, jge, ret = 0x20, 0x15, 0x35, 0x06
-    deny = SECCOMP_RET_ERRNO | EPERM
-    checks = [(jge, X32_SYSCALL_BIT)] + [(jeq, nr) for nr in DENIED_X86_64]
-    prog = [(ld_abs, 0, 0, 4), (jeq, 0, len(checks) + 2, AUDIT_ARCH_X86_64), (ld_abs, 0, 0, 0)]
-    for i, (op, k) in enumerate(checks):
-        prog.append((op, len(checks) - i, 0, k))
-    prog += [(ret, 0, 0, SECCOMP_RET_ALLOW), (ret, 0, 0, deny)]
+    ld_abs, jeq, jge, jset, ret = 0x20, 0x15, 0x35, 0x45, 0x06
+    checks = [(jge, X32_SYSCALL_BIT, 'deny')] + [(jeq, nr, 'deny') for nr in DENIED_X86_64]
+    checks += [(jeq, nr, 'nosys') for nr in NOT_IMPLEMENTED_X86_64]
+    at = {'clone': 3 + len(checks)}
+    at['allow'] = at['clone'] + 3
+    at['deny'] = at['allow'] + 1
+    at['nosys'] = at['deny'] + 1
+    prog = [(ld_abs, 0, 0, 4), (jeq, 0, at['deny'] - 2, AUDIT_ARCH_X86_64), (ld_abs, 0, 0, 0)]
+    for op, k, to in checks:
+        prog.append((op, at[to] - len(prog) - 1, 0, k))
+    prog += [
+        (jeq, 0, 2, CLONE_X86_64),
+        (ld_abs, 0, 0, ARG0_LOW_OFFSET),
+        (jset, 1, 0, CLONE_NEW_FLAGS),
+        (ret, 0, 0, SECCOMP_RET_ALLOW),
+        (ret, 0, 0, SECCOMP_RET_ERRNO | EPERM),
+        (ret, 0, 0, SECCOMP_RET_ERRNO | ENOSYS),
+    ]
     return b''.join(struct.pack('HBBI', *ins) for ins in prog), len(prog)
 
 

@@ -156,3 +156,23 @@ describe('wiring', () => {
     expect(src('desktop/preload.js')).toMatch(/onOverlayChatStep/);
   });
 });
+
+describe('the step that says a program is kept for review', () => {
+  const doc = () => new JSDOM('<!doctype html><body></body>').window.document;
+  const kept = { id: 'skill-proposal', state: 'done', label: 'Program kept for an admin to review as a company skill', result: 'values taken out, column names kept' };
+
+  it('is drawn in the trail with its label and result', () => {
+    const el = doc().createElement('div');
+    renderTrail(el, applyStep([done('a1', 'Ran a calculation', '1 chart')], kept));
+    const rows = [...el.querySelectorAll('.qmst-step')];
+    expect(rows).toHaveLength(2);
+    expect(rows[1].querySelector('.qmst-lbl').textContent).toBe(kept.label);
+    expect(rows[1].querySelector('.qmst-res').textContent).toBe(kept.result);
+  });
+
+  it('reaches the strip as a step and never as answer text', () => {
+    const pill = src('desktop/ipc/pill.js');
+    expect(pill).toContain('} else if (event.type === "step") {\n            sendToStrip("strip-step", event.step);');
+    expect(src('server/skillProposals.js')).toContain(`label: '${kept.label}',\n  result: '${kept.result}',`);
+  });
+});

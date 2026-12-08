@@ -218,7 +218,7 @@ describe('PDF files with Arabic', () => {
     const { mkdtempSync, copyFileSync, rmSync } = require_('node:fs');
     const tmp = mkdtempSync(path.join(SERVER, '.staged-filegen-'));
     try {
-      for (const f of ['fileGenerator.js', 'pptxTheme.js']) copyFileSync(path.resolve(SERVER, f), path.join(tmp, f));
+      for (const f of ['fileGenerator.js', 'fileSpecGuard.js', 'diagramLayout.js', 'pptxTheme.js']) copyFileSync(path.resolve(SERVER, f), path.join(tmp, f));
       const staged = require_(path.join(tmp, 'fileGenerator.js'));
       const f = await staged.generateFile(spec);
       expect(f.buffer.subarray(0, 5).toString()).toBe('%PDF-');

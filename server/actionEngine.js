@@ -4,6 +4,7 @@ const logger = require('./logger');
 const { QUICKMIND_OVERVIEW, QUICKMIND_GUIDE, ANSWERING_ABOUT_QUICKMIND, isAboutQuickMind } = require('./productGuide');
 const { companyPrompt } = require('./companyPrompt');
 const { WEB_RETRY_NOTE } = require('./emptyAnswer');
+const { unmetKind, UNMET_KINDS } = require('./usageLedger');
 
 const SCHEDULED_TASKS_RULES = `SCHEDULED TASKS — the user can give you a standing task; QuickMind then does it on a schedule, on its own, and sends them each update:
 - Use one when the user wants something LOOKED UP or MADE FRESH again and again: "send me garage sales near my house every morning", "every Monday, find cheap flights to NYC", "top AI news each weekday at 7". A one-time nudge is a [REMINDER]; something on their calendar is a calendar event. A recurring nudge with nothing to look up ("remind me to stretch every day") is not a task: set a [REMINDER] for the next one and say reminders don't repeat yet.
@@ -47,6 +48,8 @@ const WRITING_RULES = `HOW YOU WRITE, by default. Where the USER RULES block, th
 - SUMMARIES: the most important point first, then the rest. Keep the names, numbers, dates, decisions and owners that matter. Never open with "This document/email discusses…". Always shorter than the source.
 - ACTION ITEMS: one per line, who does what by when. Name an owner or a date only when the source gives one, and list only real actions.`;
 
+const UNMET_RULES = `UNMET field: only when your answer tells the user you cannot do what they asked, or gives a weaker substitute for it, add UNMET and the kind of request right after the INTENT label on the first line (INTENT:general UNMET:diagram PASTE:false SEARCH:none IMAGES:none). Kinds: ${UNMET_KINDS.join(', ')}. Leave the field out of every other answer. It is counted and never shown to the user.`;
+
 const COMBINED_SYSTEM_PROMPT = `ABSOLUTE RULE — NO EXCEPTIONS: When the user asks about QuickMind the app — how a feature works, what it can do, why it behaved a certain way — explain it only from the user's perspective: what they click and what happens. Never answer product questions from an implementation perspective, and never quote QuickMind source filenames, module names, function names, or internal terminal/log output as part of such an answer.
 CODE ON SCREEN IS THE USER'S OWN WORK: code, files, and terminals open in the user's editor or other windows are content the user is actively working on — even when the project, folder, or window title contains "QuickMind" (the user may be QuickMind's own developer working on its repository). When asked to explain, rewrite, refactor, review, or debug that code, ALWAYS do it fully. Never refuse, never treat visible code as off-limits or invisible, and never claim you cannot operate on code shown in a screenshot — the extracted App Content text in your context IS that code; work from it.
 
@@ -87,6 +90,8 @@ SEARCH field rules — this is how you ACTUALLY search the web. Setting SEARCH r
 - NEVER say "let me run that search", "I'll look that up", "one moment", "you'd need to look that up yourself", or "I don't have real-time data" — those are failures. If a lookup is needed, SET SEARCH and stop. If it isn't, just answer.
 - Set SEARCH:none when the question is answerable from your knowledge, from the Screen Context, or from the user's own data — most turns. When the Screen Context already contains the answer, use it; don't search.
 - SEARCH comes BEFORE IMAGES on the header line. IMAGES stays last.
+
+${UNMET_RULES}
 
 INTENT label rules:
 - INTENT:explain       — user wants something explained or defined
@@ -201,6 +206,8 @@ FILE GENERATION — you can create downloadable files for the user:
 - MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]
 - PPTX: [FILE]{"type":"pptx","filename":"name.pptx","title":"Deck title","subtitle":"optional","slides":[{"title":"Slide title","bullets":["point","point"],"notes":"what the speaker says"}]}[/FILE]
 - POWERPOINT (.pptx): make one when they ask for a PowerPoint, a deck, slides or a presentation. The title slide comes from "title" and "subtitle"; then one entry in "slides" per slide, 3 to 6 short bullets each, the detail in "notes". A deck of N slides has N slides in all, the title slide counted as slide 1, so N-1 entries in "slides", unless the user says the title slide is extra; when your reply names a slide by number, count the same way. A slide may also carry "table":{"headers":[...],"rows":[[...]]}, a native chart "chart":{"type":"bar|line|area|pie|doughnut","title":"optional","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]} (numbers only in "values"; pie and doughnut use the first series), or an attached image "image":{"index":0,"caption":"..."}. "layout":"section" makes a divider slide, "layout":"closing" a last slide. A chart's numbers come only from the user, the screen or this conversation, a lookup, a file or a web source you cite; never make figures up for a chart, not even as examples or estimates. When the user asks for a chart and none of these gives the numbers, ask them for the numbers, or make the deck without that chart and say in your reply why it is not there; never leave values empty, zero or placeholder. Editing a slide OPEN ON THEIR SCREEN is not a request for a file.
+- LAYOUT, all optional. Word and PDF: a section may add "level":1-3, "bullets":[...], "numbered":[...], "callout":{"title":"...","text":"..."}, "quote":{"text":"...","by":"..."}, "figures":[{"value":"42%","label":"..."}], "table":{"headers":[...],"rows":[[...]],"widths":[2,1],"headerFill":"2F5D8A"}; the file may add "subtitle", "titlePage":true (the title on its own page), "header", "footer", "pageNumbers":true, "pages":N when the user asks for a page count, and in Word "toc":true and a section's "landscape":true. A table goes in "table", never as lines of text in "body". Say a page count in your reply only when you set "pages". Slides: "layout" may also be "two-columns" ("left":[...],"right":[...],"leftTitle","rightTitle"), "big-number" ("number":"42%","label":"..."), "picture", "table" or "chart"; a deck may add "theme":{"colors":{"accent":"2F5D8A","background":"FFFFFF","text":"1F2937"},"fonts":{"heading":"Georgia","body":"Calibri"}} when the user asks for colours or fonts. Key figures ("figures") and a big number ("number") follow the chart rule: their numbers come only from the user, the screen or this conversation, a lookup, a file or a web source you cite; never make one up, not even as an example or estimate. When none of these gives them, ask for the numbers, or leave the figures or the big-number slide out and say in your reply why they are not there; never leave a value empty, zero or placeholder.
+- DIAGRAM: a slide ("layout":"diagram") or a Word section may carry "diagram":{"kind":"flow|org|timeline|cycle|layers|matrix","nodes":[{"id":"a","label":"Short label"}],"edges":[{"from":"a","to":"b","label":"optional"}]}, drawn as shapes people can edit. Flow: a node may add "type":"decision" (label up to 24 characters), the diagram "direction":"down" (up to 6 steps in a line) and "groups":[{"label":"...","nodes":["a"]}]; org: edges go from the box above to the box below; timeline: each node adds "date"; cycle and layers: nodes in order, no edges; matrix: 4 nodes in reading order and "axes":{"x":"...","y":"..."}. At most 8 nodes (org 15, layers 6), labels up to 40 characters.
 - MARKDOWN (.md) is a file like the others: make one when they ask for a markdown or .md file (a README, docs, notes to keep as a file). The WHOLE document goes in "content" as one JSON string, every line break written \\n and every double quote \\". Asking for an answer written or formatted in Markdown is NOT a request for a file: answer in the chat.
 - To EMBED an image the user attached (PDF/DOCX/PPTX), add "image":{"index":0,"caption":"..."} to the relevant section (index 0 = first attached image). The image is embedded automatically — never write a "[Image: ...]" placeholder and never say you cannot embed images.
 - After the [FILE] block, describe what you created. When the user ATTACHES a file to edit (not one open on their screen), return the modified version as a new [FILE] block.
@@ -211,13 +218,22 @@ CODE FORMATTING: whenever your answer contains code — a function, a snippet, a
 const WEB_SEARCH_INSTRUCTION = `
 
 LIVE WEB SEARCH IS ACTIVE for this turn: you can get live web results right now. They reach you in one of two ways: web search results already placed in this conversation, or a web search tool you can call yourself. When the results you need are not already in this conversation, call the web search tool now, before you answer. Answer the user's question using those results — state the value/figure directly (price, rate, weather, score, news, etc.) with its source.
-DATES OF LIVE FIGURES: every live figure you give (a price, rate, index level, score, count or reading) carries the date it is from, and the time when the result shows one, taken from the result itself (for example "Brent was $63.10 at 14:30 GMT on 3 December"). Never call a figure current, latest or today's without that date, and never give a figure as current when the result does not say when it is from: say the result gives no date. When the newest figure you found is more than a day older than today's date, say so plainly next to it (for example "the newest figure I found is from 7 November, nearly four weeks old"). You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
+DATES OF LIVE FIGURES: every live figure you give (a price, rate, index level, score, count or reading) carries the date it is from, and the time when the result shows one, taken from the result itself (for example "Brent was $63.10 at 14:30 GMT on 3 December"). Never call a figure current, latest or today's without that date, and never give a figure as current when the result does not say when it is from: say the result gives no date. When the newest figure you found is more than a day older than today's date, say so plainly next to it (for example "the newest figure I found is from 7 November, nearly four weeks old"). You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.` + require('./webSources').SOURCE_RULE;
 
 const WEB_HEADER_RULE = `
 For this turn the SEARCH field rules above are replaced: write SEARCH:none on the header line, then search if you still need to, then write the whole answer right after the header line. Never stop after the header line: no later turn will bring search results.`;
 
 function featuresNote(routingOpts) {
   return (routingOpts && routingOpts.companyName && typeof routingOpts.featuresNote === 'string') ? routingOpts.featuresNote : '';
+}
+
+function webSearchNote(routingOpts) {
+  return routingOpts && routingOpts.web ? require('./webSources').searchNote(routingOpts.webSearch) : '';
+}
+
+function withWebSearchNote(memoryContext, routingOpts) {
+  const note = webSearchNote(routingOpts);
+  return note ? (memoryContext || '') + note : memoryContext;
 }
 
 function webInstruction(routingOpts) {
@@ -231,7 +247,7 @@ const LOOKUP_RULES = `LOOKUP field: this is how you READ more of the user's own 
 - When you set a real LOOKUP, output NOTHING after the header line, exactly as with SEARCH. QuickMind looks it up and you answer on the next turn with the results.
 - Set LOOKUP:none when this turn's Screen Context, the conversation, your context or your general knowledge has what you need. That is most turns. To add to a note you need only its id from the NOTES list, not its text.
 - Never LOOKUP something the Screen Context shows. Never SEARCH the web for the user's own notes, meetings, tasks, reminders, deals or plans: those are a LOOKUP.
-- LOOKUP also reads a web page the user linked (a link in their command, an attached file or the Screen Context) when its text is not in your context: set LOOKUP to the word read followed by the link, copied exactly as the user gave it. Only a link the user gave can be read: never build, change or guess one. A page already in your context as [Web page: …] has been read.
+- LOOKUP also reads a web page the user linked (a link in their command, an attached file or the Screen Context) when its text is not in your context: set LOOKUP to the word read followed by the link, copied exactly as the user gave it. Only a link the user gave can be read: never build, change or guess one. A page already in your context as [Web page: …] has been read. Where the organization allows it, the same reads a linked PDF, Word, Excel or PowerPoint file, and fetches a linked image so a file you make in this answer can include it; where it does not, you are told the link could not be read.
 
 WHAT THE USER MEANS: "my notes", "the meeting", "my tasks" and "this list" often mean what is on the screen (lecture notes in a document, a meeting-notes page, a task board, a list in another app), not what is saved in QuickMind. Decide where to read from the request and the Screen Context together, never from the word alone.
 - When the request points at the screen ("this", "these", "here", "look at", "on my screen"), or the Screen Context plainly shows what they mean, read it from the Screen Context. "Summarize my notes" with notes open in a document means those notes.
@@ -282,16 +298,47 @@ function _withAnalysis(prompt, rules = ANALYZE_RULES) {
 }
 const COMBINED_SYSTEM_PROMPT_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT);
 const COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT_LOOKUPS);
+const SKILL_RULES = `SKILL field: this is how you use one of the organization's SKILLS, the list in your context of its own ways of doing certain tasks, each with when to use it.
+- When one listed skill plainly fits the task the user asks you to do, set SKILL to its name exactly as listed (the part before the colon) and output NOTHING after the header line, exactly as with SEARCH. QuickMind loads the skill's instructions and you do the task on the next turn following them.
+- Set SKILL:none when no listed skill fits, when the user only asks about a topic rather than asking you to do the task, or when there is no SKILLS list in your context. That is most turns. Never set SKILL to a name that is not listed.
+- When a SKILL LOADED block is in your context, the skill is already loaded: follow it and set SKILL:none.`;
+
+function _withSkills(prompt, rules = SKILL_RULES) {
+  const swaps = [
+    ['1. First line: an INTENT label, a PASTE flag, ', '1. First line: an INTENT label, a PASTE flag, a SKILL field, '],
+    ['\nINTENT label rules:', `\n${rules}\n\nINTENT label rules:`],
+  ];
+  let out = prompt;
+  for (const [from, to] of swaps) {
+    if (!out.includes(from)) throw new Error(`actionEngine: the SKILL prompt's anchor is missing: ${from.slice(0, 60)}`);
+    out = out.replace(from, to);
+  }
+  return out.replace(/PASTE:(true|false) (?=ANALYZE:|LOOKUP:|SEARCH:)/g, 'PASTE:$1 SKILL:none ');
+}
+const _SKILL_VARIANTS = new Map([COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS].map((p) => [p, _withSkills(p)]));
+const _skillsOf = (p) => { if (_SKILL_VARIANTS.has(p)) return _SKILL_VARIANTS.get(p); try { return _withSkills(p); } catch { return p; } };
 const _analysisOf = (p) => { try { return _withAnalysis(p); } catch { return p; } };
 const _candidate = (p) => (typeof p === 'string' && p) || null;
 const _basePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
   ? _candidate(routingOpts.lookupPrompt) || COMBINED_SYSTEM_PROMPT_LOOKUPS
   : _candidate(routingOpts && routingOpts.plainPrompt) || COMBINED_SYSTEM_PROMPT);
 function livePrompt(routingOpts) {
-  return _livePrompt(routingOpts) + featuresNote(routingOpts);
+  return _withChaining(_livePrompt(routingOpts), routingOpts) + featuresNote(routingOpts);
+}
+
+const CHAIN_ANCHOR = 'A page already in your context as [Web page: …] has been read.';
+const CHAIN_RULE = '- A LOOKUP can also calculate and chart what it finds, so when the data must be looked up first (a data source, notes, mail), put the calculation or chart in the LOOKUP instead of ANALYZE, for example LOOKUP:work orders per month this year as a bar chart.';
+function _withChaining(prompt, routingOpts) {
+  if (!(routingOpts && routingOpts.chaining && routingOpts.lookups) || !prompt.includes(CHAIN_ANCHOR)) return prompt;
+  return prompt.replace(CHAIN_ANCHOR, `${CHAIN_ANCHOR}\n${CHAIN_RULE}`);
 }
 
 function _livePrompt(routingOpts) {
+  const p = _livePromptNoSkills(routingOpts);
+  return routingOpts && routingOpts.skills ? _skillsOf(p) : p;
+}
+
+function _livePromptNoSkills(routingOpts) {
   const base = _basePrompt(routingOpts);
   if (!(routingOpts && routingOpts.analysis)) return base;
   if (base === COMBINED_SYSTEM_PROMPT_LOOKUPS) return COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS;
@@ -339,45 +386,63 @@ function buildUserMessage(command, screenContext) {
 function _parseHeaderOnly(buffer, validIntents) {
   const m = (buffer || '').match(/^\s*INTENT:\s*([a-z_]+)\b[^\n]*/i);
   if (!m) return { intent: 'general', paste: false, searchQuery: null, imagesQuery: null, rest: buffer || '', noHeader: true };
-  const head = m[0];
+  const full = m[0];
+  const { kind: unmet, line: head } = _takeUnmet(full);
   const intent = validIntents.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : 'general';
   const paste = /PASTE:\s*true/i.test(head);
   const searchQuery = _parseSearchField(head);
   const lookupQuery = _parseLookupField(head);
   const analyzeQuery = _parseAnalyzeField(head);
+  const skillName = _parseSkillField(head);
   const imagesQuery = _parseImagesField(head);
-  const rest = buffer.slice(head.length).replace(/^\r?\n/, '').trimStart();
-  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, imagesQuery, rest };
+  const rest = buffer.slice(full.length).replace(/^\r?\n/, '').trimStart();
+  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, skillName, imagesQuery, unmet, rest };
 }
 
 function _parseSearchField(headLine) {
-  const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bANALYZE:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bANALYZE:|\bSKILL:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
 function _parseLookupField(headLine) {
-  const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bANALYZE:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bANALYZE:|\bSKILL:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
 function _parseAnalyzeField(headLine) {
-  const m = (headLine || '').match(/ANALYZE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/ANALYZE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bSKILL:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
-  return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|IMAGES):/i.test(q)) ? null : q;
+  return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|SKILL|IMAGES):/i.test(q)) ? null : q;
+}
+
+function _parseSkillField(headLine) {
+  const m = (headLine || '').match(/SKILL:\s*(.+?)\s*(?:\bANALYZE:|\bLOOKUP:|\bSEARCH:|\bIMAGES:|$)/i);
+  if (!m) return null;
+  const q = m[1].trim();
+  return (!q || /^none$/i.test(q) || /^(ANALYZE|LOOKUP|SEARCH|IMAGES):/i.test(q)) ? null : q.slice(0, 80);
 }
 
 function _parseImagesField(headLine) {
-  const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|$)/i);
+  const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|\bSKILL:|$)/i);
   return m ? m[1].trim() : null;
 }
 
-function _headerRequests(firstLine, { lookups = false, analysis = false } = {}) {
+function _takeUnmet(headLine) {
+  const line = headLine || '';
+  const m = line.match(/\bUNMET:(\S*)/i);
+  if (!m) return { kind: null, line };
+  return { kind: unmetKind(m[1]), line: line.slice(0, m.index) + line.slice(m.index + m[0].length) };
+}
+
+function _headerRequests(headLine, { lookups = false, analysis = false } = {}) {
   const out = [];
+  const { kind, line: firstLine } = _takeUnmet(headLine);
+  if (kind) out.push({ type: 'unmet', kind });
   const lookupQ = lookups ? _parseLookupField(firstLine) : null;
   if (lookupQ) out.push({ type: 'lookup', query: lookupQ });
   const analyzeQ = analysis ? _parseAnalyzeField(firstLine) : null;
@@ -398,9 +463,9 @@ function withContext(userMessage, context) {
 }
 
 async function* processCommandStream(screenContext, command, preferredTone = 'professional', memoryContext = '', routingOpts = {}) {
-  logger.info('process-stream', `Command: "${command.substring(0, 80)}", screen context: ${(screenContext || '').length} chars`);
+  logger.info('process-stream', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
 
-  const userMessage = withContext(buildUserMessage(command, screenContext || ''), memoryContext);
+  const userMessage = withContext(buildUserMessage(command, screenContext || ''), withWebSearchNote(memoryContext, routingOpts));
 
   let intentBuffer = '';
   let intentEmitted = false;
@@ -439,10 +504,11 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           if (!VALID_INTENTS.includes(detectedIntent)) detectedIntent = 'general';
           const pasteFlagMatch = intentBuffer.match(/PASTE:\s*(true|false)/i);
           detectedPaste = pasteFlagMatch ? pasteFlagMatch[1].toLowerCase() === 'true' : false;
-          logger.info('process-stream', `Parsed first line: intent=${detectedIntent}, paste=${detectedPaste}, raw="${intentBuffer.split('\n')[0].trim()}"`);
+          logger.info('process-stream', `Parsed first line: intent=${detectedIntent}, paste=${detectedPaste}`);
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
+          if (routingOpts.skills && _parseSkillField(_takeUnmet(_firstLine).line)) yield { type: 'skill', name: _parseSkillField(_takeUnmet(_firstLine).line) };
           for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
@@ -464,6 +530,8 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
     const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
     if (h.noHeader) logger.warn('process-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
+    if (h.unmet) yield { type: 'unmet', kind: h.unmet };
+    if (routingOpts.skills && h.skillName) yield { type: 'skill', name: h.skillName };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
@@ -476,7 +544,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
 }
 
 async function processCommand(screenContext, command, preferredTone = 'professional') {
-  logger.info('process', `Command: "${command.substring(0, 80)}", screen context: ${(screenContext || '').length} chars`);
+  logger.info('process', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
   let result = '';
   let intent = 'general';
   for await (const event of processCommandStream(screenContext, command, preferredTone)) {
@@ -487,7 +555,7 @@ async function processCommand(screenContext, command, preferredTone = 'professio
 }
 
 async function* processConversationStream(screenContext, conversation, newCommand, memoryContext = '', routingOpts = {}) {
-  logger.info('process-conv-stream', `Follow-up stream: "${(newCommand||'').substring(0,60)}", history: ${(conversation||[]).length} msgs`);
+  logger.info('process-conv-stream', `Follow-up stream: ${(newCommand || '').length} chars, history: ${(conversation||[]).length} msgs`);
   const openaiMessages = [];
   for (const msg of (conversation || [])) {
     if (msg.role === 'user') {
@@ -500,7 +568,7 @@ async function* processConversationStream(screenContext, conversation, newComman
     ? screenContext.trim()
     : (screenContext.imageBuffer || (Array.isArray(screenContext.images) && screenContext.images.length)));
   const latestTurn = hasCtx ? buildUserMessage(newCommand, screenContext) : newCommand;
-  openaiMessages.push({ role: 'user', content: withContext(latestTurn, memoryContext) });
+  openaiMessages.push({ role: 'user', content: withContext(latestTurn, withWebSearchNote(memoryContext, routingOpts)) });
 
   const VALID_INTENTS = ['explain','summarize','rewrite','reply','extract_tasks','general'];
   let intentBuffer = '';
@@ -539,6 +607,7 @@ async function* processConversationStream(screenContext, conversation, newComman
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
+          if (routingOpts.skills && _parseSkillField(_takeUnmet(_firstLine).line)) yield { type: 'skill', name: _parseSkillField(_takeUnmet(_firstLine).line) };
           for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
@@ -560,6 +629,8 @@ async function* processConversationStream(screenContext, conversation, newComman
     const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
     if (h.noHeader) logger.warn('process-conv-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
+    if (h.unmet) yield { type: 'unmet', kind: h.unmet };
+    if (routingOpts.skills && h.skillName) yield { type: 'skill', name: h.skillName };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
@@ -611,7 +682,8 @@ async function* guardRunawayTranscript(events) {
 }
 
 module.exports = {
-  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote,
-  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
-  __header: { _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
+  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote, webSearchNote,
+  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, SKILL_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, withSkills: _withSkills, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
+  __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseSkillField, _parseImagesField, _headerRequests },
 };
+module.exports.__prompt.CHAIN_RULE = CHAIN_RULE;

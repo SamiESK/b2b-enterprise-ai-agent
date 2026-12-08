@@ -33,10 +33,14 @@ async function saveConversation(userId, conv) {
 
     if (msgs.length > 0) {
       await client.query('DELETE FROM messages WHERE conversation_id = $1', [conv.id]);
-      const values = msgs.map((_, i) => `($${i * 4 + 1}, $${i * 4 + 2}, $${i * 4 + 3}, $${i * 4 + 4})`).join(', ');
-      const params = msgs.flatMap((m, i) => [conv.id, m.role, m.content, i]);
+      const { forHistory } = require('../answerPictures');
+      const values = msgs.map((_, i) => `($${i * 5 + 1}, $${i * 5 + 2}, $${i * 5 + 3}, $${i * 5 + 4}, $${i * 5 + 5}::jsonb)`).join(', ');
+      const params = msgs.flatMap((m, i) => {
+        const pictures = m.role === 'assistant' ? forHistory(m.pictures) : [];
+        return [conv.id, m.role, m.content, i, pictures.length ? JSON.stringify(pictures) : null];
+      });
       await client.query(
-        `INSERT INTO messages (conversation_id, role, content, position) VALUES ${values}`,
+        `INSERT INTO messages (conversation_id, role, content, position, pictures) VALUES ${values}`,
         params
       );
     }
@@ -63,6 +67,7 @@ async function clearConversations(userId, { allData = false } = {}) {
   await require('../memory').forgetAllConversations(userId);
   await require('../usageLedger').unlinkUser(userId, { person: allData === true, db: pool });
   await pool.query('DELETE FROM conversations WHERE user_id = $1', [userId]);
+  if (allData === true) await require('../skillProposals').forgetPerson(userId, { db: pool });
 }
 
 async function fetchConversations(userId, { limit, offset = 0 } = {}) {
@@ -81,7 +86,7 @@ async function fetchConversations(userId, { limit, offset = 0 } = {}) {
 
   const ids = convRes.rows.map(r => r.id);
   const msgRes = await pool.query(
-    `SELECT conversation_id, role, content, position, created_at
+    `SELECT conversation_id, role, content, position, pictures, created_at
      FROM messages
      WHERE conversation_id = ANY($1)
      ORDER BY conversation_id, position`,
@@ -94,6 +99,7 @@ async function fetchConversations(userId, { limit, offset = 0 } = {}) {
     msgMap[m.conversation_id].push({
       role: m.role,
       content: m.content,
+      ...(Array.isArray(m.pictures) && m.pictures.length ? { pictures: m.pictures } : {}),
       ...(m.created_at ? { ts: m.created_at.toISOString() } : {}),
     });
   }

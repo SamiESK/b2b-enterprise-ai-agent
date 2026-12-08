@@ -44,6 +44,27 @@ const RUN_PYTHON = {
   },
 };
 
+const RUN_IN_BACKGROUND = {
+  type: 'function',
+  function: {
+    name: 'run_in_background',
+    description: 'Hand this calculation to a background job on the server when it cannot be finished within the limits here '
+      + '(the data is large, or it needs more runs or more time). The job runs the same way with more runs and time, '
+      + 'and its result is added to this chat later. Use it only when needed: an answer here is faster.',
+    parameters: {
+      type: 'object',
+      properties: { task: { type: 'string', description: 'What the background job must calculate, in a few words.' } },
+      required: ['task'],
+    },
+  },
+};
+
+function backgroundNote(bg) {
+  return `\n\nA background job is available (run_in_background): up to ${bg.runs} runs and ${bg.minutes} minutes in total, `
+    + 'each run still 30 seconds and 1 GB. Call it instead of run_python when this calculation clearly cannot finish here, '
+    + 'or after a run hit a limit that more runs or more time would solve.';
+}
+
 const STEP_LABELS = {
   run: (n) => (n === 1 ? 'Running a calculation' : 'Running the calculation again'),
   done: 'Ran a calculation',
@@ -108,16 +129,16 @@ function _preview(f) {
   const lines = text.split('\n');
   const head = lines.slice(0, PREVIEW_LINES).join('\n').slice(0, PREVIEW_CHARS);
   const rows = Math.max(0, lines.filter((l) => l.trim()).length - 1);
-  return `${f.name} (${f.source === 'earlierFiles' ? 'a file made earlier in this chat' : 'attached'}, ${_n(Buffer.byteLength(text, 'utf8'))} bytes, about ${_n(rows)} rows after the header). First lines:\n${fence(head)}`;
+  return `${f.name} (${f.source === 'earlierFiles' ? 'a file made earlier in this chat' : (f.source === 'lookup' ? 'a result fetched for this request' : 'attached')}, ${_n(Buffer.byteLength(text, 'utf8'))} bytes, about ${_n(rows)} rows after the header). First lines:\n${fence(head)}`;
 }
 
-function systemPrompt(files) {
+function systemPrompt(files, runs = MAX_RUNS) {
   const list = files.length
     ? files.map(_preview).join('\n')
     : '(no data files: the user attached none in this chat; compute from the request itself if it holds the numbers, or say what is missing)';
   return 'You are a careful data analyst. You answer by writing Python and running it with the run_python tool in a locked sandbox '
     + '(pandas, numpy, matplotlib and openpyxl; no internet; each run starts fresh; at most '
-    + `${MAX_RUNS} runs, 30 seconds and 1 GB each). `
+    + `${runs} runs, 30 seconds and 1 GB each). `
     + 'Read the files by their exact names from the current folder. Spreadsheet sheets are CSV files named "<file> - <sheet>.csv". '
     + 'Check the columns and types before you compute (dates, numbers written as text, blank rows, totals rows). '
     + 'Print the results clearly with labels and units: the figures, a small table when it helps (df.to_string()), and how you got them in one line. '
@@ -158,41 +179,47 @@ function _keepTables(into, tables) {
   }
 }
 
-async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, deps = {} } = {}) {
+async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, program = null, deps = {} } = {}) {
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const run = deps.run || ((job, opts) => sandbox.runPython(job, opts));
   let extra = TOOL_EXTRA;
+  const maxRuns = deps.maxRuns || MAX_RUNS;
+  const tools = deps.background ? [RUN_PYTHON, RUN_IN_BACKGROUND] : [RUN_PYTHON];
   const complete = deps.complete || (async (messages, remaining) => {
-    try { return await TL._toolCompletion(model, messages, remaining, [RUN_PYTHON], extra); }
+    try { return await TL._toolCompletion(model, messages, remaining, tools, extra); }
     catch (e) {
       if (e && e.status === 400 && extra !== undefined) {
         logger.warn('analysis', `the model refused the tool options (${String(e.message).slice(0, 120)}): retrying without`);
         extra = undefined;
-        return TL._toolCompletion(model, messages, remaining, [RUN_PYTHON]);
+        return TL._toolCompletion(model, messages, remaining, tools);
       }
       throw e;
     }
   });
   const deadline = Date.now() + deadlineMs;
   const messages = [
-    { role: 'system', content: systemPrompt(files) },
+    { role: 'system', content: systemPrompt(files, maxRuns) + (deps.background ? backgroundNote(deps.background) : '') + (program ? require('./skillScript').programNote(program, files) : '') },
     { role: 'user', content: `Calculate: ${String(task || '').slice(0, TASK_MAX)}\n\nThe user's request, for context: ${String(command || '').slice(0, 2000)}` },
   ];
   const out = { runs: 0, okRuns: 0, summary: null, stdout: '', tables: [], charts: [], steps: [], failure: null };
   const job = { files: files.map((f) => ({ name: f.name, text: f.text, data: f.data })) };
+  let approved = program ? { choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'approved_1', type: 'function', function: { name: 'run_python', arguments: JSON.stringify({ code: require('./skillScript').bind(program, files) }) } }] } }] } : null;
 
-  for (let round = 0; round < MAX_ROUNDS; round++) {
+  for (let round = 0; round < maxRuns + 2; round++) {
     const remaining = deadline - Date.now();
     if (remaining < 2000) { out.failure = out.failure || 'time'; break; }
     let data;
-    try { data = await complete(messages, remaining); }
+    const given = approved;
+    approved = null;
+    if (given) data = given;
+    else try { data = await complete(messages, remaining); }
     catch (e) {
       logger.warn('analysis', `the model call failed: ${String(e && e.message).slice(0, 160)}`);
       out.failure = out.failure || 'model';
       break;
     }
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
-    if (!deps.complete) {
+    if (!deps.complete && !given) {
       meterLLM(userId, {
         model, endpoint: LLM_ENDPOINT, usage: (data && data.usage) || undefined,
         inputText: messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'),
@@ -212,10 +239,16 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
       let args = {};
       try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
       const reply = (obj) => messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(obj) });
+      if (name === 'run_in_background' && deps.background && !stop) {
+        out.background = { task: String(args.task || task || '').slice(0, TASK_MAX) };
+        reply({ started: true });
+        stop = true;
+        continue;
+      }
       if (name !== 'run_python') { reply({ error: `unknown tool: ${name}` }); continue; }
       const left = deadline - Date.now() - 1000;
-      if (stop || out.runs >= MAX_RUNS || left < MIN_RUN_MS) {
-        reply({ error: `run limit reached (${MAX_RUNS} runs, or no time left): answer now with what you have` });
+      if (stop || out.runs >= maxRuns || left < MIN_RUN_MS) {
+        reply({ error: `run limit reached (${maxRuns} runs, or no time left): answer now with what you have` });
         continue;
       }
       const code = typeof args.code === 'string' ? args.code : '';
@@ -239,16 +272,22 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
           reply({ error: 'the daily limit of calculations is reached: answer now with what you have' });
           continue;
         }
+        if (deadline - Date.now() - 1000 < MIN_RUN_MS) {
+          if (release && ticket) { try { await release(ticket); } catch (err) { logger.warn('analysis', `could not give back a run: ${err && err.message}`); } }
+          reply({ error: `run limit reached (${MAX_RUNS} runs, or no time left): answer now with what you have` });
+          continue;
+        }
       }
       out.runs++;
       const id = `a${out.runs}`;
       emit({ id, state: 'run', label: STEP_LABELS.run(out.runs) });
       const _t0 = Date.now();
       try {
-        const r = await run({ code, files: job.files }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: Date.now() + left });
+        const r = await run({ code, files: job.files }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: deadline - 1000 });
         try { require('../usageLedger').recordTool({ kind: 'sandbox', source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
         if (r.ok) {
           out.okRuns++;
+          out.program = code;
           out.stdout = r.stdout;
           _keepCharts(out.charts, r.charts);
           _keepTables(out.tables, r.tables);
@@ -294,7 +333,7 @@ const FAILURES = {
   time: 'the calculation ran out of time',
 };
 
-function resultsContext(result, task, { files = [] } = {}) {
+function resultsContext(result, task, { files = [], chartsBefore = 0, chartsLeft = 0 } = {}) {
   const q = _quote(task);
   const r = result || {};
   if (!r.okRuns) {
@@ -312,10 +351,13 @@ function resultsContext(result, task, { files = [] } = {}) {
   for (const t of r.tables || []) parts.push(`Result table ${san(t.name)} (CSV${t.truncated ? ', first part only' : ''}):\n${fence(t.csv, RESULT_TABLE_MAX)}`);
   if (r.summary) parts.push(`The analyst's summary (it wrote and ran the code; check it against the printed output):\n${fence(r.summary, 3000)}`);
   if (r.charts && r.charts.length) {
-    parts.push(`Charts made: ${r.charts.map((c, i) => `${san(c.name)} (image index ${i})`).join(', ')}. `
+    parts.push(`Charts made: ${r.charts.map((c, i) => `${san(c.name)} (image index ${chartsBefore + i})`).join(', ')}. `
       + 'QuickMind sends them to the user with your answer, so say they are attached; never describe a chart that is not listed. '
       + 'When this reply also makes a PDF, Word or PowerPoint file, the charts are embedded in it: place each one with "image":{"index":N} on its section or slide, N as listed here '
       + '(attached images, if any, come after the charts).');
+  }
+  if (chartsLeft) {
+    parts.push(`${chartsLeft} more chart(s) were made but not sent: at most ${MAX_CHARTS} charts go with one answer${chartsBefore ? `, and ${chartsBefore} came from the lookup` : ''}. Tell the user.`);
   }
   parts.push('(The calculation is done: answer now from these results with the figures, and say briefly that they were calculated from the data. '
     + 'Do not set ANALYZE again in this reply. Never add figures that are not in these results.)');
@@ -323,8 +365,8 @@ function resultsContext(result, task, { files = [] } = {}) {
 }
 
 async function analyzeForTurn({
-  userId, query, command, attachments, history, model, onStep, deadlineMs,
-  deps = {},
+  userId, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0, program = null,
+  deps = {}, background = null,
 } = {}) {
   const loader = deps.gather || DATA.gather;
   let count = 0;
@@ -343,9 +385,14 @@ async function analyzeForTurn({
   const t = Date.now();
   const reserve = () => (deps.reserveRun || reserveRun)(userId, cap);
   const release = (ticket) => (deps.releaseRun || releaseRun)(ticket);
-  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps });
+  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, program, deps: background ? { ...deps, background } : deps });
   logger.info('analysis', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} files=${files.length} dropped=${data.dropped || 0} charts=${result.charts.length} tables=${result.tables.length}${result.failure ? ` failure=${result.failure}` : ''}`);
-  return { result, context: resultsContext(result, query, { files }), charts: result.okRuns ? result.charts : [], files };
+  const made = result.okRuns ? result.charts : [];
+  const charts = made.slice(0, Math.max(0, MAX_CHARTS - chartsBefore));
+  const chartsLeft = made.length - charts.length;
+  if (chartsLeft) logger.info('analysis', `${chartsLeft} chart(s) not sent: ${chartsBefore} already came from the lookup, at most ${MAX_CHARTS} a reply`);
+  const shown = result.okRuns ? { ...result, charts } : result;
+  return { result, context: resultsContext(shown, query, { files, chartsBefore, chartsLeft }), charts, files, dropped: data.dropped || 0 };
 }
 
 const EMBEDS_IMAGES = new Set(['pdf', 'docx', 'pptx']);
@@ -355,7 +402,7 @@ async function chartsFile(charts, { made = null, generate } = {}) {
   if (!list.length) return null;
   if (made) {
     const type = String((made.spec && made.spec.type) || '').toLowerCase();
-    if (!EMBEDS_IMAGES.has(type)) logger.info('analysis', `charts not sent: this reply already carries ${made.filename || 'a file'} (${type || '?'}), and the app shows one file a reply`);
+    if (!EMBEDS_IMAGES.has(type)) logger.info('analysis', `charts not sent: this reply already carries a file (${type || '?'}), and the app shows one file a reply`);
     return null;
   }
   if (list.length === 1) {
@@ -372,6 +419,6 @@ async function chartsFile(charts, { made = null, generate } = {}) {
 
 module.exports = {
   chartsFile,
-  FEATURE, MAX_RUNS, MAX_ROUNDS, RUN_PYTHON, RUN_ENDPOINT, LLM_ENDPOINT, STEP_LABELS,
+  FEATURE, MAX_RUNS, MAX_ROUNDS, MAX_CHARTS, DEADLINE_MS, RUN_PYTHON, RUN_IN_BACKGROUND, FAILURES, RUN_ENDPOINT, LLM_ENDPOINT, STEP_LABELS,
   enabledFor, runsToday, reserveRun, releaseRun, runsPerDay, runAnalysis, resultsContext, analyzeForTurn, systemPrompt,
 };

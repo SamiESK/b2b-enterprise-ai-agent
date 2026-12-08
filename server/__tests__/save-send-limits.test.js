@@ -8,13 +8,14 @@ let A;
 let D;
 let kept = null;
 let calls = [];
+const forOpts = [];
 let answer;
 const realFetch = globalThis.fetch;
 
 beforeAll(() => {
   savedGf = require.cache[gfPath];
   require.cache[gfPath] = { id: gfPath, filename: gfPath, loaded: true, exports: {
-    fileFor: async (userId, spec) => (kept && userId === 'u1' ? { ...kept, kept: true } : { filename: spec.filename, mime: 'application/pdf', buffer: Buffer.from('%PDF rebuilt'), kept: false }),
+    fileFor: async (userId, spec, opts) => (forOpts.push(opts), kept && userId === 'u1' ? { ...kept, kept: true } : { filename: spec.filename, mime: 'application/pdf', buffer: Buffer.from('%PDF rebuilt'), kept: false }),
   } };
   A = require('../integrations/actions');
   D = require('../integrations/driveUpload');
@@ -47,6 +48,12 @@ describe('the file sent or saved is the one that was made', () => {
     const sent = Buffer.from(JSON.parse(calls[0].body).raw, 'base64url').toString();
     expect(sent).toContain('filename="Trip.pdf"');
     expect(sent.length).toBeGreaterThan(2 * MB);
+  });
+
+  it('a file rebuilt for Gmail is built for the company of the person asking (#223)', async () => {
+    forOpts.length = 0;
+    await A.executeAction('google', 'send_email', 'tok', { to: 'dana@acme.com', subject: 'Trip', body: 'Here.', spec: SPEC }, { userId: 'u2', company: { id: 'c1' } });
+    expect(forOpts).toEqual([{ companyId: 'c1' }]);
   });
 
   it('the execute route hands the executor who is asking', () => {
