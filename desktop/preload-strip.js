@@ -46,6 +46,8 @@ contextBridge.exposeInMainWorld("stripAPI", {
   stripAudioLevel: (level) => ipcRenderer.send('strip:audio-level', level),
 
   openOverlayView: (viewId) => ipcRenderer.send("strip:open-overlay-view", viewId),
+  canvasOn: () => ipcRenderer.invoke("canvas:on", {}),
+  openCanvas: (spec) => ipcRenderer.send("canvas:open-from-strip", { spec }),
   openNote: (noteId) => ipcRenderer.send("strip:open-note", noteId),
   openTask: (ref) => ipcRenderer.send("strip:open-task", ref),
   openMeeting,
@@ -190,7 +192,7 @@ contextBridge.exposeInMainWorld("stripAPI", {
   onStep:          (cb) => ipcRenderer.on("strip-step", (_, data) => cb(data)),
   onFileReady:    (cb) => ipcRenderer.on("strip-file-ready",    (_, data) => cb(data)),
   downloadFile:   (filename, base64, opts) => ipcRenderer.invoke('file:download', { filename, base64, silent: !!(opts && opts.silent) }),
-  regenFile:      (spec)             => ipcRenderer.invoke('file:regen-from-spec', spec),
+  regenFile:      (spec, opts)=> ipcRenderer.invoke('file:regen-from-spec', spec, opts),
   saveToDrive:     (payload)         => ipcRenderer.invoke('google-drive:save', payload),
   connectIntegration: (provider)    => ipcRenderer.invoke('integrations:connect', { provider }),
   showInFolder:   (path)             => ipcRenderer.invoke('file:show-in-folder', path),
@@ -199,6 +201,9 @@ contextBridge.exposeInMainWorld("stripAPI", {
 
   onSearchStart:  (cb) => ipcRenderer.on("strip-search-start",  (_, data) => cb(data)),
   onSearchImages: (cb) => ipcRenderer.on("strip-search-images", (_, data) => cb(data)),
+  onPicture:      (cb) => ipcRenderer.on("strip-picture",       (_, data) => cb(data)),
+  fetchPicture:   (id)     => ipcRenderer.invoke('picture:fetch', id),
+  copyPicture:    (base64) => ipcRenderer.invoke('picture:copy', base64),
   onSources:      (cb) => ipcRenderer.on("strip-sources",       (_, data) => cb(data)),
   openExternalUrl: (url) => ipcRenderer.invoke("open-external-url", url),
 

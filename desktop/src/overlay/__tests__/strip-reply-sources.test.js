@@ -7,7 +7,7 @@ import path from 'path';
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (rel) => readFileSync(path.join(DESKTOP, rel), 'utf8');
 
-describe('every redraw of a saved strip reply passes its photos and sources', () => {
+describe('every redraw of a saved strip reply passes its photos, sources and pictures', () => {
   const calls = [];
   for (const f of ['src/strip/conv-renderer.js', 'src/strip/ipc-handlers.js']) {
     for (const m of read(f).matchAll(/_appendCompletedExchange\(([^;]*?)\);/g)) calls.push({ f, args: m[1] });
@@ -19,10 +19,10 @@ describe('every redraw of a saved strip reply passes its photos and sources', ()
       .toEqual(['conversation', 'msgs', 'priorMsgs']);
   });
 
-  it("each passes the reply's images and sources", () => {
+  it("each passes the reply's images, sources and pictures", () => {
     for (const c of redraws) {
       const list = c.args.match(/(\w+)\[i \+ 1\]\.content/)[1];
-      expect(c.args, `${c.f}: ${list}`).toMatch(new RegExp(`${list}\\[i \\+ 1\\]\\.images, ${list}\\[i \\+ 1\\]\\.sources$`));
+      expect(c.args, `${c.f}: ${list}`).toMatch(new RegExp(`${list}\\[i \\+ 1\\]\\.images, ${list}\\[i \\+ 1\\]\\.sources, ${list}\\[i \\+ 1\\]\\.pictures$`));
     }
   });
 });

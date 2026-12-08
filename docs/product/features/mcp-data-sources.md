@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-04 21:24 UTC
+Last updated: 2026-12-07 19:47 UTC
 Maintained by: EWP
 Status: draft
 
@@ -61,6 +61,13 @@ questions about company data.
   up another company.
 - The server's IT can change these numbers in the server settings
   (see the on-prem guide, "Data source limits").
+- Calculations and charts on data source results work when the company
+  has both `dataAnalysis` and `toolChaining` on: the lookup passes the
+  result to the sandbox as a file and the chart comes with the answer (see
+  [data analysis](data-analysis.md), #184). With either switch off, data
+  source results are read but not calculated on.
+- The file passed to a calculation holds the part of the answer that was
+  read (up to the 200,000 characters above), not more.
 - The catalogue is used when the tools' descriptions together are over
   12,000 characters (about 3,000 tokens). With two data sources of 9 and 30
   tools, the first step sends about 4,900 characters instead of 27,600.
@@ -72,5 +79,6 @@ questions about company data.
   [data analysis](data-analysis.md) (#23).
 
 ## Related
+- [Long tasks](long-tasks.md): how a data source says an answer will take minutes (the job convention)
 - [Admin console](admin-console.md), [Integrations](integrations.md)
-- #23
+- #23, #167, #184

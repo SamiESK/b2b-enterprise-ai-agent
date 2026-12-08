@@ -138,7 +138,7 @@ async function markStatus(companyId, provider, status) {
   if (!rowCount) return;
   const label = R.LABELS[provider] || provider;
   if (status === 'ok') logger.info('company-key', `company ${companyId}: its ${label} key works again`);
-  else logger.warn('company-key', `company ${companyId}: its ${label} key is now "${status}"; its people's AI on it is stopped until an admin fixes it in Admin › AI models & keys`);
+  else logger.warn('company-key', `company ${companyId}: its ${label} key is now ${status}; its people's AI on it is stopped until an admin fixes it in Admin › AI models & keys`);
 }
 
 async function removeKey(companyId, provider = null) {

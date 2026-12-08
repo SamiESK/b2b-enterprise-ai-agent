@@ -329,7 +329,7 @@ const authApi = ipcAuth.register({
   clipboardAndCapture,
 });
 
-ipcFiles.register({});
+ipcFiles.register({ api: () => require(path.join(serverPath, 'apiClient')) });
 ipcShare.register();
 try { require('./ipc/insightsIcons').register(); } catch (e) { console.warn('[insights-icons] register failed:', e.message); }
 
@@ -360,6 +360,7 @@ try { require('./ipc/aiApps').register({ api: require(path.join(serverPath, 'api
 try { require('./ipc/enterprise').register({ ipcMain, api: require(path.join(serverPath, 'apiClient')), auth: authApi }); } catch (e) { console.warn('[enterprise] register failed:', e.message); }
 try { require('./ipc/companyPolicy').register({ ipcMain, BrowserWindow }); } catch (e) { console.warn('[company-policy] register failed:', e.message); }
 try { require('./ipc/aiKeys').register({ api: require(path.join(serverPath, 'apiClient')) }); } catch (e) { console.warn('[ai-keys] register failed:', e.message); }
+try { require('./ipc/canvas').register({ ipcMain, api: require(path.join(serverPath, 'apiClient')), state: require('./lib/appState'), activateMainWindow: require('./lib/windowManager').activateMainWindow }); } catch (e) { console.warn('[canvas] register failed:', e.message); }
 try {
   const _driveApi = require(path.join(serverPath, 'apiClient'));
   ipcMain.handle('google-drive:save', (_e, payload) => {
@@ -371,6 +372,7 @@ try {
     return _driveApi.saveFileToDrive(p);
   });
 } catch (e) { console.warn('[drive-save] register failed:', e.message); }
+try { require('./ipc/pictures').register({ ipcMain, api: require(path.join(serverPath, 'apiClient')), clipboard: require('electron').clipboard, nativeImage }); } catch (e) { console.warn('[pictures] register failed:', e.message); }
 ipcMeeting.register({ store, summarizeMeeting, resummarizeMeeting, getMeetings, getSubscription, liveNotes, liveChat: _liveChat });
 require('./ipc/dailyBrief').register({ store, getDailyBrief });
 ipcMagicDot.register({ store, streamAICommand, streamQuickDot, getQuickDotPromptsAPI, saveQuickDotPromptAPI, deleteQuickDotPromptAPI, resetQuickDotPromptsAPI });
