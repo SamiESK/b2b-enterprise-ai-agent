@@ -8,6 +8,7 @@ import { makeSpeakBtn, speak, ttsStreamReset, ttsStreamFeed, ttsStreamFlush } fr
 import { renderMarkdown, renderReply } from '../shared/markdown.js';
 import { openImageLightbox, buildImageGrid } from '../shared/image-lightbox.js';
 import { renderCitations } from '../shared/citations.js';
+import { placePictures } from '../shared/inline-pictures.js';
 import { parseUtcInstant } from '../shared/message-time.js';
 import { stripControlBlocks, normalizeControlMarkers } from '../shared/control-blocks.js';
 import { hasDraft, stripDraftMarkers, emailWithoutBlock } from '../shared/drafts.js';
@@ -703,7 +704,20 @@ function _clampLongUser(span) {
   span.after(more);
 }
 
-export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx, userImage, animate = false, userMsg = null, aiImages = null, aiSources = null) {
+export const stripPictureApi = {
+  fetchPicture: (id) => window.stripAPI.fetchPicture(id),
+  downloadFile: (name, base64) => window.stripAPI.downloadFile(name, base64),
+  copyPicture: (base64) => window.stripAPI.copyPicture(base64),
+  onSettled: () => { try { adjustHeight(); } catch {} },
+};
+
+export function placeStripPictures(bubble, pictures) {
+  if (!bubble || !Array.isArray(pictures) || !pictures.length) return null;
+  const text = bubble.querySelector('.conv-md, .conv-artifact-body');
+  return placePictures(bubble, pictures, stripPictureApi, { after: text && text.parentElement === bubble ? text : null });
+}
+
+export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx, userImage, animate = false, userMsg = null, aiImages = null, aiSources = null, aiPictures = null) {
   const wrap = document.createElement('div');
   wrap.className = animate ? 'conv-exchange conv-exchange--enter' : 'conv-exchange';
   const uBubble = document.createElement('div');
@@ -817,6 +831,7 @@ export function _appendCompletedExchange(userText, aiText, intent, aiTs, turnIdx
   }
 
   try { renderCitations(aBubble, Array.isArray(aiSources) ? aiSources : []); } catch { }
+  placeStripPictures(aBubble, aiPictures);
   for (const c of _histTaskCards) aBubble.appendChild(c);
 
   wrap.appendChild(uBubble);
@@ -830,7 +845,7 @@ export function renderConvThread() {
   setStreamingBubbleEl(null);
   for (let i = 0; i < conversation.length; i++) {
     if (conversation[i].role === 'user' && conversation[i + 1]?.role === 'assistant') {
-      _appendCompletedExchange(conversation[i].content, conversation[i + 1].content, null, conversation[i + 1].ts, i / 2, conversation[i].image, false, conversation[i], conversation[i + 1].images, conversation[i + 1].sources);
+      _appendCompletedExchange(conversation[i].content, conversation[i + 1].content, null, conversation[i + 1].ts, i / 2, conversation[i].image, false, conversation[i], conversation[i + 1].images, conversation[i + 1].sources, conversation[i + 1].pictures);
       i++;
     }
   }
@@ -845,6 +860,7 @@ export function beginStreamingBubble(userText, messageChips) {
   setFirstChunkReceived(false);
   window._qm_lastFileReady = null;
   window._qm_lastSources = null;
+  window._qm_lastPictures = null;
   window._qm_premiumExhausted = null;
   _run = null; _runMarks = {}; _fileMetaKey = '';
   try { window._qm_pauseTitleObserver && window._qm_pauseTitleObserver(); } catch {}
@@ -1319,6 +1335,10 @@ function _finishFinalize() {
       const _src = window._qm_lastSources;
       try { renderCitations(mdDiv, Array.isArray(_src) ? _src : []); } catch { }
       if (Array.isArray(_src) && _src.length) window._qm_lastSources = null;
+    }
+    if (Array.isArray(window._qm_lastPictures) && window._qm_lastPictures.length) {
+      placeStripPictures(_streamingBubbleEl, window._qm_lastPictures);
+      window._qm_lastPictures = null;
     }
     if (CFG.aiVoiceMode && snapshotText && snapshotText.trim() && !artifact) {
       try { ttsStreamFlush(snapshotText); } catch {}

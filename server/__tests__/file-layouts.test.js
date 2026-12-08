@@ -423,7 +423,7 @@ describe('the spec guard and the new fields', () => {
     expect(out.slides[2]).toBeNull();
     expect(spec.sections[0].level).toBe('2');
     for (const v of [null, undefined, 'text', 7, []]) expect(Guard.cleanSpec(v)).toBe(v);
-    expect(Guard.SLIDE_LAYOUTS).toEqual(['title', 'section', 'bullets', 'two-columns', 'picture', 'big-number', 'table', 'chart', 'closing']);
+    expect(Guard.SLIDE_LAYOUTS).toEqual(['title', 'section', 'bullets', 'two-columns', 'picture', 'big-number', 'table', 'chart', 'diagram', 'closing']);
   });
 
   it('a spec with bad values still makes its file, and layout switches are not counted as content', async () => {

@@ -817,6 +817,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _intentLabel = '';
     let _pasteDecision = false;
     let _shownImages = null;
+    let _shownPictures = [];
 
     let _sources = null;
     let _webFailed = false;
@@ -1514,11 +1515,16 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
     }
 
     if (_analysisCharts.length && !clientGone) {
+      _shownPictures = await require('../answerPictures').send(_analysisCharts, { userId, write: (e) => res.write(`data: ${JSON.stringify(e)}\n\n`) }).catch((e) => {
+        logger.warn('ai', `[pictures] not sent: ${e.message}`);
+        return [];
+      });
       const _chartsFile = await _AN.chartsFile(_analysisCharts, { made: _made.file }).catch((e) => {
         logger.warn('ai', `[analysis] charts file failed: ${e.message}`);
         return null;
       });
       if (_chartsFile) {
+        if (_shownPictures.length === _analysisCharts.length) _chartsFile.pictureIds = _shownPictures.map((p) => p.id);
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: _chartsFile })}\n\n`);
         logger.info('ai', `[analysis] sent ${_analysisCharts.length} chart(s) (${_chartsFile.size} bytes)`);
       }
@@ -1895,6 +1901,10 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         const _actType = (fullResponse.match(/ACTION_JSON:\s*\{[^}]*"type"\s*:\s*"([a-z_]+)"/) || [])[1];
         const _savedResponse = _stripped || _ACTION_SUMMARY[_actType] || 'Prepared an action for you to confirm.';
         const savedCount = await appendExchange(activeConvId, userId, command, _savedResponse, _ctxLabel, _ctxIcon, _shownImages, _sources);
+        if (_shownPictures.length) {
+          await require('../conversationSync').setLastAnswerPictures(activeConvId, userId, _shownPictures)
+            .catch((e) => logger.warn('ai', `[pictures] not saved with the answer: ${e.message}`));
+        }
 
         let _savedTitle = null;
 

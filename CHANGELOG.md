@@ -34,9 +34,19 @@ An entry:
 - Effect: A company can have a brand kit: a logo, a primary and an accent colour, a heading and a body font, and a short footer line. While it is on, every Word, PDF, PowerPoint and Excel file the agent makes for that company's people uses it without being asked. It is set with `qm-onprem brand` or the admin API; there is no app screen yet. A company with no kit sees no change: its files are the same as before. Files made again later keep the kit: Save to Drive or email after the 24-hour copy is gone, and a download from chat history in the app, which now asks the server to build the file. If the server cannot be reached the app builds it on the computer without the kit and says so.
 - Issue: #169, #223
 - Pull request: #199
+### 2026-12-07  Editable diagrams in PowerPoint and Word
+- Area: server | desktop | docs
+- Needs: server update, app update
+- Effect: A slide or a Word section can hold a flow chart, org chart, timeline, cycle, layer diagram or 2x2 matrix. In PowerPoint every box and arrow is a real shape that can be clicked and edited, in the deck colours. In Word the diagram is built as a table. A diagram that is too big or broken becomes a bullet list and the answer says why. Files without a diagram look as before.
+- Issue: #173, #172
+- Pull request: #206
 
 ### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
 - Requested by: GOFSCO
+### 2026-12-07  Pictures and charts shown in the answer
+- Area: server, desktop
+- Effect: a chart made by data analysis shows as a picture under the answer, in the Chats view and the strip, instead of only as a file to download. A click opens it larger, with Save and Copy. Reopening the chat shows the pictures again for 24 hours; after that a placeholder says the picture is no longer kept. An older app with the new server still gets the file card; the new app with an older server works as before.
+- Pull request: #196
 - Area: server | docs
 - Needs: server update
 - Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Key figures and big numbers follow the chart rule: they hold only numbers someone gave or a source holds, never made-up ones. A Word table of contents lists the headings on opening without asking to update fields. Two plain lines with a "|" stay text. Files that use none of this look as before.
@@ -44,7 +54,6 @@ An entry:
 - Pull request: #195
 ### 2026-12-07  Canvas, step 1: a document beside the chat, changed in place
 - Requested by: internal
-- Area: server, desktop
 - Needs: server update, app update; then the company switch `canvas` on
 - Effect: Nothing changes until the switch `canvas` is on (off by default). Then the Chats view has a canvas: one working document per chat, shown as formatted text beside the chat. The person types in it, and the agent changes it in place (whole sections by heading, or the whole document) instead of making a new file for each change; the answer says in a line what changed. Each change is a new version kept on the server with the chat; Back and Next show earlier versions and one can be made current again. Export to Word or PDF; a file the agent made in the last 24 hours opens in the canvas (also from the strip). Limits `CANVAS_MAX_CHARS` (100,000) and `CANVAS_MAX_VERSIONS` (50); a change over the limit is refused, and dropped old versions are named. Deleted with the chat, the person and the company. Tables are view only in step 1. Issue #185.
 - Pull request: #211
