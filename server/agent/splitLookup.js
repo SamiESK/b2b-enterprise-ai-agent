@@ -147,7 +147,7 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
       if (asked.length > n) {
         lines.push(`(The lookup was split into ${asked.length} parts and only the first ${n} were looked up: tell the user the rest was not looked up.)`);
       }
-      const summary = [], results = [];
+      const outcome = [], results = [];
       settled.forEach((s, i) => {
         const r = s.status === 'fulfilled' ? s.value.r : null;
         const late = s.status === 'fulfilled' && s.value.at >= end - LATE_MS;
@@ -168,10 +168,10 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
           r.toolsUsed.forEach((t) => toolsUsed.add(t));
         }
         if (s.status === 'rejected') logger.warn('steps', `part ${i + 1} of ${n} failed: ${s.reason && s.reason.message}`);
-        summary.push(ok ? 'done' : 'not done');
+        outcome.push(ok ? 'done' : 'not done');
         results.push({ part: i + 1, lookup: parts[i], done: ok, results: r ? r.steps.filter((x) => x.state === 'done').map((x) => ({ id: x.id, step: x.label })) : [] });
       });
-      logger.info('steps', `split into ${n} parts: ${Date.now() - t0}ms (${summary.join(', ')}), ${budget.calls} model calls and ${budget.steps} tool calls left`);
+      logger.info('steps', `split into ${n} parts: ${Date.now() - t0}ms (${outcome.join(', ')}), ${budget.calls} model calls and ${budget.steps} tool calls left`);
       return {
         lines, steps, toolsUsed: [...toolsUsed],
         forModel: JSON.stringify({ parts: n, note: 'The parts were looked up; their results go to the answer. A tool that works on earlier results can use these result ids.', results }),

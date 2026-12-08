@@ -33,7 +33,7 @@ describe('the command route and ANALYZE', () => {
     expect(block).toContain('stream = makeStream(_webActive);');
     expect(block).toContain('_restart = true;');
     expect(block).toContain('break;');
-    expect(AI).toContain('+ _lookupCtx + _analysisCtx + _emptyCtx;');
+    expect(AI).toContain("+ _lookupCtx + _analysisCtx + require('../webPage').imageIndexNote(_webImages, _analysisCharts.length + _webImagesAfter) + _emptyCtx;");
   });
 
   it('a web search after a calculation still carries its results, so the answer never contradicts the charts sent', () => {
@@ -51,7 +51,7 @@ describe('the command route and ANALYZE', () => {
   });
 
   it('charts go into a file made in the same reply, before attached images', () => {
-    expect(AI).toContain("const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages];");
+    expect(AI).toContain("const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages, ..._webImages.map((i) => ({ buffer: i.buffer, mime: i.mime }))];");
     expect(AI).toContain('await generateFile(spec, _fileImages, ');
   });
 

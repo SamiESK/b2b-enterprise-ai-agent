@@ -42,6 +42,9 @@ import './ipc-handlers.js';
 
 import './init.js';
 
+import { initCanvasPanel } from './canvas-panel.js';
+try { initCanvasPanel(); } catch (e) { console.warn('[canvas] not started:', e && e.message); }
+
 import { enhanceAllSliders } from '../shared/liquid-slider.js';
 enhanceAllSliders();
 

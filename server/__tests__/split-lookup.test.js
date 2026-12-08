@@ -334,7 +334,7 @@ describe('sub-agents: results of parts can be calculated on (#226)', () => {
 
   it('parts get every option of the main lookup, the shared web object with all its fields, and their own result ids', async () => {
     const got = [];
-    const calc = { marker: true };
+    const calc = { tools: [], prompt: '', budgetMs: 0, has: () => false, keep: () => {} };
     const sp = SP.make({ companyId: CO, run: async (o) => { got.push(o); return { lines: ['x'], steps: [{ id: `${o.idPrefix}s1`, state: 'done', label: 'x' }], toolsUsed: [] }; } });
     const m = fakeModel();
     const webPages = { allowedText: 'see https://example.com/a', files: ['f1'], images: ['i1'] };

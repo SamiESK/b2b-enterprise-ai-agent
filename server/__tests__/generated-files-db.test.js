@@ -59,6 +59,20 @@ describe.skipIf(!URL_)('made files kept a day, against a real database', () => {
     expect(await F.find(other, { type: 'csv', filename: 'a.csv', headers: ['x'], rows: [] })).toBe(null);
   });
 
+  it('a picture is fetched by its id, only by the user it belongs to, and is gone a day later', async () => {
+    const me = await user('pic-mine@x.com');
+    const other = await user('pic-other@x.com');
+    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    const kept = await F.keepPicture(me, { name: 'by_region.png', mime: 'image/png', buffer: png });
+    expect([kept.name, kept.mime, kept.size]).toEqual(['by_region.png', 'image/png', png.length]);
+    const mine = await F.fetchOwn(me, kept.id);
+    expect([mine.filename, mine.mime, mine.buffer.equals(png)]).toEqual(['by_region.png', 'image/png', true]);
+    expect(await F.fetchOwn(other, kept.id)).toBe(null);
+    expect(await F.fetchOwn(me, 'not-an-id')).toBe(null);
+    await pool.query("UPDATE generated_files SET created_at = NOW() - interval '25 hours' WHERE id = $1", [kept.id]);
+    expect(await F.fetchOwn(me, kept.id)).toBe(null);
+  });
+
   it('made twice: the newer one', async () => {
     const me = await user('twice@x.com');
     const spec = { type: 'md', filename: 'n.md', content: '# N' };
