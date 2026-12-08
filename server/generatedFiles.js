@@ -56,6 +56,34 @@ async function fileFor(userId, spec, { db, generate } = {}) {
   return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false };
 }
 
+const _UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function keepPicture(userId, { name, mime, buffer } = {}, { db = _db() } = {}) {
+  if (!userId || !Buffer.isBuffer(buffer) || !buffer.length || buffer.length > KEEP_MAX_BYTES) return null;
+  const filename = String(name || 'picture.png').slice(0, 255);
+  const type = String(mime || 'image/png').slice(0, 255);
+  const key = `picture:${crypto.createHash('sha256').update(buffer).digest('hex')}`;
+  try {
+    const { rows } = await db.query(
+      `INSERT INTO generated_files (user_id, spec_key, filename, mime, size, bytes) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [userId, key, filename, type, buffer.length, buffer]);
+    return rows[0] ? { id: rows[0].id, name: filename, mime: type, size: buffer.length } : null;
+  } catch (e) {
+    _log().warn('files', `Couldn't keep a picture: ${e.message}`);
+    return null;
+  }
+}
+
+async function fetchOwn(userId, id, { db = _db() } = {}) {
+  if (!userId || typeof id !== 'string' || !_UUID.test(id)) return null;
+  const { rows } = await db.query(
+    `SELECT id, filename, mime, bytes FROM generated_files
+      WHERE id = $1 AND user_id = $2 AND created_at > NOW() - make_interval(hours => $3)`,
+    [id, userId, KEEP_HOURS]);
+  const r = rows[0];
+  return r ? { id: r.id, filename: r.filename, mime: r.mime, buffer: Buffer.from(r.bytes) } : null;
+}
+
 async function prune({ db = _db() } = {}) {
   const { rowCount } = await db.query(`DELETE FROM generated_files WHERE created_at < NOW() - make_interval(hours => $1)`, [KEEP_HOURS]);
   return rowCount || 0;
@@ -67,4 +95,4 @@ async function forget(userId, { db = _db() } = {}) {
   return rowCount || 0;
 }
 
-module.exports = { KEEP_HOURS, KEEP_MAX_BYTES, specKey, keep, find, fileFor, prune, forget };
+module.exports = { KEEP_HOURS, KEEP_MAX_BYTES, specKey, keep, find, fileFor, keepPicture, fetchOwn, prune, forget };

@@ -201,6 +201,9 @@ contextBridge.exposeInMainWorld("stripAPI", {
 
   onSearchStart:  (cb) => ipcRenderer.on("strip-search-start",  (_, data) => cb(data)),
   onSearchImages: (cb) => ipcRenderer.on("strip-search-images", (_, data) => cb(data)),
+  onPicture:      (cb) => ipcRenderer.on("strip-picture",       (_, data) => cb(data)),
+  fetchPicture:   (id)     => ipcRenderer.invoke('picture:fetch', id),
+  copyPicture:    (base64) => ipcRenderer.invoke('picture:copy', base64),
   onSources:      (cb) => ipcRenderer.on("strip-sources",       (_, data) => cb(data)),
   openExternalUrl: (url) => ipcRenderer.invoke("open-external-url", url),
 

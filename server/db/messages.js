@@ -6,12 +6,12 @@ async function getConversationMessages(convId, limit = 200, { latest = false } =
   const res = await pool.query(
     latest
       ? `SELECT * FROM (
-           SELECT role, content, context_label, context_icon, images, sources, created_at, position FROM messages
+           SELECT role, content, context_label, context_icon, images, sources, pictures, created_at, position FROM messages
            WHERE conversation_id = $1
            ORDER BY position DESC
            LIMIT $2
          ) recent ORDER BY position ASC`
-      : `SELECT role, content, context_label, context_icon, images, sources, created_at FROM messages
+      : `SELECT role, content, context_label, context_icon, images, sources, pictures, created_at FROM messages
          WHERE conversation_id = $1
          ORDER BY position ASC
          LIMIT $2`,
@@ -34,6 +34,7 @@ async function getConversationMessages(convId, limit = 200, { latest = false } =
       ...(r.context_icon ? { ctxIcon: r.context_icon } : {}),
       ...(Array.isArray(r.images) && r.images.length ? { images: r.images } : {}),
       ...(Array.isArray(r.sources) && r.sources.length ? { sources: r.sources } : {}),
+      ...(Array.isArray(r.pictures) && r.pictures.length ? { pictures: r.pictures } : {}),
       ...(r.created_at ? { ts: r.created_at.toISOString() } : {}),
     };
   });
@@ -128,4 +129,19 @@ async function appendAssistant(convId, userId, text, { sources = null } = {}) {
   }
 }
 
-module.exports = { getConversationMessages, appendExchange, appendToLastAnswer, appendAssistant };
+async function setLastAnswerPictures(convId, userId, pictures) {
+  const list = require('../answerPictures').forHistory(pictures);
+  if (!convId || !userId || !list.length) return false;
+  const res = await pool.query(
+    `UPDATE messages m SET pictures = $3::jsonb
+       FROM (SELECT m2.id FROM messages m2 JOIN conversations c ON c.id = m2.conversation_id
+              WHERE m2.conversation_id = $1 AND c.user_id = $2 AND m2.role = 'assistant'
+              ORDER BY m2.position DESC LIMIT 1) last
+      WHERE m.id = last.id
+      RETURNING m.id`,
+    [convId, userId, JSON.stringify(list)]
+  );
+  return res.rows.length > 0;
+}
+
+module.exports = { getConversationMessages, appendExchange, appendToLastAnswer, appendAssistant, setLastAnswerPictures };
