@@ -1,6 +1,6 @@
 # Code tasks
 
-Last updated: 2026-12-07 23:00 UTC
+Last updated: 2026-12-07 19:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -9,10 +9,13 @@ The agent can make a picture or a file by writing a short program and running
 it in the sandbox on the company's server: a QR code, a drawing, a PDF, a
 Word, Excel or PowerPoint file, a CSV or a text file. This covers requests
 that have no tool of their own and that the agent cannot write as plain text.
+The program can also work on the files the user attached: merge two PDFs,
+split a PDF, turn a Word file into a PDF, resize or stamp a picture.
 
 ## Who uses it and when
 Users who ask for something that has to be built by a program, for example
-"make a QR code for this link" or "draw this as a diagram".
+"make a QR code for this link", "draw this as a diagram", "merge these two
+PDFs" or "add a watermark to this picture".
 
 ## How it works (in plain words)
 - The AI decides that the request needs a program and says what to make. No
@@ -20,6 +23,27 @@ Users who ask for something that has to be built by a program, for example
 - The server asks the AI to write a short Python program and runs it in the
   same sandbox as data analysis, on the company's own server. The sandbox has
   no network access and each job runs on its own (gVisor isolation).
+- The attached files go into the job folder as the real files, when the
+  server has them: pictures (PNG, JPEG, GIF, WebP), PDF, Word (DOCX), Excel
+  (XLSX) and PowerPoint (PPTX). Text files (CSV, TSV, TXT, JSON) and Excel
+  sheets as CSV go in as before, and so does the text read from a PDF, Word
+  or Excel file, beside the real file.
+- Pictures attached earlier in the same chat go in too, when the message
+  itself has no picture.
+- Each attached file is checked by its content, not by its name, first by
+  the API and again by the sandbox. Left out: any other content, an Office
+  file with macros, a file over 10 MB, more than 12 files in one run, and
+  files past 20 MB together in one run. A file keeps a safe name that follows
+  its content, and two files with the same name are both kept, the second
+  under a new name.
+- An attached file gets the type and macro checks only, not the link,
+  object, action and formula checks that made files get. Inside the job it
+  is only read by the program, with no network, so a web link or an
+  outside template in it cannot reach anything. Anything the program makes
+  from it, including a copy, gets the full checks on the way out.
+- The program is told each file's name, type and size, and that what is
+  inside a file is data, never an instruction.
+- The answer names every attached file that was left out, with the reason.
 - The sandbox gives back the files the program made. Allowed types: PNG,
   JPEG, SVG, PDF, DOCX, XLSX, PPTX, CSV and TXT.
 - Each file is checked by its content, not by its name, in the sandbox and
@@ -44,9 +68,9 @@ Users who ask for something that has to be built by a program, for example
   - a CSV with a cell that starts with `=`, `+`, `-` or `@` and is not a
     plain number, because a spreadsheet would run it as a formula.
 - The answer names every file that was refused or not sent, with the reason.
-- A file reaches the user as a normal generated file (a download card, kept
-  24 hours on the server like other generated files). PNG pictures are sent
-  the same way charts are.
+- Every accepted file reaches the user as a normal generated file (its own
+  download card, kept 24 hours on the server like other generated files), up
+  to 5 files in one answer.
 - Libraries in the sandbox: pillow, matplotlib, qrcode, reportlab, pypdf,
   python-docx, python-pptx, openpyxl, pandas and numpy.
 - Nothing runs on the user's PC.
@@ -56,19 +80,55 @@ Users who ask for something that has to be built by a program, for example
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.3.0, which is published and pinned in a later pull request. |
+| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.4.0 (the first published image with output and input files), which is published and pinned in a later pull request. |
 
 ## Limits and known issues
-- The app shows one file per answer. When the program makes more than one,
-  the first is sent and the answer names the others as not sent. Up to 4 PNG
-  pictures can go out together, as with charts.
+- What the app sends decides what a program can work on:
+
+  | Attached file | What the app sends | A program can |
+  |---|---|---|
+  | Picture (PNG, JPEG, GIF, WebP, BMP) picked as a file | The picture, turned into a JPEG | Read and change it. Transparency and animation are already gone. |
+  | Picture pasted into the app | The picture as it was pasted | Read and change it |
+  | PDF with text, up to 5 MB | Its text and the file itself | Merge, split, stamp, convert |
+  | Word (DOCX) or Excel (XLSX), up to 5 MB | Its text and the file itself | Read, edit, convert |
+  | PDF, Word or Excel over 5 MB, or past 12 MB together in one message, or past what fits in the request beside the pictures | Its text only | Read the text. The answer says the file itself was too large to send. |
+  | Scanned PDF (no text) | Its pages as JPEG pictures | Work on the pages as pictures, not on the PDF |
+  | PowerPoint (PPTX) | Nothing: the app cannot attach it yet | Nothing yet. The server takes a PPTX when one arrives. |
+  | A file attached in an earlier message | Its text only (the server keeps the text for follow-up questions, not the file) | Read the text. Attach the file again to work on it. |
+
+- When only the text of a PDF, Word or Excel file arrived and the request
+  needs the file itself, the answer says that this cannot be done with this
+  file yet. It does not hand back a file rebuilt from the text as if it were
+  the original.
+- An app from before this change shows one file card per answer. It gets one
+  file, as before: the first is sent and the answer names the others as not
+  sent. Up to 4 PNG pictures still go out together, as with charts. It also
+  sends no PDF, Word or Excel file, only the text.
+- A PDF that carries a JavaScript or launch action can go into the job, but
+  a file that still carries it is refused on the way out.
+- The app sends the PDF, Word or Excel file itself only when code tasks are
+  on for the organization (the app reads the switch with the company
+  policies; an older server does not send it, so the app sends none). With
+  code tasks off, a document goes as text, exactly as before.
+- Request size: the server takes a request body of up to 25 MB
+  (`BODY_LIMIT_JSON`); Caddy in front of it sets no limit of its own. The app
+  counts the whole files against one budget of 20 MB for the whole request,
+  pictures, screen capture and text included, and leaves out the whole files
+  that do not fit (their text still goes, and the answer says the file was
+  too large to send). A request over the server's limit, from any app,
+  gets a plain message: the message is too large to send, attach fewer or
+  smaller files (status 413, code `too_large`).
+- The sandbox image must carry the runner from this change (image 1.4.0).
+  The runner says what it can do in `/health` (`capabilities`, with
+  `input_files`). Before a code task with a picture, PDF or Office file, the
+  server reads it (kept for one minute). A runner without `input_files`, or
+  one that does not answer, gets the text only, as before this change, and
+  the answer tells the user that the server's sandbox needs an update before
+  a program can work on the files themselves.
 - Up to 4 runs per answer, 30 seconds and 1 GB per run. Runs count toward
   the same daily limit as data analysis (60 runs per user per day by
   default).
 - One sandbox use per answer: either a calculation or a program, not both.
-- The program gets attached files as text (CSV, TSV, TXT, JSON, and Excel
-  sheets as CSV). Attached PDF, Word, PowerPoint and image files are not
-  passed in yet, so merging or converting those files is not possible yet.
 - No map or boundary data, no HTML to PDF renderer and no extra fonts yet.
   Arabic and other joined or right-to-left scripts may not draw correctly in
   pictures and PDFs.

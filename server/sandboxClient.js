@@ -49,6 +49,16 @@ const REFUSAL_REASONS = Object.freeze({
   unchecked: 'it is packed or locked in a way QuickMind cannot check, such as an encrypted PDF or a PDF with compressed object streams',
   unreadable: 'QuickMind could not read it',
 });
+const INPUT_REASONS = Object.freeze({
+  empty: 'it is empty',
+  too_large: 'it is larger than the size limit for one input file',
+  too_many: 'more files were attached than one run takes',
+  job_too_large: 'the attached files together are larger than the limit for one run',
+  type: 'its content is not one of the types a program can be given (PNG, JPEG, GIF, WebP, PDF, Word, Excel, PowerPoint, CSV, TSV, JSON, plain text)',
+  macro: 'it carries macros, and macro files are not allowed',
+  name: 'its name cannot be used for a file',
+  unreadable: 'QuickMind could not read it',
+});
 
 const MESSAGES = {
   not_configured: 'The calculation service is not set up on this server.',
@@ -117,7 +127,11 @@ class Limiter {
 
 const shared = new Limiter();
 
-function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+function post(target, path, body, opts) {
+  return request(target, 'POST', path, body, opts);
+}
+
+function request(target, method, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } = {}) {
   return new Promise((resolve, reject) => {
     let opts;
     let lib = http;
@@ -127,8 +141,8 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       opts = { protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname };
       if (u.protocol === 'https:') lib = https;
     }
-    opts.method = 'POST';
-    opts.headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) };
+    opts.method = method;
+    opts.headers = method === 'POST' ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {};
     let done = false;
     let req = null;
     const finish = (fn, v) => {
@@ -160,7 +174,7 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       else sock.once('connect', () => { connected = true; });
     });
     req.on('error', () => fail('unreachable'));
-    req.end(body);
+    if (method === 'POST') req.end(body); else req.end();
   });
 }
 
@@ -201,6 +215,19 @@ function cleanFiles(raw) {
   return { files, refused: refused.slice(0, REFUSED_MAX), refusedMore: more };
 }
 
+function cleanInputs(raw) {
+  const inputs = [];
+  for (const f of raw.inputs) {
+    if (f && typeof f.name === 'string' && typeof f.type === 'string') inputs.push({ name: _shownName(f.name), type: f.type.slice(0, 20), bytes: Number.isFinite(f.bytes) ? f.bytes : 0 });
+  }
+  const refused = [];
+  for (const r of Array.isArray(raw.inputs_refused) ? raw.inputs_refused : []) {
+    if (r && typeof r === 'object') refused.push({ name: _shownName(r.name), reason: INPUT_REASONS[r.reason] ? r.reason : 'unreadable' });
+  }
+  const more = Math.max(0, refused.length - REFUSED_MAX) + (Number.isInteger(raw.inputs_refused_more) && raw.inputs_refused_more > 0 ? raw.inputs_refused_more : 0);
+  return { inputs, inputsRefused: refused.slice(0, REFUSED_MAX), inputsRefusedMore: more };
+}
+
 const _str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const _safeName = (n, ext) => {
   const base = String(n || '').split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._ -]+/gu, '_').replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 80);
@@ -234,6 +261,7 @@ function cleanResult(raw) {
     tables,
     chartsDropped: dropped + ((raw.dropped && Number(raw.dropped.charts)) || 0),
     ...(Array.isArray(raw.files) ? cleanFiles(raw) : {}),
+    ...(Array.isArray(raw.inputs) ? cleanInputs(raw) : {}),
   };
 }
 
@@ -243,10 +271,10 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [], outputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+async function runPython({ code, files = [], outputFiles = false, inputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES } = {}) {
   const target = sandboxTarget(env);
   if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
-  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}) });
+  const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}), ...(inputFiles === true ? { input_files: true } : {}) });
   return limiter.run(async () => {
     const left = Math.min(timeoutMs, deadlineAt - Date.now());
     if (left <= 0) throw new SandboxError('timeout', null, { neverSent: true });
@@ -264,7 +292,31 @@ async function runPython({ code, files = [], outputFiles = false } = {}, { env =
   }, Math.max(0, Math.min(waitMs, deadlineAt - Date.now())));
 }
 
+const CAPS_TTL_MS = 60_000;
+const CAPS_TIMEOUT_MS = 3000;
+const CAPS_MAX_BYTES = 64 * 1024;
+let _caps = null;
+
+async function capabilities({ env = process.env, now = Date.now() } = {}) {
+  const target = sandboxTarget(env);
+  if (!target) return [];
+  const key = JSON.stringify(target);
+  if (_caps && _caps.key === key && now - _caps.at < CAPS_TTL_MS) return _caps.list;
+  let list = [];
+  try {
+    const res = await request(target, 'GET', '/health', '', { timeoutMs: CAPS_TIMEOUT_MS, maxBytes: CAPS_MAX_BYTES });
+    const raw = JSON.parse(res.buffer.toString('utf8'));
+    list = Array.isArray(raw && raw.capabilities) ? raw.capabilities.filter((c) => typeof c === 'string' && c.length <= 40).slice(0, 20) : [];
+  } catch { list = []; }
+  _caps = { key, at: now, list };
+  return list;
+}
+
+const takesInputFiles = async (opts) => (await capabilities(opts)).includes('input_files');
+const _resetCapabilities = () => { _caps = null; };
+
 module.exports = {
-  runPython, configured, sandboxTarget, cleanResult, cleanFiles, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS,
+  capabilities, takesInputFiles, _resetCapabilities,
+  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS,
   LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };

@@ -23,6 +23,13 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 BOOTSTRAP = os.path.join(APP_DIR, 'bootstrap.py')
 NAME_RE = re.compile(r'^[^\W_][\w. -]{0,119}$')
 INPUT_EXTS = ('.csv', '.tsv', '.txt', '.json', '.xlsx')
+INPUT_TEXT_EXTS = {'.csv': 'csv', '.tsv': 'tsv', '.txt': 'txt', '.json': 'json'}
+INPUT_KIND_EXTS = {
+    'png': ('.png',), 'jpeg': ('.jpg', '.jpeg'), 'gif': ('.gif',), 'webp': ('.webp',),
+    'pdf': ('.pdf',), 'docx': ('.docx',), 'xlsx': ('.xlsx',), 'pptx': ('.pptx',),
+}
+GIF_MAGICS = (b'GIF87a', b'GIF89a')
+NAME_TRIES = 1000
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
 JPEG_MAGIC = b'\xff\xd8\xff'
 PDF_MAGIC = b'%PDF-'
@@ -137,6 +144,9 @@ def load_config(env=None):
         'max_out_files': _env_int(env, 'SANDBOX_MAX_OUT_FILES', 5),
         'out_file_bytes': _env_int(env, 'SANDBOX_OUT_FILE_BYTES', 5_000_000),
         'out_total_bytes': _env_int(env, 'SANDBOX_OUT_TOTAL_BYTES', 8_000_000),
+        'max_in_files': _env_int(env, 'SANDBOX_MAX_IN_FILES', 12),
+        'in_file_bytes': _env_int(env, 'SANDBOX_IN_FILE_BYTES', 10_000_000),
+        'in_total_bytes': _env_int(env, 'SANDBOX_IN_TOTAL_BYTES', 20_000_000),
     }
 
 
@@ -191,7 +201,7 @@ class Gate:
             self._cond.notify()
 
 
-def validate_job(body, conf):
+def _job_code(body, conf):
     if not isinstance(body, dict):
         raise BadJob('send a JSON object')
     code = body.get('code')
@@ -199,6 +209,11 @@ def validate_job(body, conf):
         raise BadJob('code is required')
     if len(code) > conf['code_chars']:
         raise BadJob('code is too long')
+    return code
+
+
+def validate_job(body, conf):
+    code = _job_code(body, conf)
     files = body.get('files') or []
     if not isinstance(files, list):
         raise BadJob('files must be a list')
@@ -228,6 +243,101 @@ def validate_job(body, conf):
             raise BadJob('the files are too large')
         out.append((name, data))
     return code, out
+
+
+def input_type(name, data):
+    ext = os.path.splitext(name)[1].lower()
+    if not data:
+        return None, 'empty'
+    if data.startswith(GIF_MAGICS):
+        kind = 'gif'
+    elif data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        kind = 'webp'
+    elif data.startswith(PDF_MAGIC):
+        kind = 'pdf'
+    elif data.startswith(ZIP_MAGIC):
+        kind, why = _office_type(data, deep=False)
+        if kind is None:
+            return None, why
+    elif data.startswith((PNG_MAGIC, JPEG_MAGIC)):
+        kind, why = file_type(name, data)
+        if kind is None:
+            return None, why
+    else:
+        if ext not in INPUT_TEXT_EXTS or b'\x00' in data:
+            return None, 'type'
+        try:
+            data.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            return None, 'type'
+        return INPUT_TEXT_EXTS[ext], None
+    if ext not in INPUT_KIND_EXTS[kind]:
+        return None, 'type'
+    return kind, None
+
+
+def _free_name(name, taken):
+    if name.lower() not in taken:
+        return name
+    stem, ext = os.path.splitext(name)
+    for n in range(2, NAME_TRIES):
+        tail = f'_{n}{ext}'
+        other = stem[:120 - len(tail)] + tail
+        if other.lower() not in taken and NAME_RE.match(other):
+            return other
+    return None
+
+
+def validate_inputs(body, conf):
+    code = _job_code(body, conf)
+    files = body.get('files') or []
+    if not isinstance(files, list):
+        raise BadJob('files must be a list')
+    out, refused, taken, total = [], [], set(), 0
+    for f in files:
+        if not isinstance(f, dict):
+            raise BadJob('each file must be an object')
+        name = f.get('name')
+        shown = _shown(name) if isinstance(name, str) else ''
+        if not isinstance(name, str) or not NAME_RE.match(name) or '..' in name:
+            refused.append({'name': shown, 'reason': 'name'})
+            continue
+        if len(out) >= conf['max_in_files']:
+            refused.append({'name': shown, 'reason': 'too_many'})
+            continue
+        if isinstance(f.get('text'), str):
+            if len(f['text']) > conf['in_file_bytes']:
+                refused.append({'name': shown, 'reason': 'too_large'})
+                continue
+            data = f['text'].encode('utf-8')
+        elif isinstance(f.get('base64'), str):
+            if len(f['base64']) > conf['in_file_bytes'] * 4 // 3 + 4:
+                refused.append({'name': shown, 'reason': 'too_large'})
+                continue
+            try:
+                data = base64.b64decode(f['base64'], validate=True)
+            except ValueError:
+                raise BadJob('bad base64') from None
+        else:
+            raise BadJob('each file needs text or base64')
+        if len(data) > conf['in_file_bytes']:
+            refused.append({'name': shown, 'reason': 'too_large'})
+            continue
+        kind, why = input_type(name, data)
+        if kind is None:
+            refused.append({'name': shown, 'reason': why})
+            continue
+        if total + len(data) > conf['in_total_bytes']:
+            refused.append({'name': shown, 'reason': 'job_too_large'})
+            continue
+        free = _free_name(name, taken)
+        if free is None:
+            refused.append({'name': shown, 'reason': 'name'})
+            continue
+        taken.add(free.lower())
+        total += len(data)
+        out.append((free, data, kind))
+    return code, out, refused[:REFUSED_LIST], max(0, len(refused) - REFUSED_LIST)
 
 
 def slot_dir(conf, slot):
@@ -573,7 +683,7 @@ def _office_part(text):
     return None
 
 
-def _office_type(data, depth=0, budget=None):
+def _office_type(data, depth=0, budget=None, deep=True):
     budget = budget if budget is not None else [OFFICE_READ_BYTES]
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -597,6 +707,8 @@ def _office_type(data, depth=0, budget=None):
             kind = next((k for part, main, k in OFFICE_TYPES if part in names and main in types), None)
             if kind is None:
                 return None, 'type'
+            if not deep:
+                return kind, None
             if any(t in low for t in OFFICE_ACTIVE_TYPES):
                 return None, 'office_active'
             for info in infos:
@@ -835,7 +947,7 @@ def run_job(code, files, conf, slot=0, pool=None, cancelled=None, output_files=F
             uid = pool.take()
         inputs = set()
         for name, data in files:
-            with open(os.path.join(job, name), 'wb') as f:
+            with open(os.path.join(job, name), 'xb') as f:
                 f.write(data)
             inputs.add(name)
         with open(os.path.join(job, CODE_FILE), 'w', encoding='utf-8') as f:
@@ -949,6 +1061,9 @@ def _versions():
     return out
 
 
+CAPABILITIES = ('output_files', 'input_files')
+
+
 def make_handler(conf, gate, pool):
     versions = _versions()
 
@@ -981,8 +1096,10 @@ def make_handler(conf, gate, pool):
             healthy = pool is None or not pool.unhealthy()
             return self._send(200 if healthy else 503, {
                 'ok': healthy, 'isolated': isolated(), 'quarantined': len(pool.quarantined) if pool else 0, 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
+                'capabilities': list(CAPABILITIES),
                 'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'total_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc',
-                                                     'max_out_files', 'out_file_bytes', 'out_total_bytes')},
+                                                     'max_out_files', 'out_file_bytes', 'out_total_bytes',
+                                                     'max_in_files', 'in_file_bytes', 'in_total_bytes')},
                 'worst_case_seconds': worst_case_seconds(conf),
                 'kernel_bound_mb': kernel_bound_mb(conf),
             })
@@ -998,7 +1115,13 @@ def make_handler(conf, gate, pool):
                 return self._send(413, {'error': 'the job is too large'})
             try:
                 body = json.loads(self.rfile.read(length) or b'null')
-                code, files = validate_job(body, conf)
+                given = None
+                if isinstance(body, dict) and body.get('input_files') is True:
+                    code, typed, in_refused, in_more = validate_inputs(body, conf)
+                    files = [(name, data) for name, data, _ in typed]
+                    given = [{'name': name, 'type': kind, 'bytes': len(data)} for name, data, kind in typed]
+                else:
+                    code, files = validate_job(body, conf)
                 output_files = body.get('output_files') is True
             except BadJob as e:
                 return self._send(400, {'error': str(e)})
@@ -1018,6 +1141,8 @@ def make_handler(conf, gate, pool):
             sys.stderr.write(f"sandbox: slot {slot + 1} job {'ok' if result['ok'] else result['stopped'] or 'error'} "
                              f"{result['duration_ms']}ms charts={len(result['charts'])} files={len(result.get('files', []))} refused={len(result.get('refused', []))}\n")
             result.pop('uid', None)
+            if given is not None:
+                result.update({'inputs': given, 'inputs_refused': in_refused, 'inputs_refused_more': in_more})
             self._send(200, result)
             if pool is not None and pool.unhealthy() and conf['exit_when_unhealthy']:
                 sys.stderr.write('sandbox: too many job users could not be cleaned up; exiting so the container restarts\n')

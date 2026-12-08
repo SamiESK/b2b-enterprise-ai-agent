@@ -514,6 +514,7 @@ function register(deps) {
       command,
       ...(contextChips.length ? { contextChips } : {}),
       sourceChips: true,
+      fileCards: true,
       appName: require('../lib/focusTracker').getFocusedAppName(),
       styleSettings: store.get('styleSettings') || undefined,
       styleContext: require('../lib/focusTracker').focusedStyleContext(),
@@ -539,6 +540,7 @@ function register(deps) {
     let _overlayImages = null;
     let _overlaySources = null;
     try {
+      require('../lib/attachPayload').fitOriginals(payload);
       require('./assistant').logRequest(payload);
       const stream = streamAICommand(payload);
       for await (const event of stream) {

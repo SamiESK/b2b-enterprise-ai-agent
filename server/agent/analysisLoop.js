@@ -261,7 +261,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
       emit({ id, state: 'run', label: LABELS.run(out.runs) });
       const _t0 = Date.now();
       try {
-        const r = await run(profile.outputFiles ? { code, files: job.files, outputFiles: true } : { code, files: job.files }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: Date.now() + left });
+        const r = await run({ code, files: job.files, ...(profile.outputFiles ? { outputFiles: true } : {}), ...(profile.inputFiles ? { inputFiles: true } : {}) }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: Date.now() + left });
         try { require('../usageLedger').recordTool({ kind: profile.toolKind, source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
         if (r.ok) {
           out.okRuns++;
@@ -270,6 +270,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
           _keepTables(out.tables, r.tables);
           if (profile.keep) profile.keep(out, r);
         }
+        if (profile.seen) profile.seen(out, r);
         const result = r.ok
           ? profile.stepResult(r)
           : (r.timedOut ? 'stopped at the time limit' : 'stopped with an error');

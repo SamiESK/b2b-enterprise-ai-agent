@@ -113,6 +113,11 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         .filter(f => f && typeof f.content === 'string' && f.content.trim())
         .map(f => ({ name: String(f.name || 'file'), content: f.content }))
     : [];
+  const _fileOriginals = (Array.isArray(req.body?.files) ? req.body.files : [])
+    .filter(f => f && typeof f.content === 'string' && f.content.trim())
+    .map(f => ({ name: String(f.name || 'file'), data: typeof f.data === 'string' && f.data ? f.data : null, leftOut: f.dataLeftOut === 'too_large' ? 'too_large' : null }))
+    .filter(o => o.data || o.leftOut);
+  const _manyFiles = req.body?.fileCards === true;
   if (_filesIn.length === 1) {
     fileText = _filesIn[0].content;
     fileName = _filesIn[0].name;
@@ -761,6 +766,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _codeCtx = '';
     let _codeDone = false;
     let _codeFile = null;
+    let _codeFiles = [];
     let _emptyCtx = '';
     let _emptyRetried = false;
     let _webRetried = false;
@@ -920,8 +926,16 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             try {
               const _mk = await _CT.makeForTurn({
                 userId, query: event.query, command,
-                attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
+                attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName, originals: _fileOriginals },
                 history: conversationHistory,
+                images: attachList,
+                earlierImages: async () => {
+                  if (attachList.length || !_cacheKeys) return [];
+                  const cached = await redisClient.get(_cacheKeys.img);
+                  const arr = cached ? JSON.parse(cached) : [];
+                  return (Array.isArray(arr) ? arr : []).filter(i => i && typeof i.data === 'string' && i.data.length <= TOKENS.screenCaptureMaxBytes).slice(0, 35);
+                },
+                manyFiles: _manyFiles,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
@@ -930,7 +944,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               });
               _codeCtx = _mk.context;
               _analysisCharts = _mk.charts;
-              _codeFile = _mk.file;
+              _codeFile = _mk.manyFiles ? null : _mk.file;
+              _codeFiles = _mk.manyFiles ? _mk.sendFiles : [];
             } catch (e) {
               logger.warn('ai', `[code-task] failed: ${e.message}`);
               _codeCtx = _CT.resultsContext(null, event.query);
@@ -1504,19 +1519,34 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
     if (_codeFile && !clientGone) {
       if (_made.file) {
         const _note = `\n\n${_CT.replacedNote(_codeFile, _made.file.filename)}`;
-        logger.info('ai', `[code-task] ${_codeFile.filename} not sent: this answer already carries ${_made.file.filename}`);
+        logger.info('ai', `[code-task] a ${_codeFile.type || 'file'} file not sent: this answer already carries a file`);
         res.write(`data: ${JSON.stringify({ type: 'chunk', content: _note })}\n\n`);
         fullResponse += _note;
       } else {
-        const { filename, mime, buffer, spec } = _codeFile;
+        const { filename, mime, buffer, spec, type } = _codeFile;
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const size = buffer.length;
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec } })}\n\n`);
         _made.file = { filename, size, spec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
-        logger.info('ai', `[code-task] sent ${filename} (${size} bytes)`);
+        logger.info('ai', `[code-task] sent a ${type || 'file'} file (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'code_task', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       }
+    }
+
+    if (_codeFiles.length && !clientGone) {
+      for (const { filename, mime, buffer, spec, type } of _codeFiles) {
+        require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
+        const size = buffer.length;
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec } })}\n\n`);
+        if (!_made.file) {
+          _made.file = { filename, size, spec };
+          _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
+        }
+        logger.info('ai', `[code-task] sent a ${type || 'file'} file (${size} bytes)`);
+        try { require('../usageLedger').recordTool({ kind: 'file', source: 'code_task', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
+      }
+      _analysisCharts = [];
     }
 
     if (_analysisCharts.length && !clientGone) {

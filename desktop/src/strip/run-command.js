@@ -483,7 +483,7 @@ export function runCommand(autoCmd) {
       pinnedMeetings: pinnedMeetings.length > 0 ? pinnedMeetings : undefined,
       preferredModel: CFG.preferredModel || 'auto',
       attachFiles: attachedFiles.length
-        ? attachedFiles.map(f => ({ type: f.type, name: f.name, content: f.content }))
+        ? attachedFiles.map(f => ({ type: f.type, name: f.name, content: f.content, originalBase64: f.originalBase64, originalLeftOut: f.originalLeftOut }))
         : undefined,
       attachImages: (() => {
         let imgs = (attachedImages && attachedImages.length) ? attachedImages : [];

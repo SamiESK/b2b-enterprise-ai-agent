@@ -1,5 +1,6 @@
 import { conversation, streamText, CFG, modelDisplayLabel, getResolvedModel, getStatusLabel } from './state.js';
 import { buildCreditsOutCard } from '../shared/credits-out.js';
+import { cardFor, slotFor, filesReady } from '../shared/file-cards.js';
 import { isWriteStep, DEFAULT_TAIL } from '../shared/step-trail.js';
 import { createRunCard, buildConfirmRow, isShowableLabel } from '../shared/run-card.js';
 import { convThread, _streamingBubbleEl, setStreamingBubbleEl, _streamingThinkRowEl, setStreamingThinkRowEl, _firstChunkReceived, setFirstChunkReceived, _hideThinking, setConvScrollTop } from './elements.js';
@@ -841,6 +842,7 @@ export function beginStreamingBubble(userText, messageChips) {
   _hideThinking();
   setFirstChunkReceived(false);
   window._qm_lastFileReady = null;
+  window._qm_filesReady = null;
   window._qm_lastSources = null;
   window._qm_premiumExhausted = null;
   _run = null; _runMarks = {}; _fileMetaKey = '';
@@ -897,6 +899,7 @@ export function resumeStreamingBubble(bubbleEl, priorText, { sources = null } = 
   const prior = String(priorText || '');
   _hideThinking();
   window._qm_lastFileReady = null;
+  window._qm_filesReady = null;
   window._qm_lastSources = Array.isArray(sources) && sources.length ? sources : null;
   window._qm_premiumExhausted = null;
   try { window._qm_pauseTitleObserver && window._qm_pauseTitleObserver(); } catch {}
@@ -1127,9 +1130,10 @@ export function reattachAssistantRun(el) {
 
 export function placeLateFile(file) {
   const run = _lastRun && _lastRun.el.isConnected ? _lastRun : null;
-  const existing = (run && run.el.querySelector('[data-file-card]')) || null;
+  const cards = run ? [...run.el.querySelectorAll('[data-file-card]')] : [];
+  const existing = cardFor(cards, file);
   if (existing) { upgradeFileCard(existing, file); return true; }
-  if (run) { run.attach('w3', buildFileCard(file)); _runResized(); return true; }
+  if (run) { run.attach(slotFor(cards.length), buildFileCard(file)); _runResized(); return true; }
   return false;
 }
 
@@ -1294,10 +1298,11 @@ function _finishFinalize() {
         for (const c of _taskCardsFrom(_cardsSrc)) _streamingBubbleEl.appendChild(c);
       }
       _reconcileTaskActions();
-      const _ready = window._qm_lastFileReady;
-      if (_ready && (_ready.filename || _ready.spec)) {
-        _place('w3', buildFileCard(_ready));
+      const _ready = filesReady(window._qm_filesReady, window._qm_lastFileReady);
+      if (_ready.length) {
+        _ready.forEach((f, i) => _place(slotFor(i), buildFileCard(f)));
         window._qm_lastFileReady = null;
+        window._qm_filesReady = null;
       } else if (_fileSpec) {
         _place('w3', buildFileCard({ spec: _fileSpec, filename: _fileSpec.filename }));
       }

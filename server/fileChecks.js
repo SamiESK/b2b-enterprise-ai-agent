@@ -140,7 +140,7 @@ function _officePart(text) {
   return null;
 }
 
-function officeType(b, depth = 0, budget = { left: OFFICE_READ_BYTES }) {
+function officeType(b, { deep = true, depth = 0, budget = { left: OFFICE_READ_BYTES } } = {}) {
   let entries = null;
   try { entries = zipEntries(b); } catch { entries = null; }
   if (!entries) return { reason: 'type' };
@@ -156,6 +156,7 @@ function officeType(b, depth = 0, budget = { left: OFFICE_READ_BYTES }) {
   const names = new Set(entries.map((e) => e.name));
   const found = OFFICE_TYPES.find(([part, main]) => names.has(part) && text.includes(main));
   if (!found) return { reason: 'type' };
+  if (!deep) return { type: found[2] };
   if (OFFICE_ACTIVE_TYPES.some((t) => low.includes(t))) return { reason: 'office_active' };
   for (const e of entries) {
     if (e.name.endsWith('/')) continue;
@@ -169,7 +170,7 @@ function officeType(b, depth = 0, budget = { left: OFFICE_READ_BYTES }) {
     if (!raw) return { reason: e.size > 0 ? 'unchecked' : 'type' };
     budget.left -= raw.length;
     if (pkg) {
-      const inner = officeType(raw, depth + 1, budget);
+      const inner = officeType(raw, { depth: depth + 1, budget });
       if (!inner.type) return { reason: inner.reason === 'type' ? 'office_active' : inner.reason };
       continue;
     }

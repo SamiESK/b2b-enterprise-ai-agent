@@ -181,6 +181,28 @@ can say it. The API runs the same content checks again
 sends a file. A job that does not ask for files is answered exactly as
 before.
 
+A code task can also bring the user's own files into the job (#182). When
+the API asks for it (`"input_files": true`), the runner takes pictures (PNG,
+JPEG, GIF, WebP), PDF, DOCX, XLSX and PPTX files beside the text files, and
+checks each one by its content with the same code as on the way out, but
+only for its type and for macros: the link, object, action and formula
+checks of #220 are left out for inputs, because nothing opens an input
+except the program, which has no network, and every file the program makes
+from it, a copy included, gets the full checks on the way out. The API does
+the same (`server/agent/codeInputs.js` calls `fileChecks.officeType` with
+`deep: false`). It leaves out other content, an Office file with macros, a file over
+`SANDBOX_IN_FILE_BYTES` (10 MB), more than `SANDBOX_MAX_IN_FILES` (12)
+files, and files past `SANDBOX_IN_TOTAL_BYTES` (20 MB) together, and returns
+each with its name and a reason. A name must pass the same name rule as
+before; two files with one name are both written, the second under a new
+name, and no file is ever written over another. The files are data inside
+the job folder and nothing else changes: the same user per job, no network,
+the same filter and limits. A job that does not ask for this is checked by
+the old rules, unchanged. The runner lists what it can do in `/health`
+(`"capabilities": ["output_files", "input_files"]`, from image 1.4.0). The
+API reads that before it sends a picture, PDF or Office file, and sends an
+older runner, which would refuse those names, the text files only.
+
 The image adds pypdf, reportlab, python-docx, python-pptx and qrcode, with
 lxml, charset-normalizer, typing-extensions and xlsxwriter as their
 dependencies, all pinned by hash. More code inside the sandbox is more code
