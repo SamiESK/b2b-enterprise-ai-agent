@@ -52,14 +52,20 @@ been proven on the capability test set.
 
 ### One budget per answer
 
-- The lookup with calculations has one deadline (`TOOL_CHAIN_DEADLINE_MS`,
-  2 minutes by default) and the loop's limits of 5 rounds and 8 steps.
+- A lookup starts with its normal budget (`STEPS_DEADLINE_MS`, 20 seconds
+  by default), whether or not the switch is on. Only when the step loop's
+  model asks for `runCalculation` does the lookup's deadline move to
+  `TOOL_CHAIN_DEADLINE_MS` (2 minutes by default), counted from the start
+  of the lookup. The loop's limits of 5 rounds and 8 steps stay.
 - The calculation's own caps stay inside it: 4 runs and 150 seconds at most,
   and never past the lookup's deadline (less 3 seconds for the loop to
   finish).
 - A calculation started with less than 20 seconds left is refused. The step
   loop's model is told why, and the answer is told the calculation did not
-  run. At most 2 calculations in one lookup.
+  run. At most 2 calculations in one lookup. A calculation takes its slot
+  before it waits on anything, so the cap holds even if tool calls ever run
+  at the same time; a calculation refused before it runs gives its slot
+  back.
 - The per-user daily run cap (`ANALYSIS_RUNS_PER_DAY`) is checked and
   reserved exactly as for `ANALYZE`.
 
@@ -89,11 +95,13 @@ provider's search can run inside the loop (#52).
 - Two paths for calculations exist for a while: `ANALYZE` for attached files
   and `runCalculation` for looked-up data.
 - An answer that looks up and calculates takes longer (up to the budget),
-  and costs more model calls. Answers with no tools are unchanged.
-- If an answer runs a calculation in the lookup and then also sets
-  `ANALYZE`, the charts from `ANALYZE` replace those from the lookup. The
-  `LOOKUP` sentence steers looked-up data to the lookup, so this should be
-  rare.
+  and costs more model calls. Lookups without a calculation and answers
+  with no tools keep their time.
+- If an answer runs a calculation in the lookup and also sets `ANALYZE`
+  (in either order), both sets of charts go with the answer, still at most
+  4 in all. The second set is numbered after the first, so the image
+  numbers the answer was given stay right, and any chart left out over the
+  cap is named as left out so the answer tells the user.
 
 ## Open choices for review
 

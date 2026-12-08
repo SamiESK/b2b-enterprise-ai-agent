@@ -31,8 +31,8 @@ An entry:
 - Requested by: GOFSCO
 - Area: server
 - Needs: server update | a setting
-- Effect: with the new company switch `toolChaining` on (and data analysis on), a lookup can calculate and chart what it found in the same answer, for example work orders per month from a data source as a chart. The data goes to the sandbox from the server, not through the AI. With the switch off nothing changes.
-- Pull request: #203
+- Effect: with the new company switch `toolChaining` on (and data analysis on), a lookup can calculate and chart what it found in the same answer, for example work orders per month from a data source as a chart. The data goes to the sandbox from the server, not through the AI. A lookup keeps its normal 20 second budget unless it runs a calculation (then up to 2 minutes). Charts from a lookup and from a calculation on attached files in the same answer both go with it, at most 4 in all. With the switch off nothing changes.
+- Pull request: #203 (review fixes: #225)
 
 ## v1.2.0-rc.2, 2026-12-05
 

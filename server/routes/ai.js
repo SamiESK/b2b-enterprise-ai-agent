@@ -879,7 +879,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] the model asked for "${String(event.query).slice(0, 120)}"`);
             const _tl = Date.now();
             let _found = null;
-            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, command, model: modelId || require('../modelTable').DEFAULTS.companySmart }) : null;
+            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, command, model: modelId || require('../modelTable').DEFAULTS.companySmart, chartsBefore: _analysisCharts.length }) : null;
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
@@ -887,7 +887,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 userNowStr: _userNowStr || `${new Date().toISOString().slice(0, 16).replace('T', ' ')} (UTC)`,
                 today: _userToday,
                 timeZone: clientTz,
-                deadlineMs: _calc ? _calc.budgetMs : (parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000),
+                deadlineMs: parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000,
                 orgTools: _orgTools,
                 meetings: _meetingsHere,
                 library: _lib,
@@ -900,7 +900,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             } catch (e) { logger.warn('ai', `[lookup] failed: ${e.message}`); }
             logger.info('ai', `[lookup] ${Date.now() - _tl}ms ${_found ? `tools=${_found.toolsUsed.join(',')} steps=${(_found.steps || []).length} lines=${_found.lines.length}` : '(nothing found)'}`);
             if (_found) _googleLive = _found;
-            if (_calc && _calc.charts.length) _analysisCharts = _calc.charts;
+            if (_calc && _calc.charts.length) _analysisCharts = [..._analysisCharts, ..._calc.charts];
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
             stream = makeStream(_webActive);
             _restart = true;
@@ -920,13 +920,14 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                chartsBefore: _analysisCharts.length,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'analysis', label: `${st.label}…`, step: true });
                 },
               });
               _analysisCtx = _an.context;
-              _analysisCharts = _an.charts;
+              _analysisCharts = [..._analysisCharts, ..._an.charts];
             } catch (e) {
               logger.warn('ai', `[analysis] failed: ${e.message}`);
               _analysisCtx = _AN.resultsContext(null, event.query);

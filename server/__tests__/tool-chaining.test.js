@@ -83,9 +83,10 @@ describe('the switch', () => {
   });
 
   it('with it off the route is as before: the same lookup budget, ANALYZE handler and prompt', () => {
-    expect(AI).toContain("deadlineMs: _calc ? _calc.budgetMs : (parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000),");
+    expect(AI).toContain('deadlineMs: parseInt(process.env.STEPS_DEADLINE_MS, 10) || 20000,');
+    expect(AI).not.toContain('_calc.budgetMs');
     expect(AI).toContain('if (_chainOn) routingOpts.chaining = true;');
-    expect(AI).toContain('_analysisCharts = _an.charts;');
+    expect(AI).toContain('_analysisCharts = [..._analysisCharts, ..._an.charts];');
     expect(AI).toContain('const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };');
     expect(STEP_SRC).toContain('webPages = null, library = null, calc = null } = {}) {');
   });
@@ -168,7 +169,7 @@ describe('runCalculation in the step loop', () => {
   });
 
   it('the route sends those charts the same way as ANALYZE charts', () => {
-    expect(AI).toContain('if (_calc && _calc.charts.length) _analysisCharts = _calc.charts;');
+    expect(AI).toContain('if (_calc && _calc.charts.length) _analysisCharts = [..._analysisCharts, ..._calc.charts];');
     expect(AI).toContain('_AN.chartsFile(_analysisCharts, { made: _made.file })');
   });
 
@@ -185,7 +186,7 @@ describe('runCalculation in the step loop', () => {
 describe('one budget for the answer', () => {
   it('a calculation started too late is refused, and both the model and the answer are told', async () => {
     const { jobs, deps } = calcDeps();
-    const calc = C.forTurn({ userId: 'u1', command: 'x', model: 'm', deps });
+    const calc = C.forTurn({ userId: 'u1', command: 'x', model: 'm', deps, env: { TOOL_CHAIN_DEADLINE_MS: String(C.MIN_CALC_MS) } });
     const events = [];
     const base = stepModel([[['maintenance__listworkorders', {}]], [['runCalculation', { task: 'per month', results: ['s1'] }]], []]);
     const r = await runSteps({ userId: 'u1', command: 'x', lookup: 'y', orgTools: orgTools(), calc, deadlineMs: C.MIN_CALC_MS, onStep: (s) => events.push(s),
@@ -267,5 +268,93 @@ describe('job files', () => {
     expect(L.stepLabel('runCalculation', { task: 'totals' })).toBe('Calculating “totals”');
     expect(L.stepDone('runCalculation', {}, { charts: [] }).result).toBe('done');
     expect(L.stepFailed('runCalculation', {}, {}, { code: 'limit' }).result).toBe('daily limit reached');
+  });
+});
+
+describe('review #225', () => {
+  const okResult = (charts) => ({ runs: 1, okRuns: 1, stdout: '', tables: [], charts, summary: null });
+  const png = (name) => ({ name, buffer: PNG });
+
+  it('the route appends lookup and ANALYZE charts instead of replacing them, and tells each where its numbers start', () => {
+    expect(AI).toContain('_analysisCharts = [..._analysisCharts, ..._calc.charts]');
+    expect(AI).toContain('_analysisCharts = [..._analysisCharts, ..._an.charts]');
+    expect(AI).toContain('chartsBefore: _analysisCharts.length })');
+    expect(AI).toContain('chartsBefore: _analysisCharts.length,\n');
+    expect(AI).not.toMatch(/_analysisCharts = _(an|calc)\.charts;/);
+  });
+
+  it('ANALYZE after lookup charts numbers its charts after them and says which were left out', async () => {
+    const out = await AN.analyzeForTurn({
+      userId: 'u1', query: 'q', command: 'c', model: 'm', chartsBefore: 3,
+      deps: { runsToday: async () => 0, gather: async () => ({ files: [] }), complete: analysisModel(),
+        run: async () => ({ ok: true, stdout: '1\n', stderr: '', charts: [png('a.png'), png('b.png')], tables: [], timedOut: false, stopped: null }),
+        reserveRun: async () => 1, releaseRun: async () => {} },
+    });
+    expect(out.charts.map((c) => c.name)).toEqual(['a.png']);
+    expect(out.context).toContain('a.png (image index 3)');
+    expect(out.context).not.toContain('b.png (image index');
+    expect(out.context).toContain('1 more chart(s) were made but not sent: at most 4 charts go with one answer, and 3 came from the lookup');
+  });
+
+  it('a lookup calculation after ANALYZE numbers its charts after them and stays within the cap', async () => {
+    const calc = C.forTurn({ userId: 'u1', command: 'x', model: 'm', deps: calcDeps().deps, chartsBefore: 2 });
+    calc.keep('s1', 'x', { text: ROWS });
+    const real = AN.runAnalysis;
+    AN.runAnalysis = async () => okResult([png('a.png'), png('b.png'), png('c.png')]);
+    let r;
+    try { r = await calc.run('runCalculation', { task: 't', results: ['s1'] }, { deadline: Date.now() + 60000 }); }
+    finally { AN.runAnalysis = real; }
+    expect(calc.charts.map((c) => c.name)).toEqual(['a.png', 'b.png']);
+    const text = calc.lines('runCalculation', {}, r.data).join('\n');
+    expect(text).toContain('a.png (image index 2), b.png (image index 3)');
+    expect(text).toContain('1 more chart(s) were made but not sent: at most 4 charts go with one answer, and 2 came from an earlier calculation');
+  });
+
+  it('an ordinary lookup keeps its normal budget even with chaining on', async () => {
+    const calc = C.forTurn({ userId: 'u1', command: 'x', model: 'm', deps: calcDeps().deps });
+    const given = [];
+    const base = stepModel([[['maintenance__listworkorders', {}]], []]);
+    await runSteps({ userId: 'u1', command: 'x', lookup: 'y', orgTools: orgTools(), calc, deadlineMs: 20000,
+      deps: { token: null, svc, complete: async (m, rem) => { given.push(rem); return base.complete(m, rem); } } });
+    expect(given).toHaveLength(2);
+    expect(Math.max(...given)).toBeLessThanOrEqual(20000);
+  });
+
+  it('the longer budget starts only when a calculation is asked for', async () => {
+    const calc = C.forTurn({ userId: 'u1', command: 'x', model: 'm', deps: calcDeps().deps });
+    const given = [];
+    const base = stepModel([[['maintenance__listworkorders', {}]], [['runCalculation', { task: 't', results: ['s1'] }]], []]);
+    await runSteps({ userId: 'u1', command: 'x', lookup: 'y', orgTools: orgTools(), calc, deadlineMs: 20000,
+      deps: { token: null, svc, complete: async (m, rem) => { given.push(rem); return base.complete(m, rem); } } });
+    expect(given[0]).toBeLessThanOrEqual(20000);
+    expect(given[1]).toBeLessThanOrEqual(20000);
+    expect(given[2]).toBeGreaterThan(100000);
+    expect(given[2]).toBeLessThanOrEqual(C.BUDGET_MS_DEFAULT);
+  });
+
+  it('the per-answer cap holds when calculations start at the same time', async () => {
+    const calc = C.forTurn({ userId: 'u1', command: 'x', model: 'm', deps: calcDeps().deps });
+    calc.keep('s1', 'x', { text: ROWS });
+    const real = AN.runAnalysis;
+    let runs = 0;
+    AN.runAnalysis = async () => { runs++; return okResult([]); };
+    let out;
+    try {
+      out = await Promise.allSettled([0, 1, 2].map(() => calc.run('runCalculation', { task: 't', results: ['s1'] }, { deadline: Date.now() + 60000 })));
+    } finally { AN.runAnalysis = real; }
+    expect(runs).toBe(C.MAX_CALCS);
+    expect(out.filter((o) => o.status === 'rejected').map((o) => o.reason.code)).toEqual(['calls']);
+  });
+
+  it('a calculation refused before it runs does not use up a slot', async () => {
+    let n = 0;
+    const calc = C.forTurn({ userId: 'u1', command: 'x', model: 'm', deps: calcDeps({ runsToday: async () => { if (n++ === 0) throw new Error('db'); return 0; } }).deps });
+    calc.keep('s1', 'x', { text: ROWS });
+    const real = AN.runAnalysis;
+    AN.runAnalysis = async () => okResult([]);
+    try {
+      await expect(calc.run('runCalculation', { task: 't', results: ['s1'] }, { deadline: Date.now() + 60000 })).rejects.toMatchObject({ code: 'unverified' });
+      for (let i = 0; i < C.MAX_CALCS; i++) await calc.run('runCalculation', { task: 't', results: ['s1'] }, { deadline: Date.now() + 60000 });
+    } finally { AN.runAnalysis = real; }
   });
 });

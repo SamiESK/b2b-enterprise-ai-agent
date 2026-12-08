@@ -190,7 +190,8 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       || (/^\d{4}-\d{2}-\d{2}/.exec(String(userNowStr || '')) || [])[0]
       || new Date().toISOString().slice(0, 10);
     const ctx = { today, extra: ext ? ext.labels : null };
-    const deadline = Date.now() + deadlineMs;
+    const started = Date.now();
+    let deadline = started + deadlineMs;
 
     const messages = [
       { role: 'system', content:
@@ -290,6 +291,10 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const name = tc.function && tc.function.name;
         let args = {};
         try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
+        if (calc && calc.has(name) && calc.budgetMs > deadline - started) {
+          deadline = started + calc.budgetMs;
+          logger.info('steps', `a calculation was asked for: the lookup budget is now ${calc.budgetMs}ms`);
+        }
         if (total >= MAX_STEPS || Date.now() > deadline) {
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'step limit reached' }) });
           continue;

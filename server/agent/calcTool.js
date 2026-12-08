@@ -92,7 +92,7 @@ function fileFor(id, kept) {
   return DATA.filesFromAttachment(`${id} ${label}${ext}`, text);
 }
 
-function forTurn({ userId, command, model, env = process.env, deps = {} } = {}) {
+function forTurn({ userId, command, model, env = process.env, deps = {}, chartsBefore = 0 } = {}) {
   const kept = new Map();
   const charts = [];
   let calcs = 0;
@@ -112,27 +112,34 @@ function forTurn({ userId, command, model, env = process.env, deps = {} } = {}) 
     }
     if (!ids.length) throw _fail('refs', `name the earlier results to use (${[...kept.keys()].join(', ') || 'none yet: get the data first'})`);
     if (calcs >= MAX_CALCS) throw _fail('calls');
-    const left = (deadline || Date.now()) - Date.now() - ANSWER_MARGIN_MS;
+    const timeLeft = () => (deadline || Date.now()) - Date.now() - ANSWER_MARGIN_MS;
+    const left = timeLeft();
     if (left < MIN_CALC_MS) {
       throw _fail('time', `there is not enough time left in this answer for a calculation (${_n(Math.max(0, Math.round(left / 1000)))} s left, ${MIN_CALC_MS / 1000} s needed). Do not call ${NAME} again; reply DONE`);
     }
 
-    const got = await DATA.gather({}, { sources: { lookup: () => ids.flatMap((id) => fileFor(id, kept.get(id))) } });
-    if (!got.files.length) throw _fail('empty');
-    const partial = ids.filter((id) => kept.get(id).cut);
-
-    let count = 0;
-    try { count = await (deps.runsToday || AN.runsToday)(userId); }
-    catch (e) { logger.warn('calc', `could not read today's runs: ${e && e.message}`); throw _fail('unverified'); }
-    const cap = AN.runsPerDay(env);
-    if (count >= cap) throw _fail('limit');
-
     calcs++;
     const n = calcs;
+    let got, partial, cap;
+    try {
+      got = await DATA.gather({}, { sources: { lookup: () => ids.flatMap((id) => fileFor(id, kept.get(id))) } });
+      if (!got.files.length) throw _fail('empty');
+      partial = ids.filter((id) => kept.get(id).cut);
+
+      let count = 0;
+      try { count = await (deps.runsToday || AN.runsToday)(userId); }
+      catch (e) { logger.warn('calc', `could not read today's runs: ${e && e.message}`); throw _fail('unverified'); }
+      cap = AN.runsPerDay(env);
+      if (count >= cap) throw _fail('limit');
+    } catch (e) {
+      calcs--;
+      throw e;
+    }
+
     const t0 = Date.now();
     const result = await AN.runAnalysis({
       userId, task, command, files: got.files, model,
-      deadlineMs: Math.min(left, AN.DEADLINE_MS),
+      deadlineMs: Math.max(0, Math.min(timeLeft(), AN.DEADLINE_MS)),
       onStep: (s) => { if (emit) emit({ ...s, id: `c${n}${s.id}` }); },
       reserve: () => (deps.reserveRun || AN.reserveRun)(userId, cap),
       release: (ticket) => (deps.releaseRun || AN.releaseRun)(ticket),
@@ -143,9 +150,9 @@ function forTurn({ userId, command, model, env = process.env, deps = {} } = {}) 
 
     const made = [];
     for (const c of result.charts) {
-      if (charts.length >= AN.MAX_CHARTS) break;
+      if (chartsBefore + charts.length >= AN.MAX_CHARTS) break;
       charts.push(c);
-      made.push({ name: c.name, index: charts.length - 1 });
+      made.push({ name: c.name, index: chartsBefore + charts.length - 1 });
     }
     const left2 = result.charts.length - made.length;
     const data = {
@@ -178,7 +185,7 @@ function forTurn({ userId, command, model, env = process.env, deps = {} } = {}) 
         + 'QuickMind sends them to the user with your answer, so say they are attached; never describe a chart that is not listed. '
         + 'When this reply also makes a PDF, Word or PowerPoint file, place each one with "image":{"index":N} as listed here.');
     }
-    if (d.chartsLeft) parts.push(`${d.chartsLeft} more chart(s) were made but not sent: at most ${AN.MAX_CHARTS} charts go with one answer. Tell the user.`);
+    if (d.chartsLeft) parts.push(`${d.chartsLeft} more chart(s) were made but not sent: at most ${AN.MAX_CHARTS} charts go with one answer${chartsBefore ? `, and ${chartsBefore} came from an earlier calculation` : ''}. Tell the user.`);
     if (d.dropped) parts.push(`${d.dropped} result file(s) were too large to pass to the calculation: tell the user the figures leave them out.`);
     if (d.partial.length) parts.push(`Results ${d.partial.join(', ')} held only part of the data source's answer, so the figures cover only that part: tell the user.`);
     parts.push('Answer with these figures and never add figures that are not in them.');

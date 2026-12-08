@@ -52,10 +52,14 @@ comparisons and charts.
 - Each run up to 45 seconds; up to 4 runs per answer; 60 runs per user per
   day by default.
 - Calculations on looked-up data need both `dataAnalysis` and
-  `toolChaining` on. A lookup with calculations has one time budget of
-  2 minutes by default (`TOOL_CHAIN_DEADLINE_MS`) for the lookup and its
-  calculations together. A calculation needs at least 20 seconds of it
-  left; when less is left it is not run, and the answer says so.
+  `toolChaining` on. A lookup keeps its normal 20 second budget; only when
+  it asks for a calculation does the budget grow to 2 minutes by default
+  (`TOOL_CHAIN_DEADLINE_MS`) for the lookup and its calculations together.
+  A calculation needs at least 20 seconds of it left; when less is left it
+  is not run, and the answer says so.
+- When one answer makes charts both in a lookup and with `ANALYZE`, both
+  sets go with the answer, at most 4 charts in all; any chart over that is
+  left out and the answer says so.
 - At most 2 calculations in one lookup. The daily runs per user still apply.
 - A data source answer that was only partly read is calculated on that part
   only, and the answer says so.

@@ -294,7 +294,7 @@ const FAILURES = {
   time: 'the calculation ran out of time',
 };
 
-function resultsContext(result, task, { files = [] } = {}) {
+function resultsContext(result, task, { files = [], chartsBefore = 0, chartsLeft = 0 } = {}) {
   const q = _quote(task);
   const r = result || {};
   if (!r.okRuns) {
@@ -312,10 +312,13 @@ function resultsContext(result, task, { files = [] } = {}) {
   for (const t of r.tables || []) parts.push(`Result table ${san(t.name)} (CSV${t.truncated ? ', first part only' : ''}):\n${fence(t.csv, RESULT_TABLE_MAX)}`);
   if (r.summary) parts.push(`The analyst's summary (it wrote and ran the code; check it against the printed output):\n${fence(r.summary, 3000)}`);
   if (r.charts && r.charts.length) {
-    parts.push(`Charts made: ${r.charts.map((c, i) => `${san(c.name)} (image index ${i})`).join(', ')}. `
+    parts.push(`Charts made: ${r.charts.map((c, i) => `${san(c.name)} (image index ${chartsBefore + i})`).join(', ')}. `
       + 'QuickMind sends them to the user with your answer, so say they are attached; never describe a chart that is not listed. '
       + 'When this reply also makes a PDF, Word or PowerPoint file, the charts are embedded in it: place each one with "image":{"index":N} on its section or slide, N as listed here '
       + '(attached images, if any, come after the charts).');
+  }
+  if (chartsLeft) {
+    parts.push(`${chartsLeft} more chart(s) were made but not sent: at most ${MAX_CHARTS} charts go with one answer${chartsBefore ? `, and ${chartsBefore} came from the lookup` : ''}. Tell the user.`);
   }
   parts.push('(The calculation is done: answer now from these results with the figures, and say briefly that they were calculated from the data. '
     + 'Do not set ANALYZE again in this reply. Never add figures that are not in these results.)');
@@ -323,7 +326,7 @@ function resultsContext(result, task, { files = [] } = {}) {
 }
 
 async function analyzeForTurn({
-  userId, query, command, attachments, history, model, onStep, deadlineMs,
+  userId, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0,
   deps = {},
 } = {}) {
   const loader = deps.gather || DATA.gather;
@@ -345,7 +348,12 @@ async function analyzeForTurn({
   const release = (ticket) => (deps.releaseRun || releaseRun)(ticket);
   const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps });
   logger.info('analysis', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} files=${files.length} dropped=${data.dropped || 0} charts=${result.charts.length} tables=${result.tables.length}${result.failure ? ` failure=${result.failure}` : ''}`);
-  return { result, context: resultsContext(result, query, { files }), charts: result.okRuns ? result.charts : [], files };
+  const made = result.okRuns ? result.charts : [];
+  const charts = made.slice(0, Math.max(0, MAX_CHARTS - chartsBefore));
+  const chartsLeft = made.length - charts.length;
+  if (chartsLeft) logger.info('analysis', `${chartsLeft} chart(s) not sent: ${chartsBefore} already came from the lookup, at most ${MAX_CHARTS} a reply`);
+  const shown = result.okRuns ? { ...result, charts } : result;
+  return { result, context: resultsContext(shown, query, { files, chartsBefore, chartsLeft }), charts, files };
 }
 
 const EMBEDS_IMAGES = new Set(['pdf', 'docx', 'pptx']);
