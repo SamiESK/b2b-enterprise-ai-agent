@@ -537,14 +537,27 @@ function _isTable(v) {
   return v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.rows);
 }
 
-function _docxPatch(docx, value, images) {
+function _paragraphText(value) {
+  if (value == null || value === '') return '';
+  if (_isTable(value) || Array.isArray(value) || (typeof value === 'object' && value.image != null)) return null;
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return !/\n/.test(text) && !/^\s*(#{1,6}\s|[*\-+]\s|\d+[.)]\s|\|)/.test(text) ? text : null;
+}
+
+function _hasArabicValue(value, has) {
+  if (value == null) return false;
+  if (typeof value === 'object') return Object.values(value).some((v) => _hasArabicValue(v, has));
+  return has(String(value));
+}
+
+function _docxPatch(docx, value, images, dir = null) {
   const { PatchType, Paragraph, TextRun } = docx;
   const G = require('./fileGenerator').__docx;
   if (value == null || value === '') return { type: PatchType.PARAGRAPH, children: [new TextRun('')] };
   if (_isTable(value)) {
     const headers = Array.isArray(value.headers) ? value.headers.map((h) => String(h ?? '')) : [];
     const rows = value.rows.filter(Array.isArray).map((r) => r.map((x) => String(x ?? '')));
-    return { type: PatchType.DOCUMENT, children: [G.table(headers.length ? headers : (rows[0] || []).map(() => ''), rows)] };
+    return { type: PatchType.DOCUMENT, children: [G.table(headers.length ? headers : (rows[0] || []).map(() => ''), rows, {}, dir)] };
   }
   if (value && typeof value === 'object' && !Array.isArray(value) && value.image != null) {
     const i = Number(value.image);
@@ -555,23 +568,64 @@ function _docxPatch(docx, value, images) {
   }
   if (Array.isArray(value)) {
     const items = value.map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '')).filter((x) => x.trim());
-    return { type: PatchType.DOCUMENT, children: items.length ? items.map((t) => new Paragraph({ bullet: { level: 0 }, children: [new TextRun(t)] })) : [new Paragraph('')] };
+    return { type: PatchType.DOCUMENT, children: items.length ? items.map((t) => new Paragraph({ ...G.paraProps(dir, t), bullet: { level: 0 }, children: [new TextRun({ text: t, ...G.runProps(dir, t) })] })) : [new Paragraph('')] };
   }
-  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  if (!/\n/.test(text) && !/^\s*(#{1,6}\s|[*\-+]\s|\d+[.)]\s|\|)/.test(text)) {
-    return { type: PatchType.PARAGRAPH, children: [new TextRun(text)] };
-  }
-  return { type: PatchType.DOCUMENT, children: G.renderBody(docx, text) };
+  const text = _paragraphText(value);
+  if (text != null) return { type: PatchType.PARAGRAPH, children: [new TextRun(dir ? { text, ...G.runProps(dir, text) } : text)] };
+  return { type: PatchType.DOCUMENT, children: G.renderBody(docx, typeof value === 'object' ? JSON.stringify(value) : String(value), { dir }) };
 }
 
-async function fillDocx(buffer, fields, images = []) {
+const PARA_RE = /<w:p(?=[\s>\/])[^>]*?(?:\/>|>[\s\S]*?<\/w:p>)/g;
+const BIDI_AFTER_RE = /<w:(adjustRightInd|snapToGrid|spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b/;
+
+function _withBidi(p) {
+  if (/<w:bidi\b/.test(p)) return p;
+  const open = /^<w:p\b[^>]*>/.exec(p)[0];
+  const rest = p.slice(open.length);
+  if (/^<w:pPr\s*\/>/.test(rest)) return `${open}<w:pPr><w:bidi/></w:pPr>${rest.replace(/^<w:pPr\s*\/>/, '')}`;
+  const pPr = /^<w:pPr\b[^>]*>([\s\S]*?)<\/w:pPr>/.exec(rest);
+  if (!pPr) return `${open}<w:pPr><w:bidi/></w:pPr>${rest}`;
+  const head = pPr[0].slice(0, pPr[0].indexOf('>') + 1);
+  const at = pPr[1].search(BIDI_AFTER_RE);
+  const inner = at < 0 ? `${pPr[1]}<w:bidi/>` : `${pPr[1].slice(0, at)}<w:bidi/>${pPr[1].slice(at)}`;
+  return `${open}${head}${inner}</w:pPr>${rest.slice(pPr[0].length)}`;
+}
+
+async function _docxBidi(buffer, f, dir, G) {
+  const JSZip = require('jszip');
+  const zip = await JSZip.loadAsync(buffer);
+  let changed = false;
+  for (const name of Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(n))) {
+    const xml = await zip.file(name).async('string');
+    const fixed = xml.replace(PARA_RE, (p) => {
+      if (p.endsWith('/>') || /<w:p(?=[\s>\/])/.test(p.slice(4))) return p;
+      const text = [...p.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map((m) => _decode(m[1])).join('');
+      let filled = false;
+      const result = text.replace(MARKER_RE, (all, k) => {
+        const t = _paragraphText(f[k]);
+        if (t == null) return all;
+        filled = true;
+        return t;
+      });
+      return filled && G.isRtl(dir, result) ? _withBidi(p) : p;
+    });
+    if (fixed !== xml) { zip.file(name, fixed); changed = true; }
+  }
+  return changed ? Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })) : buffer;
+}
+
+async function fillDocx(buffer, fields, images = [], opts = {}) {
   const docx = require('docx');
+  const G = require('./fileGenerator').__docx;
   const f = _cleanFields(fields);
   const parts = _safeParts('docx', buffer);
   const markers = docxMarkers(parts);
+  const asked = G.direction(opts);
+  const dir = asked && (asked === 'rtl' || markers.some((n) => _hasArabicValue(f[n], G.hasArabic))) ? asked : null;
   const patches = {};
-  for (const name of markers) patches[name] = _docxPatch(docx, f[name], Array.isArray(images) ? images : []);
-  const out = await docx.patchDocument({ outputType: 'nodebuffer', data: Buffer.from(buffer), patches, keepOriginalStyles: true });
+  for (const name of markers) patches[name] = _docxPatch(docx, f[name], Array.isArray(images) ? images : [], dir);
+  const data = dir ? await _docxBidi(Buffer.from(buffer), f, dir, G) : Buffer.from(buffer);
+  const out = await docx.patchDocument({ outputType: 'nodebuffer', data, patches, keepOriginalStyles: true });
   return Buffer.from(out);
 }
 
@@ -595,12 +649,33 @@ function _cellValue(v) {
   return s.length > 32767 ? s.slice(0, 32767) : s;
 }
 
-async function fillXlsx(buffer, fields) {
+function _xlsxDirection(filled, dir, G) {
+  for (const [ws, cells] of filled) {
+    if (dir !== 'rtl' && !cells.some((c) => typeof c.value === 'string' && G.hasArabic(c.value))) continue;
+    for (const c of cells) {
+      if (typeof c.value === 'string' && G.hasArabic(c.value)) c.alignment = { ...(c.alignment || {}), readingOrder: 'rtl' };
+    }
+    const texts = [];
+    ws.eachRow((row) => row.eachCell((c) => { if (typeof c.value === 'string') texts.push(c.value); }));
+    if (G.isRtl(dir, texts.join(' '))) ws.views = [{ ...((ws.views && ws.views[0]) || {}), rightToLeft: true }];
+  }
+}
+
+async function fillXlsx(buffer, fields, opts = {}) {
   const ExcelJS = require('exceljs');
+  const G = require('./fileGenerator').__docx;
+  const dir = G.direction(opts);
   const f = _cleanFields(fields);
   const names = _workbookNames(_safeParts('xlsx', buffer));
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(buffer));
+  const filled = new Map();
+  const put = (ws, cell, x) => {
+    cell.value = _cellValue(x);
+    if (!dir) return;
+    if (!filled.has(ws)) filled.set(ws, []);
+    filled.get(ws).push(cell);
+  };
   for (const { name, ref } of names) {
     if (!(name in f)) continue;
     const at = _cellsOf(ref);
@@ -611,14 +686,15 @@ async function fillXlsx(buffer, fields) {
     if (rows) {
       const c0 = _colNum(at.col);
       rows.slice(0, 5000).forEach((r, i) => {
-        r.slice(0, 200).forEach((x, j) => { ws.getRow(at.row + i).getCell(c0 + j).value = _cellValue(x); });
+        r.slice(0, 200).forEach((x, j) => { put(ws, ws.getRow(at.row + i).getCell(c0 + j), x); });
       });
     } else if (Array.isArray(v)) {
-      v.slice(0, 5000).forEach((x, i) => { ws.getRow(at.row + i).getCell(_colNum(at.col)).value = _cellValue(x); });
+      v.slice(0, 5000).forEach((x, i) => { put(ws, ws.getRow(at.row + i).getCell(_colNum(at.col)), x); });
     } else {
-      ws.getCell(`${at.col}${at.row}`).value = _cellValue(v);
+      put(ws, ws.getCell(`${at.col}${at.row}`), v);
     }
   }
+  if (dir) _xlsxDirection(filled, dir, G);
   wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -650,7 +726,8 @@ async function generate(spec, template, images = []) {
   }
   if (want !== kind) logger.info('filegen', `a ${want} was asked for with a ${kind} template: the template decides`);
   const base = String((spec && spec.filename) || template.filename).replace(/\.[a-z0-9]+$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().slice(0, 120) || 'document';
-  const buffer = kind === 'docx' ? await fillDocx(template.bytes, spec.fields, images) : await fillXlsx(template.bytes, spec.fields);
+  const opts = { direction: spec && spec.direction };
+  const buffer = kind === 'docx' ? await fillDocx(template.bytes, spec.fields, images, opts) : await fillXlsx(template.bytes, spec.fields, opts);
   return { buffer, mime: KINDS[kind].mime, filename: `${base}.${kind}` };
 }
 

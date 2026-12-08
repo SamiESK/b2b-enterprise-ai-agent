@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-08 19:46 UTC
+Last updated: 2026-12-08 20:35 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -239,7 +239,8 @@ after the restart. See docs/product/features/long-tasks.md.
 The server applies a change within 30 seconds; apps follow within about 10
 minutes. Turning `arabicText` on for the first company also starts building
 its search indexes in the background, without stopping writes; a server where
-no company has it on builds none. Nothing stored is deleted: turning a feature back on shows it again.
+no company has it on builds none; a build that times out is tried again in
+the background every 10 minutes, up to 6 times. Nothing stored is deleted: turning a feature back on shows it again.
 With more than one company on the server, set `QM_COMPANY=<company id>`.
 
 ### Prompt library

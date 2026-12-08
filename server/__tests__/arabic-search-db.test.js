@@ -123,6 +123,32 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
     expect(l.n).toBe(0);
   }, 120000);
 
+  it('an index left invalid by a build that timed out is rebuilt by the background build, without a restart', async () => {
+    const { Client } = require('pg');
+    for (const ix of T.SEARCH_INDEXES) await pool.query(`DROP INDEX IF EXISTS ${ix.name}`);
+    const open = new Client({ connectionString: ownUrl() });
+    await open.connect();
+    const build = (o) => T.buildSearchIndexes({ ...o, pool, lockTimeoutMs: 1000 });
+    let first;
+    try {
+      await open.query('BEGIN');
+      await open.query(`INSERT INTO user_memory (user_id, content, memory_type) VALUES ($1, 'معاملة طويلة', 'fact')`, [userId]);
+      first = await T.buildSearchIndexesInBackground({ env: { RUN_MIGRATIONS: 'true' }, build, log: { warn: () => {}, info: () => {} }, retryMs: 300 });
+      expect(first.retry).toBe(true);
+      expect((await searchIndexes()).some((r) => r.indisvalid === false)).toBe(true);
+    } finally {
+      try { await open.query('ROLLBACK'); } catch { }
+      await open.end();
+    }
+    let ixs = [];
+    for (let i = 0; i < 100; i++) {
+      ixs = await searchIndexes();
+      if (ixs.length === 3 && ixs.every((r) => r.indisvalid)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(ixs.map((r) => [r.relname, r.indisvalid])).toEqual([['idx_memory_chunks_search_trgm', true], ['idx_notes_search_trgm', true], ['idx_user_memory_search_trgm', true]]);
+  }, 60000);
+
   it('the Arabic search expression can use its index', async () => {
     const c = await pool.connect();
     try {

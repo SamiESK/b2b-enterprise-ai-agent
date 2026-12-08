@@ -63,7 +63,7 @@ const SEARCH_INDEXES = Object.freeze(Object.entries(SEARCH_EXPR).map(([table, ex
 
 async function ensureSearchIndexes(query, { log = console } = {}) {
   const made = [], problems = [];
-  let schema = null;
+  let schema = null, retry = false;
   try {
     const { rows } = await query(`SELECT n.nspname AS s FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'`);
     schema = rows[0] ? rows[0].s : null;
@@ -77,11 +77,12 @@ async function ensureSearchIndexes(query, { log = console } = {}) {
       await query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS ${ix.name} ON ${ix.table} USING gin ((${ix.expr}) "${schema.replace(/"/g, '""')}".gin_trgm_ops)`);
       made.push(ix.name);
     } catch (e) {
+      retry = true;
       problems.push(`${ix.name} not created (${e.message}): Arabic keyword search on ${ix.table} stays unindexed`);
     }
   }
   for (const p of problems) log.warn(`[DB] ${p}`);
-  return { made, problems };
+  return retry ? { made, problems, retry } : { made, problems };
 }
 
 const SEARCH_INDEX_LOCK_KEY = 727274120;
@@ -113,9 +114,19 @@ async function buildSearchIndexes({ pool = require('./db').pool, lockTimeoutMs =
 
 const mayBuildIndexes = (env = process.env) => Boolean(env.ECS_CONTAINER_METADATA_URI_V4) || env.RUN_MIGRATIONS === 'true';
 
-function buildSearchIndexesInBackground({ env = process.env, build = buildSearchIndexes, log = console } = {}) {
+const RETRY_MS = 10 * 60 * 1000;
+const RETRIES = 6;
+
+function buildSearchIndexesInBackground({ env = process.env, build = buildSearchIndexes, log = console, retries = RETRIES, retryMs = RETRY_MS } = {}) {
   if (!mayBuildIndexes(env)) return null;
-  return Promise.resolve().then(() => build({ log })).catch((e) => { log.warn(`[DB] search indexes not built: ${e.message}`); return null; });
+  return Promise.resolve().then(() => build({ log })).then((r) => {
+    if (r && r.retry && retries > 0) {
+      log.warn(`[DB] Arabic search indexes: trying again in ${Math.round(retryMs / 1000)} seconds (${retries} tries left)`);
+      const t = setTimeout(() => buildSearchIndexesInBackground({ env, build, log, retries: retries - 1, retryMs }), retryMs);
+      if (t && typeof t.unref === 'function') t.unref();
+    }
+    return r;
+  }).catch((e) => { log.warn(`[DB] search indexes not built: ${e.message}`); return null; });
 }
 
 async function enabledFor(company, { isOn } = {}) {

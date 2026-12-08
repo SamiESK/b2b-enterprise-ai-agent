@@ -1,6 +1,6 @@
 # Memory
 
-Last updated: 2026-12-05 10:03 UTC
+Last updated: 2026-12-08 20:35 UTC
 Maintained by: EWP
 Status: draft
 
@@ -36,6 +36,10 @@ each chat. Users open the Memory view when they want to check or correct it.
   switch on: in the background after the server starts, or as soon as the
   switch is turned on. They are built concurrently, so the tables keep taking
   writes. Until they are ready, Arabic keyword search works without them.
+  If a build stops before an index is made (for example a lock wait that
+  timed out, which leaves the index marked invalid), the server tries again
+  in the background every 10 minutes, up to 6 times, without a restart; each
+  try drops an invalid index and builds it again.
 - Each user's memory is private to that user.
 - Outside services: the AI provider takes the notes (Anthropic for GOFSCO).
   Embeddings stay on the server.

@@ -95,6 +95,26 @@ describe('Arabic search text is normalized the same way for the query and the st
     expect(warn).toEqual(['[DB] search indexes not built: db down']);
   });
 
+  it('an index a build could not make (a timed-out build leaves it invalid) is tried again in the background, without a restart, a set number of times', async () => {
+    const results = [{ made: [], problems: ['x'], retry: true }, { made: [], problems: ['x'], retry: true }, { made: ['idx_notes_search_trgm'], problems: [] }];
+    const calls = [];
+    const warn = [];
+    const build = async () => { calls.push('build'); return results[calls.length - 1] || { made: [], problems: [] }; };
+    await T.buildSearchIndexesInBackground({ env: { RUN_MIGRATIONS: 'true' }, build, log: { warn: (m) => warn.push(m) }, retryMs: 5 });
+    for (let i = 0; i < 50 && calls.length < 3; i++) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls).toEqual(['build', 'build', 'build']);
+    expect(warn).toEqual(['[DB] Arabic search indexes: trying again in 0 seconds (6 tries left)', '[DB] Arabic search indexes: trying again in 0 seconds (5 tries left)']);
+    const capped = [];
+    await T.buildSearchIndexesInBackground({ env: { RUN_MIGRATIONS: 'true' }, build: async () => { capped.push(1); return { made: [], problems: ['x'], retry: true }; }, log: { warn: () => {} }, retries: 1, retryMs: 5 });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(capped.length).toBe(2);
+    const noTrgm = [];
+    await T.buildSearchIndexesInBackground({ env: { RUN_MIGRATIONS: 'true' }, build: async () => { noTrgm.push(1); return { made: [], problems: ['pg_trgm is not installed'] }; }, log: { warn: () => {} }, retryMs: 5 });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(noTrgm.length).toBe(1);
+  });
+
   it('one server builds them at a time, with a lock timeout so a long transaction cannot hold it forever', async () => {
     const sql = [];
     const client = { query: async (q) => { sql.push(q); if (/FROM company_features/.test(q)) return { rows: [{ '?column?': 1 }] }; if (/pg_try_advisory_lock/.test(q)) return { rows: [{ ok: true }] }; if (/FROM pg_extension/.test(q)) return { rows: [] }; return { rows: [] }; }, release: () => sql.push('release') };

@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-07 20:09 UTC
+Last updated: 2026-12-08 20:35 UTC
 Maintained by: EWP
 Status: draft
 
@@ -85,6 +85,11 @@ ready-made report or deck.
   letters joined, lines in right-to-left order, numbers and English kept
   left-to-right, and the text can be copied or read back from the PDF.
   English text is unchanged. With the switch off, files are made as before.
+  The same applies to the newer layout parts (subtitle, lists, callouts,
+  quotes, key figures, header and footer, slide layouts) and to company
+  Word and Excel [templates](company-skills.md). With a brand kit, Arabic
+  letters still use Arial (Word, PowerPoint) or Noto Naskh Arabic (PDF),
+  because the brand fonts may have no Arabic letters.
 - Outside services: the AI provider used for chat. No outside service builds
   the files.
 
