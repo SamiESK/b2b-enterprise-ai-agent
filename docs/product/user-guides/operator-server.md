@@ -1,6 +1,6 @@
 # Running the on-prem server
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-08 20:10 UTC
 Maintained by: EWP
 Status: draft
 For: operator
@@ -67,6 +67,9 @@ sudo qm-onprem feature dataAnalysis on
 | `dataAnalysis` | Calculations and charts in the sandbox (step 7) | off | on |
 | `promptLibrary` | Starter prompts the company publishes (step 11) | off | on |
 | `library` | Company documents searched and cited in answers (step 10) | off | on |
+
+In `dev` after v1.2.0-rc.2, not in a release yet (all off unless set):
+`longTasks`, `canvas` (needs an app update), `webFiles`, `toolChaining`.
 
 - The server applies a change within 30 seconds. Apps follow within about 10
   minutes.

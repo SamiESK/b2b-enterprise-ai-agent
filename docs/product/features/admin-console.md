@@ -1,6 +1,6 @@
 # Admin console
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-08 20:10 UTC
 Maintained by: EWP
 Status: draft
 
@@ -29,6 +29,15 @@ The Admin section has five parts:
   admin and keeps the setting in the database. Admin changes are recorded in
   an audit list.
 - Keys are kept on the server, never in the app.
+- Requests the agent could not do: when the agent tells a person it cannot do
+  what they asked, or gives a weaker answer in its place, the server counts it
+  under a kind of request (image, map or drawing, diagram, convert a file,
+  edit a file, file from the web, audio or video, do something in another app,
+  data it has no access to, calculation, other). The agent itself names the
+  kind in a hidden field of its answer; the server does not guess from words.
+  The admin web page (`/admin`) shows the counts per kind for the chosen
+  period in its Usage section, with the tools used in those answers. The
+  counts show which tools are missing in real use.
 - Outside services: budget emails go through Resend.
 
 ### Admin web page (on-prem, view only)
@@ -49,6 +58,14 @@ certificate first (IT sets this up).
 | MODHS | On hold | | |
 
 ## Limits and known issues
+- Requests the agent could not do: the count depends on the agent marking its
+  own answer, so some will be missed and a few marked by mistake. Kept per
+  event: the time, the request id, the company, the person, the feature and
+  the kind. The question and the answer are not kept. Rows are deleted after
+  13 months, when the person or the company is deleted, and nothing is
+  recorded when the usage ledger is turned off on the server
+  (`USAGE_LEDGER=off`). The counts are in the admin web page only, not yet in
+  the app's Activity part or the CSV exports.
 - Company switches (voice, daily brief, data analysis, prompt library,
   company library) are not set here; they are set on the server. Policies
   shows voice and the daily brief only. See
@@ -69,3 +86,4 @@ certificate first (IT sets this up).
 - #11 (company Claude key), PR #19, #72 and PR #73 (admin web page), #91,
   PR #96
 - ADR 0049 (client admin page)
+- #186 (requests the agent could not do)

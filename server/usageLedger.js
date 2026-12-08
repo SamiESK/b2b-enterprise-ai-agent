@@ -9,6 +9,7 @@ const BATCH = 200;
 const FLUSH_MS = 2000;
 const KEEP_MONTHS = 13;
 const TOOL_KINDS = Object.freeze(['data_source', 'tool', 'web_search', 'sandbox', 'file']);
+const UNMET_KINDS = Object.freeze(['image', 'map_or_drawing', 'diagram', 'file_conversion', 'file_edit', 'web_file', 'audio_video', 'app_action', 'data_source', 'calculation', 'other']);
 const ROUTES = Object.freeze({ company: 'company_key', user: 'own_key', quickmind: 'vendor_openrouter' });
 
 const CALL_COLS = ['created_at', 'request_id', 'conversation_id', 'company_id', 'user_id', 'feature', 'label', 'provider', 'route',
@@ -17,9 +18,11 @@ const CALL_COLS = ['created_at', 'request_id', 'conversation_id', 'company_id', 
 const TOOL_COLS = ['created_at', 'request_id', 'conversation_id', 'company_id', 'user_id', 'feature', 'tool_kind', 'source', 'tool',
   'count', 'duration_ms', 'ok', 'bytes', 'cpu_seconds'];
 
+const UNMET_COLS = ['created_at', 'request_id', 'company_id', 'user_id', 'feature', 'kind'];
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const state = { calls: [], tools: [], timer: null, dropped: 0, flushing: null, db: null, enabled: process.env.USAGE_LEDGER !== 'off' };
+const state = { calls: [], tools: [], unmet: [], timer: null, dropped: 0, flushing: null, db: null, enabled: process.env.USAGE_LEDGER !== 'off' };
 
 function _db() {
   return state.db || require('./db').pool;
@@ -100,15 +103,19 @@ function tokensOf(usage, fallback = {}) {
   };
 }
 
+function _waiting() {
+  return state.calls.length + state.tools.length + state.unmet.length;
+}
+
 function _enqueue(list, row) {
   if (!state.enabled) return;
-  if (state.calls.length + state.tools.length >= QUEUE_MAX) {
+  if (_waiting() >= QUEUE_MAX) {
     state.dropped += 1;
     if (state.dropped === 1 || state.dropped % 500 === 0) logger.warn('usage-ledger', `queue full: ${state.dropped} row(s) not recorded`);
     return;
   }
   list.push(row);
-  if (state.calls.length + state.tools.length >= BATCH) { flush().catch(() => {}); return; }
+  if (_waiting() >= BATCH) { flush().catch(() => {}); return; }
   if (!state.timer) {
     state.timer = setTimeout(() => { state.timer = null; flush().catch(() => {}); }, FLUSH_MS);
     if (state.timer.unref) state.timer.unref();
@@ -185,6 +192,30 @@ function recordTool(t = {}) {
   }
 }
 
+function unmetKind(v) {
+  const k = String(v == null ? '' : v).trim().toLowerCase();
+  if (!k || k === 'none') return null;
+  return UNMET_KINDS.includes(k) ? k : 'other';
+}
+
+function recordUnmet(u = {}) {
+  try {
+    const kind = unmetKind(u.kind);
+    if (!kind) return;
+    const ctx = context();
+    _enqueue(state.unmet, {
+      created_at: new Date(),
+      request_id: ctx.requestId,
+      company_id: _uuid(u.companyId) || ctx.companyId,
+      user_id: _uuid(u.userId) || ctx.userId,
+      feature: ctx.feature,
+      kind,
+    });
+  } catch (e) {
+    logger.warn('usage-ledger', `unmet request not recorded: ${e.message}`);
+  }
+}
+
 function setConversation(txn, conversationId) {
   try {
     const conv = _name(conversationId, 120);
@@ -242,14 +273,16 @@ async function flush() {
   if (state.timer) { clearTimeout(state.timer); state.timer = null; }
   const calls = state.calls.splice(0, BATCH);
   const tools = state.tools.splice(0, BATCH);
-  if (!calls.length && !tools.length) return;
+  const unmet = state.unmet.splice(0, BATCH);
+  if (!calls.length && !tools.length && !unmet.length) return;
   const db = _db();
   state.flushing = (async () => {
     try { await _insert('usage_calls', CALL_COLS, calls, db); } catch (e) { logger.warn('usage-ledger', `${calls.length} call row(s) not saved: ${e.message}`); }
     try { await _insert('usage_tool_calls', TOOL_COLS, tools, db); } catch (e) { logger.warn('usage-ledger', `${tools.length} tool row(s) not saved: ${e.message}`); }
+    try { await _insert('usage_unmet', UNMET_COLS, unmet, db); } catch (e) { logger.warn('usage-ledger', `${unmet.length} unmet request row(s) not saved: ${e.message}`); }
   })();
   try { await state.flushing; } finally { state.flushing = null; }
-  if (state.calls.length || state.tools.length) await flush();
+  if (_waiting()) await flush();
 }
 
 async function rollUp({ db = _db(), months = KEEP_MONTHS } = {}) {
@@ -289,6 +322,7 @@ async function rollUp({ db = _db(), months = KEEP_MONTHS } = {}) {
     );
     const a = await client.query('DELETE FROM usage_calls WHERE created_at < $1', [at]);
     const b = await client.query('DELETE FROM usage_tool_calls WHERE created_at < $1', [at]);
+    await client.query('DELETE FROM usage_unmet WHERE created_at < $1', [at]);
     await client.query('COMMIT');
     return { calls: a.rowCount || 0, tools: b.rowCount || 0 };
   } catch (e) {
@@ -420,6 +454,7 @@ async function _settle() {
 function _drop(test) {
   state.calls = state.calls.filter((r) => !test(r));
   state.tools = state.tools.filter((r) => !test(r));
+  state.unmet = state.unmet.filter((r) => !test(r));
 }
 
 async function forgetUser(userId, { db = _db() } = {}) {
@@ -429,6 +464,7 @@ async function forgetUser(userId, { db = _db() } = {}) {
   await _settle();
   const a = await db.query('DELETE FROM usage_calls WHERE user_id = $1', [id]);
   const b = await db.query('DELETE FROM usage_tool_calls WHERE user_id = $1', [id]);
+  await db.query('DELETE FROM usage_unmet WHERE user_id = $1', [id]);
   return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
 }
 
@@ -450,6 +486,10 @@ async function unlinkUser(userId, { conversationId = null, person = false, db = 
   else { sql = 'SET conversation_id = NULL WHERE user_id = $1 AND conversation_id IS NOT NULL'; params = [id]; }
   const a = await db.query(`UPDATE usage_calls ${sql}`, params);
   const b = await db.query(`UPDATE usage_tool_calls ${sql}`, params);
+  if (person && conv == null) {
+    for (const r of state.unmet) if (r.user_id === id) r.user_id = null;
+    await db.query('UPDATE usage_unmet SET user_id = NULL WHERE user_id = $1', [id]);
+  }
   return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
 }
 
@@ -460,11 +500,12 @@ async function forgetCompany(companyId, { db = _db() } = {}) {
   await _settle();
   const a = await db.query('DELETE FROM usage_calls WHERE company_id = $1', [id]);
   const b = await db.query('DELETE FROM usage_tool_calls WHERE company_id = $1', [id]);
+  await db.query('DELETE FROM usage_unmet WHERE company_id = $1', [id]);
   return { calls: (a && a.rowCount) || 0, tools: (b && b.rowCount) || 0 };
 }
 
 function _queued() {
-  return Boolean(state.flushing || state.calls.length || state.tools.length);
+  return Boolean(state.flushing || _waiting());
 }
 
 async function drain(ms = 3000) {
@@ -513,10 +554,10 @@ async function pipeExport(ex, res, { idleMs = EXPORT_IDLE_MS } = {}) {
 
 function _reset(db = null) {
   if (state.timer) clearTimeout(state.timer);
-  Object.assign(state, { calls: [], tools: [], timer: null, dropped: 0, flushing: null, db, enabled: true });
+  Object.assign(state, { calls: [], tools: [], unmet: [], timer: null, dropped: 0, flushing: null, db, enabled: true });
 }
 
 module.exports = {
-  recordCall, recordEmbedding, recordTool, setConversation, flush, drain, rollUp, openExport, exportCsv, pipeExport, forgetUser, unlinkUser, forgetCompany, anonymous, secret,
-  tokensOf, routeOf, context, sizeOf, csvCell, range, TOOL_KINDS, KEEP_MONTHS, QUEUE_MAX, EXPORT_IDLE_MS, CALL_COLS, TOOL_COLS, _state: state, _reset,
+  recordCall, recordEmbedding, recordTool, recordUnmet, unmetKind, setConversation, flush, drain, rollUp, openExport, exportCsv, pipeExport, forgetUser, unlinkUser, forgetCompany, anonymous, secret,
+  tokensOf, routeOf, context, sizeOf, csvCell, range, TOOL_KINDS, UNMET_KINDS, UNMET_COLS, KEEP_MONTHS, QUEUE_MAX, EXPORT_IDLE_MS, CALL_COLS, TOOL_COLS, _state: state, _reset,
 };

@@ -153,6 +153,30 @@ async function peopleView(companyId, { tz = null } = {}) {
   };
 }
 
+async function unmetView(companyId, { from, to, db = pool } = {}) {
+  const id = _id(companyId);
+  const ledger = require('./usageLedger');
+  await ledger.flush().catch(() => {});
+  const counts = await db.query(
+    `SELECT kind, COUNT(*)::int AS count FROM usage_unmet
+      WHERE company_id = $1 AND created_at >= $2 AND created_at < $3
+      GROUP BY 1 ORDER BY 2 DESC, 1`,
+    [id, from, to]
+  );
+  const tools = await db.query(
+    `SELECT u.kind, t.tool_kind, COUNT(DISTINCT u.id)::int AS count
+       FROM usage_unmet u JOIN usage_tool_calls t ON t.request_id = u.request_id
+      WHERE u.company_id = $1 AND u.created_at >= $2 AND u.created_at < $3
+      GROUP BY 1, 2 ORDER BY 1, 3 DESC, 2`,
+    [id, from, to]
+  ).catch(() => ({ rows: [] }));
+  return counts.rows.map((c) => ({
+    kind: c.kind,
+    count: Number(c.count) || 0,
+    tools: tools.rows.filter((t) => t.kind === c.kind).map((t) => ({ tool: t.tool_kind, count: Number(t.count) || 0 })),
+  }));
+}
+
 async function usageView(companyId, { range, tz = null, db = pool } = {}) {
   const activity = require('./companyActivity');
   const id = _id(companyId);
@@ -166,6 +190,7 @@ async function usageView(companyId, { range, tz = null, db = pool } = {}) {
       GROUP BY 1 ORDER BY 2 DESC LIMIT 20`,
     [id, o.from, o.to]
   ).catch(() => ({ rows: [] }));
+  const unmetRequests = await unmetView(id, { from: o.from, to: o.to, db }).catch(() => []);
   return {
     range: o.range, tz: o.tz, from: o.from, to: o.to,
     requests: o.requests, people: o.people, errors: o.errors, latency: o.latency,
@@ -175,6 +200,7 @@ async function usageView(companyId, { range, tz = null, db = pool } = {}) {
     byModel: o.byModel.map((m) => ({ label: m.label, requests: m.requests, companyUsd: m.companyUsd })),
     topPeople: o.topPeople.map((p) => ({ name: p.name, email: p.email, requests: p.requests, companyUsd: p.companyUsd })),
     dataSourceCalls: sources.rows.map((s) => ({ name: s.name, calls: Number(s.calls) || 0, failures: Number(s.failures) || 0 })),
+    unmetRequests,
   };
 }
 
@@ -222,5 +248,5 @@ async function serverView(companyId, { build = {} } = {}) {
 module.exports = {
   SECTIONS, NAMES, KEYS, MESSAGES, USAGE_RANGES,
   view, read, cleanPatch, set, pageCompany, adminForEmail, requireSection, usageRange,
-  peopleView, usageView, sourcesView, serverView,
+  peopleView, usageView, unmetView, sourcesView, serverView,
 };

@@ -213,6 +213,7 @@ function register(deps) {
       let fullResult = "";
       let _turnSources = null;
       let _turnSaved = false;
+      const _turnPictures = require('./pictures').tracker();
       const _reply = () => ({ role: "assistant", content: fullResult, ts: Date.now(), ...(_turnSources && _turnSources.length ? { sources: _turnSources } : {}) });
       let intent = "general";
       let shouldPaste = false;
@@ -382,6 +383,7 @@ function register(deps) {
             state.sessionMessages.push({ role: 'user', ts: Date.now(), content: textCmdHistoryContent, ...(_imgThumb ? { image: _imgThumb } : {}), ...(_fileMeta ? { attachedFile: _fileMeta } : {}), ...(_ctxChips.length ? { ctxChips: _ctxChips } : {}) });
             state.sessionMessages.push(_reply());
           }
+          _turnPictures.attach(fullResult, state.sessionMessages, state.lastConversation);
           _turnSaved = true;
           saveToChatHistory(scDisplay);
           try {
@@ -476,6 +478,14 @@ function register(deps) {
               saveToChatHistory(scDisplay);
             } catch { }
           }
+        } else if (event.type === "picture") {
+          if (_turnPictures.add(event.picture)) {
+            sendToStrip("strip-picture", { picture: event.picture });
+            if (_turnSaved) {
+              _turnPictures.attach(fullResult, state.sessionMessages, state.lastConversation);
+              try { saveToChatHistory(scDisplay); } catch { }
+            }
+          }
         } else if (event.type === "images") {
           sendToStrip("strip-search-images", { images: event.images });
           try {
@@ -567,6 +577,7 @@ function register(deps) {
                   state.sessionMessages.push({ role: 'user', ts: Date.now(), content: textCmdHistoryContent, ...(_imgThumb2 ? { image: _imgThumb2 } : {}), ...(_fileMeta2 ? { attachedFile: _fileMeta2 } : {}), ...(_ctxChips.length ? { ctxChips: _ctxChips } : {}) });
                   state.sessionMessages.push(_reply());
                 }
+                _turnPictures.attach(fullResult, state.sessionMessages, state.lastConversation);
                 _turnSaved = true;
                 saveToChatHistory(scDisplay);
                 if (matchedConv && command && fullResult) conversationMatcher.appendExchange(matchedConv.id, command, fullResult);
@@ -585,6 +596,7 @@ function register(deps) {
           const displayResult = fullResult.replace(/\n?ACTION_JSON:\{[\s\S]*?\}\s*$/m, '').trimEnd();
           if (_pendingUserMsg) state.lastConversation.push({ role: "user", content: _pendingUserMsg, ts: _pendingUserTs || Date.now() });
           state.lastConversation.push(_reply());
+          _turnPictures.attach(fullResult, state.sessionMessages, state.lastConversation);
           _turnSaved = true;
           saveToChatHistory(scDisplay);
           sendToStrip("strip-stream-done", { result: displayResult, intent, paste: false, conversationHistory: state.lastConversation, interrupted: true });

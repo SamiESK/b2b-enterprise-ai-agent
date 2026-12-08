@@ -315,7 +315,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | # | Requirement | Status |
 |---|---|---|
 | FR-ANL-1 | The agent writes Python to calculate and chart from attached data, earlier chat files and numbers in the request; it runs in the sandbox | On (v1.2.0-rc.1; numbers in the request in v1.2.0-rc.2) |
-| FR-ANL-2 | The sandbox has no network, no secrets, a read-only file system, a separate user per job and a watchdog | On (sandbox 1.2.2); third security review in progress |
+| FR-ANL-2 | The sandbox has no network, no secrets, a read-only file system, a separate user per job and a watchdog | On (sandbox 1.2.2); third security review done; two fixes in `dev` (PR #232, sandbox 1.2.4), not released yet |
 | FR-ANL-3 | Up to 4 runs per question, 150 seconds per question, 60 runs a person a day | On |
 | FR-ANL-4 | Charts (up to 4) can go into PDF, Word and PowerPoint files | On |
 | FR-ANL-5 | Data from Drive, OneDrive, SharePoint and MCP sources | Planned (part 2) |
@@ -357,7 +357,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | NFR-SEC-3 | Every request is signed in and checked for membership and licence; checks fail closed | On |
 | NFR-SEC-4 | Company AI keys and integration tokens are encrypted at rest | On |
 | NFR-SEC-5 | Web pages, emails, files, MCP results and recalled excerpts are fenced as untrusted | On; Gap: recalled facts and preferences are not marked as "not instructions" |
-| NFR-SEC-6 | Model-written code runs only in the sandbox: gVisor, no network at all (`network_mode: none`, reached only through a local socket), read-only, all capabilities dropped except the five the runner needs, 2 CPUs, 1 GB per process and 2 processes or threads per job held by the kernel, 30 s per run, 2 jobs at a time; container memory a quarter of the server's, 5.5 to 8 GB; `qm-onprem` refuses `runc` unless allowed | On (sandbox 1.2.2, #88, PR #104); third security review in progress |
+| NFR-SEC-6 | Model-written code runs only in the sandbox: gVisor, no network at all (`network_mode: none`, reached only through a local socket), read-only, all capabilities dropped except the five the runner needs, 2 CPUs, 1 GB per process and 2 processes or threads per job held by the kernel, 30 s per run, 2 jobs at a time; container memory a quarter of the server's, 5.5 to 8 GB; `qm-onprem` refuses `runc` unless allowed | On (sandbox 1.2.2, #88, PR #104); third security review done; two fixes in `dev` (PR #232, sandbox 1.2.4), not released yet |
 | NFR-SEC-7 | HTTP hardening: helmet headers, CORS allow-list, request validation | On |
 | NFR-SEC-8 | Company people never use the vendor AI key | Planned |
 | NFR-SEC-9 | Signed installers (Windows code signing, Mac hardened runtime) and signed updates | On |
@@ -541,7 +541,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | 3 | Fix the Haiku 5.5 cost meter | Memory review |
 | 4 | Company memory switch and leaver clean-up | Memory review |
 | 5 | Memory quality fixes (secrets before sending, screen text preferences, long chats, recoverable deletes, Arabic search) | Memory review |
-| 6 | Data analysis sandbox: third security review (in progress); part 2 data sources | #23, #88 |
+| 6 | Data analysis sandbox: third security review fixes (#166, in `dev` by PR #232, not released); part 2 data sources | #23, #88 |
 | 7 | Central logging | #6 |
 | 8 | Windows agent actions | #26 |
 | 9 | Glass tint slider | #40 |
@@ -554,7 +554,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | 16 | A company question goes to web search when a connected data source holds the answer | #151 |
 | 17 | A chart request skips the data sources when data analysis is off | #152 |
 | 18 | Data source results and figures carry into new chats through memory | #153 |
-| 19 | Word files: tables come out as pipe-separated text | #154 |
+| 19 | Word files: tables come out as pipe-separated text (fixed in `dev` by PR #195, not released) | #154 |
 | 20 | "Send via Gmail" is offered when Gmail is not connected | #155 |
 | 21 | `/health` shows the version cut to 7 characters (`v1.2.0-`) | #157 |
 

@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-08 20:10 UTC
 Maintained by: EWP
 Status: draft
 
@@ -33,6 +33,15 @@ Switches in the release (`server/companyFeatures.js`, v1.2.0-rc.2):
 | `dataAnalysis` | [Data analysis](data-analysis.md) | Off unless set | On | 2026-12-05 |
 | `promptLibrary` | [Prompt library](prompt-library.md) | Off unless set | On | 2026-12-05 |
 | `library` | [Company library](company-library.md) | Off unless set | On (no documents yet) | 2026-12-05 |
+
+Switches merged into `dev` after v1.2.0-rc.2, not in a release yet:
+
+| Switch key | Feature | Default | GOFSCO |
+|---|---|---|---|
+| `longTasks` | [Long tasks](long-tasks.md) | Off unless set | Not installed |
+| `canvas` | [Canvas](canvas.md) (needs an app update) | Off unless set | Not installed |
+| `webFiles` | Web files: reading PDF and Office files, and using images, from links (see [Web pages](web-pages.md)) | Off unless set | Not installed |
+| `toolChaining` | Tool chaining: calculations and charts on looked-up data (see [Data analysis](data-analysis.md)); needs data analysis | Off unless set | Not installed |
 
 The admin web page has its own four sections, set with
 `qm-onprem admin-page <section> on|off`, each off until turned on (see
@@ -71,4 +80,5 @@ Not switches:
 - #12, #72, PR #15, PR #18, PR #73, PR #124, PR #128
 - [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md),
   [Prompt library](prompt-library.md), [Company library](company-library.md),
+  [Long tasks](long-tasks.md), [Canvas](canvas.md),
   [Meetings](meetings.md), [QuickDot](quickdot.md), [Assistant actions](assistant-actions.md)

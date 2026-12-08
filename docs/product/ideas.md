@@ -42,6 +42,7 @@ https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
 | Compare two documents with citations | #135 | EWP | Medium to high | M | reviewed | Related bug: #115 |
 | Translate a document and keep its layout | #136 | EWP | High in the Gulf | M | reviewed | Needs the Arabic work and file editing |
 | Company document library, later phases (sync, OCR, app chips) | #137 | EWP | High | L | reviewed | After phase 0 |
+| Tool catalogue: load only the tools a request needs | #188 | EWP | Medium: more tools without bigger, slower requests | M | scheduled | Pull request on `feat/tool-catalogue-188` |
 | Sensitive data source flag (keeps results out of memory and notes) | #112 | EWP | Needed before sensitive company data | M | approved | Required before sensitive data reaches the agent from a data source |
 | Actions on the user's Windows PC | #26 | EWP | Medium | L | reviewed | Mostly desktop work |
 | Sign in with Microsoft for company staff | #49 | EWP | Medium | - | built | Already exists ("Continue with Microsoft"); no switch |
