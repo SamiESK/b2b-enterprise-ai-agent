@@ -145,7 +145,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
       if (!web) throw new Error(`unknown tool: ${name}`);
       if (web.read >= WEB.MAX_PAGES_PER_TURN) throw new Error(`at most ${WEB.MAX_PAGES_PER_TURN} web pages a turn`);
       web.read++;
-      const d = await web.reader(String(args.url || ''), { allowedText: web.allowedText, files: web.files, images: web.images.length < WEB.MAX_IMAGES_PER_TURN });
+      const d = await web.reader(String(args.url || ''), { allowedText: web.allowedText, files: web.files, images: web.images.length < WEB.MAX_IMAGES_PER_TURN, deadline: deadline || undefined });
       if (d.image) { web.images.push({ buffer: d.image.buffer, mime: d.image.mime, url: d.url }); return { data: d, forModel: { url: d.url, kind: 'image', note: d.text } }; }
       return { data: d, forModel: { url: d.url, title: d.title, ...(d.kind ? { kind: d.kind } : {}), ..._preview(d.text, STEER_MAX) } };
     }

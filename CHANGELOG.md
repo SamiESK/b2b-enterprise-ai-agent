@@ -31,8 +31,8 @@ An entry:
 - Requested by: GOFSCO
 - Area: server
 - Needs: server update, a setting (`qm-onprem feature webFiles on`)
-- Effect: with the Web files switch on, a link the user gives to a PDF, Word, Excel or PowerPoint file is read like a web page, and a linked image can be placed in a file the agent makes in the same answer. Off by default; nothing changes while it is off.
-- Issue: #183
+- Effect: with the Web files switch on, a link the user gives to a PDF, Word, Excel or PowerPoint file is read like a web page, and a linked image can be placed in a file the agent makes in the same answer, at the image index the agent is given. A file read ends within the lookup's time limit, and the server parses one linked file at a time (`WEB_FILE_READS_MAX`). Off by default; nothing changes while it is off.
+- Issue: #183, #224
 
 ## v1.2.0-rc.2, 2026-12-05
 

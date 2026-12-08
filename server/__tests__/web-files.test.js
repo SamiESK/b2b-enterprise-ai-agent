@@ -134,3 +134,99 @@ describe('the switch', () => {
     expect(F.view([]).webFiles).toEqual({ on: false, since: null });
   });
 });
+
+describe('the image index the model is given for a linked image', () => {
+  const AI = require_('node:fs').readFileSync(require_('node:path').join(__dirname, '..', 'routes', 'ai.js'), 'utf8');
+
+  it('counts the charts and attached images that come before it', () => {
+    const imgs = [{ url: 'https://img.example.com/a.png' }, { url: 'https://img.example.com/b.png' }];
+    const note = W.imageIndexNote(imgs, 3);
+    expect(note).toContain('LINKED IMAGES');
+    expect(note).toContain('https://img.example.com/a.png is image index 3');
+    expect(note).toContain('https://img.example.com/b.png is image index 4');
+    expect(W.imageIndexNote(imgs)).toContain('a.png is image index 0');
+    expect(W.imageIndexNote([], 2)).toBe('');
+  });
+
+  it('the answer gets the index from the images the file really uses, charts first, then attached, then linked', () => {
+    expect(AI).toContain("require('../webPage').imageIndexNote(_webImages, _analysisCharts.length + _webImagesAfter)");
+    expect(AI).toContain('if (_webImages.length) _webImagesAfter = attachList.length || (await _priorImages()).length;');
+    expect(AI).toContain("const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages, ..._webImages.map((i) => ({ buffer: i.buffer, mime: i.mime }))];");
+    const fileImages = AI.slice(AI.indexOf('const _attachedImages = await'), AI.indexOf('const _fileImages = ['));
+    expect(fileImages).toContain('const arr = await _priorImages();');
+    expect(fileImages).not.toContain('redisClient.get(');
+  });
+
+  it('the image line from the lookup points at that index', async () => {
+    const d = await read(PNG, {}, 'image/png');
+    expect(d.text).toContain('LINKED IMAGES');
+  });
+});
+
+describe('a linked file read stays inside the lookup time and the server parse limit', () => {
+  const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n');
+  const ok = { parts: [{ locator: { page: 1 }, text: 'hello' }], pages: 1 };
+
+  it('the parse gets only the time left before the lookup deadline', async () => {
+    let given = null;
+    await read(PDF, { deadline: Date.now() + 5_000, extract: async (_job, o) => { given = o.timeoutMs; return ok; } }, 'application/pdf');
+    expect(given).toBeGreaterThan(1_000);
+    expect(given).toBeLessThanOrEqual(5_000);
+  });
+
+  it('with no deadline the whole read still ends within the fetch limit, not fetch plus parse', async () => {
+    let given = null;
+    await read(PDF, { extract: async (_job, o) => { given = o.timeoutMs; return ok; } }, 'application/pdf');
+    expect(given).toBeLessThanOrEqual(20_000);
+  });
+
+  it('too little time left: nothing is fetched or parsed, and the model is told why', async () => {
+    let fetched = false, parsed = false;
+    await expect(W.readWebPage(LINK, { allowedText: ASKED, files: true, deadline: Date.now() + 200, fetchImpl: async () => { fetched = true; return new Response(PDF); }, extract: async () => { parsed = true; return ok; } }))
+      .rejects.toMatchObject({ code: 'no_time' });
+    expect(fetched).toBe(false);
+    expect(parsed).toBe(false);
+  });
+
+  it('a slow download stops at the deadline', async () => {
+    const slow = (_l, { signal }) => new Promise((_r, rej) => signal.addEventListener('abort', () => rej(signal.reason)));
+    const t0 = Date.now();
+    await expect(W.readWebPage(LINK, { allowedText: ASKED, files: true, deadline: Date.now() + 1_500, fetchImpl: slow })).rejects.toMatchObject({ code: 'timeout' });
+    expect(Date.now() - t0).toBeLessThan(3_000);
+  });
+
+  it('runs one parse at a time across requests; a read that cannot start before its deadline says the server is busy', async () => {
+    expect(W.FILE_READS_MAX).toBe(1);
+    let running = 0, most = 0, release;
+    const gate = new Promise((r) => { release = r; });
+    const slowParse = async () => { running++; most = Math.max(most, running); await gate; running--; return ok; };
+    const fastParse = async () => { running++; most = Math.max(most, running); running--; return ok; };
+    const first = read(PDF, { extract: slowParse }, 'application/pdf');
+    await new Promise((r) => setTimeout(r, 20));
+    await expect(read(PDF, { deadline: Date.now() + 1_500, extract: fastParse }, 'application/pdf')).rejects.toMatchObject({ code: 'busy' });
+    const waiting = read(PDF, { deadline: Date.now() + 10_000, extract: fastParse }, 'application/pdf');
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    await expect(first).resolves.toMatchObject({ kind: 'PDF' });
+    await expect(waiting).resolves.toMatchObject({ kind: 'PDF' });
+    expect(most).toBe(1);
+    await expect(read(PDF, { extract: fastParse }, 'application/pdf')).resolves.toMatchObject({ kind: 'PDF' });
+  });
+
+  it('the step loop hands the lookup deadline to the reader', async () => {
+    const seen = [];
+    let round = 0;
+    const before = Date.now();
+    await runSteps({
+      userId: 'u1', command: ASKED, lookup: 'read it', webPages: { allowedText: ASKED, files: true }, deadlineMs: 7_000,
+      deps: {
+        token: null, msToken: null, svc: {},
+        readWebPage: async (u, o) => { seen.push(o.deadline); return { url: u, title: '', text: 'hello', chars: 5, cut: false }; },
+        complete: async () => ({ choices: [{ message: round++ === 0 ? { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'readWebPage', arguments: JSON.stringify({ url: LINK }) } }] } : { content: 'DONE', tool_calls: [] } }] }),
+      },
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toBeGreaterThanOrEqual(before + 7_000);
+    expect(seen[0]).toBeLessThanOrEqual(Date.now() + 7_000);
+  });
+});

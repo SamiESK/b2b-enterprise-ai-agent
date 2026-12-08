@@ -755,6 +755,16 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _analysisOn = !_continuing && await _AN.enabledFor(req.company);
     const _webFilesOn = !!req.company && await companyFeatures.isOn(req.company.id, 'webFiles').catch(() => false);
     let _webImages = [];
+    let _webImagesAfter = 0;
+    let _priorImagesP = null;
+    const _priorImages = () => (_priorImagesP = _priorImagesP || (async () => {
+      if (!_cacheKeys || attachList.length) return [];
+      try {
+        const cached = await redisClient.get(_cacheKeys.img);
+        const arr = cached ? JSON.parse(cached) : null;
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    })());
     let _analysisCtx = '';
     let _analysisDone = false;
     let _analysisCharts = [];
@@ -774,7 +784,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         : '';
       const _libIdx = _lib ? _lib.indexContext({ offer: _offer }) : '';
       _cite = _lib ? _lib.rewriter({ keep: req.body?.docChips === true }) : null;
-      const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + _libIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
+      const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + _libIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + require('../webPage').imageIndexNote(_webImages, _analysisCharts.length + _webImagesAfter) + _emptyCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
@@ -899,6 +909,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] ${Date.now() - _tl}ms ${_found ? `tools=${_found.toolsUsed.join(',')} steps=${(_found.steps || []).length} lines=${_found.lines.length}` : '(nothing found)'}`);
             if (_found) _googleLive = _found;
             if (_found && Array.isArray(_found.webImages)) _webImages = _found.webImages;
+            if (_webImages.length) _webImagesAfter = attachList.length || (await _priorImages()).length;
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
             stream = makeStream(_webActive);
             _restart = true;
@@ -1426,17 +1437,10 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           if (attachList.length) {
             return attachList.map(i => ({ buffer: Buffer.from(i.data, 'base64'), mime: i.mimeType || 'image/png' }));
           }
-          if (_cacheKeys) {
-            try {
-              const cached = await redisClient.get(_cacheKeys.img);
-              if (cached) {
-                const arr = JSON.parse(cached);
-                if (Array.isArray(arr) && arr.length) {
-                  logger.info('ai', `File image recovered from conversation cache (${arr.length})`);
-                  return arr.map(i => ({ buffer: Buffer.from(i.data, 'base64'), mime: i.mimeType || 'image/png' }));
-                }
-              }
-            } catch { }
+          const arr = await _priorImages();
+          if (arr.length) {
+            logger.info('ai', `File image recovered from conversation cache (${arr.length})`);
+            return arr.map(i => ({ buffer: Buffer.from(i.data, 'base64'), mime: i.mimeType || 'image/png' }));
           }
           return [];
         })();

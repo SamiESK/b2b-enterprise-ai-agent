@@ -15,6 +15,8 @@ const FILE_TIMEOUT_MS = 20_000;
 const FILE_READ_MS = 30_000;
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGES_PER_TURN = 3;
+const MIN_READ_MS = 1_000;
+const FILE_READS_MAX = Math.max(1, parseInt(process.env.WEB_FILE_READS_MAX, 10) || 1);
 const FILE_ACCEPT = 'text/html,application/xhtml+xml,text/plain;q=0.9,application/pdf;q=0.8,image/*;q=0.8,*/*;q=0.5';
 const DOC_NAMES = { pdf: 'PDF', docx: 'Word document', pptx: 'PowerPoint deck', xlsx: 'Excel workbook' };
 const IMAGE_NAMES = { png: 'PNG', jpeg: 'JPEG', gif: 'GIF', webp: 'WebP' };
@@ -32,6 +34,8 @@ const MESSAGES = {
   image_too_large: 'The image is too large to use (over 8 MB).',
   too_many_images: 'Only 3 linked images can be used in one answer.',
   file_unread: 'The file could not be read.',
+  no_time: 'There was not enough time left in this answer to read the file.',
+  busy: 'QuickMind is reading other linked files right now and could not start this one in time; the user can ask again in a moment.',
   empty: 'The page has no readable text; it may need a browser to show its content.',
   failed: 'The page could not be read.',
 };
@@ -180,23 +184,55 @@ function _locator(l) {
   return '';
 }
 
-async function _docText(buf, doc, extract) {
-  const run = extract || (async (job) => {
+const _reads = { running: 0, waiting: [] };
+
+function _readSlot(untilMs) {
+  if (_reads.running < FILE_READS_MAX) { _reads.running++; return Promise.resolve(); }
+  return new Promise((resolve, reject) => {
+    const w = { resolve };
+    w.timer = setTimeout(() => {
+      _reads.waiting.splice(_reads.waiting.indexOf(w), 1);
+      reject(new WebPageError('busy'));
+    }, Math.max(0, untilMs - Date.now()));
+    _reads.waiting.push(w);
+  });
+}
+
+function _freeSlot() {
+  const next = _reads.waiting.shift();
+  if (next) { clearTimeout(next.timer); next.resolve(); return; }
+  _reads.running = Math.max(0, _reads.running - 1);
+}
+
+async function _docText(buf, doc, extract, endAt) {
+  const run = extract || (async (job, { timeoutMs }) => {
     const { extractDocument } = require('./library/extract');
     const settings = require('./library/settings').librarySettings();
-    return extractDocument(job, { settings: { ...settings, maxFileBytes: FILE_MAX_BYTES, maxPages: FILE_MAX_PAGES, extractTimeoutMs: FILE_READ_MS } });
+    return extractDocument(job, { settings: { ...settings, maxFileBytes: FILE_MAX_BYTES, maxPages: FILE_MAX_PAGES, extractTimeoutMs: timeoutMs } });
   });
+  if (endAt - Date.now() < MIN_READ_MS) throw new WebPageError('no_time');
+  await _readSlot(endAt - MIN_READ_MS);
   let r;
-  try { r = await run({ buffer: Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength), name: `file.${doc}`, mime: '' }); }
-  catch (e) { throw new WebPageError('file_unread', String(e && e.message || '').slice(0, 160)); }
+  try {
+    const timeoutMs = Math.min(FILE_READ_MS, endAt - Date.now());
+    if (timeoutMs < MIN_READ_MS) throw new WebPageError('no_time');
+    r = await run({ buffer: Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength), name: `file.${doc}`, mime: '' }, { timeoutMs });
+  } catch (e) {
+    if (e instanceof WebPageError) throw e;
+    throw new WebPageError('file_unread', String(e && e.message || '').slice(0, 160));
+  } finally { _freeSlot(); }
   const text = (r.parts || []).map((p) => { const h = _locator(p.locator); return h ? `[${h}]\n${p.text}` : p.text; }).join('\n\n').trim();
   return { text, pages: r.pages || null };
 }
 
-async function readWebPage(url, { allowedText = '', fetchImpl = webPages.safeFetch, timeoutMs, maxBytes = MAX_BYTES, maxChars = MAX_CHARS, files = false, images = true, extract } = {}) {
+async function readWebPage(url, { allowedText = '', fetchImpl = webPages.safeFetch, timeoutMs, maxBytes = MAX_BYTES, maxChars = MAX_CHARS, files = false, images = true, extract, deadline } = {}) {
   const link = normalizeLink(url);
   if (!link || !isUserLink(link, allowedText)) throw new WebPageError('not_from_user');
-  const signal = AbortSignal.timeout(timeoutMs || (files ? FILE_TIMEOUT_MS : TIMEOUT_MS));
+  const startedAt = Date.now();
+  const endAt = Math.min(startedAt + (timeoutMs || (files ? FILE_TIMEOUT_MS : TIMEOUT_MS)), Number.isFinite(deadline) ? deadline : Infinity);
+  const fetchMs = endAt - startedAt;
+  if (Number.isFinite(deadline) && fetchMs < MIN_READ_MS) throw new WebPageError('no_time');
+  const signal = AbortSignal.timeout(fetchMs);
   let res;
   try {
     res = await fetchImpl(link, {
@@ -233,10 +269,10 @@ async function readWebPage(url, { allowedText = '', fetchImpl = webPages.safeFet
         return {
           url: link, title: '', kind: 'image', chars: 0, cut: false,
           image: { buffer: Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength), mime: what.mime },
-          text: `An image (${IMAGE_NAMES[what.image]}, ${kb} KB). You cannot see what it shows. It is kept for this answer: a file you make in this answer can include it.`,
+          text: `An image (${IMAGE_NAMES[what.image]}, ${kb} KB). You cannot see what it shows. It is kept for this answer: a file you make in this answer can include it, with the image index given under LINKED IMAGES.`,
         };
       }
-      const d = await _docText(buf, what.doc, extract);
+      const d = await _docText(buf, what.doc, extract, endAt);
       if (!d.text) throw new WebPageError('empty');
       const c = _cut(d.text, Math.max(maxChars, FILE_MAX_CHARS), 'file');
       return { url: link, title: '', kind: DOC_NAMES[what.doc], pages: d.pages, text: c.text, chars: d.text.length, cut: c.cut };
@@ -253,6 +289,14 @@ async function readWebPage(url, { allowedText = '', fetchImpl = webPages.safeFet
   }
 }
 
+function imageIndexNote(images, before = 0) {
+  const list = Array.isArray(images) ? images : [];
+  if (!list.length) return '';
+  const base = Math.max(0, parseInt(before, 10) || 0);
+  const rows = list.map((img, i) => `${String(normalizeLink(img && img.url) || 'a linked image').replace(/[\r\n]+/g, ' ').slice(0, 500)} is image index ${base + i}`);
+  return `\n\nLINKED IMAGES: images fetched this turn from links the user gave. To put one in a PDF, Word or PowerPoint file you make in this answer, add "image":{"index":N} to its section or slide, with N as given here: ${rows.join('; ')}.\n`;
+}
+
 function unreadNote(url, reason) {
   const link = String(normalizeLink(url) || '').replace(/[\r\n]+/g, ' ').slice(0, 500);
   const why = String(reason || MESSAGES.failed).replace(/[\r\n]+/g, ' ').trim().slice(0, 300).replace(/([^.!?)])$/, '$1.');
@@ -262,6 +306,6 @@ function unreadNote(url, reason) {
 }
 
 module.exports = {
-  readWebPage, unreadNote, linksIn, isUserLink, userText, htmlToText, normalizeLink, sniff, WebPageError,
-  TIMEOUT_MS, MAX_BYTES, MAX_CHARS, MAX_PAGES_PER_TURN, FILE_MAX_BYTES, FILE_MAX_CHARS, IMAGE_MAX_BYTES, MAX_IMAGES_PER_TURN,
+  readWebPage, unreadNote, imageIndexNote, linksIn, isUserLink, userText, htmlToText, normalizeLink, sniff, WebPageError,
+  TIMEOUT_MS, MAX_BYTES, MAX_CHARS, MAX_PAGES_PER_TURN, FILE_MAX_BYTES, FILE_MAX_CHARS, IMAGE_MAX_BYTES, MAX_IMAGES_PER_TURN, FILE_READ_MS, FILE_READS_MAX,
 };

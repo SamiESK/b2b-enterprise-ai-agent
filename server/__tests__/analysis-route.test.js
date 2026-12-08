@@ -33,7 +33,7 @@ describe('the command route and ANALYZE', () => {
     expect(block).toContain('stream = makeStream(_webActive);');
     expect(block).toContain('_restart = true;');
     expect(block).toContain('break;');
-    expect(AI).toContain('+ _lookupCtx + _analysisCtx + _emptyCtx;');
+    expect(AI).toContain("+ _lookupCtx + _analysisCtx + require('../webPage').imageIndexNote(_webImages, _analysisCharts.length + _webImagesAfter) + _emptyCtx;");
   });
 
   it('a web search after a calculation still carries its results, so the answer never contradicts the charts sent', () => {
