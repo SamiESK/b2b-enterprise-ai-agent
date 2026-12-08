@@ -45,6 +45,8 @@ describe('the client admin web page', () => {
     }
     if (/^SELECT 1/.test(sql)) return { rows: [{ '?column?': 1 }] };
     if (/jsonb_array_elements/.test(sql)) return { rows: [{ name: 'datafabric', calls: 12, failures: 1 }] };
+    if (/FROM usage_unmet u JOIN usage_tool_calls/.test(sql)) { state.unmetSql.push({ sql, params }); return { rows: [{ kind: 'diagram', tool_kind: 'web_search', count: 2 }, { kind: 'diagram', tool_kind: 'file', count: 1 }] }; }
+    if (/FROM usage_unmet/.test(sql)) { state.unmetSql.push({ sql, params }); return { rows: [{ kind: 'diagram', count: 4 }, { kind: 'other', count: 1 }] }; }
     return { rows: [] };
   };
 
@@ -125,7 +127,7 @@ describe('the client admin web page', () => {
 
   beforeEach(() => {
     rateOk = true;
-    state = { sections: { adminPagePeople: null, adminPageUsage: null, adminPageSources: null, adminPageServer: null } };
+    state = { unmetSql: [], sections: { adminPagePeople: null, adminPageUsage: null, adminPageSources: null, adminPageServer: null } };
   });
 
   const allOn = () => { for (const k of Object.keys(state.sections)) state.sections[k] = true; };
@@ -193,6 +195,42 @@ describe('the client admin web page', () => {
     expect(r.dataSourceCalls).toEqual([{ name: 'datafabric', calls: 12, failures: 1 }]);
     expect(r.byModel[0]).toEqual({ label: 'Claude Sonnet', requests: 40, companyUsd: 1.5 });
     expect(r.attention).toBeUndefined();
+  });
+
+  it('usage: requests the agent could not do, as counts per kind for the period and this organization only', async () => {
+    allOn();
+    const r = await get('/api/enterprise/admin-page/usage?range=7d');
+    expect(r.body.unmetRequests).toEqual([
+      { kind: 'diagram', count: 4, tools: [{ tool: 'web_search', count: 2 }, { tool: 'file', count: 1 }] },
+      { kind: 'other', count: 1, tools: [] },
+    ]);
+    expect(state.unmetSql.length).toBe(2);
+    for (const q of state.unmetSql) {
+      expect(q.params[0]).toBe(CO);
+      expect(q.params.length).toBe(3);
+      expect(q.sql).toMatch(/company_id = \$1 AND (u\.)?created_at >= \$2 AND (u\.)?created_at < \$3/);
+      expect(q.sql).not.toMatch(/user_id|request_id,|feature/);
+    }
+  });
+
+  it('usage: the counts are for admins only and follow the usage section switch', async () => {
+    allOn();
+    expect((await get('/api/enterprise/admin-page/usage', null)).status).toBe(401);
+    const member = await get('/api/enterprise/admin-page/usage', 'member');
+    expect(member.status).toBe(403);
+    expect(member.text).not.toContain('unmetRequests');
+    state.sections.adminPageUsage = false;
+    const off = await get('/api/enterprise/admin-page/usage');
+    expect(off.status).toBe(403);
+    expect(off.body.code).toBe('section_off');
+    expect(state.unmetSql).toEqual([]);
+  });
+
+  it('the page shows the counts in the usage section', () => {
+    const js = read('adminPage/app.js');
+    expect(js).toContain("card('Requests the agent could not do'");
+    const labels = js.slice(js.indexOf('const UNMET = {'), js.indexOf('const TOOLS = {'));
+    for (const k of require('../usageLedger').UNMET_KINDS) expect(labels, k).toMatch(new RegExp(`\\b${k}: '`));
   });
 
   it('data sources and policies, without addresses or errors', async () => {

@@ -1,0 +1,8 @@
+Quote from Supplier Birch
+Item: 40 office desks, model D2
+Unit price: 295
+Desks total: 11,800
+Delivery: 950
+Installation: 500
+Total: 13,250
+Valid for 14 days. Delivery in 5 weeks.

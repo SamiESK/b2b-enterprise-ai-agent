@@ -727,6 +727,13 @@ async function submitTicket(issueType, description) {
   return data.ticket;
 }
 
+async function canvasCall(method, pathname, body) {
+  const m = String(method || 'GET').toUpperCase();
+  if (!['GET', 'POST', 'DELETE'].includes(m)) throw new Error('canvasCall: bad method');
+  if (typeof pathname !== 'string' || !/^\/api\/canvas\/[A-Za-z0-9_.%-]+(\/[a-z-]+(\/\d+)?)?$/.test(pathname)) throw new Error('canvasCall: bad path');
+  return request(m, pathname, m === 'GET' ? undefined : (body || {}), { noQueue: true, timeoutMs: 60000 });
+}
+
 async function getTickets() {
   const data = await request('GET', '/api/tickets');
   return data.tickets || [];
@@ -1218,6 +1225,7 @@ module.exports = {
   flushQueue,
   getQueueLength,
   streamAICommand,
+  canvasCall,
   streamQuickDot,
   checkHealth,
   transcribeAudioViaAPI,
