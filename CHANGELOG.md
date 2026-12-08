@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-08  Sandbox: a job cannot step outside its memory limit
+- Requested by: internal (third security review)
+- Area: infra
+- Needs: a new sandbox image (1.2.4), then a server update
+- Effect: a calculation can no longer make its own namespace and memory disk, which the per-job memory limits did not count; one job could use memory up to the sandbox's cap and end other people's running calculations. A job that leaves a folder named like a result file (x.csv, x.png) no longer makes the run fail with an error.
+- Issue: #166
+
 ### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
 - Requested by: internal
 - Area: infra
