@@ -62,5 +62,6 @@ questions about company data.
   read (up to the 200,000 characters above), not more.
 
 ## Related
+- [Long tasks](long-tasks.md): how a data source says an answer will take minutes (the job convention)
 - [Admin console](admin-console.md), [Integrations](integrations.md)
 - #23, #167, #184

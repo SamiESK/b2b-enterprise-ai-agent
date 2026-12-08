@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-07 19:47 UTC
+Last updated: 2026-12-07 20:35 UTC
 Maintained by: EWP
 Status: draft
 
@@ -39,6 +39,10 @@ details, limits and links to GitHub issues.
 | Tool chaining, in [Data analysis](data-analysis.md) | Calculate and chart looked-up data in one answer | Off (switch, being built, #184) |
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | Off (being built, #121) |
+| [Long tasks](long-tasks.md) | Data source jobs that take minutes run in the background; the answer is added to the chat | Off (switch off by default, #123) |
+| [Canvas](canvas.md) | A document beside the chat that the person and the agent change in place, with versions | Off (switch, step 1 of #185) |
+| [Brand kit](brand-kit.md) | The company's logo, colours, fonts and footer line in every file the agent makes | No kit set (server only) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
+| [Server logs](server-logs.md) | Every server log in one place on the server, kept 30 days, searchable by the operator | Off (switch, server only, #6) |
 
 Template for new pages: [README.md](README.md).

@@ -137,10 +137,10 @@ router.post('/extract-from-import', withLlmAuth, async (req, res, next) => {
 
           await extractAndSaveConversationSummary(userId, conv.id, msgs);
 
-          logger.info('memory', `Import: conv "${conv.title?.slice(0, 40)}" → ${extracted.length} facts, ${preferences.length} prefs`);
+          logger.info('memory', `Import: conv ${conv.id} → ${extracted.length} facts, ${preferences.length} prefs`);
         } catch (convErr) {
           totalErrors++;
-          logger.error('memory', `Import: conv "${conv.id}" failed: ${convErr.message}`);
+          logger.error('memory', `Import: conv ${conv.id} failed: ${convErr.message}`);
         }
 
         if (SERVER.importConvDelayMs > 0) {
