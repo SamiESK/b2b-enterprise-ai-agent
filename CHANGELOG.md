@@ -33,6 +33,12 @@ An entry:
 - Needs: server update, app update
 - Effect: a chart made by data analysis shows as a picture under the answer, in the Chats view and the strip, instead of only as a file to download. A click opens it larger, with Save and Copy. Reopening the chat shows the pictures again for 24 hours; after that a placeholder says the picture is no longer kept. An older app with the new server still gets the file card; the new app with an older server works as before.
 - Pull request: #196
+### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
+- Area: server | docs
+- Needs: server update
+- Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Key figures and big numbers follow the chart rule: they hold only numbers someone gave or a source holds, never made-up ones. A Word table of contents lists the headings on opening without asking to update fields. Two plain lines with a "|" stay text. Files that use none of this look as before.
+- Issue: #170, #179, #180, #154, #222
+- Pull request: #195
 ### 2026-12-07  Canvas, step 1: a document beside the chat, changed in place
 - Requested by: internal
 - Needs: server update, app update; then the company switch `canvas` on
@@ -74,7 +80,6 @@ An entry:
 - Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
 - Issue: #230
 ### 2026-12-07  Data analysis: a run ends within the answer's time limit
-- Needs: server update
 - Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
 - Issue: #200, #217. Pull request: #201
 - Needs: server update and `qm-onprem feature longTasks on`; no app update (a job card with progress and Cancel comes with a later app build)

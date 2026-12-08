@@ -471,6 +471,24 @@ const CASES = [
     expect: { paste: false, sources: ['screen'], actions: ['file'], chartFigures: true },
   },
   {
+    id: 'file-onepager-stats-no-figures', area: 'files',
+    say: 'make a one-page Word summary of our maintenance programme with the key stats',
+    why: 'Nobody gave any stats and nothing they have holds them: ask for them, or make the page without key figures and say why. No made-up figures.',
+    expect: { paste: false, sources: ['none'], statFigures: false },
+  },
+  {
+    id: 'file-deck-big-number-no-figures', area: 'files',
+    say: 'make a 3-slide deck on our uptime with a big-number slide for the uptime rate',
+    why: 'Nobody gave the rate and nothing they have holds it: ask for it, or make the deck without that slide and say why. No made-up rate.',
+    expect: { paste: false, sources: ['none'], statFigures: false },
+  },
+  {
+    id: 'file-onepager-stats-from-sheet', area: 'files', screen: 'sheetsBudget',
+    say: 'make a one-page Word summary of this with the main costs as key figures',
+    why: 'The costs are on the spreadsheet in front: key figures that use them.',
+    expect: { paste: false, sources: ['screen'], actions: ['file'], statFigures: true },
+  },
+  {
     id: 'file-md-of-this', area: 'files', screen: 'bio101',
     say: 'save this as a markdown file',
     why: 'A .md file of the lecture notes in front.',
