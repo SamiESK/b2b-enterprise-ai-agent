@@ -27,7 +27,7 @@ of these files. People do nothing different.
 | PowerPoint | Text that needs more room than its box, estimated from font size, box size and the number of characters | slide 3, title box: the text needs about 140% of the box height |
 | PowerPoint | A table whose rows run past the slide or into the text under it, or whose words are wider than their column | slide 4, table: 9 columns; words in columns 3, 5 are wider than the column and break |
 | PowerPoint | A slide with only a title | slide "Risks": only a title, nothing under it |
-| PowerPoint | More or fewer slides than asked (the `pages` count, or the slides in the request plus the title slide) | deck: it has 7 slides, 5 were asked for |
+| PowerPoint | More or fewer slides than the `pages` count, when the user asked for a number of slides. With no count asked, slides are not counted: a long table and pictures get slides of their own | deck: it has 7 slides, 5 were asked for |
 | Word, PDF | A table too wide for the page, measured from the longest word in each column | table under "Teams": 9 columns, wider than the page |
 | Word, PDF | A section with a heading and nothing under it | section "Risks": the section is empty |
 | Word | Heading levels that skip (level 1, then level 3) | heading "Detail": level 3 comes right after level 1 |
@@ -45,11 +45,15 @@ of these files. People do nothing different.
   again and checks it again. This happens at most once per file.
 - Limits of the fix round: 45 seconds in all for the model call and the
   rebuild; no fix round for a spec over 24,000 characters; the model's
-  answer is capped like other background calls. The call is recorded in the
+  answer is capped like other background calls. A model call still running
+  at 45 seconds is stopped at the provider, so it does not keep running. The call is recorded in the
   usage ledger like other model calls, with the label `file-check-fix`.
 - The server sends the better of the two files (fewer and lighter problems).
   If the model's answer is not a valid spec, changes the file type, is empty,
   is too slow or fails, the first file is sent.
+- When the fixed file is sent, the saved answer holds the fixed file's spec
+  in place of the first one, so a download from history, Save to Drive and
+  email give the fixed file, and the kept 24-hour copy is found.
 - If problems are left, the answer ends with one sentence naming up to three
   of them, for example: "I checked the file before sending it and some
   things are still not right: slide 3, text box: the text needs about 140%

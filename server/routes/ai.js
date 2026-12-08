@@ -1446,21 +1446,23 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer: _firstBuffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
+        const _fileOpts = { companyId: req.company ? req.company.id : null };
+        const { buffer: _firstBuffer, mime, filename } = await generateFile(spec, _fileImages, _fileOpts);
         const _checkOn = req.company ? await companyFeatures.isOn(req.company.id, 'fileCheck').catch(() => false) : false;
         const _checked = _checkOn
           ? await require('../fileCheck').review({
             spec,
             file: { buffer: _firstBuffer, mime, filename },
             images: _fileImages,
-            build: (s) => generateFile(s, _fileImages, { companyId: req.company.id }),
-            ask: (sys, msg) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', userId }),
+            build: (s) => generateFile(s, _fileImages, _fileOpts),
+            ask: (sys, msg, { signal } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', userId, signal }),
             onFix: () => status('file_gen', 'Checking your file…'),
           })
           : null;
         if (_checked) logger.info('ai', `File check: ${_checked.found} problem(s), fix round ${_checked.round}, ${_checked.fixed ? 'fixed file sent' : 'first file sent'}, ${_checked.problems.length} left`);
         const buffer = _checked ? _checked.file.buffer : _firstBuffer;
         const _sentSpec = _checked ? _checked.spec : spec;
+        if (_checked && _checked.fixed) fullResponse = require('../fileCheck').savedAnswer(fullResponse, _sentSpec);
         require('../generatedFiles').keep(userId, _sentSpec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;

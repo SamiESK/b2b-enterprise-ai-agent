@@ -63,7 +63,7 @@ async function llmCompletion(systemPrompt, userMessage, model, maxTokens, opts =
   if (!p) return OR.openrouterCompletion(systemPrompt, userMessage, model, maxTokens, { ...opts, auth });
   return ADAPTERS[p]().complete({
     auth, system: systemPrompt, messages: [{ role: 'user', content: toContent(userMessage) }],
-    model: directModel(p, model), maxTokens, onUsage: opts.onUsage, onFinish: opts.onFinish,
+    model: directModel(p, model), maxTokens, onUsage: opts.onUsage, onFinish: opts.onFinish, signal: opts.signal,
   });
 }
 

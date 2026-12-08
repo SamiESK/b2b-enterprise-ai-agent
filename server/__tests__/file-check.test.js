@@ -58,9 +58,20 @@ describe('file check: PowerPoint', () => {
     expect(problems.find((p) => p.kind === 'count').detail).toBe('it has 3 slides, 5 were asked for');
   });
 
-  it('counts extra slides made when a long table is split', async () => {
+  it('a long table split over extra slides is not a wrong count when no count was asked for (#213)', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => [`Item ${i}`, String(i)]);
+    const spec = { ...deckOk, slides: [{ title: 'All items', table: { headers: ['Item', 'Count'], rows } }] };
+    const { file, problems } = await made(spec);
+    expect(problems.find((p) => p.kind === 'count')).toBeUndefined();
+    let asked = 0;
+    const r = await Check.review({ spec, file, images: [], build: (s) => generateFile(s, []), ask: async () => { asked++; return ''; } });
+    expect(asked).toBe(0);
+    expect(r.round).toBe('none');
+  });
+
+  it('counts every slide, continuation slides too, when a count was asked for', async () => {
     const rows = Array.from({ length: 30 }, (_, i) => [`Item ${i}`, String(i)]);
-    const { problems } = await made({ ...deckOk, slides: [{ title: 'All items', table: { headers: ['Item', 'Count'], rows } }] });
+    const { problems } = await made({ ...deckOk, pages: 2, slides: [{ title: 'All items', table: { headers: ['Item', 'Count'], rows } }] });
     expect(problems.find((p) => p.kind === 'count').detail).toBe('it has 4 slides, 2 were asked for');
   });
 
@@ -195,13 +206,38 @@ describe('fix round', () => {
     }
   });
 
-  it('keeps the first file when the model is too slow', async () => {
+  it('keeps the first file when the model is too slow, and stops the model call (#213)', async () => {
     const first = await start();
     const t0 = Date.now();
-    const r = await Check.review({ ...first, ask: () => new Promise(() => {}), limits: { timeMs: 50 } });
+    let signal = null;
+    const r = await Check.review({ ...first, ask: (sys, msg, opts) => { signal = opts && opts.signal; return new Promise(() => {}); }, limits: { timeMs: 50 } });
     expect(Date.now() - t0).toBeLessThan(2000);
     expect(r).toMatchObject({ round: 'timeout', fixed: false });
     expect(r.file).toBe(first.file);
+    expect(signal).toBeTruthy();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('a call that answers in time is not stopped', async () => {
+    let signal = null;
+    await Check.review({ ...await start(), ask: async (sys, msg, opts) => { signal = opts.signal; return `[FILE]${JSON.stringify(fixedDeck)}[/FILE]`; } });
+    expect(signal.aborted).toBe(false);
+  });
+
+  it('the saved answer holds the fixed file, so history and Save to Drive get it (#213)', () => {
+    const GF = require('../generatedFiles');
+    const answer = `Here is the deck.\n[FILE]${JSON.stringify(deckOver)}[/FILE]\nIt has three slides. Price: $5 [FILE]{"type":"md"}[/FILE]`;
+    const saved = Check.savedAnswer(answer, fixedDeck);
+    const block = saved.match(/\[FILE\]([\s\S]*?)\[\/FILE\]/)[1];
+    expect(JSON.parse(block)).toEqual(fixedDeck);
+    expect(GF.specKey(JSON.parse(block))).toBe(GF.specKey(fixedDeck));
+    expect(saved.startsWith('Here is the deck.\n')).toBe(true);
+    expect(saved).toContain('\nIt has three slides. Price: $5 [FILE]{"type":"md"}[/FILE]');
+    expect(Check.savedAnswer('no file here', fixedDeck)).toBe('no file here');
+    const at = AI.indexOf("if (_checked && _checked.fixed) fullResponse = require('../fileCheck').savedAnswer(fullResponse, _sentSpec);");
+    expect(at).toBeGreaterThan(AI.indexOf('const _sentSpec = _checked ? _checked.spec : spec;'));
+    expect(at).toBeLessThan(AI.indexOf("require('../generatedFiles').keep(userId, _sentSpec"));
+    expect(AI.indexOf('const savedCount = await appendExchange(')).toBeGreaterThan(at);
   });
 
   it('keeps the first file when the model call fails', async () => {
@@ -249,17 +285,22 @@ describe('the fileCheck switch', () => {
 
   it('runs the check only when it is on, and sends the first file unchanged when off', () => {
     const at = AI.indexOf("const _checkOn = req.company ? await companyFeatures.isOn(req.company.id, 'fileCheck').catch(() => false) : false;");
-    expect(at).toBeGreaterThan(AI.indexOf('await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null })'));
+    expect(at).toBeGreaterThan(AI.indexOf('await generateFile(spec, _fileImages, _fileOpts)'));
     expect(AI).toContain("const _checked = _checkOn\n          ? await require('../fileCheck').review({");
     expect(AI).toContain('          : null;');
     expect(AI).toContain('const buffer = _checked ? _checked.file.buffer : _firstBuffer;');
     expect(AI).toContain('const _sentSpec = _checked ? _checked.spec : spec;');
     expect(AI).toContain('if (_checked && _checked.note) {');
-    expect(AI.match(/require\('\.\.\/fileCheck'\)/g)).toHaveLength(1);
+    expect(AI.match(/require\('\.\.\/fileCheck'\)/g)).toHaveLength(2);
   });
 
   it('records the fix call like other model calls, with its own label', () => {
-    expect(AI).toContain("ask: (sys, msg) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', userId }),");
+    expect(AI).toContain("ask: (sys, msg, { signal } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', userId, signal }),");
+  });
+
+  it('the fix rebuild uses the same builder options as the first file (#213)', () => {
+    expect(AI).toContain('const _fileOpts = { companyId: req.company ? req.company.id : null };');
+    expect(AI).toContain('build: (s) => generateFile(s, _fileImages, _fileOpts),');
   });
 
   it('is not needed by the modules the desktop app copies', () => {

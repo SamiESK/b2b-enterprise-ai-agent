@@ -179,7 +179,7 @@ function checkPptx(buffer, spec, images, problems) {
       const content = ['body', 'bullets', 'chart', 'table', 'image', 'number', 'left', 'right'].some((k) => _has(s[k]));
       if (!_COVER.has(layout) && _has(s.title || s.heading) && !content) problems.push({ kind: 'empty', where: `slide ${_quote(s.title || s.heading)}`, detail: 'only a title, nothing under it', fix: true });
     }
-    const asked = Number.isInteger(spec.pages) ? spec.pages : entries.length + (_has(spec.title) ? 1 : 0);
+    const asked = Number.isInteger(spec.pages) && spec.pages > 0 ? spec.pages : 0;
     if (asked && names.length && names.length !== asked) problems.push({ kind: 'count', where: 'deck', detail: `it has ${names.length} slides, ${asked} were asked for`, fix: true });
   }
   if (images.length && !pictures && names.length) problems.push({ kind: 'image', where: 'deck', detail: `${images.length} picture${images.length > 1 ? 's were' : ' was'} given and none is on a slide`, fix: false });
@@ -381,10 +381,14 @@ async function review({ spec, file, images = [], build, ask, onFix, limits = {},
   if (!fixable.length || typeof ask !== 'function' || typeof build !== 'function') return result(first, 'skipped');
   if (JSON.stringify(spec).length > L.specChars) return result(first, 'too_big');
   const t0 = now();
+  const stop = new AbortController();
   try {
     if (typeof onFix === 'function') onFix();
-    const answer = await _within(ask(FIX_SYSTEM, fixMessage(spec, fixable)), L.timeMs);
-    if (answer === TIMEOUT) return result(first, 'timeout');
+    const answer = await _within(ask(FIX_SYSTEM, fixMessage(spec, fixable), { signal: stop.signal }), L.timeMs);
+    if (answer === TIMEOUT) {
+      stop.abort();
+      return result(first, 'timeout');
+    }
     const next = parseFix(answer);
     if (!next || _typeOf(cleanSpec(next)) !== _typeOf(cleanSpec(spec)) || emptyFileReason(next, images.length)) return result(first, 'invalid');
     const built = await _within(build(next), L.timeMs - (now() - t0));
@@ -397,4 +401,10 @@ async function review({ spec, file, images = [], build, ask, onFix, limits = {},
   }
 }
 
-module.exports = { LIMITS, FIX_SYSTEM, readZip, wrapLines, charWidth, inspect, review, note, parseFix, score };
+function savedAnswer(text, spec) {
+  const t = String(text == null ? '' : text);
+  if (!spec || typeof spec !== 'object') return t;
+  return t.replace(/\[FILE\][\s\S]*?\[\/FILE\]/, () => `[FILE]${JSON.stringify(spec)}[/FILE]`);
+}
+
+module.exports = { LIMITS, FIX_SYSTEM, readZip, wrapLines, charWidth, inspect, review, note, parseFix, score, savedAnswer };

@@ -324,6 +324,7 @@ async function openrouterCompletion(systemPrompt, userMessage, model, maxTokens,
         ? `Completion returned no content, retrying once (model: ${model})`
         : `Completion overloaded, retrying in ${delay}ms (model: ${model}, attempt ${attempt}/${MAX_RETRIES})`);
       if (delay) await sleep(delay);
+      if (opts.signal && opts.signal.aborted) throw Object.assign(new Error('The model call was stopped'), { name: 'AbortError' });
     }
     try {
       logger.info('openrouter', `Completion: ${model}`);
@@ -336,6 +337,7 @@ async function openrouterCompletion(systemPrompt, userMessage, model, maxTokens,
           'X-Title':       'QuickMind',
         },
         body: JSON.stringify({ model, messages, max_tokens: maxTokens || TOKENS.sonnetStream, stream: false, usage: { include: true }, ..._providerFor(model), ..._reasoningFor(model) }),
+        ...(opts.signal ? { signal: opts.signal } : {}),
       });
       if (!res.ok) {
         if (isRetryable(res.status) && attempt < MAX_RETRIES) continue;
@@ -354,6 +356,7 @@ async function openrouterCompletion(systemPrompt, userMessage, model, maxTokens,
       if (typeof opts.onFinish === 'function') { try { opts.onFinish(_finishOf(data.choices?.[0])); } catch { } }
       return text;
     } catch (err) {
+      if (opts.signal && opts.signal.aborted) throw err;
       if (err.emptyResponse) {
         if (attempt < 1) { retryReason = 'empty'; continue; }
         throw err;

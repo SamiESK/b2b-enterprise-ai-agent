@@ -31,8 +31,8 @@ An entry:
 - Requested by: GOFSCO
 - Area: server | docs
 - Needs: server update | a setting
-- Effect: With the company switch `fileCheck` on, the agent measures each Word, PDF or PowerPoint file it makes: text too long for a slide box, tables too wide or too long, empty sections, skipped heading levels, missing pictures and a different slide count than asked. It fixes the file once and sends the better version; if something is still not right, the answer says so in one sentence. With the switch off nothing changes.
-- Issue: #171
+- Effect: With the company switch `fileCheck` on, the agent measures each Word, PDF or PowerPoint file it makes: text too long for a slide box, tables too wide or too long, empty sections, skipped heading levels, missing pictures and a different slide count when the user asked for a number of slides. It fixes the file once and sends the better version; the saved answer then holds the fixed file, so history, Save to Drive and email give it too. A fix call still running at the 45-second limit is stopped. If something is still not right, the answer says so in one sentence. With the switch off nothing changes.
+- Issue: #171, #213
 - Pull request: #204
 
 ### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts

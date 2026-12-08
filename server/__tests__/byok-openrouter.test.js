@@ -107,6 +107,22 @@ describe('the key on the wire', () => {
 });
 
 describe('a provider refusing the user\'s key stops the request with a code', () => {
+  it('a background call can be stopped: the signal reaches the request, and a stopped call is not sent or retried (#213)', async () => {
+    replies = [() => JSON_OK('fixed')];
+    const ctrl = new AbortController();
+    expect(await LLM.backgroundCompletion('sys', 'msg', { signal: ctrl.signal })).toBe('fixed');
+    expect(calls[0].signal).toBe(ctrl.signal);
+    calls = [];
+    const gone = new AbortController();
+    gone.abort();
+    await expect(LLM.backgroundCompletion('sys', 'msg', { signal: gone.signal })).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+    const mid = new AbortController();
+    replies = [() => { mid.abort(); throw Object.assign(new Error('aborted'), { name: 'AbortError', status: 503 }); }];
+    await expect(LLM.backgroundCompletion('sys', 'msg', { signal: mid.signal })).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
+
   it('401: rejected, recorded on the key, not retried', async () => {
     replies = [FAIL(401)];
     await expect(onUserKey(() => OR.openrouterCompletion('sys', 'hi', 'm/x', 50)))
