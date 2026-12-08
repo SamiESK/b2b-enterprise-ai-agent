@@ -57,6 +57,10 @@ for come out with the company look.
 - With no kit, or a kit that is off, files are exactly what they were before.
 - The kit is read when a file is made, for the company of the person who
   asked. A change applies to the next file. Files already made do not change.
+- Files made again later: the app asks the server to build a file again
+  from chat history (`POST /api/ai/files/rebuild` with the file description),
+  so it gets the kit too. Save to Drive and email use the copy kept for 24
+  hours, or build it again with the kit.
 - What is refused, each with a plain message and nothing stored: a colour
   not written as `#RRGGBB`; a primary colour with less than 4.5 to 1 contrast
   against white, or an accent colour with less than 3 to 1 (the message gives
@@ -82,8 +86,15 @@ for come out with the company look.
 
 ## Limits and known issues
 - No app screen yet: the kit is set through the API or `qm-onprem brand`.
-- A file sent or saved again more than 24 hours after it was made is built
-  again by the app, which has no kit, so it comes back with the plain look.
+- A file made again later (Save to Drive or an email after the 24-hour copy
+  is gone, or a download from chat history in the app) is built by the
+  server with the company's kit as it is at that time. If the kit has
+  changed since, the new copy has the new look. If the kit cannot be read,
+  the file is still given and a line says it has the plain look.
+- The app builds a file from history on the computer only when the server
+  cannot be reached. That copy has no kit, and the app says so. The kit is
+  not carried in the conversation: a logo can be up to 1 MB and the saved
+  file description is sent back to the AI with the conversation.
 - Tables in Word and PDF keep their grey header unless the file sets a header
   colour. Chart colours after the first stay as they were.
 - Excel gets the header colour only: no logo, fonts or footer.

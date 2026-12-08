@@ -320,7 +320,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onContextPickerApply:      (cb) => ipcRenderer.on('context-picker:apply', (_e, p) => cb(p)),
   onContextPickerClosed:     (cb) => ipcRenderer.on('context-picker:closed', () => cb()),
   onContextPickerUploadFile: (cb) => ipcRenderer.on('context-picker:upload-file', () => cb()),
-  regenFile:       (spec)            => ipcRenderer.invoke('file:regen-from-spec', spec),
+  regenFile:       (spec, opts)=> ipcRenderer.invoke('file:regen-from-spec', spec, opts),
   saveToDrive:     (payload)         => ipcRenderer.invoke('google-drive:save', payload),
   showInFolder:    (path)            => ipcRenderer.invoke('file:show-in-folder', path),
   onFileReady:     (cb) => ipcRenderer.on('overlay-chat:file-ready', (_, file) => cb(file)),

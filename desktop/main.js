@@ -329,7 +329,7 @@ const authApi = ipcAuth.register({
   clipboardAndCapture,
 });
 
-ipcFiles.register({});
+ipcFiles.register({ api: () => require(path.join(serverPath, 'apiClient')) });
 ipcShare.register();
 try { require('./ipc/insightsIcons').register(); } catch (e) { console.warn('[insights-icons] register failed:', e.message); }
 

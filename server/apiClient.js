@@ -749,6 +749,10 @@ async function saveFileToDrive(payload) {
   }
 }
 
+async function rebuildFile(spec) {
+  return request('POST', '/api/ai/files/rebuild', { spec }, { noQueue: true, timeoutMs: 60000 });
+}
+
 async function revokeConnectorGrant(id) {
   return request('DELETE', `/api/connector/grants/${encodeURIComponent(id)}`, undefined, { noQueue: true });
 }
@@ -1201,7 +1205,7 @@ module.exports = {
   AuthExpiredError,
   aiAppsGet,
   getAiKeys, saveAiKey, checkAiKey, setActiveAiKey, removeAiKey,
-  listConnectorGrants, revokeConnectorGrant, saveFileToDrive,
+  listConnectorGrants, revokeConnectorGrant, saveFileToDrive, rebuildFile,
   agentStep,
   setOnMfaRequired, getMfaStatus, mintRecoveryCodes, deleteRecoveryCodes, recoverMfa,
   runMigrations,

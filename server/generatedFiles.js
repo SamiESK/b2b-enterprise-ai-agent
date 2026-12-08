@@ -5,6 +5,7 @@ const crypto = require('crypto');
 
 const KEEP_HOURS = 24;
 const KEEP_MAX_BYTES = 150 * 1024 * 1024;
+const BRAND_MISSED_NOTE = 'The company brand could not be loaded just now, so this copy has the plain look. Try again to get it with the brand.';
 
 const _db = () => require('./db').pool;
 const _log = () => { try { return require('./logger'); } catch { return console; } };
@@ -49,11 +50,22 @@ async function find(userId, spec, { db = _db() } = {}) {
   }
 }
 
-async function fileFor(userId, spec, { db, generate } = {}) {
+async function brandFor(companyId, { load } = {}) {
+  if (!companyId) return { brandKit: null, brandMissed: false };
+  try {
+    return { brandKit: await (load || require('./companyBrandKit').forFiles)(companyId), brandMissed: false };
+  } catch (e) {
+    _log().warn('files', `Brand kit not loaded for a rebuilt file: ${e.message}`);
+    return { brandKit: null, brandMissed: true };
+  }
+}
+
+async function fileFor(userId, spec, { db, generate, companyId = null, loadBrand } = {}) {
   const found = await find(userId, spec, db ? { db } : {});
-  if (found) return { ...found, kept: true };
-  const g = await (generate || require('./fileGenerator').generateFile)(spec, []);
-  return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false };
+  if (found) return { ...found, kept: true, brandMissed: false };
+  const { brandKit, brandMissed } = await brandFor(companyId, { load: loadBrand });
+  const g = await (generate || require('./fileGenerator').generateFile)(spec, [], { companyId, brandKit });
+  return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false, brandMissed };
 }
 
 async function prune({ db = _db() } = {}) {
@@ -67,4 +79,4 @@ async function forget(userId, { db = _db() } = {}) {
   return rowCount || 0;
 }
 
-module.exports = { KEEP_HOURS, KEEP_MAX_BYTES, specKey, keep, find, fileFor, prune, forget };
+module.exports = { BRAND_MISSED_NOTE, KEEP_HOURS, KEEP_MAX_BYTES, specKey, keep, find, brandFor, fileFor, prune, forget };

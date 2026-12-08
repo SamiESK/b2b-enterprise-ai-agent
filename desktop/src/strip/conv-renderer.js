@@ -147,8 +147,9 @@ export function buildFileCard(file) {
       let filename = f.filename || (f.spec && f.spec.filename) || fname;
       let base64 = f.base64;
       if (!base64 && f.spec) {
-        const result = await window.stripAPI.regenFile(f.spec);
+        const result = await window.stripAPI.regenFile(f.spec, { server: true });
         if (!result || !result.success) throw new Error('regen failed');
+        if (result.note) { try { window._qm_showError?.(result.note); } catch {} }
         filename = result.filename; base64 = result.base64;
       }
       if (!base64) throw new Error('no file bytes');

@@ -320,8 +320,9 @@ describe('whose kit a file gets', () => {
 
   it('the route reads the kit of the signed-in person\'s company and hands it to the builder', () => {
     const AI = read('routes', 'ai.js');
-    expect(AI).toContain("const _brandKit = req.company ? await require('../companyBrandKit').forFiles(req.company.id).catch((e) => {");
-    expect(AI).toContain('await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null, brandKit: _brandKit })');
+    expect(AI).toContain("const { brandKit: _brandKit, brandMissed: _brandMissed } = await require('../generatedFiles').brandFor(req.company ? req.company.id : null);");
+    expect(AI).toContain('const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };');
+    expect(AI).toContain('await generateFile(spec, _fileImages, _fileOpts)');
     expect(AI).toContain('The company brand could not be loaded just now, so this file has the plain look.');
   });
 

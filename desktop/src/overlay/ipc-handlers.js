@@ -1645,8 +1645,9 @@ try {
           const fname = fSpec.filename || `file.${fSpec.type || 'txt'}`;
           parent.dataset.pendingFile = '1';
           const card = _buildFileCard(fname, null, null, async () => {
-            const result = await window.electronAPI.regenFile(fSpec);
+            const result = await window.electronAPI.regenFile(fSpec, { server: true });
             if (result && result.success) {
+              if (result.note) { try { showErr(result.note); } catch {} }
               return await window.electronAPI.downloadFile(result.filename, result.base64);
             }
           }, { spec: fSpec });
@@ -2189,8 +2190,9 @@ try {
             const fSpec = JSON.parse(fMatch[1]);
             const fname = fSpec.filename || `file.${fSpec.type || 'txt'}`;
             _histFileCard = _buildFileCard(fname, null, null, async () => {
-              const result = await window.electronAPI.regenFile(fSpec);
+              const result = await window.electronAPI.regenFile(fSpec, { server: true });
               if (result && result.success) {
+                if (result.note) { try { showErr(result.note); } catch {} }
                 return await window.electronAPI.downloadFile(result.filename, result.base64);
               }
             }, { spec: fSpec });

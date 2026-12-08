@@ -1446,13 +1446,9 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        let _brandMissed = false;
-        const _brandKit = req.company ? await require('../companyBrandKit').forFiles(req.company.id).catch((e) => {
-          logger.warn('ai', `Brand kit not loaded: ${e.message}`);
-          _brandMissed = true;
-          return null;
-        }) : null;
-        const { buffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null, brandKit: _brandKit });
+        const { brandKit: _brandKit, brandMissed: _brandMissed } = await require('../generatedFiles').brandFor(req.company ? req.company.id : null);
+        const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };
+        const { buffer, mime, filename } = await generateFile(spec, _fileImages, _fileOpts);
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
@@ -2317,6 +2313,20 @@ router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('
   }
 });
 
+
+router.post('/files/rebuild', async (req, res) => {
+  try {
+    const spec = req.body && req.body.spec;
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return res.status(400).json({ error: 'Send the file spec' });
+    const userId = await resolveUserId(req);
+    const g = await require('../generatedFiles').fileFor(userId, spec, { companyId: req.company ? req.company.id : null });
+    logger.info('ai', `File rebuilt: ${g.buffer.length} bytes, ${g.kept ? 'kept copy' : 'built again'}${g.brandMissed ? ', brand not loaded' : ''}`);
+    res.json({ filename: g.filename, mime: g.mime, base64: g.buffer.toString('base64'), size: g.buffer.length, kept: g.kept, ...(g.brandMissed ? { note: require('../generatedFiles').BRAND_MISSED_NOTE } : {}) });
+  } catch (err) {
+    logger.error('ai', `File rebuild failed: ${err.message}`);
+    res.status(500).json({ error: 'Could not rebuild the file' });
+  }
+});
 
 router.post('/log-dictation', activity.track('dictation'), requireFeature('voice'), async (req, res) => {
   try {
