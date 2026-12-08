@@ -188,7 +188,7 @@ describe('"ran out of room" on the answer stream, only for a caller that asks', 
     expect(read('llmProviders/openai.js')).toContain("if (reportCut && finish === 'length') yield { __cut: true };");
     expect(read('llmProviders/openai.js')).toContain("ev.response.incomplete_details.reason === 'max_output_tokens') onFinish('length');");
     expect(read('llmGateway.js')).toContain('reportCut: !!opts.reportCut');
-    expect(read('aiServices.js')).toContain('{ web: !!routingOpts.web, reportCut: !!routingOpts.reportCut }');
+    expect(read('aiServices.js')).toContain('{ web: !!routingOpts.web, reportCut: !!routingOpts.reportCut');
   });
 });
 

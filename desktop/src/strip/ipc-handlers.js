@@ -30,11 +30,12 @@ import {
   _appendCompletedExchange, beginStreamingBubble, updateStreamingBubble,
   finalizeStreamingBubble, renderConvThread, _scrollThread,
   repinCurrentExchange, abortStreaming, buildFileCard, upgradeFileCard, isStreaming, showConversationEnd,
-  onStreamStep, setStepTail, attachConfirmRow, placeLateFile, resumeStreamingBubble
+  onStreamStep, setStepTail, attachConfirmRow, placeLateFile, resumeStreamingBubble, placeStripPictures
 } from './conv-renderer.js';
 import { buildCutNotice, placeCutNotice, retireCutNotices } from '../shared/cut-notice.js';
 import { buildImageGrid } from '../shared/image-lightbox.js';
 import { renderCitations } from '../shared/citations.js';
+import { coversFile } from '../shared/inline-pictures.js';
 import { updateActiveConvoBar } from './conversation-viewer.js';
 import { updateThreadIndicator, loadHistoryList } from './history.js';
 import { startNewChat } from './actions.js';
@@ -178,7 +179,7 @@ try {
         if (streamExchange) streamExchange.remove();
         for (let i = 0; i < priorMsgs.length; i++) {
           if (priorMsgs[i].role === 'user' && priorMsgs[i + 1]?.role === 'assistant') {
-            _appendCompletedExchange(priorMsgs[i].content, priorMsgs[i + 1].content, null, priorMsgs[i + 1].ts, i / 2, priorMsgs[i].image, false, priorMsgs[i], priorMsgs[i + 1].images, priorMsgs[i + 1].sources);
+            _appendCompletedExchange(priorMsgs[i].content, priorMsgs[i + 1].content, null, priorMsgs[i + 1].ts, i / 2, priorMsgs[i].image, false, priorMsgs[i], priorMsgs[i + 1].images, priorMsgs[i + 1].sources, priorMsgs[i + 1].pictures);
             i++;
           }
         }
@@ -432,6 +433,7 @@ try {
 
       const bubbles = convThread.querySelectorAll('.conv-msg-ai');
       const lastBubble = bubbles[bubbles.length - 1];
+      if (_fileShownAsPictures(file, lastBubble)) { window._qm_lastFileReady = null; return; }
       if (lastBubble && !lastBubble.classList.contains('streaming')) {
         try {
           const existing = lastBubble.querySelector('[data-file-card]');
@@ -511,6 +513,35 @@ try {
     const lbl = `Searching for "${query}"\u2026`;
     setStatusLabel(lbl);
     _applyStatus({ phase: 'search', label: lbl });
+  });
+
+  const _fileShownAsPictures = (file, bubble) => {
+    const ids = file && Array.isArray(file.pictureIds) ? file.pictureIds : [];
+    if (!ids.length) return false;
+    const waiting = new Set((Array.isArray(window._qm_lastPictures) ? window._qm_lastPictures : []).map((p) => p.id));
+    return ids.every((id) => waiting.has(id)) || coversFile(bubble, file);
+  };
+
+  window.stripAPI.onPicture?.(({ picture }) => {
+    if (!picture || !picture.id) return;
+    const bubbles = convThread.querySelectorAll('.conv-msg-ai');
+    const last = bubbles[bubbles.length - 1];
+    if (!last || last.classList.contains('streaming')) {
+      const waiting = Array.isArray(window._qm_lastPictures) ? window._qm_lastPictures : [];
+      if (!waiting.some((p) => p.id === picture.id)) waiting.push(picture);
+      window._qm_lastPictures = waiting;
+      return;
+    }
+    placeStripPictures(last, [picture]);
+    try {
+      const reply = conversation[conversation.length - 1];
+      if (reply && reply.role === 'assistant') {
+        const have = Array.isArray(reply.pictures) ? reply.pictures : [];
+        if (!have.some((p) => p.id === picture.id)) reply.pictures = [...have, picture];
+      }
+    } catch {}
+    adjustHeight();
+    _scrollThread(true);
   });
 
   window.stripAPI.onSearchImages(({ images }) => {
@@ -870,7 +901,7 @@ try {
           const msgs = dbActive.messages;
           for (let i = 0; i < msgs.length; i++) {
             if (msgs[i].role === 'user' && msgs[i + 1]?.role === 'assistant') {
-              _appendCompletedExchange(msgs[i].content, msgs[i + 1].content, null, msgs[i + 1].ts, i / 2, msgs[i].image, false, msgs[i], msgs[i + 1].images, msgs[i + 1].sources);
+              _appendCompletedExchange(msgs[i].content, msgs[i + 1].content, null, msgs[i + 1].ts, i / 2, msgs[i].image, false, msgs[i], msgs[i + 1].images, msgs[i + 1].sources, msgs[i + 1].pictures);
               i++;
             }
           }

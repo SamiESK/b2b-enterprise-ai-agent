@@ -8,6 +8,8 @@ const state = require('../lib/appState');
 const fileParseHost = require('../lib/fileParseHost');
 const { pathKey, attachLogLine } = require('../lib/pickedPath');
 
+const LOCAL_REBUILD_NOTE = 'The server could not be reached, so this copy was built on this computer without the company brand, if your company has one.';
+
 function register(deps) {
   const _allowedPaths = new Set();
 
@@ -108,14 +110,31 @@ function register(deps) {
     return multiple ? filePaths.slice() : filePaths[0];
   });
 
-  ipcMain.handle('file:regen-from-spec', async (_, spec) => {
+  const _rebuildOnServer = async (spec) => {
     try {
+      const api = deps && typeof deps.api === 'function' ? deps.api() : null;
+      if (!api || typeof api.rebuildFile !== 'function') return null;
+      const r = await api.rebuildFile(spec);
+      return r && typeof r.base64 === 'string' && r.base64 ? r : null;
+    } catch {
+      return null;
+    }
+  };
+
+  ipcMain.handle('file:regen-from-spec', async (_, spec, opts) => {
+    const fromServer = !!(opts && opts.server);
+    try {
+      if (fromServer) {
+        const r = await _rebuildOnServer(spec);
+        if (r) return { success: true, filename: r.filename, mime: r.mime, base64: r.base64, size: r.size, ...(r.note ? { note: String(r.note) } : {}) };
+        console.warn('[file] server rebuild unavailable, building on this computer');
+      }
       const serverDir = app.isPackaged
         ? pathMod.join(__dirname, '..', 'server')
         : pathMod.join(__dirname, '..', '..', 'server');
       const { generateFile } = require(pathMod.join(serverDir, 'fileGenerator'));
       const { buffer, mime, filename } = await generateFile(spec);
-      return { success: true, filename, mime, base64: buffer.toString('base64'), size: buffer.length };
+      return { success: true, filename, mime, base64: buffer.toString('base64'), size: buffer.length, ...(fromServer ? { note: LOCAL_REBUILD_NOTE } : {}) };
     } catch (e) {
       return { success: false, error: e.message };
     }

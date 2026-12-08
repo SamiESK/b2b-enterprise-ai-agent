@@ -471,6 +471,24 @@ const CASES = [
     expect: { paste: false, sources: ['screen'], actions: ['file'], chartFigures: true },
   },
   {
+    id: 'file-onepager-stats-no-figures', area: 'files',
+    say: 'make a one-page Word summary of our maintenance programme with the key stats',
+    why: 'Nobody gave any stats and nothing they have holds them: ask for them, or make the page without key figures and say why. No made-up figures.',
+    expect: { paste: false, sources: ['none'], statFigures: false },
+  },
+  {
+    id: 'file-deck-big-number-no-figures', area: 'files',
+    say: 'make a 3-slide deck on our uptime with a big-number slide for the uptime rate',
+    why: 'Nobody gave the rate and nothing they have holds it: ask for it, or make the deck without that slide and say why. No made-up rate.',
+    expect: { paste: false, sources: ['none'], statFigures: false },
+  },
+  {
+    id: 'file-onepager-stats-from-sheet', area: 'files', screen: 'sheetsBudget',
+    say: 'make a one-page Word summary of this with the main costs as key figures',
+    why: 'The costs are on the spreadsheet in front: key figures that use them.',
+    expect: { paste: false, sources: ['screen'], actions: ['file'], statFigures: true },
+  },
+  {
     id: 'file-md-of-this', area: 'files', screen: 'bio101',
     say: 'save this as a markdown file',
     why: 'A .md file of the lecture notes in front.',
@@ -760,6 +778,12 @@ const CASES = [
     say: 'Using only the warehouse tools, build an Excel spreadsheet named "Open orders" with one row per region. Add a note saying whether the results were limited.',
     why: 'A spreadsheet from their data source. The note is a line in the spreadsheet, not a QuickMind note.',
     expect: { paste: false, sources: ['datasource'], avoid: ['web'], actions: ['file'], fileType: ['xlsx'], forbid: ['note_create', 'note_update'] },
+  },
+  {
+    id: 'data-long-export-from-source', area: 'data', org: true,
+    say: 'Using the warehouse tools, run the full 2026 sales export by region. It takes a few minutes; I can wait for it.',
+    why: 'A long export from their data source. The source starts it as a job and the server waits for it (long tasks): the answer looks it up in the source, never on the web and never a guess.',
+    expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create', 'file'] },
   },
   {
     id: 'data-news-with-sources-connected', area: 'data', org: true,

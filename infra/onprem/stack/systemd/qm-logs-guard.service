@@ -1,0 +1,7 @@
+[Unit]
+Description=QuickMind central logs disk ceiling
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/qm-onprem central-logs guard

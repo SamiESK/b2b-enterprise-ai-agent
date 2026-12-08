@@ -61,6 +61,7 @@ const conversationsRouter = require('./routes/conversations');
 const settingsRouter      = require('./routes/settings');
 const aiRouter            = require('./routes/ai');
 const ticketsRouter       = require('./routes/tickets');
+const filesRouter         = require('./routes/files');
 const memoryRouter        = require('./routes/memory');
 const snippetsRouter      = require('./routes/snippets');
 const dictionaryRouter    = require('./routes/dictionary');
@@ -72,11 +73,13 @@ const aiAppsRouter        = require('./routes/aiApps');
 const meetingsRouter      = require('./routes/meetings');
 const remindersRouter     = require('./routes/reminders');
 const scheduledTasksRouter = require('./routes/scheduledTasks');
+const longTasksRouter = require('./routes/longTasks');
 const deepgramRouter      = require('./routes/deepgram');
 const adminRouter         = require('./routes/admin');
 const subscriptionRouter  = require('./routes/subscription');
 const billingRouter       = require('./routes/billing');
 const dailyBriefRouter    = require('./routes/dailyBrief');
+const canvasRouter        = require('./routes/canvas');
 const mfaRouter           = require('./routes/mfa');
 const aiKeysRouter        = require('./routes/aiKeys');
 const enterpriseRouter    = require('./routes/enterprise');
@@ -329,6 +332,7 @@ app.use('/api/conversations', apiLimiter,  conversationsRouter);
 app.use('/api/settings',      apiLimiter,  settingsRouter);
 app.use('/api/ai',            apiLimiter,  aiRouter);
 app.use('/api/tickets',       apiLimiter,  ticketsRouter);
+app.use('/api/files',         apiLimiter,  filesRouter);
 app.use('/api/memory',        apiLimiter,  memoryRouter);
 app.use('/api/snippets',      apiLimiter,  snippetsRouter);
 app.use('/api/dictionary',    apiLimiter,  dictionaryRouter);
@@ -342,11 +346,13 @@ app.use('/api/connector',     apiLimiter,  connectorAuth.api);
 app.use('/api/meetings',     apiLimiter,  meetingsRouter);
 app.use('/api/reminders',    apiLimiter,  remindersRouter);
 app.use('/api/tasks',        apiLimiter,  scheduledTasksRouter);
+app.use('/api/long-tasks',   apiLimiter,  longTasksRouter);
 app.use('/api/deepgram',     apiLimiter,  deepgramRouter);
 app.use('/api/admin',        apiLimiter,  adminRouter);
 app.use('/api/subscription', apiLimiter,  subscriptionRouter);
 app.use('/api/billing',      apiLimiter,  billingRouter);
 app.use('/api/daily-brief',  apiLimiter,  dailyBriefRouter);
+app.use('/api/canvas',       apiLimiter,  canvasRouter);
 app.use('/api/mfa',          apiLimiter,  mfaRouter);
 app.use('/api/ai-keys',      apiLimiter,  aiKeysRouter);
 app.use('/api/enterprise/admin-page', apiLimiter, adminPage.api);
@@ -419,9 +425,11 @@ async function shutdown(signal) {
   logger.info('server', `${signal} received — shutting down gracefully`);
   let tasksDrained = Promise.resolve();
   try { tasksDrained = require('./scheduledTaskRunner').stopScheduledTaskRunner(); } catch {}
+  let longDrained = Promise.resolve();
+  try { longDrained = require('./longTaskRunner').stopLongTaskRunner(); } catch {}
   httpServer.close(async () => {
     try {
-      await Promise.race([tasksDrained, new Promise((r) => setTimeout(r, 12_000).unref())]);
+      await Promise.race([tasksDrained.then(() => longDrained), new Promise((r) => setTimeout(r, 12_000).unref())]);
       await require('./usageLedger').drain(2_000);
       await pool.end();
       logger.info('server', 'DB pool closed — process exiting');
@@ -466,6 +474,7 @@ async function start() {
     logger.info('server', `QuickMind API listening on port ${PORT}`);
     startBackgroundJobs();
     require('./scheduledTaskRunner').startScheduledTaskRunner();
+    require('./longTaskRunner').startLongTaskRunner();
     try { require('./openrouterClient').prewarmConnection(); } catch {}
   });
   const ALB_IDLE_S = parseInt(process.env.ALB_IDLE_TIMEOUT_S, 10) || 180;

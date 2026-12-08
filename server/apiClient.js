@@ -727,6 +727,13 @@ async function submitTicket(issueType, description) {
   return data.ticket;
 }
 
+async function canvasCall(method, pathname, body) {
+  const m = String(method || 'GET').toUpperCase();
+  if (!['GET', 'POST', 'DELETE'].includes(m)) throw new Error('canvasCall: bad method');
+  if (typeof pathname !== 'string' || !/^\/api\/canvas\/[A-Za-z0-9_.%-]+(\/[a-z-]+(\/\d+)?)?$/.test(pathname)) throw new Error('canvasCall: bad path');
+  return request(m, pathname, m === 'GET' ? undefined : (body || {}), { noQueue: true, timeoutMs: 60000 });
+}
+
 async function getTickets() {
   const data = await request('GET', '/api/tickets');
   return data.tickets || [];
@@ -747,6 +754,20 @@ async function saveFileToDrive(payload) {
   } catch (e) {
     return { ok: false, error: e && e.message, code: e && (e.code || (e.body && e.body.code)) };
   }
+}
+
+async function getGeneratedFile(id) {
+  try {
+    const f = await request('GET', `/api/files/generated/${encodeURIComponent(String(id || ''))}`, undefined, { timeoutMs: 30000 });
+    if (!f || typeof f.base64 !== 'string' || !f.base64) return { ok: false, gone: false };
+    return { ok: true, id: f.id, filename: f.filename, mime: f.mime, size: f.size, base64: f.base64 };
+  } catch (e) {
+    return { ok: false, gone: !!(e && e.statusCode === 404), error: e && e.message };
+  }
+}
+
+async function rebuildFile(spec) {
+  return request('POST', '/api/ai/files/rebuild', { spec }, { noQueue: true, timeoutMs: 60000 });
 }
 
 async function revokeConnectorGrant(id) {
@@ -1201,7 +1222,7 @@ module.exports = {
   AuthExpiredError,
   aiAppsGet,
   getAiKeys, saveAiKey, checkAiKey, setActiveAiKey, removeAiKey,
-  listConnectorGrants, revokeConnectorGrant, saveFileToDrive,
+  listConnectorGrants, revokeConnectorGrant, saveFileToDrive, rebuildFile, getGeneratedFile,
   agentStep,
   setOnMfaRequired, getMfaStatus, mintRecoveryCodes, deleteRecoveryCodes, recoverMfa,
   runMigrations,
@@ -1218,6 +1239,7 @@ module.exports = {
   flushQueue,
   getQueueLength,
   streamAICommand,
+  canvasCall,
   streamQuickDot,
   checkHealth,
   transcribeAudioViaAPI,

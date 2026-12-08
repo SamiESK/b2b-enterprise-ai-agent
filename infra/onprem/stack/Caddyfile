@@ -8,6 +8,18 @@
 :443 {
 	tls /data/onprem/cert.pem /data/onprem/key.pem
 
+	log {
+		output {$CADDY_ACCESS_LOG:discard}
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				resp_headers delete
+				request>uri regexp \?.*$ ?redacted
+			}
+		}
+	}
+
 	handle_path /auth/v1/* {
 		reverse_proxy gotrue:9998
 	}

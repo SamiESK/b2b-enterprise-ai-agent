@@ -2,7 +2,7 @@
 
 Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami)
 
-Last updated: 2026-12-04 22:00 UTC
+Last updated: 2026-12-07 22:30 UTC
 
 ## Context
 
@@ -101,3 +101,36 @@ These must be settled before this ADR is accepted:
   1.2.1 runner with the new compose settings is untested.
 - A third security review is still to be done before the switch is turned on
   for a client.
+
+## Addendum, 2026-12-07: namespaces are refused (third security review)
+
+The third security review (issue #166) found that a job could make a user
+namespace and a mount namespace, mount its own memory disk and write to it.
+That memory is not in a process's address space, so the 1 GB limit, the
+watchdog and the slot disk did not count it. One job could hold far more
+than its limit and bring the sandbox container to its memory cap. No data
+was exposed.
+
+The seccomp filter in `infra/sandbox/bootstrap.py` now also refuses:
+
+- `unshare` and `setns` (EPERM);
+- `clone` when any namespace flag is set (mask `0x7E020080`: mount, cgroup,
+  UTS, IPC, user, PID, network and time) (EPERM);
+- `clone3` (ENOSYS), because its flags sit in memory the filter cannot read.
+  libc then falls back to `clone`, so threads and child processes still
+  start.
+
+This is the same kind of rule as the one for System V IPC and memory files:
+it closes memory that the limits cannot see. gVisor, no network, the per-job
+user and the other limits are unchanged.
+
+The same review found that a folder named like a result file (`x.csv`,
+`x.png`) made the runner answer 500 and left one file handle open. The
+runner now checks that an entry is a regular file before it reads it, and
+closes the handle on every path. Such a folder is counted as a dropped
+result.
+
+Tests: `infra/sandbox/test_runner.py` checks the filter's program, and inside
+the image (under runsc and under runc in CI) that `unshare`, `setns`,
+`clone3` and `clone` with each namespace flag fail in a job while a thread
+still starts.
