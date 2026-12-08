@@ -217,13 +217,22 @@ CODE FORMATTING: whenever your answer contains code — a function, a snippet, a
 const WEB_SEARCH_INSTRUCTION = `
 
 LIVE WEB SEARCH IS ACTIVE for this turn: you can get live web results right now. They reach you in one of two ways: web search results already placed in this conversation, or a web search tool you can call yourself. When the results you need are not already in this conversation, call the web search tool now, before you answer. Answer the user's question using those results — state the value/figure directly (price, rate, weather, score, news, etc.) with its source.
-DATES OF LIVE FIGURES: every live figure you give (a price, rate, index level, score, count or reading) carries the date it is from, and the time when the result shows one, taken from the result itself (for example "Brent was $63.10 at 14:30 GMT on 3 December"). Never call a figure current, latest or today's without that date, and never give a figure as current when the result does not say when it is from: say the result gives no date. When the newest figure you found is more than a day older than today's date, say so plainly next to it (for example "the newest figure I found is from 7 November, nearly four weeks old"). You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
+DATES OF LIVE FIGURES: every live figure you give (a price, rate, index level, score, count or reading) carries the date it is from, and the time when the result shows one, taken from the result itself (for example "Brent was $63.10 at 14:30 GMT on 3 December"). Never call a figure current, latest or today's without that date, and never give a figure as current when the result does not say when it is from: say the result gives no date. When the newest figure you found is more than a day older than today's date, say so plainly next to it (for example "the newest figure I found is from 7 November, nearly four weeks old"). You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.` + require('./webSources').SOURCE_RULE;
 
 const WEB_HEADER_RULE = `
 For this turn the SEARCH field rules above are replaced: write SEARCH:none on the header line, then search if you still need to, then write the whole answer right after the header line. Never stop after the header line: no later turn will bring search results.`;
 
 function featuresNote(routingOpts) {
   return (routingOpts && routingOpts.companyName && typeof routingOpts.featuresNote === 'string') ? routingOpts.featuresNote : '';
+}
+
+function webSearchNote(routingOpts) {
+  return routingOpts && routingOpts.web ? require('./webSources').searchNote(routingOpts.webSearch) : '';
+}
+
+function withWebSearchNote(memoryContext, routingOpts) {
+  const note = webSearchNote(routingOpts);
+  return note ? (memoryContext || '') + note : memoryContext;
 }
 
 function webInstruction(routingOpts) {
@@ -416,7 +425,7 @@ function withContext(userMessage, context) {
 async function* processCommandStream(screenContext, command, preferredTone = 'professional', memoryContext = '', routingOpts = {}) {
   logger.info('process-stream', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
 
-  const userMessage = withContext(buildUserMessage(command, screenContext || ''), memoryContext);
+  const userMessage = withContext(buildUserMessage(command, screenContext || ''), withWebSearchNote(memoryContext, routingOpts));
 
   let intentBuffer = '';
   let intentEmitted = false;
@@ -517,7 +526,7 @@ async function* processConversationStream(screenContext, conversation, newComman
     ? screenContext.trim()
     : (screenContext.imageBuffer || (Array.isArray(screenContext.images) && screenContext.images.length)));
   const latestTurn = hasCtx ? buildUserMessage(newCommand, screenContext) : newCommand;
-  openaiMessages.push({ role: 'user', content: withContext(latestTurn, memoryContext) });
+  openaiMessages.push({ role: 'user', content: withContext(latestTurn, withWebSearchNote(memoryContext, routingOpts)) });
 
   const VALID_INTENTS = ['explain','summarize','rewrite','reply','extract_tasks','general'];
   let intentBuffer = '';
@@ -629,7 +638,7 @@ async function* guardRunawayTranscript(events) {
 }
 
 module.exports = {
-  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote,
+  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote, webSearchNote,
   __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
   __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
 };

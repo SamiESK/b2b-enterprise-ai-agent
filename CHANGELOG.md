@@ -27,8 +27,13 @@ An entry:
 
 ## Unreleased
 
-### 2026-12-07  Brand kit: company logo, colours and fonts in generated files
+### 2026-12-07  Web search: blocked and preferred sites, location, better sources
 - Requested by: GOFSCO
+- Area: server | infra
+- Needs: server update | a setting
+- Effect: Each company can block sites from web search, name sites to look at first, and set a country and city for local results (`qm-onprem web-search`). Answers now cite the original publisher over an aggregator or re-post, use more than one outlet for news, and show the same story from the same publisher once. With no settings, the request to the AI provider is unchanged.
+- Pull request: #205
+### 2026-12-07  Brand kit: company logo, colours and fonts in generated files
 - Area: server | infra | docs
 - Needs: server update and the new stack bundle (for qm-onprem); an app update for downloads from history to carry the kit
 - Effect: A company can have a brand kit: a logo, a primary and an accent colour, a heading and a body font, and a short footer line. While it is on, every Word, PDF, PowerPoint and Excel file the agent makes for that company's people uses it without being asked. It is set with `qm-onprem brand` or the admin API; there is no app screen yet. A company with no kit sees no change: its files are the same as before. Files made again later keep the kit: Save to Drive or email after the 24-hour copy is gone, and a download from chat history in the app, which now asks the server to build the file. If the server cannot be reached the app builds it on the computer without the kit and says so.
@@ -42,7 +47,6 @@ An entry:
 - Pull request: #206
 
 ### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
-- Requested by: GOFSCO
 ### 2026-12-07  Pictures and charts shown in the answer
 - Area: server, desktop
 - Effect: a chart made by data analysis shows as a picture under the answer, in the Chats view and the strip, instead of only as a file to download. A click opens it larger, with Save and Copy. Reopening the chat shows the pictures again for 24 hours; after that a placeholder says the picture is no longer kept. An older app with the new server still gets the file card; the new app with an older server works as before.

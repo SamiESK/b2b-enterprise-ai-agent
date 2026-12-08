@@ -1035,6 +1035,48 @@ cmd_brand() {
   log "the next file the agent makes uses it; files already made do not change"
 }
 
+web_search_show() {
+  jq -r '.webSearch | "blocked sites:   \(if (.blocked | length) > 0 then (.blocked | join(", ")) else "none" end)",
+    "preferred sites: \(if (.preferred | length) > 0 then (.preferred | join(", ")) else "none" end)",
+    "location:        \(if .location then "\(if .location.city then "\(.location.city), " else "" end)\(.location.country)" else "not set" end)"'
+}
+
+cmd_web_search() {
+  load_stack
+  local company action="${1:-show}" key cur body missing
+  company="$(the_company)"
+  case "$action" in
+    show)
+      admin_call GET "/companies/${company}/web-search" | web_search_show
+      return 0
+      ;;
+    block|unblock|prefer|unprefer)
+      shift
+      [ "$#" -gt 0 ] || die "usage: qm-onprem web-search $action <site> [site ...]"
+      case "$action" in block|unblock) key=blocked ;; *) key=preferred ;; esac
+      cur="$(admin_call GET "/companies/${company}/web-search")"
+      if [ "$action" = block ] || [ "$action" = prefer ]; then
+        body="$(printf '%s' "$cur" | jq -c --arg k "$key" '{($k): ((.webSearch[$k] + ($ARGS.positional | map(ascii_downcase))) | unique)}' --args "$@")"
+      else
+        missing="$(printf '%s' "$cur" | jq -r --arg k "$key" '.webSearch[$k] as $have | $ARGS.positional | map(ascii_downcase) | map(select(. as $d | $have | index($d) | not)) | join(", ")' --args "$@")"
+        [ -z "$missing" ] || die "not in the $key list: $missing"
+        body="$(printf '%s' "$cur" | jq -c --arg k "$key" '{($k): (.webSearch[$k] - ($ARGS.positional | map(ascii_downcase)))}' --args "$@")"
+      fi
+      ;;
+    location)
+      if [ "${2:-}" = "--clear" ]; then
+        body='{"location": null}'
+      else
+        [[ "${2:-}" =~ ^[A-Za-z]{2}$ ]] || die "usage: qm-onprem web-search location <country code> [city] | location --clear"
+        body="$(jq -cn --arg c "$2" --arg t "${3:-}" '{location: {country: ($c | ascii_upcase), city: (if $t == "" then null else $t end)}}')"
+      fi
+      ;;
+    *) die "usage: qm-onprem web-search [show|block <site>...|unblock <site>...|prefer <site>...|unprefer <site>...|location <country code> [city]|location --clear]" ;;
+  esac
+  admin_call PUT "/companies/${company}/web-search" "$body" | web_search_show
+  say "the server uses it within 30 seconds"
+}
+
 cmd_usage_export() {
   load_stack
   local month="" from="" to="" q label dir file kind tmp n
@@ -1088,6 +1130,7 @@ case "${1:-}" in
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
   library)     shift; cmd_library "$@" ;;
+  web-search)  shift; cmd_web_search "$@" ;;
   central-logs) shift; cmd_central_logs "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|central-logs [status|on|off|purge --yes]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|web-search [show|block|unblock|prefer|unprefer <site>...|location <country> [city]|location --clear]|central-logs [status|on|off|purge --yes]}" >&2; exit 1 ;;
 esac
