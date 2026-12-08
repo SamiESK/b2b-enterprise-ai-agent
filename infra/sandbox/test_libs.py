@@ -168,6 +168,28 @@ class LibrariesTest(unittest.TestCase):
         self.assertEqual(self.types(r), {'fixed.pdf': 'pdf', 'page.pdf': 'pdf', 'graph.pdf': 'pdf'}, r)
         self.assertEqual({f['name']: f['reason'] for f in r['refused']}, {'raw.pdf': 'unchecked'})
 
+    def test_a_link_in_an_html_page_becomes_plain_text_in_the_pdf_and_links_inside_the_page_stay(self):
+        page = ('<html><body><h1 id="top">Report</h1><p>See <a href="https://example.com/a?b=1">our site (https://example.com/a?b=1)</a>, '
+                '<a href="mailto:a@example.com">mail</a>, <a href="other.pdf">a file</a> and <a href="#top">the top</a>.</p></body></html>')
+        code = TOOLS + (
+            f"html = {page!r}\n"
+            "import weasyprint\nfrom pypdf import PdfReader\n"
+            "weasyprint.HTML(string=html).write_pdf('linked.pdf')\nplain_pdf('linked.pdf')\n"
+            "html_to_pdf(html, 'page.pdf')\n"
+            "for n in ('linked.pdf', 'page.pdf'):\n"
+            "    links = [a.get_object() for p in PdfReader(n).pages for a in p.get('/Annots', [])]\n"
+            "    print(n, len(links), sorted(str(a['/Dest']) for a in links if '/Dest' in a), b'/URI' in open(n, 'rb').read())\n"
+        )
+        r = runner.run_job(code, [], self.conf, 0, output_files=True)
+        self.assertTrue(r['ok'], r)
+        self.assertIn("linked.pdf 4 ['top'] True\n", r['stdout'], r)
+        self.assertIn("page.pdf 1 ['top'] False\n", r['stdout'], r)
+        self.assertEqual(self.types(r), {'page.pdf': 'pdf'}, r)
+        self.assertEqual({f['name']: f['reason'] for f in r['refused']}, {'linked.pdf': 'pdf_active'})
+        text = ''.join(c[0] for c in pdf_chars(self.data(r, 'page.pdf')))
+        self.assertIn('oursite(https://example.com/a?b=1)', text.replace(' ', ''))
+        self.assertIn('thetop', text.replace(' ', ''))
+
     def test_html_becomes_a_pdf_with_arabic_joined_and_right_to_left(self):
         code = TOOLS + PAGE + "import os\nprint(html_to_pdf(html, 'report.pdf'))\nprint('threads', len(os.listdir('/proc/self/task')))\n"
         r = self.make(code)

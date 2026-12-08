@@ -81,7 +81,7 @@ function systemPrompt(files, { inputs = null, manyFiles = false } = {}) {
     + 'python-pptx (PowerPoint), openpyxl and xlsxwriter (Excel), pandas, numpy, scipy, scikit-learn, statsmodels, sympy, networkx, duckdb, beautifulsoup4, lxml, jinja2, tabulate, '
     + 'shapely and pyshp. Helpers, from the module sandbox_tools:\n'
     + '- html_to_pdf(html, "name.pdf") and html_to_png(html, "name.png") turn a page you write in HTML and CSS into a PDF or a picture (WeasyPrint: no JavaScript; '
-    + 'a page loads only data: URLs and files in the current folder). pdf_to_png(pdf, "name.png", page=1) turns a PDF page into a picture. '
+    + 'a page loads only data: URLs and files in the current folder; a link to a web address or a file comes out as plain text, not a link, so write the address in the text when the reader needs it; links inside the page stay). pdf_to_png(pdf, "name.png", page=1) turns a PDF page into a picture. '
     + 'A PDF with compressed object streams is refused; html_to_pdf and dot_to save without them, and plain_pdf("name.pdf") rewrites any other PDF without them.\n'
     + '- dot_to(dot_text, "name.svg") draws a Graphviz diagram from DOT text as .svg, .png or .pdf. Child processes are not allowed, so the dot command and graphviz render() and pipe() do not run.\n'
     + '- map_shapes("countries") and map_shapes("regions", where=lambda r: r["admin"] == "Jordan") return (fields, shapely shape) pairs to draw with matplotlib, from the Natural Earth files in '

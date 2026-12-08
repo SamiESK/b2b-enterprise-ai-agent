@@ -176,6 +176,11 @@ PDFs" or "add a watermark to this picture".
   clicked. The refusal says that links are not allowed in made PDF files,
   and the program can write the address as plain text instead. Links
   inside the file (a table of contents, bookmarks) are fine.
+- A designed page (`html_to_pdf`) keeps the words of a link and drops the
+  link itself when it points at a web address, a mail address or a file, so
+  the PDF is not refused. The program writes the address in the text when
+  the reader needs it. Links inside the page stay. `plain_pdf` leaves links
+  as they are, so a PDF that has outside links is still refused.
 - A PDF saved with compressed object streams or a cross-reference stream is
   refused. reportlab, matplotlib and pypdf write plain files by default,
   with outlines, embedded fonts, pictures and form fields too. WeasyPrint

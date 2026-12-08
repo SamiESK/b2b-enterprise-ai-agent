@@ -181,7 +181,9 @@ reach outside the file when it is opened (#220):
   links.
   WeasyPrint and the Graphviz PDF output write object streams, so the
   helpers `html_to_pdf` and `dot_to` rewrite their PDF with pypdf inside
-  the job, and `plain_pdf` does it for any other PDF.
+  the job, and `plain_pdf` does it for any other PDF. `html_to_pdf` also
+  drops link annotations that point outside the page (web, mail, file), so
+  the words stay and the PDF is not refused; links inside the page stay.
 - SVG: a script or a reference outside the file.
 - CSV: a file is not refused for its cells. A cell that starts with `=`,
   `+`, `-` or `@` (or their full-width forms) and is not a number gets a

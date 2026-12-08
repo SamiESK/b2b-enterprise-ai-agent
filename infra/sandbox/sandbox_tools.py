@@ -110,12 +110,33 @@ def _font_folders():
     return set(glob.glob(os.path.join(tempfile.gettempdir(), 'weasyprint-*')))
 
 
-def plain_pdf(path):
+def _inside_link(annotation):
+    item = annotation.get_object()
+    if item.get('/Subtype') != '/Link':
+        return True
+    action = item.get('/A')
+    if action is None:
+        return '/Dest' in item
+    return action.get_object().get('/S') == '/GoTo'
+
+
+def plain_pdf(path, outside_links=True):
     import io
     from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, NameObject
     with open(path, 'rb') as f:
         data = f.read()
     writer = PdfWriter(clone_from=PdfReader(io.BytesIO(data)))
+    if not outside_links:
+        for page in writer.pages:
+            if '/Annots' not in page:
+                continue
+            kept = ArrayObject(a for a in page['/Annots'] if _inside_link(a))
+            if kept:
+                page[NameObject('/Annots')] = kept
+            else:
+                del page['/Annots']
+        writer.compress_identical_objects(remove_duplicates=False, remove_unreferenced=True)
     buf = io.BytesIO()
     writer.write(buf)
     with open(path, 'wb') as f:
@@ -131,7 +152,7 @@ def html_to_pdf(html, out='page.pdf'):
     finally:
         for folder in _font_folders() - before:
             shutil.rmtree(folder, ignore_errors=True)
-    return plain_pdf(out)
+    return plain_pdf(out, outside_links=False)
 
 
 def _pdfium_lib():
