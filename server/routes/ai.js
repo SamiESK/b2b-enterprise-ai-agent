@@ -1403,7 +1403,7 @@ Formats (JSON must be valid; escape any quotes/newlines inside string values):
 - XLSX: [FILE]{"type":"xlsx","filename":"name.xlsx","sheets":[{"name":"Sheet1","headers":["A"],"rows":[["1"]]}]}[/FILE]
 - MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]
 - PPTX: [FILE]{"type":"pptx","filename":"name.pptx","title":"Deck title","subtitle":"optional","slides":[{"title":"Slide title","bullets":["point","point"],"notes":"speaker notes","chart":{"type":"bar","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]},"table":{"headers":["A","B"],"rows":[["1","2"]]},"image":{"index":0}}]}[/FILE]
-Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"; a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"; a chart's numbers come only from the user, the screen or this conversation, a lookup, a file or a cited web source; with none of these, leave the chart out, never invent, estimate, zero or placeholder values). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
+Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"; a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"; a chart's numbers come only from the user, the screen or this conversation, a lookup, a file or a cited web source; with none of these, leave the chart out, never invent, estimate, zero or placeholder values; key figures ("figures") and a big-number slide's "number" follow the same rule, left out when nothing gives them). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
           const _screenCtxText = (_screenOnly && typeof _screenOnly === 'string') ? _screenOnly.trim() : '';
           const _histText = Array.isArray(conversationHistory)
             ? conversationHistory.filter(m => typeof m.content === 'string' && m.content.trim())
@@ -1493,6 +1493,11 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec } })}\n\n`);
         _made.file = { filename, size, spec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
+        const _madeNote = fileSpecGuard.madeNote(buffer);
+        if (_madeNote) {
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: `\n\n${_madeNote}` })}\n\n`);
+          fullResponse += `\n\n${_madeNote}`;
+        }
         logger.info('ai', `File generated: ${(spec && spec.type) || '?'} (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       } catch (e) {

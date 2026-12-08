@@ -26,6 +26,7 @@ describe('a PowerPoint file on the desktop', () => {
   it('the app stages the generator and its theme module, and carries the library itself', () => {
     expect(STAGED).toContain('fileGenerator.js');
     expect(STAGED).toContain('pptxTheme.js');
+    expect(STAGED).toContain('fileSpecGuard.js');
     const pkg = JSON.parse(read('package.json'));
     const lock = JSON.parse(read('package-lock.json'));
     expect(pkg.dependencies.pptxgenjs).toMatch(/^\d+\.\d+\.\d+$/);
@@ -35,7 +36,7 @@ describe('a PowerPoint file on the desktop', () => {
   });
 
   it('a card from history is made again from its spec by the staged generator, with only the app\'s own packages', async () => {
-    for (const f of ['fileGenerator.js', 'pptxTheme.js']) copyFileSync(path.resolve(D, '..', 'server', f), path.join(tmp, f));
+    for (const f of ['fileGenerator.js', 'fileSpecGuard.js', 'pptxTheme.js']) copyFileSync(path.resolve(D, '..', 'server', f), path.join(tmp, f));
     expect(require_.resolve('pptxgenjs', { paths: [tmp] }).startsWith(path.join(D, 'node_modules'))).toBe(true);
     const { generateFile } = require_(path.join(tmp, 'fileGenerator.js'));
     const spec = { type: 'pptx', filename: 'q3', title: 'Q3', slides: [{ title: 'Revenue', bullets: ['Up'], chart: { type: 'line', labels: ['Jul', 'Aug'], series: [{ name: 'R', values: [1, 2] }] } }] };

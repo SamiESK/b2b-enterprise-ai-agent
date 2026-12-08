@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
+- Requested by: GOFSCO
+- Area: server | docs
+- Needs: server update
+- Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Key figures and big numbers follow the chart rule: they hold only numbers someone gave or a source holds, never made-up ones. A Word table of contents lists the headings on opening without asking to update fields. Two plain lines with a "|" stay text. Files that use none of this look as before.
+- Issue: #170, #179, #180, #154, #222
+- Pull request: #195
 ### 2026-12-07  Canvas, step 1: a document beside the chat, changed in place
 - Requested by: internal
 - Area: server, desktop
@@ -47,7 +54,6 @@ An entry:
 - Effect: nothing changes for users. A script can now run a fixed set of 42 everyday requests against a server and score what comes back (files, figures, sources, pictures), so each release has a measured number. The requests the agent does not do yet are in the set, each with its idea issue. See docs/testing/capability-test-set.md.
 - Pull request: #194
 ### 2026-12-07  Count of requests the agent could not do
-- Requested by: GOFSCO
 - Area: server | admin
 - Needs: server update (adds one table at start); the Usage section of the admin web page must be on to see it
 - Effect: when the agent says it cannot do something, or gives a weaker answer in its place, the server counts it by kind of request (image, diagram, file conversion and so on). Admins see the counts per kind in the Usage section of the admin web page. The question and the answer are not kept.
@@ -70,7 +76,6 @@ An entry:
 - Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
 - Issue: #230
 ### 2026-12-07  Data analysis: a run ends within the answer's time limit
-- Needs: server update
 - Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
 - Issue: #200, #217. Pull request: #201
 - Needs: server update and `qm-onprem feature longTasks on`; no app update (a job card with progress and Cancel comes with a later app build)
