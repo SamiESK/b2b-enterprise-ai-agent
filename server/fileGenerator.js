@@ -798,7 +798,7 @@ async function generateDocx(spec, images = [], brand = null) {
     if (section.table) {
       target.push(_docxTable(section.table.headers || [], section.table.rows || [], section.table));
     }
-    if (section.diagram) target.push(...require('./diagramLayout').docxDiagram(docx, section.diagram, spec.theme && spec.theme.colors), new Paragraph({ text: '' }));
+    if (section.diagram) target.push(...require('./diagramLayout').docxDiagram(docx, section.diagram, accent ? { ...((spec.theme && spec.theme.colors) || {}), accent } : (spec.theme && spec.theme.colors)), new Paragraph({ text: '' }));
     const secImg = _resolveImage(section.image, images);
     if (secImg) {
       target.push(..._docxImage(docx, secImg.buffer, secImg.caption)); usedImages.add(secImg.index);

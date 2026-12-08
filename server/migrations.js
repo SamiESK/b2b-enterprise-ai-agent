@@ -1160,6 +1160,7 @@ const STATEMENTS = [
     updated_by        UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
   `ALTER TABLE company_brand_kits ENABLE ROW LEVEL SECURITY`,
   ...require('./library/schema').statements(DIMS),
   ...require('./longTaskSchema').STATEMENTS,

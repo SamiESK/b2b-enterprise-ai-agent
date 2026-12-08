@@ -104,6 +104,15 @@ describe('with no brand kit, files are what they were', () => {
 describe('a Word file', () => {
   const word = async (spec, brandKit) => unzip((await generateFile({ type: 'docx', ...spec }, [], { companyId: CO, brandKit })).buffer);
 
+  it('a diagram takes the kit\'s accent, and keeps the default without a kit', async () => {
+    const spec = { title: 'Flow', sections: [{ heading: 'Steps', diagram: { kind: 'flow', nodes: [{ id: 'a', label: 'Order' }, { id: 'b', label: 'Ship' }], edges: [{ from: 'a', to: 'b' }] } }] };
+    const branded = await (await word(spec, KIT)).part('word/document.xml');
+    expect(branded).toContain('B8451F');
+    expect(branded).not.toContain('2F5D8A');
+    const plain = await (await word(spec)).part('word/document.xml');
+    expect(plain).toContain('2F5D8A');
+  });
+
   it('without a kit has the usual heading colours, no logo and no footer', async () => {
     const z = await word(REPORT);
     const styles = await z.part('word/styles.xml');
