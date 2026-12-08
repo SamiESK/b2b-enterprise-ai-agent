@@ -184,7 +184,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         if (_obj && _obj.fileText && String(_obj.fileText).trim()) {
           fileText = _obj.fileText;
           fileName = _obj.fileName || fileName || 'document';
-          logger.info('ai', `Recovered conversation document from cache (${fileText.length} chars, "${fileName}") for follow-up`);
+          logger.info('ai', `Recovered conversation document from cache (${fileText.length} chars) for follow-up`);
         }
       }
     } catch { }
@@ -504,6 +504,24 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _t1 = Date.now();
     const [recentNarratives, pinnedPreferences, openLoops, writingRules, recentMeetings, recentConvTitles, rawSessionMsgs, upcomingReminders, userNotes, scheduledTasks, meetingsIndex, orgSources] = await fastContextPromise;
     const _orgTools = (orgSources && orgSources.sources.length) ? require('../companyMcp').stepTools(orgSources.sources, userId) : null;
+    if (_orgTools && !skipSave && req.company) _orgTools.jobs = await require('../longTasks').enabledFor(req.company.id);
+    const _jobConv = async () => {
+      if (!activeConvId) {
+        activeConvId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        await setActiveConversationId(userId, activeConvId);
+        require('../usageLedger').setConversation(_costTxn, activeConvId);
+      }
+      return activeConvId;
+    };
+    const _startJobs = async (found, model = null) => {
+      if (!(found && found.pending && found.pending.length)) return '';
+      await _jobConv();
+      return require('../longTaskStart').startFromLookup(found, {
+        userId, companyId: req.company.id, conversationId: activeConvId, request: command,
+        model: model || require('../modelTable').DEFAULTS.companySmart,
+        onStarted: (task) => _sse({ type: 'long_task', task }),
+      });
+    };
     const _lib = _leanContext ? null : await require('../library/tools').forTurn(req.company, { continuing: _continuing, conversationId: activeConvId });
     let _cite = null;
     logger.info('ai', `[TIMING] fast context: ${Date.now() - _t1}ms`);
@@ -629,9 +647,9 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       }
       logger.info('ai', `[TIMING] steps: ${Date.now() - _tg}ms ${_googleLive ? `tools=${_googleLive.toolsUsed.join(',')} steps=${(_googleLive.steps || []).length} lines=${_googleLive.lines.length}` : '(no steps — normal path)'}`);
     }
-    const googleLiveCtx = (_googleLive && _googleLive.lines.length)
+    const googleLiveCtx = ((_googleLive && _googleLive.lines.length)
       ? require('../agent/liveData').liveDataBlock(_googleLive.lines)
-      : '';
+      : '') + await _startJobs(_googleLive);
     const _outlookLive = !!(_googleLive && (_googleLive.toolsUsed || []).includes('listOutlookEvents'));
     const _intLinesEffective = googleLiveCtx
       ? intLines.filter(l => !/^(Gmail|Google Calendar)/.test(l) && !(_outlookLive && /^Outlook Calendar/.test(l)))
@@ -641,7 +659,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const assistantCtx = _assistantOn ? assistantCaps.promptBlock(_assistantOffer) + assistantCaps.planLimitBlock(assistantRequest, _plan) : '';
 
     const _remNow = `Current time (UTC): ${new Date().toISOString()}${_userNowStr ? ` | User's local time: ${_userNowStr}` : ''}\nremind_at must be expressed in UTC — convert from the user's local time when they name a local time.${_userNowStr ? ` This UTC clock is for reminder scheduling ONLY — NEVER use it to answer date/time questions or to compute "today"/"tomorrow"; those ALWAYS come from USER LOCAL TIME above.` : ''}`;
-    const tasksCtx = require('../scheduledTasks').promptBlock(scheduledTasks, require('../scheduledTaskRules').planTaskLimit(_plan));
+    const tasksCtx = require('../scheduledTasks').promptBlock(scheduledTasks, require('../scheduledTaskRules').planTaskLimit(_plan))
+      + (_orgTools && _orgTools.jobs ? require('../longTasks').promptBlock(await require('../longTasks').list(userId).catch(() => [])) : '');
     const remindersCtx = upcomingReminders.length > 0
       ? `\n\nREMINDERS (upcoming):\n${_remNow}\n${upcomingReminders.map(r => `- "${r.title}"${r.body ? ': ' + r.body : ''} — due ${r.remind_at}`).join('\n')}\n`
       : `\n\nREMINDERS: ${_remNow}\n`;
@@ -669,6 +688,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _assistantNudge = assistantCaps.nudgeBlock(_assistantAsked);
 
     const fullContext = userCtx + timeCtx + _planCapsCtx + styleCtx + writingRulesCtx + integrationContext + assistantCtx + continuityCtx + preferencesCtx + recentActivityCtx + sessionContext + openLoopsCtx + memoryContext + meetingsCtx + googleLiveCtx + recallCtx + remindersCtx + tasksCtx + notesCtx + _emailFactGuard + _assistantNudge;
+    const _webSearch = req.company ? await require('../webSearchSettings').current(req.company.id).catch(() => null) : null;
     const _webContext = timeCtx + _planCapsCtx + writingRulesCtx;
     const _ctxReadyMs = Date.now() - _t0;
     logger.info('ai', `[TIMING] context ready, starting stream: ${_ctxReadyMs}ms total`);
@@ -733,6 +753,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       companyName: req.company ? (req.company.agentName || req.company.name) : null,
       featuresNote: req.company ? offNote(await companyFeatures.current(req.company.id).catch(() => null), { assistant: _assistantOn }) : '',
       reportCut: true,
+      webSearch: _webSearch,
     };
     if (_plan.premiumModels && routingOpts.allowPremium === false) {
       const _pickedId = OPENROUTER.models[_effectiveModel];
@@ -772,6 +793,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _emptyRetried = false;
     let _webRetried = false;
     const _EA = require('../emptyAnswer');
+    const _canvasTurn = _continuing ? null : await require('../canvas/turn').forTurn({ company: req.company, userId, conversationId: activeConvId, canvas: req.body?.canvas });
+    const _canvasCtx = _canvasTurn ? _canvasTurn.context : '';
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
       const _offerAnalysis = _analysisOn && !_analysisDone && !webOn;
@@ -789,8 +812,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
       return guardRunawayTranscript(isFollowUp
-        ? processConversationStream(_scrCtx, _history, command, _ctx, _opts)
-        : processCommandStream(_scrCtx, command, 'professional', _ctx, _opts));
+        ? processConversationStream(_scrCtx, _history, command, _ctx + _canvasCtx, _opts)
+        : processCommandStream(_scrCtx, command, 'professional', _ctx + _canvasCtx, _opts));
     };
 
     let _webActive    = useOpenRouterWeb;
@@ -808,6 +831,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _intentLabel = '';
     let _pasteDecision = false;
     let _shownImages = null;
+    let _shownPictures = [];
 
     let _sources = null;
     let _webFailed = false;
@@ -861,6 +885,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     };
 
     let _answerCut = false;
+    let _unmet = null;
     let _restart = true;
     while (_restart) {
       _restart = false;
@@ -869,6 +894,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         if (event.type === 'usage') { _realUsage = event.usage; continue; }
         if (event.type === 'cut') { _answerCut = true; continue; }
         if (event.type === 'images_query') { imgDecision = event.query; continue; }
+        if (event.type === 'intent') _unmet = null;
+        if (event.type === 'unmet') { _unmet = event.kind; continue; }
         if (event.type === 'intent' && _assistantAsked && event.paste) {
           event.paste = false;
           logger.info('ai', '[assistant] PASTE:true overruled for an Assistant request');
@@ -886,7 +913,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               history: conversationHistory,
             });
             status('search', _WP.linksIn(event.query).length ? 'Reading the page…' : 'Looking through your QuickMind…');
-            logger.info('ai', `[lookup] the model asked for "${String(event.query).slice(0, 120)}"`);
+            logger.info('ai', `[lookup] the model asked for a lookup (${String(event.query).length} chars)`);
             const _tl = Date.now();
             let _found = null;
             try {
@@ -911,6 +938,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             if (_found && Array.isArray(_found.webImages)) _webImages = _found.webImages;
             if (_webImages.length) _webImagesAfter = attachList.length || (await _priorImages()).length;
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
+            _lookupCtx += await _startJobs(_found, modelId);
             stream = makeStream(_webActive);
             _restart = true;
             break;
@@ -922,13 +950,14 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             _analysisDone = true;
             fullResponse = '';
             status('analysis', 'Running a calculation…');
-            logger.info('ai', `[analysis] the model asked for "${String(event.query).slice(0, 120)}"`);
+            logger.info('ai', `[analysis] the model asked for an analysis (${String(event.query).length} chars)`);
             try {
               const _an = await _AN.analyzeForTurn({
                 userId, query: event.query, command,
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                background: (!skipSave && req.company) ? await require('../longTaskCalc').offerFor(req.company.id) : null,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'analysis', label: `${st.label}…`, step: true });
@@ -936,6 +965,13 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               });
               _analysisCtx = _an.context;
               _analysisCharts = _an.charts;
+              if (_an.result && _an.result.background) {
+                _analysisCtx = await require('../longTaskCalc').startFromAnalysis(_an, {
+                  userId, companyId: req.company.id, conversationId: await _jobConv(), request: command,
+                  model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                  onStarted: (task) => _sse({ type: 'long_task', task }),
+                });
+              }
             } catch (e) {
               logger.warn('ai', `[analysis] failed: ${e.message}`);
               _analysisCtx = _AN.resultsContext(null, event.query);
@@ -960,7 +996,17 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           }
           continue;
         }
-        if (event.type === 'sources') { _sources = event.sources; res.write(`data: ${JSON.stringify(event)}\n\n`); continue; }
+        if (event.type === 'sources') {
+          const _ranked = require('../webSources').orderSources(event.sources, _webSearch);
+          if (_ranked.blocked || _ranked.merged) logger.info('ai', `[sources] ${_ranked.blocked} from blocked sites left out, ${_ranked.merged} repeat(s) of the same story merged`);
+          _sources = _ranked.sources;
+          res.write(`data: ${JSON.stringify({ ...event, sources: _sources })}\n\n`);
+          continue;
+          }
+        if (event.type === 'chunk' && _canvasTurn) {
+          event.content = _canvasTurn.push(event.content);
+          if (!event.content) continue;
+        }
         if (event.type === 'chunk' && _joiner) {
           event.content = _joiner.push(sanitizeOutput(event.content));
           if (!event.content) continue;
@@ -1044,6 +1090,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           try { await _assistantBeforeDone(); } catch (e) { logger.warn('ai', `[assistant] before done: ${e.message}`); }
         }
         if (event.type === 'done' && !_noteChecked) await _forcedNoteBeforeDone();
+        if (event.type === 'done' && _canvasTurn) fullResponse += await _canvasTurn.finish((o) => { if (!clientGone) res.write(`data: ${JSON.stringify(o)}\n\n`); });
         if (event.type === 'chunk') event.content = sanitizeOutput(event.content);
         if (event.type === 'model_used' && _plan.enterprise) continue;
         res.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -1051,6 +1098,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       }
     }
     logger.info('ai', `[TIMING] stream complete: ${Date.now() - _t0}ms total`);
+    if (_unmet) require('../usageLedger').recordUnmet({ kind: _unmet });
     logger.info('ai', `[lat] ctx=${_ctxReadyMs}ms prefill=${Math.max(0, _ttfcMs - _ctxReadyMs)}ms gen=${Math.max(0, (Date.now() - _t0) - _ttfcMs)}ms total=${Date.now() - _t0}ms model=${modelUsed || modelId || '?'} lean=${_leanContext ? 1 : 0}`);
 
     {
@@ -1135,7 +1183,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             res.write(`data: ${JSON.stringify({ type: 'reminder_created', reminder: rows[0] })}\n\n`);
             _made.reminder = rows[0];
             _wsSend('reminder', _SL.writeStep('reminder', rows[0], _wctx));
-            logger.info('ai', `Reminder created: "${rData.title}" at ${rData.remind_at}`);
+            logger.info('ai', `Reminder created: ${rows[0].id}`);
           }
         }
       } catch (e) {
@@ -1202,7 +1250,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         }
         const _assistantAction = assistantCaps.screenAction(action, _assistantOffer, command, { screenText: typeof _screenOnly === 'string' ? _screenOnly : '' });
         if (_assistantAction === null) {
-          logger.warn('ai', `assistant action "${String(action.type || '').slice(0, 40)}" not offered to this request — dropped`);
+          logger.warn('ai', `assistant action ${String(action.type || '').slice(0, 40)} not offered to this request — dropped`);
           throw new Error('assistant action not offered');
         }
         if (_assistantAction) action = _assistantAction;
@@ -1340,7 +1388,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         if (_at >= 0) fullResponse = `${fullResponse.slice(0, _at)}[FILE]${JSON.stringify(_fileSpec)}[/FILE]`;
       }
     }
-    if (!_fileSpec && !_screenEdit && !_continuing) {
+    if (_canvasTurn) logger.info('ai', 'A canvas is open: changes go to the canvas, so no file is forced');
+    else if (!_fileSpec && !_screenEdit && !_continuing) {
       const _priorFileInHistory = Array.isArray(conversationHistory)
         && conversationHistory.some(m => m && m.role === 'assistant' && typeof m.content === 'string' && m.content.includes('[FILE]'));
       const _promiseNouns = 'pdf|docx?|word|spreadsheet|excel|sheet|workbook|xlsx?|csv|document|report|resume|letter|file|pptx|power ?point|slides|deck|presentation'
@@ -1377,7 +1426,7 @@ Formats (JSON must be valid; escape any quotes/newlines inside string values):
 - XLSX: [FILE]{"type":"xlsx","filename":"name.xlsx","sheets":[{"name":"Sheet1","headers":["A"],"rows":[["1"]]}]}[/FILE]
 - MD:   [FILE]{"type":"md","filename":"name.md","content":"# Title\\n\\nThe whole document, in Markdown"}[/FILE]
 - PPTX: [FILE]{"type":"pptx","filename":"name.pptx","title":"Deck title","subtitle":"optional","slides":[{"title":"Slide title","bullets":["point","point"],"notes":"speaker notes","chart":{"type":"bar","labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[10,12]}]},"table":{"headers":["A","B"],"rows":[["1","2"]]},"image":{"index":0}}]}[/FILE]
-Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"; a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"; a chart's numbers come only from the user, the screen or this conversation, a lookup, a file or a cited web source; with none of these, leave the chart out, never invent, estimate, zero or placeholder values). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
+Pick the format the user asked for (default PDF; a markdown or .md file is MD; a PowerPoint, deck, slides or presentation is PPTX, one slide per entry, short bullets, numbers in "chart"; a deck of N slides is N slides counting the title slide, so N-1 entries in "slides"; a chart's numbers come only from the user, the screen or this conversation, a lookup, a file or a cited web source; with none of these, leave the chart out, never invent, estimate, zero or placeholder values; key figures ("figures") and a big-number slide's "number" follow the same rule, left out when nothing gives them). Derive a clear filename from the title. If an image was attached to this conversation, add "image":{"index":0} to the section it best illustrates.`;
           const _screenCtxText = (_screenOnly && typeof _screenOnly === 'string') ? _screenOnly.trim() : '';
           const _histText = Array.isArray(conversationHistory)
             ? conversationHistory.filter(m => typeof m.content === 'string' && m.content.trim())
@@ -1453,14 +1502,26 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
+        const { brandKit: _brandKit, brandMissed: _brandMissed } = await require('../generatedFiles').brandFor(req.company ? req.company.id : null);
+        const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };
+        const { buffer, mime, filename } = await generateFile(spec, _fileImages, _fileOpts);
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec } })}\n\n`);
         _made.file = { filename, size, spec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
-        logger.info('ai', `File generated: ${filename} (${size} bytes)`);
+        const _madeNote = fileSpecGuard.madeNote(buffer);
+        if (_madeNote) {
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: `\n\n${_madeNote}` })}\n\n`);
+          fullResponse += `\n\n${_madeNote}`;
+        }
+        if (_brandMissed) {
+          const _brandNote = '\n\nThe company brand could not be loaded just now, so this file has the plain look. Ask again to get it with the brand.';
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _brandNote })}\n\n`);
+          fullResponse += _brandNote;
+        }
+        logger.info('ai', `File generated: ${(spec && spec.type) || '?'} (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       } catch (e) {
         logger.warn('ai', `File generation failed: ${e.message}`);
@@ -1469,13 +1530,18 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
     }
 
     if (_analysisCharts.length && !clientGone) {
+      _shownPictures = await require('../answerPictures').send(_analysisCharts, { userId, write: (e) => res.write(`data: ${JSON.stringify(e)}\n\n`) }).catch((e) => {
+        logger.warn('ai', `[pictures] not sent: ${e.message}`);
+        return [];
+      });
       const _chartsFile = await _AN.chartsFile(_analysisCharts, { made: _made.file }).catch((e) => {
         logger.warn('ai', `[analysis] charts file failed: ${e.message}`);
         return null;
       });
       if (_chartsFile) {
+        if (_shownPictures.length === _analysisCharts.length) _chartsFile.pictureIds = _shownPictures.map((p) => p.id);
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: _chartsFile })}\n\n`);
-        logger.info('ai', `[analysis] sent ${_analysisCharts.length} chart(s) as ${_chartsFile.filename} (${_chartsFile.size} bytes)`);
+        logger.info('ai', `[analysis] sent ${_analysisCharts.length} chart(s) (${_chartsFile.size} bytes)`);
       }
     }
 
@@ -1540,7 +1606,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
           imgQuery = terms;
           if ((mode || '').toLowerCase() === 'single') imgMode = 'single';
         } else if (terms && terms.toLowerCase() !== 'none') {
-          logger.info('ai', `[images] suppressed model suggestion "${terms}" — ${verdict.reason}`);
+          logger.info('ai', `[images] suppressed model suggestion — ${verdict.reason}`);
         }
       } else if (!_hasShot && !_isLocalLookup) {
         const imgMatch = fullResponse.match(/\[IMAGES\]([\s\S]*?)\[\/IMAGES\]/);
@@ -1566,7 +1632,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             madeOwnVisual: _madeOwnVisual,
           });
           if (!v.show) {
-            logger.info('ai', `[images] suppressed derived query "${imgQuery}" — ${v.reason}`);
+            logger.info('ai', `[images] suppressed derived query — ${v.reason}`);
             imgQuery = null;
           }
         }
@@ -1582,9 +1648,9 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             const { PRICING, costToCredits } = require('../config');
             const _imgCost = PRICING.imageSearchPerQueryUsd || 0;
             recordEvent(userId, { kind: 'image-search', endpoint: 'images', images: images.length, costUsd: _imgCost, credits: costToCredits(_imgCost), isPremium: false });
-            logger.info('ai', `Showed ${images.length} images for "${imgQuery}"`);
+            logger.info('ai', `Showed ${images.length} images`);
           } else {
-            logger.info('ai', `Image showcase: 0 results for "${imgQuery}" (provider disabled or no match)`);
+            logger.info('ai', `Image showcase: 0 results (provider disabled or no match)`);
           }
         } catch (e) {
           logger.warn('ai', `image showcase failed: ${e.message}`);
@@ -1617,7 +1683,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
               res.write(`data: ${JSON.stringify({ type: 'note_created', note: rows[0] })}\n\n`);
               _made.note = rows[0];
               _wsSend('note', _SL.writeStep('note', rows[0], _wctx));
-              logger.info('ai', `Note created via chat: "${title}" (id ${rows[0].id})`);
+              logger.info('ai', `Note created via chat: id ${rows[0].id}`);
             }
           } else if (action === 'UPDATE') {
             const id = String(nData.id == null ? '' : nData.id).trim();
@@ -1630,7 +1696,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
               target = existing[0] || null;
               if (!target) logger.warn('ai', `NOTE_UPDATE: note ${id} not found for user`);
             } else {
-              logger.warn('ai', `NOTE_UPDATE: invalid note id "${nData.id}"`);
+              logger.warn('ai', 'NOTE_UPDATE: invalid note id');
             }
             if (!target) {
               const body = String(nData.body || '').slice(0, NOTES.maxBodyChars);
@@ -1645,7 +1711,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
               );
               if (rows[0]) {
                 res.write(`data: ${JSON.stringify({ type: 'note_created', note: rows[0] })}\n\n`);
-                logger.info('ai', `NOTE_UPDATE target missing — created note instead: "${title}" (id ${rows[0].id})`);
+                logger.info('ai', `NOTE_UPDATE target missing — created note instead: id ${rows[0].id}`);
               }
               continue;
             }
@@ -1665,18 +1731,18 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             if (rows[0]) {
               const notePayload = { ...rows[0], prev_body: existing[0].body, mode: nData.mode || 'append' };
               res.write(`data: ${JSON.stringify({ type: 'note_updated', note: notePayload })}\n\n`);
-              logger.info('ai', `Note updated via chat: "${newTitle}" (id ${id}, mode ${nData.mode || 'append'})`);
+              logger.info('ai', `Note updated via chat: id ${id}, mode ${nData.mode || 'append'})`);
             }
           } else if (action === 'DELETE') {
             const id = String(nData.id == null ? '' : nData.id).trim();
-            if (!UUID_RE.test(id)) { logger.warn('ai', `NOTE_DELETE: invalid note id "${nData.id}"`); continue; }
+            if (!UUID_RE.test(id)) { logger.warn('ai', 'NOTE_DELETE: invalid note id'); continue; }
             const { rows } = await pool.query(
               `DELETE FROM notes WHERE id = $1 AND user_id = $2 RETURNING id, title, body`,
               [id, userId]
             );
             if (rows[0]) {
               res.write(`data: ${JSON.stringify({ type: 'note_deleted', note: rows[0] })}\n\n`);
-              logger.info('ai', `Note deleted via chat: "${rows[0].title}" (id ${id})`);
+              logger.info('ai', `Note deleted via chat: id ${id}`);
             } else {
               logger.warn('ai', `NOTE_DELETE: note ${id} not found for user`);
             }
@@ -1756,7 +1822,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             await saveUserSettings(userId, { writingRules: rules });
             invalidateWritingRules(userId);
             res.write(`data: ${JSON.stringify({ type: 'rule_created', rule })}\n\n`);
-            logger.info('ai', `Rule created via chat: "${name}"${appScope ? ` (scoped to ${appScope})` : ''}`);
+            logger.info('ai', `Rule created via chat${appScope ? ' (scoped to one app)' : ''}`);
           } else if (action === 'UPDATE') {
             const id = String(rData.id == null ? '' : rData.id).trim();
             const idx = rules.findIndex(r => r && String(r.id) === id);
@@ -1772,7 +1838,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             await saveUserSettings(userId, { writingRules: rules });
             invalidateWritingRules(userId);
             res.write(`data: ${JSON.stringify({ type: 'rule_updated', rule })}\n\n`);
-            logger.info('ai', `Rule updated via chat: "${name}" (id ${id})`);
+            logger.info('ai', `Rule updated via chat: id ${id}`);
           } else if (action === 'DELETE') {
             const id = String(rData.id == null ? '' : rData.id).trim();
             const idx = rules.findIndex(r => r && String(r.id) === id);
@@ -1781,7 +1847,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             await saveUserSettings(userId, { writingRules: rules });
             invalidateWritingRules(userId);
             res.write(`data: ${JSON.stringify({ type: 'rule_deleted', rule: removed })}\n\n`);
-            logger.info('ai', `Rule deleted via chat: "${removed.name}" (id ${id})`);
+            logger.info('ai', `Rule deleted via chat: id ${id}`);
           }
         } catch (e) {
           logger.warn('ai', `Failed to parse/execute RULE_${action}: ${e.message}`);
@@ -1803,7 +1869,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             continue;
           }
           res.write(`data: ${JSON.stringify({ type: 'dictionary_added', entry: r.entry })}\n\n`);
-          logger.info('ai', `Dictionary word added via chat: "${r.entry.word}"${r.entry.sounds_like ? ` (from "${r.entry.sounds_like}")` : ''}`);
+          logger.info('ai', `Dictionary word added via chat${r.entry.sounds_like ? ' with a sounds-like' : ''}`);
         } catch (e) {
           logger.warn('ai', `Failed to parse/execute DICT_ADD: ${e.message}`);
         }
@@ -1850,6 +1916,10 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         const _actType = (fullResponse.match(/ACTION_JSON:\s*\{[^}]*"type"\s*:\s*"([a-z_]+)"/) || [])[1];
         const _savedResponse = _stripped || _ACTION_SUMMARY[_actType] || 'Prepared an action for you to confirm.';
         const savedCount = await appendExchange(activeConvId, userId, command, _savedResponse, _ctxLabel, _ctxIcon, _shownImages, _sources);
+        if (_shownPictures.length) {
+          await require('../conversationSync').setLastAnswerPictures(activeConvId, userId, _shownPictures)
+            .catch((e) => logger.warn('ai', `[pictures] not saved with the answer: ${e.message}`));
+        }
 
         let _savedTitle = null;
 
@@ -1873,7 +1943,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
                   [generated, activeConvId]
                 );
                 _savedTitle = generated;
-                logger.info('ai', `Title generated for ${activeConvId}: "${generated}"`);
+                logger.info('ai', `Title generated for ${activeConvId}`);
               }
             }
           } catch (e) {
@@ -2202,7 +2272,7 @@ router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('
       ]);
       if (vocabResult) {
         transcribeKeywords = vocabResult.keywords;
-        logger.info('transcribe', `[transcribe] vocabulary keywords: ${vocabResult.promptString || '(none)'}`);
+        logger.info('transcribe', `[transcribe] vocabulary keywords: ${(vocabResult.keywords || []).length}`);
       } else {
         logger.info('transcribe', `[transcribe] vocab not ready in ${VOCAB_RACE_MS}ms — using dict-only keywords`);
       }
@@ -2245,7 +2315,7 @@ router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('
     }
 
     let text = rawText;
-    logger.info('transcribe', `clean=${clean} rawText="${(rawText || '').slice(0, 40)}"`);
+    logger.info('transcribe', `clean=${clean} rawText=${(rawText || '').length} chars`);
     if (clean && rawText && rawText.trim()) {
       _heard = rawText;
       const dictUserId = await userIdPromise;
@@ -2308,6 +2378,20 @@ router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('
   }
 });
 
+
+router.post('/files/rebuild', async (req, res) => {
+  try {
+    const spec = req.body && req.body.spec;
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return res.status(400).json({ error: 'Send the file spec' });
+    const userId = await resolveUserId(req);
+    const g = await require('../generatedFiles').fileFor(userId, spec, { companyId: req.company ? req.company.id : null });
+    logger.info('ai', `File rebuilt: ${g.buffer.length} bytes, ${g.kept ? 'kept copy' : 'built again'}${g.brandMissed ? ', brand not loaded' : ''}`);
+    res.json({ filename: g.filename, mime: g.mime, base64: g.buffer.toString('base64'), size: g.buffer.length, kept: g.kept, ...(g.brandMissed ? { note: require('../generatedFiles').BRAND_MISSED_NOTE } : {}) });
+  } catch (err) {
+    logger.error('ai', `File rebuild failed: ${err.message}`);
+    res.status(500).json({ error: 'Could not rebuild the file' });
+  }
+});
 
 router.post('/log-dictation', activity.track('dictation'), requireFeature('voice'), async (req, res) => {
   try {
