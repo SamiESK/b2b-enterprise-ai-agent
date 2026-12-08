@@ -27,8 +27,13 @@ An entry:
 
 ## Unreleased
 
-### 2026-12-07  Data analysis: a run ends within the answer's time limit
+### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
 - Requested by: internal
+- Area: infra
+- Needs: a new sandbox image (1.2.3), then a server update
+- Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
+- Issue: #230
+### 2026-12-07  Data analysis: a run ends within the answer's time limit
 - Area: server
 - Needs: server update
 - Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
