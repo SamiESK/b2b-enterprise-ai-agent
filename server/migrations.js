@@ -1112,7 +1112,39 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_company_prompts_company ON company_prompts(company_id, position)`,
   `ALTER TABLE company_prompts ENABLE ROW LEVEL SECURITY`,
   `ALTER TABLE company_prompts DROP COLUMN IF EXISTS audience`,
+  `CREATE TABLE IF NOT EXISTS usage_unmet (
+    id          BIGSERIAL PRIMARY KEY,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    request_id  UUID,
+    company_id  UUID,
+    user_id     UUID,
+    feature     TEXT,
+    kind        TEXT NOT NULL CHECK (kind ~ '^[a-z_]{1,40}$')
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_usage_unmet_company_time ON usage_unmet(company_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_usage_unmet_user ON usage_unmet(user_id)`,
+  `ALTER TABLE usage_unmet ENABLE ROW LEVEL SECURITY`,
+  `DO $$ BEGIN
+    IF to_regclass('conversations') IS NOT NULL AND to_regclass('companies') IS NOT NULL THEN
+      CREATE TABLE IF NOT EXISTS canvas_versions (
+        id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        company_id      UUID REFERENCES companies(id) ON DELETE CASCADE,
+        version         INTEGER NOT NULL CHECK (version >= 1),
+        content         TEXT NOT NULL,
+        made_by         TEXT NOT NULL CHECK (made_by IN ('person', 'agent', 'file', 'restore')),
+        note            TEXT,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (conversation_id, version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_canvas_versions_user ON canvas_versions(user_id);
+      CREATE INDEX IF NOT EXISTS idx_canvas_versions_company ON canvas_versions(company_id);
+      ALTER TABLE canvas_versions ENABLE ROW LEVEL SECURITY;
+    END IF;
+  END $$`,
   ...require('./library/schema').statements(DIMS),
+  ...require('./longTaskSchema').STATEMENTS,
 ];
 
 async function runMigrations() {
@@ -1148,11 +1180,11 @@ async function runMigrations() {
       if (i < 1) continue;
       const email = ov.slice(0, i).trim();
       const plan = ov.slice(i + 1).trim().toLowerCase();
-      if (!require('./config').PLAN_KEYS.includes(plan)) { console.warn(`[DB] plan override skipped (bad plan): ${ov}`); continue; }
+      if (!require('./config').PLAN_KEYS.includes(plan)) { console.warn(`[DB] plan override skipped (bad plan): ${plan}`); continue; }
       try {
         const r = await conn.query('UPDATE users SET plan = $1 WHERE LOWER(email) = LOWER($2)', [plan, email]);
-        console.log(`[DB] plan override: ${email} → ${plan} (${r.rowCount} row${r.rowCount === 1 ? '' : 's'})`);
-      } catch (e) { console.warn(`[DB] plan override failed for ${email}: ${e.message}`); }
+        console.log(`[DB] plan override → ${plan} (${r.rowCount} row${r.rowCount === 1 ? '' : 's'})`);
+      } catch (e) { console.warn(`[DB] plan override to ${plan} failed: ${e.message}`); }
     }
     console.log('[DB] Migrations complete');
   } finally {

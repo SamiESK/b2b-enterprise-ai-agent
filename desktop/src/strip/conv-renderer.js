@@ -15,6 +15,7 @@ import { hasDraft, stripDraftMarkers, emailWithoutBlock } from '../shared/drafts
 import { noteCardSummary, addedPreviewHtml, fillNoteTitle, withPreview } from '../shared/note-card.js';
 import { actionCard, cardButton, setCardSub, setButton, busyCard, renderDiff, parseFileMeta } from '../shared/action-cards.js';
 import { addDriveButton } from '../shared/drive-save.js';
+import { addCanvasButton } from '../shared/canvas-button.js';
 import { glyphHTML, setGlyph } from '../shared/status-line.js';
 import { taskBlocks } from '../shared/tasks.js';
 import { taskCard, taskFailedCard } from '../shared/task-card.js';
@@ -169,6 +170,7 @@ export function buildFileCard(file) {
   });
   card._driveFile = file;
   addDriveButton(card, window.stripAPI, (msg) => { try { window._qm_showError?.(msg); } catch {} });
+  addCanvasButton(card, { isOn: () => window.stripAPI.canvasOn?.(), open: (spec) => window.stripAPI.openCanvas?.(spec) });
   return card;
 }
 

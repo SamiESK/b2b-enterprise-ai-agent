@@ -46,6 +46,8 @@ contextBridge.exposeInMainWorld("stripAPI", {
   stripAudioLevel: (level) => ipcRenderer.send('strip:audio-level', level),
 
   openOverlayView: (viewId) => ipcRenderer.send("strip:open-overlay-view", viewId),
+  canvasOn: () => ipcRenderer.invoke("canvas:on", {}),
+  openCanvas: (spec) => ipcRenderer.send("canvas:open-from-strip", { spec }),
   openNote: (noteId) => ipcRenderer.send("strip:open-note", noteId),
   openTask: (ref) => ipcRenderer.send("strip:open-task", ref),
   openMeeting,

@@ -1,6 +1,6 @@
 # Admin console
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 18:15 UTC
 Maintained by: EWP
 Status: draft
 
@@ -29,6 +29,15 @@ The Admin section has five parts:
   admin and keeps the setting in the database. Admin changes are recorded in
   an audit list.
 - Keys are kept on the server, never in the app.
+- Requests the agent could not do: when the agent tells a person it cannot do
+  what they asked, or gives a weaker answer in its place, the server counts it
+  under a kind of request (image, map or drawing, diagram, convert a file,
+  edit a file, file from the web, audio or video, do something in another app,
+  data it has no access to, calculation, other). The agent itself names the
+  kind in a hidden field of its answer; the server does not guess from words.
+  The admin web page (`/admin`) shows the counts per kind for the chosen
+  period in its Usage section, with the tools used in those answers. The
+  counts show which tools are missing in real use.
 - Outside services: budget emails go through Resend.
 
 ## Status per client
@@ -38,6 +47,14 @@ The Admin section has five parts:
 | MODHS | On hold | | |
 
 ## Limits and known issues
+- Requests the agent could not do: the count depends on the agent marking its
+  own answer, so some will be missed and a few marked by mistake. Kept per
+  event: the time, the request id, the company, the person, the feature and
+  the kind. The question and the answer are not kept. Rows are deleted after
+  13 months, when the person or the company is deleted, and nothing is
+  recorded when the usage ledger is turned off on the server
+  (`USAGE_LEDGER=off`). The counts are in the admin web page only, not yet in
+  the app's Activity part or the CSV exports.
 - Company switches (voice, daily brief, data analysis) are not set here. The
   provider sets them on the server. See [company switches](company-switches.md).
 - Tools from data sources cannot be limited per person or role. Every member
@@ -51,3 +68,4 @@ The Admin section has five parts:
 - [Company switches](company-switches.md), [MCP data sources](mcp-data-sources.md),
   [Integrations](integrations.md), [Screen context](screen-context.md)
 - #11 (company Claude key), PR #19
+- #186 (requests the agent could not do)

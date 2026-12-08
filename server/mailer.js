@@ -37,10 +37,10 @@ async function sendMail({ to, subject, text, html, replyTo, fromName }) {
       html: html || `<pre style="font-family:-apple-system,Segoe UI,sans-serif;white-space:pre-wrap;font-size:14px;line-height:1.5">${esc(text)}</pre>`,
       ...(replyTo ? { replyTo } : {}),
     });
-    if (error) { logger.warn('mail', `send to ${to} failed: ${error.message || JSON.stringify(error)}`); return { ok: false, error: error.message || String(error) }; }
+    if (error) { logger.warn('mail', `send failed: ${error.message || JSON.stringify(error)}`); return { ok: false, error: error.message || String(error) }; }
     return { ok: true, id: data && data.id };
   } catch (e) {
-    logger.warn('mail', `send to ${to} threw: ${e.message}`);
+    logger.warn('mail', `send threw: ${e.message}`);
     return { ok: false, error: e.message };
   }
 }

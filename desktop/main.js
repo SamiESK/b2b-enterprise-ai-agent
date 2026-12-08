@@ -360,6 +360,7 @@ try { require('./ipc/aiApps').register({ api: require(path.join(serverPath, 'api
 try { require('./ipc/enterprise').register({ ipcMain, api: require(path.join(serverPath, 'apiClient')), auth: authApi }); } catch (e) { console.warn('[enterprise] register failed:', e.message); }
 try { require('./ipc/companyPolicy').register({ ipcMain, BrowserWindow }); } catch (e) { console.warn('[company-policy] register failed:', e.message); }
 try { require('./ipc/aiKeys').register({ api: require(path.join(serverPath, 'apiClient')) }); } catch (e) { console.warn('[ai-keys] register failed:', e.message); }
+try { require('./ipc/canvas').register({ ipcMain, api: require(path.join(serverPath, 'apiClient')), state: require('./lib/appState'), activateMainWindow: require('./lib/windowManager').activateMainWindow }); } catch (e) { console.warn('[canvas] register failed:', e.message); }
 try {
   const _driveApi = require(path.join(serverPath, 'apiClient'));
   ipcMain.handle('google-drive:save', (_e, payload) => {
