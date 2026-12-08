@@ -1061,6 +1061,9 @@ def _versions():
     return out
 
 
+CAPABILITIES = ('output_files', 'input_files')
+
+
 def make_handler(conf, gate, pool):
     versions = _versions()
 
@@ -1093,6 +1096,7 @@ def make_handler(conf, gate, pool):
             healthy = pool is None or not pool.unhealthy()
             return self._send(200 if healthy else 503, {
                 'ok': healthy, 'isolated': isolated(), 'quarantined': len(pool.quarantined) if pool else 0, 'running': gate.running, 'waiting': gate.waiting, 'versions': versions,
+                'capabilities': list(CAPABILITIES),
                 'limits': {k: conf[k] for k in ('wall_seconds', 'memory_mb', 'job_rss_mb', 'total_rss_mb', 'max_jobs', 'max_charts', 'max_tables', 'nproc',
                                                      'max_out_files', 'out_file_bytes', 'out_total_bytes',
                                                      'max_in_files', 'in_file_bytes', 'in_total_bytes')},

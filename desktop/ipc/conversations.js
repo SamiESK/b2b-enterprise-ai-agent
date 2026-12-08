@@ -540,6 +540,7 @@ function register(deps) {
     let _overlayImages = null;
     let _overlaySources = null;
     try {
+      require('../lib/attachPayload').fitOriginals(payload);
       require('./assistant').logRequest(payload);
       const stream = streamAICommand(payload);
       for await (const event of stream) {

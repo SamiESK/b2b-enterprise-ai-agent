@@ -90,7 +90,7 @@ function _pictures(list, stem, source, into, leftOut, L) {
   });
 }
 
-function build({ attachments = {}, history = [], images = [], earlierImages = [] } = {}, { env = process.env } = {}) {
+function build({ attachments = {}, history = [], images = [], earlierImages = [], realFiles = true } = {}, { env = process.env } = {}) {
   const L = limits(env);
   const all = [];
   const leftOut = [];
@@ -121,11 +121,13 @@ function build({ attachments = {}, history = [], images = [], earlierImages = []
   for (const f of DATA.fromAttachments(attachments)) all.push({ name: f.name, type: _textType(f.name), text: f.text, source: 'attachments' });
   for (const f of DATA.fromEarlierFiles(history)) all.push({ name: f.name, type: _textType(f.name), text: f.text, source: 'earlierFiles' });
   _pictures(earlierImages, 'earlier-image', 'earlierImages', all, leftOut, L);
+  const oldSandbox = realFiles ? [] : all.filter((f) => Buffer.isBuffer(f.data)).map((f) => f.name);
+  const usable = realFiles ? all : all.filter((f) => !Buffer.isBuffer(f.data));
 
   const files = [];
   const taken = new Set();
   let total = 0;
-  for (const f of all) {
+  for (const f of usable) {
     const bytes = Buffer.isBuffer(f.data) ? f.data.length : Buffer.byteLength(f.text, 'utf8');
     if (!bytes) continue;
     if (files.length >= L.maxFiles) { leftOut.push({ name: f.name, why: _why('too_many') }); continue; }
@@ -136,7 +138,7 @@ function build({ attachments = {}, history = [], images = [], earlierImages = []
     total += bytes;
     files.push({ ...f, name, bytes });
   }
-  return { files, leftOut, textOnly, whole: [...whole], bytes: total };
+  return { files, leftOut, textOnly, whole: realFiles ? [...whole] : [], oldSandbox, bytes: total };
 }
 
 function notes(inputs, result = null) {
@@ -153,6 +155,12 @@ function notes(inputs, result = null) {
     out.push(`Only the text of these attached files arrived, not the files themselves: ${i.textOnly.join(', ')}. `
       + 'A program can read that text, but it cannot merge, split, convert, stamp or edit the original file, because the original is not here. '
       + 'When the request needs the original file, say plainly that this cannot be done with this file yet and why, '
+      + 'and never present a file rebuilt from the text as if it were the original.');
+  }
+  if ((i.oldSandbox || []).length) {
+    out.push(`The sandbox on this server is an older version that cannot take files, so these attached files were NOT given to the program: ${i.oldSandbox.join(', ')}. `
+      + 'Their text was given where the app sent it. A program can read that text, but it cannot open, merge, split, convert, stamp or edit the files themselves. '
+      + 'Tell the user plainly that the server\'s sandbox needs an update before a program can work on the files themselves, '
       + 'and never present a file rebuilt from the text as if it were the original.');
   }
   return out;

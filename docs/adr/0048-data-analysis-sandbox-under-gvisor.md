@@ -198,7 +198,10 @@ before; two files with one name are both written, the second under a new
 name, and no file is ever written over another. The files are data inside
 the job folder and nothing else changes: the same user per job, no network,
 the same filter and limits. A job that does not ask for this is checked by
-the old rules, unchanged.
+the old rules, unchanged. The runner lists what it can do in `/health`
+(`"capabilities": ["output_files", "input_files"]`, from image 1.4.0). The
+API reads that before it sends a picture, PDF or Office file, and sends an
+older runner, which would refuse those names, the text files only.
 
 The image adds pypdf, reportlab, python-docx, python-pptx and qrcode, with
 lxml, charset-normalizer, typing-extensions and xlsxwriter as their

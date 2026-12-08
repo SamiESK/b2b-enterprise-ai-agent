@@ -1927,6 +1927,7 @@ function register(deps) {
         const _hasCapture = !!aiPayload.screenCapture;
         console.log(`[startStreaming] payload: cmd=${(effectiveTranscript||'').length} ctx=${_ctxLen} capture=${_hasCapture} history=${(aiPayload.conversationHistory||[]).length}`);
         console.log("[startStreaming] calling streamAICommand, command:", JSON.stringify(effectiveTranscript?.slice(0, 60)));
+        require('../lib/attachPayload').fitOriginals(aiPayload);
         require('./assistant').logRequest(aiPayload);
         const _streamT0 = Date.now();
         const stream = streamAICommand(aiPayload, undefined, {

@@ -3,7 +3,7 @@
 const MAX_ATTACHMENTS = 5;
 const MAX_IMAGES = 35;
 const MAX_THUMBS = 5;
-const { ATTACH_ORIGINALS_TOTAL_BYTES } = require('./attachLimits');
+const { ATTACH_ORIGINALS_TOTAL_BYTES, REQUEST_BODY_BUDGET_BYTES } = require('./attachLimits');
 
 function _imagesOf(a) {
   const list = Array.isArray(a._allImages) && a._allImages.length ? a._allImages : [a];
@@ -68,8 +68,49 @@ function applyToPayload(payload, built) {
   return payload;
 }
 
+function sizeOf(v, depth = 0) {
+  if (v == null || depth > 40) return 4;
+  if (typeof v === 'string') return Buffer.byteLength(v, 'utf8') + 2;
+  if (typeof v === 'number' || typeof v === 'boolean') return 8;
+  if (Buffer.isBuffer(v)) return Math.ceil(v.length / 3) * 4 + 2;
+  if (Array.isArray(v)) return v.reduce((n, x) => n + sizeOf(x, depth + 1) + 1, 2);
+  if (typeof v === 'object') return Object.keys(v).reduce((n, k) => n + k.length + 4 + sizeOf(v[k], depth + 1), 2);
+  return 0;
+}
+
+function _codeTasksOn() {
+  try { return require('./serverFeatures').isSet('codeTasks'); } catch { return false; }
+}
+
+function fitOriginals(payload, { originals = _codeTasksOn(), budget = REQUEST_BODY_BUDGET_BYTES } = {}) {
+  const files = payload && Array.isArray(payload.files) ? payload.files : null;
+  const out = { sent: 0, leftOut: 0, dropped: 0 };
+  if (!files || !files.some((f) => f && (f.data || f.dataLeftOut))) return out;
+  if (!originals) {
+    for (const f of files) {
+      if (!f) continue;
+      if (f.data) out.dropped++;
+      delete f.data;
+      delete f.dataLeftOut;
+    }
+    if (out.dropped) console.log(`[attach] ${out.dropped} whole file(s) not sent: code tasks are off for this organization`);
+    return out;
+  }
+  const held = files.map((f) => (f && typeof f.data === 'string' ? f.data : ''));
+  for (const f of files) if (f) delete f.data;
+  let left = budget - sizeOf(payload);
+  files.forEach((f, i) => {
+    if (!f || !held[i]) return;
+    const cost = held[i].length + 12;
+    if (cost <= left) { f.data = held[i]; left -= cost; out.sent++; }
+    else { f.dataLeftOut = 'too_large'; out.leftOut++; }
+  });
+  if (out.leftOut) console.log(`[attach] whole files: ${out.sent} sent, ${out.leftOut} left out to keep the request under ${Math.round(budget / (1024 * 1024))} MB`);
+  return out;
+}
+
 function summary(built) {
   return `attachments=${built.count} images=${built.images.length} documents=${built.docs.length}`;
 }
 
-module.exports = { MAX_ATTACHMENTS, MAX_IMAGES, MAX_THUMBS, normalize, build, docsForSending, applyToPayload, summary };
+module.exports = { MAX_ATTACHMENTS, MAX_IMAGES, MAX_THUMBS, normalize, build, docsForSending, applyToPayload, fitOriginals, sizeOf, summary };

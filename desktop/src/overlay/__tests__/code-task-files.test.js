@@ -168,3 +168,65 @@ describe('the attached file itself goes to the server, beside its text', () => {
     expect(read('ipc/pill.js')).toContain('if (_whole[0].data || _whole[0].dataLeftOut) aiPayload.files = _whole;');
   });
 });
+
+describe('the whole files fit the request, and go only where code tasks are on', () => {
+  const SF = req(path.join(D, 'lib', 'serverFeatures.js'));
+  const store = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => m.set(k, v) }; };
+  const b64 = (n) => Buffer.alloc(n, 7).toString('base64');
+  const payload = () => ({
+    command: 'merge these',
+    attachImages: [{ data: b64(3000), mimeType: 'image/png' }],
+    files: [{ name: 'a.pdf', content: 'text a', data: b64(600) }, { name: 'b.pdf', content: 'text b', data: b64(600) }, { name: 'c.pdf', content: 'text c', dataLeftOut: 'too_large' }],
+  });
+
+  it('with code tasks off, no whole file is sent and the documents go exactly as before', () => {
+    const p = payload();
+    expect(AP.fitOriginals(p, { originals: false })).toEqual({ sent: 0, leftOut: 0, dropped: 2 });
+    expect(p.files).toEqual([{ name: 'a.pdf', content: 'text a' }, { name: 'b.pdf', content: 'text b' }, { name: 'c.pdf', content: 'text c' }]);
+  });
+
+  it('the pictures and the whole files share one budget for the request', () => {
+    const p = payload();
+    const base = AP.sizeOf({ ...p, files: p.files.map(({ name, content, dataLeftOut }) => ({ name, content, ...(dataLeftOut ? { dataLeftOut } : {}) })) });
+    const r = AP.fitOriginals(p, { originals: true, budget: base + 900 });
+    expect(r).toEqual({ sent: 1, leftOut: 1, dropped: 0 });
+    expect(p.files.map((f) => (f.data ? 'data' : f.dataLeftOut))).toEqual(['data', 'too_large', 'too_large']);
+    const all = payload();
+    expect(AP.fitOriginals(all, { originals: true, budget: base + 5000 })).toEqual({ sent: 2, leftOut: 0, dropped: 0 });
+    const pics = payload();
+    pics.attachImages.push({ data: b64(20000), mimeType: 'image/png' });
+    expect(AP.fitOriginals(pics, { originals: true, budget: base + 5000 })).toEqual({ sent: 0, leftOut: 2, dropped: 0 });
+  });
+
+  it('the budget is 20 MB, under the server\'s 25 MB body limit, and counts a screen capture buffer as base64', () => {
+    expect(L.REQUEST_BODY_BUDGET_BYTES).toBe(20 * 1024 * 1024);
+    expect(AP.sizeOf(Buffer.alloc(300))).toBe(402);
+    expect(AP.sizeOf({ a: 'xy' })).toBe(2 + 1 + 4 + 4);
+    expect(AP.fitOriginals({ files: [{ name: 'n', content: 't' }] })).toEqual({ sent: 0, leftOut: 0, dropped: 0 });
+    expect(AP.fitOriginals({})).toEqual({ sent: 0, leftOut: 0, dropped: 0 });
+  });
+
+  it('code tasks count as on only when the server said so, and a switch for other features keeps it', () => {
+    SF._reset();
+    expect(SF.isSet('codeTasks')).toBe(false);
+    SF.init({ store: store() });
+    expect(SF.isSet('codeTasks')).toBe(false);
+    SF.apply({ voice: { on: true }, dailyBrief: { on: true } });
+    expect(SF.isSet('codeTasks')).toBe(false);
+    SF.apply({ voice: { on: true }, codeTasks: { on: true } });
+    expect(SF.isSet('codeTasks')).toBe(true);
+    SF.refused('voice');
+    expect(SF.isSet('codeTasks')).toBe(true);
+    expect(SF.isOn('voice')).toBe(false);
+    SF.apply({ voice: { on: true }, codeTasks: { on: false } });
+    expect(SF.isSet('codeTasks')).toBe(false);
+    expect(SF.isSet('voice')).toBe(false);
+    SF._reset();
+  });
+
+  it('each send path fits the files just before the request goes out', () => {
+    expect(read('ipc/strip.js')).toContain("require('../lib/attachPayload').fitOriginals(textCmdPayload);\n      require('./assistant').logRequest(textCmdPayload);");
+    expect(read('ipc/pill.js')).toContain("require('../lib/attachPayload').fitOriginals(aiPayload);\n        require('./assistant').logRequest(aiPayload);");
+    expect(read('ipc/conversations.js')).toContain("require('../lib/attachPayload').fitOriginals(payload);\n      require('./assistant').logRequest(payload);");
+  });
+});

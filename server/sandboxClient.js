@@ -127,7 +127,11 @@ class Limiter {
 
 const shared = new Limiter();
 
-function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } = {}) {
+function post(target, path, body, opts) {
+  return request(target, 'POST', path, body, opts);
+}
+
+function request(target, method, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } = {}) {
   return new Promise((resolve, reject) => {
     let opts;
     let lib = http;
@@ -137,8 +141,8 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       opts = { protocol: u.protocol, hostname: u.hostname, port: u.port, path: u.pathname };
       if (u.protocol === 'https:') lib = https;
     }
-    opts.method = 'POST';
-    opts.headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) };
+    opts.method = method;
+    opts.headers = method === 'POST' ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {};
     let done = false;
     let req = null;
     const finish = (fn, v) => {
@@ -170,7 +174,7 @@ function post(target, path, body, { timeoutMs, maxBytes = MAX_RESPONSE_BYTES } =
       else sock.once('connect', () => { connected = true; });
     });
     req.on('error', () => fail('unreachable'));
-    req.end(body);
+    if (method === 'POST') req.end(body); else req.end();
   });
 }
 
@@ -288,7 +292,31 @@ async function runPython({ code, files = [], outputFiles = false, inputFiles = f
   }, Math.max(0, Math.min(waitMs, deadlineAt - Date.now())));
 }
 
+const CAPS_TTL_MS = 60_000;
+const CAPS_TIMEOUT_MS = 3000;
+const CAPS_MAX_BYTES = 64 * 1024;
+let _caps = null;
+
+async function capabilities({ env = process.env, now = Date.now() } = {}) {
+  const target = sandboxTarget(env);
+  if (!target) return [];
+  const key = JSON.stringify(target);
+  if (_caps && _caps.key === key && now - _caps.at < CAPS_TTL_MS) return _caps.list;
+  let list = [];
+  try {
+    const res = await request(target, 'GET', '/health', '', { timeoutMs: CAPS_TIMEOUT_MS, maxBytes: CAPS_MAX_BYTES });
+    const raw = JSON.parse(res.buffer.toString('utf8'));
+    list = Array.isArray(raw && raw.capabilities) ? raw.capabilities.filter((c) => typeof c === 'string' && c.length <= 40).slice(0, 20) : [];
+  } catch { list = []; }
+  _caps = { key, at: now, list };
+  return list;
+}
+
+const takesInputFiles = async (opts) => (await capabilities(opts)).includes('input_files');
+const _resetCapabilities = () => { _caps = null; };
+
 module.exports = {
+  capabilities, takesInputFiles, _resetCapabilities,
   runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS,
   LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };

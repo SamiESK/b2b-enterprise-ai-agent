@@ -1576,6 +1576,7 @@ class HttpTest(unittest.TestCase):
         self.assertTrue(body['ok'])
         self.assertEqual(body['isolated'], ROOT)
         self.assertEqual(body['limits']['max_jobs'], 2)
+        self.assertEqual(body['capabilities'], ['output_files', 'input_files'])
 
     def test_run(self):
         status, body = self.call('POST', '/run', {'code': 'print(6*7)', 'files': [{'name': 'a.csv', 'text': 'x'}]})

@@ -91,7 +91,7 @@ function script(turns) {
   return { complete, seen };
 }
 
-const turnDeps = (over = {}) => ({ runsToday: async () => 0, reserveRun: async () => 1, releaseRun: async () => {}, ...over });
+const turnDeps = (over = {}) => ({ runsToday: async () => 0, reserveRun: async () => 1, releaseRun: async () => {}, takesInputFiles: async () => true, ...over });
 
 describe('the content check of an attached file', () => {
   it('tells each type from its bytes', () => {
@@ -401,7 +401,7 @@ describe('every made file is sent', () => {
     expect(a).toBeGreaterThan(0);
     expect(b).toBeGreaterThan(a);
     const loop = AI.slice(a, b);
-    expect(loop).toContain('for (const { filename, mime, buffer, spec } of _codeFiles) {');
+    expect(loop).toContain('for (const { filename, mime, buffer, spec, type } of _codeFiles) {');
     expect(loop).toContain("require('../generatedFiles').keep(userId, spec, { filename, mime, buffer })");
     expect(loop).toContain("type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec }");
     expect(loop).toContain('_analysisCharts = [];');
@@ -476,5 +476,131 @@ describe('data analysis is left as it was', () => {
       { code: 'x', files: [{ name: 'a.pdf', base64: b64(PDF) }], output_files: true, input_files: true },
       { code: 'x', files: [] },
     ]);
+  });
+});
+
+describe('a sandbox that cannot take files yet', () => {
+  const attachments = { files: [doc('one.pdf')], originals: [orig('one.pdf', PDF)] };
+
+  it('gets no typed inputs, only the text, and the answer says the sandbox needs an update', async () => {
+    const { complete, seen } = script([toolTurn(call('a()')), textTurn('Read it.')]);
+    const jobs = [];
+    const asked = [];
+    const r = await C.makeForTurn({
+      userId: 'u1', query: 'merge the PDF', command: 'c', attachments, images: [img(JPEG)], history: [],
+      deps: turnDeps({ complete, takesInputFiles: async (o) => { asked.push(o); return false; }, run: async (j) => { jobs.push(j); return okRun(); } }),
+    });
+    expect(asked.length).toBe(1);
+    expect(jobs.length).toBe(1);
+    expect(jobs[0].inputFiles).toBeUndefined();
+    expect(jobs[0].files.map((f) => [f.name, typeof f.text])).toEqual([['one.txt', 'string']]);
+    expect(r.oldSandbox).toEqual(['one.pdf', 'image-1.jpg']);
+    const note = 'The sandbox on this server is an older version that cannot take files, so these attached files were NOT given to the program: one.pdf, image-1.jpg.';
+    expect(seen[0][0].content).toContain(note);
+    expect(seen[0][0].content).not.toContain('the real file');
+    expect(r.context).toContain(note);
+    expect(r.context).toContain('needs an update before a program can work on the files themselves');
+  });
+
+  it('a check that fails counts as a sandbox that cannot take files', async () => {
+    const { complete } = script([textTurn('No.')]);
+    const r = await C.makeForTurn({
+      userId: 'u1', query: 'q', command: 'c', attachments, history: [],
+      deps: turnDeps({ complete, takesInputFiles: async () => { throw new Error('down'); } }),
+    });
+    expect(r.oldSandbox).toEqual(['one.pdf']);
+  });
+
+  it('a task with text files only does not ask the sandbox and runs as before', async () => {
+    const { complete } = script([toolTurn(call('a()')), textTurn('Done.')]);
+    const jobs = [];
+    const r = await C.makeForTurn({
+      userId: 'u1', query: 'q', command: 'c', attachments: { files: [doc('list.csv', 'a,b\n1,2')] }, history: [],
+      deps: turnDeps({ complete, takesInputFiles: async () => { throw new Error('must not ask'); }, run: async (j) => { jobs.push(j); return okRun(); } }),
+    });
+    expect(jobs[0].inputFiles).toBe(true);
+    expect(r.oldSandbox).toEqual([]);
+  });
+
+  it('build leaves every real file out and keeps the text', () => {
+    const r = I.build({ attachments, images: [img(PNG, 'image/png')], earlierImages: [img(JPEG)], realFiles: false });
+    expect(r.files.map((f) => f.name)).toEqual(['one.txt']);
+    expect(r.oldSandbox).toEqual(['one.pdf', 'image-1.png', 'earlier-image-1.jpg']);
+    expect(r.whole).toEqual([]);
+    expect(I.build({ attachments }).oldSandbox).toEqual([]);
+  });
+
+  it('the client reads the runner\'s capabilities from /health, keeps them a minute, and an old or silent runner has none', async () => {
+    const http = await import('node:http');
+    const os = await import('node:os');
+    const fs = await import('node:fs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbx-'));
+    const sock = path.join(dir, 's.sock');
+    let answer = { ok: true, capabilities: ['output_files', 'input_files'] };
+    const hits = [];
+    const server = http.createServer((req, res) => {
+      hits.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(answer));
+    });
+    await new Promise((resolve) => server.listen(sock, resolve));
+    try {
+      const env = { SANDBOX_URL: `unix:${sock}` };
+      S._resetCapabilities();
+      expect(await S.takesInputFiles({ env, now: 1000 })).toBe(true);
+      answer = { ok: true, versions: {} };
+      expect(await S.takesInputFiles({ env, now: 2000 })).toBe(true);
+      expect(await S.takesInputFiles({ env, now: 1000 + 61_000 })).toBe(false);
+      answer = { ok: true, capabilities: 'input_files' };
+      expect(await S.capabilities({ env, now: 200_000 })).toEqual([]);
+      expect(hits).toEqual(['GET /health', 'GET /health', 'GET /health']);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    S._resetCapabilities();
+    expect(await S.takesInputFiles({ env: { SANDBOX_URL: `unix:${sock}` }, now: 1 })).toBe(false);
+    S._resetCapabilities();
+    expect(await S.capabilities({ env: {} })).toEqual([]);
+  });
+});
+
+describe('a request body over the limit', () => {
+  it('gets a plain message that says what to do, with the code too_large', async () => {
+    const express = require_('express');
+    const http = await import('node:http');
+    const B = require_('../bodyTooLarge');
+    const app = express();
+    app.use(express.json({ limit: '1kb' }));
+    app.use(B.handler('1kb'));
+    app.post('/x', (req, res) => res.json({ ok: true }));
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    const post = (body) => new Promise((resolve, reject) => {
+      const req = http.request({ port: server.address().port, path: '/x', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (res) => {
+        let raw = '';
+        res.on('data', (c) => { raw += c; });
+        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(raw) }));
+      });
+      req.on('error', reject);
+      req.end(body);
+    });
+    try {
+      expect(await post(JSON.stringify({ a: 'x' }))).toEqual({ status: 200, body: { ok: true } });
+      const big = await post(JSON.stringify({ a: 'x'.repeat(2000) }));
+      expect(big.status).toBe(413);
+      expect(big.body).toEqual({ error: B.message('1kb'), code: 'too_large' });
+      expect(big.body.error).toContain('over the server\'s limit of 1KB. Attach fewer or smaller files');
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    const src = readFileSync(path.join(SERVER, 'index.js'), 'utf8');
+    expect(src).toContain("app.use(express.json({ limit: SERVER.bodyLimitJson }));\napp.use(require('./bodyTooLarge').handler(SERVER.bodyLimitJson));");
+  });
+
+  it('no log line of the route names a made file', () => {
+    expect(AI.split("logger.info('ai', `[code-task] sent a ${type || 'file'} file (${size} bytes)`);").length).toBe(3);
+    expect(AI).toContain('const { filename, mime, buffer, spec, type } = _codeFile;');
+    expect(AI).not.toMatch(/logger\.\w+\('ai', `\[code-task\][^`]*\$\{[^}]*filename/);
   });
 });

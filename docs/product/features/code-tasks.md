@@ -80,7 +80,7 @@ PDFs" or "add a watermark to this picture".
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.3.0, which is published and pinned in a later pull request. |
+| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.4.0 (the first published image with output and input files), which is published and pinned in a later pull request. |
 
 ## Limits and known issues
 - What the app sends decides what a program can work on:
@@ -91,7 +91,7 @@ PDFs" or "add a watermark to this picture".
   | Picture pasted into the app | The picture as it was pasted | Read and change it |
   | PDF with text, up to 5 MB | Its text and the file itself | Merge, split, stamp, convert |
   | Word (DOCX) or Excel (XLSX), up to 5 MB | Its text and the file itself | Read, edit, convert |
-  | PDF, Word or Excel over 5 MB, or past 12 MB together in one message | Its text only | Read the text. The answer says the file itself was too large to send. |
+  | PDF, Word or Excel over 5 MB, or past 12 MB together in one message, or past what fits in the request beside the pictures | Its text only | Read the text. The answer says the file itself was too large to send. |
   | Scanned PDF (no text) | Its pages as JPEG pictures | Work on the pages as pictures, not on the PDF |
   | PowerPoint (PPTX) | Nothing: the app cannot attach it yet | Nothing yet. The server takes a PPTX when one arrives. |
   | A file attached in an earlier message | Its text only (the server keeps the text for follow-up questions, not the file) | Read the text. Attach the file again to work on it. |
@@ -106,9 +106,25 @@ PDFs" or "add a watermark to this picture".
   sends no PDF, Word or Excel file, only the text.
 - A PDF that carries a JavaScript or launch action can go into the job, but
   a file that still carries it is refused on the way out.
-- The sandbox image must carry the runner from this change. With an older
-  image, a run that has a picture, PDF or Office file as input is refused and
-  the answer says the program did not run.
+- The app sends the PDF, Word or Excel file itself only when code tasks are
+  on for the organization (the app reads the switch with the company
+  policies; an older server does not send it, so the app sends none). With
+  code tasks off, a document goes as text, exactly as before.
+- Request size: the server takes a request body of up to 25 MB
+  (`BODY_LIMIT_JSON`); Caddy in front of it sets no limit of its own. The app
+  counts the whole files against one budget of 20 MB for the whole request,
+  pictures, screen capture and text included, and leaves out the whole files
+  that do not fit (their text still goes, and the answer says the file was
+  too large to send). A request over the server's limit, from any app,
+  gets a plain message: the message is too large to send, attach fewer or
+  smaller files (status 413, code `too_large`).
+- The sandbox image must carry the runner from this change (image 1.4.0).
+  The runner says what it can do in `/health` (`capabilities`, with
+  `input_files`). Before a code task with a picture, PDF or Office file, the
+  server reads it (kept for one minute). A runner without `input_files`, or
+  one that does not answer, gets the text only, as before this change, and
+  the answer tells the user that the server's sandbox needs an update before
+  a program can work on the files themselves.
 - Up to 4 runs per answer, 30 seconds and 1 GB per run. Runs count toward
   the same daily limit as data analysis (60 runs per user per day by
   default).

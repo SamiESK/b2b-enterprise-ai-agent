@@ -266,7 +266,7 @@ function resultsContext(result, task, made = null, inputs = null) {
 
 function _stopped(failure, query) {
   const result = { okRuns: 0, runs: 0, failure, files: [], refused: [], refusedMore: 0 };
-  return { result, context: resultsContext(result, query), charts: [], file: null, sendFiles: [], notSent: [], files: [], leftOut: [], textOnly: [] };
+  return { result, context: resultsContext(result, query), charts: [], file: null, sendFiles: [], notSent: [], files: [], leftOut: [], textOnly: [], oldSandbox: [] };
 }
 
 async function makeForTurn({
@@ -289,21 +289,27 @@ async function makeForTurn({
   if (typeof earlierImages === 'function') {
     try { earlier = await earlierImages(); } catch (e) { logger.warn('code-task', `could not read the earlier pictures: ${e && e.message}`); }
   } else if (Array.isArray(earlierImages)) earlier = earlierImages;
-  const data = await loader({ attachments, history, images, earlierImages: earlier });
+  const ctx = { attachments, history, images, earlierImages: earlier };
+  let data = await loader(ctx);
+  let takesFiles = true;
+  if ((data.files || []).some((f) => Buffer.isBuffer(f.data))) {
+    try { takesFiles = await (deps.takesInputFiles || sandbox.takesInputFiles)({ env: deps.env || process.env }); } catch { takesFiles = false; }
+    if (!takesFiles) data = await loader({ ...ctx, realFiles: false });
+  }
   const files = data.files || [];
-  const inputs = { leftOut: data.leftOut || [], textOnly: data.textOnly || [], whole: data.whole || [] };
+  const inputs = { leftOut: data.leftOut || [], textOnly: data.textOnly || [], whole: data.whole || [], oldSandbox: data.oldSandbox || [] };
   const t = Date.now();
   const reserve = () => (deps.reserveRun || AN.reserveRun)(userId, cap);
   const release = (ticket) => (deps.releaseRun || AN.releaseRun)(ticket);
-  const profile = { ...PROFILE, prompt: (list) => systemPrompt(list, { inputs, manyFiles }) };
+  const profile = { ...PROFILE, inputFiles: takesFiles, prompt: (list) => systemPrompt(list, { inputs, manyFiles }) };
   const result = await AN.runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps, profile });
   const made = delivery(result, { manyFiles });
-  logger.info('code-task', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} inputs=${files.length} inputBytes=${data.bytes || 0} leftOut=${inputs.leftOut.length} textOnly=${inputs.textOnly.length} `
+  logger.info('code-task', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} inputs=${files.length} inputBytes=${data.bytes || 0} leftOut=${inputs.leftOut.length} textOnly=${inputs.textOnly.length} oldSandbox=${inputs.oldSandbox.length} `
     + `files=${made.files.length} first=${made.file ? made.file.type : '-'} `
     + `pictures=${made.pictures.length} notSent=${made.notSent.length} refused=${(result.refused || []).length + (result.refusedMore || 0)}${result.failure ? ` failure=${result.failure}` : ''}`);
   return {
     result, context: resultsContext(result, query, made, inputs), charts: made.pictures, file: made.file, sendFiles: made.files, manyFiles: !!made.manyFiles,
-    notSent: made.notSent, files, leftOut: inputs.leftOut, textOnly: inputs.textOnly,
+    notSent: made.notSent, files, leftOut: inputs.leftOut, textOnly: inputs.textOnly, oldSandbox: inputs.oldSandbox,
   };
 }
 

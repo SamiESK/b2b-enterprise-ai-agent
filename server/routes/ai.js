@@ -1519,23 +1519,23 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
     if (_codeFile && !clientGone) {
       if (_made.file) {
         const _note = `\n\n${_CT.replacedNote(_codeFile, _made.file.filename)}`;
-        logger.info('ai', `[code-task] ${_codeFile.filename} not sent: this answer already carries ${_made.file.filename}`);
+        logger.info('ai', `[code-task] a ${_codeFile.type || 'file'} file not sent: this answer already carries a file`);
         res.write(`data: ${JSON.stringify({ type: 'chunk', content: _note })}\n\n`);
         fullResponse += _note;
       } else {
-        const { filename, mime, buffer, spec } = _codeFile;
+        const { filename, mime, buffer, spec, type } = _codeFile;
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const size = buffer.length;
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec } })}\n\n`);
         _made.file = { filename, size, spec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
-        logger.info('ai', `[code-task] sent ${filename} (${size} bytes)`);
+        logger.info('ai', `[code-task] sent a ${type || 'file'} file (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'code_task', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       }
     }
 
     if (_codeFiles.length && !clientGone) {
-      for (const { filename, mime, buffer, spec } of _codeFiles) {
+      for (const { filename, mime, buffer, spec, type } of _codeFiles) {
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const size = buffer.length;
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec } })}\n\n`);
@@ -1543,7 +1543,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           _made.file = { filename, size, spec };
           _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
         }
-        logger.info('ai', `[code-task] sent ${filename} (${size} bytes)`);
+        logger.info('ai', `[code-task] sent a ${type || 'file'} file (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'code_task', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       }
       _analysisCharts = [];

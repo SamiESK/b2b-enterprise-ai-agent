@@ -322,6 +322,7 @@ function register(deps) {
       } else {
         console.log(`[QM] Payload: text-only (${_scLen} chars), images ${_bareImg || _selImgs.length ? 'skipped' : 'none'}`);
       }
+      require('../lib/attachPayload').fitOriginals(textCmdPayload);
       require('./assistant').logRequest(textCmdPayload);
       if (_activeStreamAborted) return;
 
