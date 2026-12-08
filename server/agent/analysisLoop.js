@@ -389,7 +389,7 @@ async function chartsFile(charts, { made = null, generate } = {}) {
   if (!list.length) return null;
   if (made) {
     const type = String((made.spec && made.spec.type) || '').toLowerCase();
-    if (!EMBEDS_IMAGES.has(type)) logger.info('analysis', `charts not sent: this reply already carries ${made.filename || 'a file'} (${type || '?'}), and the app shows one file a reply`);
+    if (!EMBEDS_IMAGES.has(type)) logger.info('analysis', `charts not sent: this reply already carries a file (${type || '?'}), and the app shows one file a reply`);
     return null;
   }
   if (list.length === 1) {

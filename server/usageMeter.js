@@ -95,7 +95,7 @@ function llmCostUsd(model, inputTokens, outputTokens) {
   const rate = PRICING.tokensPerMillionUsd[model];
   if (!rate && model && !_unpricedWarned.has(model)) {
     _unpricedWarned.add(model);
-    logger.warn('cost', `model "${model}" missing from PRICING.tokensPerMillionUsd — billing at default ($${PRICING.defaultTokensPerMillionUsd.input}/$${PRICING.defaultTokensPerMillionUsd.output} per 1M)`);
+    logger.warn('cost', `model ${model} missing from PRICING.tokensPerMillionUsd — billing at default ($${PRICING.defaultTokensPerMillionUsd.input}/$${PRICING.defaultTokensPerMillionUsd.output} per 1M)`);
   }
   const r = rate || PRICING.defaultTokensPerMillionUsd;
   return ((inputTokens || 0) * r.input + (outputTokens || 0) * r.output) / 1_000_000;

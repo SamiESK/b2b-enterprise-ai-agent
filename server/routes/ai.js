@@ -184,7 +184,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         if (_obj && _obj.fileText && String(_obj.fileText).trim()) {
           fileText = _obj.fileText;
           fileName = _obj.fileName || fileName || 'document';
-          logger.info('ai', `Recovered conversation document from cache (${fileText.length} chars, "${fileName}") for follow-up`);
+          logger.info('ai', `Recovered conversation document from cache (${fileText.length} chars) for follow-up`);
         }
       }
     } catch { }
@@ -893,7 +893,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               history: conversationHistory,
             });
             status('search', _WP.linksIn(event.query).length ? 'Reading the page…' : 'Looking through your QuickMind…');
-            logger.info('ai', `[lookup] the model asked for "${String(event.query).slice(0, 120)}"`);
+            logger.info('ai', `[lookup] the model asked for a lookup (${String(event.query).length} chars)`);
             const _tl = Date.now();
             let _found = null;
             try {
@@ -928,7 +928,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             _analysisDone = true;
             fullResponse = '';
             status('analysis', 'Running a calculation…');
-            logger.info('ai', `[analysis] the model asked for "${String(event.query).slice(0, 120)}"`);
+            logger.info('ai', `[analysis] the model asked for an analysis (${String(event.query).length} chars)`);
             try {
               const _an = await _AN.analyzeForTurn({
                 userId, query: event.query, command,
@@ -1149,7 +1149,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             res.write(`data: ${JSON.stringify({ type: 'reminder_created', reminder: rows[0] })}\n\n`);
             _made.reminder = rows[0];
             _wsSend('reminder', _SL.writeStep('reminder', rows[0], _wctx));
-            logger.info('ai', `Reminder created: "${rData.title}" at ${rData.remind_at}`);
+            logger.info('ai', `Reminder created: ${rows[0].id}`);
           }
         }
       } catch (e) {
@@ -1216,7 +1216,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         }
         const _assistantAction = assistantCaps.screenAction(action, _assistantOffer, command, { screenText: typeof _screenOnly === 'string' ? _screenOnly : '' });
         if (_assistantAction === null) {
-          logger.warn('ai', `assistant action "${String(action.type || '').slice(0, 40)}" not offered to this request — dropped`);
+          logger.warn('ai', `assistant action ${String(action.type || '').slice(0, 40)} not offered to this request — dropped`);
           throw new Error('assistant action not offered');
         }
         if (_assistantAction) action = _assistantAction;
@@ -1481,7 +1481,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec } })}\n\n`);
         _made.file = { filename, size, spec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
-        logger.info('ai', `File generated: ${filename} (${size} bytes)`);
+        logger.info('ai', `File generated: ${(spec && spec.type) || '?'} (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
       } catch (e) {
         logger.warn('ai', `File generation failed: ${e.message}`);
@@ -1496,7 +1496,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
       });
       if (_chartsFile) {
         res.write(`data: ${JSON.stringify({ type: 'file_ready', file: _chartsFile })}\n\n`);
-        logger.info('ai', `[analysis] sent ${_analysisCharts.length} chart(s) as ${_chartsFile.filename} (${_chartsFile.size} bytes)`);
+        logger.info('ai', `[analysis] sent ${_analysisCharts.length} chart(s) (${_chartsFile.size} bytes)`);
       }
     }
 
@@ -1561,7 +1561,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
           imgQuery = terms;
           if ((mode || '').toLowerCase() === 'single') imgMode = 'single';
         } else if (terms && terms.toLowerCase() !== 'none') {
-          logger.info('ai', `[images] suppressed model suggestion "${terms}" — ${verdict.reason}`);
+          logger.info('ai', `[images] suppressed model suggestion — ${verdict.reason}`);
         }
       } else if (!_hasShot && !_isLocalLookup) {
         const imgMatch = fullResponse.match(/\[IMAGES\]([\s\S]*?)\[\/IMAGES\]/);
@@ -1587,7 +1587,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             madeOwnVisual: _madeOwnVisual,
           });
           if (!v.show) {
-            logger.info('ai', `[images] suppressed derived query "${imgQuery}" — ${v.reason}`);
+            logger.info('ai', `[images] suppressed derived query — ${v.reason}`);
             imgQuery = null;
           }
         }
@@ -1603,9 +1603,9 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             const { PRICING, costToCredits } = require('../config');
             const _imgCost = PRICING.imageSearchPerQueryUsd || 0;
             recordEvent(userId, { kind: 'image-search', endpoint: 'images', images: images.length, costUsd: _imgCost, credits: costToCredits(_imgCost), isPremium: false });
-            logger.info('ai', `Showed ${images.length} images for "${imgQuery}"`);
+            logger.info('ai', `Showed ${images.length} images`);
           } else {
-            logger.info('ai', `Image showcase: 0 results for "${imgQuery}" (provider disabled or no match)`);
+            logger.info('ai', `Image showcase: 0 results (provider disabled or no match)`);
           }
         } catch (e) {
           logger.warn('ai', `image showcase failed: ${e.message}`);
@@ -1638,7 +1638,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
               res.write(`data: ${JSON.stringify({ type: 'note_created', note: rows[0] })}\n\n`);
               _made.note = rows[0];
               _wsSend('note', _SL.writeStep('note', rows[0], _wctx));
-              logger.info('ai', `Note created via chat: "${title}" (id ${rows[0].id})`);
+              logger.info('ai', `Note created via chat: id ${rows[0].id}`);
             }
           } else if (action === 'UPDATE') {
             const id = String(nData.id == null ? '' : nData.id).trim();
@@ -1651,7 +1651,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
               target = existing[0] || null;
               if (!target) logger.warn('ai', `NOTE_UPDATE: note ${id} not found for user`);
             } else {
-              logger.warn('ai', `NOTE_UPDATE: invalid note id "${nData.id}"`);
+              logger.warn('ai', 'NOTE_UPDATE: invalid note id');
             }
             if (!target) {
               const body = String(nData.body || '').slice(0, NOTES.maxBodyChars);
@@ -1666,7 +1666,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
               );
               if (rows[0]) {
                 res.write(`data: ${JSON.stringify({ type: 'note_created', note: rows[0] })}\n\n`);
-                logger.info('ai', `NOTE_UPDATE target missing — created note instead: "${title}" (id ${rows[0].id})`);
+                logger.info('ai', `NOTE_UPDATE target missing — created note instead: id ${rows[0].id}`);
               }
               continue;
             }
@@ -1686,18 +1686,18 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             if (rows[0]) {
               const notePayload = { ...rows[0], prev_body: existing[0].body, mode: nData.mode || 'append' };
               res.write(`data: ${JSON.stringify({ type: 'note_updated', note: notePayload })}\n\n`);
-              logger.info('ai', `Note updated via chat: "${newTitle}" (id ${id}, mode ${nData.mode || 'append'})`);
+              logger.info('ai', `Note updated via chat: id ${id}, mode ${nData.mode || 'append'})`);
             }
           } else if (action === 'DELETE') {
             const id = String(nData.id == null ? '' : nData.id).trim();
-            if (!UUID_RE.test(id)) { logger.warn('ai', `NOTE_DELETE: invalid note id "${nData.id}"`); continue; }
+            if (!UUID_RE.test(id)) { logger.warn('ai', 'NOTE_DELETE: invalid note id'); continue; }
             const { rows } = await pool.query(
               `DELETE FROM notes WHERE id = $1 AND user_id = $2 RETURNING id, title, body`,
               [id, userId]
             );
             if (rows[0]) {
               res.write(`data: ${JSON.stringify({ type: 'note_deleted', note: rows[0] })}\n\n`);
-              logger.info('ai', `Note deleted via chat: "${rows[0].title}" (id ${id})`);
+              logger.info('ai', `Note deleted via chat: id ${id}`);
             } else {
               logger.warn('ai', `NOTE_DELETE: note ${id} not found for user`);
             }
@@ -1777,7 +1777,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             await saveUserSettings(userId, { writingRules: rules });
             invalidateWritingRules(userId);
             res.write(`data: ${JSON.stringify({ type: 'rule_created', rule })}\n\n`);
-            logger.info('ai', `Rule created via chat: "${name}"${appScope ? ` (scoped to ${appScope})` : ''}`);
+            logger.info('ai', `Rule created via chat${appScope ? ' (scoped to one app)' : ''}`);
           } else if (action === 'UPDATE') {
             const id = String(rData.id == null ? '' : rData.id).trim();
             const idx = rules.findIndex(r => r && String(r.id) === id);
@@ -1793,7 +1793,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             await saveUserSettings(userId, { writingRules: rules });
             invalidateWritingRules(userId);
             res.write(`data: ${JSON.stringify({ type: 'rule_updated', rule })}\n\n`);
-            logger.info('ai', `Rule updated via chat: "${name}" (id ${id})`);
+            logger.info('ai', `Rule updated via chat: id ${id}`);
           } else if (action === 'DELETE') {
             const id = String(rData.id == null ? '' : rData.id).trim();
             const idx = rules.findIndex(r => r && String(r.id) === id);
@@ -1802,7 +1802,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             await saveUserSettings(userId, { writingRules: rules });
             invalidateWritingRules(userId);
             res.write(`data: ${JSON.stringify({ type: 'rule_deleted', rule: removed })}\n\n`);
-            logger.info('ai', `Rule deleted via chat: "${removed.name}" (id ${id})`);
+            logger.info('ai', `Rule deleted via chat: id ${id}`);
           }
         } catch (e) {
           logger.warn('ai', `Failed to parse/execute RULE_${action}: ${e.message}`);
@@ -1824,7 +1824,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
             continue;
           }
           res.write(`data: ${JSON.stringify({ type: 'dictionary_added', entry: r.entry })}\n\n`);
-          logger.info('ai', `Dictionary word added via chat: "${r.entry.word}"${r.entry.sounds_like ? ` (from "${r.entry.sounds_like}")` : ''}`);
+          logger.info('ai', `Dictionary word added via chat${r.entry.sounds_like ? ' with a sounds-like' : ''}`);
         } catch (e) {
           logger.warn('ai', `Failed to parse/execute DICT_ADD: ${e.message}`);
         }
@@ -1894,7 +1894,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
                   [generated, activeConvId]
                 );
                 _savedTitle = generated;
-                logger.info('ai', `Title generated for ${activeConvId}: "${generated}"`);
+                logger.info('ai', `Title generated for ${activeConvId}`);
               }
             }
           } catch (e) {
@@ -2223,7 +2223,7 @@ router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('
       ]);
       if (vocabResult) {
         transcribeKeywords = vocabResult.keywords;
-        logger.info('transcribe', `[transcribe] vocabulary keywords: ${vocabResult.promptString || '(none)'}`);
+        logger.info('transcribe', `[transcribe] vocabulary keywords: ${(vocabResult.keywords || []).length}`);
       } else {
         logger.info('transcribe', `[transcribe] vocab not ready in ${VOCAB_RACE_MS}ms — using dict-only keywords`);
       }
@@ -2266,7 +2266,7 @@ router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('
     }
 
     let text = rawText;
-    logger.info('transcribe', `clean=${clean} rawText="${(rawText || '').slice(0, 40)}"`);
+    logger.info('transcribe', `clean=${clean} rawText=${(rawText || '').length} chars`);
     if (clean && rawText && rawText.trim()) {
       _heard = rawText;
       const dictUserId = await userIdPromise;

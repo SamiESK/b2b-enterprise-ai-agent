@@ -27,19 +27,22 @@ An entry:
 
 ## Unreleased
 
-### 2026-12-07  Long calculations: data analysis runs in the background
+### 2026-12-05  Central logging, phase 1: log store, collector and search screen on the on-prem server
 - Requested by: GOFSCO
+- Area: infra
+- Needs: the new stack bundle (for qm-onprem and the compose files); then `qm-onprem central-logs on`
+- Effect: Nothing changes until the operator turns it on (off by default, on-prem servers only). Then every container's log and the proxy's access log go into a log store on the server (Loki, collected by Grafana Alloy), kept 30 days with a disk ceiling (`LOGS_MAX_GB`, 10 by default), and searchable in Grafana on `127.0.0.1:3000` through an SSH tunnel, with a generated password kept in the server's settings. The access log keeps no headers, cookies or query strings. The store keeps no user text: the API's log lines print sizes and ids instead of what people asked, answers, file names, titles and email addresses, and the collector replaces quoted text in API and database lines and every email address before a line is stored. Loki is on its own internal network, reachable only by the collector and the search screen. `qm-onprem central-logs purge --yes` deletes the stored logs after `off`. About 300 to 750 MB of memory; images pinned by version and digest (ADR 0052). CI now checks the stack's compose files, the log store and collector settings, and the on-prem scripts. Issue #6.
+- Pull request: #149
+### 2026-12-07  Long calculations: data analysis runs in the background
 - Area: server
 - Needs: server update, with both `dataAnalysis` and `longTasks` on; no app update (the app does not show the chart files of a background calculation yet)
 - Effect: When a calculation does not fit in one answer (for example a year of records with a forecast), the AI that writes it can hand it to a background job. The chat answer says so; the job runs the same calculation with up to 10 runs and 15 minutes (each run keeps the sandbox's 30 second limit), adds the answer to the chat and leaves a notice in the bell. Charts and tables are saved as files for 24 hours and listed in the answer; every cut is said. Runs count against the same daily limit; at most 1 background calculation per person and 2 per company at once; a background job uses at most one of the sandbox's 2 slots and only when no normal request waits. Cancel stops the run in the sandbox. Deleting a chat deletes its long tasks and their files, also when the job is saving them at that moment. The start check takes one database connection in one short transaction, so many starts at once cannot stall the connection pool; a start that waits over 5 seconds is refused with a plain line. The task list no longer loads the jobs' data files. Part of #167; review fixes #216.
 - Pull request: #210
 
 ### 2026-12-04  Long tasks: data source jobs run in the background on the server
-- Requested by: GOFSCO
 - Area: server
 ### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
 - Requested by: internal
-- Area: infra
 - Needs: a new sandbox image (1.2.3), then a server update
 - Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
 - Issue: #230

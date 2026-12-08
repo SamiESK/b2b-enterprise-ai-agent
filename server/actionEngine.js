@@ -397,7 +397,7 @@ function withContext(userMessage, context) {
 }
 
 async function* processCommandStream(screenContext, command, preferredTone = 'professional', memoryContext = '', routingOpts = {}) {
-  logger.info('process-stream', `Command: "${command.substring(0, 80)}", screen context: ${(screenContext || '').length} chars`);
+  logger.info('process-stream', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
 
   const userMessage = withContext(buildUserMessage(command, screenContext || ''), memoryContext);
 
@@ -438,7 +438,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           if (!VALID_INTENTS.includes(detectedIntent)) detectedIntent = 'general';
           const pasteFlagMatch = intentBuffer.match(/PASTE:\s*(true|false)/i);
           detectedPaste = pasteFlagMatch ? pasteFlagMatch[1].toLowerCase() === 'true' : false;
-          logger.info('process-stream', `Parsed first line: intent=${detectedIntent}, paste=${detectedPaste}, raw="${intentBuffer.split('\n')[0].trim()}"`);
+          logger.info('process-stream', `Parsed first line: intent=${detectedIntent}, paste=${detectedPaste}`);
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
@@ -475,7 +475,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
 }
 
 async function processCommand(screenContext, command, preferredTone = 'professional') {
-  logger.info('process', `Command: "${command.substring(0, 80)}", screen context: ${(screenContext || '').length} chars`);
+  logger.info('process', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
   let result = '';
   let intent = 'general';
   for await (const event of processCommandStream(screenContext, command, preferredTone)) {
@@ -486,7 +486,7 @@ async function processCommand(screenContext, command, preferredTone = 'professio
 }
 
 async function* processConversationStream(screenContext, conversation, newCommand, memoryContext = '', routingOpts = {}) {
-  logger.info('process-conv-stream', `Follow-up stream: "${(newCommand||'').substring(0,60)}", history: ${(conversation||[]).length} msgs`);
+  logger.info('process-conv-stream', `Follow-up stream: ${(newCommand || '').length} chars, history: ${(conversation||[]).length} msgs`);
   const openaiMessages = [];
   for (const msg of (conversation || [])) {
     if (msg.role === 'user') {
