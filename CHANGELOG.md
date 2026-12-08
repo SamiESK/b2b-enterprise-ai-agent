@@ -33,6 +33,19 @@ An entry:
 - Needs: server update, app update; then the company switch `canvas` on
 - Effect: Nothing changes until the switch `canvas` is on (off by default). Then the Chats view has a canvas: one working document per chat, shown as formatted text beside the chat. The person types in it, and the agent changes it in place (whole sections by heading, or the whole document) instead of making a new file for each change; the answer says in a line what changed. Each change is a new version kept on the server with the chat; Back and Next show earlier versions and one can be made current again. Export to Word or PDF; a file the agent made in the last 24 hours opens in the canvas (also from the strip). Limits `CANVAS_MAX_CHARS` (100,000) and `CANVAS_MAX_VERSIONS` (50); a change over the limit is refused, and dropped old versions are named. Deleted with the chat, the person and the company. Tables are view only in step 1. Issue #185.
 - Pull request: #211
+### 2026-12-08  Sandbox: a job cannot step outside its memory limit
+- Requested by: internal (third security review)
+- Area: infra
+- Needs: a new sandbox image (1.2.4), then a server update
+- Effect: a calculation can no longer make its own namespace and memory disk, which the per-job memory limits did not count; one job could use memory up to the sandbox's cap and end other people's running calculations. A job that leaves a folder named like a result file (x.csv, x.png) no longer makes the run fail with an error.
+- Issue: #166
+
+### 2026-12-07  Long calculations: data analysis runs in the background
+### 2026-12-07  Capability test set: 42 everyday requests, scored
+- Area: tests
+- Needs: nothing
+- Effect: nothing changes for users. A script can now run a fixed set of 42 everyday requests against a server and score what comes back (files, figures, sources, pictures), so each release has a measured number. The requests the agent does not do yet are in the set, each with its idea issue. See docs/testing/capability-test-set.md.
+- Pull request: #194
 ### 2026-12-07  Count of requests the agent could not do
 - Requested by: GOFSCO
 - Area: server | admin
@@ -50,7 +63,6 @@ An entry:
 - Needs: server update, with both `dataAnalysis` and `longTasks` on; no app update (the app does not show the chart files of a background calculation yet)
 - Effect: When a calculation does not fit in one answer (for example a year of records with a forecast), the AI that writes it can hand it to a background job. The chat answer says so; the job runs the same calculation with up to 10 runs and 15 minutes (each run keeps the sandbox's 30 second limit), adds the answer to the chat and leaves a notice in the bell. Charts and tables are saved as files for 24 hours and listed in the answer; every cut is said. Runs count against the same daily limit; at most 1 background calculation per person and 2 per company at once; a background job uses at most one of the sandbox's 2 slots and only when no normal request waits. Cancel stops the run in the sandbox. Deleting a chat deletes its long tasks and their files, also when the job is saving them at that moment. The start check takes one database connection in one short transaction, so many starts at once cannot stall the connection pool; a start that waits over 5 seconds is refused with a plain line. The task list no longer loads the jobs' data files. Part of #167; review fixes #216.
 - Pull request: #210
-
 ### 2026-12-04  Long tasks: data source jobs run in the background on the server
 - Area: server
 ### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
