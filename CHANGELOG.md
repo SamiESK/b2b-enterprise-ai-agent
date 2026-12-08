@@ -27,8 +27,14 @@ An entry:
 
 ## Unreleased
 
-### 2026-12-05  Central logging, phase 1: log store, collector and search screen on the on-prem server
+### 2026-12-07  Count of requests the agent could not do
 - Requested by: GOFSCO
+- Area: server | admin
+- Needs: server update (adds one table at start); the Usage section of the admin web page must be on to see it
+- Effect: when the agent says it cannot do something, or gives a weaker answer in its place, the server counts it by kind of request (image, diagram, file conversion and so on). Admins see the counts per kind in the Usage section of the admin web page. The question and the answer are not kept.
+- Issue: #186
+- Pull request: #193
+### 2026-12-05  Central logging, phase 1: log store, collector and search screen on the on-prem server
 - Area: infra
 - Needs: the new stack bundle (for qm-onprem and the compose files); then `qm-onprem central-logs on`
 - Effect: Nothing changes until the operator turns it on (off by default, on-prem servers only). Then every container's log and the proxy's access log go into a log store on the server (Loki, collected by Grafana Alloy), kept 30 days with a disk ceiling (`LOGS_MAX_GB`, 10 by default), and searchable in Grafana on `127.0.0.1:3000` through an SSH tunnel, with a generated password kept in the server's settings. The access log keeps no headers, cookies or query strings. The store keeps no user text: the API's log lines print sizes and ids instead of what people asked, answers, file names, titles and email addresses, and the collector replaces quoted text in API and database lines and every email address before a line is stored. Loki is on its own internal network, reachable only by the collector and the search screen. `qm-onprem central-logs purge --yes` deletes the stored logs after `off`. About 300 to 750 MB of memory; images pinned by version and digest (ADR 0052). CI now checks the stack's compose files, the log store and collector settings, and the on-prem scripts. Issue #6.

@@ -1111,6 +1111,18 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_company_prompts_company ON company_prompts(company_id, position)`,
   `ALTER TABLE company_prompts ENABLE ROW LEVEL SECURITY`,
   `ALTER TABLE company_prompts DROP COLUMN IF EXISTS audience`,
+  `CREATE TABLE IF NOT EXISTS usage_unmet (
+    id          BIGSERIAL PRIMARY KEY,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    request_id  UUID,
+    company_id  UUID,
+    user_id     UUID,
+    feature     TEXT,
+    kind        TEXT NOT NULL CHECK (kind ~ '^[a-z_]{1,40}$')
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_usage_unmet_company_time ON usage_unmet(company_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_usage_unmet_user ON usage_unmet(user_id)`,
+  `ALTER TABLE usage_unmet ENABLE ROW LEVEL SECURITY`,
   ...require('./library/schema').statements(DIMS),
   ...require('./longTaskSchema').STATEMENTS,
 ];
