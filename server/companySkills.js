@@ -459,22 +459,23 @@ function madeSpec(spec, loaded) {
   return { ...spec, skill: { id: loaded.id, version: Number(loaded.version) } };
 }
 
-async function templateOfSpec(userId, spec, { db = pool } = {}) {
+async function templateOfSpec(userId, spec, { db = pool, isOn = (id) => companyFeatures.isOn(id, 'skills', { db }).catch(() => false) } = {}) {
   const uid = _uuid(userId);
   const from = spec && spec.skill && typeof spec.skill === 'object' ? spec.skill : {};
   const sid = _uuid(from.id);
   const name = spec && typeof spec.template === 'string' ? spec.template.trim() : '';
   if (!uid || !sid || !Number.isInteger(from.version) || from.version < 1 || !name) return null;
   const { rows } = await db.query(
-    `SELECT f.filename, f.bytes
+    `SELECT f.filename, f.bytes, s.company_id
        FROM company_skill_files f
        JOIN company_skill_versions v ON v.skill_id = f.skill_id AND v.version = f.version AND v.published_at IS NOT NULL
-       JOIN company_skills s ON s.id = f.skill_id
+       JOIN company_skills s ON s.id = f.skill_id AND s.status = 'published' AND s.published_version = f.version
        JOIN company_members m ON m.company_id = s.company_id AND m.user_id = $1
       WHERE f.skill_id = $2 AND f.version = $3 AND lower(f.filename) = lower($4)
       LIMIT 1`,
     [uid, sid, from.version, name]);
-  return rows[0] ? { filename: rows[0].filename, bytes: Buffer.from(rows[0].bytes) } : null;
+  if (!rows[0] || !(await isOn(rows[0].company_id))) return null;
+  return { filename: rows[0].filename, bytes: Buffer.from(rows[0].bytes) };
 }
 
 const _cell = (s, n) => { const t = _line(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -554,6 +555,29 @@ function recordUse(companyId, userId, sk, { ledger = null } = {}) {
   }
 }
 
+function withSource(sources, sk) {
+  const list = Array.isArray(sources) ? sources.filter((x) => !(x && x.kind === 'skill')) : [];
+  if (!sk || !_uuid(sk.id) || !Number.isInteger(Number(sk.version))) return list.length ? list : sources;
+  return [...list, { kind: 'skill', id: sk.id, version: Number(sk.version) }];
+}
+
+async function forContinue(companyId, userId, conversationId, {
+  db = pool, now = Date.now(), readMessages = (...a) => require('./db/messages').getConversationMessages(...a),
+} = {}) {
+  if (!conversationId) return null;
+  const rows = await readMessages(conversationId, 4, { latest: true });
+  const last = [...(rows || [])].reverse().find((m) => m && m.role === 'assistant');
+  const mark = last && Array.isArray(last.sources) ? last.sources.find((x) => x && x.kind === 'skill') : null;
+  if (!mark || !_uuid(mark.id)) return null;
+  const sk = await load(companyId, userId, { id: mark.id }, { db, now });
+  if (!sk) return null;
+  if (sk.version !== Number(mark.version)) {
+    logger.info('skills', `not loaded to continue: version ${mark.version} was replaced by version ${sk.version}`);
+    return null;
+  }
+  return sk;
+}
+
 async function sameCompany(companyId, skillId, { db = pool } = {}) {
   const id = _uuid(companyId);
   const sid = _uuid(skillId);
@@ -566,5 +590,5 @@ module.exports = {
   NAME_MAX, DESC_MAX, INSTR_MAX, REF_MAX, REQUIRED_MAX, SHOWN_MAX, PER_COMPANY, FILES_PER_VERSION, TTL_MS, LEDGER_SOURCE, MESSAGES,
   slugOf, cleanTools, cleanOutput, cleanVersion, cleanSkill,
   list, get, create, update, saveDraft, putFile, removeFile, publish, archive,
-  offered, enabledFor, pick, load, templateFor, madeSpec, templateOfSpec, skillsContext, skillBlock, withRequired, RULES_PHRASE, step, recordUse, sameCompany, bust,
+  offered, enabledFor, pick, load, templateFor, madeSpec, templateOfSpec, skillsContext, skillBlock, withRequired, RULES_PHRASE, step, recordUse, sameCompany, bust, withSource, forContinue,
 };

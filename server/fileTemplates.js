@@ -26,14 +26,17 @@ const REFUSALS = {
   not_office: 'This is not a Word, Excel or PowerPoint file, or it is damaged.',
   zip_bomb: 'The file unpacks to far more than its size, so it is refused.',
   macros: 'The file contains macros. Save it as a normal .docx, .xlsx or .pptx without macros and upload it again.',
-  external: 'The file links to something outside itself (a linked image, a remote template or a linked object). Remove the link and upload it again.',
-  embedded: 'The file contains an embedded object (another file or an ActiveX control inside it). Remove it and upload it again.',
+  external: 'The file links to something outside itself (a linked image or media, a remote template, a linked object, a data connection, or a link to a file or network path). Remove the link and upload it again.',
+  embedded: 'The file contains an embedded object (another file, an OLE object or an ActiveX control inside it). Remove it and upload it again.',
+  fields: 'The file has a Word field that loads or links to something outside the file when it is opened or updated (such as INCLUDETEXT, INCLUDEPICTURE, LINK, DDE or a HYPERLINK to a file or network path). Remove the field, or select it and press Ctrl+Shift+F9 to turn it into plain text, and upload it again.',
+  formulas: 'The workbook has a formula that reaches outside the file (DDE, WEBSERVICE, RTD, IMAGE, CALL or REGISTER, or a reference to another workbook). Replace it with its value and upload it again.',
   excel_extras: 'The workbook has charts, pivot tables or slicers, which would be lost when it is filled. Remove them, or keep them in a separate workbook.',
   too_many_markers: `A template can have up to ${MARKERS_MAX} placeholders.`,
 };
 
-function refuse(code) {
-  return Object.assign(new Error(REFUSALS[code]), { status: 400, code: 'template_refused', reason: code });
+function refuse(code, found) {
+  const msg = found ? `${REFUSALS[code]} Found: ${found}.` : REFUSALS[code];
+  return Object.assign(new Error(msg), { status: 400, code: 'template_refused', reason: code, ...(found ? { found } : {}) });
 }
 
 function kindOf(filename) {
@@ -124,26 +127,130 @@ function _rels(parts) {
 }
 
 const EMBED_TYPES = /\/(oleObject|package|activeXControl|activeXControlBinary|control|aFChunk|subDocument|externalLink|attachedTemplate|frame|externalLinkPath|oleObjectLink)$/i;
+const WEB_TARGET_RE = /^(https?:\/\/|mailto:)/i;
+const FIELDS_OUT = new Set(['INCLUDETEXT', 'INCLUDEPICTURE', 'INCLUDE', 'LINK', 'DDE', 'DDEAUTO', 'IMPORT', 'DATABASE', 'RD', 'EMBED']);
+const FORMULA_OUT_RE = /(?:^|[^A-Za-z0-9_.])(?:_xl(?:fn|ws)\.)?(WEBSERVICE|RTD|IMAGE|CALL|REGISTER(?:\.ID)?)\s*\(/i;
+const LINK_ARG_SWITCHES = new Set(['l', 'o', 't', 'm']);
+
+const _typeName = (t) => String(t).split('/').pop();
+
+function _nonWebPath(target) {
+  const t = String(target || '').trim();
+  if (WEB_TARGET_RE.test(t)) return false;
+  return /^[a-z][a-z0-9+.-]*:/i.test(t) || /^[\\/]{2}/.test(t) || /^[a-z]:[\\/]/i.test(t);
+}
+
+function _fieldInstructions(xml) {
+  const out = [];
+  const stack = [];
+  const re = /<[\w.-]+:fldChar\b[^>]*?\b(?:[\w.-]+:)?fldCharType="(begin|separate|end)"[^>]*>|<([\w.-]+):((?:del)?instrText)\b[^>]*>([\s\S]*?)<\/\2:\3>|<[\w.-]+:fldSimple\b[^>]*?\b(?:[\w.-]+:)?instr=(?:"([^"]*)"|'([^']*)')/g;
+  for (const m of xml.matchAll(re)) {
+    if (m[1] === 'begin') {
+      const top = stack[stack.length - 1];
+      if (top && top.open && !top.text.trim()) top.built = true;
+      stack.push({ text: '', open: true, built: false });
+    } else if (m[1] === 'separate') {
+      if (stack.length) stack[stack.length - 1].open = false;
+    } else if (m[1] === 'end') {
+      if (stack.length) out.push(stack.pop());
+    } else if (m[3]) {
+      const top = stack[stack.length - 1];
+      if (top && top.open) top.text += _decode(m[4]);
+      else if (!top) out.push({ text: _decode(m[4]), built: false });
+    } else {
+      out.push({ text: _decode(m[5] != null ? m[5] : m[6] || ''), built: false });
+    }
+  }
+  return out.concat(stack);
+}
+
+function _fieldProblem(f) {
+  const text = String(f.text || '').trim();
+  const name = (/^([A-Za-z]+)/.exec(text) || [])[1];
+  if (!name) return f.built ? 'a field whose name comes from another field' : null;
+  const up = name.toUpperCase();
+  if (FIELDS_OUT.has(up)) return `${up} field`;
+  if (up === 'HYPERLINK') {
+    const args = [...text.slice(name.length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] != null ? { v: m[1] } : { v: m[2], bare: true }));
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a.bare && a.v.startsWith('\\')) {
+        if (LINK_ARG_SWITCHES.has(a.v.slice(1).toLowerCase())) i++;
+        continue;
+      }
+      if (!WEB_TARGET_RE.test(a.v.trim())) return 'HYPERLINK field to a file or network path';
+    }
+  }
+  return null;
+}
+
+function _outsideStrings(f) {
+  return String(f).replace(/"(?:[^"]|"")*"/g, '""');
+}
+
+function _formulaProblem(f) {
+  const s = _outsideStrings(f);
+  if (s.includes('|')) return 'a DDE formula';
+  const fn = FORMULA_OUT_RE.exec(s);
+  if (fn) return `a ${fn[1].toUpperCase()} formula`;
+  if (/\[[^[\]]+\][^!\s(),;+\-*/&=<>^]*!/.test(s)) return 'a reference to another workbook';
+  return null;
+}
 
 function _checkSafety(kind, parts) {
   const types = _xml(parts, '[Content_Types].xml');
   if (!types) throw refuse('not_office');
-  if (/macroEnabled/i.test(types) || /vbaProject|vbaData/i.test(types)) throw refuse('macros');
+  if (/macroEnabled/i.test(types) || /vbaProject|vbaData/i.test(types)) throw refuse('macros', 'a macro-enabled file type');
+  if (/macrosheet|dialogsheet/i.test(types)) throw refuse('macros', 'an Excel 4 macro sheet');
   for (const name of parts.keys()) {
-    if (/(^|\/)vba(Project|Data)\.(bin|xml)$/i.test(name)) throw refuse('macros');
-    if (/(^|\/)(embeddings|activeX)\//i.test(name)) throw refuse('embedded');
-    if (/^xl\/externalLinks\//i.test(name)) throw refuse('external');
+    if (/(^|\/)vba(Project|Data)\.(bin|xml)$/i.test(name)) throw refuse('macros', name);
+    if (/^xl\/(macrosheets|dialogsheets)\//i.test(name)) throw refuse('macros', `an Excel 4 macro sheet (${name})`);
+    if (/(^|\/)(embeddings|activeX)\//i.test(name)) throw refuse('embedded', name);
+    if (/^xl\/externalLinks\//i.test(name)) throw refuse('external', `a link to another workbook (${name})`);
+    if (/^xl\/(connections\.xml$|queryTables\/)/i.test(name)) throw refuse('external', `a data connection (${name})`);
   }
   if (!types.includes(KINDS[kind].main)) throw refuse('not_office');
   for (const r of _rels(parts)) {
-    if (/^external$/i.test(r.mode) && !/\/hyperlink$/i.test(r.type)) throw refuse('external');
-    if (EMBED_TYPES.test(r.type)) throw refuse(/externalLink|attachedTemplate|frame|Link$/i.test(r.type) ? 'external' : 'embedded');
+    const isLink = /\/hyperlink$/i.test(r.type);
+    if (EMBED_TYPES.test(r.type)) {
+      const what = `${_typeName(r.type)} in ${r.file}`;
+      throw /externalLink|attachedTemplate|frame|Link$/i.test(r.type) ? refuse('external', what) : refuse('embedded', what);
+    }
+    if (/^external$/i.test(r.mode) && !isLink) throw refuse('external', `a linked ${_typeName(r.type)} in ${r.file}`);
+    if (isLink && _nonWebPath(r.target)) throw refuse('external', `a link to a file or network path in ${r.file}`);
+  }
+  for (const [name, data] of parts) {
+    if (!/\.(xml|vml)$/i.test(name)) continue;
+    const xml = data.toString('utf8');
+    const obj = /<(?:[\w.-]+:)?(OLEObject|oleObj|control)\b/i.exec(xml);
+    if (obj) throw refuse('embedded', `${obj[1]} in ${name}`);
+    if (kind === 'docx' && /^word\//i.test(name)) {
+      if (/<[\w.-]+:attachedTemplate\b/.test(xml)) throw refuse('external', `attachedTemplate in ${name}`);
+      for (const f of _fieldInstructions(xml)) {
+        const p = _fieldProblem(f);
+        if (p) throw refuse('fields', `${p} in ${name}`);
+      }
+    }
+    if (kind === 'xlsx') {
+      const formulas = /^xl\/worksheets\/[^/]+\.xml$/i.test(name) ? [...xml.matchAll(/<(?:[\w.-]+:)?f\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?f>/g)].map((m) => m[1])
+        : /^xl\/workbook\.xml$/i.test(name) ? [...xml.matchAll(/<(?:[\w.-]+:)?definedName\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?definedName>/g)].map((m) => m[1]) : [];
+      for (const f of formulas) {
+        const p = _formulaProblem(_decode(f));
+        if (p) throw refuse('formulas', `${p} in ${name}`);
+      }
+    }
   }
   if (kind === 'xlsx') {
     for (const name of parts.keys()) {
-      if (/^xl\/(charts|chartsheets|pivotTables|pivotCache|slicers|slicerCaches|timelines|timelineCaches)\//i.test(name)) throw refuse('excel_extras');
+      if (/^xl\/(charts|chartsheets|pivotTables|pivotCache|slicers|slicerCaches|timelines|timelineCaches)\//i.test(name)) throw refuse('excel_extras', name);
     }
   }
+}
+
+function _safeParts(kind, bytes) {
+  const parts = unpack(Buffer.from(bytes));
+  _checkSafety(kind, parts);
+  return parts;
 }
 
 function _paraText(xml) {
@@ -279,7 +386,7 @@ function pptxTheme(parts) {
 }
 
 function themeFromPptx(buffer) {
-  return pptxTheme(unpack(Buffer.from(buffer)));
+  return pptxTheme(_safeParts('pptx', buffer));
 }
 
 function _cleanFields(fields) {
@@ -320,7 +427,7 @@ function _docxPatch(docx, value, images) {
 async function fillDocx(buffer, fields, images = []) {
   const docx = require('docx');
   const f = _cleanFields(fields);
-  const parts = unpack(Buffer.from(buffer));
+  const parts = _safeParts('docx', buffer);
   const markers = docxMarkers(parts);
   const patches = {};
   for (const name of markers) patches[name] = _docxPatch(docx, f[name], Array.isArray(images) ? images : []);
@@ -351,7 +458,7 @@ function _cellValue(v) {
 async function fillXlsx(buffer, fields) {
   const ExcelJS = require('exceljs');
   const f = _cleanFields(fields);
-  const names = _workbookNames(unpack(Buffer.from(buffer)));
+  const names = _workbookNames(_safeParts('xlsx', buffer));
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(buffer));
   for (const { name, ref } of names) {
@@ -393,6 +500,7 @@ function plainSpec(spec) {
 
 async function generate(spec, template, images = []) {
   const kind = kindOf(template.filename);
+  if (!kind) throw refuse('bad_type');
   const want = String((spec && spec.type) || kind).toLowerCase().replace(/^\./, '');
   const G = require('./fileGenerator');
   if (kind === 'pptx') {

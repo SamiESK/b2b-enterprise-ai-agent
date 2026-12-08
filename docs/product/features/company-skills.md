@@ -1,6 +1,6 @@
 # Company skills
 
-Last updated: 2026-12-04 21:49 UTC
+Last updated: 2026-12-08 06:15 UTC
 Maintained by: EWP
 Status: draft
 
@@ -57,17 +57,34 @@ fits, or uses the one a library prompt names.
   opened. A PowerPoint template gives its colours, fonts, slide size and logo
   to the deck the agent builds; its own slides are not filled.
 - Upload checks: only .docx, .xlsx and .pptx; refused when the file has
-  macros, links to something outside itself (other than a web link), embedded
-  objects, unpacks to far more than its size, or (Excel) has charts, pivot
-  tables or slicers that filling would lose. The admin sees the placeholders
-  and the text the server found in the file. The model sees only the
-  placeholder names, never the template's text.
+  macros (including Excel 4 macro sheets), links to something outside itself
+  (linked images or media, a remote template, linked objects, data
+  connections, links to another workbook, or a link to a file or network
+  path; plain web and mail links are kept), Word fields that load or link to
+  something outside the file (INCLUDETEXT, INCLUDEPICTURE, INCLUDE, LINK,
+  DDE, DDEAUTO, IMPORT, DATABASE, RD, EMBED, a HYPERLINK field to a file or
+  network path, or a field whose name is built from another field), Excel
+  formulas that reach outside (DDE, WEBSERVICE, RTD, IMAGE, CALL, REGISTER),
+  embedded or OLE objects and ActiveX controls, unpacks to far more than its
+  size, or (Excel) has charts, pivot tables or slicers that filling would
+  lose. The refusal names what was found and the part of the file it is in.
+  The admin sees the placeholders and the text the server found in the file.
+  The model sees only the placeholder names, never the template's text.
+- The same checks run again each time a file is built from a template. If a
+  stored template fails them, the file is made without it, the answer says
+  so, and a company admin can replace the template.
 - Each use is one row in the usage ledger (`skill`, `slug@vN`), and a file
   made from a template is a `file` row from `template`.
 - A file made from a template records the skill and version it came from.
   When it is sent or saved after the kept copy is gone (24 hours), the server
   builds it again from the same template, for a member of the skill's
-  organization only. Images and charts are not put back in.
+  organization only, while the skills switch is on and that version is still
+  the skill's published one. Otherwise the fields become plain sections.
+  Images and charts are not put back in.
+- Continue (going on with a cut answer) loads the same skill version the cut
+  answer used, so its required part and output still apply. The saved answer
+  keeps a note of the skill and version for this. If the skill was archived
+  or another version published in between, the rest is written without it.
 - Admins manage skills with `/api/enterprise/skills/manage` (list, get,
   create, change, save draft, add or remove a template, publish, archive);
   members list theirs with `GET /api/enterprise/skills`. The provider uses
@@ -85,8 +102,9 @@ fits, or uses the one a library prompt names.
 ## Limits and known issues
 - No app screens yet: skills are written through the API or `qm-onprem`.
 - A file sent or saved after 24 hours is built again from the template
-  without its images and charts. If the skill was deleted in between, it
-  comes back without the template (the fields become plain sections).
+  without its images and charts. If the skill was archived, another version
+  was published, or the switch was turned off in between, it comes back
+  without the template (the fields become plain sections).
 - A follow-up such as "change the report" uses the template only if the skill
   is chosen again in that turn.
 - Scheduled tasks cannot use a skill yet.

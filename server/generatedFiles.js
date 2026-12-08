@@ -54,9 +54,13 @@ async function fileFor(userId, spec, { db, generate } = {}) {
   if (found) return { ...found, kept: true };
   const { skill: _from, ...plain } = spec;
   const tpl = spec.template && _from ? await require('./companySkills').templateOfSpec(userId, spec, db ? { db } : {}).catch(() => null) : null;
-  const g = tpl
-    ? await require('./fileTemplates').generate(plain, tpl, [])
-    : await (generate || require('./fileGenerator').generateFile)(spec.template ? require('./fileTemplates').plainSpec(plain) : plain, []);
+  const FT = require('./fileTemplates');
+  const fromTpl = tpl ? await FT.generate(plain, tpl, []).catch((e) => {
+    if (!e || e.code !== 'template_refused') throw e;
+    _log().warn('files', `the template did not pass the safety check (${e.reason}): made without it`);
+    return null;
+  }) : null;
+  const g = fromTpl || await (generate || require('./fileGenerator').generateFile)(spec.template ? FT.plainSpec(plain) : plain, []);
   return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false };
 }
 

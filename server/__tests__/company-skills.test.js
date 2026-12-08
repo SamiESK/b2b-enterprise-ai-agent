@@ -133,6 +133,43 @@ describe('choosing a skill', () => {
   });
 });
 
+describe('continuing a cut answer keeps its skill (#219)', () => {
+  const CO = '44444444-4444-4444-8444-444444444444';
+  const US = '55555555-5555-4555-8555-555555555555';
+  const SK = '66666666-6666-4666-8666-666666666666';
+  const fakeDb = (version) => ({
+    query: async (sql) => {
+      if (/FROM company_skills s/.test(sql)) return { rows: [{ id: SK, slug: 'complaint-reply', name: 'Customer complaint reply', position: 0, version, description: 'When a customer complains' }] };
+      if (/SELECT \* FROM company_skill_versions/.test(sql)) return { rows: [{ description: 'When a customer complains', instructions: 'Apologise first.', reference_text: '', required_text: 'Sign as the support team.' }] };
+      return { rows: [] };
+    },
+  });
+  const saved = (sources) => async () => [{ role: 'user', content: 'reply to this' }, { role: 'assistant', content: 'Dear', sources }];
+
+  it('the saved answer names the skill it used, next to its sources', () => {
+    const sk = { id: SK, version: 2 };
+    expect(S.withSource([{ url: 'https://example.com', title: 'x' }], sk)).toEqual([{ url: 'https://example.com', title: 'x' }, { kind: 'skill', id: SK, version: 2 }]);
+    expect(S.withSource(null, sk)).toEqual([{ kind: 'skill', id: SK, version: 2 }]);
+    expect(S.withSource(null, null)).toBe(null);
+  });
+
+  it('Continue loads the same published version again, and nothing when it was replaced or there is none', async () => {
+    let n = 0;
+    const opts = (version, sources) => ({ db: fakeDb(version), now: Date.now() + 1e9 + (n += 1e6), readMessages: saved(sources) });
+    const sk = await S.forContinue(CO, US, 'qm_1', opts(2, [{ kind: 'skill', id: SK, version: 2 }]));
+    expect(sk).toMatchObject({ id: SK, version: 2, requiredText: 'Sign as the support team.' });
+    expect(await S.forContinue(CO, US, 'qm_1', opts(3, [{ kind: 'skill', id: SK, version: 2 }]))).toBe(null);
+    expect(await S.forContinue(CO, US, 'qm_1', opts(2, [{ url: 'https://example.com' }]))).toBe(null);
+    expect(await S.forContinue(CO, US, null, opts(2, [{ kind: 'skill', id: SK, version: 2 }]))).toBe(null);
+  });
+
+  it('the chat route loads it on Continue and saves it with the answer', () => {
+    const ai = read('routes/ai.js');
+    expect(ai).toContain('_skill = await _SK.forContinue(req.company.id, userId, activeConvId)');
+    expect(ai).toContain('_sources = _SK.withSource(_sources, _skill);');
+  });
+});
+
 describe('the scorecard judges the skill used', () => {
   const run = (skill) => ({ answer: 'x', made: new Set(), skill });
   it('a case that wants a skill, and one that wants none', () => {

@@ -221,6 +221,7 @@ describe.skipIf(!URL_)('company skills, against a real database', () => {
   it('a file made from a template is rebuilt from the same template once the kept copy is gone', async () => {
     const G = require('../generatedFiles');
     const FT = require('../fileTemplates');
+    await require('../companyFeatures').set(co, { skills: true });
     const s = await S.create(co, admin, { name: 'Rebuilt later', description: 'When asked', instructions: 'Fill it.' });
     await S.putFile(co, s.id, admin, { filename: 'board-report.docx', base64: b64(word) });
     await S.publish(co, s.id, admin);
@@ -240,6 +241,32 @@ describe.skipIf(!URL_)('company skills, against a real database', () => {
     expect(body(elsewhere)).toContain('Summary');
     const unpublished = await G.fileFor(member, { ...spec, skill: { id: s.id, version: 2 } });
     expect(body(unpublished)).toContain('Summary');
+  });
+
+  it('a saved file is rebuilt without the template once the skill is archived, replaced or the switch is off (#219)', async () => {
+    const G = require('../generatedFiles');
+    const FT = require('../fileTemplates');
+    const CF = require('../companyFeatures');
+    await CF.set(co, { skills: true });
+    const s = await S.create(co, admin, { name: 'Rebuilt only while published', description: 'When asked', instructions: 'Fill it.' });
+    await S.putFile(co, s.id, admin, { filename: 'board-report.docx', base64: b64(word) });
+    await S.publish(co, s.id, admin);
+    const spec = S.madeSpec({ type: 'docx', template: 'board-report.docx', filename: 'June report', fields: { month: 'June', summary: 'All fine.' } }, await S.load(co, member, { id: s.id }));
+    const body = async () => FT.unpack((await G.fileFor(member, spec)).buffer).get('word/document.xml').toString('utf8');
+    expect(await body()).not.toContain('Summary');
+
+    await CF.set(co, { skills: false });
+    expect(await body()).toContain('Summary');
+    await CF.set(co, { skills: true });
+
+    await S.archive(co, s.id, admin);
+    expect(await body()).toContain('Summary');
+    await S.publish(co, s.id, admin, 1);
+    expect(await body()).not.toContain('Summary');
+
+    await S.saveDraft(co, s.id, admin, { instructions: 'Fill it again.' });
+    await S.publish(co, s.id, admin);
+    expect(await body()).toContain('Summary');
   });
 
   it('skills, their published versions and files go with their organization', async () => {
