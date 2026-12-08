@@ -34,8 +34,15 @@ function routes({ companyOf, byOf, auditAs, guard = [], limit = null }) {
   r.post('/:proposalId/approve', ...guard, run('skill-proposals/approve', async (req, res, co, by) => {
     if (limit && await limit(req, res, co)) return;
     const out = await skillProposals.approve(co, req.params.proposalId, by, req.body);
-    await record(req, co, 'skill.proposal.approve', `Approved a skill proposal as version ${out.skill.publishedVersion} of the skill ${out.skill.name}`,
-      { proposalId: out.proposal.id, skillId: out.skill.id, version: out.skill.publishedVersion });
+    const sk = out.skill;
+    if (out.created) await record(req, co, 'skill.create', `Created the skill ${sk.name}`, { skillId: sk.id });
+    else {
+      if (out.renamed) await record(req, co, 'skill.update', `Changed the skill ${sk.name}`, { skillId: sk.id });
+      await record(req, co, 'skill.draft', `Saved draft version ${out.version} of the skill ${sk.name}`, { skillId: sk.id, version: out.version });
+    }
+    await record(req, co, 'skill.publish', `Published version ${sk.publishedVersion} of the skill ${sk.name}`, { skillId: sk.id, version: sk.publishedVersion });
+    await record(req, co, 'skill.proposal.approve', `Approved a skill proposal as version ${sk.publishedVersion} of the skill ${sk.name}`,
+      { proposalId: out.proposal.id, skillId: sk.id, version: sk.publishedVersion });
     res.json(out);
   }));
 

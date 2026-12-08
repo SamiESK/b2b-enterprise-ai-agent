@@ -756,6 +756,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _analysisCtx = '';
     let _analysisDone = false;
     let _analysisCharts = [];
+    let _proposalNote = '';
     let _emptyCtx = '';
     let _emptyRetried = false;
     let _webRetried = false;
@@ -969,6 +970,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               _analysisCtx = _an.context;
               _analysisCharts = _an.charts;
               require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files, model: modelId || require('../modelTable').DEFAULTS.companySmart }).catch((e) => logger.warn('ai', `[skill-proposals] not kept: ${e.message}`));
+              _proposalNote = await require('../skillProposals').notice({ company: req.company, result: _an.result, files: _an.files }).catch(() => '');
             } catch (e) {
               logger.warn('ai', `[analysis] failed: ${e.message}`);
               _analysisCtx = _AN.resultsContext(null, event.query);
@@ -1066,6 +1068,11 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             const _where = require('../answerContinue').cutWhere(_continueFrom ? _continueFrom.answer + fullResponse : fullResponse);
             if (_where !== 'file') { event.cut = true; event.continuable = _where === 'text'; }
             logger.info('ai', `[cut] the answer reached its length limit (${fullResponse.length} chars${_continuing ? ' continued' : ''}, cut in ${_where})`);
+          }
+          if (_proposalNote && !clientGone && !_toldEmpty) {
+            res.write(`data: ${JSON.stringify({ type: 'chunk', content: _proposalNote })}\n\n`);
+            fullResponse += _proposalNote;
+            _proposalNote = '';
           }
           const _links = _answerCut || _continuing || _toldEmpty || clientGone || _pasteDecision || _clientShowsSources ? '' : sourceLinks(_sources, fullResponse);
           if (_links) {

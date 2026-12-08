@@ -13,7 +13,6 @@ function statements() {
       inputs        JSONB NOT NULL DEFAULT '[]'::jsonb,
       columns       JSONB NOT NULL DEFAULT '[]'::jsonb,
       outputs       JSONB NOT NULL DEFAULT '[]'::jsonb,
-      data_reasons  JSONB NOT NULL DEFAULT '[]'::jsonb,
       skill_id      UUID REFERENCES company_skills(id) ON DELETE SET NULL,
       skill_version INTEGER,
       decided_by    UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -33,6 +32,12 @@ function statements() {
     )`,
     'CREATE INDEX IF NOT EXISTS idx_skill_proposal_sightings_user ON skill_proposal_sightings(user_id)',
     'ALTER TABLE skill_proposal_sightings ENABLE ROW LEVEL SECURITY',
+    `CREATE TABLE IF NOT EXISTS skill_proposal_skips (
+      company_id  UUID PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+      held_data   INTEGER NOT NULL DEFAULT 0 CHECK (held_data >= 0),
+      last_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    'ALTER TABLE skill_proposal_skips ENABLE ROW LEVEL SECURITY',
     `CREATE TABLE IF NOT EXISTS company_skill_scripts (
       skill_id     UUID NOT NULL,
       version      INTEGER NOT NULL,

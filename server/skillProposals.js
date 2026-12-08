@@ -22,7 +22,11 @@ const MESSAGES = {
   no_description: 'Write a short description of when to use the skill.',
   desc_long: `The description can be up to ${DESC_MAX} characters.`,
   bad_skill: 'Name an existing skill of this organization, or give a name for a new one.',
+  draft_open: 'This skill has a draft version that is not published yet. Publish or finish that draft first, or approve the proposal as a new skill.',
+  archived_skill: 'This skill is archived. Publish it again first if it should be used, or approve the proposal as a new skill.',
 };
+
+const NOTICE = '\n\nYour organization keeps the program used for this calculation, with names and other values taken out, so that an admin can review it as a company skill. Your request, your files and the values in them are not kept with it.';
 
 function httpError(status, code) {
   return Object.assign(new Error(MESSAGES[code]), { status, code });
@@ -119,6 +123,12 @@ async function _seen(db, proposalId, userId) {
     [proposalId, userId]);
 }
 
+async function _heldBack(db, cid) {
+  await db.query(
+    `INSERT INTO skill_proposal_skips (company_id, held_data, last_at) VALUES ($1, 1, NOW())
+     ON CONFLICT (company_id) DO UPDATE SET held_data = skill_proposal_skips.held_data + 1, last_at = NOW()`, [cid]);
+}
+
 async function capture({ company = null, companyId = null, userId = null, result = null, files = [], kind = 'analysis', model = null } = {}, deps = {}) {
   const db = deps.db || pool;
   const cid = _uuid(companyId || (company && company.id));
@@ -128,6 +138,11 @@ async function capture({ company = null, companyId = null, userId = null, result
   if (!(await _switchOn(cid, deps.isOn))) return { kept: false, why: 'off' };
   const p = SS.prepare(result.program, files);
   if (!p.program) return { kept: false, why: 'no_program' };
+  if (p.dataReasons.length) {
+    await _heldBack(db, cid);
+    logger.info('skill-proposals', `not kept: the program may hold data (${p.dataReasons.join(', ')}; ${p.program.length} chars)`);
+    return { kept: false, why: 'may_hold_data', reasons: p.dataReasons };
+  }
   await _maybeSweep({ db, env: deps.env });
   const { rows } = await db.query('SELECT id, status FROM skill_proposals WHERE company_id = $1 AND hash = $2', [cid, p.hash]);
   if (rows[0]) {
@@ -144,12 +159,12 @@ async function capture({ company = null, companyId = null, userId = null, result
   try { description = await (deps.describe || describe)(p.program, { model, userId: uid }); }
   catch (e) { logger.warn('skill-proposals', `no description: ${String(e && e.message).slice(0, 160)}`); }
   const ins = await db.query(
-    `INSERT INTO skill_proposals (company_id, hash, kind, program, description, inputs, columns, outputs, data_reasons)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb)
+    `INSERT INTO skill_proposals (company_id, hash, kind, program, description, inputs, columns, outputs)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb)
      ON CONFLICT (company_id, hash) DO UPDATE SET last_seen = NOW()
      RETURNING id, status, (xmax = 0) AS fresh`,
     [cid, p.hash, KINDS.includes(kind) ? kind : 'analysis', p.program, description || null,
-      JSON.stringify(p.inputs), JSON.stringify(p.columns), JSON.stringify(p.outputs), JSON.stringify(p.dataReasons)]);
+      JSON.stringify(p.inputs), JSON.stringify(p.columns), JSON.stringify(p.outputs)]);
   const row = ins.rows[0];
   if (row.status !== 'pending') return { kept: false, why: row.status, id: row.id };
   if (uid) {
@@ -158,23 +173,28 @@ async function capture({ company = null, companyId = null, userId = null, result
        ON CONFLICT (proposal_id, user_id) DO UPDATE SET seen = skill_proposal_sightings.seen + 1, last_seen = NOW()`,
       [row.id, uid]);
   }
-  logger.info('skill-proposals', `${row.fresh ? 'new proposal' : 'seen again'} ${row.id}${p.dataReasons.length ? ' (may hold data)' : ''}`);
-  return { kept: true, id: row.id, repeat: !row.fresh, mayHoldData: p.dataReasons.length > 0 };
+  logger.info('skill-proposals', `${row.fresh ? 'new proposal' : 'seen again'} ${row.id} (${p.values} value${p.values === 1 ? '' : 's'} taken out)`);
+  return { kept: true, id: row.id, repeat: !row.fresh, values: p.values };
 }
 
-const COLS = `p.id, p.status, p.kind, p.program, p.description, p.inputs, p.columns, p.outputs, p.data_reasons,
+async function notice({ company = null, companyId = null, result = null, files = [] } = {}, deps = {}) {
+  const cid = _uuid(companyId || (company && company.id));
+  if (!cid || !result || !result.okRuns || typeof result.program !== 'string' || !result.program.trim()) return '';
+  if (!(await _switchOn(cid, deps.isOn))) return '';
+  const p = SS.prepare(result.program, files);
+  return p.program && !p.dataReasons.length ? NOTICE : '';
+}
+
+const COLS = `p.id, p.status, p.kind, p.program, p.description, p.inputs, p.columns, p.outputs,
   p.skill_id, p.skill_version, p.decided_at, p.first_seen, p.last_seen,
   COALESCE((SELECT SUM(x.seen) FROM skill_proposal_sightings x WHERE x.proposal_id = p.id), 0)::int AS seen,
   (SELECT count(*) FROM skill_proposal_sightings x WHERE x.proposal_id = p.id)::int AS people`;
 
 function view(r, { env = process.env, program = false } = {}) {
-  const reasons = Array.isArray(r.data_reasons) ? r.data_reasons : [];
   const out = {
     id: r.id, status: r.status, kind: r.kind,
     description: r.description || '',
     inputs: r.inputs || [], columns: r.columns || [], outputs: r.outputs || [],
-    mayHoldData: reasons.length > 0,
-    dataReasons: reasons.map((k) => SS.DATA_REASONS[k] || k),
     seen: Number(r.seen) || 0, people: Number(r.people) || 0,
     firstSeen: _iso(r.first_seen), lastSeen: _iso(r.last_seen),
     expiresAt: r.status === 'pending' && r.last_seen ? _iso(new Date(new Date(r.last_seen).getTime() + days(env) * 86400000)) : null,
@@ -200,7 +220,9 @@ async function list(companyId, { db = pool, env = process.env } = {}) {
   const proposals = rows.map((r) => view(r, { env }));
   const t = await db.query('SELECT count(*)::int AS n FROM skill_proposals WHERE company_id = $1', [cid]);
   const total = (t.rows[0] && t.rows[0].n) || proposals.length;
-  return { proposals, total, pending: proposals.filter((p) => p.status === 'pending').length, limit: PENDING_MAX, days: days(env) };
+  const k = await db.query('SELECT held_data, last_at FROM skill_proposal_skips WHERE company_id = $1', [cid]);
+  const held = k.rows[0] ? { count: Number(k.rows[0].held_data) || 0, last: _iso(k.rows[0].last_at) } : { count: 0, last: null };
+  return { proposals, total, pending: proposals.filter((p) => p.status === 'pending').length, limit: PENDING_MAX, days: days(env), notKept: held };
 }
 
 async function _row(db, cid, id, { lock = false } = {}) {
@@ -233,9 +255,9 @@ async function _tx(db, fn) {
   }
 }
 
-function cleanApproval(body, row) {
+function cleanApproval(body) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
-  const description = _line(b.description === undefined || b.description === null ? row.description : b.description);
+  const description = _line(b.description);
   if (!description) throw httpError(400, 'no_description');
   if (description.length > DESC_MAX) throw httpError(400, 'desc_long');
   const name = b.name === undefined || b.name === null ? '' : _line(b.name);
@@ -253,18 +275,26 @@ async function approve(companyId, id, by, body, { db = pool, skills } = {}) {
     const row = await _row(q, cid, id, { lock: true });
     if (row.status !== 'pending') throw httpError(409, 'not_pending');
     if (!row.program) throw httpError(409, 'not_pending');
-    const a = cleanApproval(body, row);
+    const a = cleanApproval(body);
     let skill;
     let version;
+    let renamed = false;
     if (a.skillId) {
       if (!(await S.sameCompany(cid, a.skillId, { db: q }))) throw httpError(400, 'bad_skill');
-      if (a.name || a.slug) await S.update(cid, a.skillId, by, { ...(a.name ? { name: a.name } : {}), ...(a.slug ? { slug: a.slug } : {}) }, { db: q });
+      await q.query('SELECT 1 FROM company_skills WHERE company_id = $1 AND id = $2 FOR UPDATE', [cid, a.skillId]);
       const cur = await S.get(cid, a.skillId, { db: q });
-      const last = (cur.versions || [])[0] || {};
-      const tools = { sources: (last.tools && last.tools.sources) || [], web: !!(last.tools && last.tools.web), analysis: true };
-      const had = String(last.instructions || '');
+      if (cur.status === 'archived') throw httpError(409, 'archived_skill');
+      const latest = (cur.versions || [])[0];
+      const live = (cur.versions || []).find((v) => v.version === cur.publishedVersion);
+      if (!live || !latest || !latest.publishedAt) throw httpError(409, 'draft_open');
+      if (a.name || a.slug) {
+        await S.update(cid, a.skillId, by, { ...(a.name ? { name: a.name } : {}), ...(a.slug ? { slug: a.slug } : {}) }, { db: q });
+        renamed = true;
+      }
+      const tools = { sources: (live.tools && live.tools.sources) || [], web: !!(live.tools && live.tools.web), analysis: true };
+      const had = String(live.instructions || '');
       const instructions = had.includes(INSTRUCTIONS) ? had : [had.trim(), INSTRUCTIONS].filter(Boolean).join('\n\n');
-      skill = await S.saveDraft(cid, a.skillId, by, { description: a.description, instructions, tools }, { db: q });
+      skill = await S.saveDraft(cid, a.skillId, by, { description: a.description, instructions, tools }, { db: q, from: live.version });
       version = skill.versions[0].version;
     } else {
       skill = await S.create(cid, by, { name: a.name, slug: a.slug, description: a.description, instructions: INSTRUCTIONS, tools: { analysis: true } }, { db: q });
@@ -278,13 +308,13 @@ async function approve(companyId, id, by, body, { db = pool, skills } = {}) {
       [skill.id, version, row.program, JSON.stringify(row.inputs || []), JSON.stringify(row.columns || []), JSON.stringify(row.outputs || []), row.id]);
     skill = await S.publish(cid, skill.id, by, version, { db: q });
     await q.query(
-      `UPDATE skill_proposals SET status = 'approved', program = NULL, description = NULL, columns = '[]'::jsonb, data_reasons = '[]'::jsonb,
+      `UPDATE skill_proposals SET status = 'approved', program = NULL, description = NULL, columns = '[]'::jsonb,
          skill_id = $2, skill_version = $3, decided_by = $4, decided_at = NOW() WHERE id = $1`,
       [row.id, skill.id, version, _uuid(by)]);
-    return { skill, proposalId: row.id };
+    return { skill, proposalId: row.id, created: !a.skillId, renamed, version };
   });
   if (typeof S.bust === 'function') S.bust(cid);
-  return { proposal: view(await _row(db, cid, out.proposalId)), skill: out.skill };
+  return { proposal: view(await _row(db, cid, out.proposalId)), skill: out.skill, created: out.created, renamed: out.renamed, version: out.version };
 }
 
 async function reject(companyId, id, by, { db = pool } = {}) {
@@ -292,7 +322,7 @@ async function reject(companyId, id, by, { db = pool } = {}) {
   const row = await _row(db, cid, id);
   if (row.status !== 'pending') throw httpError(409, 'not_pending');
   await db.query(
-    `UPDATE skill_proposals SET status = 'rejected', program = NULL, description = NULL, columns = '[]'::jsonb, data_reasons = '[]'::jsonb,
+    `UPDATE skill_proposals SET status = 'rejected', program = NULL, description = NULL, columns = '[]'::jsonb,
        decided_by = $3, decided_at = NOW() WHERE company_id = $1 AND id = $2 AND status = 'pending'`,
     [cid, row.id, _uuid(by)]);
   await db.query('DELETE FROM skill_proposal_sightings WHERE proposal_id = $1', [row.id]);
@@ -320,6 +350,6 @@ async function forgetPerson(userId, { db = pool } = {}) {
 }
 
 module.exports = {
-  FEATURE, DAYS_DEFAULT, PENDING_MAX, DESC_MAX, INSTRUCTIONS, MESSAGES, DESCRIBE_TOOL,
-  days, sweep, describe, describePrompt, capture, view, list, get, cleanApproval, approve, reject, remove, forgetPerson,
+  FEATURE, DAYS_DEFAULT, PENDING_MAX, DESC_MAX, INSTRUCTIONS, MESSAGES, DESCRIBE_TOOL, NOTICE,
+  days, sweep, describe, describePrompt, capture, notice, view, list, get, cleanApproval, approve, reject, remove, forgetPerson,
 };

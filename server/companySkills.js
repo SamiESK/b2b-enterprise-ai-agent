@@ -46,6 +46,7 @@ const MESSAGES = {
   template_type: 'The output type must match its template file.',
   no_version: 'No such version.',
   archived: 'This skill is archived. Publish a version to use it again.',
+  draft_open: 'This skill has a draft version that is not published yet.',
   nothing_to_change: 'Nothing to change.',
 };
 
@@ -259,12 +260,16 @@ async function update(companyId, skillId, by, body, { db = pool } = {}) {
   return get(id, sid, { db });
 }
 
-async function _draft(skillId, by, db) {
+async function _draft(skillId, by, db, from = null) {
   const { rows } = await db.query(
     'SELECT * FROM company_skill_versions WHERE skill_id = $1 ORDER BY version DESC LIMIT 1', [skillId]);
   const last = rows[0];
   if (!last) throw httpError(404, 'no_version');
-  if (!last.published_at) return last;
+  if (!last.published_at) {
+    if (from != null) throw httpError(409, 'draft_open');
+    return last;
+  }
+  const source = from == null ? Number(last.version) : Number(from);
   const next = Number(last.version) + 1;
   const ins = await db.query(
     `WITH made AS (
@@ -285,19 +290,20 @@ async function _draft(skillId, by, db) {
         WHERE c.version = $4::int
      )
      SELECT * FROM made`,
-    [skillId, next, _uuid(by), Number(last.version)]);
+    [skillId, next, _uuid(by), source]);
   if (ins.rows[0]) return ins.rows[0];
+  if (from != null) throw httpError(409, 'draft_open');
   const again = await db.query('SELECT * FROM company_skill_versions WHERE skill_id = $1 AND version = $2', [skillId, next]);
   if (!again.rows[0] || again.rows[0].published_at) throw httpError(409, 'published');
   return again.rows[0];
 }
 
-async function saveDraft(companyId, skillId, by, body, { db = pool } = {}) {
+async function saveDraft(companyId, skillId, by, body, { db = pool, from = null } = {}) {
   const id = _company(companyId);
   const sid = _skillId(skillId);
   await _skillRow(id, sid, db);
   const v = cleanVersion(body, { partial: true });
-  const draft = await _draft(sid, by, db);
+  const draft = await _draft(sid, by, db, from);
   if (v.output && v.output.template) {
     const f = await db.query('SELECT 1 FROM company_skill_files WHERE skill_id = $1 AND version = $2 AND filename = $3', [sid, draft.version, v.output.template]);
     if (!f.rows[0]) throw httpError(400, 'no_template');

@@ -63,12 +63,12 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     require('../companyFeatures').bust();
     await require('../companyFeatures').set(co, { skillProposals: true });
     const r = await P.capture({ companyId: co, userId: member, result: ok(), files: FILES }, { describe: describeIt });
-    expect(r).toMatchObject({ kept: true, repeat: false, mayHoldData: false });
+    expect(r).toMatchObject({ kept: true, repeat: false });
     first = r.id;
     const { rows } = await pool.query('SELECT * FROM skill_proposals');
     const all = JSON.stringify(rows);
     for (const bit of [REQUEST, 'Dana', 'Whitfield', 'Lakeside', '48213', 'North']) expect(all, bit).not.toContain(bit);
-    expect(rows[0]).toMatchObject({ status: 'pending', kind: 'analysis', inputs: ['CSV'], columns: ['Region', 'Amount'], outputs: ['printed results'], data_reasons: [] });
+    expect(rows[0]).toMatchObject({ status: 'pending', kind: 'analysis', inputs: ['CSV'], columns: ['Region', 'Amount'], outputs: ['printed results'] });
     expect(rows[0].program).toBe('import pandas as pd\ndf = pd.read_csv("input_1.csv")\nprint(df.groupby("Region")["Amount"].sum())');
     expect((await keep(member, { okRuns: 0, runs: 3, program: undefined })).kept).toBe(false);
   });
@@ -77,12 +77,16 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     const again = await keep(member, ok(`${PROGRAM.replace('Lakeside March.csv', 'April.csv')}\n\n# again`), [{ name: 'April.csv', text: 'Region,Amount\n' }]);
     expect(again).toMatchObject({ kept: true, id: first, repeat: true });
     expect((await keep(second, ok())).id).toBe(first);
-    const flagged = await keep(member, ok(`${PROGRAM}\nwho = "dana.whitfield@example.com"`));
-    expect(flagged).toMatchObject({ kept: true, repeat: false, mayHoldData: true });
-    const { proposals, pending, total } = await P.list(co);
+    const named = await keep(member, ok(`${PROGRAM}\nwho = "dana.whitfield@example.com"`));
+    expect(named).toMatchObject({ kept: true, repeat: false, values: 1 });
+    expect(await keep(member, ok(`${PROGRAM}\nprint(df[df["Amount"] == 48213])`))).toMatchObject({ kept: false, why: 'may_hold_data' });
+    const { proposals, pending, total, notKept } = await P.list(co);
     expect([pending, total]).toEqual([2, 2]);
-    expect(proposals.find((p) => p.id === first)).toMatchObject({ seen: 3, people: 2, mayHoldData: false, description: 'Adds up an amount column by region from a CSV file.' });
-    expect(proposals.find((p) => p.id === flagged.id)).toMatchObject({ mayHoldData: true, dataReasons: ['It has an email address in it.'] });
+    expect(notKept).toMatchObject({ count: 1 });
+    expect(proposals.find((p) => p.id === first)).toMatchObject({ seen: 3, people: 2, description: 'Adds up an amount column by region from a CSV file.' });
+    expect(proposals[0]).not.toHaveProperty('mayHoldData');
+    const all = JSON.stringify((await pool.query('SELECT * FROM skill_proposals')).rows);
+    for (const bit of ['dana', 'example.com', '48213']) expect(all, bit).not.toContain(bit);
     expect(proposals[0]).not.toHaveProperty('program');
     expect((await P.get(co, first)).program).toContain('input_1.csv');
     await expect(P.get(other, first)).rejects.toMatchObject({ code: 'not_found', status: 404 });
@@ -91,7 +95,8 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
   let skill;
 
   it('approve makes a published skill whose version carries the program', async () => {
-    await expect(P.approve(co, first, admin, {})).rejects.toMatchObject({ code: 'no_name' });
+    await expect(P.approve(co, first, admin, { description: 'd' })).rejects.toMatchObject({ code: 'no_name' });
+    await expect(P.approve(co, first, admin, { name: 'Totals by region' })).rejects.toMatchObject({ code: 'no_description' });
     const out = await P.approve(co, first, admin, { name: 'Totals by region', description: 'Totals of an amount column by region.' });
     skill = out.skill;
     expect(skill).toMatchObject({ slug: 'totals-by-region', status: 'published', publishedVersion: 1 });
@@ -99,7 +104,7 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     expect(out.proposal).toMatchObject({ status: 'approved', skillId: skill.id, skillVersion: 1, description: '' });
     const row = (await pool.query('SELECT program, columns FROM skill_proposals WHERE id = $1', [first])).rows[0];
     expect(row).toEqual({ program: null, columns: [] });
-    await expect(P.approve(co, first, admin, { name: 'x' })).rejects.toMatchObject({ code: 'not_pending', status: 409 });
+    await expect(P.approve(co, first, admin, { name: 'x', description: 'd' })).rejects.toMatchObject({ code: 'not_pending', status: 409 });
     expect((await keep(member, ok())).why).toBe('approved');
     await expect(pool.query('UPDATE company_skill_scripts SET script = $1', ['print(2)'])).rejects.toThrow(/cannot be changed/);
   });
@@ -124,7 +129,7 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
 
   it('approve into an existing skill adds a new published version and keeps its instructions', async () => {
     const p = await keep(member, ok('import pandas as pd\nprint(pd.read_csv("x.csv")["Amount"].mean())'), [{ name: 'x.csv', text: 'Amount\n1\n' }]);
-    const out = await P.approve(co, p.id, admin, { skillId: skill.id });
+    const out = await P.approve(co, p.id, admin, { skillId: skill.id, description: 'Totals of an amount column by region.' });
     expect(out.skill).toMatchObject({ id: skill.id, publishedVersion: 2 });
     expect(out.skill.versions[0].instructions).toBe(P.INSTRUCTIONS);
     const loaded = await S.load(co, member, { id: skill.id });
@@ -134,7 +139,33 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     expect((await pool.query('SELECT script FROM company_skill_scripts WHERE skill_id = $1 AND version = 3', [skill.id])).rows[0].script).toContain('.mean()');
     const otherSkill = await S.create(other, null, { name: 'Elsewhere', description: 'd', instructions: 'i' });
     const q = await keep(member, ok('print(3)'), []);
-    await expect(P.approve(co, q.id, admin, { skillId: otherSkill.id })).rejects.toMatchObject({ code: 'bad_skill' });
+    await expect(P.approve(co, q.id, admin, { skillId: otherSkill.id, description: 'd' })).rejects.toMatchObject({ code: 'bad_skill' });
+  });
+
+  it('approve never publishes another admin\'s open draft, nor an archived or rolled-back skill\'s unreviewed versions', async () => {
+    const p = await keep(member, ok('import pandas as pd\nprint(pd.read_csv("y.csv")["Amount"].max())'), [{ name: 'y.csv', text: 'Amount\n1\n' }]);
+    const body = { skillId: skill.id, description: 'Largest amount.' };
+    await expect(P.approve(co, p.id, second, body)).rejects.toMatchObject({ code: 'draft_open', status: 409 });
+    let cur = await S.get(co, skill.id);
+    expect(cur).toMatchObject({ publishedVersion: 2, latestVersion: 3 });
+    expect(cur.versions[0]).toMatchObject({ version: 3, publishedAt: null, instructions: `${P.INSTRUCTIONS}\n\nRound to whole numbers.` });
+    expect((await pool.query('SELECT created_by FROM company_skill_versions WHERE skill_id = $1 AND version = 3', [skill.id])).rows[0].created_by).toBe(admin);
+    expect((await P.get(co, p.id)).status).toBe('pending');
+
+    await S.publish(co, skill.id, admin, 3);
+    await S.archive(co, skill.id, admin);
+    await expect(P.approve(co, p.id, second, body)).rejects.toMatchObject({ code: 'archived_skill', status: 409 });
+    expect((await S.get(co, skill.id)).status).toBe('archived');
+
+    await S.publish(co, skill.id, admin, 2);
+    const out = await P.approve(co, p.id, second, body);
+    expect(out).toMatchObject({ created: false, renamed: false, version: 4 });
+    expect(out.skill).toMatchObject({ status: 'published', publishedVersion: 4 });
+    expect(out.skill.versions[0].instructions).toBe(P.INSTRUCTIONS);
+    expect(out.skill.versions[0].description).toBe('Largest amount.');
+    const v4 = (await pool.query('SELECT created_by FROM company_skill_versions WHERE skill_id = $1 AND version = 4', [skill.id])).rows[0];
+    expect(v4.created_by).toBe(second);
+    expect((await S.load(co, member, { id: skill.id })).script.code).toContain('.max()');
   });
 
   it('reject keeps only a tombstone, and the same program is not proposed again; remove clears it', async () => {
@@ -156,7 +187,7 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     const before = (await pool.query("SELECT count(*)::int AS n FROM skill_proposals WHERE status = 'pending'")).rows[0].n;
     expect(await P.sweep({ env: { SKILL_PROPOSAL_DAYS: '7' } })).toBe(before);
     expect((await pool.query('SELECT 1 FROM skill_proposals WHERE id = $1', [q.id])).rows).toEqual([]);
-    expect((await pool.query("SELECT count(*)::int AS n FROM skill_proposals WHERE status = 'approved'")).rows[0].n).toBe(2);
+    expect((await pool.query("SELECT count(*)::int AS n FROM skill_proposals WHERE status = 'approved'")).rows[0].n).toBe(3);
   });
 
   it('wipe all data and account deletion remove the person\'s proposals; shared ones stay for the others', async () => {
@@ -175,7 +206,7 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
 
   it('deleting the company removes its proposals, its skills and their programs', async () => {
     await pool.query('DELETE FROM companies WHERE id = $1', [co]);
-    for (const t of ['skill_proposals', 'company_skill_scripts']) {
+    for (const t of ['skill_proposals', 'company_skill_scripts', 'skill_proposal_skips']) {
       expect((await pool.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, t).toBe(0);
     }
   });

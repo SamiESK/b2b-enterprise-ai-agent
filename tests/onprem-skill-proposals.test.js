@@ -25,8 +25,8 @@ function run(args) {
     'the_company() { echo CO; }',
     `admin_call() { local b="\${3:-}"; if [ "\${b#@}" != "$b" ]; then b="$(cat "\${b#@}")"; fi; printf '%s %s %s\\n' "$1" "$2" "$b" >> ${JSON.stringify(calls)};`,
     '  case "$1 $2" in',
-    `    "GET /companies/CO/skill-proposals") echo '{"pending":1,"limit":200,"days":30,"proposals":[{"id":"${ID}","status":"pending","seen":3,"mayHoldData":true,"description":"Adds up a column."}]}' ;;`,
-    `    "GET /companies/CO/skill-proposals/${ID}") echo '{"proposal":{"status":"pending","seen":3,"people":2,"description":"d","inputs":["CSV"],"columns":["Amount"],"outputs":[],"mayHoldData":false,"dataReasons":[],"program":"print(1)"}}' ;;`,
+    `    "GET /companies/CO/skill-proposals") echo '{"pending":1,"limit":200,"days":30,"notKept":{"count":2},"proposals":[{"id":"${ID}","status":"pending","seen":3,"description":"Adds up a column.\\u001b[2J"}]}' ;;`,
+    `    "GET /companies/CO/skill-proposals/${ID}") echo '{"proposal":{"status":"pending","seen":3,"people":2,"description":"d","inputs":["CSV"],"columns":["Amount"],"outputs":[],"program":"print(1)\\u001b]0;x\\u0007\\nprint(2)\\tz"}}' ;;`,
     `    *approve) echo '{"skill":{"slug":"totals","publishedVersion":1}}' ;;`,
     "    *) echo '{}' ;;",
     '  esac',
@@ -57,13 +57,15 @@ describe('qm-onprem skill-proposals', () => {
     expect(FN).toContain('[[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die');
   });
 
-  it.skipIf(!HAS_JQ)('list shows the flag; show prints the program', () => {
+  it.skipIf(!HAS_JQ)('list shows how many were not kept; show prints the program without terminal control sequences', () => {
     const l = run(['list']);
     expect(l.status).toBe(0);
-    expect(l.stdout).toContain(`${ID}\tpending\tseen 3\tMAY HOLD DATA\tAdds up a column.`);
+    expect(l.stdout).toContain('2 not kept because they may hold data');
+    expect(l.stdout).toContain(`${ID}\tpending\tseen 3\tAdds up a column.?[2J`);
     const s = run(['show', ID]);
     expect(s.stdout).toContain('seen: 3 times by 2 people');
-    expect(s.stdout).toContain('print(1)');
+    expect(s.stdout).toContain('print(1)?]0;x?\nprint(2)\tz');
+    expect(l.stdout + s.stdout).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
   });
 
   it.skipIf(!HAS_JQ)('approve sends the name, description or skill id from a private file and removes it', () => {
@@ -72,12 +74,16 @@ describe('qm-onprem skill-proposals', () => {
     expect(a.stdout).toContain('approved: totals published v1');
     expect(a.log).toBe(`POST /companies/CO/skill-proposals/${ID}/approve {"name":"Monthly \\"totals\\"","description":"Adds up."}\n`);
     expect(a.leftovers.sort()).toEqual(['calls', 'run.sh']);
-    expect(run(['approve', ID, '--skill', SKILL]).log).toContain(`{"skillId":"${SKILL}"}`);
+    expect(run(['approve', ID, '--skill', SKILL, '--description', 'd']).log).toContain(`{"description":"d","skillId":"${SKILL}"}`);
+    const none = run(['approve', ID, '--name', 'Totals']);
+    expect(none.status).not.toBe(0);
+    expect(none.stderr).toContain('--description is needed');
+    expect(none.log).toBe('');
   });
 
   it.skipIf(!HAS_JQ)('refuses a bad id, an approve with neither name nor skill, and an unknown action', () => {
     expect(run(['approve', ID]).status).not.toBe(0);
-    expect(run(['approve', ID, '--skill', 'nope']).status).not.toBe(0);
+    expect(run(['approve', ID, '--skill', 'nope', '--description', 'd']).status).not.toBe(0);
     expect(run(['reject', 'nope']).status).not.toBe(0);
     expect(run(['frob']).status).not.toBe(0);
     const r = run(['reject', ID]);

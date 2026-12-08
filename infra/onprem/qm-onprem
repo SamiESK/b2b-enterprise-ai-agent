@@ -843,12 +843,13 @@ cmd_skill() {
 
 cmd_skill_proposals() {
   load_stack
-  local company action="${1:-list}" id="${2:-}" name="" desc="" skill="" tmp
+  local company action="${1:-list}" id="${2:-}" name="" desc="" skill="" tmp safe
+  safe='def safe: tostring | gsub("[\u0000-\u0008\u000b-\u001f\u007f-\u009f]"; "?");'
   company="$(the_company)"
   case "$action" in
     list)
       admin_call GET "/companies/${company}/skill-proposals" \
-        | jq -r '"\(.pending) waiting (new ones are kept while fewer than \(.limit) wait; unused ones go after \(.days) days)", (.proposals[] | "\(.id)\t\(.status)\tseen \(.seen)\t\(if .mayHoldData then "MAY HOLD DATA" else "-" end)\t\(.description)")'
+        | jq -r "${safe}"' "\(.pending) waiting (new ones are kept while fewer than \(.limit) wait; unused ones go after \(.days) days)", "\(.notKept.count // 0) not kept because they may hold data", (.proposals[] | "\(.id)\t\(.status)\tseen \(.seen)\t\(.description | safe)")'
       return 0
       ;;
     show|approve|reject|remove)
@@ -856,7 +857,7 @@ cmd_skill_proposals() {
       case "$action" in
         show)
           admin_call GET "/companies/${company}/skill-proposals/${id}" \
-            | jq -r '.proposal | "status: \(.status)\nseen: \(.seen) times by \(.people) people\ndescription: \(.description)\nreads: \(.inputs | join(", "))\ncolumns: \(.columns | join(", "))\nmakes: \(.outputs | join(", "))\nmay hold data: \(if .mayHoldData then (.dataReasons | join(" ")) else "no" end)\n\n\(.program // "(no program kept)")"'
+            | jq -r "${safe}"' .proposal | "status: \(.status)\nseen: \(.seen) times by \(.people) people\ndescription: \(.description | safe)\nreads: \(.inputs | join(", ") | safe)\ncolumns: \(.columns | join(", ") | safe)\nmakes: \(.outputs | join(", ") | safe)\n\n\((.program // "(no program kept)") | safe)"'
           ;;
         approve)
           shift 2
@@ -865,10 +866,11 @@ cmd_skill_proposals() {
               --name) name="${2:-}"; shift 2 ;;
               --description) desc="${2:-}"; shift 2 ;;
               --skill) skill="${2:-}"; shift 2 ;;
-              *) die "usage: qm-onprem skill-proposals approve <proposal id> (--name <name> | --skill <skill id>) [--description <text>]" ;;
+              *) die "usage: qm-onprem skill-proposals approve <proposal id> (--name <name> | --skill <skill id>) --description <text>" ;;
             esac
           done
-          [ -n "$name" ] || [ -n "$skill" ] || die "usage: qm-onprem skill-proposals approve <proposal id> (--name <name> | --skill <skill id>) [--description <text>]"
+          [ -n "$name" ] || [ -n "$skill" ] || die "usage: qm-onprem skill-proposals approve <proposal id> (--name <name> | --skill <skill id>) --description <text>"
+          [ -n "$desc" ] || die "--description is needed: write when the skill is to be used (qm-onprem skill-proposals show $id gives a suggestion)"
           [ -z "$skill" ] || [[ "$skill" =~ ^[0-9a-fA-F-]{36}$ ]] || die "--skill takes a skill id (qm-onprem skill)"
           tmp="$(mktemp)"; chmod 600 "$tmp"
           jq -nc --arg name "$name" --arg description "$desc" --arg skillId "$skill" \
@@ -887,7 +889,7 @@ cmd_skill_proposals() {
           ;;
       esac
       ;;
-    *) die "usage: qm-onprem skill-proposals [list|show <id>|approve <id> (--name <name> | --skill <skill id>) [--description <text>]|reject <id>|remove <id>]" ;;
+    *) die "usage: qm-onprem skill-proposals [list|show <id>|approve <id> (--name <name> | --skill <skill id>) --description <text>|reject <id>|remove <id>]" ;;
   esac
   log "proposals are kept only while the skillProposals feature is on (qm-onprem feature skillProposals on)"
 }

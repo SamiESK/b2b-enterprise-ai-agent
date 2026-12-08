@@ -22,7 +22,7 @@ const audits = [];
 let featureOn = true;
 let server;
 let base;
-const proposal = { id: PID, status: 'pending', description: 'Adds up a column.', mayHoldData: true, dataReasons: ['It has an email address in it.'], seen: 3 };
+const proposal = { id: PID, status: 'pending', description: 'Adds up a column.', seen: 3 };
 const skill = { id: '99999999-9999-4999-8999-999999999999', name: 'Totals', publishedVersion: 1 };
 
 beforeAll(async () => {
@@ -33,7 +33,7 @@ beforeAll(async () => {
   fake(paths.proposals, {
     list: async (co) => { calls.push(['list', co]); return { proposals: [proposal], pending: 1, total: 1, limit: 200, days: 30 }; },
     get: async (co, id) => { calls.push(['get', co, id]); return { ...proposal, program: 'print(1)' }; },
-    approve: async (co, id, by, body) => { calls.push(['approve', co, id, by, body]); return { proposal: { ...proposal, status: 'approved' }, skill }; },
+    approve: async (co, id, by, body) => { calls.push(['approve', co, id, by, body]); return { proposal: { ...proposal, status: 'approved' }, skill, created: !body.skillId, renamed: !!(body.skillId && body.name), version: 1 }; },
     reject: async (co, id, by) => { calls.push(['reject', co, id, by]); return { ...proposal, status: 'rejected' }; },
     remove: async (co, id) => { calls.push(['remove', co, id]); return { removed: id }; },
   });
@@ -89,16 +89,23 @@ describe('company admins', () => {
   });
 
   it('list, show, approve with a name and description, reject and remove, each change in the activity log', async () => {
-    expect((await call('GET', E, { role: 'admin' })).body.proposals[0]).toMatchObject({ mayHoldData: true, seen: 3 });
+    expect((await call('GET', E, { role: 'admin' })).body.proposals[0]).toMatchObject({ seen: 3 });
     expect((await call('GET', `${E}/${PID}`, { role: 'admin' })).body.proposal.program).toBe('print(1)');
     const ok = await call('POST', `${E}/${PID}/approve`, { role: 'admin', body: { name: 'Totals', description: 'Adds up.' } });
     expect(ok.body.skill).toEqual(skill);
     expect(calls).toContainEqual(['approve', CO, PID, ME, { name: 'Totals', description: 'Adds up.' }]);
     expect((await call('POST', `${E}/${PID}/reject`, { role: 'admin', body: {} })).body.proposal.status).toBe('rejected');
     expect((await call('DELETE', `${E}/${PID}`, { role: 'admin' })).body).toEqual({ removed: PID });
-    expect(audits.map((a) => a.action)).toEqual(['skill.proposal.approve', 'skill.proposal.reject', 'skill.proposal.remove']);
+    expect(audits.map((a) => a.action)).toEqual(['skill.create', 'skill.publish', 'skill.proposal.approve', 'skill.proposal.reject', 'skill.proposal.remove']);
     expect(audits.every((a) => a.companyId === CO && a.sub === 'sub-1')).toBe(true);
     expect(JSON.stringify(audits)).not.toContain('print(1)');
+  });
+
+  it('approving into an existing skill records the rename, the new draft and the publish like any skill change', async () => {
+    audits.length = 0;
+    await call('POST', `${E}/${PID}/approve`, { role: 'admin', body: { skillId: skill.id, name: 'Totals', description: 'Adds up.' } });
+    expect(audits.map((a) => a.action)).toEqual(['skill.update', 'skill.draft', 'skill.publish', 'skill.proposal.approve']);
+    expect(audits[2]).toMatchObject({ meta: { skillId: skill.id, version: 1 } });
   });
 });
 

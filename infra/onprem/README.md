@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-07 20:19 UTC
+Last updated: 2026-12-08 06:32 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -268,17 +268,18 @@ When the agent solves a request with a calculation in the sandbox, the program
 that worked can be kept as a proposal for a company skill. Nothing becomes a
 skill until it is approved. Proposals are kept only while the
 `skillProposals` feature is on; approved skills are used while `skills` is on.
-The request, the answer, the data and the file names are never kept. A
-proposal is marked "may hold data" when its program has long text values,
-long written-out lists, many large numbers, a very long number or an email
-address: read the program before approving it.
+The request, the answer, the data and the file names are never kept, and the
+text values written into the program (names, emails, phone numbers, ids) are
+replaced by `value_1`, `value_2` and so on. A program that still has id-like
+numbers or written-out data is not kept at all; the list shows how many were
+not kept. Read the program before approving it.
 
 ```bash
 sudo qm-onprem feature skillProposals on
-sudo qm-onprem skill-proposals                          # id, status, times seen, the data mark, description
-sudo qm-onprem skill-proposals show <id>                # the description, inputs, columns, outputs and the program
-sudo qm-onprem skill-proposals approve <id> --name "Totals by region" [--description "..."]
-sudo qm-onprem skill-proposals approve <id> --skill <skill id>   # a new version of an existing skill
+sudo qm-onprem skill-proposals                          # id, status, times seen, description
+sudo qm-onprem skill-proposals show <id>                # the suggested description, inputs, columns, outputs and the program
+sudo qm-onprem skill-proposals approve <id> --name "Totals by region" --description "..."
+sudo qm-onprem skill-proposals approve <id> --skill <skill id> --description "..."   # a new version of a published skill with no open draft
 sudo qm-onprem skill-proposals reject <id>              # keeps only a fingerprint, so it is not proposed again
 sudo qm-onprem skill-proposals remove <id>
 ```

@@ -51,7 +51,7 @@ describe('capture', () => {
     let shown = null;
     const r = await P.capture({ companyId: CO, userId: ME, result: { ...OK, summary: 'North sold 5' }, files: FILES },
       { db, isOn: async () => true, describe: async (program) => { shown = program; return 'Adds up an amount column from a CSV file.'; } });
-    expect(r).toMatchObject({ kept: true, id: 'p1', repeat: false, mayHoldData: false });
+    expect(r).toMatchObject({ kept: true, id: 'p1', repeat: false });
     expect(shown).toContain('input_1.csv');
     const ins = db.log.find((q) => /INSERT INTO skill_proposals/.test(q.sql));
     const all = JSON.stringify(ins.params);
@@ -81,15 +81,62 @@ describe('the description call', () => {
   });
 });
 
+describe('a program that may hold data', () => {
+  it('is not kept at all; only a count goes up, and nothing of the program is logged', async () => {
+    const db = fakeDb();
+    const logged = [];
+    const L = require('../logger');
+    const info = L.info;
+    L.info = (tag, msg) => { logged.push(msg); };
+    let asked = false;
+    try {
+      const r = await P.capture({ companyId: CO, userId: ME, result: { ...OK, program: `${OK.program}\nprint(df[df["Id"] == 40917])` }, files: FILES },
+        { db, isOn: async () => true, describe: async () => { asked = true; return 'x'; } });
+      expect(r).toMatchObject({ kept: false, why: 'may_hold_data', reasons: ['id_number'] });
+    } finally { L.info = info; }
+    expect(asked).toBe(false);
+    expect(db.log.some((q) => /INSERT INTO skill_proposals\b/.test(q.sql))).toBe(false);
+    expect(db.log.map((q) => q.sql).join(' ')).toMatch(/INSERT INTO skill_proposal_skips/);
+    expect(JSON.stringify(db.log)).not.toContain('40917');
+    expect(logged.join(' ')).not.toContain('40917');
+  });
+
+  it('a name in a filter is taken out before anything is stored or sent to the model', async () => {
+    const db = fakeDb();
+    let shown = null;
+    const files = [{ name: 'staff.csv', text: 'Employee,Salary\nFatima Saleh,5100\n' }];
+    const program = 'import pandas as pd\ndf = pd.read_csv("staff.csv")\nprint(df[df["Employee"]=="Fatima Saleh"]["Salary"])';
+    await P.capture({ companyId: CO, userId: ME, result: { ...OK, program }, files }, { db, isOn: async () => true, describe: async (p) => { shown = p; return 'd'; } });
+    const ins = db.log.find((q) => /INSERT INTO skill_proposals\b/.test(q.sql));
+    expect(ins.params[3]).toBe('import pandas as pd\ndf = pd.read_csv("input_1.csv")\nprint(df[df["Employee"]=="value_1"]["Salary"])');
+    expect(JSON.stringify(db.log) + shown).not.toContain('Fatima');
+  });
+});
+
+describe('telling the person', () => {
+  it('adds a fixed note only when the switch is on and the program would be kept', async () => {
+    const on = { isOn: async () => true };
+    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, on)).toBe(P.NOTICE);
+    expect(P.NOTICE).toMatch(/keeps the program used for this calculation, with names and other values taken out/);
+    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, { isOn: async () => false })).toBe('');
+    expect(await P.notice({ companyId: CO, result: { okRuns: 0 }, files: FILES }, on)).toBe('');
+    expect(await P.notice({ companyId: CO, result: { ...OK, program: 'print(40917)' }, files: FILES }, on)).toBe('');
+    expect(await P.notice({ result: OK, files: FILES }, on)).toBe('');
+  });
+});
+
 describe('approval input', () => {
-  const row = { description: 'Adds up a column.' };
-  it('takes the edited name and description, or an existing skill', () => {
-    expect(P.cleanApproval({ name: ' Monthly  total ' }, row)).toEqual({ name: 'Monthly total', slug: undefined, description: 'Adds up a column.', skillId: null });
-    expect(P.cleanApproval({ skillId: CO, description: 'Totals.' }, row)).toMatchObject({ skillId: CO, description: 'Totals.', name: '' });
-    expect(() => P.cleanApproval({}, row)).toThrow(expect.objectContaining({ code: 'no_name' }));
-    expect(() => P.cleanApproval({ name: 'a' }, { description: '' })).toThrow(expect.objectContaining({ code: 'no_description' }));
-    expect(() => P.cleanApproval({ name: 'a', description: 'd'.repeat(301) }, row)).toThrow(expect.objectContaining({ code: 'desc_long' }));
-    expect(() => P.cleanApproval({ skillId: 'nope' }, row)).toThrow(expect.objectContaining({ code: 'bad_skill' }));
+  it('takes the name and the description the admin wrote, or an existing skill', () => {
+    expect(P.cleanApproval({ name: ' Monthly  total ', description: ' Adds up  a column. ' })).toEqual({ name: 'Monthly total', slug: undefined, description: 'Adds up a column.', skillId: null });
+    expect(P.cleanApproval({ skillId: CO, description: 'Totals.' })).toMatchObject({ skillId: CO, description: 'Totals.', name: '' });
+    expect(() => P.cleanApproval({ description: 'd' })).toThrow(expect.objectContaining({ code: 'no_name' }));
+    expect(() => P.cleanApproval({ name: 'a', description: 'd'.repeat(301) })).toThrow(expect.objectContaining({ code: 'desc_long' }));
+    expect(() => P.cleanApproval({ skillId: 'nope', description: 'd' })).toThrow(expect.objectContaining({ code: 'bad_skill' }));
+  });
+
+  it('never takes the model-written description on its own: the admin has to send one', () => {
+    expect(() => P.cleanApproval({ name: 'a' }, { description: 'Adds up a column.' })).toThrow(expect.objectContaining({ code: 'no_description', status: 400 }));
+    expect(() => P.cleanApproval({ name: 'a', description: '   ' })).toThrow(expect.objectContaining({ code: 'no_description' }));
   });
 
   it('expires after SKILL_PROPOSAL_DAYS, 30 days unless set', () => {
@@ -147,6 +194,8 @@ describe('wiring', () => {
     const ai = read('routes/ai.js');
     expect(ai).toContain("require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files,");
     expect(ai).toContain('program: _skill && _skill.script ? _skill.script.code : null');
+    expect(ai).toContain("_proposalNote = await require('../skillProposals').notice({ company: req.company, result: _an.result, files: _an.files })");
+    expect(ai).toContain("res.write(`data: ${JSON.stringify({ type: 'chunk', content: _proposalNote })}\\n\\n`);");
   });
 
   it('a person\'s proposals go when the account goes and with "wipe all data"', () => {
