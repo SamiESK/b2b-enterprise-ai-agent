@@ -26,7 +26,8 @@ agent, and get help rewriting it.
   the `arabicText` company switch on, Arabic words match however they are
   spelled (alef forms, taa marbuta, alef maqsura, diacritics, tatweel,
   Arabic-Indic digits, and the article "al" in the question), using a search
-  index the database keeps on the normalized text (no stored copy).
+  index the database keeps on the normalized text (no stored copy). The index
+  is built only on a server where a company has the switch on.
 - Transforms send the note text to the AI and put the rewritten text back.
 - Outside services: the AI provider, for transforms and answers.
 

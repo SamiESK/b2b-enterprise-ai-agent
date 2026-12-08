@@ -67,19 +67,44 @@ describe('Arabic search text is normalized the same way for the query and the st
   it('they are built after the server starts listening, in the background, never inside the migrations', () => {
     const fs = require_('node:fs');
     expect(fs.readFileSync(require_.resolve('../migrations'), 'utf8')).not.toMatch(/SearchIndexes/);
-    expect(fs.readFileSync(require_.resolve('../index'), 'utf8')).toMatch(/startBackgroundJobs\(\);\s*if \(mayMigrate\) require\('\.\/textNormalize'\)\.buildSearchIndexes\(\)\.catch\(/);
+    expect(fs.readFileSync(require_.resolve('../index'), 'utf8')).toMatch(/startBackgroundJobs\(\);\s*if \(mayMigrate\) require\('\.\/textNormalize'\)\.buildSearchIndexesInBackground\(\);/);
+  });
+
+  it('a server where no company has the switch on builds nothing: no lock is taken and no index is made', async () => {
+    const sql = [];
+    const client = { query: async (q, params) => { sql.push([q, params]); return { rows: [] }; }, release: () => sql.push(['release']) };
+    const r = await T.buildSearchIndexes({ pool: { connect: async () => client }, log: { warn: () => {} } });
+    expect(r).toEqual({ made: [], problems: [], skipped: 'unused' });
+    expect(sql[0]).toEqual(['SELECT 1 FROM company_features WHERE feature = $1 AND enabled LIMIT 1', ['arabicText']]);
+    expect(sql.slice(1)).toEqual([['release']]);
+  });
+
+  it('turning the switch on for a company starts the build in the background, only where the server may change its database', async () => {
+    const fs = require_('node:fs');
+    expect(fs.readFileSync(require_.resolve('../routes/admin'), 'utf8')).toMatch(/const r = await companyFeatures\.set\(company\.id, req\.body\);[\s\S]*?if \(r\.changed\.includes\('arabicText'\) && r\.features\.arabicText\.on\) require\('\.\.\/textNormalize'\)\.buildSearchIndexesInBackground\(\);\s*res\.json\(/);
+    const calls = [];
+    const build = async () => { calls.push('build'); return { made: [] }; };
+    expect(T.buildSearchIndexesInBackground({ env: {}, build })).toBe(null);
+    expect(T.buildSearchIndexesInBackground({ env: { RUN_MIGRATIONS: 'false' }, build })).toBe(null);
+    await T.buildSearchIndexesInBackground({ env: { RUN_MIGRATIONS: 'true' }, build });
+    await T.buildSearchIndexesInBackground({ env: { ECS_CONTAINER_METADATA_URI_V4: 'x' }, build });
+    expect(calls).toEqual(['build', 'build']);
+    const warn = [];
+    const failed = await T.buildSearchIndexesInBackground({ env: { RUN_MIGRATIONS: 'true' }, build: async () => { throw new Error('db down'); }, log: { warn: (m) => warn.push(m) } });
+    expect(failed).toBe(null);
+    expect(warn).toEqual(['[DB] search indexes not built: db down']);
   });
 
   it('one server builds them at a time, with a lock timeout so a long transaction cannot hold it forever', async () => {
     const sql = [];
-    const client = { query: async (q) => { sql.push(q); if (/pg_try_advisory_lock/.test(q)) return { rows: [{ ok: true }] }; if (/FROM pg_extension/.test(q)) return { rows: [] }; return { rows: [] }; }, release: () => sql.push('release') };
+    const client = { query: async (q) => { sql.push(q); if (/FROM company_features/.test(q)) return { rows: [{ '?column?': 1 }] }; if (/pg_try_advisory_lock/.test(q)) return { rows: [{ ok: true }] }; if (/FROM pg_extension/.test(q)) return { rows: [] }; return { rows: [] }; }, release: () => sql.push('release') };
     await T.buildSearchIndexes({ pool: { connect: async () => client }, lockTimeoutMs: 5000, log: { warn: () => {} } });
-    expect(sql[0]).toMatch(/pg_try_advisory_lock/);
+    expect(sql[1]).toMatch(/pg_try_advisory_lock/);
     expect(sql).toContain('SET lock_timeout = 5000');
     expect(sql.slice(-3)).toEqual(['RESET lock_timeout', 'SELECT pg_advisory_unlock($1)', 'release']);
     const busy = [];
     const other = { query: async (q) => { busy.push(q); return { rows: [{ ok: false }] }; }, release: () => busy.push('release') };
-    expect((await T.buildSearchIndexes({ pool: { connect: async () => other } })).skipped).toBe(true);
+    expect((await T.buildSearchIndexes({ pool: { connect: async () => other } })).skipped).toBe('busy');
     expect(busy.some((q) => /CREATE INDEX|SET lock_timeout/.test(q))).toBe(false);
   });
 });

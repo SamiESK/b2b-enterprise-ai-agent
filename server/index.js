@@ -465,7 +465,7 @@ async function start() {
   httpServer = app.listen(PORT, '0.0.0.0', () => {
     logger.info('server', `QuickMind API listening on port ${PORT}`);
     startBackgroundJobs();
-    if (mayMigrate) require('./textNormalize').buildSearchIndexes().catch((e) => logger.warn('db', `search indexes not built: ${e.message}`));
+    if (mayMigrate) require('./textNormalize').buildSearchIndexesInBackground();
     require('./scheduledTaskRunner').startScheduledTaskRunner();
     try { require('./openrouterClient').prewarmConnection(); } catch {}
   });

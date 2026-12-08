@@ -219,7 +219,9 @@ sudo qm-onprem feature arabicText on   # right-to-left Arabic in made files, Ara
 ```
 
 The server applies a change within 30 seconds; apps follow within about 10
-minutes. Nothing stored is deleted: turning a feature back on shows it again.
+minutes. Turning `arabicText` on for the first company also starts building
+its search indexes in the background, without stopping writes; a server where
+no company has it on builds none. Nothing stored is deleted: turning a feature back on shows it again.
 With more than one company on the server, set `QM_COMPANY=<company id>`.
 
 ### Prompt library

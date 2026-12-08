@@ -1166,6 +1166,7 @@ async function generatePptx(spec, images = [], { theme } = {}) {
   const box = _pptBox(th);
   _pptMasters(pptx, th, box);
   const dir = _direction(spec);
+  const texts = [];
 
   const usedImages = new Set();
   const explicit = _specHasExplicitImage(spec);
@@ -1174,13 +1175,14 @@ async function generatePptx(spec, images = [], { theme } = {}) {
   const room = () => count < PPTX_LIMITS.slides;
 
   const title = _pptText(spec.title, 200);
-  if (title) { _pptCoverSlide(pptx, th, box, 'QM_TITLE', title, _pptText(spec.subtitle, 300), dir); count++; }
+  if (title) { texts.push(title, _pptText(spec.subtitle, 300)); _pptCoverSlide(pptx, th, box, 'QM_TITLE', title, _pptText(spec.subtitle, 300), dir); count++; }
 
   for (const raw of _pptSlidesOf(spec)) {
     if (!room()) break;
     const layout = String(raw.layout || '').toLowerCase();
     const sTitle = _pptText(raw.title || raw.heading, 200);
     if (layout === 'title' || layout === 'section' || layout === 'closing') {
+      texts.push(sTitle, _pptText(raw.subtitle || raw.body, 300));
       const s = _pptCoverSlide(pptx, th, box, layout === 'section' ? 'QM_SECTION' : layout === 'closing' ? 'QM_CLOSING' : 'QM_TITLE', sTitle, _pptText(raw.subtitle || raw.body, 300), dir);
       if (raw.notes) s.addNotes(_pptText(raw.notes, 4000));
       count++;
@@ -1194,6 +1196,7 @@ async function generatePptx(spec, images = [], { theme } = {}) {
     }
     const table = _pptTableRows(raw.table);
     const base = { title: sTitle, paras: _pptParagraphs(raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000), dir };
+    texts.push(sTitle, ...base.paras.map((p) => p.text), ...(table ? [...(table.headers || []), ...table.rows.flat()] : []));
     if (table && table.rows.length > PPTX_LIMITS.tableRows) {
       for (let at = 0; at < table.rows.length && room(); at += PPTX_LIMITS.tableRows) {
         const part = { ...table, rows: table.rows.slice(at, at + PPTX_LIMITS.tableRows) };
@@ -1216,7 +1219,7 @@ async function generatePptx(spec, images = [], { theme } = {}) {
 
   if (!count) _pptCoverSlide(pptx, th, box, 'QM_TITLE', 'Presentation', '');
   const out = await pptx.write({ outputType: 'nodebuffer', compression: true });
-  return dir ? _pptOneParagraphProps(out) : out;
+  return dir && texts.some((t) => _hasArabic(t) || _isRtl(dir, t)) ? _pptOneParagraphProps(out) : out;
 }
 
 async function _pptOneParagraphProps(buffer) {

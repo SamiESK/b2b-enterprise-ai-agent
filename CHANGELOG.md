@@ -31,7 +31,7 @@ An entry:
 - Requested by: GOFSCO
 - Area: server
 - Needs: server update; the `arabicText` switch on (`qm-onprem feature arabicText on`) for the search and file parts
-- Effect: The AI is told to answer the user in the language they wrote in (any language); a draft, reply or fix of existing text keeps the language of the thread or text unless the user names one. With the switch on: memory and notes keyword search work in Arabic (normalized spelling; the next start builds search indexes concurrently, without rewriting any table); made Word, PowerPoint and Excel files set mainly Arabic text right-to-left, with Arial for Arabic words in PowerPoint; made PDFs draw Arabic readably with an embedded Noto Naskh Arabic font. Off by default: files and search are as before. Issue #120.
+- Effect: The AI is told to answer the user in the language they wrote in (any language); a draft, reply or fix of existing text keeps the language of the thread or text unless the user names one. With the switch on: memory and notes keyword search work in Arabic (normalized spelling; search indexes are built concurrently, without rewriting any table, and only on a server where a company has the switch on); made Word, PowerPoint and Excel files set mainly Arabic text right-to-left, with Arial for Arabic words in PowerPoint (a deck with no Arabic is made exactly as before); made PDFs draw Arabic readably with an embedded Noto Naskh Arabic font. Off by default: files and search are as before, and no search index is built. Issues #120, #218.
 - Pull request: #127
 
 ## v1.2.0-rc.2, 2026-12-05

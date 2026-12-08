@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -126,6 +126,18 @@ describe('PowerPoint files with Arabic', () => {
     expect(en).not.toMatch(/rtl="1"/);
     expect(en).not.toContain('lang="ar-SA"');
     expect(await zipText(f.buffer, 'ppt/slides/slide1.xml')).toMatch(/rtl="1"/);
+  });
+
+  it('a deck with no Arabic is not opened again after it is made, even when the switch is on', async () => {
+    const open = vi.spyOn(JSZip, 'loadAsync');
+    try {
+      await generateFile({ type: 'pptx', direction: 'auto', title: 'Q3 report', slides: [{ title: 'Summary', body: 'Revenue **rose** 18%', table: { headers: ['Region', 'Sales'], rows: [['North', '1200']] } }] });
+      expect(open).not.toHaveBeenCalled();
+      await generateFile(spec);
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      open.mockRestore();
+    }
   });
 
   it('without a direction no slide is right-to-left', async () => {

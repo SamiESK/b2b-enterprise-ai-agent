@@ -86,14 +86,22 @@ async function ensureSearchIndexes(query, { log = console } = {}) {
 
 const SEARCH_INDEX_LOCK_KEY = 727274120;
 
+async function featureInUse(query) {
+  const { rows } = await query('SELECT 1 FROM company_features WHERE feature = $1 AND enabled LIMIT 1', [FEATURE]);
+  return rows.length > 0;
+}
+
 async function buildSearchIndexes({ pool = require('./db').pool, lockTimeoutMs = 120000, log = console } = {}) {
   const c = await pool.connect();
   let locked = false;
   try {
+    if (!(await featureInUse((sql, params) => c.query(sql, params)))) return { made: [], problems: [], skipped: 'unused' };
     locked = (await c.query('SELECT pg_try_advisory_lock($1) AS ok', [SEARCH_INDEX_LOCK_KEY])).rows[0].ok === true;
-    if (!locked) return { made: [], problems: [], skipped: true };
+    if (!locked) return { made: [], problems: [], skipped: 'busy' };
     await c.query(`SET lock_timeout = ${Math.max(1000, Math.floor(Number(lockTimeoutMs) || 0))}`);
-    return await ensureSearchIndexes((sql, params) => c.query(sql, params), { log });
+    const r = await ensureSearchIndexes((sql, params) => c.query(sql, params), { log });
+    if (r.made.length && typeof log.info === 'function') log.info(`[DB] Arabic search indexes built: ${r.made.join(', ')}`);
+    return r;
   } finally {
     if (locked) {
       try { await c.query('RESET lock_timeout'); } catch { }
@@ -103,10 +111,17 @@ async function buildSearchIndexes({ pool = require('./db').pool, lockTimeoutMs =
   }
 }
 
+const mayBuildIndexes = (env = process.env) => Boolean(env.ECS_CONTAINER_METADATA_URI_V4) || env.RUN_MIGRATIONS === 'true';
+
+function buildSearchIndexesInBackground({ env = process.env, build = buildSearchIndexes, log = console } = {}) {
+  if (!mayBuildIndexes(env)) return null;
+  return Promise.resolve().then(() => build({ log })).catch((e) => { log.warn(`[DB] search indexes not built: ${e.message}`); return null; });
+}
+
 async function enabledFor(company, { isOn } = {}) {
   if (!company || !company.id) return false;
   const check = isOn || require('./companyFeatures').isOn;
   try { return (await check(company.id, FEATURE)) === true; } catch { return false; }
 }
 
-module.exports = { FEATURE, normalizeSearch, keywordWords, stripArabicPrefix, isArabicWord, enabledFor, SQL_FUNCTION, SEARCH_EXPR, SEARCH_INDEXES, SEARCH_TEXT_MIGRATIONS, ensureSearchIndexes, buildSearchIndexes, ARABIC_STOPWORDS };
+module.exports = { FEATURE, normalizeSearch, keywordWords, stripArabicPrefix, isArabicWord, enabledFor, SQL_FUNCTION, SEARCH_EXPR, SEARCH_INDEXES, SEARCH_TEXT_MIGRATIONS, ensureSearchIndexes, buildSearchIndexes, buildSearchIndexesInBackground, mayBuildIndexes, featureInUse, ARABIC_STOPWORDS };

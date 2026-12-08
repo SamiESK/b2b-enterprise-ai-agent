@@ -32,6 +32,10 @@ each chat. Users open the Memory view when they want to check or correct it.
   the article "al" is ignored in the question, so "المستشفي" finds
   "مستشفى". The database normalizes with one SQL function and keeps a search index on
   it; no normalized copy is stored and the memory tables are not rewritten.
+  The indexes are built only on a server where at least one company has the
+  switch on: in the background after the server starts, or as soon as the
+  switch is turned on. They are built concurrently, so the tables keep taking
+  writes. Until they are ready, Arabic keyword search works without them.
 - Each user's memory is private to that user.
 - Outside services: the AI provider takes the notes (Anthropic for GOFSCO).
   Embeddings stay on the server.

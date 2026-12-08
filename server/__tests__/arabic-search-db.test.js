@@ -28,7 +28,6 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
     delete process.env.DB_HOST;
     pool = require('../db').pool;
     await require('../migrations').runMigrations();
-    await require('../textNormalize').buildSearchIndexes({ pool, log: { warn: () => {} } });
     require('../aiServices').getEmbedding = async () => { throw new Error('no embeddings in this test'); };
     M = require('../memory');
     T = require('../textNormalize');
@@ -41,6 +40,19 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
     try { await pool.end(); } catch { }
     try { await admin.query(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`); await admin.end(); } catch { }
     if (endTurn) await endTurn();
+  });
+
+  const searchIndexes = async () => (await pool.query(`SELECT c.relname, i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname LIKE '%_search_trgm' ORDER BY c.relname`)).rows;
+
+  it('a server where no company has the switch on builds no search index, at boot or later', async () => {
+    const co = (await pool.query(`INSERT INTO companies (name, seats) VALUES ('Off Co', 5) RETURNING id`)).rows[0].id;
+    await require('../companyFeatures').set(co, { arabicText: false, voice: true });
+    expect(await T.buildSearchIndexes({ pool, log: { warn: () => {} } })).toEqual({ made: [], problems: [], skipped: 'unused' });
+    expect(await searchIndexes()).toEqual([]);
+    const { rows: [l] } = await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND objid = 727274120 AND objsubid = 1`);
+    expect(l.n).toBe(0);
+    const co2 = (await pool.query(`INSERT INTO companies (name, seats) VALUES ('On Co', 5) RETURNING id`)).rows[0].id;
+    await require('../companyFeatures').set(co2, { arabicText: true });
   });
 
   it('the migration adds only the function and expression indexes: no table, and no vector index, is rewritten, and it runs again without change', async () => {
@@ -66,6 +78,49 @@ describe.skipIf(!URL_)('Arabic keyword search in memory, against a real database
     const { rows: ixs } = await pool.query(`SELECT c.relname, i.indisvalid, pg_get_indexdef(i.indexrelid) AS def FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname LIKE '%_search_trgm' ORDER BY c.relname`);
     expect(ixs.map((r) => [r.relname, r.indisvalid])).toEqual([['idx_memory_chunks_search_trgm', true], ['idx_notes_search_trgm', true], ['idx_user_memory_search_trgm', true]]);
     for (const r of ixs) expect(r.def).toMatch(/USING gin \(qm_search_text\(/);
+  }, 120000);
+
+  it('while the indexes are built, the tables keep taking writes: only a share update exclusive lock is held, and no table is rewritten', async () => {
+    const { Client } = require('pg');
+    const files = async () => (await pool.query(`SELECT relname, pg_relation_filenode(oid::regclass) AS f FROM pg_class WHERE relname IN ('user_memory', 'memory_chunks', 'notes') ORDER BY relname`)).rows;
+    for (const ix of T.SEARCH_INDEXES) await pool.query(`DROP INDEX IF EXISTS ${ix.name}`);
+    const before = await files();
+    const open = new Client({ connectionString: ownUrl() });
+    const writer = new Client({ connectionString: ownUrl() });
+    await open.connect();
+    await writer.connect();
+    try {
+      await open.query('BEGIN');
+      await open.query(`INSERT INTO user_memory (user_id, content, memory_type) VALUES ($1, 'معاملة مفتوحة', 'fact')`, [userId]);
+      const building = T.buildSearchIndexes({ pool, log: { warn: () => {} } });
+      let waiting = null;
+      for (let i = 0; i < 100 && !waiting; i++) {
+        const { rows } = await pool.query(`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'CREATE INDEX CONCURRENTLY%' AND wait_event_type = 'Lock'`);
+        waiting = rows[0] || null;
+        if (!waiting) await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(waiting).toBeTruthy();
+      const { rows: held } = await pool.query(`SELECT c.relname, l.mode FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+        WHERE l.pid = $1 AND l.granted AND c.relname IN ('user_memory', 'memory_chunks', 'notes')`, [waiting.pid]);
+      expect(held.length).toBeGreaterThan(0);
+      for (const h of held) expect(h.mode, h.relname).toBe('ShareUpdateExclusiveLock');
+      await writer.query(`SET lock_timeout = '2s'`);
+      await writer.query(`INSERT INTO user_memory (user_id, content, memory_type) VALUES ($1, 'كتابة اثناء البناء', 'fact')`, [userId]);
+      await writer.query(`INSERT INTO memory_chunks (user_id, source_type, content) VALUES ($1, 'file', 'كتابة اثناء البناء')`, [userId]);
+      await writer.query(`INSERT INTO notes (user_id, title, body) VALUES ($1, 'اثناء البناء', 'كتابة')`, [userId]);
+      await writer.query(`UPDATE user_memory SET content = content WHERE user_id = $1`, [userId]);
+      await open.query('COMMIT');
+      const built = await building;
+      expect(built.made.sort()).toEqual(['idx_memory_chunks_search_trgm', 'idx_notes_search_trgm', 'idx_user_memory_search_trgm']);
+    } finally {
+      try { await open.query('ROLLBACK'); } catch { }
+      await open.end();
+      await writer.end();
+    }
+    expect((await searchIndexes()).map((r) => r.indisvalid)).toEqual([true, true, true]);
+    expect(await files()).toEqual(before);
+    const { rows: [l] } = await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND objid = 727274120 AND objsubid = 1`);
+    expect(l.n).toBe(0);
   }, 120000);
 
   it('the Arabic search expression can use its index', async () => {

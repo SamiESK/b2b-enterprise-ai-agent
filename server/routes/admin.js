@@ -747,6 +747,7 @@ router.put('/companies/:id/features', async (req, res) => {
         summary: `${title}: turned ${on ? 'on' : 'off'} by your provider`, meta: { feature: k, on, by: 'provider' },
       });
     }
+    if (r.changed.includes('arabicText') && r.features.arabicText.on) require('../textNormalize').buildSearchIndexesInBackground();
     res.json({ features: r.features, changed: r.changed });
   } catch (e) { companyError(res, e, 'features/set'); }
 });
