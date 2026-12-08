@@ -428,7 +428,7 @@ function register(deps) {
   let _overlayChatConvId = null;
   let _overlayStreamReq = null;
 
-  ipcMain.on('overlay-chat:send', async (_, { text, attachments, fileContext, selectedApps, meetingContext, screenCtx }) => {
+  ipcMain.on('overlay-chat:send', async (_, { text, attachments, fileContext, selectedApps, meetingContext, screenCtx, canvas }) => {
     const win = state.mainWindow;
     if (!win || win.isDestroyed() || !text?.trim()) return;
     const _attach = require('../lib/attachPayload').build({ attachments, fileContext });
@@ -531,6 +531,7 @@ function register(deps) {
 
     if (capturedScreenContext) payload.screenContext = capturedScreenContext;
     if (capturedScreenCapture && !payload.screenCapture) payload.screenCapture = capturedScreenCapture;
+    if (canvas && canvas.open === true) payload.canvas = { open: true, version: Number(canvas.version) || 0 };
 
     if (_overlayChatAborted) return;
 
@@ -569,6 +570,8 @@ function register(deps) {
         } else if (event.type === 'file_ready') {
           console.log(`[file] file_ready received → forwarding to overlay: ${event.file?.filename} (${event.file?.size} bytes)`);
           state.sendToWindow(win, 'overlay-chat:file-ready', event.file);
+        } else if (event.type === 'canvas_updated') {
+          state.sendToWindow(win, 'canvas:updated', { conversationId: _sendConvId, canvas: event.canvas });
         } else if (event.type === 'images') {
           _overlayImages = event.images;
           state.sendToWindow(win, 'overlay-chat:images', { images: event.images });
@@ -723,13 +726,20 @@ function register(deps) {
     _overlayChatAborted = true;
     if (_overlayStreamReq) { try { _overlayStreamReq.destroy(); } catch {} _overlayStreamReq = null; }
   });
-  ipcMain.on('overlay-chat:new',    () => { _overlayChatHistory = []; _overlayChatConvId = null; });
+  ipcMain.on('overlay-chat:new',    () => { _overlayChatHistory = []; _overlayChatConvId = null; state.sendToWindow(state.mainWindow, 'canvas:chat-changed', {}); });
+  ipcMain.handle('overlay-chat:canvas-conv', (_, arg) => {
+    const want = arg && typeof arg.conversationId === 'string' ? arg.conversationId : '';
+    if (want && /^[\w-]{1,128}$/.test(want)) _overlayChatConvId = want;
+    if (!_overlayChatConvId) _overlayChatConvId = `qm_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    return _overlayChatConvId;
+  });
   ipcMain.on('overlay-chat:resume', (_, arg) => {
     const msgs = Array.isArray(arg) ? arg : (arg && Array.isArray(arg.msgs) ? arg.msgs : []);
     _overlayChatHistory = [...msgs];
     if (arg && !Array.isArray(arg) && typeof arg.conversationId === 'string' && /^qm_[\w-]{1,120}$/.test(arg.conversationId)) {
       _overlayChatConvId = arg.conversationId;
     }
+    state.sendToWindow(state.mainWindow, 'canvas:chat-changed', {});
   });
 
   return { saveToChatHistory };
