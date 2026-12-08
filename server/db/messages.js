@@ -6,12 +6,12 @@ async function getConversationMessages(convId, limit = 200, { latest = false } =
   const res = await pool.query(
     latest
       ? `SELECT * FROM (
-           SELECT role, content, context_label, context_icon, images, sources, created_at, position FROM messages
+           SELECT role, content, context_label, context_icon, images, sources, pictures, created_at, position FROM messages
            WHERE conversation_id = $1
            ORDER BY position DESC
            LIMIT $2
          ) recent ORDER BY position ASC`
-      : `SELECT role, content, context_label, context_icon, images, sources, created_at FROM messages
+      : `SELECT role, content, context_label, context_icon, images, sources, pictures, created_at FROM messages
          WHERE conversation_id = $1
          ORDER BY position ASC
          LIMIT $2`,
@@ -34,6 +34,7 @@ async function getConversationMessages(convId, limit = 200, { latest = false } =
       ...(r.context_icon ? { ctxIcon: r.context_icon } : {}),
       ...(Array.isArray(r.images) && r.images.length ? { images: r.images } : {}),
       ...(Array.isArray(r.sources) && r.sources.length ? { sources: r.sources } : {}),
+      ...(Array.isArray(r.pictures) && r.pictures.length ? { pictures: r.pictures } : {}),
       ...(r.created_at ? { ts: r.created_at.toISOString() } : {}),
     };
   });
@@ -103,4 +104,44 @@ async function appendToLastAnswer(convId, userId, text, { expectTail = '' } = {}
   return true;
 }
 
-module.exports = { getConversationMessages, appendExchange, appendToLastAnswer };
+async function appendAssistant(convId, userId, text, { sources = null } = {}) {
+  if (!convId || !userId || typeof text !== 'string' || !text) return null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const conv = await client.query('SELECT id FROM conversations WHERE id = $1 AND user_id = $2 FOR UPDATE', [convId, userId]);
+    if (!conv.rows.length) { await client.query('ROLLBACK'); return null; }
+    const posRes = await client.query('SELECT COALESCE(MAX(position), -1) AS max_pos FROM messages WHERE conversation_id = $1', [convId]);
+    const pos = Number(posRes.rows[0].max_pos) + 1;
+    await client.query(
+      `INSERT INTO messages (conversation_id, role, content, position, sources) VALUES ($1, 'assistant', $2, $3, $4::jsonb)`,
+      [convId, text, pos, (sources && sources.length) ? JSON.stringify(sources) : null]);
+    await client.query(
+      `UPDATE conversations SET message_count = COALESCE(message_count, 0) + 1, last_result = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2`,
+      [convId, userId, text.slice(0, 1000)]);
+    await client.query('COMMIT');
+    return pos;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function setLastAnswerPictures(convId, userId, pictures) {
+  const list = require('../answerPictures').forHistory(pictures);
+  if (!convId || !userId || !list.length) return false;
+  const res = await pool.query(
+    `UPDATE messages m SET pictures = $3::jsonb
+       FROM (SELECT m2.id FROM messages m2 JOIN conversations c ON c.id = m2.conversation_id
+              WHERE m2.conversation_id = $1 AND c.user_id = $2 AND m2.role = 'assistant'
+              ORDER BY m2.position DESC LIMIT 1) last
+      WHERE m.id = last.id
+      RETURNING m.id`,
+    [convId, userId, JSON.stringify(list)]
+  );
+  return res.rows.length > 0;
+}
+
+module.exports = { getConversationMessages, appendExchange, appendToLastAnswer, appendAssistant, setLastAnswerPictures };

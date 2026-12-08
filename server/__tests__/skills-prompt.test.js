@@ -83,7 +83,7 @@ describe('reading the SKILL field', () => {
   });
 
   it('both answer paths yield a skill event only when skills are offered', () => {
-    expect(ENGINE.match(/if \(routingOpts\.skills && _parseSkillField\(_firstLine\)\) yield \{ type: 'skill', name: _parseSkillField\(_firstLine\) \};/g) || []).toHaveLength(2);
+    expect(ENGINE.match(/if \(routingOpts\.skills && _parseSkillField\(_takeUnmet\(_firstLine\)\.line\)\) yield \{ type: 'skill', name: _parseSkillField\(_takeUnmet\(_firstLine\)\.line\) \};/g) || []).toHaveLength(2);
     expect(ENGINE.match(/if \(routingOpts\.skills && h\.skillName\) yield \{ type: 'skill', name: h\.skillName \};/g) || []).toHaveLength(2);
   });
 });

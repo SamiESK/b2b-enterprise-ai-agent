@@ -31,6 +31,10 @@ SANDBOX_FROM_BUNDLE=0
 SANDBOX_RUNTIME="${SANDBOX_RUNTIME:-runsc}"
 GVISOR_RELEASE="${GVISOR_RELEASE:-20261116}"
 GVISOR_KEY_FPR=6F1DF85E3A71C24918E727D56FC6D554E32BD943
+CENTRAL_LOGS="${CENTRAL_LOGS:-off}"
+LOGS_MAX_GB="${LOGS_MAX_GB:-10}"
+UNITS="${QM_UNITS:-/etc/systemd/system}"
+DOCKER_SOCK="${QM_DOCKER_SOCK:-/var/run/docker.sock}"
 PRIMARY="${ADDRESSES%% *}"
 
 write_host_conf() {
@@ -51,11 +55,12 @@ load_stack() {
   . "$STACK/bin/common.sh"
   dc() {
     [ -f "$DATA/compose.env" ] || write_compose_env
+    write_logs_env
     write_sandbox_env
     write_data_source_cas
     docker compose -p quickmind \
-      -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" \
-      --env-file "$DATA/compose.env" --env-file "$SANDBOX_PIN_FILE" --env-file "$DATA/sandbox.env" "$@"
+      -f "$STACK/compose.yaml" -f "$STACK/compose.selfhost.yaml" -f "$STACK/compose.onprem.yaml" -f "$STACK/compose.logs.yaml" \
+      --env-file "$DATA/logs.env" --env-file "$DATA/compose.env" --env-file "$SANDBOX_PIN_FILE" --env-file "$DATA/sandbox.env" "$@"
   }
 }
 
@@ -503,6 +508,7 @@ cmd_install() {
   wait_health "$API_TAG"
   migrate_sandbox_pin
   start_sandbox
+  logs_follow_conf
 }
 
 cmd_update() {
@@ -529,7 +535,160 @@ cmd_update() {
   wait_health "$tag"
   migrate_sandbox_pin
   start_sandbox
+  logs_follow_conf
   docker image prune -af >/dev/null
+}
+
+logs_follow_conf() {
+  [ "$CENTRAL_LOGS" = on ] || return 0
+  ( start_central_logs ) || log "WARNING: the central logs did not start; everything else is installed. Fix the cause, then: sudo qm-onprem central-logs on"
+}
+
+write_logs_env() {
+  local out=discard
+  case "$CENTRAL_LOGS" in
+    on) out=stdout ;;
+    off) ;;
+    *) die "CENTRAL_LOGS is on or off" ;;
+  esac
+  mkdir -p "$DATA"
+  ( umask 077; printf 'CADDY_ACCESS_LOG=%s\nDOCKER_SOCK_GID=%s\n' "$out" "$(stat -c %g "$DOCKER_SOCK" 2>/dev/null || echo 0)" > "$DATA/logs.env" )
+}
+
+logs_secret() {
+  local pw
+  mkdir -p "$ETC" "$DATA/env"
+  chmod 700 "$DATA/env"
+  ( umask 077; touch "$GENERATED" )
+  chmod 600 "$GENERATED"
+  pw="$(setting "$GENERATED" GRAFANA_ADMIN_PASSWORD)"
+  if [ -z "$pw" ]; then
+    pw="$(openssl rand -hex 24)"
+    printf "GRAFANA_ADMIN_PASSWORD='%s'\n" "$pw" >> "$GENERATED"
+    log "generated GRAFANA_ADMIN_PASSWORD in ${GENERATED}"
+  fi
+  ( umask 077; printf "GF_SECURITY_ADMIN_PASSWORD='%s'\n" "$pw" > "$DATA/env/grafana.env" )
+}
+
+logs_timer() {
+  local unit
+  if [ "$1" = on ]; then
+    for unit in qm-logs-guard.service qm-logs-guard.timer; do
+      install -m 644 "$STACK/systemd/$unit" "$UNITS/$unit"
+    done
+    systemctl daemon-reload
+    systemctl enable --now qm-logs-guard.timer >/dev/null
+  else
+    systemctl disable --now qm-logs-guard.timer >/dev/null 2>&1 || true
+    rm -f "$UNITS/qm-logs-guard.service" "$UNITS/qm-logs-guard.timer"
+    systemctl daemon-reload
+  fi
+}
+
+grafana_login_ok() {
+  local code
+  code="$(printf '{"user":"admin","password":"%s"}' "$(setting "$GENERATED" GRAFANA_ADMIN_PASSWORD)" \
+    | curl -sS -o /dev/null -w '%{http_code}' --max-time 5 -H 'Content-Type: application/json' --data @- http://127.0.0.1:3000/login 2>/dev/null)" || return 1
+  [ "$code" = 200 ]
+}
+
+start_central_logs() {
+  logs_secret
+  mkdir -p "$DATA/loki" "$DATA/grafana" "$DATA/alloy"
+  chown 10001:10001 "$DATA/loki"
+  chown 472:0 "$DATA/grafana"
+  chown 473:473 "$DATA/alloy"
+  chmod 700 "$DATA/loki" "$DATA/grafana" "$DATA/alloy"
+  log "start the central logs: loki + alloy + grafana (pinned by digest)"
+  dc up -d --quiet-pull loki alloy grafana
+  dc up -d caddy
+  logs_timer on
+  for _ in $(seq 1 60); do
+    curl -fsS --max-time 3 http://127.0.0.1:3000/api/health >/dev/null 2>&1 && break
+    sleep 2
+  done
+  if ! grafana_login_ok; then
+    setting "$GENERATED" GRAFANA_ADMIN_PASSWORD \
+      | dc exec -T grafana grafana cli --homepath /usr/share/grafana admin reset-admin-password --password-from-stdin >/dev/null 2>&1 || true
+    grafana_login_ok || log "WARNING: the search screen does not accept GRAFANA_ADMIN_PASSWORD yet: sudo qm-onprem logs grafana"
+  fi
+  log "central logs on, kept 30 days, at most ${LOGS_MAX_GB} GB. Search screen: ssh -L 3000:127.0.0.1:3000 <user>@<server>, then http://127.0.0.1:3000, user admin, password: sudo grep GRAFANA_ADMIN_PASSWORD ${GENERATED}"
+}
+
+stop_central_logs() {
+  dc rm -sf loki alloy grafana >/dev/null 2>&1 || true
+  dc up -d caddy
+  logs_timer off
+  log "central logs off. The stored logs stay in $DATA/loki and are no longer trimmed after 30 days; to delete them: sudo qm-onprem central-logs purge --yes"
+}
+
+logs_purge() {
+  [ "$CENTRAL_LOGS" = off ] || die "the central logs are on; turn them off first: sudo qm-onprem central-logs off"
+  [ "${1:-}" = --yes ] || die "purge deletes every stored log line and the search screen's settings ($DATA/loki, $DATA/alloy, $DATA/grafana). Run it again with --yes to go ahead"
+  dc rm -sf loki alloy grafana >/dev/null 2>&1 || true
+  rm -rf "${DATA:?}/loki" "${DATA:?}/alloy" "${DATA:?}/grafana" "${DATA:?}/env/grafana.env"
+  log "central logs deleted: $DATA/loki, $DATA/alloy and $DATA/grafana are gone. Turning the layer on again starts an empty store"
+}
+
+loki_api() {
+  dc exec -T grafana curl -fsS --max-time 60 -X "$1" "http://loki:3100$2"
+}
+
+logs_cutoff() {
+  local used=$(( $1 / 1048576 + 1 )) cap=$(( $2 / 1048576 )) oldest="$3" now="$4" keep
+  keep=$(( (now - oldest) * cap * 8 / (used * 10) ))
+  [ "$keep" -ge 86400 ] || keep=86400
+  printf '%s' "$(( now - keep ))"
+}
+
+logs_guard() {
+  [ "$CENTRAL_LOGS" = on ] || return 0
+  if ! [[ "$LOGS_MAX_GB" =~ ^[1-9][0-9]{0,4}$ ]]; then die "LOGS_MAX_GB is the store's ceiling in whole GB, at least 1"; fi
+  local used cap now oldest cutoff all='%7Bservice%3D~%22.%2B%22%7D'
+  used="$(du -sb "$DATA/loki" | cut -f1)"
+  cap=$(( LOGS_MAX_GB * 1073741824 ))
+  [ "$used" -gt "$cap" ] || return 0
+  if loki_api GET /loki/api/v1/delete | jq -e 'any(.[]; .status == "received")' >/dev/null 2>&1; then
+    log "the log store is above ${LOGS_MAX_GB} GB; an earlier delete is still being processed"
+    return 0
+  fi
+  now="$(date +%s)"
+  oldest="$(loki_api GET "/loki/api/v1/query_range?query=${all}&direction=forward&limit=1&start=$(( now - 2678400 ))&end=${now}" \
+    | jq -r '[.data.result[].values[][0]] | min // empty')"
+  oldest="${oldest:0:10}"
+  [[ "$oldest" =~ ^[0-9]{10}$ ]] || { log "WARNING: the log store is above ${LOGS_MAX_GB} GB and its oldest line could not be read"; return 0; }
+  cutoff="$(logs_cutoff "$used" "$cap" "$oldest" "$now")"
+  if [ "$cutoff" -le "$oldest" ]; then
+    log "WARNING: the log store is above ${LOGS_MAX_GB} GB with one day or less in it: raise LOGS_MAX_GB"
+    return 0
+  fi
+  loki_api POST "/loki/api/v1/delete?query=${all}&start=$(( now - 2678400 ))&end=${cutoff}" >/dev/null
+  log "the log store is above ${LOGS_MAX_GB} GB: lines before $(date -u -d "@${cutoff}" '+%Y-%m-%d %H:%M UTC') are being deleted"
+}
+
+logs_status() {
+  echo "central logs: ${CENTRAL_LOGS} (CENTRAL_LOGS in onprem.conf), kept 30 days, at most ${LOGS_MAX_GB} GB"
+  [ "$CENTRAL_LOGS" = on ] || return 0
+  echo "store: $(du -sh "$DATA/loki" 2>/dev/null | cut -f1) in $DATA/loki"
+  echo "disk ceiling check: $(systemctl is-active qm-logs-guard.timer 2>/dev/null || true)"
+  dc ps loki alloy grafana
+  echo "search screen: http://127.0.0.1:3000 on this server (ssh -L 3000:127.0.0.1:3000 <user>@<server>)"
+}
+
+cmd_central_logs() {
+  case "${1:-status}" in
+    on|off)
+      write_host_conf
+      load_stack
+      take_lock
+      set_conf CENTRAL_LOGS "$1"
+      CENTRAL_LOGS="$1"
+      if [ "$1" = on ]; then start_central_logs; else stop_central_logs; fi ;;
+    status) load_stack; logs_status ;;
+    guard) load_stack; logs_guard ;;
+    purge) shift; load_stack; take_lock; logs_purge "$@" ;;
+    *) die "usage: qm-onprem central-logs [status|on|off|purge --yes]" ;;
+  esac
 }
 
 wait_health() {
@@ -557,6 +716,8 @@ cmd_status() {
   echo "fingerprint: $("$STACK/bin/onprem-cert.sh" --fingerprint 2>/dev/null || echo 'none yet')"
   echo "== analysis sandbox =="
   sandbox_status
+  echo "== central logs =="
+  logs_status
   echo "== containers =="
   dc ps
 }
@@ -780,6 +941,142 @@ cmd_prompt() {
   log "people see the library only while the promptLibrary feature is on (qm-onprem feature promptLibrary on)"
 }
 
+brand_logo_upload() {
+  local company="$1" file="$2" tok hdr out code rc=0
+  tok="$(setting "$SETTINGS" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || tok="$(setting "$GENERATED" ADMIN_API_TOKEN)"
+  [ -n "$tok" ] || die "no ADMIN_API_TOKEN in $SETTINGS or $GENERATED"
+  hdr="$(mktemp)"; out="$(mktemp)"
+  chmod 600 "$hdr"
+  {
+    printf 'x-admin-token: %s\n' "$tok"
+    printf 'content-type: application/octet-stream\n'
+  } > "$hdr"
+  code="$(curl -sS --max-time "${ADMIN_TIMEOUT:-60}" -o "$out" -w '%{http_code}' -X PUT -H "@$hdr" \
+    --data-binary "@$file" "http://127.0.0.1:5000/api/admin/companies/${company}/brand-kit/logo")" || rc=$?
+  rm -f "$hdr"
+  if [ "$rc" != 0 ]; then rm -f "$out"; die "the API did not answer"; fi
+  case "$code" in
+    2??) cat "$out"; rm -f "$out" ;;
+    *) local msg; msg="$(jq -r '.error // empty' "$out" 2>/dev/null || true)"; rm -f "$out"; die "the API answered $code: $msg" ;;
+  esac
+}
+
+brand_show() {
+  jq -r '.brandKit | if . == null then "brand kit: not set (files have the plain look)" else
+    "brand kit: \(if .enabled then "on" else "off (files have the plain look)" end)",
+    "primary colour: \(.primary // "not set")",
+    "accent colour: \(.accent // "not set")",
+    "heading font: \(.headingFont // "not set")",
+    "body font: \(.bodyFont // "not set")",
+    "PDF fonts: \(.pdfFonts.heading) for headings, \(.pdfFonts.body) for text",
+    "footer line: \(.footer // "not set")",
+    "logo: \(if .logo then "\(.logo.type), \(.logo.width) x \(.logo.height) pixels, \(.logo.bytes) bytes" else "not set" end)",
+    "logo on every slide: \(if .logoOnEverySlide then "yes" else "no (title slide only)" end)"
+  end'
+}
+
+cmd_brand() {
+  load_stack
+  local company sub="${1:-show}" body='{}' file size given=0
+  company="$(the_company)"
+  case "$sub" in
+    show)
+      admin_call GET "/companies/${company}/brand-kit" | brand_show
+      return 0
+      ;;
+    set)
+      shift
+      while [ $# -gt 0 ]; do
+        [ $# -ge 2 ] || die "$1 needs a value"
+        case "$1" in
+          --primary) body="$(jq -c --arg v "$2" '.primary = $v' <<<"$body")" ;;
+          --accent) body="$(jq -c --arg v "$2" '.accent = $v' <<<"$body")" ;;
+          --heading-font) body="$(jq -c --arg v "$2" '.headingFont = $v' <<<"$body")" ;;
+          --body-font) body="$(jq -c --arg v "$2" '.bodyFont = $v' <<<"$body")" ;;
+          --footer) body="$(jq -c --arg v "$2" '.footer = $v' <<<"$body")" ;;
+          --logo-on-every-slide)
+            case "$2" in
+              on) body="$(jq -c '.logoOnEverySlide = true' <<<"$body")" ;;
+              off) body="$(jq -c '.logoOnEverySlide = false' <<<"$body")" ;;
+              *) die "--logo-on-every-slide takes on or off" ;;
+            esac
+            ;;
+          *) die "usage: qm-onprem brand set [--primary '#RRGGBB'] [--accent '#RRGGBB'] [--heading-font <font>] [--body-font <font>] [--footer <text>] [--logo-on-every-slide on|off]" ;;
+        esac
+        given=1; shift 2
+      done
+      [ "$given" = 1 ] || die "usage: qm-onprem brand set [--primary '#RRGGBB'] [--accent '#RRGGBB'] [--heading-font <font>] [--body-font <font>] [--footer <text>] [--logo-on-every-slide on|off]"
+      admin_call PUT "/companies/${company}/brand-kit" "$body" | brand_show
+      ;;
+    logo)
+      file="${2:-}"
+      [ -n "$file" ] || die "usage: qm-onprem brand logo <file.png|file.jpg> | logo --remove"
+      if [ "$file" = "--remove" ]; then
+        admin_call PUT "/companies/${company}/brand-kit" '{"logo": null}' | brand_show
+      else
+        if [ ! -f "$file" ] || [ ! -r "$file" ]; then die "no readable file at $file"; fi
+        size="$(wc -c < "$file")"
+        [ "$size" -le 1048576 ] || die "the logo can be up to 1 MB; this file has $size bytes"
+        brand_logo_upload "$company" "$file" | brand_show
+      fi
+      ;;
+    on|off)
+      body="$(jq -cn --argjson on "$([ "$sub" = on ] && echo true || echo false)" '{enabled: $on}')"
+      admin_call PUT "/companies/${company}/brand-kit" "$body" | brand_show
+      ;;
+    remove)
+      admin_call DELETE "/companies/${company}/brand-kit" >/dev/null
+      say "removed: the brand kit (files have the plain look again)"
+      return 0
+      ;;
+    *) die "usage: qm-onprem brand [show | set --primary '#RRGGBB' --accent '#RRGGBB' --heading-font <font> --body-font <font> --footer <text> | logo <file> | logo --remove | on | off | remove]" ;;
+  esac
+  log "the next file the agent makes uses it; files already made do not change"
+}
+
+web_search_show() {
+  jq -r '.webSearch | "blocked sites:   \(if (.blocked | length) > 0 then (.blocked | join(", ")) else "none" end)",
+    "preferred sites: \(if (.preferred | length) > 0 then (.preferred | join(", ")) else "none" end)",
+    "location:        \(if .location then "\(if .location.city then "\(.location.city), " else "" end)\(.location.country)" else "not set" end)"'
+}
+
+cmd_web_search() {
+  load_stack
+  local company action="${1:-show}" key cur body missing
+  company="$(the_company)"
+  case "$action" in
+    show)
+      admin_call GET "/companies/${company}/web-search" | web_search_show
+      return 0
+      ;;
+    block|unblock|prefer|unprefer)
+      shift
+      [ "$#" -gt 0 ] || die "usage: qm-onprem web-search $action <site> [site ...]"
+      case "$action" in block|unblock) key=blocked ;; *) key=preferred ;; esac
+      cur="$(admin_call GET "/companies/${company}/web-search")"
+      if [ "$action" = block ] || [ "$action" = prefer ]; then
+        body="$(printf '%s' "$cur" | jq -c --arg k "$key" '{($k): ((.webSearch[$k] + ($ARGS.positional | map(ascii_downcase))) | unique)}' --args "$@")"
+      else
+        missing="$(printf '%s' "$cur" | jq -r --arg k "$key" '.webSearch[$k] as $have | $ARGS.positional | map(ascii_downcase) | map(select(. as $d | $have | index($d) | not)) | join(", ")' --args "$@")"
+        [ -z "$missing" ] || die "not in the $key list: $missing"
+        body="$(printf '%s' "$cur" | jq -c --arg k "$key" '{($k): (.webSearch[$k] - ($ARGS.positional | map(ascii_downcase)))}' --args "$@")"
+      fi
+      ;;
+    location)
+      if [ "${2:-}" = "--clear" ]; then
+        body='{"location": null}'
+      else
+        [[ "${2:-}" =~ ^[A-Za-z]{2}$ ]] || die "usage: qm-onprem web-search location <country code> [city] | location --clear"
+        body="$(jq -cn --arg c "$2" --arg t "${3:-}" '{location: {country: ($c | ascii_upcase), city: (if $t == "" then null else $t end)}}')"
+      fi
+      ;;
+    *) die "usage: qm-onprem web-search [show|block <site>...|unblock <site>...|prefer <site>...|unprefer <site>...|location <country code> [city]|location --clear]" ;;
+  esac
+  admin_call PUT "/companies/${company}/web-search" "$body" | web_search_show
+  say "the server uses it within 30 seconds"
+}
+
 skill_body() {
   local file="$1" filter="$2" tmp
   [ -f "$file" ] || die "no such file: $file"
@@ -888,11 +1185,14 @@ case "${1:-}" in
   agent-name)  shift; cmd_agent_name "$@" ;;
   admin-page)  shift; cmd_admin_page "$@" ;;
   prompt)      shift; cmd_prompt "$@" ;;
+  brand)       shift; cmd_brand "$@" ;;
   skill)       shift; cmd_skill "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
   usage-export) shift; cmd_usage_export "$@" ;;
   library)     shift; cmd_library "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|skill [list|add|draft|file|publish|archive]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]}" >&2; exit 1 ;;
+  web-search)  shift; cmd_web_search "$@" ;;
+  central-logs) shift; cmd_central_logs "$@" ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|web-search [show|block|unblock|prefer|unprefer <site>...|location <country> [city]|location --clear]|central-logs [status|on|off|purge --yes]|skill [list|add|draft|file|publish|archive]}" >&2; exit 1 ;;
 esac
