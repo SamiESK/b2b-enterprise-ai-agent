@@ -110,6 +110,19 @@ def _font_folders():
     return set(glob.glob(os.path.join(tempfile.gettempdir(), 'weasyprint-*')))
 
 
+def plain_pdf(path):
+    import io
+    from pypdf import PdfReader, PdfWriter
+    with open(path, 'rb') as f:
+        data = f.read()
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(data)))
+    buf = io.BytesIO()
+    writer.write(buf)
+    with open(path, 'wb') as f:
+        f.write(buf.getvalue())
+    return path
+
+
 def html_to_pdf(html, out='page.pdf'):
     import weasyprint
     before = _font_folders()
@@ -118,7 +131,7 @@ def html_to_pdf(html, out='page.pdf'):
     finally:
         for folder in _font_folders() - before:
             shutil.rmtree(folder, ignore_errors=True)
-    return out
+    return plain_pdf(out)
 
 
 def _pdfium_lib():
@@ -248,7 +261,7 @@ def dot_to(source, out='diagram.svg', engine='dot'):
         cgraph.agclose(graph)
     with open(out, 'wb') as f:
         f.write(body)
-    return out
+    return plain_pdf(out) if out.lower().endswith('.pdf') else out
 
 
 def map_shapes(level='countries', where=None):

@@ -64,7 +64,8 @@ function systemPrompt(files) {
     + 'python-pptx (PowerPoint), openpyxl and xlsxwriter (Excel), pandas, numpy, scipy, scikit-learn, statsmodels, sympy, networkx, duckdb, beautifulsoup4, lxml, jinja2, tabulate, '
     + 'shapely and pyshp. Helpers, from the module sandbox_tools:\n'
     + '- html_to_pdf(html, "name.pdf") and html_to_png(html, "name.png") turn a page you write in HTML and CSS into a PDF or a picture (WeasyPrint: no JavaScript; '
-    + 'a page loads only data: URLs and files in the current folder). pdf_to_png(pdf, "name.png", page=1) turns a PDF page into a picture.\n'
+    + 'a page loads only data: URLs and files in the current folder). pdf_to_png(pdf, "name.png", page=1) turns a PDF page into a picture. '
+    + 'A PDF with compressed object streams is refused; html_to_pdf and dot_to save without them, and plain_pdf("name.pdf") rewrites any other PDF without them.\n'
     + '- dot_to(dot_text, "name.svg") draws a Graphviz diagram from DOT text as .svg, .png or .pdf. Child processes are not allowed, so the dot command and graphviz render() and pipe() do not run.\n'
     + '- map_shapes("countries") and map_shapes("regions", where=lambda r: r["admin"] == "Jordan") return (fields, shapely shape) pairs to draw with matplotlib, from the Natural Earth files in '
     + '/opt/naturalearth (country fields NAME, ISO_A3, CONTINENT; region fields name, admin). When you draw a map, say in your reply that the borders come from Natural Earth and are not official.\n'
@@ -74,8 +75,10 @@ function systemPrompt(files) {
     + 'Nothing else is there, and nothing can be installed or downloaded. '
     + 'When the task needs a library or data that is not there, do not make a weaker stand-in: reply in plain words with what is missing, by name, and stop.\n'
     + 'Save the result in the current folder under a short clear name. Allowed types: PNG, JPEG, SVG, PDF, DOCX, XLSX, PPTX, CSV, TXT. '
-    + 'Every file is checked by its content, not its name. A file of another type, an Office file with macros, an SVG with a script or a link outside the file, '
-    + `a PDF that runs something when opened, or a file over ${_n(sandbox.LIMITS.OUT_FILE_MAX_BYTES)} bytes is refused, and the tool result tells you which and why. `
+    + 'Every file is checked by its content, not its name. A file of another type, an Office file with macros, outside links (web links too), embedded objects, '
+    + 'or fields and formulas that call out, a PDF with actions, links or attached files, an SVG with a script or a link outside the file, '
+    + 'a CSV cell that starts with =, +, - or @ and is not a number, '
+    + `or a file over ${_n(sandbox.LIMITS.OUT_FILE_MAX_BYTES)} bytes is refused, and the tool result tells you which and why. Write a web address as plain text. `
     + `Make ONE file, or up to ${MAX_PICTURES} PNG pictures: ${ONE_FILE}, so anything more is not sent. `
     + 'Delete helper files before the program ends (os.remove), so only the result is left in the folder.\n'
     + 'The user\'s files, when there are any, are text files in the current folder: read them by their exact names. Spreadsheet sheets are CSV files named "<file> - <sheet>.csv". '

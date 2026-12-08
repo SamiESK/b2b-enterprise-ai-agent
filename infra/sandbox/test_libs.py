@@ -155,6 +155,19 @@ class LibrariesTest(unittest.TestCase):
         self.assertEqual(rightmost[0], SEEN_INITIAL)
         self.assertTrue(any('NotoSans' in c[1] and c[0] == 'T' for c in chars), chars)
 
+    def test_a_pdf_with_object_streams_is_refused_and_the_helpers_save_without_them(self):
+        code = TOOLS + (
+            "import weasyprint\n"
+            "weasyprint.HTML(string='<p>raw</p>').write_pdf('raw.pdf')\n"
+            "weasyprint.HTML(string='<p>fixed</p>').write_pdf('fixed.pdf')\nplain_pdf('fixed.pdf')\n"
+            "html_to_pdf('<p>page <a href=\"#x\">jump</a></p><p id=\"x\">x</p>', 'page.pdf')\n"
+            "dot_to('digraph { a -> b }', 'graph.pdf')\n"
+        )
+        r = runner.run_job(code, [], self.conf, 0, output_files=True)
+        self.assertTrue(r['ok'], r)
+        self.assertEqual(self.types(r), {'fixed.pdf': 'pdf', 'page.pdf': 'pdf', 'graph.pdf': 'pdf'}, r)
+        self.assertEqual({f['name']: f['reason'] for f in r['refused']}, {'raw.pdf': 'unchecked'})
+
     def test_html_becomes_a_pdf_with_arabic_joined_and_right_to_left(self):
         code = TOOLS + PAGE + "import os\nprint(html_to_pdf(html, 'report.pdf'))\nprint('threads', len(os.listdir('/proc/self/task')))\n"
         r = self.make(code)
