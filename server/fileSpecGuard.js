@@ -1,5 +1,7 @@
 'use strict';
 
+const { checkDiagram, diagramNote } = require('./diagramLayout');
+
 const THIN_TEXT_CHARS = 200;
 
 const _NOT_CONTENT = new Set(['type', 'filename', 'title', 'heading', 'caption', 'image', 'name', 'headers', 'level', 'toc', 'titlePage', 'pageNumbers', 'pages', 'landscape', 'widths', 'headerFill', 'theme']);
@@ -43,7 +45,7 @@ function contentComesLater(command) {
   return _LATER.test(c) || _LATER_2.test(c);
 }
 
-const SLIDE_LAYOUTS = ['title', 'section', 'bullets', 'two-columns', 'picture', 'big-number', 'table', 'chart', 'closing'];
+const SLIDE_LAYOUTS = ['title', 'section', 'bullets', 'two-columns', 'picture', 'big-number', 'table', 'chart', 'diagram', 'closing'];
 const _LAYOUT_KEYS = new Set(SLIDE_LAYOUTS.map((l) => l.replace(/[^a-z]/g, '')));
 const _HEX = /^#?([0-9a-f]{6})$/i;
 const _FONT = /^[A-Za-z0-9 .'-]{1,40}$/;
@@ -122,9 +124,29 @@ function _theme(v) {
   return Object.keys(out).length ? out : undefined;
 }
 
-function _section(sec) {
+const _NOTES = new WeakMap();
+const _DRAWN = { pptx: 'pptx', ppt: 'pptx', powerpoint: 'pptx', slides: 'pptx', deck: 'pptx', presentation: 'pptx', docx: 'docx' };
+
+function _diagram(out, notes, where, drawn, typeName) {
+  if (!('diagram' in out)) return;
+  const res = checkDiagram(out.diagram);
+  if (res.ok && drawn) { out.diagram = res.diagram; return; }
+  delete out.diagram;
+  const list = Array.isArray(out.bullets) ? out.bullets : (typeof out.bullets === 'string' && out.bullets.trim() ? out.bullets.split('\n') : []);
+  if (res.labels.length) out.bullets = [...list, ...res.labels];
+  const reason = res.ok ? `${typeName} files hold no editable shapes` : res.reason;
+  notes.push(diagramNote(reason, where));
+}
+
+function _where(title, word) {
+  const t = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : '';
+  return t ? `${word} "${t.length > 60 ? `${t.slice(0, 60)}...` : t}"` : '';
+}
+
+function _section(sec, notes, drawn, typeName) {
   if (!_isObj(sec)) return sec;
   const out = { ...sec };
+  _diagram(out, notes, _where(out.heading, 'in'), drawn, typeName);
   if ('level' in out) { const n = Math.round(Number(out.level)); _set(out, 'level', n >= 1 && n <= 3 ? n : undefined); }
   if ('numbered' in out) _set(out, 'numbered', _items(out.numbered));
   if ('callout' in out) _set(out, 'callout', _note(out.callout, 'title'));
@@ -135,9 +157,12 @@ function _section(sec) {
   return out;
 }
 
-function _slide(sl) {
+function _slide(sl, notes, drawn, typeName) {
   if (!_isObj(sl)) return sl;
   const out = { ...sl };
+  _diagram(out, notes, _where(out.title || out.heading, 'on the slide'), drawn, typeName);
+  if (out.diagram && !['title', 'section', 'closing'].includes(String(out.layout || '').toLowerCase())) out.layout = 'diagram';
+  if (!out.diagram && String(out.layout || '').toLowerCase() === 'diagram') delete out.layout;
   if ('layout' in out) {
     const key = String(out.layout == null ? '' : out.layout).toLowerCase().replace(/[^a-z]/g, '');
     _set(out, 'layout', _LAYOUT_KEYS.has(key) ? SLIDE_LAYOUTS.find((l) => l.replace(/[^a-z]/g, '') === key) : undefined);
@@ -158,20 +183,34 @@ function cleanSpec(spec) {
   for (const k of ['header', 'footer']) { if (k in out) _set(out, k, typeof out[k] === 'string' ? _str(out[k], 200) : undefined); }
   if ('pages' in out) { const n = Number(out.pages); _set(out, 'pages', Number.isInteger(n) && n >= 1 && n <= 500 ? n : undefined); }
   if ('theme' in out) _set(out, 'theme', _theme(out.theme));
-  if (Array.isArray(out.sections)) out.sections = out.sections.map(_section);
-  if (Array.isArray(out.slides)) out.slides = out.slides.map(_slide);
+  const notes = [];
+  const type = String(out.type || '').trim().toLowerCase().replace(/^\./, '');
+  const kind = _DRAWN[type];
+  const typeName = (type === 'md' || type === 'markdown' ? 'Markdown' : type.toUpperCase()) || 'These';
+  if (Array.isArray(out.sections)) out.sections = out.sections.map((x) => _section(x, notes, !!kind, typeName));
+  if (Array.isArray(out.slides)) out.slides = out.slides.map((x) => _slide(x, notes, kind === 'pptx', typeName));
+  if (notes.length) _NOTES.set(out, notes);
   return out;
 }
 
 const _MADE = new WeakMap();
 
+function specNotes(spec) {
+  return (spec && typeof spec === 'object' && _NOTES.get(spec)) || [];
+}
+
 function recordMade(buffer, info) {
-  if (buffer && typeof buffer === 'object') _MADE.set(buffer, info);
+  if (buffer && typeof buffer === 'object') _MADE.set(buffer, { ...(_MADE.get(buffer) || {}), ...info });
 }
 
 function madeNote(buffer) {
   const info = buffer && typeof buffer === 'object' ? _MADE.get(buffer) : null;
-  if (!info || !info.asked) return '';
+  if (!info) return '';
+  return [_pageNote(info), ...(info.notes || [])].filter(Boolean).join(' ');
+}
+
+function _pageNote(info) {
+  if (!info.asked) return '';
   const n = (count) => `${count} page${count === 1 ? '' : 's'}`;
   if (info.type === 'docx') return `Word sets the page count when it opens the file, so the ${n(info.asked)} asked for could not be checked here.`;
   if (info.pages === info.asked) return '';
@@ -189,4 +228,4 @@ function noteFor(reason) {
   return '';
 }
 
-module.exports = { THIN_TEXT_CHARS, SLIDE_LAYOUTS, specWantsImages, contentSize, emptyFileReason, contentComesLater, noteFor, cleanSpec, recordMade, madeNote };
+module.exports = { THIN_TEXT_CHARS, SLIDE_LAYOUTS, specWantsImages, contentSize, emptyFileReason, contentComesLater, noteFor, cleanSpec, specNotes, recordMade, madeNote };

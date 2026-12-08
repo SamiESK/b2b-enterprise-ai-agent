@@ -27,13 +27,20 @@ An entry:
 
 ## Unreleased
 
-### 2026-12-07  Pictures and charts shown in the answer
+### 2026-12-07  Editable diagrams in PowerPoint and Word
 - Requested by: GOFSCO
-- Area: server, desktop
+- Area: server | desktop | docs
 - Needs: server update, app update
+- Effect: A slide or a Word section can hold a flow chart, org chart, timeline, cycle, layer diagram or 2x2 matrix. In PowerPoint every box and arrow is a real shape that can be clicked and edited, in the deck colours. In Word the diagram is built as a table. A diagram that is too big or broken becomes a bullet list and the answer says why. Files without a diagram look as before.
+- Issue: #173, #172
+- Pull request: #206
+
+### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
+- Requested by: GOFSCO
+### 2026-12-07  Pictures and charts shown in the answer
+- Area: server, desktop
 - Effect: a chart made by data analysis shows as a picture under the answer, in the Chats view and the strip, instead of only as a file to download. A click opens it larger, with Save and Copy. Reopening the chat shows the pictures again for 24 hours; after that a placeholder says the picture is no longer kept. An older app with the new server still gets the file card; the new app with an older server works as before.
 - Pull request: #196
-### 2026-12-07  Richer Word and PowerPoint layouts, real tables, honest page counts
 - Area: server | docs
 - Needs: server update
 - Effect: Word files can have heading levels, bullet and numbered lists, a table of contents, callouts, quotes, key figures, a page header and footer with page numbers, landscape sections and styled tables. Decks can use slide layouts (two columns, big number, picture, table, chart and more) and one theme of colours and fonts. All of it stays editable in Word and PowerPoint. A table the AI wrote as lines with "|" is now a real table and appears once. "Add a title page" in a PDF or Word file makes a page of its own, and when a PDF cannot have the number of pages asked for, the answer says how many it has. Key figures and big numbers follow the chart rule: they hold only numbers someone gave or a source holds, never made-up ones. A Word table of contents lists the headings on opening without asking to update fields. Two plain lines with a "|" stay text. Files that use none of this look as before.
