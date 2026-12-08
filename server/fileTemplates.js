@@ -31,6 +31,7 @@ const REFUSALS = {
   fields: 'The file has a Word field that loads or links to something outside the file when it is opened or updated (such as INCLUDETEXT, INCLUDEPICTURE, LINK, DDE or a HYPERLINK to a file or network path). Remove the field, or select it and press Ctrl+Shift+F9 to turn it into plain text, and upload it again.',
   formulas: 'The workbook has a formula that reaches outside the file (DDE, WEBSERVICE, RTD, IMAGE, CALL or REGISTER, or a reference to another workbook). Replace it with its value and upload it again.',
   excel_extras: 'The workbook has charts, pivot tables or slicers, which would be lost when it is filled. Remove them, or keep them in a separate workbook.',
+  unreadable: 'A part of the file is written in a way that cannot be checked. Open the file in Word, Excel or PowerPoint, save it again under a new name and upload that copy.',
   too_many_markers: `A template can have up to ${MARKERS_MAX} placeholders.`,
 };
 
@@ -104,6 +105,113 @@ function unpack(buf) {
 
 const _xml = (parts, name) => (parts.has(name) ? parts.get(name).toString('utf8') : '');
 
+const XML_NAME_RE = /\.(xml|vml|rels)$/i;
+
+function _looksXml(data) {
+  return data.subarray(0, 64).toString('latin1').replace(/[\0\xff\xfe\xef\xbb\xbf]/g, '').trimStart().startsWith('<');
+}
+
+function _xmlText(data, name) {
+  if (!data.length) return '';
+  let wide = true;
+  let s;
+  if (data[0] === 0xff && data[1] === 0xfe) s = data.toString('utf16le', 2);
+  else if (data[0] === 0xfe && data[1] === 0xff) s = Buffer.from(data.subarray(2, data.length - (data.length % 2))).swap16().toString('utf16le');
+  else if (data[0] === 0x3c && data[1] === 0) s = data.toString('utf16le');
+  else if (data[0] === 0 && data[1] === 0x3c) s = Buffer.from(data.subarray(0, data.length - (data.length % 2))).swap16().toString('utf16le');
+  else { wide = false; s = data.toString('utf8').replace(/^\ufeff/, ''); }
+  const said = /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*["']([^"']*)["']/i.exec(s.slice(0, 200));
+  if (said && !(wide ? /^utf-?16/i : /^(utf-?8|(us-)?ascii|iso-8859-\d+|windows-125\d)$/i).test(said[1].trim())) throw refuse('unreadable', `${name} is saved as ${said[1].trim().slice(0, 20) || 'an unknown encoding'}, not UTF-8 or UTF-16`);
+  if (s.includes('\u0000') || !s.trimStart().startsWith('<')) throw refuse('unreadable', `${name} is not saved as UTF-8 or UTF-16`);
+  return s;
+}
+
+const TAG_RE = /<(\/?)([^\s<>/"'=]+)((?:\s+[^\s<>/"'=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/y;
+const ATTR_RE = /([^\s<>/"'=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const _local = (n) => n.slice(n.lastIndexOf(':') + 1);
+
+function* _lex(xml, name) {
+  const bad = (what) => refuse('unreadable', `${what} in ${name}`);
+  let i = 0;
+  while (i < xml.length) {
+    const lt = xml.indexOf('<', i);
+    if (lt < 0) { yield { text: xml.slice(i) }; return; }
+    if (lt > i) yield { text: xml.slice(i, lt) };
+    const until = (open, close, what) => {
+      const end = xml.indexOf(close, lt + open.length);
+      if (end < 0) throw bad(what);
+      return end;
+    };
+    if (xml.startsWith('<!--', lt)) {
+      i = until('<!--', '-->', 'a comment that is never closed') + 3;
+    } else if (xml.startsWith('<?', lt)) {
+      i = until('<?', '?>', 'a processing instruction that is never closed') + 2;
+    } else if (xml.startsWith('<![CDATA[', lt)) {
+      const end = until('<![CDATA[', ']]>', 'a CDATA section that is never closed');
+      yield { cdata: xml.slice(lt + 9, end) };
+      i = end + 3;
+    } else if (xml.startsWith('<!', lt)) {
+      throw bad('a document type declaration');
+    } else {
+      TAG_RE.lastIndex = lt;
+      const m = TAG_RE.exec(xml);
+      if (!m) throw bad('markup that cannot be read');
+      yield { tag: m[2], local: _local(m[2]), close: !!m[1], empty: !!m[4], raw: m[3] };
+      i = lt + m[0].length;
+    }
+  }
+}
+
+function _attrs(t) {
+  const out = [];
+  for (const a of t.raw.matchAll(ATTR_RE)) {
+    if (!/^xmlns(:|$)/.test(a[1])) out.push({ local: _local(a[1]), value: _decode(a[2] != null ? a[2] : a[3]) });
+  }
+  return out;
+}
+
+function _attr(t, local) {
+  const a = _attrs(t).find((x) => x.local === local);
+  return a ? a.value : null;
+}
+
+function _elementTexts(xml, name, locals) {
+  const out = [];
+  let inside = null;
+  let text = '';
+  for (const t of _lex(xml, name)) {
+    if (t.tag == null) {
+      if (inside) text += t.cdata != null ? t.cdata : _decode(t.text);
+    } else if (!inside) {
+      if (!t.close && !t.empty && locals.includes(t.local)) { inside = t.tag; text = ''; }
+    } else if (t.close && t.tag === inside) {
+      out.push(text);
+      inside = null;
+    }
+  }
+  if (inside) out.push(text);
+  return out;
+}
+
+function _imageParts(parts) {
+  const defaults = [];
+  const overrides = [];
+  const plain = (n) => { try { return decodeURIComponent(n); } catch { return n; } };
+  const key = (n) => plain(String(n)).replace(/^\/+/, '').toLowerCase();
+  for (const t of _lex(_xmlText(parts.get('[Content_Types].xml'), '[Content_Types].xml'), '[Content_Types].xml')) {
+    if (t.tag == null || t.close) continue;
+    const type = _attr(t, 'ContentType') || '';
+    if (t.local === 'Default') defaults.push({ ext: String(_attr(t, 'Extension') || '').toLowerCase(), type });
+    if (t.local === 'Override') overrides.push({ part: key(_attr(t, 'PartName') || ''), type });
+  }
+  return (name) => {
+    const over = overrides.filter((o) => o.part === key(name));
+    const ext = (/\.([^./]+)$/.exec(name) || [])[1] || '';
+    const said = over.length ? over : defaults.filter((d) => d.ext === ext.toLowerCase());
+    return said.length > 0 && said.every((x) => /^image\//i.test(x.type));
+  };
+}
+
 function _decode(s) {
   return String(s)
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, '\'')
@@ -116,7 +224,7 @@ function _rels(parts) {
   const out = [];
   for (const [name, data] of parts) {
     if (!/(^|\/)_rels\/[^/]*\.rels$/i.test(name)) continue;
-    const xml = data.toString('utf8');
+    const xml = _xmlText(data, name);
     for (const m of xml.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
       const a = m[1];
       const attr = (k) => { const r = new RegExp(`\\b${k}="([^"]*)"`).exec(a); return r ? _decode(r[1]) : ''; };
@@ -140,37 +248,68 @@ function _nonWebPath(target) {
   return /^[a-z][a-z0-9+.-]*:/i.test(t) || /^[\\/]{2}/.test(t) || /^[a-z]:[\\/]/i.test(t);
 }
 
-function _fieldInstructions(xml) {
+const FIELD_NAME_DONE_RE = /^\s*(?:=|[A-Za-z]+[^A-Za-z])/;
+const _fieldText = (t) => String(t || '').replace(/\p{Cf}/gu, '');
+
+function _fieldInstructions(xml, name) {
   const out = [];
   const stack = [];
-  const re = /<[\w.-]+:fldChar\b[^>]*?\b(?:[\w.-]+:)?fldCharType="(begin|separate|end)"[^>]*>|<([\w.-]+):((?:del)?instrText)\b[^>]*>([\s\S]*?)<\/\2:\3>|<[\w.-]+:fldSimple\b[^>]*?\b(?:[\w.-]+:)?instr=(?:"([^"]*)"|'([^']*)')/g;
-  for (const m of xml.matchAll(re)) {
-    if (m[1] === 'begin') {
-      const top = stack[stack.length - 1];
-      if (top && top.open && !top.text.trim()) top.built = true;
-      stack.push({ text: '', open: true, built: false });
-    } else if (m[1] === 'separate') {
-      if (stack.length) stack[stack.length - 1].open = false;
-    } else if (m[1] === 'end') {
-      if (stack.length) out.push(stack.pop());
-    } else if (m[3]) {
-      const top = stack[stack.length - 1];
-      if (top && top.open) top.text += _decode(m[4]);
-      else if (!top) out.push({ text: _decode(m[4]), built: false });
-    } else {
-      out.push({ text: _decode(m[5] != null ? m[5] : m[6] || ''), built: false });
+  let instr = null;
+  const nest = () => {
+    const top = stack[stack.length - 1];
+    if (!top || !top.open) return;
+    top.nested = true;
+    if (!FIELD_NAME_DONE_RE.test(_fieldText(top.text))) top.built = true;
+  };
+  const add = (text) => {
+    const top = stack[stack.length - 1];
+    if (top && top.open) top.text += text;
+    else out.push({ text });
+  };
+  for (const t of _lex(xml, name)) {
+    if (t.tag == null) {
+      if (!instr) continue;
+      if (t.cdata != null) out.push({ problem: 'a field written as CDATA' });
+      else add(_decode(t.text));
+    } else if (instr) {
+      if (t.close && t.tag === instr) instr = null;
+      else out.push({ problem: 'a field with other markup inside its name' });
+    } else if (t.close) {
+      continue;
+    } else if (t.local === 'fldChar') {
+      const type = String(_attr(t, 'fldCharType') || '').trim();
+      if (type === 'begin') {
+        nest();
+        stack.push({ text: '', open: true });
+      } else if (type === 'separate') {
+        if (stack.length) stack[stack.length - 1].open = false;
+      } else if (type === 'end') {
+        if (stack.length) out.push(stack.pop());
+      } else {
+        out.push({ problem: 'a field mark that cannot be read' });
+      }
+    } else if (t.local === 'fldSimple') {
+      nest();
+      for (const a of _attrs(t)) if (a.local === 'instr') out.push({ text: a.value });
+    } else if ((t.local === 'instrText' || t.local === 'delInstrText') && !t.empty) {
+      instr = t.tag;
+    } else if (t.local === 'attachedTemplate') {
+      out.push({ external: 'attachedTemplate' });
     }
   }
   return out.concat(stack);
 }
 
 function _fieldProblem(f) {
-  const text = String(f.text || '').trim();
+  if (f.problem) return f.problem;
+  if (f.built) return 'a field whose name comes from another field';
+  const text = _fieldText(f.text).trim();
   const name = (/^([A-Za-z]+)/.exec(text) || [])[1];
-  if (!name) return f.built ? 'a field whose name comes from another field' : null;
+  if (!name) return null;
   const up = name.toUpperCase();
   if (FIELDS_OUT.has(up)) return `${up} field`;
   if (up === 'HYPERLINK') {
+    if (f.nested) return 'HYPERLINK field whose target comes from another field';
     const args = [...text.slice(name.length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] != null ? { v: m[1] } : { v: m[2], bare: true }));
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
@@ -219,23 +358,24 @@ function _checkSafety(kind, parts) {
     if (/^external$/i.test(r.mode) && !isLink) throw refuse('external', `a linked ${_typeName(r.type)} in ${r.file}`);
     if (isLink && _nonWebPath(r.target)) throw refuse('external', `a link to a file or network path in ${r.file}`);
   }
+  const isImage = _imageParts(parts);
   for (const [name, data] of parts) {
-    if (!/\.(xml|vml)$/i.test(name)) continue;
-    const xml = data.toString('utf8');
+    if (isImage(name) || (!XML_NAME_RE.test(name) && !_looksXml(data))) continue;
+    const xml = _xmlText(data, name);
     const obj = /<(?:[\w.-]+:)?(OLEObject|oleObj|control)\b/i.exec(xml);
     if (obj) throw refuse('embedded', `${obj[1]} in ${name}`);
-    if (kind === 'docx' && /^word\//i.test(name)) {
-      if (/<[\w.-]+:attachedTemplate\b/.test(xml)) throw refuse('external', `attachedTemplate in ${name}`);
-      for (const f of _fieldInstructions(xml)) {
+    if (kind === 'docx') {
+      for (const f of _fieldInstructions(xml, name)) {
+        if (f.external) throw refuse('external', `${f.external} in ${name}`);
         const p = _fieldProblem(f);
         if (p) throw refuse('fields', `${p} in ${name}`);
       }
     }
     if (kind === 'xlsx') {
-      const formulas = /^xl\/worksheets\/[^/]+\.xml$/i.test(name) ? [...xml.matchAll(/<(?:[\w.-]+:)?f\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?f>/g)].map((m) => m[1])
-        : /^xl\/workbook\.xml$/i.test(name) ? [...xml.matchAll(/<(?:[\w.-]+:)?definedName\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?definedName>/g)].map((m) => m[1]) : [];
+      const formulas = /^xl\/worksheets\/[^/]+\.xml$/i.test(name) ? _elementTexts(xml, name, ['f'])
+        : /^xl\/workbook\.xml$/i.test(name) ? _elementTexts(xml, name, ['definedName']) : [];
       for (const f of formulas) {
-        const p = _formulaProblem(_decode(f));
+        const p = _formulaProblem(f);
         if (p) throw refuse('formulas', `${p} in ${name}`);
       }
     }

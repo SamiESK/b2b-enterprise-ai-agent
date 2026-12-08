@@ -371,3 +371,165 @@ describe('fields, links and objects that reach outside the file (#219)', () => {
     await expect(FT.generate({ type: 'pptx', template: 'deck.pptx', slides: [{ title: 'A' }] }, { filename: 'deck.pptx', bytes: deck })).rejects.toMatchObject({ reason: 'external' });
   });
 });
+
+const MAIN = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const PIC = '"http://example.com/a.png"';
+const fieldRuns = (inner) => `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>${inner}<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>x</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+const instrRun = (t) => `<w:r><w:instrText xml:space="preserve">${t}</w:instrText></w:r>`;
+const nestedField = (t) => fieldRuns(instrRun(t)).replace(/^<w:p>|<\/w:p>$/g, '');
+
+async function withPart(buf, name, content) {
+  return rezip(buf, async (z) => { z.file(name, content); });
+}
+
+async function changeBody(buf, change) {
+  return rezip(buf, async (z) => { z.file('word/document.xml', change(await z.file('word/document.xml').async('string'))); });
+}
+
+describe('field names written to get past the check (#219)', () => {
+  it('refuses a field name written as CDATA, at upload and when a file is built', async () => {
+    const file = await withBody(wordTemplate, fieldRuns(`<w:r><w:instrText><![CDATA[ INCLUDEPICTURE ${PIC} ]]></w:instrText></w:r>`));
+    const e = await refusal('a.docx', file);
+    expect(e && e.reason).toBe('fields');
+    expect(e.message).toContain('word/document.xml');
+    await expect(FT.fillDocx(file, { month: 'Nov' })).rejects.toMatchObject({ code: 'template_refused', reason: 'fields' });
+    const split = await withBody(wordTemplate, fieldRuns(`<w:r><w:instrText> INCL<![CDATA[UDE]]>PICTURE ${PIC} </w:instrText></w:r>`));
+    expect((await refusal('a.docx', split) || {}).reason).toBe('fields');
+  });
+
+  it('refuses field elements without a prefix, or with another prefix', async () => {
+    const simple = await withBody(wordTemplate, `<w:p><fldSimple xmlns="${MAIN}" w:instr=" INCLUDEPICTURE &quot;http://example.com/a.png&quot; "><r><t>x</t></r></fldSimple></w:p>`);
+    const e = await refusal('a.docx', simple);
+    expect(e && e.reason).toBe('fields');
+    expect(e.message).toContain('INCLUDEPICTURE');
+    await expect(FT.fillDocx(simple, { month: 'Nov' })).rejects.toMatchObject({ reason: 'fields' });
+    const complex = await withBody(wordTemplate, `<p xmlns="${MAIN}"><r><fldChar w:fldCharType="begin"/></r><r><instrText> INCL</instrText></r><r><instrText>UDEPICTURE ${PIC} </instrText></r><r><fldChar w:fldCharType="end"/></r></p>`);
+    expect((await refusal('a.docx', complex) || {}).reason).toBe('fields');
+    const other = await withBody(wordTemplate, `<x:p xmlns:x="${MAIN}"><x:r><x:fldChar x:fldCharType="begin"/></x:r><x:r><x:instrText> DDEAUTO a b </x:instrText></x:r><x:r><x:fldChar x:fldCharType="end"/></x:r></x:p>`);
+    expect((await refusal('a.docx', other) || {}).reason).toBe('fields');
+    const template = await rezip(wordTemplate, async (z) => {
+      z.file('word/settings.xml', `<?xml version="1.0"?><settings xmlns="${MAIN}" xmlns:r="${REL}"><attachedTemplate r:id="rId1"/></settings>`);
+    });
+    expect((await refusal('a.docx', template) || {}).reason).toBe('external');
+  });
+
+  it('refuses a field whose name is partly built by another field', async () => {
+    const partly = fieldRuns(`${instrRun(' INCLUD')}${nestedField(' QUOTE "EPICTURE" ')}${instrRun(` ${PIC} `)}`);
+    const e = await refusal('a.docx', await withBody(wordTemplate, partly));
+    expect(e && e.reason).toBe('fields');
+    expect(e.message).toContain('comes from another field');
+    const simpleInside = fieldRuns(`${instrRun(' INCLUD')}<w:fldSimple w:instr=" QUOTE &quot;EPICTURE&quot; "/>${instrRun(` ${PIC} `)}`);
+    expect((await refusal('a.docx', await withBody(wordTemplate, simpleInside)) || {}).reason).toBe('fields');
+    const target = fieldRuns(`${instrRun(' HYPERLINK ')}${nestedField(' QUOTE "\\\\\\\\files\\\\share\\\\x.docx" ')}`);
+    expect((await refusal('a.docx', await withBody(wordTemplate, target)) || {}).reason).toBe('fields');
+  });
+
+  it('refuses a field name split by a comment, a processing instruction or hidden characters', async () => {
+    for (const instr of [
+      ` INCL<!-- x -->UDEPICTURE ${PIC} `,
+      ` INCL<?x y?>UDEPICTURE ${PIC} `,
+      ` INCL<?x <!-- ?>UDEPICTURE ${PIC} <?y --> ?>`,
+      ` INCL<w:x/>UDEPICTURE ${PIC} `,
+      ` INCL\u00ADUDE\u200BPICTURE ${PIC} `,
+      ` INCL&#173;UDEPICTURE ${PIC} `,
+    ]) {
+      const e = await refusal('a.docx', await withBody(wordTemplate, fieldRuns(`<w:r><w:instrText>${instr}</w:instrText></w:r>`)));
+      expect(e && e.reason, instr).toBe('fields');
+    }
+  });
+
+  it('refuses a field whose marks are written with other quotes, character codes or a ">" in an attribute', async () => {
+    const split = `${instrRun(' INCL')}${instrRun(`UDEPICTURE ${PIC} `)}`;
+    for (const begin of ['<w:fldChar w:fldCharType=\'begin\'/>', '<w:fldChar w:fldCharType="&#98;egin"/>', '<w:fldChar w:x="a>b" w:fldCharType = "begin" />']) {
+      const xml = `<w:p><w:r>${begin}</w:r>${split}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+      expect((await refusal('a.docx', await withBody(wordTemplate, xml)) || {}).reason, begin).toBe('fields');
+    }
+    for (const simple of [
+      `<w:fldSimple w:x="a>b" w:instr=" INCLUDEPICTURE &quot;http://example.com/a.png&quot; "/>`,
+      `<w:fldSimple w:instr = ' INCLUDE&#80;ICTURE ${PIC} '/>`,
+      `<w:fldSimple\n w:instr=" DDEAUTO a b "/>`,
+    ]) {
+      expect((await refusal('a.docx', await withBody(wordTemplate, `<w:p>${simple}</w:p>`)) || {}).reason, simple).toBe('fields');
+    }
+    const unknown = `<w:p><w:r><w:fldChar w:fldCharType="start"/></w:r>${split}</w:p>`;
+    expect((await refusal('a.docx', await withBody(wordTemplate, unknown)) || {}).reason).toBe('fields');
+  });
+
+  it('refuses the same field in footnotes, a footer, or a part with another name or place', async () => {
+    const field = fieldRuns(`<w:r><w:instrText><![CDATA[ INCLUDEPICTURE ${PIC} ]]></w:instrText></w:r>`);
+    for (const name of ['word/footnotes.xml', 'word/footer9.xml', 'word/glossary/document.xml', 'custom/body.xml', 'word/body.dat']) {
+      const e = await refusal('a.docx', await withPart(wordTemplate, name, `<?xml version="1.0" encoding="UTF-8"?><w:footnotes ${W}>${field}</w:footnotes>`));
+      expect(e && e.reason, name).toBe('fields');
+      expect(e.message).toContain(name);
+    }
+  });
+
+  it('reads a part saved as UTF-16 and refuses a part it cannot read', async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-16"?><w:footnotes ${W}>${fieldRuns(instrRun(` INCLUDEPICTURE ${PIC} `))}</w:footnotes>`;
+    const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]);
+    const be = Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(xml, 'utf16le').swap16()]);
+    for (const bytes of [le, be, Buffer.from(xml, 'utf16le')]) {
+      expect((await refusal('a.docx', await withPart(wordTemplate, 'word/footnotes.xml', bytes)) || {}).reason).toBe('fields');
+    }
+    const utf7 = `<?xml version="1.0" encoding="UTF-7"?><w:footnotes ${W}>+ADw-w:fldSimple w:instr=+ACI-INCLUDEPICTURE x+ACI-/+AD4-</w:footnotes>`;
+    const e = await refusal('a.docx', await withPart(wordTemplate, 'word/footnotes.xml', utf7));
+    expect(e && e.reason).toBe('unreadable');
+    expect(e.message).toContain('word/footnotes.xml');
+    const utf32 = Buffer.from([...`<w:footnotes ${W}/>`].flatMap((c) => [c.charCodeAt(0), 0, 0, 0]));
+    expect((await refusal('a.docx', await withPart(wordTemplate, 'word/footnotes.xml', utf32)) || {}).reason).toBe('unreadable');
+    expect((await refusal('a.docx', await withPart(wordTemplate, 'word/footnotes.xml', Buffer.from([0x4c, 0x6f, 0xa7, 0x94]))) || {}).reason).toBe('unreadable');
+    const sheet = await withSheetXml(excelTemplate, (s) => s);
+    const wide = await rezip(sheet, async (z) => {
+      const name = Object.keys(z.files).find((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+      const s = (await z.file(name).async('string')).replace(/<f>SUM\(B5:B9\)<\/f>/, '<f>WEBSERVICE("https://example.com")</f>').replace(/encoding="UTF-8"/i, 'encoding="UTF-16"');
+      z.file(name, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')]));
+    });
+    expect((await refusal('a.xlsx', wide) || {}).reason).toBe('formulas');
+  });
+
+  it('refuses a document type declaration, which can define its own names, and broken markup', async () => {
+    const dtd = await changeBody(wordTemplate, (d) => d.replace(/<w:document\b/, '<!DOCTYPE w:document [<!ENTITY f "INCLUDEPICTURE">]><w:document')
+      .replace('<w:body>', `<w:body>${fieldRuns(instrRun(` &f; ${PIC} `))}`));
+    const e = await refusal('a.docx', dtd);
+    expect(e && e.reason).toBe('unreadable');
+    expect(e.message).toContain('word/document.xml');
+    await expect(FT.fillDocx(dtd, { month: 'Nov' })).rejects.toMatchObject({ code: 'template_refused', reason: 'unreadable' });
+    const broken = await withBody(wordTemplate, '<w:p><w:r><w:t>a</w:t></w:r><!-- never closed </w:p>');
+    expect((await refusal('a.docx', broken) || {}).reason).toBe('unreadable');
+  });
+
+  it('Excel: refuses a formula whose name is split by a comment or CDATA', async () => {
+    for (const f of ['WEB<!-- x -->SERVICE("https://example.com")', 'WEB<![CDATA[SERV]]>ICE("https://example.com")', '<![CDATA[WEBSERVICE("https://example.com")]]>', 'WEBSERVICE<?x y?>("https://example.com")']) {
+      const book = await withSheetXml(excelTemplate, (s) => s.replace(/<f>SUM\(B5:B9\)<\/f>/, `<f>${f}</f>`));
+      expect((await refusal('a.xlsx', book) || {}).reason, f).toBe('formulas');
+    }
+    const prefixed = await withSheetXml(excelTemplate, (s) => s.replace(/<f>SUM\(B5:B9\)<\/f>/, '<x:f xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" t="a>b">RTD("a",,"b")</x:f>'));
+    expect((await refusal('a.xlsx', prefixed) || {}).reason).toBe('formulas');
+  });
+
+  it('keeps ordinary templates: fields inside another field\'s arguments, comments, CDATA text and a picture with its own declaration', async () => {
+    const ok = await withBody(wordTemplate, [
+      fieldRuns(`${instrRun(' IF ')}${nestedField(' PAGE ')}${instrRun(' = 1 "first" "later" ')}`),
+      fieldRuns(`${instrRun(' =')}${nestedField(' PAGE ')}${instrRun(' + 1 ')}`),
+      fieldRuns(`${instrRun(' HYPERLINK \\l "_Toc1" ')}`),
+      fieldRuns(`${instrRun(' TOC \\o "1-3" ')}`).replace('<w:r><w:t>x</w:t></w:r>', nestedField(' PAGEREF _Toc1 \\h ')),
+      '<!-- a note --><?mso-application progid="Word.Document"?>',
+      '<w:p><w:r><w:t><![CDATA[plain text]]></w:t></w:r></w:p>',
+      `<p xmlns="${MAIN}"><fldSimple w:instr=" NUMPAGES "><r><t>3</t></r></fldSimple></p>`,
+    ].join(''));
+    const picture = await rezip(ok, async (z) => {
+      z.file('word/media/logo.svg', '<?xml version="1.0" encoding="iso-8859-1"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY ns "x">]><svg xmlns="http://www.w3.org/2000/svg"><style><![CDATA[a{}]]></style></svg>');
+      const t = await z.file('[Content_Types].xml').async('string');
+      z.file('[Content_Types].xml', t.replace(/<Types\b([^>]*)>/, '<Types$1><Default Extension="svg" ContentType="image/svg+xml"/>'));
+    });
+    const info = await FT.inspect('a.docx', picture);
+    expect(info.markers).toContain('month');
+    const out = await FT.fillDocx(picture, { month: 'November', summary: 'Good.' });
+    expect(await docxText(out)).toContain('November');
+    const disguised = await rezip(picture, async (z) => {
+      const t = await z.file('[Content_Types].xml').async('string');
+      z.file('[Content_Types].xml', t.replace(/<Types\b([^>]*)>/, '<Types$1><Override PartName="/word/media/logo.svg" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>'));
+    });
+    expect((await refusal('a.docx', disguised) || {}).reason).toBe('unreadable');
+  });
+});
