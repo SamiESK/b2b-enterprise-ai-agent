@@ -5,10 +5,11 @@ import zlib from 'node:zlib';
 const require_ = createRequire(import.meta.url);
 const C = require_('../fileChecks');
 const { makeOffice } = require_('./fixtures/makeOffice');
+const { pdfFile, packedPdf } = require_('./fixtures/plainPdf');
 
 const RT = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
 const rel = (body) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${body}</Relationships>`;
-const pdfWith = (body) => Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1'), Buffer.from('\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n')]);
+const pdfWith = (body) => pdfFile([body]);
 const DOC_RELS = 'word/_rels/document.xml.rels';
 
 describe('made PDF files', () => {
@@ -39,6 +40,81 @@ describe('made PDF files', () => {
     expect(C.pdfCheck(pdfWith('9 0 obj\n<< /Type /XRef /Size 10 /W [1 2 1] >>\nstream\n\nendstream\nendobj'))).toBe('unchecked');
     expect(C.pdfCheck(Buffer.from('%PDF-1.5\ntrailer\n<< /Root 1 0 R /XRefStm 900 >>\n%%EOF\n'))).toBe('unchecked');
     expect(C.pdfCheck(Buffer.from('%PDF-1.5\ntrailer\n<< /Root 1 0 R /Encrypt 8 0 R >>\n%%EOF\n'))).toBe('unchecked');
+  });
+
+  it('packed objects are refused even when the streams are not named', () => {
+    const bare = packedPdf();
+    const text = bare.toString('latin1');
+    for (const word of ['ObjStm', 'XRef', 'JavaScript', '/JS', 'OpenAction', '\nxref']) expect([word, text.includes(word)]).toEqual([word, false]);
+    expect(zlib.inflateSync(bare.subarray(text.indexOf('stream\n') + 7, text.indexOf('\nendstream'))).toString('latin1')).toContain('/OpenAction 3 0 R');
+    expect(C.pdfCheck(bare)).toBe('unchecked');
+    expect(C.contentCheck('pdf', bare)).toBe('unchecked');
+    expect(C.pdfCheck(packedPdf({ streamType: '/Type /ObjStm ', tableType: '/Type /XRef ' }))).toBe('unchecked');
+  });
+
+  it('a PDF must end in a plain cross-reference table', () => {
+    const page = '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj';
+    const good = pdfFile([page]);
+    const goodText = good.toString('latin1');
+    const table = goodText.indexOf('xref\n');
+    const packed = zlib.deflateSync(Buffer.from('3 0 << /S /JavaScript /JS (app.alert(1)) >>'));
+    const stream = (dict) => Buffer.concat([Buffer.from(`2 0 obj${dict}`, 'latin1'), Buffer.from('\nstream\n'), packed, Buffer.from('\nendstream\nendobj')]);
+    const swap = (from, to) => Buffer.from(goodText.replace(from, to), 'latin1');
+    const update = Buffer.concat([good, Buffer.from('2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n')]);
+    const bad = {
+      'no_startxref.pdf': Buffer.from(`${goodText.slice(0, goodText.indexOf('startxref'))}%%EOF\n`, 'latin1'),
+      'startxref_at_object.pdf': swap(`startxref\n${table}`, 'startxref\n9'),
+      'startxref_past_end.pdf': swap(`startxref\n${table}`, 'startxref\n999999'),
+      'startxref_comment.pdf': swap('startxref\n', 'startxref %x\n'),
+      'startxref_twice.pdf': swap('startxref\n', 'startxref\n9\n%%EOF\nstartxref\n'),
+      'prev_at_object.pdf': pdfFile([page], { prev: 9 }),
+      'prev_by_reference.pdf': pdfFile([page, `2 0 obj\n${table}\nendobj`], { trailer: '/Root 1 0 R /Prev 2 0 R' }),
+      'prev_escaped.pdf': pdfFile([page], { trailer: '/Root 1 0 R /Pre#76 9' }),
+      'prev_comment.pdf': pdfFile([page], { trailer: '/Root 1 0 R /Prev %x\n9' }),
+      'object_stream.pdf': pdfFile([page, stream(`\n<< /N 1 /First 4 /Filter /FlateDecode /Length ${packed.length} >>`)]),
+      'object_stream_escaped.pdf': pdfFile([page, stream('\n<< /#4E 1 /F#69rst 4 /Filter /FlateDecode >>')]),
+      'object_stream_by_reference.pdf': pdfFile([page, stream('\n<< /N 3 0 R /First 4 0 R /Filter /FlateDecode >>')]),
+      'object_stream_after_words.pdf': pdfFile([page, stream('\n<< /N 1 /Note (5 0 obj >> stream\n) /Hex <6f626a> /First 4 >>')]),
+      'object_stream_after_comment.pdf': pdfFile([page, stream('%x\n<< /N 1 % >> endobj\n /First 4 >>%y\r')]),
+      'object_stream_nested.pdf': pdfFile([page, stream('\n<< /DecodeParms << /Columns 1 >> /First 4 /N 1 >>')]),
+      'table_stream.pdf': pdfFile([page, stream(`\n<< /W [1 2 1] /Size 3 /Root 1 0 R /Length ${packed.length} >>`)]),
+      'table_stream_as_update.pdf': Buffer.concat([update, stream(`\n<< /W [1 2 1] /Index [2 2] /Size 4 /Root 1 0 R /Prev ${table} >>`), Buffer.from(`\nstartxref\n${update.length}\n%%EOF\n`)]),
+    };
+    for (const [name, data] of Object.entries(bad)) expect([name, C.pdfCheck(data)]).toEqual([name, 'unchecked']);
+    const outline = pdfFile([
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R >>\nendobj',
+      '3 0 obj\n<< /Type /Outlines /First 4 0 R /Last 5 0 R /Count 2 >>\nendobj',
+      '4 0 obj\n<< /Title (One) /Parent 3 0 R /Next 5 0 R /Dest [6 0 R /Fit] >>\nendobj',
+      '5 0 obj\n<< /Title (Two) /Parent 3 0 R /Prev 4 0 R /Dest [6 0 R /Fit] >>\nendobj',
+      '7 0 obj\n<< /N 3 /Alternate /DeviceRGB /Length 4 >>\nstream\nabcd\nendstream\nendobj',
+      '8 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /W [0 [600 600]] /DW 1000 >>\nendobj',
+      '9 0 obj\n<< /FunctionType 0 /Size [2] /BitsPerSample 8 /Length 2 >>\nstream\nab\nendstream\nendobj',
+    ]);
+    const updated = Buffer.concat([update, Buffer.from(`xref\n2 1\n${String(good.length).padStart(10, '0')} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev ${table} >>\nstartxref\n${update.length}\n%%EOF\n`)]);
+    for (const [name, data] of Object.entries({ 'plain.pdf': good, 'outline.pdf': outline, 'updated.pdf': updated })) expect([name, C.pdfCheck(data)]).toEqual([name, null]);
+  });
+
+  it('more ways to write an action name are refused', () => {
+    const bad = {
+      'first_letter.pdf': '1 0 obj\n<< /S /#4AavaScript /#4A#53 (app.alert(1)) >>\nendobj',
+      'no_spaces.pdf': '1 0 obj\n<</S/JavaScript/JS(app.alert(1))>>\nendobj',
+      'name_by_reference.pdf': '1 0 obj\n<< /S 2 0 R /F (cmd.exe) >>\nendobj\n2 0 obj\n/Launch\nendobj',
+      'open_comment.pdf': '1 0 obj\n<< /Type /Catalog /OpenAction %x\n5 0 R >>\nendobj',
+      'open_escaped.pdf': '1 0 obj\n<< /Type /Catalog /Open#41ction 5 0 R >>\nendobj',
+      'update.pdf': '1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n1 0 obj\n<< /Type /Catalog /AA << /WC 5 0 R >> >>\nendobj',
+    };
+    for (const [name, body] of Object.entries(bad)) expect([name, C.pdfCheck(pdfWith(body))]).toEqual([name, 'pdf_active']);
+  });
+
+  it('the check stays fast on a file built to slow it down', () => {
+    for (const body of ['obj<<'.repeat(40_000), 'obj<<('.repeat(40_000), 'trailer<<('.repeat(30_000)]) {
+      const t = Date.now();
+      expect(C.pdfCheck(pdfWith(body))).toBe('unchecked');
+      expect(Date.now() - t).toBeLessThan(5000);
+    }
+    const t = Date.now();
+    expect(C.pdfCheck(pdfWith(`1 0 obj\n<< /Length 150000 >>\nstream\n${'q 1 0 0 1 0 0 cm Q\n'.repeat(7500)}endstream\nendobj`))).toBe(null);
+    expect(Date.now() - t).toBeLessThan(3000);
   });
 
   it('plain view actions and words in the text pass', () => {
@@ -99,12 +175,47 @@ describe('made Office files', () => {
 });
 
 describe('made CSV and SVG files', () => {
-  it('a CSV cell that would run as a formula is refused, numbers and plain text pass', () => {
-    const bad = ['name,link\nx,=HYPERLINK("https://example.com","click")\n', "a\n+cmd|' /C calc'!A0\n", 'a;b\n1;@SUM(1+1)\n',
-      'a\tb\n1\t-2+3+cmd|x!A0\n', 'a,b\n1," =1+1"\n', 'a\n\uff1dSUM(1)\n'];
-    for (const text of bad) expect([text, C.contentCheck('csv', Buffer.from(text))]).toEqual([text, 'csv_formula']);
-    expect(C.contentCheck('csv', Buffer.from('name,change,share\nA,-5,+3.5%\nB,-0.25,1e-3\nC,-,"a, b"\nD,x=y,email@example.com\n'))).toBe(null);
+  it('a CSV cell that would run as a formula is kept as text, numbers and plain text are left alone', () => {
+    const cases = {
+      'name,link\nx,=HYPERLINK("https://example.com","click")\n': 'name,link\nx,\'=HYPERLINK("https://example.com","click")\n',
+      "a\n+cmd|' /C calc'!A0\n": "a\n'+cmd|' /C calc'!A0\n",
+      'a;b\n1;@SUM(1+1)\n': "a;b\n1;'@SUM(1+1)\n",
+      'a\tb\n1\t-2+3+cmd|x!A0\n': "a\tb\n1\t'-2+3+cmd|x!A0\n",
+      'a,b\n1," =1+1"\n': 'a,b\n1,"\' =1+1"\n',
+      'a\n＝SUM(1)\n': "a\n'＝SUM(1)\n",
+      'a,b\r\n"=1+1",""" =2"\r\n': 'a,b\r\n"\'=1+1",""" =2"\r\n',
+      'a,b\n"=SUM(A1,\nB1)",2\n': 'a,b\n"\'=SUM(A1,\nB1)",2\n',
+      'a;b\n1;=1+1,"=2+2"\n': 'a;b\n1;\'=1+1,"\'=2+2"\n',
+      '=1+1': "'=1+1",
+      'change,name\n-5,2+cmd|x!A0\n': "change,name\n'-5,2+cmd|x!A0\n",
+      'change;name\n-5;=1+1\n': "change;name\n-5;'=1+1\n",
+      'sep=|\nx|=HYPERLINK("https://example.com")\n': 'sep=|\nx|\'=HYPERLINK("https://example.com")\n',
+      '"SEP=:"\r\nx:@SUM(1+1)\r\n': '"SEP=:"\r\nx:\'@SUM(1+1)\r\n',
+    };
+    for (const [text, safe] of Object.entries(cases)) {
+      expect([text, C.contentCheck('csv', Buffer.from(text))]).toEqual([text, 'csv_formula']);
+      const out = C.csvSafe(Buffer.from(text));
+      expect([text, out.toString()]).toEqual([text, safe]);
+      expect([text, C.contentCheck('csv', out)]).toEqual([text, null]);
+      expect(C.csvSafe(out)).toBe(out);
+    }
+    expect(C.csvSafe(Buffer.from('﻿a\n=1+1\n')).equals(Buffer.from("﻿a\n'=1+1\n"))).toBe(true);
     expect(C.contentCheck('txt', Buffer.from('=1+1\n'))).toBe(null);
+    for (const text of ['sep=a\nxa=1+1\n', 'sep==\nx\n', 'sep="\nx\n', 'sep=\nx\n']) {
+      expect([text, C.csvSafe(Buffer.from(text)), C.contentCheck('csv', Buffer.from(text))]).toEqual([text, null, 'csv_formula']);
+    }
+  });
+
+  it('ordinary cells that start with a sign do not refuse the file', () => {
+    const list = Buffer.from('name,amount,phone,note,handle\nA,"-1,234.50",+44 20 7946 0958,- buy milk,@alice\n');
+    expect(C.csvSafe(list).toString()).toBe('name,amount,phone,note,handle\nA,"-1,234.50",\'+44 20 7946 0958,\'- buy milk,\'@alice\n');
+    const good = Buffer.from('name,change,share\nA,-5,+3.5%\nB,-0.25,1e-3\nC,-,"a, b"\nD,x=y,email@example.com\nE,"-1,234.50","+1.234.567,89"\nF,-.5,+1e5\n'
+      + '-5,abc,2024-01-02\n"-1,234.50",+44,x\n+3.5%;note;-2\n-7\tabc\n"-1,5 kg"\n');
+    expect(C.contentCheck('csv', good)).toBe(null);
+    expect(C.csvSafe(good)).toBe(good);
+    for (const cell of ['-1,234.50+cmd|x!A0', '+1e5x', '-1 2', '-A1', '+.', '-,', '-5,SUM(1)', "-5;'file:///x.ods'#$S.A1", '- a, b']) {
+      expect([cell, C.csvSafe(Buffer.from(`a\n"${cell}"\n`)).toString()]).toEqual([cell, `a\n"'${cell}"\n`]);
+    }
   });
 
   it('an SVG with a script or an outside reference is refused here too', () => {

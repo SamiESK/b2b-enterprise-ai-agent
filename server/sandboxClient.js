@@ -3,7 +3,7 @@
 
 const http = require('http');
 const https = require('https');
-const { contentCheck } = require('./fileChecks');
+const { contentCheck, csvSafe } = require('./fileChecks');
 
 const RUN_TIMEOUT_MS = 75_000;
 const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
@@ -42,11 +42,11 @@ const REFUSAL_REASONS = Object.freeze({
   type: 'its content is not one of the allowed types (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, plain text)',
   macro: 'it carries macros, and macro files are not allowed',
   svg_active: 'the SVG has a script or points outside the file',
-  pdf_active: 'the PDF has an action, a link or an attached file that runs or opens something',
+  pdf_active: 'the PDF has a link, an action or an attached file. Links are not allowed in made PDF files: write the address as plain text',
   office_external: 'the Office file reaches outside itself (a web link, a remote template, an outside file or data source)',
   office_active: 'the Office file carries an embedded object, an ActiveX control, or a field or formula that starts another program',
-  csv_formula: 'a cell starts with =, +, - or @ and would run as a formula in a spreadsheet',
-  unchecked: 'it is packed or locked in a way QuickMind cannot check, such as an encrypted PDF or a PDF with compressed object streams',
+  csv_formula: 'a cell starts with =, +, - or @, would run as a formula in a spreadsheet, and could not be turned into plain text',
+  unchecked: 'it is packed or locked in a way QuickMind cannot check, such as an encrypted PDF, or a PDF with compressed object streams or without a plain cross-reference table at its end',
   unreadable: 'QuickMind could not read it',
 });
 const INPUT_REASONS = Object.freeze({
@@ -198,10 +198,13 @@ function cleanFiles(raw) {
     if (!f || typeof f.base64 !== 'string') { refuse(name, 'unreadable'); continue; }
     if (!type) { refuse(name, 'type'); continue; }
     if (files.length >= MAX_OUT_FILES) { refuse(name, 'too_many'); continue; }
-    const buffer = Buffer.from(f.base64, 'base64');
-    if (!buffer.length) { refuse(name, 'empty'); continue; }
+    const given = Buffer.from(f.base64, 'base64');
+    if (!given.length) { refuse(name, 'empty'); continue; }
+    if (given.length > OUT_FILE_MAX_BYTES) { refuse(name, 'too_large'); continue; }
+    if (type.magic ? !_hasMagic(given, type.magic) : !_isText(given)) { refuse(name, 'type'); continue; }
+    const buffer = f.type === 'csv' ? csvSafe(given) : given;
+    if (!buffer) { refuse(name, 'csv_formula'); continue; }
     if (buffer.length > OUT_FILE_MAX_BYTES) { refuse(name, 'too_large'); continue; }
-    if (type.magic ? !_hasMagic(buffer, type.magic) : !_isText(buffer)) { refuse(name, 'type'); continue; }
     const unsafe = contentCheck(f.type, buffer);
     if (unsafe) { refuse(name, unsafe); continue; }
     if (total + buffer.length > OUT_TOTAL_MAX_BYTES) { refuse(name, 'job_too_large'); continue; }

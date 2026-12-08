@@ -170,10 +170,24 @@ reach outside the file when it is opened (#220):
   object in plain sight. This was chosen over unpacking the streams in the
   runner (pypdf or our own decoder) because it adds no PDF parser to the
   trusted side, and none of the libraries in the image write object
-  streams.
+  streams. A viewer does not need `/Type /ObjStm` or `/Type /XRef` to use
+  such a stream, so the names alone are not trusted: the file must have a
+  `startxref`, every `startxref` and every `/Prev` number must point at a
+  plain `xref` table, a trailer's `/Prev` must be a number, and a stream
+  whose dictionary has `/N` with `/First`, or `/W` with `/Size`, is
+  refused. The dictionaries are read with a small tokenizer (strings,
+  comments, name escapes) that has a work budget; past the budget the file
+  is refused. Web links (`/URI`) stay refused: made files carry no outside
+  links.
 - SVG: a script or a reference outside the file.
-- CSV: a cell that starts with `=`, `+`, `-` or `@` (or their full-width
-  forms) and is not a plain number, under comma, semicolon or tab.
+- CSV: a file is not refused for its cells. A cell that starts with `=`,
+  `+`, `-` or `@` (or their full-width forms) and is not a number gets a
+  `'` in front, under comma, semicolon, tab and the separator a first line
+  `sep=` names. The rest of the file is kept byte for byte. A cell that
+  holds a separator and starts with a number is left alone unless it has
+  `(`, `|`, `!` or `#`, which a call or an outside reference needs. The
+  file is refused only when it still has such a cell after the change, or
+  when `sep=` names a letter, a digit, a quote or a formula sign.
 
 Each refusal is returned with the file's name and a reason, so the answer
 can say it. The API runs the same content checks again

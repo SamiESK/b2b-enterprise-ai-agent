@@ -276,7 +276,38 @@ OFFICE_MAIN = {
 }
 PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 64
 JPEG = b'\xff\xd8\xff\xe0' + b'0' * 64
-PDF = b'%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'
+
+
+def pdf_file(objects, trailer=b'/Root 1 0 R', head=b'%PDF-1.7\n', prev=None):
+    out, offsets = head, []
+    for body in objects:
+        offsets.append(len(out))
+        out += body + b'\n'
+    table = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objects) + 1) + b''.join(b'%010d 00000 n \n' % o for o in offsets)
+    out += b'trailer\n<< /Size %d ' % (len(objects) + 1) + trailer + (b' /Prev %d' % prev if prev is not None else b'') + b' >>\n'
+    return out + b'startxref\n%d\n%%%%EOF\n' % table
+
+
+def packed_pdf(stream_type=b'', table_type=b'', inside=b'<< /S /JavaScript /JS (app.alert(1)) >>'):
+    catalog = b'<< /Type /Catalog /Pages 4 0 R /OpenAction 3 0 R >>'
+    index = b'2 0 3 %d ' % (len(catalog) + 1)
+    packed = zlib.compress(index + catalog + b' ' + inside)
+    out = b'%PDF-1.5\n'
+    at = {1: len(out)}
+    out += (b'1 0 obj\n<< ' + stream_type + b'/N 2 /First %d /Filter /FlateDecode /Length %d >>\nstream\n' % (len(index), len(packed))
+            + packed + b'\nendstream\nendobj\n')
+    at[4] = len(out)
+    out += b'4 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n'
+    at[5] = len(out)
+    rows = [(0, 0, 255), (1, at[1], 0), (2, 1, 0), (2, 1, 1), (1, at[4], 0), (1, at[5], 0)]
+    table = zlib.compress(b''.join(struct.pack('>BHB', *r) for r in rows))
+    out += (b'5 0 obj\n<< ' + table_type + b'/W [1 2 1] /Size 6 /Root 2 0 R /Filter /FlateDecode /Length %d >>\nstream\n' % len(table)
+            + table + b'\nendstream\nendobj\n')
+    return out + b'startxref\n%d\n%%%%EOF\n' % at[5]
+
+
+PDF = pdf_file([b'1 0 obj\n<< /Type /Catalog >>\nendobj'], head=b'%PDF-1.4\n')
 SVG = b'<?xml version="1.0" encoding="utf-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>\n'
 WRITE_OFFICE = (
     "import zipfile\n"
@@ -305,7 +336,7 @@ def office_bytes(kind, parts=None, types_extra='', main_xml='<x/>'):
 
 
 def pdf_with(body):
-    return b'%PDF-1.7\n' + body + b'\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'
+    return pdf_file([body])
 
 
 REL = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>'
@@ -509,6 +540,81 @@ class OutputFilesTest(unittest.TestCase):
         for name, data in good.items():
             self.assertEqual(runner.file_type(name, data), ('pdf', None), name)
 
+    def test_a_pdf_with_packed_objects_is_refused_even_when_the_streams_are_not_named(self):
+        bare = packed_pdf()
+        for word in (b'ObjStm', b'XRef', b'JavaScript', b'/JS', b'OpenAction', b'\nxref'):
+            self.assertNotIn(word, bare)
+        self.assertIn(b'/OpenAction 3 0 R', zlib.decompress(bare[bare.index(b'stream\n') + 7:bare.index(b'\nendstream')]))
+        self.assertEqual(runner.file_type('bare.pdf', bare), (None, 'unchecked'))
+        self.assertEqual(runner.file_type('named.pdf', packed_pdf(b'/Type /ObjStm ', b'/Type /XRef ')), (None, 'unchecked'))
+        r = self.make(f"open('report.pdf', 'wb').write({bare!r})\n")
+        self.assertEqual(r['files'], [])
+        self.assertEqual(self.reasons(r), {'report.pdf': 'unchecked'})
+
+    def test_a_pdf_must_end_in_a_plain_cross_reference_table(self):
+        page = b'1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj'
+        good = pdf_file([page])
+        table = good.index(b'xref\n')
+        packed = zlib.compress(b'3 0 << /S /JavaScript /JS (app.alert(1)) >>')
+        stream = b'\nstream\n' + packed + b'\nendstream\nendobj'
+        update = good + b'2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n'
+        second = len(update)
+        bad = {
+            'no_startxref.pdf': good[:good.index(b'startxref')] + b'%%EOF\n',
+            'startxref_at_object.pdf': good.replace(b'startxref\n%d' % table, b'startxref\n9'),
+            'startxref_past_end.pdf': good.replace(b'startxref\n%d' % table, b'startxref\n999999'),
+            'startxref_comment.pdf': good.replace(b'startxref\n', b'startxref %x\n'),
+            'startxref_twice.pdf': good.replace(b'startxref\n', b'startxref\n9\n%%EOF\nstartxref\n'),
+            'prev_at_object.pdf': pdf_file([page], prev=9),
+            'prev_by_reference.pdf': pdf_file([page, b'2 0 obj\n%d\nendobj' % table], trailer=b'/Root 1 0 R /Prev 2 0 R'),
+            'prev_escaped.pdf': pdf_file([page], trailer=b'/Root 1 0 R /Pre#76 9'),
+            'prev_comment.pdf': pdf_file([page], trailer=b'/Root 1 0 R /Prev %x\n9'),
+            'object_stream.pdf': pdf_file([page, b'2 0 obj\n<< /N 1 /First 4 /Filter /FlateDecode /Length %d >>' % len(packed) + stream]),
+            'object_stream_escaped.pdf': pdf_file([page, b'2 0 obj\n<< /#4E 1 /F#69rst 4 /Filter /FlateDecode >>' + stream]),
+            'object_stream_by_reference.pdf': pdf_file([page, b'2 0 obj\n<< /N 3 0 R /First 4 0 R /Filter /FlateDecode >>' + stream]),
+            'object_stream_after_words.pdf': pdf_file([page, b'2 0 obj\n<< /N 1 /Note (5 0 obj >> stream\n) /Hex <6f626a> /First 4 >>' + stream]),
+            'object_stream_after_comment.pdf': pdf_file([page, b'2 0 obj%x\n<< /N 1 % >> endobj\n /First 4 >>%y\r\nstream\n' + packed + b'\nendstream\nendobj']),
+            'object_stream_nested.pdf': pdf_file([page, b'2 0 obj\n<< /DecodeParms << /Columns 1 >> /First 4 /N 1 >>' + stream]),
+            'table_stream.pdf': pdf_file([page, b'2 0 obj\n<< /W [1 2 1] /Size 3 /Root 1 0 R /Length %d >>' % len(packed) + stream]),
+            'table_stream_as_update.pdf': update + b'3 0 obj\n<< /W [1 2 1] /Index [2 2] /Size 4 /Root 1 0 R /Prev %d >>' % table + stream + b'\nstartxref\n%d\n%%%%EOF\n' % second,
+        }
+        for name, data in bad.items():
+            self.assertEqual(runner.file_type(name, data), (None, 'unchecked'), name)
+        outline = pdf_file([
+            b'1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R >>\nendobj',
+            b'3 0 obj\n<< /Type /Outlines /First 4 0 R /Last 5 0 R /Count 2 >>\nendobj',
+            b'4 0 obj\n<< /Title (One) /Parent 3 0 R /Next 5 0 R /Dest [6 0 R /Fit] >>\nendobj',
+            b'5 0 obj\n<< /Title (Two) /Parent 3 0 R /Prev 4 0 R /Dest [6 0 R /Fit] >>\nendobj',
+            b'7 0 obj\n<< /N 3 /Alternate /DeviceRGB /Length 4 >>\nstream\nabcd\nendstream\nendobj',
+            b'8 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /W [0 [600 600]] /DW 1000 >>\nendobj',
+            b'9 0 obj\n<< /FunctionType 0 /Size [2] /BitsPerSample 8 /Length 2 >>\nstream\nab\nendstream\nendobj',
+        ])
+        updated = update + b'xref\n2 1\n%010d 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n' % (len(good), table, second)
+        for name, data in {'plain.pdf': good, 'outline.pdf': outline, 'updated.pdf': updated}.items():
+            self.assertEqual(runner.file_type(name, data), ('pdf', None), name)
+
+    def test_more_ways_to_write_a_pdf_action_name_are_refused(self):
+        bad = {
+            'first_letter.pdf': b'1 0 obj\n<< /S /#4AavaScript /#4A#53 (app.alert(1)) >>\nendobj',
+            'no_spaces.pdf': b'1 0 obj\n<</S/JavaScript/JS(app.alert(1))>>\nendobj',
+            'name_by_reference.pdf': b'1 0 obj\n<< /S 2 0 R /F (cmd.exe) >>\nendobj\n2 0 obj\n/Launch\nendobj',
+            'open_comment.pdf': b'1 0 obj\n<< /Type /Catalog /OpenAction %x\n5 0 R >>\nendobj',
+            'open_escaped.pdf': b'1 0 obj\n<< /Type /Catalog /Open#41ction 5 0 R >>\nendobj',
+            'update.pdf': b'1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n1 0 obj\n<< /Type /Catalog /AA << /WC 5 0 R >> >>\nendobj',
+        }
+        for name, body in bad.items():
+            self.assertEqual(runner.file_type(name, pdf_with(body)), (None, 'pdf_active'), name)
+
+    def test_the_pdf_check_stays_fast_on_a_file_built_to_slow_it_down(self):
+        for body in (b'obj<<' * 40_000, b'obj<<(' * 40_000, b'trailer<<(' * 30_000):
+            t = time.monotonic()
+            self.assertEqual(runner.file_type('slow.pdf', pdf_with(body)), (None, 'unchecked'))
+            self.assertLess(time.monotonic() - t, 5)
+        wide = pdf_with(b'1 0 obj\n<< /Length 150000 >>\nstream\n' + b'q 1 0 0 1 0 0 cm Q\n' * 7500 + b'endstream\nendobj')
+        t = time.monotonic()
+        self.assertEqual(runner.file_type('wide.pdf', wide), ('pdf', None))
+        self.assertLess(time.monotonic() - t, 3)
+
     def test_office_files_that_reach_outside_or_carry_objects_are_refused(self):
         rel = lambda body: REL.format(body)
         doc_rels = 'word/_rels/document.xml.rels'
@@ -553,16 +659,59 @@ class OutputFilesTest(unittest.TestCase):
         for name, data in good.items():
             self.assertEqual(runner.file_type(name, data), (name.rsplit('.', 1)[1], None), name)
 
-    def test_a_csv_cell_that_would_run_as_a_formula_is_refused(self):
-        bad = ['name,link\nx,=HYPERLINK("https://example.com","click")\n', 'a\n+cmd|\' /C calc\'!A0\n', 'a;b\n1;@SUM(1+1)\n',
-               'a\tb\n1\t-2+3+cmd|x!A0\n', 'a,b\n1," =1+1"\n', 'a\n\uff1dSUM(1)\n']
-        for i, text in enumerate(bad):
-            self.assertEqual(runner.file_type(f'b{i}.csv', text.encode()), (None, 'csv_formula'), text)
-        good = 'name,change,share\nA,-5,+3.5%\nB,-0.25,1e-3\nC,-,"a, b"\nD,x=y,email@example.com\n'
-        self.assertEqual(runner.file_type('good.csv', good.encode()), ('csv', None))
+    def test_a_csv_cell_that_would_run_as_a_formula_is_kept_as_text(self):
+        cases = {
+            'name,link\nx,=HYPERLINK("https://example.com","click")\n': 'name,link\nx,\'=HYPERLINK("https://example.com","click")\n',
+            'a\n+cmd|\' /C calc\'!A0\n': 'a\n\'+cmd|\' /C calc\'!A0\n',
+            'a;b\n1;@SUM(1+1)\n': 'a;b\n1;\'@SUM(1+1)\n',
+            'a\tb\n1\t-2+3+cmd|x!A0\n': 'a\tb\n1\t\'-2+3+cmd|x!A0\n',
+            'a,b\n1," =1+1"\n': 'a,b\n1,"\' =1+1"\n',
+            'a\n＝SUM(1)\n': 'a\n\'＝SUM(1)\n',
+            'a,b\r\n"=1+1",""" =2"\r\n': 'a,b\r\n"\'=1+1",""" =2"\r\n',
+            'a,b\n"=SUM(A1,\nB1)",2\n': 'a,b\n"\'=SUM(A1,\nB1)",2\n',
+            'a;b\n1;=1+1,"=2+2"\n': 'a;b\n1;\'=1+1,"\'=2+2"\n',
+            '=1+1': '\'=1+1',
+            'change,name\n-5,2+cmd|x!A0\n': 'change,name\n\'-5,2+cmd|x!A0\n',
+            'change;name\n-5;=1+1\n': 'change;name\n-5;\'=1+1\n',
+            'sep=|\nx|=HYPERLINK("https://example.com")\n': 'sep=|\nx|\'=HYPERLINK("https://example.com")\n',
+            '"SEP=:"\r\nx:@SUM(1+1)\r\n': '"SEP=:"\r\nx:\'@SUM(1+1)\r\n',
+        }
+        for text, safe in cases.items():
+            kind, why, data = runner.checked_file('b.csv', text.encode())
+            self.assertEqual((kind, why, data.decode()), ('csv', None, safe), text)
+            self.assertFalse(runner._csv_formula(safe, runner._csv_delimiters(safe)), text)
+            self.assertEqual(runner.checked_file('b.csv', data), ('csv', None, data), text)
+        bom = runner.checked_file('b.csv', b'\xef\xbb\xbfa\n=1+1\n')
+        self.assertEqual(bom, ('csv', None, b'\xef\xbb\xbfa\n\'=1+1\n'))
         self.assertEqual(runner.file_type('note.txt', b'=1+1\n'), ('txt', None))
         r = self.make("open('t.csv', 'w').write('a\\n=1+1\\n')\n")
-        self.assertEqual(self.reasons(r), {'t.csv': 'csv_formula'})
+        self.assertEqual(r['refused'], [])
+        self.assertEqual([(f['name'], f['type'], f['bytes'], base64.b64decode(f['base64'])) for f in r['files']], [('t.csv', 'csv', 8, b"a\n'=1+1\n")])
+
+    def test_ordinary_csv_cells_that_start_with_a_sign_do_not_refuse_the_file(self):
+        text = 'name,amount,phone,note,handle\nA,"-1,234.50",+44 20 7946 0958,- buy milk,@alice\n'
+        r = self.make(f"open('list.csv', 'w').write({text!r})\n")
+        self.assertEqual(r['refused'], [])
+        self.assertEqual(base64.b64decode(r['files'][0]['base64']).decode(),
+                         'name,amount,phone,note,handle\nA,"-1,234.50",\'+44 20 7946 0958,\'- buy milk,\'@alice\n')
+        good = ('name,change,share\nA,-5,+3.5%\nB,-0.25,1e-3\nC,-,"a, b"\nD,x=y,email@example.com\nE,"-1,234.50","+1.234.567,89"\nF,-.5,+1e5\n'
+                '-5,abc,2024-01-02\n"-1,234.50",+44,x\n+3.5%;note;-2\n-7\tabc\n"-1,5 kg"\n')
+        self.assertEqual(runner.checked_file('good.csv', good.encode()), ('csv', None, good.encode()))
+        for cell in ('-1,234.50+cmd|x!A0', '+1e5x', '-1 2', '-A1', '+.', '-,', '-5,SUM(1)', '-5;\'file:///x.ods\'#$S.A1', '- a, b'):
+            kind, why, data = runner.checked_file('c.csv', f'a\n"{cell}"\n'.encode())
+            self.assertEqual((kind, why, data.decode()), ('csv', None, f'a\n"\'{cell}"\n'), cell)
+
+    def test_a_csv_that_cannot_be_made_safe_is_refused_and_a_grown_file_still_meets_the_size_cap(self):
+        marks = runner._csv_marks
+        runner._csv_marks = lambda text, delimiters=(): []
+        try:
+            self.assertEqual(runner.file_type('b.csv', b'a\n=1+1\n'), (None, 'csv_formula'))
+        finally:
+            runner._csv_marks = marks
+        for text in ('sep=a\nxa=1+1\n', 'sep==\nx\n', 'sep="\nx\n', 'sep=\nx\n'):
+            self.assertEqual(runner.file_type('b.csv', text.encode()), (None, 'csv_formula'), text)
+        r = self.make("open('t.csv', 'w').write('=1+1\\n' * 20)\n", out_file_bytes=110)
+        self.assertEqual(self.reasons(r), {'t.csv': 'too_large'})
 
     def test_a_file_over_the_size_cap_is_refused(self):
         code = f"open('big.png', 'wb').write({PNG!r} + bytes(300))\nopen('small.png', 'wb').write({PNG!r})\nopen('big.txt', 'w').write('x' * 400)\n"
@@ -656,6 +805,59 @@ class OutputFilesTest(unittest.TestCase):
         self.assertEqual(self.types(r), {'chart.svg': 'svg', 'chart.jpg': 'jpeg', 'chart.png': 'png', 'merged.pdf': 'pdf', 'report.docx': 'docx',
                                          'deck.pptx': 'pptx', 'book.xlsx': 'xlsx', 'qr.png': 'png', 'qr.svg': 'svg',
                                          'chart.pdf': 'pdf', 'table.csv': 'csv'})
+        self.assertEqual(base64.b64decode({f['name']: f for f in r['files']}['table.csv']['base64']), b'name,change\na,-5.0\nb,2.5\n')
+
+
+    @unittest.skipUnless(HAVE_BUILDERS and HAVE_MPL, 'the file builders are in the image only')
+    def test_pdfs_from_the_libraries_with_outlines_fonts_forms_and_merges_pass(self):
+        code = (
+            "import io, os\n"
+            "import matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nimport matplotlib.font_manager as fm\n"
+            "from matplotlib.backends.backend_pdf import PdfPages\n"
+            "for ft in (3, 42):\n"
+            "    matplotlib.rcParams['pdf.fonttype'] = ft\n"
+            "    with PdfPages('pages%d.pdf' % ft) as pp:\n"
+            "        for i in range(3):\n"
+            "            fig, ax = plt.subplots()\n            ax.plot([1, 2, 3], [2, 4, 8])\n            ax.imshow([[1, 2], [3, 4]])\n"
+            "            ax.set_title('Growth \\u0394\\u03a9 \\u0416\\u0438 caf\\u00e9 %d' % i)\n            pp.savefig(fig)\n            plt.close(fig)\n"
+            "fig, ax = plt.subplots()\nax.plot([1, 2])\nfig.savefig('c.png')\nfig.savefig('c.jpg')\nplt.close('all')\n"
+            "from reportlab.lib.pagesizes import A4\nfrom reportlab.lib.styles import getSampleStyleSheet\nfrom reportlab.pdfgen import canvas\n"
+            "from reportlab.pdfbase import pdfmetrics\nfrom reportlab.pdfbase.ttfonts import TTFont\n"
+            "from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, Spacer, Image, PageBreak\n"
+            "c = canvas.Canvas('outline.pdf', pagesize=A4)\n"
+            "for i in range(3):\n"
+            "    c.bookmarkPage('p%d' % i)\n    c.addOutlineEntry('Part %d' % i, 'p%d' % i, level=0)\n    c.addOutlineEntry('Sub %d' % i, 'p%d' % i, level=1)\n"
+            "    c.drawString(72, 720, 'Page %d' % i)\n    c.drawImage('c.png', 72, 400, width=200, height=150)\n    c.drawImage('c.jpg', 72, 200, width=200, height=150)\n"
+            "    c.linkAbsolute('first', 'p0', (72, 700, 200, 730))\n    c.showPage()\n"
+            "c.setTitle('Outline')\nc.save()\n"
+            "st = getSampleStyleSheet()\n"
+            "SimpleDocTemplate('story.pdf', pagesize=A4).build([Paragraph('Report', st['Title']), Paragraph('Hello <b>bold</b> <a href=\"#x\">inside</a><a name=\"x\"/>', st['BodyText']),\n"
+            "    Table([['a', 'b'], [1, 2]]), Spacer(1, 12), Image('c.png', 200, 150), PageBreak(), Paragraph('Two', st['Heading1'])])\n"
+            "pdfmetrics.registerFont(TTFont('DejaVu', fm.findfont('DejaVu Sans')))\n"
+            "c = canvas.Canvas('form.pdf', pageCompression=0)\nc.setFont('DejaVu', 12)\nc.drawString(72, 720, '\\u0416\\u0438 \\u0394')\nc.acroForm.textfield(name='f', x=72, y=600)\nc.save()\n"
+            "from pypdf import PdfWriter\n"
+            "w = PdfWriter()\n"
+            "for n in ('outline.pdf', 'pages42.pdf', 'story.pdf'): w.append(n)\n"
+            "w.add_outline_item(title='Start', page_number=0)\nw.add_metadata({'/Title': 'Merged'})\n"
+            "for p in w.pages: p.compress_content_streams()\n"
+            "w.write('merged.pdf')\n"
+            "w = PdfWriter(clone_from='outline.pdf')\nw.compress_identical_objects()\nw.write('clone.pdf')\n"
+            "w = PdfWriter('outline.pdf', incremental=True)\nw.add_metadata({'/Title': 'Changed'})\nw.write('added.pdf')\n"
+            "os.remove('c.png'); os.remove('c.jpg')\n"
+            "for n in sorted(os.listdir('.')):\n"
+            "    if n.endswith('.pdf'):\n"
+            "        d = open(n, 'rb').read()\n        print(n, ' '.join(k.decode() for k in (b'/First', b'/N ', b'/W ', b'/Prev', b'/XRef') if k in d))\n"
+        )
+        r = self.make(code, max_out_files=12, out_file_bytes=2_000_000, out_total_bytes=6_000_000, wall_seconds=30)
+        self.assertTrue(r['ok'], r)
+        self.assertEqual(self.types(r), {n: 'pdf' for n in ('pages3.pdf', 'pages42.pdf', 'outline.pdf', 'story.pdf', 'form.pdf', 'merged.pdf', 'clone.pdf')})
+        self.assertEqual(self.reasons(r), {'added.pdf': 'unchecked'})
+        seen = dict(line.split(' ', 1) for line in r['stdout'].splitlines() if ' ' in line)
+        self.assertIn('/First', seen['pages3.pdf'])
+        self.assertIn('/W', seen['pages42.pdf'])
+        self.assertEqual(seen['outline.pdf'].split(), ['/First', '/Prev'])
+        self.assertEqual(seen['form.pdf'].split(), ['/First', '/N', '/W'])
+        self.assertIn('/XRef', seen['added.pdf'])
 
 
 GIF = b'GIF89a' + b'0' * 64

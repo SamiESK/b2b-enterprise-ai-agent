@@ -60,13 +60,24 @@ PDFs" or "add a watermark to this picture".
     way;
   - a PDF with an action, a link or an attached file (JavaScript, launch,
     web links, form submit or import, links to other files, media, an
-    open action or event actions other than going to a page). Name escapes
-    such as `/J#61vaScript` are decoded first. A PDF that is encrypted or
-    keeps its objects in compressed object streams is refused as not
-    checkable, because those objects cannot be checked in plain sight;
-  - an SVG that has a script or points outside the file;
-  - a CSV with a cell that starts with `=`, `+`, `-` or `@` and is not a
-    plain number, because a spreadsheet would run it as a formula.
+    open action or event actions other than going to a page). Links are
+    not allowed in made PDF files. Name escapes such as `/J#61vaScript`
+    are decoded first. A PDF that is encrypted or keeps its objects in
+    compressed object streams is refused as not checkable, because those
+    objects cannot be checked in plain sight. The check does not rely on
+    the streams being named: the file must end in a plain cross-reference
+    table (every `startxref` and every `/Prev` must point at one), and any
+    stream whose dictionary has `/N` with `/First`, or `/W` with `/Size`,
+    is refused;
+  - an SVG that has a script or points outside the file.
+- A CSV is not refused for its cells. A cell that starts with `=`, `+`, `-`
+  or `@` and is not a number gets a `'` in front, so a spreadsheet shows it
+  as text and does not run it as a formula. This covers real formulas
+  (`=HYPERLINK(...)` becomes `'=HYPERLINK(...)`) and ordinary text such as
+  `+44 20 7946 0958`, `- buy milk` or `@alice`. Numbers are left as they
+  are, with thousands separators too (`-1,234.50`). The rest of the file is
+  not changed. The cells are read with comma, semicolon and tab as the
+  separator, and with the one a first line `sep=` names.
 - The answer names every file that was refused or not sent, with the reason.
 - Every accepted file reaches the user as a normal generated file (its own
   download card, kept 24 hours on the server like other generated files), up
@@ -80,7 +91,7 @@ PDFs" or "add a watermark to this picture".
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.4.0 (the first published image with output and input files), which is published and pinned in a later pull request. |
+| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.4.0 (the first published image with output and input files), which is published with the next sandbox release. |
 
 ## Limits and known issues
 - What the app sends decides what a program can work on:
@@ -132,11 +143,26 @@ PDFs" or "add a watermark to this picture".
 - No map or boundary data, no HTML to PDF renderer and no extra fonts yet.
   Arabic and other joined or right-to-left scripts may not draw correctly in
   pictures and PDFs.
-- A PDF with a web link, or an Office file with a web link, is refused even
-  though a link only opens when clicked. A program can write the address as
-  text instead.
-- A PDF saved with compressed object streams is refused. The libraries in
-  the sandbox (reportlab, matplotlib, pypdf) do not write them.
+- Made files carry no outside links. A PDF with a web link, or an Office
+  file with a web link, is refused even though a link only opens when
+  clicked. The refusal says that links are not allowed in made PDF files,
+  and the program can write the address as plain text instead. Links
+  inside the file (a table of contents, bookmarks) are fine.
+- A PDF saved with compressed object streams or a cross-reference stream is
+  refused. The libraries in the sandbox (reportlab, matplotlib, pypdf) write
+  plain files by default, with outlines, embedded fonts, pictures and form
+  fields too. A pypdf incremental save (`PdfWriter(..., incremental=True)`)
+  adds a cross-reference stream and is refused: save the whole file.
+- The PDF check reads the whole file, picture data included, so a PDF with
+  a lot of picture data can be refused by mistake when that data happens to
+  spell a short action name (`/JS`, `/AA`, `/3D`). In a test with reportlab,
+  16 of 40 files with about 1 MB of picture data were refused and 0 of 40
+  with about 70 KB. Smaller pictures make it unlikely.
+- In a made CSV, a text cell that starts with `=`, `+`, `-` or `@` shows a
+  leading `'` when the file is opened as plain text. When a row starts with
+  a signed number and the row also has `(`, `|`, `!` or `#`, that first
+  number gets the `'` too, because with another list separator the whole
+  row could be read as one formula.
 - Usage: each run is recorded in the usage ledger as `code_task`, apart from
   data analysis (`sandbox`).
 

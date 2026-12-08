@@ -40,6 +40,19 @@ PDF_ACTIVE_RE = re.compile(
     rb'/(?:JavaScript|JS|Launch|URI|SubmitForm|ImportData|GoToR|GoToE|GoToDp|Thread|Sound|Movie|Rendition|RichMedia\w*'
     rb'|EmbeddedFiles?|FileAttachment|XFA|3D|AA|OpenAction(?![\x00\s]*\[))' + PDF_DELIM)
 PDF_UNCHECKED_RE = re.compile(rb'/(?:Encrypt|ObjStm|XRef|XRefStm)' + PDF_DELIM)
+PDF_SPACE = rb'[\x00\t\n\x0c\r ]'
+PDF_REGULAR = rb'[^\x00\t\n\x0c\r /<>\[\](){}%]'
+PDF_SKIP_RE = re.compile(rb'(?:' + PDF_SPACE + rb'+|%[^\r\n]*)*')
+PDF_TOKEN_RE = re.compile(
+    PDF_SPACE + rb'+|%[^\r\n]*|<<|>>|<[^>]*>|\(|/' + PDF_REGULAR + rb'*|[\[\]{})]|' + PDF_REGULAR + rb'+')
+PDF_STRING_RE = re.compile(rb'[()\\]')
+PDF_ANCHOR_RE = re.compile(rb'obj|trailer')
+PDF_STARTXREF_RE = re.compile(rb'startxref(?:' + PDF_SPACE + rb'+([0-9]{1,12})(?![0-9]))?')
+PDF_PREV_RE = re.compile(
+    rb'/Prev' + PDF_DELIM + rb'(?:' + PDF_SPACE + rb'+([0-9]{1,12})(?![0-9])(' + PDF_SPACE + rb'+[0-9]+' + PDF_SPACE + rb'+R' + PDF_DELIM + rb')?)?')
+PDF_PACKED_NAMES = ({b'N', b'First'}, {b'W', b'Size'})
+PDF_SCAN_FACTOR = 8
+PDF_SCAN_SPARE = 1_000_000
 CONTENT_TYPES = '[Content_Types].xml'
 CONTENT_TYPES_BYTES = 1_000_000
 ZIP_ENTRIES = 5000
@@ -67,8 +80,16 @@ OFFICE_MAILMERGE_RE = re.compile(r'<(?:[\w.-]+:)?mailMerge\b', re.I)
 OFFICE_ACTION_RE = re.compile(r'\baction\s*=\s*["\']([^"\']*)', re.I)
 OFFICE_ACTIONS_OK = ('ppaction://hlinkshowjump', 'ppaction://hlinksldjump', 'ppaction://noaction')
 CSV_FORMULA_START = ('=', '+', '-', '@', '＝', '＋', '－', '＠')
-CSV_NUMBER_RE = re.compile(r'[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?%?')
+CSV_NUMBER_RE = re.compile(r'[+-]?[.,]?[0-9][0-9.,]*(?:[eE][+-]?[0-9]+)?%?')
 CSV_DELIMITERS = (',', ';', '\t')
+CSV_FIELD = r'(?:"([^"]*(?:""[^"]*)*)(?:"|\Z)([^%s\r\n]*)|([^%s\r\n]*))(?:[%s\r\n]|\Z)'
+CSV_SPLIT_RE = re.compile('[,;\t]')
+CSV_CALL_RE = re.compile('[(|!#\uff08\uff5c\uff01\uff03]')
+CSV_SEP_RE = re.compile(r'\s*"?sep=([^\r\n]?)', re.I)
+CSV_SEP_BAD = ('', '"', "'") + CSV_FORMULA_START
+CSV_QUOTE = "'"
+CSV_PASSES = 3
+UTF8_BOM = b'\xef\xbb\xbf'
 CSV_FIELD_BYTES = 1 << 30
 OFFICE_TYPES = (
     ('word/document.xml', b'wordprocessingml.document.main+xml', 'docx'),
@@ -744,22 +765,157 @@ def _office_type(data, depth=0, budget=None, deep=True):
     return kind, None
 
 
-def _csv_formula(text):
+def _csv_cell(cell):
+    c = cell.strip()
+    if len(c) < 2 or not c.startswith(CSV_FORMULA_START) or CSV_NUMBER_RE.fullmatch(c):
+        return False
+    first = CSV_SPLIT_RE.split(c, maxsplit=1)
+    return len(first) == 1 or not CSV_NUMBER_RE.fullmatch(first[0].strip()) or CSV_CALL_RE.search(c) is not None
+
+
+def _csv_delimiters(text):
+    named = CSV_SEP_RE.match(text)
+    if not named:
+        return CSV_DELIMITERS
+    sep = named.group(1)
+    if sep in CSV_SEP_BAD or ord(sep) > 0xffff or sep.isalnum():
+        return None
+    return CSV_DELIMITERS if sep in CSV_DELIMITERS else CSV_DELIMITERS + (sep,)
+
+
+def _csv_formula(text, delimiters=CSV_DELIMITERS):
     csv.field_size_limit(CSV_FIELD_BYTES)
-    for delim in CSV_DELIMITERS:
+    for delim in delimiters:
         for row in csv.reader(io.StringIO(text, newline=''), delimiter=delim):
-            for cell in row:
-                c = cell.strip()
-                if len(c) > 1 and c.startswith(CSV_FORMULA_START) and not CSV_NUMBER_RE.fullmatch(c):
-                    return True
+            if any(_csv_cell(cell) for cell in row):
+                return True
     return False
 
 
+def _csv_marks(text, delimiters=CSV_DELIMITERS):
+    marks = set()
+    for delim in delimiters:
+        d = re.escape(delim)
+        for m in re.compile(CSV_FIELD % (d, d, d)).finditer(text):
+            quoted, tail, bare = m.groups()
+            cell = bare if quoted is None else quoted.replace('""', '"') + tail
+            if _csv_cell(cell):
+                marks.add(m.start() + (0 if quoted is None else 1))
+    return sorted(marks)
+
+
+def _csv_clean(text):
+    delimiters = _csv_delimiters(text)
+    if delimiters is None:
+        return None
+    for _ in range(CSV_PASSES):
+        if not _csv_formula(text, delimiters):
+            return text
+        marks = _csv_marks(text, delimiters)
+        if not marks:
+            return None
+        parts, last = [], 0
+        for at in marks:
+            parts.append(text[last:at])
+            parts.append(CSV_QUOTE)
+            last = at
+        parts.append(text[last:])
+        text = ''.join(parts)
+    return None if _csv_formula(text, delimiters) else text
+
+
+def _pdf_plain(data):
+    return PDF_ESCAPE_RE.sub(lambda m: bytes([int(m.group(1), 16)]), data)
+
+
+def _pdf_string_end(data, at, left):
+    depth = 1
+    while depth:
+        m = PDF_STRING_RE.search(data, at)
+        if not m:
+            return -1
+        left[0] -= m.end() - at
+        if left[0] < 0:
+            raise OverflowError
+        at = m.end()
+        if m.group() == b'\\':
+            at += 1
+        elif m.group() == b'(':
+            depth += 1
+        else:
+            depth -= 1
+    return at
+
+
+def _pdf_dict(data, at, left):
+    at = PDF_SKIP_RE.match(data, at).end()
+    if not data.startswith(b'<<', at):
+        return None
+    start, depth, names = at, 0, set()
+    while True:
+        m = PDF_TOKEN_RE.match(data, at)
+        if not m:
+            return None
+        left[0] -= m.end() - at
+        if left[0] < 0:
+            raise OverflowError
+        tok, at = m.group(), m.end()
+        if tok == b'<<':
+            depth += 1
+        elif tok == b'>>':
+            depth -= 1
+            if depth == 0:
+                return names, start, at
+        elif tok == b'(':
+            at = _pdf_string_end(data, at, left)
+            if at < 0:
+                return None
+        elif tok[:1] == b'/':
+            names.add(_pdf_plain(tok[1:]))
+
+
+def _pdf_at_table(data, offset):
+    at = PDF_SKIP_RE.match(data, offset).end() if offset < len(data) else len(data)
+    return data.startswith(b'xref', at) and data[at + 4:at + 5] in (b'\x00', b'\t', b'\n', b'\x0c', b'\r', b' ')
+
+
+def _pdf_plain_layout(data, plain):
+    found = False
+    for m in PDF_STARTXREF_RE.finditer(data):
+        if m.group(1) is None or not _pdf_at_table(data, int(m.group(1))):
+            return False
+        found = True
+    if not found:
+        return False
+    for m in PDF_PREV_RE.finditer(plain):
+        if m.group(1) is None:
+            return False
+        if m.group(2) is None and not _pdf_at_table(data, int(m.group(1))):
+            return False
+    left = [PDF_SCAN_FACTOR * len(data) + PDF_SCAN_SPARE]
+    try:
+        for m in PDF_ANCHOR_RE.finditer(data):
+            got = _pdf_dict(data, m.end(), left)
+            if got is None:
+                continue
+            names, start, end = got
+            if m.group() == b'trailer':
+                if any(p.group(2) is not None for p in PDF_PREV_RE.finditer(_pdf_plain(data[start:end]))):
+                    return False
+            elif data.startswith(b'stream', PDF_SKIP_RE.match(data, end).end()) and any(p <= names for p in PDF_PACKED_NAMES):
+                return False
+    except OverflowError:
+        return False
+    return True
+
+
 def _pdf_check(data):
-    plain = PDF_ESCAPE_RE.sub(lambda m: bytes([int(m.group(1), 16)]), data)
+    plain = _pdf_plain(data)
     if PDF_ACTIVE_RE.search(plain):
         return 'pdf_active'
     if PDF_UNCHECKED_RE.search(plain):
+        return 'unchecked'
+    if not _pdf_plain_layout(data, plain):
         return 'unchecked'
     return None
 
@@ -788,39 +944,47 @@ def _svg_safe(text):
     return True
 
 
-def file_type(name, data):
+def checked_file(name, data):
     if not data:
-        return None, 'empty'
+        return None, 'empty', data
     if data.startswith(PNG_MAGIC):
-        return 'png', None
+        return 'png', None, data
     if data.startswith(JPEG_MAGIC):
-        return 'jpeg', None
+        return 'jpeg', None, data
     if data.startswith(PDF_MAGIC):
         why = _pdf_check(data)
-        return (None, why) if why else ('pdf', None)
+        return (None, why, data) if why else ('pdf', None, data)
     if data.startswith(ZIP_MAGIC):
-        return _office_type(data)
+        return _office_type(data) + (data,)
     if b'\x00' in data:
-        return None, 'type'
+        return None, 'type', data
     try:
         text = data.decode('utf-8-sig')
     except UnicodeDecodeError:
-        return None, 'type'
+        return None, 'type', data
     ext = os.path.splitext(name)[1].lower()
     looks_svg = text.lstrip().startswith('<') and SVG_ROOT_RE.search(text) is not None
     if looks_svg:
-        return ('svg', None) if _svg_safe(text) else (None, 'svg_active')
+        return ('svg', None, data) if _svg_safe(text) else (None, 'svg_active', data)
     if ext == '.svg':
-        return None, 'type'
+        return None, 'type', data
     if ext == '.csv':
         try:
-            bad = _csv_formula(text)
-        except csv.Error:
-            return None, 'type'
-        return (None, 'csv_formula') if bad else ('csv', None)
+            clean = _csv_clean(text)
+        except (csv.Error, TypeError, ValueError):
+            return None, 'type', data
+        if clean is None:
+            return None, 'csv_formula', data
+        if clean != text:
+            data = (UTF8_BOM if data.startswith(UTF8_BOM) else b'') + clean.encode('utf-8')
+        return 'csv', None, data
     if ext in TEXT_EXTS:
-        return TEXT_EXTS[ext], None
-    return None, 'type'
+        return TEXT_EXTS[ext], None, data
+    return None, 'type', data
+
+
+def file_type(name, data):
+    return checked_file(name, data)[:2]
 
 
 def _shown(name):
@@ -847,9 +1011,12 @@ def _output_files(job, inputs, conf):
             if len(data) > conf['out_file_bytes']:
                 refused.append({'name': _shown(fn), 'reason': 'too_large'})
                 continue
-            kind, why = file_type(fn, data)
+            kind, why, data = checked_file(fn, data)
             if kind is None:
                 refused.append({'name': _shown(fn), 'reason': why})
+                continue
+            if len(data) > conf['out_file_bytes']:
+                refused.append({'name': _shown(fn), 'reason': 'too_large'})
                 continue
             if total + len(data) > conf['out_total_bytes']:
                 refused.append({'name': _shown(fn), 'reason': 'job_too_large'})

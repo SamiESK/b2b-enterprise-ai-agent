@@ -84,8 +84,10 @@ function systemPrompt(files, { inputs = null, manyFiles = false } = {}) {
     + 'Save the result in the current folder under a short clear name. Allowed types: PNG, JPEG, SVG, PDF, DOCX, XLSX, PPTX, CSV, TXT. '
     + 'Every file is checked by its content, not its name. A file of another type, an Office file with macros, outside links (web links too), embedded objects, '
     + 'or fields and formulas that call out, a PDF with actions, links or attached files, an SVG with a script or a link outside the file, '
-    + 'a CSV cell that starts with =, +, - or @ and is not a number, '
-    + `or a file over ${_n(sandbox.LIMITS.OUT_FILE_MAX_BYTES)} bytes is refused, and the tool result tells you which and why. Write a web address as plain text. `
+    + `or a file over ${_n(sandbox.LIMITS.OUT_FILE_MAX_BYTES)} bytes is refused, and the tool result tells you which and why. `
+    + 'Links are not allowed in made PDF files, web links included: write a web address as plain text. '
+    + 'Save a PDF whole, in the plain way reportlab, matplotlib and pypdf write it by default: a PDF with object streams, a cross-reference stream or an added update (pypdf incremental) is refused. '
+    + 'A CSV cell that starts with =, +, - or @ and is not a number is kept as text: a \' is put in front of it so a spreadsheet does not run it as a formula. '
     + howMany
     + 'Delete helper files before the program ends (os.remove), so only the result is left in the folder.\n'
     + 'The user\'s files, when there are any, are in the current folder: read them by their exact names. Spreadsheet sheets are CSV files named "<file> - <sheet>.csv". '
