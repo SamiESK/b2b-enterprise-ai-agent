@@ -86,6 +86,13 @@
     return el('div', { class: 'card' }, el('h2', { text: title }), ...kids);
   }
 
+  const UNMET = {
+    image: 'Make or edit an image', map_or_drawing: 'Map or drawing', diagram: 'Diagram', file_conversion: 'Convert a file',
+    file_edit: 'Edit a file', web_file: 'File from the web', audio_video: 'Audio or video', app_action: 'Do something in another app',
+    data_source: 'Data it has no access to', calculation: 'Calculation', other: 'Other',
+  };
+  const TOOLS = { data_source: 'Data source', tool: 'Tool', web_search: 'Web search', sandbox: 'Calculation sandbox', file: 'File made' };
+
   const VIEWS = {
     async people() {
       const d = await call('GET', `/admin-page/people?tz=${encodeURIComponent(tz())}`);
@@ -132,6 +139,8 @@
         card('Most active people', table(['Name', 'Email', 'Requests', 'AI cost'], d.topPeople.map((p) => [p.name || '-', p.email || '-', fmtNum(p.requests), fmtUsd(p.companyUsd)]), [2, 3])),
         card('What people used', table(['Feature', 'Requests'], d.byFeature.map((f) => [f.label, fmtNum(f.requests)]), [1])),
         card('Data source calls', table(['Data source', 'Calls', 'Failed'], d.dataSourceCalls.map((s) => [s.name, fmtNum(s.calls), fmtNum(s.failures)]), [1, 2])),
+        card('Requests the agent could not do', table(['Kind of request', 'Times', 'Tools used in those answers'],
+          (d.unmetRequests || []).map((u) => [UNMET[u.kind] || u.kind, fmtNum(u.count), (u.tools || []).map((t) => `${TOOLS[t.tool] || t.tool} ${fmtNum(t.count)}`).join(', ') || '-']), [1])),
         card('AI models', table(['Model', 'Requests', 'AI cost'], d.byModel.map((m) => [m.label, fmtNum(m.requests), fmtUsd(m.companyUsd)]), [1, 2])),
       ];
     },

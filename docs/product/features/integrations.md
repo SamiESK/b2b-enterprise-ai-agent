@@ -26,6 +26,9 @@ the agent to draft and send for them.
 | Read | Gmail search, Calendar events, Drive search and read | Outlook mail search and read, Calendar events, people lookup, OneDrive and SharePoint search and read |
 | Act (after the user confirms) | Send email, create event, save file to Drive | Send or reply to email, create event (with Teams link), save file to OneDrive |
 
+- With many tools in use (for example two company data sources besides
+  Microsoft 365), the AI first sees a short catalogue and loads only the
+  tools it needs; see [MCP data sources](mcp-data-sources.md) (#188).
 - Every action that sends or changes something shows a card first. Nothing
   happens until the user confirms.
 - Microsoft 365 uses the company's own Microsoft app, which an admin enters in

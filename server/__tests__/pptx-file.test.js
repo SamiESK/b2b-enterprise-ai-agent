@@ -115,6 +115,8 @@ describe('a PowerPoint file', () => {
     for (const text of [engine, spec]) {
       expect(text).not.toMatch(/example figures|illustrative|published figures you know/i);
     }
+    expect(engine).toContain('Key figures ("figures") and a big number ("number") follow the chart rule: their numbers come only from the user, the screen or this conversation, a lookup, a file or a web source you cite; never make one up, not even as an example or estimate. When none of these gives them, ask for the numbers, or leave the figures or the big-number slide out and say in your reply why they are not there;');
+    expect(spec).toContain('key figures ("figures") and a big-number slide\'s "number" follow the same rule, left out when nothing gives them');
   });
 
   it('carries the speaker notes and the table', async () => {
@@ -246,7 +248,8 @@ describe('the theme', () => {
   });
 
   it('the route picks the theme by the user\'s company', () => {
-    expect(read('routes/ai.js')).toContain("await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null })");
+    expect(read('routes/ai.js')).toContain("const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };");
+    expect(read('routes/ai.js')).toContain('await generateFile(spec, _fileImages, _fileOpts)');
     expect(read('fileGenerator.js')).toContain("loadTheme({ companyId: opts.companyId })");
   });
 });

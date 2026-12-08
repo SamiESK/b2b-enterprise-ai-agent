@@ -77,8 +77,8 @@ Current clients:
 - Company switches set per company (voice, daily brief, data analysis,
   prompt library, company library).
 - The features listed as "on" for GOFSCO in the [SRS](../prd/srs.md),
-  including the data analysis sandbox (issue #23; third security review in
-  progress), the company library and the prompt library.
+  including the data analysis sandbox (issue #23; third security review done, its
+  two fixes in `dev` and not released yet), the company library and the prompt library.
 
 ### Out of scope (for now)
 

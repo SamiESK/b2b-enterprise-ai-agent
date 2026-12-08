@@ -1,6 +1,6 @@
 # Impact review: general sandbox
 
-Last updated: 2026-12-08 11:00 UTC
+Last updated: 2026-12-08 20:25 UTC
 
 Idea: #182, row in [ideas.md](../ideas.md). Status: scheduled.
 
@@ -12,7 +12,7 @@ below is open and waits for review.
 | Pull request | What it builds |
 |---|---|
 | #197 | The code task: the sandbox makes files of fixed types (image 1.3.0), behind the company switch `codeTasks`, off by default |
-| #198 | Attached files go into the job; every made file comes back |
+| #198 | Attached files go into the job; every made file comes back. Merged into the branch of #197 on 2026-12-08 |
 | #202 | Image 1.4.0: more libraries, Arabic text, HTML to PDF and PNG (#168), diagrams (#172), map boundary data |
 
 The sections below are the review as written before the work started. Where

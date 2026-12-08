@@ -10,6 +10,7 @@ const { providerKey, userKeyFailure, noteUserKeyOk } = require('../llmAuth');
 const { createCollector, extractPromptUrls } = require('../citations');
 const { scrub } = require('../secretScrub');
 const F = require('./anthropicFormat');
+const { searchTool } = require('../webSources');
 
 const BASE_URL = 'https://api.anthropic.com';
 const STREAM_TIMEOUT_MS = TIMEOUTS.sonnetStream;
@@ -81,10 +82,10 @@ const _resume = (params, final) => ({ ...params, messages: [...params.messages, 
 const _transient = (status) => status === undefined || status === 408 || status === 409 || status === 429 || status >= 500;
 const _errorText = (err) => `${(err && err.message) || ''} ${JSON.stringify((err && err.error) || '')}`;
 
-async function* stream({ auth, system, messages, model, web = false, maxTokens, cacheAt, reportCut = false }) {
+async function* stream({ auth, system, messages, model, web = false, maxTokens, cacheAt, reportCut = false, webSearch = null }) {
   const client = _client(auth);
   let params = { ..._params({ system, messages, model, maxTokens: maxTokens || roomFor(model.native), cacheAt, kind: 'chat' }), stop_sequences: STOP_TURN_MARKERS };
-  if (web) params.tools = [F.webSearchTool(model.native)];
+  if (web) params.tools = [searchTool(F.webSearchTool(model.native), webSearch)];
   const promptUrls = web ? extractPromptUrls([{ content: system }, ...(messages || [])]) : null;
 
   const run = { cites: createCollector(), results: createCollector(), length: 0, space: '', promptUrls };
