@@ -1,6 +1,6 @@
 # Analytics
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-07 18:15 UTC
 Maintained by: EWP
 Status: draft
 
@@ -22,6 +22,9 @@ company server.
   content, file name, email, screen and similar) are removed, and long text
   values are dropped.
 - Crash notes and some processing receipts stay on the PC.
+- Requests the agent could not do are counted on the company server only, by
+  kind of request and without the question or the answer. They are not sent
+  to PostHog. See the [admin console](admin-console.md).
 - Outside services: PostHog (US), only when a key is set.
 
 ## Status per client
@@ -35,5 +38,5 @@ company server.
 - Desktop logs stay on the PC; there is no central logging (#6).
 
 ## Related
-- #6, #7
+- #6, #7, #186
 - [Admin console](admin-console.md), older notes in `docs/POSTHOG.md`

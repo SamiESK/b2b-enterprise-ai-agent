@@ -1,0 +1,113 @@
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 20m
+    max-file: "5"
+
+services:
+  loki:
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    profiles: [logs]
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    pids_limit: 256
+    environment:
+      GOMEMLIMIT: 800MiB
+    volumes:
+      - ./central-logs/loki.yaml:/etc/loki/loki.yaml:ro
+      - /data/quickmind/loki:/loki
+    tmpfs:
+      - /tmp:size=64m
+    stop_grace_period: 30s
+    logging: *logging
+    networks: [central-logs]
+
+  alloy:
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    profiles: [logs]
+    restart: unless-stopped
+    depends_on:
+      loki: { condition: service_started }
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data", "--server.http.listen-addr=127.0.0.1:12345", "--disable-reporting"]
+    user: "473:473"
+    group_add: ["${DOCKER_SOCK_GID:-0}"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.5
+    pids_limit: 256
+    environment:
+      GOMEMLIMIT: 400MiB
+    volumes:
+      - ./central-logs/config.alloy:/etc/alloy/config.alloy:ro
+      - /data/quickmind/alloy:/var/lib/alloy/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    tmpfs:
+      - /tmp:size=16m
+    stop_grace_period: 15s
+    logging: *logging
+    networks: [central-logs]
+
+  grafana:
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    profiles: [logs]
+    restart: unless-stopped
+    depends_on:
+      loki: { condition: service_started }
+    user: "472:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 0.5
+    pids_limit: 256
+    env_file:
+      - path: /data/quickmind/env/grafana.env
+        required: false
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SNAPSHOTS_ENABLED: "false"
+      GF_SERVER_HTTP_PORT: "3000"
+      GF_LOG_LEVEL: warn
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./central-logs/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/loki.yaml:ro
+      - /data/quickmind/grafana:/var/lib/grafana
+    tmpfs:
+      - /tmp:size=64m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 15s
+    logging: *logging
+    networks: [central-logs, central-logs-screen]
+
+networks:
+  central-logs:
+    internal: true
+  central-logs-screen: {}
