@@ -44,7 +44,7 @@ const MAX_ATTACHMENT_BYTES = Math.floor(GMAIL_MESSAGE_MAX * 3 / 4);
 const _mb = (n) => `${(n / (1000 * 1000)).toFixed(n >= 10 * 1000 * 1000 ? 0 : 1)} MB`;
 
 async function _madeFile(ctx, spec) {
-  return require('../generatedFiles').fileFor(ctx && ctx.userId, spec);
+  return require('../generatedFiles').fileFor(ctx && ctx.userId, spec, { companyId: ctx && ctx.company ? ctx.company.id : null });
 }
 
 function _encHeader(v) {
@@ -111,7 +111,7 @@ async function googleSendEmail(token, payload, ctx = {}) {
     });
 
   if (res.status === 200 || res.status === 201) {
-    logger.info('integrations', `Gmail: sent email to ${to} (id: ${res.data.id})${attachment ? ' with 1 attachment' : ''}`);
+    logger.info('integrations', `Gmail: sent email (id: ${res.data.id})${attachment ? ' with 1 attachment' : ''}`);
     return { ok: true, messageId: res.data.id };
   }
 
@@ -143,7 +143,7 @@ async function googleCreateCalendarEvent(token, payload) {
   });
 
   if (res.status === 200 || res.status === 201) {
-    logger.info('integrations', `Google Calendar: created event "${title}" (id: ${res.data.id})`);
+    logger.info('integrations', `Google Calendar: created event (id: ${res.data.id})`);
     return { ok: true, eventId: res.data.id, htmlLink: res.data.htmlLink };
   }
 
@@ -210,7 +210,7 @@ async function googleSaveToDrive(token, payload, ctx = {}) {
   const { uploadToDrive } = require('./driveUpload');
   const g = await _madeFile(ctx, spec);
   const r = await uploadToDrive(token, { filename: g.filename, mime: g.mime, buffer: g.buffer });
-  return r.ok ? { ok: true, id: r.id, name: r.name, link: r.link } : { ok: false, error: r.error, reconnect: !!r.reconnect };
+  return r.ok ? { ok: true, id: r.id, name: r.name, link: r.link, ...(g.brandMissed ? { note: require('../generatedFiles').BRAND_MISSED_NOTE } : {}) } : { ok: false, error: r.error, reconnect: !!r.reconnect };
 }
 
 

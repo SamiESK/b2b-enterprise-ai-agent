@@ -387,8 +387,8 @@ router.post('/google/drive/save', authenticate, async (req, res, next) => {
       if (b.base64.length > Math.ceil(MAX_BYTES * 4 / 3) + 8) return res.status(413).json({ error: 'That file is too large to save to Drive from QuickMind' });
       file = { filename: b.filename, mime: b.mime, buffer: Buffer.from(b.base64, 'base64') };
     } else if (b.spec && typeof b.spec === 'object') {
-      const g = await require('../generatedFiles').fileFor(userId, b.spec);
-      file = { filename: g.filename, mime: g.mime, buffer: g.buffer };
+      const g = await require('../generatedFiles').fileFor(userId, b.spec, { companyId: req.company ? req.company.id : null });
+      file = { filename: g.filename, mime: g.mime, buffer: g.buffer, brandMissed: g.brandMissed };
     } else {
       return res.status(400).json({ error: 'Send the file (base64) or its spec' });
     }
@@ -400,7 +400,7 @@ router.post('/google/drive/save', authenticate, async (req, res, next) => {
       return res.status(r.reconnect ? 409 : 424).json({ error: r.error, code });
     }
     logger.info('integrations', `Drive save ok for user ${userId} (${file.buffer.length} bytes)`);
-    res.json({ ok: true, id: r.id, name: r.name, link: r.link });
+    res.json({ ok: true, id: r.id, name: r.name, link: r.link, ...(file.brandMissed ? { note: require('../generatedFiles').BRAND_MISSED_NOTE } : {}) });
   } catch (err) {
     next(err);
   }

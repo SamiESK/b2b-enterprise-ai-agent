@@ -35,7 +35,7 @@ router.put('/', async (req, res) => {
     if (!company) return;
     const r = await settings.set(company.id, req.body);
     if (r.changed) {
-      logger.warn('admin', `web search settings changed for company ${company.id}: ${settings.summary(r.webSearch)}`);
+      logger.warn('admin', `web search settings changed for company ${company.id}: ${r.webSearch.blocked.length} blocked, ${r.webSearch.preferred.length} preferred, location ${r.webSearch.location ? 'set' : 'not set'}`);
       await companyAudit.record({
         companyId: company.id, sub: null, action: 'web_search.set',
         summary: `Web search settings: ${settings.summary(r.webSearch)} (by your provider)`, meta: { by: 'provider' },

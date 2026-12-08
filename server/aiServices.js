@@ -118,8 +118,7 @@ async function transcribeAudio(buffer, mimetype, opts = {}) {
     req.end();
   });
 
-  const preview = (text || '').substring(0, 60);
-  logger.info('transcribe', `Done (confidence ${confidence.toFixed(2)}): "${preview}${text.length > 60 ? '...' : ''}"`);
+  logger.info('transcribe', `Done (confidence ${confidence.toFixed(2)}): ${(text || '').length} chars`);
   return { text, confidence, durationSeconds };
 }
 
@@ -519,7 +518,7 @@ ${recentDictation.map(d => `• ${d.slice(0, 200)}`).join('\n')}`;
       tone = prefixMatch[1];
       cleaned = raw.slice(prefixMatch[0].length);
     }
-    logger.info('dictation', `[cleanup] Tone: ${tone === 'C' ? 'casual' : 'formal'} | "${cleaned.slice(0, 60)}"`);
+    logger.info('dictation', `[cleanup] Tone: ${tone === 'C' ? 'casual' : 'formal'} | ${cleaned.length} chars`);
 
     const retentionMin = style.cleanup === 'high'
       ? Math.min(AI.dictationRetentionMin, 0.45)
@@ -655,7 +654,7 @@ async function correctCommand(rawText, { vocabulary = [], recentNarratives = [],
     if (!trimmed) return rawText;
 
     const result = _safetyCheck(trimmed);
-    logger.info('cmd-correct', `[command-correct] "${rawText.slice(0,50)}" → "${result.slice(0,50)}"`);
+    logger.info('cmd-correct', `[command-correct] ${rawText.length} → ${result.length} chars`);
     return result;
   } catch (err) {
     if (err.message !== 'cmd_correct_timeout') {
@@ -873,7 +872,7 @@ function _selectModel({ preferredModel = 'auto', command = '', historyLength = 0
     return { id: OPENROUTER.models[preferredModel] };
   }
   if (preferredModel !== 'auto') {
-    logger.warn('ai', `Unknown preferredModel "${preferredModel}" — using claude-sonnet`);
+    logger.warn('ai', `Unknown preferredModel ${preferredModel} — using claude-sonnet`);
     return { id: OPENROUTER.models['claude-sonnet'] };
   }
   const pick = _routeAuto(command, historyLength, contextText, hasImage, { payloadChars, allowPremium, assistantAsked, modelLookups });
