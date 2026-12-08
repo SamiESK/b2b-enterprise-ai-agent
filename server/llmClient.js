@@ -66,7 +66,7 @@ function _flat(x) {
   return String(x);
 }
 
-function _meterChore(userId, model, label, sys, input, output, usage, durationMs) {
+function _meterChore(userId, model, label, sys, input, output, usage, durationMs, status) {
   try {
     meterLLM(userId, {
       model,
@@ -76,6 +76,7 @@ function _meterChore(userId, model, label, sys, input, output, usage, durationMs
       inputText: _flat(sys) + ' ' + _flat(input),
       outputText: _flat(output),
       countRequest: false,
+      ...(status ? { status } : {}),
     });
   } catch (e) { }
 }
@@ -85,7 +86,15 @@ function backgroundCompletion(systemPrompt, userMessage, { priority = 'normal', 
   return runQueued(() => runWithLlmAuth(auth, async () => {
     if (signal && signal.aborted) throw Object.assign(new Error('Stopped before it started'), { name: 'AbortError' });
     const _t0 = Date.now();
-    const { text, model, usage } = await _completionWithFallback(systemPrompt, userMessage, TOKENS.haiku, _modelsFor(tier), signal);
+    const models = _modelsFor(tier);
+    let done;
+    try {
+      done = await _completionWithFallback(systemPrompt, userMessage, TOKENS.haiku, models, signal);
+    } catch (err) {
+      if (signal && signal.aborted && userId !== undefined) _meterChore(userId, effectiveModelId(models.primary), label, systemPrompt, userMessage, '', null, Date.now() - _t0, 'stopped');
+      throw err;
+    }
+    const { text, model, usage } = done;
     if (userId !== undefined) _meterChore(userId, model, label, systemPrompt, userMessage, text, usage, Date.now() - _t0);
     return text;
   }), { priority, label });

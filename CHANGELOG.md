@@ -29,9 +29,9 @@ An entry:
 
 ### 2026-12-07  The agent checks a file before sending it
 - Requested by: GOFSCO
-- Area: server | docs
-- Needs: server update | a setting
-- Effect: With the company switch `fileCheck` on, the agent measures each Word, PDF or PowerPoint file it makes: text too long for a slide box, tables too wide or too long, empty sections, skipped heading levels, missing pictures and a different slide count when the user asked for a number of slides. It fixes the file once and sends the better version; the saved answer then holds the fixed file, so history, Save to Drive and email give it too. A fix call still running at the 45-second limit is stopped. If something is still not right, the answer says so in one sentence. With the switch off nothing changes.
+- Area: server | desktop | docs
+- Needs: server update | app update | a setting
+- Effect: With the company switch `fileCheck` on, the agent measures each Word, PDF or PowerPoint file it makes: text too long for a slide box, tables too wide or too long, empty sections, skipped heading levels, missing pictures and a different slide count when the user asked for a number of slides. It fixes the file once and sends the better version; the saved answer then holds the fixed file, so history, Save to Drive and email give it too. The desktop app keeps the fixed file in its own history as well (chat window, strip and spoken questions), so a download from history and the next question use it; this part needs the app update. A fix call still running at the 45-second limit is stopped, and is counted in the usage ledger as stopped with its prompt. If something is still not right, the answer says so in one sentence. With the switch off nothing changes.
 - Issue: #171, #213
 - Pull request: #204
 

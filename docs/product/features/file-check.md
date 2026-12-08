@@ -1,6 +1,6 @@
 # File check
 
-Last updated: 2026-12-07 19:50 UTC
+Last updated: 2026-12-08 19:15 UTC
 Maintained by: EWP
 Status: draft
 
@@ -46,14 +46,24 @@ of these files. People do nothing different.
 - Limits of the fix round: 45 seconds in all for the model call and the
   rebuild; no fix round for a spec over 24,000 characters; the model's
   answer is capped like other background calls. A model call still running
-  at 45 seconds is stopped at the provider, so it does not keep running. The call is recorded in the
-  usage ledger like other model calls, with the label `file-check-fix`.
+  at 45 seconds is stopped at the provider, so it does not keep running. The
+  call is recorded in the usage ledger like other model calls, with the
+  label `file-check-fix`. A call that was stopped is recorded too, with the
+  status `stopped` and the prompt that was sent as its input.
 - The server sends the better of the two files (fewer and lighter problems).
   If the model's answer is not a valid spec, changes the file type, is empty,
   is too slow or fails, the first file is sent.
 - When the fixed file is sent, the saved answer holds the fixed file's spec
   in place of the first one, so a download from history, Save to Drive and
   email give the fixed file, and the kept 24-hour copy is found.
+- The desktop app keeps its own copy of each answer for its history. The
+  server marks the file it sends as fixed (`fixed` on the `file_ready`
+  event) and the app then puts the fixed spec in its copy as well, in the
+  chat window, in the strip and for a spoken question. So the file card in
+  the app's history, a download from history (which the server rebuilds
+  from the spec) and the next question in the same chat all use the fixed
+  file. When the file was not fixed, the app's copy is left exactly as the
+  answer came.
 - If problems are left, the answer ends with one sentence naming up to three
   of them, for example: "I checked the file before sending it and some
   things are still not right: slide 3, text box: the text needs about 140%
@@ -77,7 +87,17 @@ of these files. People do nothing different.
   flagged box may look fine in another viewer.
 - Word page counts cannot be checked on the server.
 - Excel, CSV and Markdown files are not checked.
+- The app's history gets the fixed file only with an app that has this
+  change. An older app with the new server still shows and downloads the
+  fixed file in the answer itself, but its history keeps the first one.
+- The server makes one file per answer, from the first `[FILE]` block. If an
+  answer holds more than one block, the first is the one replaced, on the
+  server and in the app; the others stay as written.
+- When a fix call is stopped at 45 seconds, the provider still bills the
+  words the model had written by then and does not report how many. The
+  usage ledger counts the prompt for that call (an estimate) and no output,
+  so the cost of a stopped call is a little under what the provider charges.
 
 ## Related
-- #171, [Files](files.md), [Company switches](company-switches.md)
+- #171, #213, [Files](files.md), [Company switches](company-switches.md)
 - ADR 0038 (no word lists over the user's text), ADR 0045 (no silent problems)

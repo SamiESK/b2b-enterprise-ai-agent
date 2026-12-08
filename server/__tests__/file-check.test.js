@@ -298,6 +298,10 @@ describe('the fileCheck switch', () => {
     expect(AI).toContain("ask: (sys, msg, { signal } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', userId, signal }),");
   });
 
+  it('the app is told when the file it gets is the fixed one, so it can keep that one too (#213)', () => {
+    expect(AI).toContain("file: { filename, mime, base64, size, spec: _sentSpec, ...(_checked && _checked.fixed ? { fixed: true } : {}) }");
+  });
+
   it('the fix rebuild uses the same builder options as the first file, brand kit included (#213)', () => {
     expect(AI).toContain('const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };');
     expect(AI).toContain('build: (s) => generateFile(s, _fileImages, _fileOpts),');

@@ -1523,7 +1523,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         require('../generatedFiles').keep(userId, _sentSpec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
-        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec: _sentSpec } })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec: _sentSpec, ...(_checked && _checked.fixed ? { fixed: true } : {}) } })}\n\n`);
         _made.file = { filename, size, spec: _sentSpec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
         const _madeNote = fileSpecGuard.madeNote(buffer);

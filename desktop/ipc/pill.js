@@ -1725,6 +1725,8 @@ function register(deps) {
         let fullResult = "";
         let _turnSources = null;
         let _turnSaved = false;
+        let _turnFile = null;
+        const _fixedFile = require('../lib/fixedFile');
         const _turnPictures = require('./pictures').tracker();
         let intent = "general";
         let shouldPaste = false;
@@ -1999,6 +2001,7 @@ function register(deps) {
             sendToStrip("strip-stream-chunk", { chunk: event.content });
           } else if (event.type === "done") {
             _revealStripForAnswer('done');
+            fullResult = _fixedFile.withFixedFile(fullResult, _turnFile);
             const displayResult = fullResult.replace(/\n?ACTION_JSON:\{[\s\S]*?\}\s*$/m, '').trimEnd();
             if (shouldPaste && (_assistantActed || require('./assistant').replyHasAssistantAction(fullResult))) shouldPaste = false;
             const _srcs = _turnSources && _turnSources.length ? { sources: _turnSources } : {};
@@ -2060,6 +2063,9 @@ function register(deps) {
             sendToStrip("strip-premium-exhausted", { model: event.model, resetsAt: event.resetsAt, canBuy: !!event.canBuy });
           } else if (event.type === "file_ready") {
             _revealStripForAnswer('file ready');
+            _turnFile = event.file;
+            fullResult = _fixedFile.withFixedFile(fullResult, _turnFile);
+            if (_turnSaved && _fixedFile.keepInSaved(_turnFile, state.sessionMessages, state.lastConversation)) saveToChatHistory(scDisplay);
             sendToStrip("strip-file-ready", event.file);
           } else if (event.type === "picture") {
             if (_turnPictures.add(event.picture)) {

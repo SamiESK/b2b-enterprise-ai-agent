@@ -138,7 +138,7 @@ describe('the main window', () => {
   it('main continues the thread\'s last answer, and keeps its copy whole', () => {
     const h = CONV.slice(CONV.indexOf("ipcMain.on('overlay-chat:continue'"), CONV.indexOf("ipcMain.on('overlay-chat:cancel'"));
     expect(h).toContain('continueAnswer: true,');
-    expect(h).toContain('last.content = prior + rest;');
+    expect(h).toContain("last.content = require('../lib/fixedFile').withFixedFile(prior + rest, _restFile);");
     expect(h).toContain("state.sendToWindow(win, 'overlay-chat:done', { continued: true, cut: !!event.cut, continuable: event.continuable !== false });");
   });
 });

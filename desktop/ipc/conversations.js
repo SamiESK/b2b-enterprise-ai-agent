@@ -539,6 +539,7 @@ function register(deps) {
     let doneSent = false;
     let _overlayImages = null;
     let _overlaySources = null;
+    let _overlayFile = null;
     const _overlayPictures = require('./pictures').tracker();
     try {
       require('./assistant').logRequest(payload);
@@ -570,6 +571,7 @@ function register(deps) {
           state.lastActiveConversationId = event.conversationId;
         } else if (event.type === 'file_ready') {
           console.log(`[file] file_ready received → forwarding to overlay: ${event.file?.filename} (${event.file?.size} bytes)`);
+          _overlayFile = event.file;
           state.sendToWindow(win, 'overlay-chat:file-ready', event.file);
         } else if (event.type === 'canvas_updated') {
           state.sendToWindow(win, 'canvas:updated', { conversationId: _sendConvId, canvas: event.canvas });
@@ -632,7 +634,7 @@ function register(deps) {
     if (!_overlayChatAborted && fullResponse) {
       _overlayChatHistory.push({
         role: 'assistant',
-        content: fullResponse,
+        content: require('../lib/fixedFile').withFixedFile(fullResponse, _overlayFile),
         ts: Date.now(),
         ...(_overlayImages && _overlayImages.length ? { images: _overlayImages } : {}),
         ...(_overlaySources && _overlaySources.length ? { sources: _overlaySources } : {}),
@@ -666,6 +668,7 @@ function register(deps) {
     };
     console.log(`[continue] the rest of a ${prior.length}-character answer (main window)`);
     let rest = '';
+    let _restFile = null;
     let doneSent = false;
     try {
       for await (const event of streamAICommand(payload)) {
@@ -693,6 +696,7 @@ function register(deps) {
           state.sendToWindow(win, 'overlay-chat:error', { error: 'The connection dropped before the rest came. Try again.', continued: true });
           break;
         } else if (event.type === 'file_ready') {
+          _restFile = event.file;
           state.sendToWindow(win, 'overlay-chat:file-ready', event.file);
         } else if (event.type === 'action') {
           const _assistant = require('./assistant');
@@ -721,7 +725,7 @@ function register(deps) {
     }
     if (!doneSent && !_overlayChatAborted) state.sendToWindow(win, 'overlay-chat:error', { error: "That didn't finish. Try again.", continued: true });
     if (rest && (doneSent || _overlayChatAborted) && last === _overlayChatHistory[_overlayChatHistory.length - 1]) {
-      last.content = prior + rest;
+      last.content = require('../lib/fixedFile').withFixedFile(prior + rest, _restFile);
       saveToChatHistory(_overlayChatHistory, null, store, { sessionId: _overlayChatConvId });
     }
   });
