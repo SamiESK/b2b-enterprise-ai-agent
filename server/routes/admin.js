@@ -267,7 +267,7 @@ router.post('/user/plan', async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'user not found' });
     try { require('../planGate').bustPlan(rows[0].id); } catch {}
-    logger.info('admin', `plan set: ${rows[0].email} → ${plan}`);
+    logger.info('admin', `plan set: user ${rows[0].id} → ${plan}`);
     res.json({ user: rows[0] });
   } catch (e) { logger.warn('admin', `set-plan: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
@@ -301,7 +301,7 @@ router.post('/user/mfa-reset', async (req, res) => {
     }
     const rc = await pool.query('DELETE FROM mfa_recovery_codes WHERE user_id = $1', [user.id]);
 
-    logger.warn('admin', `MFA RESET by support: ${user.email} — ${unenrolled}/${factors.length} factor(s) unenrolled, ${rc.rowCount} recovery code(s) deleted${failed.length ? `, FAILED: ${JSON.stringify(failed)}` : ''}`);
+    logger.warn('admin', `MFA RESET by support: user ${user.id} — ${unenrolled}/${factors.length} factor(s) unenrolled, ${rc.rowCount} recovery code(s) deleted${failed.length ? `, FAILED: ${JSON.stringify(failed)}` : ''}`);
     res.status(failed.length ? 207 : 200).json({
       user: { id: user.id, email: user.email },
       factorsFound: factors.length, unenrolled, failed, recoveryCodesDeleted: rc.rowCount,
@@ -333,7 +333,7 @@ router.post('/user/reset-usage', async (req, res) => {
       }
     }
     try { const pg = require('../planGate'); pg.bustUsage(uid); pg.bustPlan(uid); } catch {}
-    logger.info('admin', `usage reset for ${found[0].email}: ${JSON.stringify(cleared)}`);
+    logger.info('admin', `usage reset for user ${found[0].id}: ${JSON.stringify(cleared)}`);
     res.json({ ok: true, user: found[0], cleared });
   } catch (e) { logger.warn('admin', `reset-usage: ${e.message}`); res.status(500).json({ error: e.message }); }
 });
@@ -474,7 +474,7 @@ router.get('/user/:id/conversations/:convId', async (req, res) => {
        FROM messages WHERE conversation_id = $1
        ORDER BY position ASC, created_at ASC
        LIMIT ${CONV_MESSAGES_MAX}`, [convId]);
-    logger.warn('admin', `CONVERSATION VIEWED by admin: ${conv.email} — ${conv.id} (${messages.length} message(s))`);
+    logger.warn('admin', `CONVERSATION VIEWED by admin: user ${id} — ${conv.id} (${messages.length} message(s))`);
     const { email, ...conversation } = conv;
     res.json({ conversation, count: messages.length, truncated: messages.length >= CONV_MESSAGES_MAX, messages });
   } catch (e) { logger.warn('admin', `user conversation: ${e.message}`); res.status(500).json({ error: e.message }); }

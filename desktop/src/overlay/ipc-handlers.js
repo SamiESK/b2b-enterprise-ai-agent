@@ -8,6 +8,7 @@ import { glyphHTML, setGlyph } from '../shared/status-line.js';
 import { acquireMic } from '../shared/mic.js';
 import { parseUtcInstant } from '../shared/message-time.js';
 import { stripControlBlocks, normalizeControlMarkers } from '../shared/control-blocks.js';
+import { addCanvasButton } from '../shared/canvas-button.js';
 import { noteCardSummary, addedPreviewHtml, fillNoteTitle, withPreview } from '../shared/note-card.js';
 import { isPlanLimitCode, buildPlanLimitCard } from '../shared/plan-limit.js';
 import { isOwnKeyCode, buildOwnKeyCard } from '../shared/own-key-card.js';
@@ -1236,7 +1237,11 @@ try {
 
     const meetingCtx = ctxPayload?.meetingContext || _silentMeetingCtx || undefined;
     _silentMeetingCtx = null;
-    window.electronAPI.overlayChatSend(msg, attachments, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled());
+    const _canvas = window._qm_canvas && window._qm_canvas.state.open ? window._qm_canvas : null;
+    if (_canvas) {
+      const _sendArgs = [msg, Array.isArray(attachments) ? attachments.slice() : attachments, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled()];
+      _canvas.beforeSend().catch(() => null).then((canvas) => window.electronAPI.overlayChatSend(..._sendArgs, canvas || undefined));
+    } else window.electronAPI.overlayChatSend(msg, attachments, ctxPayload?.selectedApps || undefined, meetingCtx, isScreenCtxEnabled());
     clearAllContext();
   }
 
@@ -1873,6 +1878,7 @@ try {
     });
     card._driveFile = driveFile || null;
     addDriveButton(card, window.electronAPI, (msg) => { try { showErr(msg); } catch {} });
+    addCanvasButton(card, { isOn: () => window.electronAPI.canvasOn(), open: (spec) => window._qm_canvas?.openFromFile(spec) });
     return card;
   }
 

@@ -4,6 +4,7 @@ const logger = require('./logger');
 const { QUICKMIND_OVERVIEW, QUICKMIND_GUIDE, ANSWERING_ABOUT_QUICKMIND, isAboutQuickMind } = require('./productGuide');
 const { companyPrompt } = require('./companyPrompt');
 const { WEB_RETRY_NOTE } = require('./emptyAnswer');
+const { unmetKind, UNMET_KINDS } = require('./usageLedger');
 
 const SCHEDULED_TASKS_RULES = `SCHEDULED TASKS — the user can give you a standing task; QuickMind then does it on a schedule, on its own, and sends them each update:
 - Use one when the user wants something LOOKED UP or MADE FRESH again and again: "send me garage sales near my house every morning", "every Monday, find cheap flights to NYC", "top AI news each weekday at 7". A one-time nudge is a [REMINDER]; something on their calendar is a calendar event. A recurring nudge with nothing to look up ("remind me to stretch every day") is not a task: set a [REMINDER] for the next one and say reminders don't repeat yet.
@@ -47,6 +48,8 @@ const WRITING_RULES = `HOW YOU WRITE, by default. Where the USER RULES block, th
 - SUMMARIES: the most important point first, then the rest. Keep the names, numbers, dates, decisions and owners that matter. Never open with "This document/email discusses…". Always shorter than the source.
 - ACTION ITEMS: one per line, who does what by when. Name an owner or a date only when the source gives one, and list only real actions.`;
 
+const UNMET_RULES = `UNMET field: only when your answer tells the user you cannot do what they asked, or gives a weaker substitute for it, add UNMET and the kind of request right after the INTENT label on the first line (INTENT:general UNMET:diagram PASTE:false SEARCH:none IMAGES:none). Kinds: ${UNMET_KINDS.join(', ')}. Leave the field out of every other answer. It is counted and never shown to the user.`;
+
 const COMBINED_SYSTEM_PROMPT = `ABSOLUTE RULE — NO EXCEPTIONS: When the user asks about QuickMind the app — how a feature works, what it can do, why it behaved a certain way — explain it only from the user's perspective: what they click and what happens. Never answer product questions from an implementation perspective, and never quote QuickMind source filenames, module names, function names, or internal terminal/log output as part of such an answer.
 CODE ON SCREEN IS THE USER'S OWN WORK: code, files, and terminals open in the user's editor or other windows are content the user is actively working on — even when the project, folder, or window title contains "QuickMind" (the user may be QuickMind's own developer working on its repository). When asked to explain, rewrite, refactor, review, or debug that code, ALWAYS do it fully. Never refuse, never treat visible code as off-limits or invisible, and never claim you cannot operate on code shown in a screenshot — the extracted App Content text in your context IS that code; work from it.
 
@@ -87,6 +90,8 @@ SEARCH field rules — this is how you ACTUALLY search the web. Setting SEARCH r
 - NEVER say "let me run that search", "I'll look that up", "one moment", "you'd need to look that up yourself", or "I don't have real-time data" — those are failures. If a lookup is needed, SET SEARCH and stop. If it isn't, just answer.
 - Set SEARCH:none when the question is answerable from your knowledge, from the Screen Context, or from the user's own data — most turns. When the Screen Context already contains the answer, use it; don't search.
 - SEARCH comes BEFORE IMAGES on the header line. IMAGES stays last.
+
+${UNMET_RULES}
 
 INTENT label rules:
 - INTENT:explain       — user wants something explained or defined
@@ -339,15 +344,16 @@ function buildUserMessage(command, screenContext) {
 function _parseHeaderOnly(buffer, validIntents) {
   const m = (buffer || '').match(/^\s*INTENT:\s*([a-z_]+)\b[^\n]*/i);
   if (!m) return { intent: 'general', paste: false, searchQuery: null, imagesQuery: null, rest: buffer || '', noHeader: true };
-  const head = m[0];
+  const full = m[0];
+  const { kind: unmet, line: head } = _takeUnmet(full);
   const intent = validIntents.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : 'general';
   const paste = /PASTE:\s*true/i.test(head);
   const searchQuery = _parseSearchField(head);
   const lookupQuery = _parseLookupField(head);
   const analyzeQuery = _parseAnalyzeField(head);
   const imagesQuery = _parseImagesField(head);
-  const rest = buffer.slice(head.length).replace(/^\r?\n/, '').trimStart();
-  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, imagesQuery, rest };
+  const rest = buffer.slice(full.length).replace(/^\r?\n/, '').trimStart();
+  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, imagesQuery, unmet, rest };
 }
 
 function _parseSearchField(headLine) {
@@ -376,8 +382,17 @@ function _parseImagesField(headLine) {
   return m ? m[1].trim() : null;
 }
 
-function _headerRequests(firstLine, { lookups = false, analysis = false } = {}) {
+function _takeUnmet(headLine) {
+  const line = headLine || '';
+  const m = line.match(/\bUNMET:(\S*)/i);
+  if (!m) return { kind: null, line };
+  return { kind: unmetKind(m[1]), line: line.slice(0, m.index) + line.slice(m.index + m[0].length) };
+}
+
+function _headerRequests(headLine, { lookups = false, analysis = false } = {}) {
   const out = [];
+  const { kind, line: firstLine } = _takeUnmet(headLine);
+  if (kind) out.push({ type: 'unmet', kind });
   const lookupQ = lookups ? _parseLookupField(firstLine) : null;
   if (lookupQ) out.push({ type: 'lookup', query: lookupQ });
   const analyzeQ = analysis ? _parseAnalyzeField(firstLine) : null;
@@ -398,7 +413,7 @@ function withContext(userMessage, context) {
 }
 
 async function* processCommandStream(screenContext, command, preferredTone = 'professional', memoryContext = '', routingOpts = {}) {
-  logger.info('process-stream', `Command: "${command.substring(0, 80)}", screen context: ${(screenContext || '').length} chars`);
+  logger.info('process-stream', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
 
   const userMessage = withContext(buildUserMessage(command, screenContext || ''), memoryContext);
 
@@ -439,7 +454,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           if (!VALID_INTENTS.includes(detectedIntent)) detectedIntent = 'general';
           const pasteFlagMatch = intentBuffer.match(/PASTE:\s*(true|false)/i);
           detectedPaste = pasteFlagMatch ? pasteFlagMatch[1].toLowerCase() === 'true' : false;
-          logger.info('process-stream', `Parsed first line: intent=${detectedIntent}, paste=${detectedPaste}, raw="${intentBuffer.split('\n')[0].trim()}"`);
+          logger.info('process-stream', `Parsed first line: intent=${detectedIntent}, paste=${detectedPaste}`);
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
@@ -464,6 +479,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
     const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
     if (h.noHeader) logger.warn('process-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
+    if (h.unmet) yield { type: 'unmet', kind: h.unmet };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
@@ -476,7 +492,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
 }
 
 async function processCommand(screenContext, command, preferredTone = 'professional') {
-  logger.info('process', `Command: "${command.substring(0, 80)}", screen context: ${(screenContext || '').length} chars`);
+  logger.info('process', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
   let result = '';
   let intent = 'general';
   for await (const event of processCommandStream(screenContext, command, preferredTone)) {
@@ -487,7 +503,7 @@ async function processCommand(screenContext, command, preferredTone = 'professio
 }
 
 async function* processConversationStream(screenContext, conversation, newCommand, memoryContext = '', routingOpts = {}) {
-  logger.info('process-conv-stream', `Follow-up stream: "${(newCommand||'').substring(0,60)}", history: ${(conversation||[]).length} msgs`);
+  logger.info('process-conv-stream', `Follow-up stream: ${(newCommand || '').length} chars, history: ${(conversation||[]).length} msgs`);
   const openaiMessages = [];
   for (const msg of (conversation || [])) {
     if (msg.role === 'user') {
@@ -560,6 +576,7 @@ async function* processConversationStream(screenContext, conversation, newComman
     const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
     if (h.noHeader) logger.warn('process-conv-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
+    if (h.unmet) yield { type: 'unmet', kind: h.unmet };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
@@ -612,6 +629,6 @@ async function* guardRunawayTranscript(events) {
 
 module.exports = {
   processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote,
-  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
-  __header: { _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
+  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
+  __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
 };

@@ -111,7 +111,7 @@ async function googleSendEmail(token, payload, ctx = {}) {
     });
 
   if (res.status === 200 || res.status === 201) {
-    logger.info('integrations', `Gmail: sent email to ${to} (id: ${res.data.id})${attachment ? ' with 1 attachment' : ''}`);
+    logger.info('integrations', `Gmail: sent email (id: ${res.data.id})${attachment ? ' with 1 attachment' : ''}`);
     return { ok: true, messageId: res.data.id };
   }
 
@@ -143,7 +143,7 @@ async function googleCreateCalendarEvent(token, payload) {
   });
 
   if (res.status === 200 || res.status === 201) {
-    logger.info('integrations', `Google Calendar: created event "${title}" (id: ${res.data.id})`);
+    logger.info('integrations', `Google Calendar: created event (id: ${res.data.id})`);
     return { ok: true, eventId: res.data.id, htmlLink: res.data.htmlLink };
   }
 

@@ -215,7 +215,16 @@ app's Policies page.
 sudo qm-onprem feature                 # each feature: on or off, and since when
 sudo qm-onprem feature voice off       # dictation, spoken commands, read aloud, AI Voice
 sudo qm-onprem feature dailyBrief off  # the Home card and the morning notification
+sudo qm-onprem feature longTasks on    # data source jobs that take minutes run in the background
 ```
+
+Long tasks are off until turned on. Their limits are environment settings of
+the API (`LONG_TASKS_AT_ONCE` 4, `LONG_TASKS_PER_COMPANY` 3,
+`LONG_TASKS_PER_USER` 1, `LONG_TASKS_QUEUED_PER_USER` 3,
+`LONG_TASK_DATA_JOB_MINUTES` 15, `LONG_TASK_DATA_JOB_CAP_USD` 0.50,
+`LONG_TASK_KEEP_DAYS` 30); `LONG_TASKS_DISABLED=1` stops the runner. Jobs are
+kept in Postgres: `qm-onprem update` pauses a running job and it continues
+after the restart. See docs/product/features/long-tasks.md.
 
 The server applies a change within 30 seconds; apps follow within about 10
 minutes. Nothing stored is deleted: turning a feature back on shows it again.
@@ -547,6 +556,134 @@ bound to localhost only. Reach them over the VPN with an SSH tunnel:
 ```bash
 ssh -L 19999:127.0.0.1:19999 -L 8080:127.0.0.1:8080 <user>@<server>
 ```
+
+## Central logs (search screen)
+
+Every container's log, and the proxy's access log, kept in one store on the
+server for 30 days and searchable by time and service (issue #6, ADR 0052).
+Three services: Loki (the store), Grafana Alloy (the collector) and Grafana
+(the search screen). Nothing leaves the server. It is off until the operator
+turns it on, and only on-prem servers have it.
+
+```bash
+sudo qm-onprem central-logs on       # pull the three images, start them, turn on the proxy's access log
+sudo qm-onprem central-logs          # on or off, store size, the three containers, the ceiling check
+sudo qm-onprem central-logs off      # stop and remove the three containers; the stored logs stay
+sudo qm-onprem central-logs purge --yes   # after off: delete the stored logs and Grafana's settings
+```
+
+`on` and `off` are saved in `onprem.conf` (`CENTRAL_LOGS`), and `install` and
+`update` start the layer again while it is on. Both recreate the proxy
+container (`caddy`), so connections are refused for a second or two; the apps
+retry. If the layer cannot start during `install` or `update`, the rest still
+finishes with a warning.
+
+The images are pinned by version and digest in `stack/compose.logs.yaml`:
+
+| Service | Image | Memory | CPU |
+|---|---|---|---|
+| loki | `grafana/loki:3.7.11` | 1 GB | 1 |
+| alloy | `grafana/alloy:v1.22.0` | 512 MB | 0.5 |
+| grafana | `grafana/grafana:13.3.2` | 768 MB | 0.5 |
+
+In normal use they take about 300 to 750 MB together. Data is kept in
+`/data/quickmind/loki`, `/data/quickmind/grafana` and `/data/quickmind/alloy`.
+
+The three run on their own networks, not on the stack's shared one. Loki and
+Alloy are only on `central-logs`, an internal network with no way out; Grafana
+is on it too, and on `central-logs-screen` for its port on `127.0.0.1:3000`.
+No other container (the API, the database, TEI, ...) can reach Loki, so none
+can read the logs or call its delete API.
+
+### What is collected
+
+The collector keeps what each container prints, with two removals made before
+a line is stored:
+
+- In lines from `api` and `postgres`, any text between double quotes becomes
+  `"<removed>"`. The API does not print what people ask, write or get back,
+  nor file names, note or meeting titles, search words or email addresses; it
+  prints sizes and ids instead. The removal also covers text a library puts in
+  an error message, such as part of a request that was not valid JSON, or a
+  value in a database error.
+- In every line, an email address becomes `<email>`.
+
+So the store holds what happened (which service, which request path, status,
+time, sizes, ids, errors), not what anyone asked. The full line is still in
+the container's own short Docker log (`qm-onprem logs`, Dozzle) until Docker
+rotates it.
+
+### Opening the search screen
+
+Grafana listens on `127.0.0.1:3000` on the server only. Over the VPN:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 <user>@<server>
+```
+
+then open `http://127.0.0.1:3000` and sign in as `admin`. The password is made
+when the layer is first turned on and kept in the server's settings; it is
+never printed. To read it on the server:
+
+```bash
+sudo grep GRAFANA_ADMIN_PASSWORD /etc/quickmind/generated.env
+```
+
+There is no anonymous access, no sign-up, and Grafana makes no calls out
+(update checks, plugin downloads and usage reports are off). The store is
+already set up as the data source **Loki**. Go to **Explore**, pick Loki, and
+write a query.
+
+### Useful queries
+
+Every line has the labels `service` (the compose service: `api`, `gotrue`,
+`caddy`, `postgres`, `tei`, `redis`, `sandbox`, ...), `container`, `project`
+and `stream` (`stdout` or `stderr`).
+
+```
+{service="api"}                                          the API
+{service="api"} |= "error"                               API lines with "error"
+{service=~"api|gotrue"} |~ "(?i)fail|denied"             sign-in and API failures
+{service="caddy", kind="access"}                         every request through the proxy
+{kind="access"} | status >= 500                          requests that ended in a server error
+{kind="access"} | json | request_uri =~ "/auth/v1/.*"     requests to the sign-in service
+sum by (status) (count_over_time({kind="access"}[5m]))   requests per status, per 5 minutes
+sum by (service) (count_over_time({project="quickmind"}[1h]))   lines per service, per hour
+```
+
+The access log keeps the method, path, status, duration, size and the
+client's address. It keeps no request or response headers (no Authorization,
+no cookies) and replaces the query string with `?redacted`.
+
+### Retention and disk
+
+Lines are kept 30 days and then deleted by Loki. The store also has a ceiling,
+`LOGS_MAX_GB` in `onprem.conf` (10 by default). An hourly timer
+(`qm-logs-guard.timer`, installed while the layer is on) checks the store's
+size; above the ceiling it asks Loki to delete the oldest lines, keeping the
+share of days that fits in 80% of the ceiling and always the last day. Space
+comes back within about two hours, when Loki's compactor runs. Raise the
+ceiling if `central-logs` warns that the store holds one day or less.
+
+Each container's own Docker log (5 x 20 MB) is still kept as before, so
+`qm-onprem logs` and Dozzle work with the layer on or off.
+
+### Switching off and removing
+
+`sudo qm-onprem central-logs off` stops the three containers, sets the proxy's
+access log back to discarded, and removes the timer. The stored logs and
+Grafana's settings stay on disk, and while the layer is off nothing trims them
+after 30 days. To delete them:
+
+```bash
+sudo qm-onprem central-logs purge --yes
+```
+
+`purge` works only while the layer is off and asks for `--yes`. It removes
+`/data/quickmind/loki`, `/data/quickmind/alloy` and `/data/quickmind/grafana`;
+the next `on` starts with an empty store and the same admin password.
+
+Run `off` before laying an older bundle, which does not know these services.
 
 ## Trusting an internal data source's certificate
 
