@@ -69,7 +69,7 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     const all = JSON.stringify(rows);
     for (const bit of [REQUEST, 'Dana', 'Whitfield', 'Lakeside', '48213', 'North']) expect(all, bit).not.toContain(bit);
     expect(rows[0]).toMatchObject({ status: 'pending', kind: 'analysis', inputs: ['CSV'], columns: ['Region', 'Amount'], outputs: ['printed results'] });
-    expect(rows[0].program).toBe('import pandas as pd\ndf = pd.read_csv("input_1.csv")\nprint(df.groupby("Region")["Amount"].sum())');
+    expect(rows[0].program).toBe('import pandas as pd\nvar_1 = pd.read_csv("input_1.csv")\nprint(var_1.groupby("Region")["Amount"].sum())');
     expect((await keep(member, { okRuns: 0, runs: 3, program: undefined })).kept).toBe(false);
   });
 
@@ -79,7 +79,7 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     expect((await keep(second, ok())).id).toBe(first);
     const named = await keep(member, ok(`${PROGRAM}\nwho = "dana.whitfield@example.com"`));
     expect(named).toMatchObject({ kept: true, repeat: false, values: 1 });
-    expect(await keep(member, ok(`${PROGRAM}\nprint(df[df["Amount"] == 48213])`))).toMatchObject({ kept: false, why: 'may_hold_data' });
+    expect(await keep(member, ok(`${PROGRAM}\namounts = [48, 21, 30, 17, 52, 44, 39, 61, 28, 35, 19, 57]`))).toMatchObject({ kept: false, why: 'may_hold_data', reasons: ['long_list'] });
     const { proposals, pending, total, notKept } = await P.list(co);
     expect([pending, total]).toEqual([2, 2]);
     expect(notKept).toMatchObject({ count: 1 });

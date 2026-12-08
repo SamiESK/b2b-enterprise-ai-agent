@@ -13,6 +13,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CO = '11111111-1111-4111-8111-111111111111';
 const ME = '33333333-3333-4333-8333-333333333333';
 const FILES = [{ name: 'march.csv', text: 'Region,Amount\nNorth,5\n' }];
+const AGES = '31, 44, 27, 52, 38, 45, 29, 61, 33, 47, 36, 58';
 const OK = { okRuns: 1, runs: 1, program: 'import pandas as pd\ndf = pd.read_csv("march.csv")\nprint(df["Amount"].sum())' };
 
 function fakeDb() {
@@ -90,15 +91,34 @@ describe('a program that may hold data', () => {
     L.info = (tag, msg) => { logged.push(msg); };
     let asked = false;
     try {
-      const r = await P.capture({ companyId: CO, userId: ME, result: { ...OK, program: `${OK.program}\nprint(df[df["Id"] == 40917])` }, files: FILES },
+      const r = await P.capture({ companyId: CO, userId: ME, result: { ...OK, program: `${OK.program}\nages = [${AGES}]` }, files: FILES },
         { db, isOn: async () => true, describe: async () => { asked = true; return 'x'; } });
-      expect(r).toMatchObject({ kept: false, why: 'may_hold_data', reasons: ['id_number'] });
+      expect(r).toMatchObject({ kept: false, why: 'may_hold_data', reasons: ['long_list'] });
     } finally { L.info = info; }
     expect(asked).toBe(false);
     expect(db.log.some((q) => /INSERT INTO skill_proposals\b/.test(q.sql))).toBe(false);
     expect(db.log.map((q) => q.sql).join(' ')).toMatch(/INSERT INTO skill_proposal_skips/);
-    expect(JSON.stringify(db.log)).not.toContain('40917');
-    expect(logged.join(' ')).not.toContain('40917');
+    expect(JSON.stringify(db.log)).not.toContain(AGES);
+    expect(logged.join(' ')).not.toContain(AGES);
+  });
+
+  it('is not kept when its text cannot be told apart from its code', async () => {
+    const db = fakeDb();
+    const r = await P.capture({ companyId: CO, userId: ME, result: { ...OK, program: 'print(f"{d["Fatima Saleh"]}")' }, files: FILES }, { db, isOn: async () => true, describe: async () => 'x' });
+    expect(r).toMatchObject({ kept: false, why: 'may_hold_data', reasons: ['unclear'] });
+    expect(JSON.stringify(db.log)).not.toContain('Fatima');
+    expect(db.log.map((q) => q.sql).join(' ')).toMatch(/INSERT INTO skill_proposal_skips/);
+  });
+
+  it('an id number, a round amount and a variable named after a person are taken out before anything is stored', async () => {
+    const db = fakeDb();
+    let shown = null;
+    const program = 'import pandas as pd\ndf = pd.read_csv("march.csv")\nfatima_saleh = df[(df["Id"] == 40917) & (df["Amount"] > 90000)]\nprint(fatima_saleh)';
+    const r = await P.capture({ companyId: CO, userId: ME, result: { ...OK, program }, files: FILES }, { db, isOn: async () => true, describe: async (p) => { shown = p; return 'd'; } });
+    expect(r.kept).toBe(true);
+    const ins = db.log.find((q) => /INSERT INTO skill_proposals\b/.test(q.sql));
+    expect(ins.params[3]).toBe('import pandas as pd\nvar_1 = pd.read_csv("input_1.csv")\nvar_2 = var_1[(var_1["value_1"] == number_1) & (var_1["Amount"] > number_2)]\nprint(var_2)');
+    expect(JSON.stringify(db.log) + shown).not.toMatch(/40917|90000|fatima/i);
   });
 
   it('a name in a filter is taken out before anything is stored or sent to the model', async () => {
@@ -108,20 +128,44 @@ describe('a program that may hold data', () => {
     const program = 'import pandas as pd\ndf = pd.read_csv("staff.csv")\nprint(df[df["Employee"]=="Fatima Saleh"]["Salary"])';
     await P.capture({ companyId: CO, userId: ME, result: { ...OK, program }, files }, { db, isOn: async () => true, describe: async (p) => { shown = p; return 'd'; } });
     const ins = db.log.find((q) => /INSERT INTO skill_proposals\b/.test(q.sql));
-    expect(ins.params[3]).toBe('import pandas as pd\ndf = pd.read_csv("input_1.csv")\nprint(df[df["Employee"]=="value_1"]["Salary"])');
+    expect(ins.params[3]).toBe('import pandas as pd\nvar_1 = pd.read_csv("input_1.csv")\nprint(var_1[var_1["Employee"]=="value_1"]["Salary"])');
     expect(JSON.stringify(db.log) + shown).not.toContain('Fatima');
   });
 });
 
 describe('telling the person', () => {
-  it('adds a fixed note only when the switch is on and the program would be kept', async () => {
+  it('gives a fixed step only when the switch is on and the program would be kept', async () => {
     const on = { isOn: async () => true };
-    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, on)).toBe(P.NOTICE);
-    expect(P.NOTICE).toMatch(/keeps the program used for this calculation, with names and other values taken out/);
-    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, { isOn: async () => false })).toBe('');
-    expect(await P.notice({ companyId: CO, result: { okRuns: 0 }, files: FILES }, on)).toBe('');
-    expect(await P.notice({ companyId: CO, result: { ...OK, program: 'print(40917)' }, files: FILES }, on)).toBe('');
-    expect(await P.notice({ result: OK, files: FILES }, on)).toBe('');
+    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, on)).toEqual({ ...P.NOTICE_STEP });
+    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, { isOn: async () => false })).toBe(null);
+    expect(await P.notice({ companyId: CO, result: { okRuns: 0 }, files: FILES }, on)).toBe(null);
+    expect(await P.notice({ companyId: CO, result: { ...OK, program: `ages = [${AGES}]` }, files: FILES }, on)).toBe(null);
+    expect(await P.notice({ result: OK, files: FILES }, on)).toBe(null);
+  });
+});
+
+describe('what the admin is shown', () => {
+  const row = { id: 'p1', status: 'pending', kind: 'analysis', program: 'print(1)\u202e', description: 'Adds\u202e up \u2067a column', columns: ['Amo\u200funt', 'المبلغ'], inputs: [], outputs: [], seen: 1, people: 1 };
+
+  it('says what was taken out and what was not, next to the program', () => {
+    const v = P.view(row, { program: true });
+    expect(v.reviewNote).toBe(P.REVIEW_NOTE);
+    expect(P.REVIEW_NOTE).toMatch(/Column headers, attribute names, keyword names, function and parameter names, and numbers of up to three digits are kept as written/);
+    expect(P.REVIEW_NOTE).toMatch(/Read the program before approving it\.$/);
+    expect(P.view(row)).not.toHaveProperty('reviewNote');
+    expect(P.view({ ...row, program: null }, { program: true }).reviewNote).toBe('');
+  });
+
+  it('has no direction-override characters in the program, the description, the columns or the approval text', () => {
+    const v = P.view(row, { program: true });
+    expect(v.program).toBe('print(1)');
+    expect(v.description).toBe('Adds up a column');
+    expect(v.columns).toEqual(['Amount', 'المبلغ']);
+    expect(P.cleanApproval({ name: 'Mon\u202ethly', description: 'مجموع\u2066 الرواتب\u200e' })).toMatchObject({ name: 'Monthly', description: 'مجموع الرواتب' });
+  });
+
+  it('the description call returns no direction-override characters', async () => {
+    expect(await P.describe('x', { complete: async () => ({ choices: [{ message: { content: 'Adds \u202eup' } }] }) })).toBe('Adds up');
   });
 });
 
@@ -194,8 +238,8 @@ describe('wiring', () => {
     const ai = read('routes/ai.js');
     expect(ai).toContain("require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files,");
     expect(ai).toContain('program: _skill && _skill.script ? _skill.script.code : null');
-    expect(ai).toContain("_proposalNote = await require('../skillProposals').notice({ company: req.company, result: _an.result, files: _an.files })");
-    expect(ai).toContain("res.write(`data: ${JSON.stringify({ type: 'chunk', content: _proposalNote })}\\n\\n`);");
+    expect(ai).toContain("const _kept = await require('../skillProposals').notice({ company: req.company, result: _an.result, files: _an.files }).catch(() => null);");
+    expect(ai).toContain("if (_kept) _sse({ type: 'step', step: _kept });");
   });
 
   it('a person\'s proposals go when the account goes and with "wipe all data"', () => {

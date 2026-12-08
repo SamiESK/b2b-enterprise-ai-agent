@@ -11,7 +11,23 @@ const COLUMNS_MAX = 40;
 const COLUMN_MAX = 60;
 const PLACEHOLDER_RE = /\binput_(\d{1,2})(\.[A-Za-z0-9]{1,5})\b/g;
 const VALUE_RE = /^value_\d{1,3}$/;
-const CODE_WORD_RE = /^[a-z][a-z0-9_.-]{0,23}$/;
+const FILE_RE = /^file_\d{1,3}\.[a-z]{3,4}$/;
+const OUT_FILE_RE = /^[^\\/\n]{1,60}\.(png|jpg|jpeg|svg|pdf|csv|tsv|xlsx|json|txt|docx|pptx|html)$/i;
+const SMALL_NUMBER_DIGITS = 3;
+const BIDI_RE = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const IDENT = '[\\p{L}_][\\p{L}\\p{N}_]*';
+const IDENT_RE = new RegExp(`^${IDENT}$`, 'u');
+const TOKEN_RE = new RegExp(
+  '(?<![\\p{L}\\p{N}_.])(?:0[xXoObB][0-9A-Fa-f_]+|\\d[\\d_]*(?:\\.[\\d_]*)?(?:[eE][-+]?\\d+)?[jJ]?)'
+  + '|(?<![\\p{L}\\p{N}_.)\\]])\\.\\d[\\d_]*(?:[eE][-+]?\\d+)?[jJ]?'
+  + `|${IDENT}|\`[^\`\\n]*\``, 'gu');
+const KEYWORDS = new Set(('False None True and as assert async await break class continue def del elif else except finally for from global '
+  + 'if import in is lambda nonlocal not or pass raise return try while with yield').split(' '));
+const LIBRARY_OPTIONS = new Set(('left right inner outer cross sum mean median min max count std var first last size nunique prod any all '
+  + 'coerce ignore raise index columns records list dict split table values bar barh line pie scatter hist box area kde '
+  + 'ffill bfill pad backfill drop linear nearest tight best center upper lower both major minor x y w r a wb rb utf-8 utf8 latin-1 '
+  + 'int float str bool object category string int64 float64 openpyxl xlsxwriter python '
+  + 'D W M Q Y h s ME MS QE YE o red blue green black white gray grey orange purple').split(' '));
 const ID_DIGITS = 5;
 const ID_SIGNIFICANT = 4;
 const CELLS_MAX = 50000;
@@ -23,7 +39,12 @@ const DATA_REASONS = Object.freeze({
   long_number: `It has a number of ${LONG_DIGITS} or more digits (an account, phone or id number?).`,
   email: 'It has an email address in it.',
   id_number: `It has a number of ${ID_DIGITS} or more digits that is not a round figure (an id or account number?).`,
+  unclear: 'It has text that could not be told apart from its code, so its values could not be taken out.',
 });
+
+function plain(text) {
+  return String(text == null ? '' : text).replace(BIDI_RE, '');
+}
 
 function scan(code) {
   const s = String(code || '');
@@ -126,7 +147,7 @@ function dataCheck(program) {
   for (const m of masked.matchAll(/[[({]([^[\](){}]*)[\])}]/g)) {
     const items = m[1].split(',').map((t) => t.trim()).filter(Boolean);
     if (items.length < LONG_LIST) continue;
-    const lit = /^(S|[-+]?\d[\d_]*(\.\d+)?([eE][-+]?\d+)?)(\s*:\s*(S|[-+]?\d[\d_]*(\.\d+)?([eE][-+]?\d+)?))?$/;
+    const lit = /^(S|[-+]?number_\d+|[-+]?\d[\d_]*(\.\d+)?([eE][-+]?\d+)?)(\s*:\s*(S|[-+]?number_\d+|[-+]?\d[\d_]*(\.\d+)?([eE][-+]?\d+)?))?$/;
     if (items.every((t) => lit.test(t))) add('long_list');
   }
   const nums = (masked.match(/(?<![\w.])\d[\d_]*(\.\d+)?/g) || []).filter((n) => n.replace(/[^\d]/g, '').length >= BIG_NUMBER_DIGITS);
@@ -204,31 +225,314 @@ function _placeholderOnly(text) {
   return rest !== text && /^(\.{0,2}\/|\/?[A-Za-z0-9_.-]+\/)*$/.test(rest);
 }
 
+function _noWords(text) {
+  return !/[\p{L}\p{N}]/u.test(text.replace(/\\[ntr0\\'"]/g, ''));
+}
+
 function _formatOnly(text) {
-  const t = text.replace(/%-?[A-Za-z]/g, '').replace(/\{[\w.,:%<>^+\-# ]*\}/g, '');
-  return text.length <= 40 && !/[A-Za-z0-9]/.test(t);
+  if (text.length > 40) return false;
+  const t = text
+    .replace(/%[-+0# ]*[\d.]{0,5}[A-Za-z%]/g, '')
+    .replace(/\{\d{0,2}(?:![rsa])?(?::[^{}\p{L}]*[A-Za-z%]?)?\}/gu, (m) => (/\d{4,}/.test(m) ? 'x' : ''));
+  return _noWords(t);
+}
+
+function _prefix(s, start) {
+  const m = /(?<![\p{L}\p{N}_.])([rRbBuUfF]{1,2})$/u.exec(s.slice(Math.max(0, start - 3), start));
+  return m && /^(?:[rbuf]|rb|br|rf|fr)$/i.test(m[1]) ? m[1] : '';
+}
+
+function _namer(prefix, taken) {
+  let map = new Map();
+  let n = 0;
+  return {
+    get size() { return map.size; },
+    save() { return [new Map(map), n]; },
+    restore(saved) { [map, n] = saved; },
+    get(key, tail = '') {
+      if (!map.has(key)) {
+        do { n++; } while (taken.has(`${prefix}_${n}`));
+        map.set(key, `${prefix}_${n}${tail}`);
+      }
+      return map.get(key);
+    },
+  };
+}
+
+function _depth0(text, find) {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (depth === 0 && find(c, i)) return i;
+  }
+  return -1;
+}
+
+function _split0(text, sep) {
+  const out = [];
+  let from = 0;
+  _depth0(text, (c, i) => {
+    if (sep(c, i)) { out.push(text.slice(from, i)); from = i + 1; }
+    return false;
+  });
+  out.push(text.slice(from));
+  return out;
+}
+
+function _targets(text, into) {
+  for (const raw of _split0(text, (c) => c === ',')) {
+    const item = raw.trim().replace(/^\*\s*/, '');
+    if (/^[([][\s\S]*[)\]]$/.test(item)) _targets(item.slice(1, -1), into);
+    else if (IDENT_RE.test(item)) into.add(item);
+  }
+}
+
+function _idents(text, into) {
+  for (const m of text.matchAll(new RegExp(IDENT, 'gu'))) into.add(m[0]);
+}
+
+function _statement(stmt, bound, not) {
+  const s = stmt.trim().replace(/^async\s+/, '');
+  if (!s) return;
+  if (/^(?:def|class)\b/.test(s)) {
+    const at = _depth0(s, (c) => c === ':');
+    _idents(at < 0 ? s : s.slice(0, at), not);
+    if (at >= 0) _statement(s.slice(at + 1), bound, not);
+    return;
+  }
+  if (/^(?:if|elif|else|for|while|with|try|except|finally)\b/.test(s)) {
+    const at = _depth0(s, (c) => c === ':');
+    if (at >= 0) _statement(s.slice(at + 1), bound, not);
+    return;
+  }
+  const parts = _split0(s, (c, i) => c === '=' && s[i + 1] !== '=' && !/[=!<>:+\-*/%&|^@]/.test(s[i - 1] || ''));
+  for (const part of parts.slice(0, -1)) {
+    const colon = _depth0(part, (c) => c === ':');
+    _targets(colon < 0 ? part : part.slice(0, colon), bound);
+  }
+}
+
+function _bound(flat) {
+  const bound = new Set();
+  const not = new Set();
+  for (const m of flat.matchAll(new RegExp(`\\.[ \\t]*(${IDENT})`, 'gu'))) not.add(m[1]);
+  for (const m of flat.matchAll(/\blambda\b([^:\n]*):/g)) _idents(m[1], not);
+  const stack = [];
+  const inside = new Array(flat.length);
+  for (let i = 0; i < flat.length; i++) {
+    const c = flat[i];
+    if (c === ')' || c === ']' || c === '}') stack.pop();
+    inside[i] = stack[stack.length - 1] || '';
+    if (c === '(' || c === '[' || c === '{') stack.push(c);
+  }
+  for (const m of flat.matchAll(new RegExp(`(${IDENT})\\s*=(?!=)`, 'gu'))) {
+    if (inside[m.index] === '(' && /[(,]\s*$/.test(flat.slice(Math.max(0, m.index - 80), m.index))) not.add(m[1]);
+  }
+  const joined = flat.replace(/\\\r?\n/g, ' ');
+  let from = 0;
+  const statements = [];
+  _depth0(joined, (c, i) => {
+    if (c === '\n' || c === ';') { statements.push(joined.slice(from, i)); from = i + 1; }
+    return false;
+  });
+  statements.push(joined.slice(from));
+  for (const st of statements) {
+    if (/^\s*(?:import|from)\b/.test(st)) { _idents(st, not); continue; }
+    for (const m of st.matchAll(new RegExp(`\\bas\\s+(${IDENT})`, 'gu'))) bound.add(m[1]);
+    _statement(st, bound, not);
+  }
+  for (const m of flat.matchAll(/\bfor\s+(.+?)\s+in\b/gu)) _targets(m[1], bound);
+  for (const m of flat.matchAll(new RegExp(`(${IDENT})\\s*:=`, 'gu'))) bound.add(m[1]);
+  return new Set([...bound].filter((n) => !not.has(n) && !KEYWORDS.has(n) && n !== '_' && !/^(?:var|number|value|file|input)_\d+$/.test(n) && !/^__\w+__$/.test(n)));
+}
+
+function _fparts(t) {
+  const parts = [];
+  let lit = '';
+  let i = 0;
+  while (i < t.length) {
+    const c = t[i];
+    if ((c === '{' || c === '}') && t[i + 1] === c) { lit += c + c; i += 2; continue; }
+    if (c === '}') return null;
+    if (c !== '{') { lit += c; i++; continue; }
+    let j = i + 1;
+    let depth = 0;
+    let bang = -1;
+    let colon = -1;
+    for (; j < t.length; j++) {
+      const d = t[j];
+      if (colon < 0 && (d === '"' || d === "'")) {
+        const q = t.startsWith(d.repeat(3), j) ? d.repeat(3) : d;
+        let e = j + q.length;
+        while (e < t.length && !t.startsWith(q, e)) e += t[e] === '\\' ? 2 : 1;
+        if (e >= t.length) return null;
+        j = e + q.length - 1;
+        continue;
+      }
+      if (d === '{' || (colon < 0 && (d === '(' || d === '['))) depth++;
+      else if (d === '}') { if (depth === 0) break; depth--; }
+      else if (colon < 0 && (d === ')' || d === ']')) depth--;
+      else if (colon < 0 && depth === 0 && d === '!' && t[j + 1] !== '=') { if (bang < 0) bang = j; }
+      else if (colon < 0 && depth === 0 && d === ':') colon = j;
+      if (depth < 0) return null;
+    }
+    if (j >= t.length) return null;
+    const exprEnd = bang >= 0 ? bang : (colon >= 0 ? colon : j);
+    const expr = t.slice(i + 1, exprEnd);
+    const conv = bang >= 0 ? t.slice(bang, colon >= 0 ? colon : j) : '';
+    if (!expr.trim() || (conv && !/^![rsa]\s*$/.test(conv))) return null;
+    if (lit) { parts.push({ lit }); lit = ''; }
+    parts.push({ expr, conv, spec: colon >= 0 ? t.slice(colon + 1, j) : null });
+    i = j + 1;
+  }
+  if (lit) parts.push({ lit });
+  return parts;
+}
+
+function _specText(st, spec) {
+  const parts = _fparts(spec);
+  if (!parts) return null;
+  let out = '';
+  for (const p of parts) {
+    if (p.lit !== undefined) {
+      const rest = p.lit.replace(/%-?[A-Za-z%]/g, '');
+      if (!/^[^\p{L}]*[A-Za-z%]?$/u.test(rest) || /\d{4,}/.test(rest)) return null;
+      out += p.lit;
+      continue;
+    }
+    if (p.conv || p.spec !== null) return null;
+    const r = _walk(st, p.expr, 'code');
+    if (r.bad) return null;
+    out += `{${r.text}}`;
+  }
+  return out;
+}
+
+function _fbody(st, parts) {
+  let out = '';
+  for (const p of parts) {
+    if (p.lit !== undefined) {
+      const core = p.lit.trim();
+      if (_noWords(core) || VALUE_RE.test(core) || _placeholderOnly(core)) { out += p.lit; continue; }
+      const lead = /^\s*/.exec(p.lit)[0];
+      out += lead + st.values.get(core) + p.lit.slice(lead.length + core.length);
+      continue;
+    }
+    const r = _walk(st, p.expr, 'code');
+    if (r.bad) return null;
+    const spec = p.spec === null ? '' : _specText(st, p.spec);
+    if (spec === null) return null;
+    out += `{${r.text}${p.conv}${p.spec === null ? '' : `:${spec}`}}`;
+  }
+  return out;
+}
+
+function _attempt(st, make) {
+  const namers = [st.values, st.numbers, st.files, st.vars];
+  const saved = namers.map((x) => x.save());
+  const out = make();
+  if (out === null) namers.forEach((x, i) => x.restore(saved[i]));
+  return out;
+}
+
+function _number(st, lit) {
+  const small = /^(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)$/.test(lit) && lit.replace(/[^\d]/g, '').length <= SMALL_NUMBER_DIGITS;
+  return small ? lit : st.numbers.get(lit);
+}
+
+function _code(st, seg, mode) {
+  return seg.replace(TOKEN_RE, (tok, at) => {
+    const c = tok[0];
+    if (c === '`') {
+      if (mode !== 'query') return tok;
+      const name = tok.slice(1, -1);
+      return !name.trim() || st.headers.has(name) || VALUE_RE.test(name) ? tok : `\`${st.values.get(name)}\``;
+    }
+    if (c === '.' || (c >= '0' && c <= '9')) return _number(st, tok);
+    const before = /(\S)(?:\s|\\)*$/.exec(seg.slice(Math.max(0, at - 40), at));
+    const prev = before ? before[1] : '';
+    if (mode !== 'query') return prev !== '.' && st.bound.has(tok) ? st.vars.get(tok) : tok;
+    if (prev === '@') return st.bound.has(tok) ? st.vars.get(tok) : tok;
+    if (prev === '.' || KEYWORDS.has(tok) || st.headers.has(tok) || /^(?:value|number|var)_\d+$/.test(tok)) return tok;
+    if (/^\s*\(/.test(seg.slice(at + tok.length))) return tok;
+    return st.values.get(tok);
+  });
+}
+
+function _string(st, code, x, isArg, from) {
+  const p = x.prefix.toLowerCase();
+  const open = x.prefix + x.q;
+  const t = x.text;
+  const whole = () => `${open}${st.values.get(t)}${x.closed ? x.q : ''}`;
+  const same = code.slice(from, x.end);
+  if (!x.closed) return { text: whole(), bad: true };
+  if (p.includes('f')) {
+    const parts = _fparts(t);
+    if (!parts) return { text: whole(), bad: true };
+    const body = _attempt(st, () => _fbody(st, parts));
+    return { text: body === null ? whole() : `${open}${body}${x.q}`, bad: false };
+  }
+  if (!t || st.headers.has(t) || VALUE_RE.test(t) || FILE_RE.test(t) || _placeholderOnly(t) || _formatOnly(t)) return { text: same, bad: false };
+  if (!p.includes('b')) {
+    if (isArg && LIBRARY_OPTIONS.has(t) && !st.cells.has(t.toLowerCase())) return { text: same, bad: false };
+    if (/\.\s*(?:query|eval)\s*\(\s*$/.test(code.slice(Math.max(0, from - 40), from))) {
+      const inner = _attempt(st, () => { const r = _walk(st, t, 'query'); return r.bad ? null : r.text; });
+      return { text: inner === null ? whole() : `${open}${inner}${x.q}`, bad: false };
+    }
+    const f = OUT_FILE_RE.exec(t);
+    if (f) return { text: `${open}${st.files.get(t, `.${f[1].toLowerCase()}`)}${x.q}`, bad: false };
+  }
+  return { text: whole(), bad: false };
+}
+
+function _spans(code) {
+  const { strings, comments } = scan(code);
+  const arg = _inArgument(code, strings, comments);
+  return [
+    ...strings.map((x, k) => { const prefix = _prefix(code, x.start); return { ...x, prefix, from: x.start - prefix.length, arg: arg[k] }; }),
+    ...comments.map(([start, end]) => ({ start, end, from: start, comment: true })),
+  ].sort((a, b) => a.start - b.start);
+}
+
+function _walk(st, code, mode) {
+  let out = '';
+  let at = 0;
+  let bad = false;
+  for (const sp of _spans(code)) {
+    out += _code(st, code.slice(at, sp.from), mode);
+    at = sp.end;
+    if (sp.comment) continue;
+    const r = _string(st, code, sp, sp.arg, sp.from);
+    if (r.bad) bad = true;
+    out += r.text;
+  }
+  return { text: out + _code(st, code.slice(at), mode), bad };
 }
 
 function maskValues(program, files = []) {
   const s = String(program || '');
-  const { strings, comments } = scan(s);
-  const headers = _headers(files);
-  const cells = _cells(files);
-  const arg = _inArgument(s, strings, comments);
-  const keep = new Map();
-  strings.forEach((x, k) => {
-    const t = x.text;
-    const fixed = !t || headers.has(t) || VALUE_RE.test(t) || _placeholderOnly(t) || _formatOnly(t);
-    const word = CODE_WORD_RE.test(t) && !/\d{3}/.test(t) && !cells.has(t.toLowerCase()) && arg[k];
-    keep.set(t, (keep.has(t) ? keep.get(t) : true) && (fixed || word));
-  });
-  const names = new Map();
-  const out = _cut(s, strings, (x) => {
-    if (keep.get(x.text)) return s.slice(x.start, x.end);
-    if (!names.has(x.text)) names.set(x.text, `value_${names.size + 1}`);
-    return `${x.q}${names.get(x.text)}${x.closed ? x.q : ''}`;
-  });
-  return { program: out, values: names.size };
+  const taken = new Set();
+  _idents(s, taken);
+  let flat = '';
+  let at = 0;
+  for (const sp of _spans(s)) {
+    flat += s.slice(at, sp.from) + (sp.comment ? '' : '""');
+    at = sp.end;
+  }
+  flat += s.slice(at);
+  const st = {
+    headers: _headers(files),
+    cells: _cells(files),
+    bound: _bound(flat),
+    values: _namer('value', taken),
+    numbers: _namer('number', taken),
+    files: _namer('file', taken),
+    vars: _namer('var', taken),
+  };
+  const r = _walk(st, s, 'code');
+  return { program: r.text, values: st.values.size + st.numbers.size + st.files.size, renamed: st.vars.size, unclear: r.bad };
 }
 
 function inputKinds(program) {
@@ -260,7 +564,7 @@ function outputKinds(program) {
 }
 
 function _header(text) {
-  const line = String(text || '').split(/\r?\n/).find((l) => l.trim()) || '';
+  const line = plain(text).split(/\r?\n/).find((l) => l.trim()) || '';
   const cells = [];
   let cur = '';
   let q = false;
@@ -289,15 +593,16 @@ function columnsUsed(program, files = []) {
 }
 
 function prepare(code, files = []) {
-  const { program, values } = maskValues(stripComments(placeholders(code, files)), files);
+  const { program, values, renamed, unclear } = maskValues(stripComments(placeholders(plain(code), files)), files);
   return {
     program,
     values,
+    renamed,
     hash: hashOf(program),
     inputs: inputKinds(program),
     columns: columnsUsed(program, files),
     outputs: outputKinds(program),
-    dataReasons: dataCheck(program),
+    dataReasons: [...(unclear ? ['unclear'] : []), ...dataCheck(program)],
   };
 }
 
@@ -334,10 +639,10 @@ function programNote(program, files = []) {
   return '\n\nAPPROVED PROGRAM: the organization approved a program for this task, and it is run first as your first run_python call. '
     + 'When it works, answer from its results. When it fails because the files or column names differ, change only the names and run it again.'
     + (unbound.length ? ` It expects more data files than are attached (${unbound.map((n) => `input_${n}`).join(', ')}): say what is missing.` : '')
-    + (/["']value_\d{1,3}["']/.test(String(program)) ? ' Values that were written into the program (names, labels, filters) were taken out and stand as value_1, value_2, ...: put in the values this request needs before relying on the results.' : '');
+    + (/\b(?:value|number)_\d{1,3}\b/.test(String(program)) ? ' Values that were written into the program were taken out: text (names, labels, filters) stands as value_1, value_2, ... and numbers of four or more digits as number_1, number_2, ... Put in the values this request needs before relying on the results.' : '');
 }
 
 module.exports = {
-  DATA_REASONS, LONG_TEXT, LONG_LIST, BIG_NUMBERS, BIG_NUMBER_DIGITS, LONG_DIGITS,
-  scan, placeholders, stripComments, hashOf, dataCheck, maskValues, inputKinds, outputKinds, columnsUsed, prepare, bind, programNote,
+  DATA_REASONS, LONG_TEXT, LONG_LIST, BIG_NUMBERS, BIG_NUMBER_DIGITS, LONG_DIGITS, SMALL_NUMBER_DIGITS, LIBRARY_OPTIONS,
+  plain, scan, placeholders, stripComments, hashOf, dataCheck, maskValues, inputKinds, outputKinds, columnsUsed, prepare, bind, programNote,
 };

@@ -844,7 +844,7 @@ cmd_skill() {
 cmd_skill_proposals() {
   load_stack
   local company action="${1:-list}" id="${2:-}" name="" desc="" skill="" tmp safe
-  safe='def safe: tostring | gsub("[\u0000-\u0008\u000b-\u001f\u007f-\u009f]"; "?");'
+  safe='def safe: tostring | gsub("[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]"; "?");'
   company="$(the_company)"
   case "$action" in
     list)
@@ -857,7 +857,7 @@ cmd_skill_proposals() {
       case "$action" in
         show)
           admin_call GET "/companies/${company}/skill-proposals/${id}" \
-            | jq -r "${safe}"' .proposal | "status: \(.status)\nseen: \(.seen) times by \(.people) people\ndescription: \(.description | safe)\nreads: \(.inputs | join(", ") | safe)\ncolumns: \(.columns | join(", ") | safe)\nmakes: \(.outputs | join(", ") | safe)\n\n\((.program // "(no program kept)") | safe)"'
+            | jq -r "${safe}"' .proposal | "status: \(.status)\nseen: \(.seen) times by \(.people) people\ndescription: \(.description | safe)\nreads: \(.inputs | join(", ") | safe)\ncolumns: \(.columns | join(", ") | safe)\nmakes: \(.outputs | join(", ") | safe)\n\n\((.program // "(no program kept)") | safe)" + (if (.reviewNote // "") != "" then "\n\nnote: \(.reviewNote | safe)" else "" end)'
           ;;
         approve)
           shift 2

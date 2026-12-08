@@ -26,7 +26,16 @@ const MESSAGES = {
   archived_skill: 'This skill is archived. Publish it again first if it should be used, or approve the proposal as a new skill.',
 };
 
-const NOTICE = '\n\nYour organization keeps the program used for this calculation, with names and other values taken out, so that an admin can review it as a company skill. Your request, your files and the values in them are not kept with it.';
+const NOTICE_STEP = Object.freeze({
+  id: 'skill-proposal',
+  state: 'done',
+  label: 'Program kept for an admin to review as a company skill',
+  result: 'values taken out, column names kept',
+});
+
+const REVIEW_NOTE = 'Text values and numbers of four or more digits were taken out of this program, and the variable names it sets were replaced with var_1, var_2 and so on. '
+  + 'Column headers, attribute names, keyword names, function and parameter names, and numbers of up to three digits are kept as written and can still point to a person. '
+  + 'Read the program before approving it.';
 
 function httpError(status, code) {
   return Object.assign(new Error(MESSAGES[code]), { status, code });
@@ -36,7 +45,7 @@ const _uuid = (v) => {
   const s = String(v == null ? '' : v).trim();
   return UUID_RE.test(s) ? s.toLowerCase() : null;
 };
-const _line = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+const _line = (v) => SS.plain(v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 const _iso = (t) => (t == null ? null : new Date(t).toISOString());
 
 function days(env = process.env) {
@@ -173,16 +182,16 @@ async function capture({ company = null, companyId = null, userId = null, result
        ON CONFLICT (proposal_id, user_id) DO UPDATE SET seen = skill_proposal_sightings.seen + 1, last_seen = NOW()`,
       [row.id, uid]);
   }
-  logger.info('skill-proposals', `${row.fresh ? 'new proposal' : 'seen again'} ${row.id} (${p.values} value${p.values === 1 ? '' : 's'} taken out)`);
+  logger.info('skill-proposals', `${row.fresh ? 'new proposal' : 'seen again'} ${row.id} (${p.values} value${p.values === 1 ? '' : 's'} taken out, ${p.renamed} name${p.renamed === 1 ? '' : 's'} replaced)`);
   return { kept: true, id: row.id, repeat: !row.fresh, values: p.values };
 }
 
 async function notice({ company = null, companyId = null, result = null, files = [] } = {}, deps = {}) {
   const cid = _uuid(companyId || (company && company.id));
-  if (!cid || !result || !result.okRuns || typeof result.program !== 'string' || !result.program.trim()) return '';
-  if (!(await _switchOn(cid, deps.isOn))) return '';
+  if (!cid || !result || !result.okRuns || typeof result.program !== 'string' || !result.program.trim()) return null;
+  if (!(await _switchOn(cid, deps.isOn))) return null;
   const p = SS.prepare(result.program, files);
-  return p.program && !p.dataReasons.length ? NOTICE : '';
+  return p.program && !p.dataReasons.length ? { ...NOTICE_STEP } : null;
 }
 
 const COLS = `p.id, p.status, p.kind, p.program, p.description, p.inputs, p.columns, p.outputs,
@@ -193,15 +202,18 @@ const COLS = `p.id, p.status, p.kind, p.program, p.description, p.inputs, p.colu
 function view(r, { env = process.env, program = false } = {}) {
   const out = {
     id: r.id, status: r.status, kind: r.kind,
-    description: r.description || '',
-    inputs: r.inputs || [], columns: r.columns || [], outputs: r.outputs || [],
+    description: SS.plain(r.description),
+    inputs: r.inputs || [], columns: (r.columns || []).map((c) => SS.plain(c)), outputs: r.outputs || [],
     seen: Number(r.seen) || 0, people: Number(r.people) || 0,
     firstSeen: _iso(r.first_seen), lastSeen: _iso(r.last_seen),
     expiresAt: r.status === 'pending' && r.last_seen ? _iso(new Date(new Date(r.last_seen).getTime() + days(env) * 86400000)) : null,
     skillId: r.skill_id || null, skillVersion: r.skill_version == null ? null : Number(r.skill_version),
     decidedAt: _iso(r.decided_at),
   };
-  if (program) out.program = r.program || null;
+  if (program) {
+    out.program = r.program ? SS.plain(r.program) : null;
+    out.reviewNote = r.program ? REVIEW_NOTE : '';
+  }
   return out;
 }
 
@@ -350,6 +362,6 @@ async function forgetPerson(userId, { db = pool } = {}) {
 }
 
 module.exports = {
-  FEATURE, DAYS_DEFAULT, PENDING_MAX, DESC_MAX, INSTRUCTIONS, MESSAGES, DESCRIBE_TOOL, NOTICE,
+  FEATURE, DAYS_DEFAULT, PENDING_MAX, DESC_MAX, INSTRUCTIONS, MESSAGES, DESCRIBE_TOOL, NOTICE_STEP, REVIEW_NOTE,
   days, sweep, describe, describePrompt, capture, notice, view, list, get, cleanApproval, approve, reject, remove, forgetPerson,
 };

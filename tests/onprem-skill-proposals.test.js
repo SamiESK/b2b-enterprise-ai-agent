@@ -26,7 +26,7 @@ function run(args) {
     `admin_call() { local b="\${3:-}"; if [ "\${b#@}" != "$b" ]; then b="$(cat "\${b#@}")"; fi; printf '%s %s %s\\n' "$1" "$2" "$b" >> ${JSON.stringify(calls)};`,
     '  case "$1 $2" in',
     `    "GET /companies/CO/skill-proposals") echo '{"pending":1,"limit":200,"days":30,"notKept":{"count":2},"proposals":[{"id":"${ID}","status":"pending","seen":3,"description":"Adds up a column.\\u001b[2J"}]}' ;;`,
-    `    "GET /companies/CO/skill-proposals/${ID}") echo '{"proposal":{"status":"pending","seen":3,"people":2,"description":"d","inputs":["CSV"],"columns":["Amount"],"outputs":[],"program":"print(1)\\u001b]0;x\\u0007\\nprint(2)\\tz"}}' ;;`,
+    `    "GET /companies/CO/skill-proposals/${ID}") echo '{"proposal":{"status":"pending","seen":3,"people":2,"description":"d\\u202eb","inputs":["CSV"],"columns":["Amount"],"outputs":[],"reviewNote":"Read the program before approving it.","program":"print(1)\\u001b]0;x\\u0007\\nprint(2)\\tz\\u2066\\u200f"}}' ;;`,
     `    *approve) echo '{"skill":{"slug":"totals","publishedVersion":1}}' ;;`,
     "    *) echo '{}' ;;",
     '  esac',
@@ -64,8 +64,9 @@ describe('qm-onprem skill-proposals', () => {
     expect(l.stdout).toContain(`${ID}\tpending\tseen 3\tAdds up a column.?[2J`);
     const s = run(['show', ID]);
     expect(s.stdout).toContain('seen: 3 times by 2 people');
-    expect(s.stdout).toContain('print(1)?]0;x?\nprint(2)\tz');
-    expect(l.stdout + s.stdout).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
+    expect(s.stdout).toContain('print(1)?]0;x?\nprint(2)\tz??\n\nnote: Read the program before approving it.');
+    expect(s.stdout).toContain('description: d?b');
+    expect(l.stdout + s.stdout).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/);
   });
 
   it.skipIf(!HAS_JQ)('approve sends the name, description or skill id from a private file and removes it', () => {

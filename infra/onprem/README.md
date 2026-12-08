@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-08 06:32 UTC
+Last updated: 2026-12-08 18:28 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -268,11 +268,15 @@ When the agent solves a request with a calculation in the sandbox, the program
 that worked can be kept as a proposal for a company skill. Nothing becomes a
 skill until it is approved. Proposals are kept only while the
 `skillProposals` feature is on; approved skills are used while `skills` is on.
-The request, the answer, the data and the file names are never kept, and the
+The request, the answer, the data and the file names are never kept. The
 text values written into the program (names, emails, phone numbers, ids) are
-replaced by `value_1`, `value_2` and so on. A program that still has id-like
-numbers or written-out data is not kept at all; the list shows how many were
-not kept. Read the program before approving it.
+replaced by `value_1`, `value_2` and so on, numbers of four or more digits by
+`number_1` and so on, and the variable names the program sets by `var_1` and
+so on. A program with written-out data, or one that cannot be read safely, is
+not kept at all; the list shows how many were not kept. Column headers,
+attribute, keyword, function and parameter names and numbers of up to three
+digits stay as written, and `show` prints a note saying so: read the program
+before approving it.
 
 ```bash
 sudo qm-onprem feature skillProposals on

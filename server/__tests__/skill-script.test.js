@@ -113,18 +113,22 @@ describe('taking values out of the program', () => {
     ].join('\n');
     const p = SS.prepare(code, STAFF);
     for (const bit of ['Fatima', 'Saleh', 'example.com', '555', '40917', 'omar', 'staff.csv']) expect(p.program, bit).not.toContain(bit);
-    expect(p.program).toContain('print(df[df["Employee"]=="value_1"]["Salary"])');
-    expect(p.program).toContain("print(df[df['Email'] == 'value_2'])");
-    expect(p.program).toContain('phone = "value_3"');
+    expect(p.program).toContain('print(var_1[var_1["Employee"]=="value_1"]["Salary"])');
+    expect(p.program).toContain("print(var_1[var_1['Email'] == 'value_2'])");
+    expect(p.program).toContain('var_2 = "value_3"');
     expect(p.columns).toEqual(['Employee', 'Salary', 'Email']);
     expect(p.values).toBe(5);
     expect(p.dataReasons).toEqual([]);
   });
 
-  it('keeps code words given to a function, format strings and file placeholders', () => {
+  it('keeps library option words given to a function, format strings and file placeholders', () => {
     const code = 'm = df.merge(t, on="Region", how="left")\ns = m.groupby("Region").agg({"Amount": "sum"})\nd = pd.to_datetime(m["Date"], format="%Y-%m-%d", errors="coerce")\nprint(f"{x:,.2f}")\nplt.savefig("chart.png")\nx = pd.read_csv("input_1.csv")';
     const files = [{ name: 'a.csv', text: 'Region,Amount,Date\nNorth,1,2024-01-01\n' }];
-    expect(SS.maskValues(code, files)).toEqual({ program: code, values: 0 });
+    expect(SS.maskValues(code, files)).toEqual({
+      program: 'var_1 = df.merge(t, on="Region", how="left")\nvar_2 = var_1.groupby("Region").agg({"Amount": "sum"})\nvar_3 = pd.to_datetime(var_1["Date"], format="%Y-%m-%d", errors="coerce")\nprint(f"{var_4:,.2f}")\nplt.savefig("file_1.png")\nvar_4 = pd.read_csv("input_1.csv")',
+      values: 1, renamed: 4, unclear: false,
+    });
+    expect(SS.maskValues('print(", ".join(a), sep="\\n")\nprint("{:,.2f} {0:>10}".format(v))', []).program).toBe('print(", ".join(a), sep="\\n")\nprint("{:,.2f} {0:>10}".format(v))');
   });
 
   it('takes out the same text everywhere it appears, so the program still works', () => {
@@ -134,7 +138,9 @@ describe('taking values out of the program', () => {
 
   it('takes out a code word that is a value in the attached data, or that is not given to a function', () => {
     expect(SS.maskValues('df[df["Region"] == "north"]', [{ name: 'a.csv', text: 'Region\nnorth\n' }]).program).toBe('df[df["Region"] == "value_1"]');
-    expect(SS.maskValues('who = "omar"', []).program).toBe('who = "value_1"');
+    expect(SS.maskValues('who = "omar"', []).program).toBe('var_1 = "value_1"');
+    expect(SS.maskValues('df["Region"].eq("left")', [{ name: 'a.csv', text: 'Region\nleft\n' }]).program).toBe('df["Region"].eq("value_1")');
+    expect(SS.maskValues('side = "left"', []).program).toBe('var_1 = "value_1"');
     expect(SS.maskValues('df.query("omar")', [{ name: 'a.csv', text: 'Name\nomar\n' }]).program).toBe('df.query("value_1")');
   });
 
@@ -142,6 +148,84 @@ describe('taking values out of the program', () => {
     const p = SS.prepare('print(df["owner@example.com"])', [{ name: 'a.csv', text: 'owner@example.com,Amount\n1,2\n' }]);
     expect(p.program).toBe('print(df["value_1"])');
     expect(p.columns).toEqual([]);
+  });
+});
+
+describe('what the second review found', () => {
+  const STAFF = [{ name: 'staff.csv', text: 'Employee,Salary\nFatima Saleh,5100\n' }];
+  const mask = (code, files = STAFF) => SS.maskValues(code, files).program;
+
+  it('takes out a lower-case value whether or not it is in the attached data', () => {
+    expect(mask('print(df[df["Employee"].eq("omar")])')).toBe('print(df[df["Employee"].eq("value_1")])');
+    expect(mask('df["Employee"].str.contains("fatima.saleh", case=False)')).toBe('df["Employee"].str.contains("value_1", case=False)');
+    expect(mask('df.assign(manager="omar")')).toBe('df.assign(manager="value_1")');
+  });
+
+  it('takes out every number of four or more digits, round or not, and keeps smaller ones', () => {
+    const p = SS.prepare('big = df[df["Salary"] > 90000]\nprint(big.head(10), 1_500_000, 2024, 40917, 1234.5, 1e6, 0x1F4A)\nplt.savefig("c.png", dpi=150)\nr = 0.05 * 100 + .5', STAFF);
+    expect(p.program).toBe('var_1 = df[df["Salary"] > number_1]\nprint(var_1.head(10), number_2, number_3, number_4, number_5, number_6, number_7)\nplt.savefig("file_1.png", dpi=150)\nvar_2 = 0.05 * 100 + .5');
+    expect(p.dataReasons).toEqual([]);
+    expect(mask('a = 90000\nb = a + 90000')).toBe('var_1 = number_1\nvar_2 = var_1 + number_1');
+  });
+
+  it('replaces the variable names the program sets, and leaves library names, attributes and keywords alone', () => {
+    expect(mask('import pandas as pd\nfatima_saleh = df[df["Employee"] == "Fatima Saleh"]\nprint(fatima_saleh["Salary"].sum(), pd.isna(fatima_saleh))'))
+      .toBe('import pandas as pd\nvar_1 = df[df["Employee"] == "value_1"]\nprint(var_1["Salary"].sum(), pd.isna(var_1))');
+    expect(mask('for omar, row in df.iterrows():\n    saleh_total = row["Salary"]\nwith open("o.txt", "w") as fatima:\n    fatima.write(str(saleh_total))\nout = [omar_row for omar_row in rows if (n := len(omar_row))]'))
+      .toBe('for var_1, var_2 in df.iterrows():\n    var_3 = var_2["Salary"]\nwith open("file_1.txt", "w") as var_4:\n    var_4.write(str(var_3))\nvar_5 = [var_6 for var_6 in rows if (var_7 := len(var_6))]');
+    expect(mask('فاطمة = df["Salary"].sum()\nprint(فاطمة)')).toBe('var_1 = df["Salary"].sum()\nprint(var_1)');
+    expect(mask('total = df.total.sum()\nprint(total)')).toBe('total = df.total.sum()\nprint(total)');
+    expect(mask('def bonus(rate=2):\n    return rate * 3\nrate = 5\nprint(bonus(rate=rate))')).toBe('def bonus(rate=2):\n    return rate * 3\nrate = 5\nprint(bonus(rate=rate))');
+    expect(mask('f = 3\nprint(f"{f}")\nvar_1 = 2')).toBe('var_2 = 3\nprint(f"{var_2}")\nvar_1 = 2');
+  });
+
+  it('keeps the code inside an f-string and takes out only its text', () => {
+    expect(mask('print(f"{df.Salary.sum()} total for Fatima")')).toBe('print(f"{df.Salary.sum()} value_1")');
+    expect(mask('n = 5\nprint(f"Rows: {n:>10,} of {len(df)!r} ({n / 90000:.1%})")')).toBe('var_1 = 5\nprint(f"value_1 {var_1:>10,} value_2 {len(df)!r} ({var_1 / number_1:.1%})")');
+    expect(mask("print(f\"{df[df['Employee'] == 'Fatima Saleh']['Salary'].sum()}\")")).toBe("print(f\"{df[df['Employee'] == 'value_1']['Salary'].sum()}\")");
+    expect(mask('print(f"{d:%Y-%m-%d} {{x}}")')).toBe('print(f"{d:%Y-%m-%d} value_1")');
+    expect(mask('print(f"{d:%d of %B for Fatima}")')).toBe('print(f"value_1")');
+  });
+
+  it('keeps the code inside a query string and takes out its values', () => {
+    expect(mask('limit = 5000\nx = df.query("Salary > @limit and Employee == \'omar\' and gap > 90000")\ndf["gap"] = 1'))
+      .toBe('var_1 = number_1\nvar_2 = df.query("Salary > @var_1 and Employee == \'value_1\' and value_2 > number_2")\ndf["value_2"] = 1');
+    expect(mask('df.query("`Fatima Saleh` > 3 and `Salary` > 3")')).toBe('df.query("`value_1` > 3 and `Salary` > 3")');
+    expect(mask('df.query("Employee == \\"omar\\"")')).toBe('df.query("value_1")');
+  });
+
+  it('does not keep a program whose text it cannot tell apart from its code', () => {
+    const p = SS.prepare('print(f"{d["Fatima Saleh"]}")', STAFF);
+    expect(p.dataReasons).toEqual(['unclear']);
+    expect(SS.prepare('x = "abc\ny = 2', STAFF).dataReasons).toEqual(['unclear']);
+  });
+
+  it('takes out text in any script, and a format string that has words', () => {
+    expect(mask('print("فاطمة صالح")')).toBe('print("value_1")');
+    expect(mask('print("{fatima saleh}".format(1))')).toBe('print("value_1".format(1))');
+    expect(mask('x = b"omar"')).toBe('var_1 = b"value_1"');
+  });
+
+  it('removes direction-override and other invisible direction characters, and leaves Arabic text alone', () => {
+    const hidden = '‪‫‬‭‮⁦⁧⁨⁩‎‏';
+    expect(SS.plain(`a${hidden}b`)).toBe('ab');
+    expect(SS.plain('مجموع الرواتب‌ ها')).toBe('مجموع الرواتب‌ ها');
+    const files = [{ name: 'a.csv', text: 'Sal‮ary,المبلغ\n1,2\n' }];
+    const p = SS.prepare('print(df["Sal‮ary"].sum())  ⁦\nprint(df["المبلغ"].sum())', files);
+    expect(p.program).toBe('print(df["Salary"].sum())\nprint(df["المبلغ"].sum())');
+    expect(p.columns).toEqual(['Salary', 'المبلغ']);
+    expect(p.program).not.toMatch(/[‎‏‪-‮⁦-⁩]/);
+  });
+
+  it('masking a masked program again changes nothing', () => {
+    const once = mask('fatima = df[df["Employee"] == "Fatima Saleh"]\nprint(fatima[fatima["Salary"] > 90000], f"{fatima.shape} rows")\nfatima.to_excel("fatima.xlsx")');
+    expect(once).toBe('var_1 = df[df["Employee"] == "value_1"]\nprint(var_1[var_1["Salary"] > number_1], f"{var_1.shape} value_2")\nvar_1.to_excel("file_1.xlsx")');
+    expect(mask(once)).toBe(once);
+  });
+
+  it('tells the analyst that text and numbers were taken out', () => {
+    expect(SS.programNote('x = df[df["Salary"] > number_1]', [])).toMatch(/numbers of four or more digits as number_1/);
+    expect(SS.programNote('print(1)', [])).not.toMatch(/taken out/);
   });
 });
 
