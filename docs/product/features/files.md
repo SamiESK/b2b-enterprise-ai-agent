@@ -58,6 +58,9 @@ ready-made report or deck.
     to 30. A diagram over a limit, or with a line to a box that does not
     exist, becomes a bullet list of its labels, and one sentence in the
     answer says why. Nothing is cut without a word.
+- Company look: when the company has a [brand kit](brand-kit.md), Word, PDF,
+  PowerPoint and Excel files get its logo, colours, fonts and footer line
+  without the user asking.
 - Tables: a table the AI wrote as lines of text with "|" between the cells is
   built as a real table with a header row in Word, PDF and PowerPoint. When
   the same table is also given as a table, it appears once.

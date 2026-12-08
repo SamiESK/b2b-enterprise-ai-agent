@@ -682,6 +682,47 @@ router.delete('/prompts/:id', authenticate, requireAdmin, promptsOn, async (req,
   } catch (e) { sendError(res, e, 'prompts/remove'); }
 });
 
+const companyBrandKit = require('../companyBrandKit');
+
+const brandLogoBody = (req, res, next) => express.raw({ type: () => true, limit: companyBrandKit.LOGO_MAX_BYTES + 1 })(req, res, (e) => {
+  if (e && e.type === 'entity.too.large') return res.status(413).json({ error: 'The logo can be up to 1 MB.', code: 'logo_large' });
+  return e ? sendError(res, e, 'brand-kit/logo') : next();
+});
+
+router.get('/brand-kit', authenticate, requireAdmin, async (req, res) => {
+  try {
+    res.json({ brandKit: await companyBrandKit.get(req.company.id), fonts: companyBrandKit.FONT_NAMES });
+  } catch (e) { sendError(res, e, 'brand-kit'); }
+});
+
+router.put('/brand-kit', authenticate, requireAdmin, async (req, res) => {
+  try {
+    if (await limited(res, 'ent-brand-kit', req.company.id, 60, 60 * 60)) return;
+    const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
+    const brandKit = await companyBrandKit.set(req.company.id, req.body, { by: userId });
+    audit(req, 'brand_kit.set', `Changed the brand kit for files (${companyBrandKit.summary(brandKit)})`, { fields: Object.keys(req.body || {}) });
+    res.json({ brandKit });
+  } catch (e) { sendError(res, e, 'brand-kit/set'); }
+});
+
+router.put('/brand-kit/logo', authenticate, requireAdmin, brandLogoBody, async (req, res) => {
+  try {
+    if (await limited(res, 'ent-brand-kit', req.company.id, 60, 60 * 60)) return;
+    const userId = await upsertUser(req.user.sub, req.user.email, req.user.name);
+    const brandKit = await companyBrandKit.setLogo(req.company.id, Buffer.isBuffer(req.body) ? req.body : null, { by: userId });
+    audit(req, 'brand_kit.logo', 'Set the brand kit logo for files', { hash: brandKit.logo.hash });
+    res.json({ brandKit });
+  } catch (e) { sendError(res, e, 'brand-kit/logo'); }
+});
+
+router.delete('/brand-kit', authenticate, requireAdmin, async (req, res) => {
+  try {
+    await companyBrandKit.remove(req.company.id);
+    audit(req, 'brand_kit.remove', 'Removed the brand kit for files');
+    res.json({ ok: true });
+  } catch (e) { sendError(res, e, 'brand-kit/remove'); }
+});
+
 const POLICY_TITLES = { screenContext: 'Screen context', magicDot: 'MagicDot', runningApps: 'Open apps and tabs in the + menu' };
 const POLICY_WORDS = { 'on-locked': 'On for everyone', on: 'On, each person can turn it off', off: 'Off, each person can turn it on', 'off-locked': 'Off for everyone' };
 router.get('/policies', authenticate, requireMember, async (req, res) => {

@@ -68,6 +68,17 @@ describe('the button', () => {
     expect(DRIVE_ICON).not.toMatch(/stroke="currentColor"/);
   });
 
+  it('a save that went through with a note shows the note (#223)', async () => {
+    const card = mkCard();
+    card._driveFile = { spec: { type: 'pdf' } };
+    const onError = vi.fn();
+    const btn = addDriveButton(card, { saveToDrive: async () => ({ ok: true, link: 'https://drive.google.com/x', note: 'The company brand could not be loaded just now.' }) }, onError);
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(btn.textContent).toMatch(/Open in Drive/);
+    expect(onError).toHaveBeenCalledWith('The company brand could not be loaded just now.');
+  });
+
   it('a failure resets the button and tells the user', async () => {
     const card = mkCard();
     card._driveFile = { spec: { type: 'pdf' } };

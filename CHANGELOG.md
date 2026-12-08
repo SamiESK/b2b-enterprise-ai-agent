@@ -27,8 +27,14 @@ An entry:
 
 ## Unreleased
 
-### 2026-12-07  Editable diagrams in PowerPoint and Word
+### 2026-12-07  Brand kit: company logo, colours and fonts in generated files
 - Requested by: GOFSCO
+- Area: server | infra | docs
+- Needs: server update and the new stack bundle (for qm-onprem); an app update for downloads from history to carry the kit
+- Effect: A company can have a brand kit: a logo, a primary and an accent colour, a heading and a body font, and a short footer line. While it is on, every Word, PDF, PowerPoint and Excel file the agent makes for that company's people uses it without being asked. It is set with `qm-onprem brand` or the admin API; there is no app screen yet. A company with no kit sees no change: its files are the same as before. Files made again later keep the kit: Save to Drive or email after the 24-hour copy is gone, and a download from chat history in the app, which now asks the server to build the file. If the server cannot be reached the app builds it on the computer without the kit and says so.
+- Issue: #169, #223
+- Pull request: #199
+### 2026-12-07  Editable diagrams in PowerPoint and Word
 - Area: server | desktop | docs
 - Needs: server update, app update
 - Effect: A slide or a Word section can hold a flow chart, org chart, timeline, cycle, layer diagram or 2x2 matrix. In PowerPoint every box and arrow is a real shape that can be clicked and edited, in the deck colours. In Word the diagram is built as a table. A diagram that is too big or broken becomes a bullet list and the answer says why. Files without a diagram look as before.
