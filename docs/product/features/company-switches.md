@@ -28,6 +28,7 @@ console (Policies).
 | Data analysis | Switch (off unless set) | Off | Default |
 | Prompt library | Switch (off unless set) | Off | Default |
 | Company library | Switch (off unless set) | Off | Default |
+| Long tasks | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |
 | Assistant actions | Not released | Off | |
@@ -48,5 +49,5 @@ console (Policies).
 
 ## Related
 - #12, PR #15, PR #18
-- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md),
+- [Voice](voice.md), [Daily brief](daily-brief.md), [Data analysis](data-analysis.md), [Company library](company-library.md), [Long tasks](long-tasks.md),
   [Meetings](meetings.md), [QuickDot](quickdot.md), [Assistant actions](assistant-actions.md)

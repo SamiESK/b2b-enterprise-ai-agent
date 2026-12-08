@@ -103,4 +103,29 @@ async function appendToLastAnswer(convId, userId, text, { expectTail = '' } = {}
   return true;
 }
 
-module.exports = { getConversationMessages, appendExchange, appendToLastAnswer };
+async function appendAssistant(convId, userId, text, { sources = null } = {}) {
+  if (!convId || !userId || typeof text !== 'string' || !text) return null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const conv = await client.query('SELECT id FROM conversations WHERE id = $1 AND user_id = $2 FOR UPDATE', [convId, userId]);
+    if (!conv.rows.length) { await client.query('ROLLBACK'); return null; }
+    const posRes = await client.query('SELECT COALESCE(MAX(position), -1) AS max_pos FROM messages WHERE conversation_id = $1', [convId]);
+    const pos = Number(posRes.rows[0].max_pos) + 1;
+    await client.query(
+      `INSERT INTO messages (conversation_id, role, content, position, sources) VALUES ($1, 'assistant', $2, $3, $4::jsonb)`,
+      [convId, text, pos, (sources && sources.length) ? JSON.stringify(sources) : null]);
+    await client.query(
+      `UPDATE conversations SET message_count = COALESCE(message_count, 0) + 1, last_result = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2`,
+      [convId, userId, text.slice(0, 1000)]);
+    await client.query('COMMIT');
+    return pos;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { getConversationMessages, appendExchange, appendToLastAnswer, appendAssistant };

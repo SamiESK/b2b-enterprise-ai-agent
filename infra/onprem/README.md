@@ -215,7 +215,16 @@ app's Policies page.
 sudo qm-onprem feature                 # each feature: on or off, and since when
 sudo qm-onprem feature voice off       # dictation, spoken commands, read aloud, AI Voice
 sudo qm-onprem feature dailyBrief off  # the Home card and the morning notification
+sudo qm-onprem feature longTasks on    # data source jobs that take minutes run in the background
 ```
+
+Long tasks are off until turned on. Their limits are environment settings of
+the API (`LONG_TASKS_AT_ONCE` 4, `LONG_TASKS_PER_COMPANY` 3,
+`LONG_TASKS_PER_USER` 1, `LONG_TASKS_QUEUED_PER_USER` 3,
+`LONG_TASK_DATA_JOB_MINUTES` 15, `LONG_TASK_DATA_JOB_CAP_USD` 0.50,
+`LONG_TASK_KEEP_DAYS` 30); `LONG_TASKS_DISABLED=1` stops the runner. Jobs are
+kept in Postgres: `qm-onprem update` pauses a running job and it continues
+after the restart. See docs/product/features/long-tasks.md.
 
 The server applies a change within 30 seconds; apps follow within about 10
 minutes. Nothing stored is deleted: turning a feature back on shows it again.

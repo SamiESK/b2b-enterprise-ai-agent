@@ -16,7 +16,7 @@ function startTxn(meta = {}) {
   return store;
 }
 async function runInTxn(meta, fn) {
-  const store = { id: randomUUID(), meta, entries: [], pending: [], startedAt: Date.now() };
+  const store = { id: (meta && meta.txnId) || randomUUID(), meta, entries: [], pending: [], startedAt: Date.now() };
   try {
     return await _txn.run(store, fn);
   } finally {
