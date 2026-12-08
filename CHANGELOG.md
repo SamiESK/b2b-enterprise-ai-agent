@@ -27,15 +27,18 @@ An entry:
 
 ## Unreleased
 
-### 2026-12-07  Links to PDF and Office files are read, and a linked image can go in a file
+### 2026-12-07  Tool chaining, lane 1: calculations on looked-up data
 - Requested by: GOFSCO
 - Area: server
+- Needs: server update | a setting
+- Effect: with the new company switch `toolChaining` on (and data analysis on), a lookup can calculate and chart what it found in the same answer, for example work orders per month from a data source as a chart. The data goes to the sandbox from the server, not through the AI. A lookup keeps its normal 20 second budget unless it runs a calculation (then up to 2 minutes). Charts from a lookup and from a calculation on attached files in the same answer both go with it, at most 4 in all. With the switch off nothing changes.
+- Pull request: #203 (review fixes: #225)
+### 2026-12-07  Links to PDF and Office files are read, and a linked image can go in a file
 - Needs: server update, a setting (`qm-onprem feature webFiles on`)
 - Effect: with the Web files switch on, a link the user gives to a PDF, Word, Excel or PowerPoint file is read like a web page, and a linked image can be placed in a file the agent makes in the same answer, at the image index the agent is given. A file read ends within the lookup's time limit, and the server parses one linked file at a time (`WEB_FILE_READS_MAX`). Off by default; nothing changes while it is off.
 - Issue: #183, #224
 ### 2026-12-07  Web search: blocked and preferred sites, location, better sources
 - Area: server | infra
-- Needs: server update | a setting
 - Effect: Each company can block sites from web search, name sites to look at first, and set a country and city for local results (`qm-onprem web-search`). Answers now cite the original publisher over an aggregator or re-post, use more than one outlet for news, and show the same story from the same publisher once. With no settings, the request to the AI provider is unchanged.
 - Pull request: #205
 ### 2026-12-07  Brand kit: company logo, colours and fonts in generated files

@@ -31,6 +31,7 @@ console (Policies).
 | Long tasks | Switch (off unless set) | Off | Default |
 | Canvas | Switch (off unless set) | Off | Default |
 | Web files | Switch (off unless set) | Off | Default |
+| Tool chaining (calculations and charts on looked-up data; needs data analysis) | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |
 | Assistant actions | Not released | Off | |

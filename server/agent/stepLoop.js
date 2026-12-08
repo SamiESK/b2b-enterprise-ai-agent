@@ -103,8 +103,9 @@ function _argsNote(args) {
   return ` (${a.slice(0, 6).map(([k, v]) => `${san(k)}: ${san(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 80)}`).join(', ')})`;
 }
 
-async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null, deadline = null, library = null }) {
+async function _runTool(name, args, { userId, token, svc, calendar = listCalendarEvents, extra = null, ms = null, web = null, deadline = null, library = null, calc = null, emit = null }) {
   if (library && library.has(name)) return library.run(name, args);
+  if (calc && calc.has(name)) return calc.run(name, args, { deadline, emit });
   if (ms && ms.token && MS.TOOL_NAMES.has(name)) {
     return MS.runTool(name, args, { token: ms.token, timeZone: ms.timeZone, fetchImpl: ms.fetchImpl });
   }
@@ -166,7 +167,7 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
   }
 }
 
-async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null } = {}) {
+async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, calc = null } = {}) {
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const lines = [], steps = [], toolsUsed = new Set(), pending = [];
   let webImages = [];
@@ -183,7 +184,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
     const web = webText && WEB.linksIn(webText).length
       ? { allowedText: webText, reader: deps.readWebPage || WEB.readWebPage, read: 0, files: !!webPages.files, images: webImages }
       : null;
-    const tools = [...(token ? [CALENDAR_SCHEMA] : []), ...(ms ? MS.TOOL_SCHEMAS : []), ...data, ...(web ? [web.files ? WEB_FILE_SCHEMA : WEB_PAGE_SCHEMA] : []), ...(library ? library.tools : []), ...(ext ? ext.tools : [])];
+    const tools = [...(token ? [CALENDAR_SCHEMA] : []), ...(ms ? MS.TOOL_SCHEMAS : []), ...data, ...(web ? [web.files ? WEB_FILE_SCHEMA : WEB_PAGE_SCHEMA] : []), ...(library ? library.tools : []), ...(ext ? ext.tools : []), ...(calc ? calc.tools : [])];
     let extra = TOOL_EXTRA;
     const complete = deps.complete || (async (messages, remaining) => {
       try { return await TL._toolCompletion(TL._toolModel(), messages, remaining, tools, extra); }
@@ -200,7 +201,8 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       || (/^\d{4}-\d{2}-\d{2}/.exec(String(userNowStr || '')) || [])[0]
       || new Date().toISOString().slice(0, 10);
     const ctx = { today, extra: ext ? ext.labels : null };
-    const deadline = Date.now() + deadlineMs;
+    const started = Date.now();
+    let deadline = started + deadlineMs;
 
     const messages = [
       { role: 'system', content:
@@ -221,6 +223,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         `Do not write the answer and do not create, send or change anything yourself. Use as few calls as the request allows. ` +
         `When you have enough, or nothing here can help, reply DONE.` +
         (lookup ? ` The assistant answering the user, who can see their screen and the conversation, has decided what is needed and asked for it: find it and read what you find. If what it asked for does not fit the user's request, go by the request. When it names a note or meeting and what you read there does not hold what the request needs, search the other notes and meetings for it before you reply DONE.` : '') +
+        (calc ? calc.prompt : '') +
         _guides(ext) },
       { role: 'user', content: lookup
         ? `Find this in the user's QuickMind data: ${String(lookup).slice(0, 400)}\n\nThe user's request, for context: ${String(command || '')}`
@@ -237,17 +240,19 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       const _own = !(ext && ext.has(name));
       try {
         if (ext && ext.jobs && pending.some((p) => p.fn === name)) throw new Error('that job has already started; its answer comes later');
-        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library });
+        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library, calc, emit });
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: true, bytes: require('../usageLedger').sizeOf(r && r.data) }); } catch { } }
         const done = stepDone(name, args, r.data, ctx);
         const step = { id, state: 'done', label: done.label, result: done.result };
         steps.push(step); emit(step);
         toolsUsed.add(name);
+        if (calc && !r.pending) calc.keep(id, name, r.data, { source: ext && ext.has(name) ? ext.labels && ext.labels[name] : null });
         if (r.pending) {
           pending.push({ ...(ext.where ? ext.where(name) : {}), fn: name, args, job: r.data.job });
           lines.push(...LINES.pending(args, r.data));
         } else if (name === 'listCalendarEvents') lines.push(...TL._fmtCalendarLines(args, r.data.events));
         else if (library && library.has(name)) lines.push(...library.lines(name, args, r.data));
+        else if (calc && calc.has(name)) lines.push(...calc.lines(name, args, r.data));
         else if (ms && MS.TOOL_NAMES.has(name)) lines.push(...MS.LINES[name](args, r.data));
         else if (LINES[name] && !(ext && ext.has(name))) lines.push(...LINES[name](args, r.data));
         else if (ext && ext.has(name)) lines.push(...LINES.extra(args, r.data));
@@ -255,6 +260,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
           const ids = (FOUND_IN[name](r.data) || []).map((x) => x && x.id).filter(Boolean);
           if (ids.length) found[name] = ids;
         }
+        if (calc) return `result ${id}: ${JSON.stringify(r.forModel)}`.slice(0, DOC_MAX + 2000);
         return JSON.stringify(r.forModel).slice(0, DOC_MAX + 2000);
       } catch (e) {
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: false }); } catch { } }
@@ -264,6 +270,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         logger.warn('steps', `${name} failed: ${e.message}`);
         if (name === 'readWebPage' && web && WEB.isUserLink(args.url, web.allowedText)) lines.push(WEB.unreadNote(args.url, e.message));
         else if (ext && ext.has(name)) lines.push(...LINES.extraFailed(args, ext.labels && ext.labels[name] || 'a data source', e));
+        else if (calc && calc.has(name)) lines.push(...calc.failed(args, e));
         return JSON.stringify({ error: e.message });
       }
     };
@@ -299,6 +306,10 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const name = tc.function && tc.function.name;
         let args = {};
         try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
+        if (calc && calc.has(name) && calc.budgetMs > deadline - started) {
+          deadline = started + calc.budgetMs;
+          logger.info('steps', `a calculation was asked for: the lookup budget is now ${calc.budgetMs}ms`);
+        }
         if (total >= MAX_STEPS || Date.now() > deadline) {
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'step limit reached' }) });
           continue;

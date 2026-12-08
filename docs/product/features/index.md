@@ -36,6 +36,7 @@ details, limits and links to GitHub issues.
 | [QuickDot](quickdot.md) | A dot by highlighted text that runs a prompt on it | Off (always in company apps) |
 | [Assistant actions](assistant-actions.md) | The agent works in other apps for the user | Off (not released) |
 | [Data analysis](data-analysis.md) | Calculations and charts in a sandbox on the server | Off (being built, #23) |
+| Tool chaining, in [Data analysis](data-analysis.md) | Calculate and chart looked-up data in one answer | Off (switch, being built, #184) |
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | Off (being built, #121) |
 | [Long tasks](long-tasks.md) | Data source jobs that take minutes run in the background; the answer is added to the chat | Off (switch off by default, #123) |

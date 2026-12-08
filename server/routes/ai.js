@@ -789,6 +789,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _analysisCtx = '';
     let _analysisDone = false;
     let _analysisCharts = [];
+    const _chainOn = _analysisOn && _modelLookups && await require('../agent/calcTool').enabledFor(req.company);
+    if (_chainOn) routingOpts.chaining = true;
     let _emptyCtx = '';
     let _emptyRetried = false;
     let _webRetried = false;
@@ -916,6 +918,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] the model asked for a lookup (${String(event.query).length} chars)`);
             const _tl = Date.now();
             let _found = null;
+            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, command, model: modelId || require('../modelTable').DEFAULTS.companySmart, chartsBefore: _analysisCharts.length }) : null;
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
@@ -927,6 +930,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 orgTools: _orgTools,
                 meetings: _meetingsHere,
                 library: _lib,
+                calc: _calc,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
@@ -935,6 +939,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             } catch (e) { logger.warn('ai', `[lookup] failed: ${e.message}`); }
             logger.info('ai', `[lookup] ${Date.now() - _tl}ms ${_found ? `tools=${_found.toolsUsed.join(',')} steps=${(_found.steps || []).length} lines=${_found.lines.length}` : '(nothing found)'}`);
             if (_found) _googleLive = _found;
+            if (_calc && _calc.charts.length) _analysisCharts = [..._analysisCharts, ..._calc.charts];
             if (_found && Array.isArray(_found.webImages)) _webImages = _found.webImages;
             if (_webImages.length) _webImagesAfter = attachList.length || (await _priorImages()).length;
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
@@ -957,6 +962,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                chartsBefore: _analysisCharts.length,
                 background: (!skipSave && req.company) ? await require('../longTaskCalc').offerFor(req.company.id) : null,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
@@ -964,7 +970,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 },
               });
               _analysisCtx = _an.context;
-              _analysisCharts = _an.charts;
+              _analysisCharts = [..._analysisCharts, ..._an.charts];
               if (_an.result && _an.result.background) {
                 _analysisCtx = await require('../longTaskCalc').startFromAnalysis(_an, {
                   userId, companyId: req.company.id, conversationId: await _jobConv(), request: command,
