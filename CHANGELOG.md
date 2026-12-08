@@ -27,9 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Tool catalogue: the AI loads only the tools a question needs
+- Requested by: internal
+- Area: server
+- Needs: server update; no switch
+- Effect: When the tools one question could use are described in more than 12,000 characters (about 3,000 tokens), the lookup step first gets a short catalogue (each tool's name and one line, grouped by calendar, mail, files, notes, meetings, memory, web pages, library and each data source) and a `findTools` tool, and only the tools it loads are sent after that. With two data sources of 9 and 30 tools the first step sends about 4,900 characters of tools instead of 27,600, and the next about 10,400 when one source is loaded. Smaller setups (no data source; Microsoft 365, calendar and library) send exactly what they sent before. Loading tools counts as a step, not a round. Switched-off tools are never listed. `STEP_TOOLS_CATALOGUE_CHARS` changes the size. Issue #188
+- Pull request: #207
 ### 2026-12-07  Tool chaining, lane 1: calculations on looked-up data
 - Requested by: GOFSCO
-- Area: server
 - Needs: server update | a setting
 - Effect: with the new company switch `toolChaining` on (and data analysis on), a lookup can calculate and chart what it found in the same answer, for example work orders per month from a data source as a chart. The data goes to the sandbox from the server, not through the AI. A lookup keeps its normal 20 second budget unless it runs a calculation (then up to 2 minutes). Charts from a lookup and from a calculation on attached files in the same answer both go with it, at most 4 in all. With the switch off nothing changes.
 - Pull request: #203 (review fixes: #225)
@@ -65,7 +70,6 @@ An entry:
 - Issue: #170, #179, #180, #154, #222
 - Pull request: #195
 ### 2026-12-07  Canvas, step 1: a document beside the chat, changed in place
-- Requested by: internal
 - Needs: server update, app update; then the company switch `canvas` on
 - Effect: Nothing changes until the switch `canvas` is on (off by default). Then the Chats view has a canvas: one working document per chat, shown as formatted text beside the chat. The person types in it, and the agent changes it in place (whole sections by heading, or the whole document) instead of making a new file for each change; the answer says in a line what changed. Each change is a new version kept on the server with the chat; Back and Next show earlier versions and one can be made current again. Export to Word or PDF; a file the agent made in the last 24 hours opens in the canvas (also from the strip). Limits `CANVAS_MAX_CHARS` (100,000) and `CANVAS_MAX_VERSIONS` (50); a change over the limit is refused, and dropped old versions are named. Deleted with the chat, the person and the company. Tables are view only in step 1. Issue #185.
 - Pull request: #211

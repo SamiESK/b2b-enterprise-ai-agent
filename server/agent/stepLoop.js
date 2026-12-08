@@ -9,6 +9,7 @@ const { meterLLM } = require('../usageMeter');
 const logger = require('../logger');
 const { stepLabel, stepDone, stepFailed } = require('./stepLabels');
 const WEB = require('../webPage');
+const CAT = require('./toolCatalogue');
 
 const MAX_ROUNDS = 5;
 const MAX_STEPS = 8;
@@ -185,14 +186,15 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       ? { allowedText: webText, reader: deps.readWebPage || WEB.readWebPage, read: 0, files: !!webPages.files, images: webImages }
       : null;
     const tools = [...(token ? [CALENDAR_SCHEMA] : []), ...(ms ? MS.TOOL_SCHEMAS : []), ...data, ...(web ? [web.files ? WEB_FILE_SCHEMA : WEB_PAGE_SCHEMA] : []), ...(library ? library.tools : []), ...(ext ? ext.tools : []), ...(calc ? calc.tools : [])];
+    const cat = CAT.create(tools, { groupOf: (n) => ext && ext.has(n) && ext.labels && ext.labels[n] });
     let extra = TOOL_EXTRA;
-    const complete = deps.complete || (async (messages, remaining) => {
-      try { return await TL._toolCompletion(TL._toolModel(), messages, remaining, tools, extra); }
+    const complete = deps.complete || (async (messages, remaining, offered = tools) => {
+      try { return await TL._toolCompletion(TL._toolModel(), messages, remaining, offered, extra); }
       catch (e) {
         if (e && e.status === 400 && extra !== undefined) {
           logger.warn('steps', `tool model refused the step options (${e.message.slice(0, 120)}) — retrying without`);
           extra = undefined;
-          return TL._toolCompletion(TL._toolModel(), messages, remaining, tools);
+          return TL._toolCompletion(TL._toolModel(), messages, remaining, offered);
         }
         throw e;
       }
@@ -223,6 +225,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         `Do not write the answer and do not create, send or change anything yourself. Use as few calls as the request allows. ` +
         `When you have enough, or nothing here can help, reply DONE.` +
         (lookup ? ` The assistant answering the user, who can see their screen and the conversation, has decided what is needed and asked for it: find it and read what you find. If what it asked for does not fit the user's request, go by the request. When it names a note or meeting and what you read there does not hold what the request needs, search the other notes and meetings for it before you reply DONE.` : '') +
+        (cat ? CAT.SYSTEM_NOTE : '') +
         (calc ? calc.prompt : '') +
         _guides(ext) },
       { role: 'user', content: lookup
@@ -278,7 +281,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
     for (let round = 0; round < MAX_ROUNDS && total < MAX_STEPS; round++) {
       const remaining = deadline - Date.now();
       if (remaining <= 500) break;
-      const data = await complete(messages, remaining, tools);
+      const data = await complete(messages, remaining, cat ? cat.offer() : tools);
       const msg = data && data.choices && data.choices[0] && data.choices[0].message;
       if (!deps.complete) {
         meterLLM(userId, {
@@ -314,6 +317,12 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'step limit reached' }) });
           continue;
         }
+        if (cat && cat.is(name)) {
+          total++;
+          messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(cat.load(args)) });
+          continue;
+        }
+        if (cat) cat.use(name);
         if (!meetings && MEETING_TOOLS.has(name)) {
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'this app has no meetings' }) });
           continue;
@@ -321,6 +330,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const content = await runOne(name, args);
         messages.push({ role: 'tool', tool_call_id: tc.id, content });
       }
+      if (cat && calls.every((c) => cat.is(c.function && c.function.name))) round--;
     }
 
     if (lookup) {
