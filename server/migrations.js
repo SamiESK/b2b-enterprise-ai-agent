@@ -1112,6 +1112,7 @@ const STATEMENTS = [
   `ALTER TABLE company_prompts ENABLE ROW LEVEL SECURITY`,
   `ALTER TABLE company_prompts DROP COLUMN IF EXISTS audience`,
   ...require('./library/schema').statements(DIMS),
+  ...require('./longTaskSchema').STATEMENTS,
 ];
 
 async function runMigrations() {

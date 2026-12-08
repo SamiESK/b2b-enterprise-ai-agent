@@ -38,6 +38,7 @@ details, limits and links to GitHub issues.
 | [Data analysis](data-analysis.md) | Calculations and charts in a sandbox on the server | Off (being built, #23) |
 | [Prompt library](prompt-library.md) | Starter prompts the company publishes for its people | Off (switch, server only) |
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | Off (being built, #121) |
+| [Long tasks](long-tasks.md) | Data source jobs that take minutes run in the background; the answer is added to the chat | Off (switch off by default, #123) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
 
 Template for new pages: [README.md](README.md).
