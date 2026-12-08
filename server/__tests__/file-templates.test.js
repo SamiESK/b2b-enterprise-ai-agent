@@ -430,7 +430,7 @@ describe('field names written to get past the check (#219)', () => {
       ` INCL<?x y?>UDEPICTURE ${PIC} `,
       ` INCL<?x <!-- ?>UDEPICTURE ${PIC} <?y --> ?>`,
       ` INCL<w:x/>UDEPICTURE ${PIC} `,
-      ` INCL­UDE​PICTURE ${PIC} `,
+      ` INCL\u00ADUDE\u200BPICTURE ${PIC} `,
       ` INCL&#173;UDEPICTURE ${PIC} `,
     ]) {
       const e = await refusal('a.docx', await withBody(wordTemplate, fieldRuns(`<w:r><w:instrText>${instr}</w:instrText></w:r>`)));
