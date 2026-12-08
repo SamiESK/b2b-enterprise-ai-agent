@@ -27,6 +27,16 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Long calculations: data analysis runs in the background
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update, with both `dataAnalysis` and `longTasks` on; no app update (the app does not show the chart files of a background calculation yet)
+- Effect: When a calculation does not fit in one answer (for example a year of records with a forecast), the AI that writes it can hand it to a background job. The chat answer says so; the job runs the same calculation with up to 10 runs and 15 minutes (each run keeps the sandbox's 30 second limit), adds the answer to the chat and leaves a notice in the bell. Charts and tables are saved as files for 24 hours and listed in the answer; every cut is said. Runs count against the same daily limit; at most 1 background calculation per person and 2 per company at once; a background job uses at most one of the sandbox's 2 slots and only when no normal request waits. Cancel stops the run in the sandbox. Deleting a chat deletes its long tasks and their files, also when the job is saving them at that moment. The start check takes one database connection in one short transaction, so many starts at once cannot stall the connection pool; a start that waits over 5 seconds is refused with a plain line. The task list no longer loads the jobs' data files. Part of #167; review fixes #216.
+- Pull request: #210
+
+### 2026-12-04  Long tasks: data source jobs run in the background on the server
+- Requested by: GOFSCO
+- Area: server
 ### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
 - Requested by: internal
 - Area: infra
@@ -34,12 +44,9 @@ An entry:
 - Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
 - Issue: #230
 ### 2026-12-07  Data analysis: a run ends within the answer's time limit
-- Area: server
 - Needs: server update
 - Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
 - Issue: #200, #217. Pull request: #201
-### 2026-12-04  Long tasks: data source jobs run in the background on the server
-- Requested by: GOFSCO
 - Needs: server update and `qm-onprem feature longTasks on`; no app update (a job card with progress and Cancel comes with a later app build)
 - Effect: Behind a new company switch `longTasks`, off by default, so nothing changes until it is turned on. When a company data source answers that a request will take minutes (a small job object, or MCP Tasks when the source declares them), the chat answer says the job started; a runner on the server waits for the source, writes the answer with one AI call, adds it to the chat and leaves a notice in the bell. Jobs are kept in Postgres with leases and a checkpoint per step, so a restart or update pauses them and they continue. Limits: 4 jobs at once on the server, 3 per company, 1 per person (3 waiting), 15 minutes and $0.50 per job; an unknown model price stops the job. When the company's monthly AI budget is reached, no job starts and a running job stops after its current step, and the user is told to ask an admin; normal chats are not blocked. Every call is in the usage ledger under the job's id. Issue #123.
 - Pull request: #126

@@ -14,7 +14,18 @@ const PROGRESS_CHANNEL = 'long-task:progress';
 
 const KINDS = {
   data_job: () => require('./longTaskDataJob'),
+  calculation: () => require('./longTaskCalc'),
 };
+
+function _kindOf(row) {
+  try { return KINDS[row.kind] ? KINDS[row.kind]() : null; } catch { return null; }
+}
+
+function _failLine(row, error) {
+  const k = _kindOf(row);
+  if (k && k.failLine) return k.failLine(row, error);
+  return `The job on ${(row.input && row.input.source) || 'the data source'} did not finish: ${error || 'it stopped'}`;
+}
 
 function _defaultDeps() {
   const M = require('./companyMcp');
@@ -58,8 +69,9 @@ async function _gate(row, d) {
 
 async function _notify(row, { state, error }, d) {
   const source = (row.input && row.input.source) || 'your data source';
+  const k = _kindOf(row);
   const title = state === 'done' ? 'Your long task is done' : 'Your long task did not finish';
-  const body = state === 'done' ? `The answer from ${source} is in your chat.` : String(error || 'It stopped.');
+  const body = state === 'done' ? (k && k.doneNotice ? k.doneNotice(row) : `The answer from ${source} is in your chat.`) : String(error || 'It stopped.');
   await d.db.query(
     `INSERT INTO reminders (user_id, title, body, remind_at, conversation_id) VALUES ($1, $2, $3, NOW(), $4)`,
     [row.user_id, title.slice(0, 500), body.slice(0, 2000), row.conversation_id || null]);
@@ -89,8 +101,7 @@ function createRunner(overrides = {}) {
     if (out.state === 'done' && row.conversation_id) {
       try { resultPos = await d.append(row.conversation_id, row.user_id, out.text); } catch (e) { logger.warn('long-tasks', `Adding the answer of ${row.id} to its chat failed: ${errorText(e)}`); }
     } else if (out.state === 'failed' && row.conversation_id) {
-      const source = (row.input && row.input.source) || 'the data source';
-      try { resultPos = await d.append(row.conversation_id, row.user_id, `The job on ${source} did not finish: ${out.error || 'it stopped'}`); } catch { }
+      try { resultPos = await d.append(row.conversation_id, row.user_id, _failLine(row, out.error)); } catch { }
     }
     const progress = out.state === 'done' ? 'Done' : out.state === 'cancelled' ? 'Cancelled' : 'Stopped';
     const done = await LT.finish(row.id, runner, { state: out.state, error: out.error || null, progress, spentUsd: out.spentUsd == null ? null : out.spentUsd, resultPos }, { db: d.db });
@@ -176,7 +187,7 @@ function createRunner(overrides = {}) {
       const { claimed, failed } = await LT.claim({ runner, budget: d.budget }, { db: d.db });
       for (const row of failed) {
         try { await d.notify(row, { state: 'failed', error: row.error }, d); } catch { }
-        if (row.conversation_id) { try { await d.append(row.conversation_id, row.user_id, `The job on ${(row.input && row.input.source) || 'the data source'} did not finish: ${row.error}`); } catch { } }
+        if (row.conversation_id) { try { await d.append(row.conversation_id, row.user_id, _failLine(row, row.error)); } catch { } }
       }
       for (const row of claimed) {
         if (stopping) { await LT.release(row.id, runner, { db: d.db }).catch(() => {}); continue; }

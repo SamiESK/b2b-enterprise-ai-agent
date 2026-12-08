@@ -129,6 +129,9 @@ router.delete('/', async (req, res, next) => {
     const userId = await resolveUserId(req);
     await clearConversations(userId, { allData: req.query && req.query.scope === 'all' });
     await require('../generatedFiles').forget(userId).catch(() => {});
+    await require('../longTasks').removeForChat(userId, null)
+      .then((gone) => require('../longTaskCalc').forgetOutputs(userId, gone.tasks))
+      .catch((e) => logger.warn('conversations', `Removing long tasks failed: ${e.message}`));
     res.json({ success: true });
   } catch (err) {
     logger.error('conversations', `DELETE / error: ${err.message}`);
@@ -214,6 +217,10 @@ router.delete('/:id', async (req, res, next) => {
     }
     const userId = await resolveUserId(req);
     await deleteConversation(convId, userId);
+    try {
+      const gone = await require('../longTasks').removeForChat(userId, String(convId));
+      await require('../longTaskCalc').forgetOutputs(userId, gone.tasks);
+    } catch (e) { logger.warn('conversations', `Removing the chat's long tasks failed: ${e.message}`); }
     res.json({ success: true });
   } catch (err) {
     logger.error('conversations', `DELETE /:id error: ${err.message}`);

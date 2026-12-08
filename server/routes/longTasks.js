@@ -57,6 +57,26 @@ router.get('/:id', async (req, res) => {
   }
 });
 
+router.get('/:id/files/:name', async (req, res) => {
+  const id = _uuid(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Bad task id' });
+  try {
+    const userId = await resolveUserId(req);
+    const row = await LT.get(userId, id);
+    const outputs = row && row.input && Array.isArray(row.input.outputs) ? row.input.outputs : [];
+    const out = outputs.find((f) => f.name === req.params.name);
+    if (!out) return res.status(404).json({ error: 'File not found' });
+    const GF = require('../generatedFiles');
+    const file = await GF.find(userId, require('../longTaskCalc').outputSpec(row.id, out.name));
+    if (!file) return res.status(410).json({ error: `That file is no longer kept. Files from a calculation are kept for ${GF.KEEP_HOURS} hours.` });
+    res.set('Content-Type', file.mime || 'application/octet-stream');
+    res.set('Content-Disposition', `attachment; filename="${String(file.filename).replace(/[^\w.\- ]+/g, '_')}"`);
+    res.send(file.buffer);
+  } catch {
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.post('/:id/cancel', async (req, res) => {
   const id = _uuid(req.params.id);
   if (!id) return res.status(400).json({ error: 'Bad task id' });
