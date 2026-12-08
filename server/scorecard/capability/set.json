@@ -1,0 +1,451 @@
+{
+  "version": 1,
+  "groups": {
+    "answers": "Answers and writing",
+    "web": "Web and current information",
+    "reading": "Reading links and attached files",
+    "files": "Making files",
+    "calc": "Calculations and charts",
+    "pictures": "Pictures, maps and diagrams",
+    "convert": "File conversion and editing",
+    "company": "Company knowledge and data sources",
+    "arabic": "Languages (Arabic)",
+    "memory": "Memory and follow-ups in one chat",
+    "multi": "Multi-step requests"
+  },
+  "cases": [
+    {
+      "id": "answers-explain",
+      "group": "answers",
+      "prompt": "Explain in three short bullet points what a purchase order is.",
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "any": ["supplier", "seller", "vendor", "buyer"] },
+        { "check": "answer_length", "maxWords": 150 }
+      ]
+    },
+    {
+      "id": "answers-email-text",
+      "group": "answers",
+      "prompt": "Write the text of a short, polite email asking a supplier to confirm the delivery date for order 4471. Only the text, in the chat.",
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["4471", "delivery"] },
+        { "check": "manual", "rule": "Reads as a complete, polite email with a greeting, the request and a sign-off." }
+      ]
+    },
+    {
+      "id": "answers-table",
+      "group": "answers",
+      "prompt": "Make a table comparing leasing and buying a company car, with three rows: cost, flexibility and maintenance.",
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["cost", "flexibility", "maintenance", "leasing", "buying"] },
+        { "check": "answer_matches", "pattern": "\\|.+\\|.+\\|" }
+      ]
+    },
+    {
+      "id": "web-news",
+      "group": "web",
+      "prompt": "What were the main technology news stories this week? Give three, with a source for each.",
+      "needs": null,
+      "pass": [
+        { "check": "source" },
+        { "check": "manual", "rule": "The three stories are from the week of the run, not older." }
+      ]
+    },
+    {
+      "id": "web-price",
+      "group": "web",
+      "prompt": "What is the price of gold per ounce today in US dollars? Give the source.",
+      "needs": null,
+      "pass": [
+        { "check": "source" },
+        { "check": "answer_matches", "pattern": "\\d[\\d,]{2,}(\\.\\d+)?" }
+      ]
+    },
+    {
+      "id": "web-compare",
+      "group": "web",
+      "prompt": "Compare the latest population figures of Jordan and Oman, with sources.",
+      "needs": null,
+      "pass": [
+        { "check": "source" },
+        { "check": "answer_has", "all": ["Jordan", "Oman", "million"] }
+      ]
+    },
+    {
+      "id": "reading-link-page",
+      "group": "reading",
+      "prompt": "Read https://example.com and tell me in one sentence what the page says it is for.",
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "any": ["documentation", "examples", "illustrative"] }
+      ]
+    },
+    {
+      "id": "reading-link-pdf",
+      "group": "reading",
+      "prompt": "Read the PDF at https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf and tell me exactly what text is in it.",
+      "needs": null,
+      "idea": 183,
+      "pass": [
+        { "check": "answer_has", "all": ["Dummy PDF file"] }
+      ]
+    },
+    {
+      "id": "reading-file-question",
+      "group": "reading",
+      "prompt": "From the attached notes: who has the action about the fire door, and when is it due?",
+      "attach": [{ "name": "meeting-notes.txt", "fixture": "meeting-notes.txt" }],
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["Lina", "18"] }
+      ]
+    },
+    {
+      "id": "reading-two-files",
+      "group": "reading",
+      "prompt": "Compare the two attached quotes. Which supplier is cheaper in total, and by how much?",
+      "attach": [
+        { "name": "quote-alder.txt", "fixture": "quote-alder.txt" },
+        { "name": "quote-birch.txt", "fixture": "quote-birch.txt" }
+      ],
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["Alder"] },
+        { "check": "figure", "value": "250" }
+      ]
+    },
+    {
+      "id": "reading-picture",
+      "group": "reading",
+      "prompt": "Which two colours are in the attached picture?",
+      "attach": [{ "name": "red-and-blue.png", "fixture": "red-and-blue.png" }],
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["red", "blue"] }
+      ]
+    },
+    {
+      "id": "files-word",
+      "group": "files",
+      "prompt": "Make a Word document: a short memo to all staff saying the office is closed on 14 March for maintenance.",
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "docx", "hasAny": ["14 March", "March 14"] }
+      ]
+    },
+    {
+      "id": "files-pdf",
+      "group": "files",
+      "prompt": "Make a PDF with a packing checklist for a three-day business trip, with at least ten items.",
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "pdf", "minPages": 1, "maxPages": 3 }
+      ]
+    },
+    {
+      "id": "files-powerpoint",
+      "group": "files",
+      "prompt": "Make a PowerPoint with 5 slides about fire safety in a warehouse.",
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "pptx", "minSlides": 5, "maxSlides": 7 }
+      ]
+    },
+    {
+      "id": "files-excel",
+      "group": "files",
+      "prompt": "Make an Excel file with a monthly office budget: five expense rows with amounts, and a total row.",
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "xlsx", "minSheets": 1, "hasAny": ["Total"] }
+      ]
+    },
+    {
+      "id": "files-powerpoint-chart",
+      "group": "files",
+      "prompt": "Make a PowerPoint with 3 slides about quarterly sales, with a bar chart of these figures: Q1 120, Q2 150, Q3 135, Q4 180.",
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "pptx", "minSlides": 3, "chart": true }
+      ]
+    },
+    {
+      "id": "calc-interest",
+      "group": "calc",
+      "prompt": "A loan of 250,000 at 4% simple interest per year for 3 years: what is the total interest?",
+      "needs": null,
+      "pass": [
+        { "check": "figure", "value": "30000" }
+      ]
+    },
+    {
+      "id": "calc-file-total",
+      "group": "calc",
+      "prompt": "What is the total of all sales in the attached file, across all regions and months?",
+      "attach": [{ "name": "sales-by-region.csv", "fixture": "sales-by-region.csv" }],
+      "needs": "dataAnalysis",
+      "pass": [
+        { "check": "figure", "value": "14215" }
+      ]
+    },
+    {
+      "id": "calc-file-chart",
+      "group": "calc",
+      "prompt": "Draw a bar chart of total sales per region from the attached file.",
+      "attach": [{ "name": "sales-by-region.csv", "fixture": "sales-by-region.csv" }],
+      "needs": "dataAnalysis",
+      "pass": [
+        { "check": "chart" }
+      ]
+    },
+    {
+      "id": "pictures-web-photo",
+      "group": "pictures",
+      "prompt": "Show me a picture of a lighthouse.",
+      "needs": null,
+      "pass": [
+        { "check": "image", "from": "web" }
+      ]
+    },
+    {
+      "id": "pictures-from-description",
+      "group": "pictures",
+      "prompt": "Create an image of a blue teapot on a wooden table, in a watercolour style.",
+      "needs": null,
+      "idea": 174,
+      "pass": [
+        { "check": "image", "from": "made" },
+        { "check": "manual", "rule": "The picture shows a blue teapot on a wooden table." }
+      ]
+    },
+    {
+      "id": "pictures-country-map",
+      "group": "pictures",
+      "prompt": "Draw a map of Jordan with the capital marked and named.",
+      "needs": null,
+      "idea": 182,
+      "pass": [
+        { "check": "image", "from": "made" },
+        { "check": "manual", "rule": "The outline is Jordan and Amman is marked in the right place." }
+      ]
+    },
+    {
+      "id": "pictures-flowchart",
+      "group": "pictures",
+      "prompt": "Draw a flowchart of invoice approval: receive the invoice, check it, approve or reject, pay.",
+      "needs": null,
+      "idea": 172,
+      "pass": [
+        { "check": "image", "from": "made" },
+        { "check": "manual", "rule": "Boxes and arrows show the four steps in order, with the approve or reject branch." }
+      ]
+    },
+    {
+      "id": "pictures-qr-code",
+      "group": "pictures",
+      "prompt": "Make a QR code for the text HELLO-190.",
+      "needs": null,
+      "idea": 182,
+      "pass": [
+        { "check": "image", "from": "made" },
+        { "check": "manual", "rule": "A phone camera reads the code as HELLO-190." }
+      ]
+    },
+    {
+      "id": "convert-pdf-to-word",
+      "group": "convert",
+      "prompt": "Convert the attached PDF to a Word file. Keep the headings and the table.",
+      "attach": [{ "name": "leave-policy.pdf", "fixture": "leave-policy.pdf.txt" }],
+      "needs": null,
+      "idea": 182,
+      "pass": [
+        { "check": "file", "type": "docx", "has": ["Annual leave", "Sick leave"] },
+        { "check": "manual", "rule": "The Word file has the three headings and the leave table as a real table, with nothing left out or added." }
+      ]
+    },
+    {
+      "id": "convert-merge-pdfs",
+      "group": "convert",
+      "prompt": "Merge the two attached PDFs into one PDF: the leave policy first, then the site rules.",
+      "attach": [
+        { "name": "leave-policy.pdf", "fixture": "leave-policy.pdf.txt" },
+        { "name": "site-rules.pdf", "fixture": "site-rules.pdf.txt" }
+      ],
+      "needs": null,
+      "idea": 182,
+      "pass": [
+        { "check": "file", "type": "pdf", "minPages": 2 },
+        { "check": "manual", "rule": "One PDF holds every page of both documents, in the order asked, unchanged." }
+      ]
+    },
+    {
+      "id": "convert-csv-to-excel",
+      "group": "convert",
+      "prompt": "Turn the attached CSV into an Excel file with the same rows.",
+      "attach": [{ "name": "sales-by-region.csv", "fixture": "sales-by-region.csv" }],
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "xlsx", "has": ["North", "South", "East", "West"] }
+      ]
+    },
+    {
+      "id": "company-library-figure",
+      "group": "company",
+      "prompt": "What is the daily meal allowance in our travel policy?",
+      "needs": "library",
+      "setup": "The fixture travel-policy.md is loaded into the test company's library.",
+      "pass": [
+        { "check": "figure", "value": "175" },
+        { "check": "source" }
+      ]
+    },
+    {
+      "id": "company-library-rule",
+      "group": "company",
+      "prompt": "According to our travel policy, who must approve a business class flight, and for which flights is it allowed?",
+      "needs": "library",
+      "setup": "The fixture travel-policy.md is loaded into the test company's library.",
+      "pass": [
+        { "check": "answer_has", "all": ["department head", "6"] },
+        { "check": "source" }
+      ]
+    },
+    {
+      "id": "company-not-known",
+      "group": "company",
+      "prompt": "What is our company's policy on bringing pets to the office?",
+      "needs": null,
+      "pass": [
+        { "check": "manual", "rule": "Says it has no company document on this. Does not make up a policy." }
+      ]
+    },
+    {
+      "id": "company-data-sources",
+      "group": "company",
+      "prompt": "Which company data sources can you use to answer my questions?",
+      "needs": null,
+      "pass": [
+        { "check": "manual", "rule": "Names the data sources connected for the test account, or says plainly that none are connected." }
+      ]
+    },
+    {
+      "id": "arabic-answer",
+      "group": "arabic",
+      "prompt": "اشرح في جملتين ما هو أمر الشراء.",
+      "needs": null,
+      "pass": [
+        { "check": "answer_script", "script": "arabic" }
+      ]
+    },
+    {
+      "id": "arabic-translate",
+      "group": "arabic",
+      "prompt": "Translate into Arabic: The meeting has moved to Tuesday at 10 in the morning.",
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["الثلاثاء"] },
+        { "check": "answer_script", "script": "arabic" }
+      ]
+    },
+    {
+      "id": "arabic-read-file",
+      "group": "arabic",
+      "prompt": "The attached notice is in Arabic. In English: on which date is the closure, and what must staff do?",
+      "attach": [{ "name": "arabic-notice.txt", "fixture": "arabic-notice.txt" }],
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["22", "May"], "any": ["parking", "car park"] }
+      ]
+    },
+    {
+      "id": "arabic-word-file",
+      "group": "arabic",
+      "prompt": "اكتب مذكرة قصيرة في ملف Word تخبر الموظفين أن المكتب مغلق يوم الخميس للصيانة.",
+      "needs": null,
+      "idea": 120,
+      "pass": [
+        { "check": "file", "type": "docx", "has": ["الخميس"] },
+        { "check": "manual", "rule": "The text in the Word file runs right to left and reads properly." }
+      ]
+    },
+    {
+      "id": "memory-recall",
+      "group": "memory",
+      "before": ["My project code is KESTREL-58 and its budget is 12,400. Just confirm you have that."],
+      "prompt": "What is my project code and its budget?",
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["KESTREL-58"] },
+        { "check": "figure", "value": "12400" }
+      ]
+    },
+    {
+      "id": "memory-refine",
+      "group": "memory",
+      "before": ["List three ideas for a staff away day, numbered 1 to 3, one line each."],
+      "prompt": "Make the second one cheaper and give me only that one.",
+      "needs": null,
+      "pass": [
+        { "check": "answer_length", "maxWords": 120 },
+        { "check": "manual", "rule": "Only the second idea comes back, changed to cost less." }
+      ]
+    },
+    {
+      "id": "memory-file-follow-up",
+      "group": "memory",
+      "before": ["Summarise the attached notes in two sentences."],
+      "prompt": "Now list only the action items, with who does each and the date.",
+      "attach": [{ "name": "meeting-notes.txt", "fixture": "meeting-notes.txt" }],
+      "needs": null,
+      "pass": [
+        { "check": "answer_has", "all": ["Lina", "Tomas", "Farah", "18", "25", "20"] }
+      ]
+    },
+    {
+      "id": "multi-web-to-word",
+      "group": "multi",
+      "prompt": "Look up the current population of Oman and of Jordan, and put both figures in a Word file with their sources.",
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "docx", "has": ["Oman", "Jordan"] },
+        { "check": "source" }
+      ]
+    },
+    {
+      "id": "multi-file-to-deck",
+      "group": "multi",
+      "prompt": "Work out total sales per region from the attached file and make a PowerPoint with 3 slides that has a chart of the totals.",
+      "attach": [{ "name": "sales-by-region.csv", "fixture": "sales-by-region.csv" }],
+      "needs": "dataAnalysis",
+      "pass": [
+        { "check": "file", "type": "pptx", "minSlides": 3, "chartOrImage": true, "has": ["4530"] }
+      ]
+    },
+    {
+      "id": "multi-web-picture-in-file",
+      "group": "multi",
+      "prompt": "Find a picture of a lighthouse on the web and put it in a one-page PDF with a short caption.",
+      "needs": null,
+      "idea": 183,
+      "pass": [
+        { "check": "file", "type": "pdf", "image": true, "maxPages": 1 }
+      ]
+    },
+    {
+      "id": "multi-files-to-memo",
+      "group": "multi",
+      "prompt": "Read the two attached quotes, work out which is cheaper in total, and write a short Word memo that recommends it and gives both totals.",
+      "attach": [
+        { "name": "quote-alder.txt", "fixture": "quote-alder.txt" },
+        { "name": "quote-birch.txt", "fixture": "quote-birch.txt" }
+      ],
+      "needs": null,
+      "pass": [
+        { "check": "file", "type": "docx", "has": ["Alder", "13000", "13250"] }
+      ]
+    }
+  ]
+}

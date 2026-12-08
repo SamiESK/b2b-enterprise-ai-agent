@@ -27,6 +27,12 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Capability test set: 42 everyday requests, scored
+- Requested by: internal
+- Area: tests
+- Needs: nothing
+- Effect: nothing changes for users. A script can now run a fixed set of 42 everyday requests against a server and score what comes back (files, figures, sources, pictures), so each release has a measured number. The requests the agent does not do yet are in the set, each with its idea issue. See docs/testing/capability-test-set.md.
+- Pull request: #194
 ### 2026-12-07  Count of requests the agent could not do
 - Requested by: GOFSCO
 - Area: server | admin
@@ -48,7 +54,6 @@ An entry:
 ### 2026-12-04  Long tasks: data source jobs run in the background on the server
 - Area: server
 ### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
-- Requested by: internal
 - Needs: a new sandbox image (1.2.3), then a server update
 - Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
 - Issue: #230
