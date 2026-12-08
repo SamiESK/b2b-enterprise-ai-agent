@@ -33,6 +33,37 @@ An entry:
 - Needs: server update, app update; then the company switch `canvas` on
 - Effect: Nothing changes until the switch `canvas` is on (off by default). Then the Chats view has a canvas: one working document per chat, shown as formatted text beside the chat. The person types in it, and the agent changes it in place (whole sections by heading, or the whole document) instead of making a new file for each change; the answer says in a line what changed. Each change is a new version kept on the server with the chat; Back and Next show earlier versions and one can be made current again. Export to Word or PDF; a file the agent made in the last 24 hours opens in the canvas (also from the strip). Limits `CANVAS_MAX_CHARS` (100,000) and `CANVAS_MAX_VERSIONS` (50); a change over the limit is refused, and dropped old versions are named. Deleted with the chat, the person and the company. Tables are view only in step 1. Issue #185.
 - Pull request: #211
+### 2026-12-07  Count of requests the agent could not do
+- Requested by: GOFSCO
+- Area: server | admin
+- Needs: server update (adds one table at start); the Usage section of the admin web page must be on to see it
+- Effect: when the agent says it cannot do something, or gives a weaker answer in its place, the server counts it by kind of request (image, diagram, file conversion and so on). Admins see the counts per kind in the Usage section of the admin web page. The question and the answer are not kept.
+- Issue: #186
+- Pull request: #193
+### 2026-12-05  Central logging, phase 1: log store, collector and search screen on the on-prem server
+- Area: infra
+- Needs: the new stack bundle (for qm-onprem and the compose files); then `qm-onprem central-logs on`
+- Effect: Nothing changes until the operator turns it on (off by default, on-prem servers only). Then every container's log and the proxy's access log go into a log store on the server (Loki, collected by Grafana Alloy), kept 30 days with a disk ceiling (`LOGS_MAX_GB`, 10 by default), and searchable in Grafana on `127.0.0.1:3000` through an SSH tunnel, with a generated password kept in the server's settings. The access log keeps no headers, cookies or query strings. The store keeps no user text: the API's log lines print sizes and ids instead of what people asked, answers, file names, titles and email addresses, and the collector replaces quoted text in API and database lines and every email address before a line is stored. Loki is on its own internal network, reachable only by the collector and the search screen. `qm-onprem central-logs purge --yes` deletes the stored logs after `off`. About 300 to 750 MB of memory; images pinned by version and digest (ADR 0052). CI now checks the stack's compose files, the log store and collector settings, and the on-prem scripts. Issue #6.
+- Pull request: #149
+### 2026-12-07  Long calculations: data analysis runs in the background
+- Area: server
+- Needs: server update, with both `dataAnalysis` and `longTasks` on; no app update (the app does not show the chart files of a background calculation yet)
+- Effect: When a calculation does not fit in one answer (for example a year of records with a forecast), the AI that writes it can hand it to a background job. The chat answer says so; the job runs the same calculation with up to 10 runs and 15 minutes (each run keeps the sandbox's 30 second limit), adds the answer to the chat and leaves a notice in the bell. Charts and tables are saved as files for 24 hours and listed in the answer; every cut is said. Runs count against the same daily limit; at most 1 background calculation per person and 2 per company at once; a background job uses at most one of the sandbox's 2 slots and only when no normal request waits. Cancel stops the run in the sandbox. Deleting a chat deletes its long tasks and their files, also when the job is saving them at that moment. The start check takes one database connection in one short transaction, so many starts at once cannot stall the connection pool; a start that waits over 5 seconds is refused with a plain line. The task list no longer loads the jobs' data files. Part of #167; review fixes #216.
+- Pull request: #210
+
+### 2026-12-04  Long tasks: data source jobs run in the background on the server
+- Area: server
+### 2026-12-08  Sandbox: two jobs are no longer both stopped when one is enough
+- Needs: a new sandbox image (1.2.3), then a server update
+- Effect: when two calculations together go over the sandbox's shared memory limit, one is stopped and the other goes on. Before, two jobs of almost the same size could both be stopped, because each job's watchdog chose on its own reading. A test that failed at random for this reason now holds.
+- Issue: #230
+### 2026-12-07  Data analysis: a run ends within the answer's time limit
+- Needs: server update
+- Effect: a calculation run no longer goes past the answer's own time limit when counting it against the daily limit is slow, and a run is not started, and is given back, when that count leaves too little time. A timing test that failed at random on slow machines is fixed.
+- Issue: #200, #217. Pull request: #201
+- Needs: server update and `qm-onprem feature longTasks on`; no app update (a job card with progress and Cancel comes with a later app build)
+- Effect: Behind a new company switch `longTasks`, off by default, so nothing changes until it is turned on. When a company data source answers that a request will take minutes (a small job object, or MCP Tasks when the source declares them), the chat answer says the job started; a runner on the server waits for the source, writes the answer with one AI call, adds it to the chat and leaves a notice in the bell. Jobs are kept in Postgres with leases and a checkpoint per step, so a restart or update pauses them and they continue. Limits: 4 jobs at once on the server, 3 per company, 1 per person (3 waiting), 15 minutes and $0.50 per job; an unknown model price stops the job. When the company's monthly AI budget is reached, no job starts and a running job stops after its current step, and the user is told to ask an admin; normal chats are not blocked. Every call is in the usage ledger under the job's id. Issue #123.
+- Pull request: #126
 
 ## v1.2.0-rc.2, 2026-12-05
 
