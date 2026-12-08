@@ -104,6 +104,19 @@ describe('the central logs layer (compose.logs.yaml)', () => {
     expect(g).toMatch(/- \.\/central-logs\/grafana-datasources\.yaml:\/etc\/grafana\/provisioning\/datasources\/loki\.yaml:ro/);
   });
 
+  it('the store sits on its own internal network: only the collector and the search screen reach it', () => {
+    expect(block(LOGS, 'loki')).toMatch(/^ {4}networks: \[central-logs\]$/m);
+    expect(block(LOGS, 'alloy')).toMatch(/^ {4}networks: \[central-logs\]$/m);
+    expect(block(LOGS, 'grafana')).toMatch(/^ {4}networks: \[central-logs, central-logs-screen\]$/m);
+    const nets = LOGS.slice(LOGS.indexOf('\nnetworks:\n'));
+    expect(nets).toMatch(/^ {2}central-logs:\n {4}internal: true$/m);
+    expect(nets).toMatch(/^ {2}central-logs-screen: \{\}$/m);
+    expect(LOGS).not.toMatch(/default/);
+    for (const p of ['infra/onprem/stack/compose.onprem.yaml', 'infra/selfhost/stack/compose.selfhost.yaml', 'infra/host/stack/compose.yaml']) {
+      expect(read(p)).not.toMatch(/central-logs/);
+    }
+  });
+
   it('keeps its data under /data/quickmind like the rest of the stack', () => {
     expect(block(LOGS, 'loki')).toMatch(/- \/data\/quickmind\/loki:\/loki$/m);
     expect(block(LOGS, 'alloy')).toMatch(/- \/data\/quickmind\/alloy:\/var\/lib\/alloy\/data$/m);
@@ -143,6 +156,31 @@ describe('the collector (config.alloy)', () => {
     expect(ALLOY).toMatch(/http\\\\\\\\\.log\\\\\\\\\.access/);
     expect(ALLOY).toMatch(/kind = "access"/);
     expect(ALLOY).toMatch(/stage\.structured_metadata/);
+  });
+
+  function alloyReplace(where) {
+    const at = ALLOY.indexOf(where);
+    const m = /expression = "((?:\\.|[^"\\])*)"\n\t+replace {4}= "([^"]*)"/.exec(ALLOY.slice(at));
+    return { re: new RegExp(JSON.parse(`"${m[1]}"`), 'g'), to: m[2] };
+  }
+  function redact(service, line) {
+    const quotes = alloyReplace('selector = "{service=~\\"api|postgres\\"}"');
+    const emails = alloyReplace('\n\tstage.replace {');
+    let out = /^(api|postgres)$/.test(service) ? line.replace(quotes.re, `"${quotes.to}"`) : line;
+    out = out.replace(emails.re, emails.to);
+    return out;
+  }
+
+  it('removes quoted text from the API\'s and the database\'s lines, and email addresses from every line, before the store', () => {
+    expect(ALLOY.indexOf('stage.replace')).toBeGreaterThan(ALLOY.indexOf('stage.json'));
+    expect(ALLOY.indexOf('stage.replace')).toBeLessThan(ALLOY.indexOf('forward_to = [loki.write.store.receiver]'));
+    expect(redact('api', 'Command: "plan the offsite", screen context: 0 chars')).toBe('Command: "<removed>", screen context: 0 chars');
+    expect(redact('api', 'Bad request: Unexpected token, "{oops" is not valid JSON')).toBe('Bad request: Unexpected token, "<removed>" is not valid JSON');
+    expect(redact('postgres', 'invalid input syntax for type uuid: "my project"')).toBe('invalid input syntax for type uuid: "<removed>"');
+    expect(redact('api', 'send to someone.person@example.com failed')).toBe('send to <email> failed');
+    expect(redact('gotrue', '{"actor_username":"a.b+c@mail.example.org"}')).toBe('{"actor_username":"<email>"}');
+    expect(redact('dozzle', 'msg="kept as it is"')).toBe('msg="kept as it is"');
+    expect(redact('api', 'GET /health -> 200 in 3 ms')).toBe('GET /health -> 200 in 3 ms');
   });
 
   it('writes to the store on the stack\'s own network only', () => {
@@ -343,6 +381,40 @@ describe('qm-onprem central-logs', () => {
     expect(stop).toMatch(/dc up -d caddy/);
     expect(stop).toMatch(/logs_timer off/);
     expect(stop).not.toMatch(/rm -rf/);
+    expect(stop).toMatch(/no longer trimmed after 30 days; to delete them: sudo qm-onprem central-logs purge --yes/);
+  });
+
+  function purge(conf, arg) {
+    const data = path.join(box, 'data');
+    for (const d of ['loki/chunks', 'alloy', 'grafana', 'env', 'postgres']) mkdirSync(path.join(data, d), { recursive: true });
+    writeFileSync(path.join(data, 'env/grafana.env'), 'x');
+    writeFileSync(path.join(data, 'env/api.env'), 'x');
+    const calls = path.join(box, 'dc');
+    const r = bash([
+      'log() { echo "$*"; }',
+      'die() { echo "die: $*" >&2; exit 1; }',
+      `dc() { echo "$*" >> "${calls}"; }`,
+      fn('logs_purge'),
+      `logs_purge ${arg}`,
+    ].join('\n'), { CENTRAL_LOGS: conf, DATA: data });
+    return { ...r, data, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
+  }
+
+  it('purge deletes the stored logs only when the layer is off and --yes is given', () => {
+    const on = purge('on', '--yes');
+    expect(on.status).not.toBe(0);
+    expect(on.err).toMatch(/turn them off first/);
+    expect(existsSync(path.join(on.data, 'loki/chunks'))).toBe(true);
+    const ask = purge('off', '');
+    expect(ask.status).not.toBe(0);
+    expect(ask.err).toMatch(/--yes/);
+    expect(existsSync(path.join(ask.data, 'loki/chunks'))).toBe(true);
+    const done = purge('off', '--yes');
+    expect(done.status, done.err).toBe(0);
+    for (const d of ['loki', 'alloy', 'grafana', 'env/grafana.env']) expect(existsSync(path.join(done.data, d)), d).toBe(false);
+    for (const d of ['postgres', 'env/api.env']) expect(existsSync(path.join(done.data, d)), d).toBe(true);
+    expect(done.calls).toMatch(/rm -sf loki alloy grafana/);
+    expect(QM).toMatch(/^ {4}purge\) shift; load_stack; take_lock; logs_purge "\$@" ;;$/m);
   });
 });
 
@@ -355,5 +427,6 @@ describe('CI checks the stack files', () => {
     expect(CI).toMatch(/fmt \/etc\/alloy\/config\.alloy \| diff - infra\/onprem\/stack\/central-logs\/config\.alloy/);
     expect(CI).toMatch(/bash -n infra\/onprem\/qm-onprem/);
     expect(CI).toMatch(/shellcheck/);
+    expect(CI).toMatch(/run: tests\/onprem-logs-redaction\.sh/);
   });
 });

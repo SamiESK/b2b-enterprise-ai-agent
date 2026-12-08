@@ -27,6 +27,7 @@ services:
       - /tmp:size=64m
     stop_grace_period: 30s
     logging: *logging
+    networks: [central-logs]
 
   alloy:
     image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
@@ -54,6 +55,7 @@ services:
       - /tmp:size=16m
     stop_grace_period: 15s
     logging: *logging
+    networks: [central-logs]
 
   grafana:
     image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
@@ -103,3 +105,9 @@ services:
       start_period: 30s
     stop_grace_period: 15s
     logging: *logging
+    networks: [central-logs, central-logs-screen]
+
+networks:
+  central-logs:
+    internal: true
+  central-logs-screen: {}

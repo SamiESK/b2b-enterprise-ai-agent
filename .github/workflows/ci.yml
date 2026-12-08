@@ -85,3 +85,6 @@ jobs:
             validate /etc/alloy/config.alloy
           docker run --rm -v "$PWD/infra/onprem/stack/central-logs/config.alloy:/etc/alloy/config.alloy:ro" "$(image alloy)" \
             fmt /etc/alloy/config.alloy | diff - infra/onprem/stack/central-logs/config.alloy
+
+      - name: Collector removes user text
+        run: tests/onprem-logs-redaction.sh

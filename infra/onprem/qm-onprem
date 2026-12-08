@@ -619,7 +619,15 @@ stop_central_logs() {
   dc rm -sf loki alloy grafana >/dev/null 2>&1 || true
   dc up -d caddy
   logs_timer off
-  log "central logs off; the stored logs stay in $DATA/loki until that folder is removed"
+  log "central logs off. The stored logs stay in $DATA/loki and are no longer trimmed after 30 days; to delete them: sudo qm-onprem central-logs purge --yes"
+}
+
+logs_purge() {
+  [ "$CENTRAL_LOGS" = off ] || die "the central logs are on; turn them off first: sudo qm-onprem central-logs off"
+  [ "${1:-}" = --yes ] || die "purge deletes every stored log line and the search screen's settings ($DATA/loki, $DATA/alloy, $DATA/grafana). Run it again with --yes to go ahead"
+  dc rm -sf loki alloy grafana >/dev/null 2>&1 || true
+  rm -rf "${DATA:?}/loki" "${DATA:?}/alloy" "${DATA:?}/grafana" "${DATA:?}/env/grafana.env"
+  log "central logs deleted: $DATA/loki, $DATA/alloy and $DATA/grafana are gone. Turning the layer on again starts an empty store"
 }
 
 loki_api() {
@@ -678,7 +686,8 @@ cmd_central_logs() {
       if [ "$1" = on ]; then start_central_logs; else stop_central_logs; fi ;;
     status) load_stack; logs_status ;;
     guard) load_stack; logs_guard ;;
-    *) die "usage: qm-onprem central-logs [status|on|off]" ;;
+    purge) shift; load_stack; take_lock; logs_purge "$@" ;;
+    *) die "usage: qm-onprem central-logs [status|on|off|purge --yes]" ;;
   esac
 }
 
@@ -985,5 +994,5 @@ case "${1:-}" in
   usage-export) shift; cmd_usage_export "$@" ;;
   library)     shift; cmd_library "$@" ;;
   central-logs) shift; cmd_central_logs "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|central-logs [status|on|off]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|central-logs [status|on|off|purge --yes]}" >&2; exit 1 ;;
 esac

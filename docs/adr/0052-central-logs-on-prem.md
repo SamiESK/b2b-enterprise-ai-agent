@@ -2,7 +2,7 @@
 
 Date: 2026-12-05 · Status: Proposed
 
-Last updated: 2026-12-05 11:00 UTC
+Last updated: 2026-12-08 12:00 UTC
 
 ## Context
 
@@ -30,7 +30,9 @@ user) build on it and are decided separately.
    orphans, but starts the three only when `CENTRAL_LOGS=on` in
    `onprem.conf`. `qm-onprem central-logs on|off|status` switches it and saves
    the choice; `install` and `update` start the layer again when it is on and
-   never fail because of it. It is off by default.
+   never fail because of it. It is off by default. `off` keeps the stored
+   logs; `qm-onprem central-logs purge --yes`, only while off, deletes the
+   store, the collector's state and Grafana's settings.
 
 2. **On-prem only for now.** The layer lives in `infra/onprem`, not in
    `infra/selfhost`, so other self-hosted servers do not change. Moving it to
@@ -73,6 +75,23 @@ user) build on it and are decided separately.
    `/data/quickmind/env/grafana.env` (mode 600); it is never printed. The Loki
    data source is provisioned and not editable.
 
+8. **Its own networks.** Loki has no authentication of its own, so it is not
+   on the stack's shared network. Loki and Alloy are only on `central-logs`,
+   an internal network with no route out. Grafana is on `central-logs` and on
+   `central-logs-screen`, a plain network that only carries its published
+   port. No other container can reach Loki to read logs or call its delete
+   API.
+
+9. **No user text in the store.** The store keeps what happened, not what
+   anyone asked. The API's log lines print sizes and ids instead of request
+   text, answers, transcripts, file names, titles, search words and email
+   addresses; a server test fails if a log line prints one of these or a
+   quoted value. As a second layer, Alloy replaces text between double quotes
+   in `api` and `postgres` lines with `"<removed>"` (this catches text that a
+   library puts in an error message, such as part of a body that was not
+   valid JSON, or a value in a database error), and every email address with
+   `<email>`. CI runs the collector's settings on sample lines to check both.
+
 ## Consequences
 
 - **Memory and disk.** About 300 to 750 MB of memory in normal use, at most
@@ -81,10 +100,13 @@ user) build on it and are decided separately.
 - **The collector can call the Docker API.** A read-only mount does not limit
   the API. This is the same exposure Dozzle and Netdata already have. Alloy
   publishes no port and its settings are read-only.
-- **Logs hold what the services print.** The access log has no headers or
-  query strings, but container logs are collected as they are. They are
-  already readable through Dozzle and `docker logs`; phase 2 reviews the API's
-  log lines for secrets.
+- **Quoted values are gone from API and database lines in the store.** A
+  quoted model name or table name in an error is replaced too, so the full
+  line has to be read in the container's own Docker log (Dozzle, `qm-onprem
+  logs`) while Docker still keeps it. The access log has no headers or query
+  strings.
+- **Turning the layer off stops retention.** Stored lines stay until `purge`
+  is run; the `off` message says so.
 - **The ceiling is checked hourly, not enforced on every write.** Between
   checks the store can pass the ceiling by at most the ingestion rate allows,
   and deleted space comes back after the compactor runs (about 2 hours).

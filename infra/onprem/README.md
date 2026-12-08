@@ -533,6 +533,7 @@ turns it on, and only on-prem servers have it.
 sudo qm-onprem central-logs on       # pull the three images, start them, turn on the proxy's access log
 sudo qm-onprem central-logs          # on or off, store size, the three containers, the ceiling check
 sudo qm-onprem central-logs off      # stop and remove the three containers; the stored logs stay
+sudo qm-onprem central-logs purge --yes   # after off: delete the stored logs and Grafana's settings
 ```
 
 `on` and `off` are saved in `onprem.conf` (`CENTRAL_LOGS`), and `install` and
@@ -551,6 +552,30 @@ The images are pinned by version and digest in `stack/compose.logs.yaml`:
 
 In normal use they take about 300 to 750 MB together. Data is kept in
 `/data/quickmind/loki`, `/data/quickmind/grafana` and `/data/quickmind/alloy`.
+
+The three run on their own networks, not on the stack's shared one. Loki and
+Alloy are only on `central-logs`, an internal network with no way out; Grafana
+is on it too, and on `central-logs-screen` for its port on `127.0.0.1:3000`.
+No other container (the API, the database, TEI, ...) can reach Loki, so none
+can read the logs or call its delete API.
+
+### What is collected
+
+The collector keeps what each container prints, with two removals made before
+a line is stored:
+
+- In lines from `api` and `postgres`, any text between double quotes becomes
+  `"<removed>"`. The API does not print what people ask, write or get back,
+  nor file names, note or meeting titles, search words or email addresses; it
+  prints sizes and ids instead. The removal also covers text a library puts in
+  an error message, such as part of a request that was not valid JSON, or a
+  value in a database error.
+- In every line, an email address becomes `<email>`.
+
+So the store holds what happened (which service, which request path, status,
+time, sizes, ids, errors), not what anyone asked. The full line is still in
+the container's own short Docker log (`qm-onprem logs`, Dozzle) until Docker
+rotates it.
 
 ### Opening the search screen
 
@@ -611,11 +636,16 @@ Each container's own Docker log (5 x 20 MB) is still kept as before, so
 
 `sudo qm-onprem central-logs off` stops the three containers, sets the proxy's
 access log back to discarded, and removes the timer. The stored logs and
-Grafana's settings stay on disk; to delete them:
+Grafana's settings stay on disk, and while the layer is off nothing trims them
+after 30 days. To delete them:
 
 ```bash
-sudo rm -rf /data/quickmind/loki /data/quickmind/grafana /data/quickmind/alloy
+sudo qm-onprem central-logs purge --yes
 ```
+
+`purge` works only while the layer is off and asks for `--yes`. It removes
+`/data/quickmind/loki`, `/data/quickmind/alloy` and `/data/quickmind/grafana`;
+the next `on` starts with an empty store and the same admin password.
 
 Run `off` before laying an older bundle, which does not know these services.
 

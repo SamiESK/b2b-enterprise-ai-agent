@@ -73,6 +73,20 @@ loki.process "containers" {
 		}
 	}
 
+	stage.match {
+		selector = "{service=~\"api|postgres\"}"
+
+		stage.replace {
+			expression = "\"([^\"]+)\""
+			replace    = "<removed>"
+		}
+	}
+
+	stage.replace {
+		expression = "([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+)"
+		replace    = "<email>"
+	}
+
 	forward_to = [loki.write.store.receiver]
 }
 

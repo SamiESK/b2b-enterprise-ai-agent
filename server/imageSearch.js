@@ -50,10 +50,10 @@ async function searchImages(query, { count = IMAGES.count } = {}) {
   const provider = PROVIDERS[IMAGES.provider] || _pexels;
   try {
     const results = await provider(q, Math.min(count, IMAGES.maxCount));
-    logger.info('images', `"${q}" → ${results.length} via ${IMAGES.provider}`);
+    logger.info('images', `${results.length} found via ${IMAGES.provider}`);
     return results;
   } catch (e) {
-    logger.warn('images', `search failed for "${q}": ${e.message}`);
+    logger.warn('images', `search failed: ${e.message}`);
     return [];
   }
 }

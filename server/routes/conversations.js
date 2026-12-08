@@ -70,7 +70,7 @@ async function _generateStaleTitles(conversations) {
           "UPDATE conversations SET title = $1 WHERE id = $2 AND title LIKE '%...'",
           [generated, conv.id]
         );
-        logger.info('conversations', `Retitled ${conv.id}: "${generated}"`);
+        logger.info('conversations', `Retitled ${conv.id}`);
       }
     } catch (e) {
       logger.warn('conversations', `Retitle failed for ${conv.id}: ${e.message}`);

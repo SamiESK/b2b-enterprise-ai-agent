@@ -1,6 +1,6 @@
 # Server logs
 
-Last updated: 2026-12-05 11:00 UTC
+Last updated: 2026-12-08 12:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -22,6 +22,21 @@ admins may come later).
   password kept in the server's settings.
 - The proxy's access log keeps the method, path, status and time of each
   request, without headers, cookies or the query string.
+- The log store, the collector and the search screen have their own network.
+  The other services on the server cannot reach the store.
+- Turning it off keeps the stored logs; `qm-onprem central-logs purge --yes`
+  deletes them.
+
+## What is and is not collected
+- Collected: which service wrote the line, the time, request paths, status,
+  sizes, durations, ids of accounts, conversations, notes and meetings, and
+  errors.
+- Not collected: what people ask, dictate or write, the answers, file names,
+  note, meeting and conversation titles, search words, or email addresses. The
+  API prints sizes and ids instead of these.
+- Before a line is stored, text between double quotes in the API's and the
+  database's lines is replaced with `"<removed>"`, and every email address with
+  `<email>`. This also covers text that a library puts in an error message.
 - Lines are kept 30 days, and the store has a disk ceiling (10 GB unless set
   otherwise). Nothing leaves the server.
 - Operator steps and queries: `infra/onprem/README.md`, "Central logs".
