@@ -1132,10 +1132,11 @@ and does not follow edits. So:
   `desktop/scripts/strip-draft-probe.js` checks the card and paste on the real
   page, `strip-scroll-probe.js` the reopen-at-the-end and native scrolling
   fixes of the same day. NOT yet run live or in a built app.
-  A NEW email is sent, not pasted (same day, ADR 0039 addendum): its block
-  starts `Subject: …` (`splitSubject`; a reply in an open thread or a chat
+  A NEW email is opened in Gmail or Mail, not pasted (same day, ADR 0039
+  addendum): its block starts `Subject: …` (`splitSubject`; a reply in an open thread or a chat
   message has none, and keeps Paste), and its card shows the subject and
-  **Send via Gmail ▾** (Open in Mail): Gmail's compose page or `mailto:`, To
+  **Open in Gmail ▾** (Open in Mail; named "Send via Gmail" until 2026-12-09,
+  #155): Gmail's compose page or `mailto:`, nothing sent, To
   left empty, plain text, the message on the clipboard past Windows' 2,000
   character link. `pasteTextOf` never carries the subject line. The scorecard
   judges `subject`. Its first live run: the model sometimes wrote the new email
@@ -1144,7 +1145,7 @@ and does not follow edits. So:
   reply renderer; notes keep `renderMarkdown`). The rule shows the layout
   (payroll then 8 of 8) and says a reply never has "Re: …", which did not hold
   (Flash-Lite 4 of 4, Flash 1 of 4): `splitSubject` drops a "Re:" subject line,
-  so such a draft is a reply (no Send via Gmail, never pasted).
+  so such a draft is a reply (no Open in Gmail, never pasted).
 - **An email on screen is not code** (2026-11-04, ADR 0038 addendum). Auto's
   screen check (`aiServices.js` `_looksLikeCode`) read keywords as English
   words, so every Gmail screen went to the code model (GPT-4o): "<address>"

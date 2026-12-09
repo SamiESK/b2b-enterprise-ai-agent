@@ -133,8 +133,8 @@ function _when(at) {
 }
 
 const _sendHtml = () => '<span class="qm-draft-send">'
-  + `<button type="button" class="qm-draft-gmail" title="Open it in Gmail, ready to send: you add who it goes to">${ICON.gmail}<span>Send via Gmail</span></button>`
-  + `<button type="button" class="qm-draft-more" aria-label="More ways to send it" title="More ways to send it" aria-haspopup="menu" aria-expanded="false">${ICON.chevron}</button>`
+  + `<button type="button" class="qm-draft-gmail" title="Opens Gmail's compose page in your browser with the subject and message filled in. Nothing is sent: you add who it goes to and send it there.">${ICON.gmail}<span>Open in Gmail</span></button>`
+  + `<button type="button" class="qm-draft-more" aria-label="More ways to open it" title="More ways to open it" aria-haspopup="menu" aria-expanded="false">${ICON.chevron}</button>`
   + '</span>';
 
 function _cardHtml(card, renderBody) {
@@ -282,7 +282,7 @@ function _openMenu(card, btn) {
   const el = document.createElement('div');
   el.className = 'qm-draft-menu';
   el.setAttribute('role', 'menu');
-  el.innerHTML = `<button type="button" role="menuitem" class="qm-draft-menu-item" data-send="gmail">${ICON.gmail}<span>Send via Gmail</span></button>`
+  el.innerHTML = `<button type="button" role="menuitem" class="qm-draft-menu-item" data-send="gmail">${ICON.gmail}<span>Open in Gmail</span></button>`
     + `<button type="button" role="menuitem" class="qm-draft-menu-item" data-send="mail">${ICON.plane}<span>Open in Mail</span></button>`;
   document.body.appendChild(el);
   const r = btn.getBoundingClientRect();

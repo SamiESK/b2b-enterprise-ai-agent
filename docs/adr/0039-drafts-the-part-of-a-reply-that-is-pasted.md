@@ -331,3 +331,16 @@ A new email that calls itself "Re:" has no subject of its own, and is judged
 so. A forward's "Fwd:" keeps its subject, since a forward is a new message.
 This reads the model's own output format and decides nothing about what the
 request means (ADR 0038).
+
+## Addendum (2026-12-09): "Open in Gmail", not "Send via Gmail"
+
+The button opens Gmail's compose page in the browser with the subject and
+message filled in. It does not use the Google connection and is shown
+whether Google is connected or not. "Send via Gmail" read like sending from
+a connected account (issue #155). The button and its menu item now say
+**Open in Gmail**, next to **Open in Mail**; the ▾ is "More ways to open it";
+the button's tooltip says nothing is sent. The DRAFTS rule tells the model
+that opening the email sends nothing, so it never says the card sends it or
+that it was sent. Sending from a connected Gmail is still the `send_email`
+action, with its own Review and Send card. The earlier addenda keep the old
+name as it was at the time.
