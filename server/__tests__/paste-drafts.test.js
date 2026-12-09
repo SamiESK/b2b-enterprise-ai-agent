@@ -33,6 +33,10 @@ describe('the prompt', () => {
     expect(P.DRAFT_RULES).toMatch(/Inside the block, only the message \(after a new email's Subject line\)/);
   });
 
+  it('opening a new email in Gmail or the mail app is never called sending it', () => {
+    expect(P.DRAFT_RULES).toMatch(/Opening it sends nothing: the user adds who it goes to and sends it there, so never say the card sends it or that it was sent\./);
+  });
+
   it('a corrected draft is a draft, and choices are never pasted', () => {
     expect(P.DRAFT_RULES).toMatch(/A corrected or changed version of a draft from earlier in this conversation .* is a draft too: put it in a block, with PASTE:true/);
     expect(P.DRAFT_RULES).toMatch(/Two or more versions for them to choose from: each in its own block, and PASTE:false\./);

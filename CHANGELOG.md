@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-09  Drafts: "Open in Gmail" instead of "Send via Gmail"
+- Requested by: GOFSCO
+- Area: desktop, server
+- Needs: app update; server update for the answer text
+- Effect: a new email's card says "Open in Gmail" (and "Open in Mail" under the ▾), because the button only opens Gmail's compose page in the browser with the subject and message filled in; it sends nothing and does not need Google connected. Its tooltip says so. The answer no longer says the card sends the email or that it was sent.
+- Issue: #155
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

@@ -243,9 +243,9 @@ async function main() {
     };
   });
   await page.screenshot({ path: path.join(OUT, '5-new-email.png') });
-  check('a new email: its subject as a field, the message without it, Copy and Send via Gmail ▾, no Paste though Gmail is behind',
+  check('a new email: its subject as a field, the message without it, Copy and Open in Gmail ▾, no Paste though Gmail is behind',
     mail.email && mail.subjectK === 'Subject:' && mail.subject === SUBJECT && mail.body.startsWith('Hi Irene') && !/Subject:/.test(mail.body)
-      && mail.copy === 'Copy' && mail.send === 'Send via Gmail' && mail.more && mail.paste === null && mail.to === 'To Irene',
+      && mail.copy === 'Copy' && mail.send === 'Open in Gmail' && mail.more && mail.paste === null && mail.to === 'To Irene',
     `"${mail.subject}" / "${mail.copy}" / "${mail.send}" / paste ${mail.paste === null ? 'none' : `"${mail.paste}"`}`);
   const pastedNew = (await calls()).paste.length;
 
@@ -253,7 +253,7 @@ async function main() {
   await sleep(100);
   c = await calls();
   const gm = c.open[0] ? new URL(c.open[0]) : null;
-  check('Send via Gmail opens Gmail\'s compose page, subject and message filled in, To left empty',
+  check('Open in Gmail opens Gmail\'s compose page, subject and message filled in, To left empty',
     c.open.length === 1 && gm && gm.origin + gm.pathname === 'https://mail.google.com/mail/' && gm.searchParams.get('view') === 'cm'
       && gm.searchParams.get('su') === SUBJECT && gm.searchParams.get('body') === MAIL_BODY && !gm.searchParams.has('to') && pastedNew === 0,
     c.open[0] ? `${c.open[0].slice(0, 96)}…` : 'nothing opened');
@@ -277,8 +277,8 @@ async function main() {
   await page.screenshot({ path: path.join(OUT, '6-send-menu.png') });
   if (menu) { await page.mouse.move(menu.x, menu.y); await sleep(80); }
   const ignore = await page.evaluate(() => window.__calls.ignore.slice(-1)[0]);
-  check('the ▾ opens Send via Gmail and Open in Mail under it, inside the window, and the strip takes clicks there',
-    !!menu && JSON.stringify(menu.items) === JSON.stringify(['Send via Gmail', 'Open in Mail']) && menu.inside && menu.aligned && ignore === false,
+  check('the ▾ opens Open in Gmail and Open in Mail under it, inside the window, and the strip takes clicks there',
+    !!menu && JSON.stringify(menu.items) === JSON.stringify(['Open in Gmail', 'Open in Mail']) && menu.inside && menu.aligned && ignore === false,
     menu ? `${JSON.stringify(menu.items)}, inside=${menu.inside}, under the ▾=${menu.aligned}, click-through=${ignore}` : 'no menu');
 
   await page.locator('.qm-draft-menu-item', { hasText: 'Open in Mail' }).click();
@@ -324,7 +324,7 @@ async function main() {
   if (bare.cards) { await lastCard().locator('.qm-draft-gmail').click(); await sleep(100); }
   c = await calls();
   const bg = c.open[0] ? new URL(c.open[0]) : null;
-  check('written without its block, the email is still its card while it streams and once done: subject, Send via Gmail, no "Email" box, nothing loose',
+  check('written without its block, the email is still its card while it streams and once done: subject, Open in Gmail, no "Email" box, nothing loose',
     bareMid && bareMid.cards === 1 && !bareMid.loose && bare.cards === 1 && bare.subject === SUBJECT && !bare.artifact && !bare.loose
       && bg && bg.searchParams.get('su') === SUBJECT && bg.searchParams.get('body') === MAIL_BODY && c.paste.length === 0,
     `streaming ${bareMid ? bareMid.cards : '?'} card, done ${bare.cards} card "${bare.subject}", Email box ${bare.artifact}, loose ${bare.loose}`);

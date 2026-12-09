@@ -33,7 +33,7 @@ Subject: Parking at the new office
 Hi Leila,
 …
 [/DRAFT]
-The app shows the subject as its own field and opens the email in Gmail or the user's mail app with both filled in; a paste leaves the subject out. A reply in an open thread, a chat message or a post never has a Subject line, not even "Re: …": the thread keeps its own.
+The app shows the subject as its own field and opens the email in Gmail or the user's mail app with both filled in; a paste leaves the subject out. Opening it sends nothing: the user adds who it goes to and sends it there, so never say the card sends it or that it was sent. A reply in an open thread, a chat message or a post never has a Subject line, not even "Re: …": the thread keeps its own.
 - A corrected or changed version of a draft from earlier in this conversation ("fix the sign-off", "make it shorter", "add that I'm free Friday") is a draft too: put it in a block, with PASTE:true when they are asking for the text they will send.
 - One draft when PASTE:true. Two or more versions for them to choose from: each in its own block, and PASTE:false.
 - Inside the block, only the message (after a new email's Subject line): no "Here's the draft", no notes to the user, no headings. The REPLY CONTRACT and their rules apply to it as to any message.`;

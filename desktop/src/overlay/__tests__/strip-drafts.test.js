@@ -314,7 +314,7 @@ describe('the strip around it', () => {
   });
 });
 
-describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
+describe('a new email: Subject, Open in Gmail, and Open in Mail', () => {
   const PAYROLL_BODY = 'Hi Irene,\n\nI would like to switch from a biweekly to a monthly payroll schedule starting in January 2027.\n\nCould you let me know if this is possible?\n\nThank you,\nSami Eskirjeh';
   const PAYROLL = `Here is the email.\n\n[DRAFT]\nSubject: Request to Switch to Monthly Payroll – January 2027\n\n${PAYROLL_BODY}\n[/DRAFT]`;
   const mount = (md) => { document.body.innerHTML = renderMarkdown(md); return document.querySelector('.qm-draft'); };
@@ -337,12 +337,14 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect(card.getAttribute('data-draft')).toBe(PAYROLL_BODY);
   });
 
-  it('Copy and Send via Gmail with its ▾, and no Paste, even where there is an app behind', () => {
+  it('Copy and Open in Gmail with its ▾, and no Paste, even where there is an app behind', () => {
     strip();
     setDraftTarget('Gmail');
     const card = mount(PAYROLL);
     expect(card.querySelector('.qm-draft-ready .qm-draft-copy').textContent).toBe('Copy');
-    expect(card.querySelector('.qm-draft-gmail').textContent).toBe('Send via Gmail');
+    expect(card.querySelector('.qm-draft-gmail').textContent).toBe('Open in Gmail');
+    expect(card.querySelector('.qm-draft-gmail').getAttribute('title')).toMatch(/Nothing is sent/);
+    expect(card.querySelector('.qm-draft-more').getAttribute('aria-label')).toBe('More ways to open it');
     expect(card.querySelector('.qm-draft-gmail .i-gmail')).toBeTruthy();
     expect(card.querySelector('.qm-draft-more').getAttribute('aria-haspopup')).toBe('menu');
     expect(card.querySelector('.qm-draft-paste')).toBe(null);
@@ -350,7 +352,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect(card.querySelector('.qm-draft-where')).toBe(null);
   });
 
-  it('Send via Gmail opens Gmail\'s compose page with the subject and message, To left empty', () => {
+  it('Open in Gmail opens Gmail\'s compose page with the subject and message, To left empty', () => {
     strip();
     const card = mount(PAYROLL);
     card.querySelector('.qm-draft-gmail').click();
@@ -364,7 +366,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect(card.querySelector('.qm-draft-gmail span').textContent).toBe('Opened in Gmail');
   });
 
-  it('the ▾ opens the menu: Send via Gmail and Open in Mail; Open in Mail starts a new message in the mail app', () => {
+  it('the ▾ opens the menu: Open in Gmail and Open in Mail; Open in Mail starts a new message in the mail app', () => {
     strip();
     const card = mount(PAYROLL);
     const more = card.querySelector('.qm-draft-more');
@@ -372,7 +374,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     const menu = document.querySelector('.qm-draft-menu');
     expect(menu).toBeTruthy();
     expect(menu.parentElement).toBe(document.body);
-    expect([...menu.querySelectorAll('.qm-draft-menu-item')].map((b) => b.textContent)).toEqual(['Send via Gmail', 'Open in Mail']);
+    expect([...menu.querySelectorAll('.qm-draft-menu-item')].map((b) => b.textContent)).toEqual(['Open in Gmail', 'Open in Mail']);
     expect(more.getAttribute('aria-expanded')).toBe('true');
     menu.querySelectorAll('.qm-draft-menu-item')[1].click();
     expect(document.querySelector('.qm-draft-menu')).toBe(null);
@@ -384,7 +386,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect(more.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('the menu\'s Send via Gmail is the button\'s; the ▾ again, Escape or a click elsewhere closes it', () => {
+  it('the menu\'s Open in Gmail is the button\'s; the ▾ again, Escape or a click elsewhere closes it', () => {
     strip();
     const card = mount(PAYROLL);
     const more = card.querySelector('.qm-draft-more');
@@ -452,7 +454,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect(plainMessage('Use 2 * 3 * 4 and snake_case_name.')).toBe('Use 2 * 3 * 4 and snake_case_name.');
   });
 
-  it('a reply in its thread has no subject and no Send via Gmail: Copy alone', () => {
+  it('a reply in its thread has no subject and no Open in Gmail: Copy alone', () => {
     strip();
     setDraftTarget('Gmail');
     const card = mount(reply(mail(9)));
@@ -463,7 +465,7 @@ describe('a new email: Subject, Send via Gmail, and Open in Mail', () => {
     expect([...card.querySelectorAll('.qm-draft-ready button')].map((b) => b.textContent)).toEqual(['Copy']);
   });
 
-  it('a reply carrying its thread\'s "Subject: Re: …" is a reply\'s card: no subject, no Send via Gmail, Copy without the line', () => {
+  it('a reply carrying its thread\'s "Subject: Re: …" is a reply\'s card: no subject, no Open in Gmail, Copy without the line', () => {
     strip();
     const REPLY_BODY = 'Hi Sam,\n\nThursday at 3 works for me.\n\nCheers,\nJordan';
     const md = `[DRAFT]\nSubject: Re: Quick sync?\n\n${REPLY_BODY}\n[/DRAFT]`;
@@ -503,7 +505,7 @@ describe('a new email the model wrote without its block', () => {
   const mount = (html) => { document.body.innerHTML = html; return document.querySelector('.qm-draft'); };
   afterEach(() => { delete window.stripAPI; document.body.innerHTML = ''; });
 
-  it('is the email\'s card: the subject as its field, the message, Send via Gmail', () => {
+  it('is the email\'s card: the subject as its field, the message, Open in Gmail', () => {
     window.stripAPI = { replaceSelection: vi.fn(), copyToClipboard: vi.fn(), openExternalUrl: vi.fn() };
     const card = mount(renderReply(BARE));
     expect(card).toBeTruthy();
