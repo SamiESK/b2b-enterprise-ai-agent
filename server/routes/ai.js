@@ -1922,6 +1922,11 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         const _actType = (fullResponse.match(/ACTION_JSON:\s*\{[^}]*"type"\s*:\s*"([a-z_]+)"/) || [])[1];
         const _savedResponse = _stripped || _ACTION_SUMMARY[_actType] || 'Prepared an action for you to confirm.';
         const savedCount = await appendExchange(activeConvId, userId, command, _savedResponse, _ctxLabel, _ctxIcon, _shownImages, _sources);
+        const _dataLookup = !!(_orgTools && _googleLive && (_googleLive.toolsUsed || []).some((n) => _orgTools.has(n)));
+        if (_dataLookup) {
+          await require('../conversationSync').markLastAnswerDataLookup(activeConvId, userId)
+            .catch((e) => logger.warn('ai', `[lookup] the answer was not marked as read from data sources: ${e.message}`));
+        }
         if (_shownPictures.length) {
           await require('../conversationSync').setLastAnswerPictures(activeConvId, userId, _shownPictures)
             .catch((e) => logger.warn('ai', `[pictures] not saved with the answer: ${e.message}`));
@@ -1982,7 +1987,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         const exchangeCount = Math.ceil(savedCount / 2);
         const textScreenContext = (_screenOnly && typeof _screenOnly === 'string') ? _screenOnly : '';
         if (_plan.memory) {
-          trackTxn(extractAndSaveMemories(userId, activeConvId, command, fullResponse, exchangeCount, textScreenContext)
+          trackTxn(extractAndSaveMemories(userId, activeConvId, command, fullResponse, exchangeCount, textScreenContext, { dataLookup: _dataLookup })
             .catch(err => logger.warn('ai', `Memory extraction failed: ${err.message}`)));
         }
       } catch (saveErr) {

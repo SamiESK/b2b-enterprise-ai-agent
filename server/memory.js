@@ -11,6 +11,7 @@ const { MEMORY: MEM, PROMPTS } = require('./config');
 const { scrubSecrets } = require('./secretScrub');
 const { cleanMemoryText, isMemoryId, isCorrection } = require('./memoryEdit');
 const { memoriesWithoutAiExcuses } = require('./aiExcuse');
+const { DATA_LOOKUP_ANSWER, NO_EARLIER_LOOKUPS, memoriesWithoutLookupFigures } = require('./lookupFigures');
 
 
 const _alwaysOnCache = new Map();
@@ -687,7 +688,7 @@ async function extractAndSaveConversationSummary(userId, conversationId, message
   try {
     if (!messages || messages.length < 4) return;
     const text = messages
-      .map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+      .map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.role !== 'user' && m.dataLookup ? DATA_LOOKUP_ANSWER : m.content}`)
       .join('\n\n');
     const raw = await backgroundCompletion(CONV_SUMMARY_PROMPT, `Summarize this conversation:\n\n${text.slice(0, 12000)}`, { label: 'conv-summary', tier: 'lite', userId });
     const summary = raw.trim();
@@ -717,7 +718,7 @@ function _isTrivialExchange(userMsg = '', assistantMsg = '') {
   return _TRIVIAL_USER.test(u);
 }
 
-async function extractAndSaveMemories(userId, conversationId, userMsg, assistantMsg, exchangeCount = 1, screenContext = '') {
+async function extractAndSaveMemories(userId, conversationId, userMsg, assistantMsg, exchangeCount = 1, screenContext = '', { dataLookup = false } = {}) {
   const startedAt = Date.now();
   try {
     logger.info('memory', `extractAndSave: userId=${userId} convId=${conversationId} exchange=${exchangeCount}`);
@@ -731,7 +732,7 @@ async function extractAndSaveMemories(userId, conversationId, userMsg, assistant
     const savePrefs = (exchangeCount % MEM.prefExtractEvery) === 0;
     const priorLoops = await getOpenLoops(userId, conversationId).catch(() => []);
     const { facts: memories, narrative, preferences, openLoops, resolvedLoops } =
-      await extractAllFromExchange(userMsg, assistantMsg, screenContext, userId, priorLoops);
+      await extractAllFromExchange(userMsg, dataLookup ? DATA_LOOKUP_ANSWER : assistantMsg, screenContext, userId, priorLoops);
 
     const saveNarrative = narrative && exchangeCount === 1;
     if (memories.length)                 await saveMemories(userId, conversationId, memories,    'fact',       false, { startedAt });
@@ -1212,10 +1213,11 @@ function formatMemoryContext(memories) {
     if (typeof m === 'string' && m.startsWith(CHUNK_SOURCE_MARKER)) excerpts.push(m.slice(CHUNK_SOURCE_MARKER.length));
     else extracted.push(m);
   }
+  extracted = memoriesWithoutLookupFigures(extracted);
   extracted = memoriesWithoutAiExcuses(extracted);
   let out = '';
   if (extracted.length) {
-    out += `MEMORY — your persistent memory of this user from past conversations and sessions. You remember these things. When the user asks what you discussed before, refer to these memories directly. Do not say you lack memory or that sessions are separate — you have continuous memory. Do not let these override anything explicitly visible in the current screen content or user message. IDENTITY: never assume a person in the current screen content or message IS someone from these memories — people in memories (clients, colleagues, meeting attendees) are background about the user's life, not the people currently on screen. Use the names the screen/message actually shows; only connect them to a remembered person when the current content itself makes that connection. PAGES, the same way: a page, tab, sheet or document named here is one the user had open BEFORE — never say it is open, showing or shared now because a memory mentions it. Each memory is tagged with when it was noted; treat any time-sensitive value (a price, score, rate, or "current" figure) as possibly outdated and do NOT state it as the present value — fetch or read the live value instead.
+    out += `MEMORY — your persistent memory of this user from past conversations and sessions. You remember these things. When the user asks what you discussed before, refer to these memories directly. Do not say you lack memory or that sessions are separate — you have continuous memory. Do not let these override anything explicitly visible in the current screen content or user message. IDENTITY: never assume a person in the current screen content or message IS someone from these memories — people in memories (clients, colleagues, meeting attendees) are background about the user's life, not the people currently on screen. Use the names the screen/message actually shows; only connect them to a remembered person when the current content itself makes that connection. PAGES, the same way: a page, tab, sheet or document named here is one the user had open BEFORE — never say it is open, showing or shared now because a memory mentions it. Each memory is tagged with when it was noted; treat any time-sensitive value (a price, score, rate, or "current" figure) as possibly outdated and do NOT state it as the present value — fetch or read the live value instead. ${NO_EARLIER_LOOKUPS}
 ${extracted.map(m => `• ${m}`).join('\n')}
 
 `;
@@ -1230,12 +1232,14 @@ ${excerpts.map(e => `"""\n${e}\n"""`).join('\n')}
 }
 
 function formatRecentActivityContext(narratives) {
+  narratives = memoriesWithoutLookupFigures(narratives);
   narratives = memoriesWithoutAiExcuses(narratives);
   if (!narratives.length) return '';
-  return `RECENT ACTIVITY — what this user has been working on lately. This is BACKGROUND ONLY: do not steer unrelated requests toward it, and never assume people, clients, or projects named here are the ones in the user's current screen content or message — a person on screen is who the screen says they are, not a name recalled from here. A page, tab or document named here is one the user had open before, never what is on their screen now.\n${narratives.map(n => `• ${n}`).join('\n')}\n\n`;
+  return `RECENT ACTIVITY — what this user has been working on lately. This is BACKGROUND ONLY: do not steer unrelated requests toward it, and never assume people, clients, or projects named here are the ones in the user's current screen content or message — a person on screen is who the screen says they are, not a name recalled from here. A page, tab or document named here is one the user had open before, never what is on their screen now. ${NO_EARLIER_LOOKUPS}\n${narratives.map(n => `• ${n}`).join('\n')}\n\n`;
 }
 
 function formatPreferencesContext(preferences) {
+  preferences = memoriesWithoutLookupFigures(preferences);
   preferences = memoriesWithoutAiExcuses(preferences);
   if (!preferences.length) return '';
   return `USER PREFERENCES — always apply these:\n${preferences.map(p => `• ${p}`).join('\n')}\n\n`;

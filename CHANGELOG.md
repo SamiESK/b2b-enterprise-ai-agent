@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-09  New chats look data source figures up again
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: figures and records read from company data sources are no longer kept as memory, and a new chat no longer quotes them "from earlier lookups" or "earlier chats": it looks them up again. Figures already kept are left stored but not offered to a chat. Preferences and other memories work as before.
+- Issue: #153
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

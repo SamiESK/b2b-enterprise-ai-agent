@@ -182,6 +182,8 @@ const LOGGING = {
 
 const NOT_THE_AI_EXCUSE = `Never record what the AI said it could not do or was not allowed to do, or why it did not do something ("it could not read the chat", "it declined for privacy reasons", "it had no access to the sheet"): that is the software at one moment, often wrong, and recalled later it makes the AI refuse again. Record what the user was trying to do, not the AI's excuse.`;
 
+const NOT_A_LOOKUP_RESULT = `Never record what a lookup in the company's data sources returned: figures, counts, totals, dates or records read from them, or that they held nothing. Those are live data at one moment; recalled later they are stale and get quoted instead of a fresh lookup. Record what the user was trying to find, not what was found.`;
+
 const PROMPTS = {
 
   extraction: process.env.PROMPT_EXTRACTION || `You are a memory extraction assistant for an AI productivity tool.
@@ -206,6 +208,7 @@ DO NOT extract:
 - What the AI said was on the user's screen — which page, tab, sheet or document was open or shared, or what it held. The AI can misread or mix up a screen, so its account is never a fact about the user: record what the user opened or shared only when the user says so, and when the user corrects the AI ("I'm talking about this"), record neither the mistaken account nor the mix-up.
 - Passwords or other credentials, or where they are kept (e.g. "a sheet holding the accounts' passwords").
 - ${NOT_THE_AI_EXCUSE}
+- ${NOT_A_LOOKUP_RESULT}
 
 CRITICAL RULES:
 - If a fact is genuinely worth keeping but tied to a point in time, embed the date it was observed (e.g. "As of April 2026, the user's lock firmware drew 40–42 µA"). Never store a moving value as if it were permanently true.
@@ -228,6 +231,7 @@ Write a concise narrative summary (2–5 sentences) focused on the USER — what
 Focus on the user's side: what they were trying to accomplish, what they were curious about, what decisions or actions they took, who they mentioned, and what they produced or moved forward. Do NOT summarize the AI's explanations or recite factual content the AI provided — only record what that reveals about the user's work, goals, or interests.
 Never present what the AI said was on the user's screen as something the user had or shared: the AI can misread a screen. When the user corrected it, the correction is the only account, and the mix-up is not part of the story. Never mention passwords or other credentials, or where they are kept.
 ${NOT_THE_AI_EXCUSE}
+${NOT_A_LOOKUP_RESULT}
 Write in past tense as a personal journal entry about the user. Include specifics: names, projects, outcomes.
 
 Return ONLY the narrative paragraph — no JSON, no bullets, no introduction, no label.`,
@@ -252,6 +256,7 @@ If no preferences are found, return: []`,
 Cover: what the user was working on, what was discussed and analyzed, what conclusions or findings were reached, what outputs were produced (reports, drafts, plans), and any decisions or next steps. Be specific — include names, numbers, dates, and outcomes. Write it as a detailed paragraph in past tense, 3–7 sentences.
 Never present what the AI said was on the user's screen as something the user had or shared: the AI can misread a screen. When the user corrected it, the correction is the only account, and the mix-up is not part of the story. Never mention passwords or other credentials, or where they are kept.
 ${NOT_THE_AI_EXCUSE}
+${NOT_A_LOOKUP_RESULT}
 
 Return ONLY the narrative — no labels, no bullets, no introduction.`,
 
@@ -271,12 +276,13 @@ Extract only things that reveal something meaningful about the user:
 DO NOT extract: facts/definitions/explanations the AI provided, general knowledge, or anything about the topic itself rather than about the user. NEVER store TIME-SENSITIVE / VOLATILE VALUES that go stale — stock or crypto prices, exchange rates, market caps, sports scores, weather, "current"/"latest"/"today's" values, or anything the user looked up that is only true right now. Save the INTEREST ("User tracks Bitcoin's price"), never the transient number.
 NEVER store what the AI said was on the user's screen (which page, tab, sheet or document was open or shared, or what it held) as a fact: the AI can misread or mix up a screen. Record what the user opened or shared only when the user says so; when the user corrects the AI ("I'm talking about this"), record neither the mistaken account nor the mix-up. NEVER store passwords or other credentials, or where they are kept.
 ${NOT_THE_AI_EXCUSE}
+${NOT_A_LOOKUP_RESULT}
 Every fact must say something about the USER. Be specific and include context. If a kept fact is tied to a moment in time, embed the date it was observed (e.g. "As of April 2026, ..."). Never drop a person's name tied to a task. NEVER infer the user's own name from screen content — only if they state it themselves.
 WEAK EVIDENCE — browser tab titles, window titles, meeting links/codes, and participant display names visible on screen are NOT statements about what the user works on or what a meeting was about. NEVER mint project affiliations, meeting topics, or role facts from them alone (a tab named "Meet — Ahmad (Clips Engine)" does NOT mean the meeting or the user's work is about Clips Engine — it may just be a display name or a reused meeting link). If a title seems noteworthy, record it as exactly what it is ("A browser tab title referenced X"), never upgraded to "User works on X" or "The meeting was about X".
 If nothing meaningful was revealed, use [].
 
 ── NARRATIVE ──
-A concise narrative summary (2–5 sentences) focused on the USER — what they were doing, thinking about, or working on in this exchange. Past tense, like a personal journal entry about the user. Include specifics: names, projects, outcomes. Do NOT summarize the AI's explanations. Do NOT infer meeting topics or project affiliations from tab/window titles, meeting links, or display names visible on screen. Never present what the AI said was on the user's screen as something the user had or shared: when the user corrected it, the correction is the only account, and the mix-up is not part of the story. ${NOT_THE_AI_EXCUSE}
+A concise narrative summary (2–5 sentences) focused on the USER — what they were doing, thinking about, or working on in this exchange. Past tense, like a personal journal entry about the user. Include specifics: names, projects, outcomes. Do NOT summarize the AI's explanations. Do NOT infer meeting topics or project affiliations from tab/window titles, meeting links, or display names visible on screen. Never present what the AI said was on the user's screen as something the user had or shared: when the user corrected it, the correction is the only account, and the mix-up is not part of the story. ${NOT_THE_AI_EXCUSE} ${NOT_A_LOOKUP_RESULT}
 If the exchange is too trivial to narrate, use null.
 
 ── PREFERENCES ──

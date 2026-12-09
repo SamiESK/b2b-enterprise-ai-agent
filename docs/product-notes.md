@@ -138,6 +138,13 @@ sessions drain (`server/authIssuers.js`, `LEGACY_AUTH_URL`), so a non-zero
   as "source excerpts" and the model cited itself), more than ONE narrative per
   conversation (each summary replaces the last), or a one-off question as a
   fact. Don't reintroduce any of these without revisiting that ADR.
+- **Memory does not keep what a data source lookup found** (issue #153). An
+  answer read from the company's data sources is marked on its message
+  (`messages.data_lookup`, also set on long task answers), and the memory step
+  and the conversation summary see a note in its place, so no figure from it
+  reaches memory. Rows kept before this lose such sentences on the way into the
+  prompt (`server/lookupFigures.js`), and are left in the database. The MEMORY
+  and RECENT ACTIVITY blocks say a new chat looks such figures up again.
 
 ### Transcription / voice — `server/routes/deepgram.js`, `server/routes/ai.js` (`/transcribe`, `/log-dictation`), `server/dictationMeter.js`, `server/transcribeVocabulary.js`
 - **Deepgram** nova-3 (STT) + Aura (TTS). Keyterm biasing uses plain terms

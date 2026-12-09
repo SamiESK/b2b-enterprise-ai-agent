@@ -23,7 +23,7 @@ describe('screen text is not memory', () => {
     expect(AI).toMatch(/saveChunks\(userId, 'imported', activeConvId, String\(fileText\)\)/);
   });
   it('screen text still informs the extraction of the exchange it came with', () => {
-    expect(AI).toMatch(/extractAndSaveMemories\(userId, activeConvId, command, fullResponse, exchangeCount, textScreenContext\)/);
+    expect(AI).toMatch(/extractAndSaveMemories\(userId, activeConvId, command, fullResponse, exchangeCount, textScreenContext, \{ dataLookup: _dataLookup \}\)/);
   });
 });
 
