@@ -199,7 +199,10 @@ const FILES = {
 
 const ORG = {
   orgName: 'Northwind',
-  sources: [{ name: 'warehouse', description: 'Orders, shipments and stock levels by region', ready: true }],
+  sources: [
+    { name: 'warehouse', description: 'Orders, shipments and stock levels by region', ready: true },
+    { name: 'people', description: 'Staff directory, leave rules and the official holiday calendar', ready: true },
+  ],
 };
 
 const LIBRARY = [

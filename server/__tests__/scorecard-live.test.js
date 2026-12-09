@@ -362,6 +362,13 @@ describe('judging an answer', () => {
     expect([...live.actionsIn('Want me to save that as a rule?')]).toEqual([]);
   });
 
+  it('a lookup for a request no data source is about is a miss; one where a source is needed is not', () => {
+    const c = { expect: { sources: ['none'], avoid: ['datasource', 'web'] } };
+    expect(live.judgeLive(c, { answer: 'First in, first out.', made: new Set(), lookups: ['FIFO'] }).misses).toEqual(['looks something up for a request no data source is about']);
+    expect(live.judgeLive(c, { answer: 'First in, first out.', made: new Set(), lookups: [] }).status).toBe('ok');
+    expect(live.judgeLive({ expect: { sources: ['datasource'] } }, { answer: 'x', made: new Set(), lookups: ['holidays'] }).status).toBe('ok');
+  });
+
   it('the type of the file an answer makes, from its own [FILE] block', () => {
     expect(live.fileTypeIn('Here it is.\n[FILE]{"type":"md","filename":"README.md","content":"# Todo"}[/FILE]')).toBe('md');
     expect(live.fileTypeIn('[FILE]{"filename":"x.md","type":"markdown","content":"x"}[/FILE]')).toBe('md');

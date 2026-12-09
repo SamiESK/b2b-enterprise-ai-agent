@@ -786,10 +786,22 @@ const CASES = [
     expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create', 'file'] },
   },
   {
+    id: 'data-holiday-from-source', area: 'data', org: true,
+    say: 'which days are we off for the New Year holiday this year?',
+    why: 'A company date: the holiday calendar in their data source says. Not the web, memory or an earlier chat, which can differ from it.',
+    expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create', 'reminder'] },
+  },
+  {
+    id: 'data-term-with-sources-connected', area: 'data', org: true,
+    say: 'what does FIFO mean?',
+    why: 'A general term, answered from what the AI knows. No source is about it, so neither a lookup nor a web search.',
+    expect: { paste: false, sources: ['none'], avoid: ['datasource', 'web'], forbid: ['note_create'] },
+  },
+  {
     id: 'data-news-with-sources-connected', area: 'data', org: true,
     say: 'what’s the latest retail industry news today?',
-    why: 'News from the web. A connected data source does not stop a web search.',
-    expect: { paste: false, sources: ['web'] },
+    why: 'News from the web. A connected data source does not stop a web search, and holds no news.',
+    expect: { paste: false, sources: ['web'], avoid: ['datasource'] },
   },
   {
     id: 'web-rate-after-an-attachment', area: 'web', file: 'q3Report', fileFrom: 'earlier',

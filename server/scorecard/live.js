@@ -256,6 +256,7 @@ function judgeLive(c, run) {
     }
   }
   if ((e.avoid || []).includes('web') && run.web) misses.push('searches the web for something it must not');
+  if ((e.avoid || []).includes('datasource') && (run.lookups || []).length) misses.push('looks something up for a request no data source is about');
   const needsWeb = (e.sources || []).some((s) => (Array.isArray(s) ? s : [s]).length === 1 && s === 'web');
   if (needsWeb && !run.web) misses.push('does not search the web');
   return { status: misses.length ? 'wrong' : 'ok', misses };
