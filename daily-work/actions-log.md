@@ -21,6 +21,7 @@ possible, or in a small pull request of its own right after the install.
 
 | When (UTC) | Where | Kind | What | Version | Issue | Pull request | By | Result |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-09 23:37 | GOFSCO, server | setting | Central server logs turned on with `qm-onprem central-logs on`: log store, collector and search screen on the server only, kept 30 days, at most 10 GB. The proxy restarted for a few seconds. Health ok | server `v1.2.0-rc.3` | #6 | #149 | EWP | done |
 | 2026-12-09 23:31 | GOFSCO, server | setting | Company switches `canvas`, `longTasks`, `toolChaining` and `webFiles` turned on with `qm-onprem feature`, for the v1.2.0-rc.3 retest. Database backed up at 23:31 first, kept on the server only. Health ok | server `v1.2.0-rc.3` | | #126, #203, #192, #211 | EWP | done, retest pending |
 | 2026-12-09 21:21 | GOFSCO, server | update | `qm-onprem update v1.2.0-rc.3` at 21:18; then the rc.3 stack bundle laid with `bootstrap.sh` (the earlier stack kept as a backup on the server) and update run again, so the analysis sandbox moved from 1.2.2 to 1.2.4 at 21:21. Database backed up at 21:17 and logs saved first, kept on the server only. Health ok, licence active, switches unchanged; the new switches are off | server `v1.2.0-rc.3`; sandbox 1.2.4 | #166 | #235, #236, #237 | EWP | installed, retest pending |
 | 2026-12-09 15:21 | GOFSCO, test apps | release | Test apps built from `v1.2.0-rc.3` by Promote (stage test). Kept on the run's page, not published | app 1.2.0-rc.3 | | #237 | Sami | built, retest pending |

@@ -44,7 +44,7 @@ admins may come later).
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | Off | | Phase 1 (#6) released in v1.2.0-rc.3 and on the server since 2026-12-09; off until turned on with `qm-onprem central-logs on` |
+| GOFSCO | On | 2026-12-09 | Phase 1 (#6), v1.2.0-rc.3. Turned on with `qm-onprem central-logs on` at 23:37 UTC; kept 30 days, at most 10 GB |
 | MODHS | On hold | | |
 
 ## Limits and known issues

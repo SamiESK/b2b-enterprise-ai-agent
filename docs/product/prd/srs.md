@@ -423,7 +423,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | NFR-LOG-1 | The server logs to stdout and a rotating file (5 MB); container logs are capped | On |
 | NFR-LOG-2 | Logs hold no tokens or keys; AI cost lines carry labels and counts, not text | On |
 | NFR-LOG-3 | Netdata and Dozzle show server and container health and logs to the operator | On |
-| NFR-LOG-4 | Desktop logs and crash breadcrumbs stay on the PC | On; central logging is issue #6. Phase 1 (server logs only, PR #149) is in v1.2.0-rc.3, off unless the operator turns it on |
+| NFR-LOG-4 | Desktop logs and crash breadcrumbs stay on the PC | On; central logging is issue #6. Phase 1 (server logs only, PR #149) is in v1.2.0-rc.3, off unless the operator turns it on; on at GOFSCO since 2026-12-09 |
 | NFR-LOG-5 | Sentry error reporting only if configured | Off |
 
 ### 4.7 Accessibility
@@ -542,7 +542,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | 4 | Company memory switch and leaver clean-up | Memory review |
 | 5 | Memory quality fixes (secrets before sending, screen text preferences, long chats, recoverable deletes, Arabic search) | Memory review |
 | 6 | Data analysis sandbox: third security review fixes (#166, PR #232, released in v1.2.0-rc.3 with sandbox 1.2.4; retest on GOFSCO pending); part 2 data sources | #23, #88 |
-| 7 | Central logging: phase 1 (server logs) in v1.2.0-rc.3, off by default; desktop logs still to do | #6 |
+| 7 | Central logging: phase 1 (server logs) in v1.2.0-rc.3, off by default, on at GOFSCO since 2026-12-09; desktop logs still to do | #6 |
 | 8 | Windows agent actions | #26 |
 | 9 | Glass tint slider | #40 |
 | 10 | Per-user or per-role tool visibility for MCP sources | Not filed |

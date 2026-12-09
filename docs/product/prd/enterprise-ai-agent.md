@@ -93,8 +93,8 @@ in the GOFSCO app today. "Off" means a company switch or the company build turns
 
 On the GOFSCO server since 2026-12-09, switched on there the same day for the
 retest: long tasks in the background (PR #126, PR #210), canvas (PR #211), web
-files (PR #192) and tool chaining (PR #203). Off until set up: brand kit
-(PR #199) and central server logs (PR #149). Other parts of v1.2.0-rc.3 need no switch: richer Word and
+files (PR #192) and tool chaining (PR #203). Central server logs (PR #149) are on
+there too. Off until set up: brand kit (PR #199). Other parts of v1.2.0-rc.3 need no switch: richer Word and
 PowerPoint files with real Word tables (PR #195), editable diagrams (PR #206),
 charts shown in the answer (PR #196), web search settings (PR #205), the tool
 catalogue (PR #207) and the count of requests the agent could not do
@@ -247,7 +247,7 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | Now | Local model for memory writing, with queue and retry | [brief](../briefs/2026-12-04-local-memory-model.md) |
 | Now | Standard desktop test workflow for every release | [brief](../briefs/2026-12-04-desktop-test-workflow.md) |
 | Next | Assistant actions on Windows | #26 |
-| Next | Central logging on the client's server: phase 1 (server logs) released in v1.2.0-rc.3, off until turned on; desktop logs to follow | #6, PR #149 |
+| Next | Central logging on the client's server: phase 1 (server logs) released in v1.2.0-rc.3, on at GOFSCO since 2026-12-09; desktop logs to follow | #6, PR #149 |
 | Next | A v1.2.0 desktop release to live at GOFSCO, after a passing test round | #20, #40 |
 | Later | Data analysis part 2: Drive, OneDrive, SharePoint and MCP data | #23 |
 | Later | Memory per company, leaver clean-up, quality fixes, cost meter fix | memory brief |
