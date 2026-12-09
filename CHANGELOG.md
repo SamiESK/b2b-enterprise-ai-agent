@@ -33,6 +33,7 @@ An entry:
 - Needs: app update; server update for the answer text
 - Effect: a new email's card says "Open in Gmail" (and "Open in Mail" under the ▾), because the button only opens Gmail's compose page in the browser with the subject and message filled in; it sends nothing and does not need Google connected. Its tooltip says so. The answer is told never to say the card sends the email or that it was sent.
 - Issue: #155
+- Pull request: #238
 
 ## v1.2.0-rc.3, 2026-12-09
 
