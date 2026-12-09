@@ -33,6 +33,7 @@ An entry:
 - Needs: server update
 - Effect: when a connected data source's description covers the company-specific thing a question asks about (for example the company's holiday days), the AI looks it up there, even when memory or an earlier chat seems to have the answer. The web is still searched for what no source covers, and alongside a source when the question also needs outside information; a general question, such as what a term means, uses neither. When a source differs from memory, an earlier chat or the web, the answer gives what the source says and names it. Companies with no data sources are unchanged. New scorecard cases: a holiday question next to a source that holds the holiday calendar, and a general term next to sources; the news case now also counts a data source lookup as wrong.
 - Issue: #151
+- Pull request: #240
 
 ## v1.2.0-rc.3, 2026-12-09
 
