@@ -46,12 +46,17 @@ describe('the cases are well formed', () => {
       if (c.expect.fileType) expect((c.expect.actions || []).flat(), `${c.id}: fileType without a file asked for`).toContain('file');
       if ('paste' in c.expect) expect(typeof c.expect.paste, `${c.id}: paste`).toBe('boolean');
       if (c.expect.pasteHas || c.expect.pasteNot) expect(c.expect.paste, `${c.id}: what is pasted is judged only when it is pasted`).toBe(true);
-      for (const k of Object.keys(c)) expect(['id', 'area', 'say', 'screen', 'history', 'why', 'expect', 'google', 'file', 'fileFrom', 'org', 'library'], `${c.id}: ${k}`).toContain(k);
+      for (const k of Object.keys(c)) expect(['id', 'area', 'say', 'screen', 'history', 'why', 'expect', 'google', 'file', 'fileFrom', 'org', 'library', 'features'], `${c.id}: ${k}`).toContain(k);
       if (c.screen) expect(FX.SCREENS[c.screen], `${c.id}: screen ${c.screen}`).toBeTruthy();
       if (c.file) expect(FX.FILES[c.file], `${c.id}: file ${c.file}`).toBeTruthy();
       if ('fileFrom' in c) expect(c.file && c.fileFrom === 'earlier', `${c.id}: fileFrom is 'earlier', for a file attached before`).toBeTruthy();
       if ('org' in c) expect(c.org, `${c.id}: org`).toBe(true);
       if ('library' in c) expect(c.library, `${c.id}: library`).toBe(true);
+      for (const [k, on] of Object.entries(c.features || {})) {
+        expect(require('../companyFeatures').KEYS, `${c.id}: features ${k}`).toContain(k);
+        expect(typeof on, `${c.id}: features ${k}`).toBe('boolean');
+      }
+      if ('features' in c) expect(c.org, `${c.id}: switches are a company's, so the case is a company's`).toBe(true);
       for (const m of c.history || []) expect(['user', 'assistant']).toContain(m.role);
     }
   });

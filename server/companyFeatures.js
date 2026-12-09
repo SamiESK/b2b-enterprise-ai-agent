@@ -50,6 +50,8 @@ const NOT_IN_APP_NAMES = Object.freeze({
   assistant: 'assistant actions (doing things in the user\'s other apps on their computer)',
 });
 
+const ANALYSIS_OFF_NOTE = 'Data analysis being off never stops reading the user\'s data: when they ask for a chart or a calculation over figures held in their data (a data source, notes or mail), look the figures up first, exactly as for the same question without the chart, and give the figures the source returned as a table, or in a chart inside a PowerPoint or Excel file when they ask for a file. Add up or group figures only when it is a few numbers you can do exactly; otherwise give the figures and say the calculation needs data analysis. Never invent or estimate a figure. When they asked for a chart, say in one short line that charts in the chat are turned off by their organization. Never answer that there is no data without looking.';
+
 const OFF_IN_COMPANY_APPS = Object.freeze(['meetings', 'quickDot']);
 
 function offNote(features, { assistant = false } = {}) {
@@ -61,7 +63,8 @@ function offNote(features, { assistant = false } = {}) {
     parts.push(`TURNED OFF BY THE ORGANIZATION: ${off.map((k) => OFF_NAMES[k]).join('; ')}. When the user asks for one of these, or how to use or turn it on, say plainly that it is turned off by their organization and that an admin can ask for it to be turned on.`);
   }
   parts.push(`NOT IN THIS APP: ${absent.map((k) => NOT_IN_APP_NAMES[k]).join('; ')}. This app does not include them and nobody can turn them on: when the user asks for one, say plainly that this app does not have it.`);
-  return `\n\n${parts.join(' ')} Never suggest using any of these, never offer to start one, and never mention them in passing${off.includes('voice') ? ' (for example, a dictionary word is simply added: do not say it helps when they dictate)' : ''}.`;
+  return `\n\n${parts.join(' ')} Never suggest using any of these, never offer to start one, and never mention them in passing${off.includes('voice') ? ' (for example, a dictionary word is simply added: do not say it helps when they dictate)' : ''}.`
+    + (off.includes('dataAnalysis') ? ` ${ANALYSIS_OFF_NOTE}` : '');
 }
 
 function httpError(status, code) {

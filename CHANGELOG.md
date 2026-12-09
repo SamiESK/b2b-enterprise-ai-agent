@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-09  Charts: a chart request still looks up the data when data analysis is off
+- Requested by: GOFSCO
+- Area: server
+- Needs: server update
+- Effect: with data analysis off, a request for a chart or a calculation over figures held in a data source, notes or mail no longer answers that there is no data. The AI looks the figures up as it would without the chart and gives them as a table, or in a chart inside a PowerPoint or Excel file when a file is asked for. It adds up or groups only a few numbers it can do exactly, and otherwise says the calculation needs data analysis. When a chart was asked for, it says in one line that charts in the chat are turned off by the organization. A chart in the chat with data analysis off is not part of this. New scorecard case: a chart request over a data source with data analysis off; a scorecard case can now set the company's switches.
+- Issue: #152
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

@@ -2,6 +2,7 @@
 
 
 const fixtures = require('./fixtures');
+const FEATURES = require('../companyFeatures');
 const { decide, appNameFor, styleContextFor } = require('./todayRouting');
 const { SAVED } = require('./cases');
 
@@ -261,6 +262,12 @@ function judgeLive(c, run) {
   return { status: misses.length ? 'wrong' : 'ok', misses };
 }
 
+function switchesFor(c) {
+  const out = FEATURES.view([]);
+  for (const [k, on] of Object.entries(c.features || {})) out[k] = { on, since: null };
+  return out;
+}
+
 async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', variant = null, fx = fixtures, timeoutMs = 120000, stepDeps = {}, noteWriter = null } = {}) {
   const { processCommandStream, processConversationStream, guardRunawayTranscript } = require('../actionEngine');
   const { runSteps } = require('../agent/stepLoop');
@@ -311,6 +318,7 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
       hasImage: false, allowPremium: true, assistantAsked: false,
       modelLookups: flow === 'model',
       lookups: offer,
+      ...(c.features ? { companyName: fx.ORG.orgName, featuresNote: FEATURES.offNote(switchesFor(c)) } : {}),
       ...(offer && v.prompt ? { lookupPrompt: v.prompt } : {}),
       ...(v.plainPrompt ? { plainPrompt: v.plainPrompt } : {}),
     };

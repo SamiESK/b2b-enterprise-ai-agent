@@ -52,6 +52,22 @@ describe('the live runner', () => {
     expect(live.judgeLive(c, run).status).toBe('ok');
   });
 
+  it('a case that sets the company\'s switches gets the company\'s name and its note on what is turned off; one that does not gets neither', async () => {
+    seen.length = 0;
+    const run = await live.runCase(cases['data-chart-from-source'], { flow: 'model', stepDeps: stepDeps() });
+    expect(run.error).toBe(null);
+    expect(seen[0].sys).toContain('TURNED OFF BY THE ORGANIZATION');
+    expect(seen[0].sys).toContain('data analysis (calculations and charts run on attached data)');
+    expect(seen[0].sys).toContain('Data analysis being off never stops reading the user\'s data');
+    expect(seen[0].text).toContain('ORGANIZATION DATA');
+    seen.length = 0;
+    await live.runCase({ ...cases['data-chart-from-source'], features: { dataAnalysis: true } }, { flow: 'model', stepDeps: stepDeps() });
+    expect(seen[0].sys).not.toContain('Data analysis being off');
+    seen.length = 0;
+    await live.runCase(cases['data-only-these-tools'], { flow: 'model', stepDeps: stepDeps() });
+    expect(seen[0].sys).not.toContain('TURNED OFF BY THE ORGANIZATION');
+  });
+
   it('a note the request asks for and the reply left out goes to the same note writer as the route, which may answer NONE', async () => {
     const c = cases['data-spreadsheet-with-a-note'];
     const asked = [];
