@@ -33,10 +33,10 @@ Switches in the release (`server/companyFeatures.js`, v1.2.0-rc.3):
 | `dataAnalysis` | [Data analysis](data-analysis.md) | Off unless set | On | 2026-12-05 |
 | `promptLibrary` | [Prompt library](prompt-library.md) | Off unless set | On | 2026-12-05 |
 | `library` | [Company library](company-library.md) | Off unless set | On (no documents yet) | 2026-12-05 |
-| `longTasks` | [Long tasks](long-tasks.md) | Off unless set | Off (new in v1.2.0-rc.3) | |
-| `canvas` | [Canvas](canvas.md) (needs an app update) | Off unless set | Off (new in v1.2.0-rc.3) | |
-| `webFiles` | Web files: reading PDF and Office files, and using images, from links (see [Web pages](web-pages.md)) | Off unless set | Off (new in v1.2.0-rc.3) | |
-| `toolChaining` | Tool chaining: calculations and charts on looked-up data (see [Data analysis](data-analysis.md)); needs data analysis | Off unless set | Off (new in v1.2.0-rc.3) | |
+| `longTasks` | [Long tasks](long-tasks.md) | Off unless set | On (new in v1.2.0-rc.3) | 2026-12-09 |
+| `canvas` | [Canvas](canvas.md) (needs an app update) | Off unless set | On (new in v1.2.0-rc.3) | 2026-12-09 |
+| `webFiles` | Web files: reading PDF and Office files, and using images, from links (see [Web pages](web-pages.md)) | Off unless set | On (new in v1.2.0-rc.3) | 2026-12-09 |
+| `toolChaining` | Tool chaining: calculations and charts on looked-up data (see [Data analysis](data-analysis.md)); needs data analysis | Off unless set | On (new in v1.2.0-rc.3) | 2026-12-09 |
 
 The last four switches were added in v1.2.0-rc.3. Switches in open pull
 requests are not listed here until they are released.

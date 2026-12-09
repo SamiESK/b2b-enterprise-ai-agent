@@ -68,7 +68,7 @@ sudo qm-onprem feature dataAnalysis on
 | `promptLibrary` | Starter prompts the company publishes (step 11) | off | on |
 | `library` | Company documents searched and cited in answers (step 10) | off | on |
 
-New in v1.2.0-rc.3 (all off unless set; off on GOFSCO): `longTasks`,
+New in v1.2.0-rc.3 (all off unless set; on at GOFSCO since 2026-12-09): `longTasks`,
 `canvas` (needs an app update), `webFiles`, `toolChaining`.
 
 - The server applies a change within 30 seconds. Apps follow within about 10

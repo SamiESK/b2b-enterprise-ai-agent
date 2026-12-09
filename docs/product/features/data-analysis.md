@@ -81,7 +81,7 @@ one answer can run in the background as a long task (see
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On | 2026-12-05 | Server on v1.2.0-rc.3 with sandbox 1.2.4 under gVisor (`runsc`) since 2026-12-09. `longTasks` and `toolChaining` off. |
+| GOFSCO | On | 2026-12-05 | Server on v1.2.0-rc.3 with sandbox 1.2.4 under gVisor (`runsc`) since 2026-12-09. `longTasks` and `toolChaining` on since 2026-12-09. |
 | MODHS | On hold | | |
 
 Released in v1.2.0-rc.1 (sandbox 1.2.2: #88, PR #104). Sandbox 1.2.4, long

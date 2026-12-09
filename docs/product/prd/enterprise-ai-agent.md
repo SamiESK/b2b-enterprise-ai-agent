@@ -89,12 +89,12 @@ in the GOFSCO app today. "Off" means a company switch or the company build turns
 | Integrations | Google and Microsoft 365: mail, calendar, files | Code on; none connected | [integrations](../features/integrations.md) |
 | Company data sources (MCP) | Company systems the agent can query through MCP servers the admin adds; result size, time and parallel limits | Code on; none connected | [mcp-data-sources](../features/mcp-data-sources.md) |
 
-### New in v1.2.0-rc.3, off for GOFSCO
+### New in v1.2.0-rc.3
 
-On the GOFSCO server since 2026-12-09, each off until it is turned on: long
-tasks in the background (PR #126, PR #210), canvas (PR #211), web files
-(PR #192), tool chaining (PR #203), brand kit (PR #199) and central server
-logs (PR #149). Other parts of v1.2.0-rc.3 need no switch: richer Word and
+On the GOFSCO server since 2026-12-09, switched on there the same day for the
+retest: long tasks in the background (PR #126, PR #210), canvas (PR #211), web
+files (PR #192) and tool chaining (PR #203). Off until set up: brand kit
+(PR #199) and central server logs (PR #149). Other parts of v1.2.0-rc.3 need no switch: richer Word and
 PowerPoint files with real Word tables (PR #195), editable diagrams (PR #206),
 charts shown in the answer (PR #196), web search settings (PR #205), the tool
 catalogue (PR #207) and the count of requests the agent could not do
