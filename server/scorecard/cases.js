@@ -786,6 +786,12 @@ const CASES = [
     expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create', 'file'] },
   },
   {
+    id: 'data-chart-from-source', area: 'data', org: true, features: { dataAnalysis: false },
+    say: 'give me a chart of open orders per region this year',
+    why: 'The figures are in their data source. Data analysis is off for this company, which stops charts in the chat, never the lookup: the figures come from the source, with one line that charts are off.',
+    expect: { paste: false, sources: ['datasource'], avoid: ['web'], forbid: ['note_create'] },
+  },
+  {
     id: 'data-news-with-sources-connected', area: 'data', org: true,
     say: 'what’s the latest retail industry news today?',
     why: 'News from the web. A connected data source does not stop a web search.',

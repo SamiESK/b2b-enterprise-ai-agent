@@ -26,6 +26,26 @@ describe('the prompt knows what the organization turned off', () => {
     }
   });
 
+  it('data analysis off never stops a chart or calculation request from looking up the figures in the user\'s data', () => {
+    const note = F.offNote({ ...all(true), dataAnalysis: { on: false, since: null } }, { assistant: true });
+    const tail = note.slice(note.indexOf('never mention them in passing'));
+    expect(tail).toContain('Data analysis being off never stops reading the user\'s data');
+    expect(tail).toContain('look the figures up first, exactly as for the same question without the chart');
+    expect(tail).toContain('give the figures the source returned as a table, or in a chart inside a PowerPoint or Excel file when they ask for a file');
+    expect(tail).toContain('Add up or group figures only when it is a few numbers you can do exactly; otherwise give the figures and say the calculation needs data analysis');
+    expect(tail).toContain('Never invent or estimate a figure');
+    expect(tail).toContain('Never answer that there is no data without looking');
+    expect(F.offNote(all(true), { assistant: true })).not.toContain('Data analysis being off');
+    expect(F.offNote({ ...all(true), voice: { on: false, since: null } }, { assistant: true })).not.toContain('Data analysis being off');
+  });
+
+  it('the line that charts in the chat are off is said only when a chart was asked for', () => {
+    const note = F.offNote({ ...all(true), dataAnalysis: { on: false, since: null } }, { assistant: true });
+    const lines = note.split(/(?<=\.) /).filter((l) => /charts in the chat are turned off/.test(l));
+    expect(lines).toEqual(['When they asked for a chart, say in one short line that charts in the chat are turned off by their organization.']);
+    expect(note.match(/charts in the chat are turned off/g)).toHaveLength(1);
+  });
+
   it('meetings and QuickDot, left out of company apps, are never said to be something an admin can turn on', () => {
     const note = F.offNote(all(true), { assistant: true });
     expect(note).not.toContain('TURNED OFF BY THE ORGANIZATION');
