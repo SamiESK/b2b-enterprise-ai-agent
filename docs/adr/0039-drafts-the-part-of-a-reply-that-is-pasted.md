@@ -335,8 +335,8 @@ request means (ADR 0038).
 ## Addendum (2026-12-09): "Open in Gmail", not "Send via Gmail"
 
 The button opens Gmail's compose page in the browser with the subject and
-message filled in. It does not use the Google connection, and it was shown
-whether Google was connected or not. "Send via Gmail" read like sending from
+message filled in. It does not use the Google connection and is shown
+whether Google is connected or not. "Send via Gmail" read like sending from
 a connected account (issue #155). The button and its menu item now say
 **Open in Gmail**, next to **Open in Mail**; the ▾ is "More ways to open it";
 the button's tooltip says nothing is sent. The DRAFTS rule tells the model

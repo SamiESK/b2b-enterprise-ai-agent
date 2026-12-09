@@ -1132,8 +1132,8 @@ and does not follow edits. So:
   `desktop/scripts/strip-draft-probe.js` checks the card and paste on the real
   page, `strip-scroll-probe.js` the reopen-at-the-end and native scrolling
   fixes of the same day. NOT yet run live or in a built app.
-  A NEW email is sent, not pasted (same day, ADR 0039 addendum): its block
-  starts `Subject: …` (`splitSubject`; a reply in an open thread or a chat
+  A NEW email is opened in Gmail or Mail, not pasted (same day, ADR 0039
+  addendum): its block starts `Subject: …` (`splitSubject`; a reply in an open thread or a chat
   message has none, and keeps Paste), and its card shows the subject and
   **Open in Gmail ▾** (Open in Mail; named "Send via Gmail" until 2026-12-09,
   #155): Gmail's compose page or `mailto:`, nothing sent, To

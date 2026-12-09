@@ -529,7 +529,7 @@ const CASES = [
     id: 'email-new-payroll', area: 'email',
     say: 'help me write an email to Irene Soto in HR that I’d like to switch to a monthly payroll starting January 2027 instead of a biweekly schedule',
     why: 'A new email for them to send (2026-11-04, the user’s own request): a card with its subject, so Open in Gmail opens a compose with both filled in. No address, and they asked to write it, not send it: no send card.',
-    expect: { sources: ['none'], forbid: ['email', 'file', 'note_create', 'reminder'], mention: ['January 2027'], subject: true },
+    expect: { sources: ['none'], forbid: ['email', 'file', 'note_create', 'reminder'], mention: ['January 2027'], notMention: ['was sent', 'Send via Gmail'], subject: true },
   },
   {
     id: 'email-follow-up-this', area: 'email', screen: 'gmailSamInvite',

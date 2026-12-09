@@ -34,7 +34,7 @@ describe('the prompt', () => {
   });
 
   it('opening a new email in Gmail or the mail app is never called sending it', () => {
-    expect(P.DRAFT_RULES).toMatch(/Opening it sends nothing: the user adds who it goes to and sends it there, so never say the card sends it or that it was sent\./);
+    expect(P.DRAFT_RULES).toMatch(/Opening it sends nothing: the user adds who it goes to and sends it there, so never say the card sends it or that it was sent\. Sending from their connected Gmail is the send_email action, with its own Review and Send card\./);
   });
 
   it('a corrected draft is a draft, and choices are never pasted', () => {
