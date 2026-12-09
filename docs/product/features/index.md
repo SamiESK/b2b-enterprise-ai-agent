@@ -48,7 +48,7 @@ installed yet; the app tested so far is 1.2.0-rc.2.
 | [Canvas](canvas.md) | A document beside the chat that the person and the agent change in place, with versions | On (released in v1.2.0-rc.3, on since 2026-12-09, switch, step 1 of #185) |
 | [Brand kit](brand-kit.md) | The company's logo, colours, fonts and footer line in every file the agent makes | No kit set (released in v1.2.0-rc.3, server only, #169) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
-| [Server logs](server-logs.md) | Every server log in one place on the server, kept 30 days, searchable by the operator | On (released in v1.2.0-rc.3, on since 2026-12-09, server only, off until the operator turns it on, #6) |
+| [Server logs](server-logs.md) | Every server log in one place on the server, kept 30 days, searchable by the operator | On (released in v1.2.0-rc.3, on since 2026-12-09, server only, #6) |
 
 ## New in v1.2.0-rc.3
 
