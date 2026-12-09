@@ -1,6 +1,6 @@
 # Strip and pill
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -39,7 +39,8 @@ to rewrite a paragraph, explain something on screen or draft a reply.
 - The glass tint slider in Settings has no visible effect on Windows (#40).
 - A strip the user opens stays open after an answer; before PR #159
   (v1.2.0-rc.2) it still minimised itself after 5 seconds.
-- GOFSCO test build 1.2.0-rc.2 only; not yet published to the live stage.
+- GOFSCO has test builds only (1.2.0-rc.2 tested; 1.2.0-rc.3 built, not
+  installed yet); not yet published to the live stage.
 
 ## Related
 - [Chat and history](chat-and-history.md), [Screen context](screen-context.md),

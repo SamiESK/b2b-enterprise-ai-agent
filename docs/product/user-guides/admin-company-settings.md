@@ -1,6 +1,6 @@
 # Company settings for admins
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 For: admins
@@ -140,7 +140,8 @@ own account in **Settings**, **Connect**.
 
 Other company switches are set on the server and are not shown here: data
 analysis, the prompt library and the company library. All three are on for
-your company. The **Server health and features** section of the admin web
+your company. Four newer switches (long tasks, canvas, web files and tool
+chaining) are off for your company. The **Server health and features** section of the admin web
 page (step 6) lists every switch.
 
 Always off in the company app: Meetings, QuickDot and actions in other apps.

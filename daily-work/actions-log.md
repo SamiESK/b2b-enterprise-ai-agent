@@ -1,6 +1,6 @@
 # Actions log
 
-Last updated: 2026-12-08 08:10 UTC
+Last updated: 2026-12-09 21:40 UTC
 
 Every feature and fix installed on a server or released as an app, newest
 first. One row per install or release. Times are UTC.
@@ -21,6 +21,8 @@ possible, or in a small pull request of its own right after the install.
 
 | When (UTC) | Where | Kind | What | Version | Issue | Pull request | By | Result |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-09 21:21 | GOFSCO, server | update | `qm-onprem update v1.2.0-rc.3` at 21:18; then the rc.3 stack bundle laid with `bootstrap.sh` (the earlier stack kept as a backup on the server) and update run again, so the analysis sandbox moved from 1.2.2 to 1.2.4 at 21:21. Database backed up at 21:17 and logs saved first, kept on the server only. Health ok, licence active, switches unchanged; the new switches are off | server `v1.2.0-rc.3`; sandbox 1.2.4 | #166 | #235, #236, #237 | EWP | installed, retest pending |
+| 2026-12-09 15:21 | GOFSCO, test apps | release | Test apps built from `v1.2.0-rc.3` by Promote (stage test). Kept on the run's page, not published | app 1.2.0-rc.3 | | #237 | Sami | built, retest pending |
 | 2026-12-05 13:53 | GOFSCO, server | setting | Client admin page sections `usage`, `sources` and `server` switched on with `qm-onprem admin-page`; company library and prompt library switched on with `qm-onprem feature` (library empty, documents to be added). The prompt library is the server part only: the app screens come in a later desktop build, so users see nothing of it yet. Database backed up at 13:53, kept on the server only; logs saved before the change. Health ok, license active | server `v1.2.0-rc.2` | #91, #121, #122 | #128, #130, #124 | EWP | done, retest pending |
 | 2026-12-05 13:44 | GOFSCO, test apps | release | Test apps built from `v1.2.0-rc.2` by Promote (stage test): Windows installer at 13:42, Mac signed and notarized at 13:44. Kept on the run's page, not published | app 1.2.0-rc.2 | | #163 | Sami | built, retest pending |
 | 2026-12-05 13:38 | GOFSCO, server | update | `qm-onprem update v1.2.0-rc.2` (started 13:37, new server running at 13:38). Health ok, license active, analysis sandbox 1.2.2 unchanged. No database backup was taken before the update; one was taken at 13:39, kept on the server only | server `v1.2.0-rc.2`; sandbox 1.2.2 | | #162, #163 | EWP | installed, retest pending |

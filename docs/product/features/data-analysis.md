@@ -1,6 +1,6 @@
 # Data analysis
 
-Last updated: 2026-12-08 20:10 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -81,16 +81,18 @@ one answer can run in the background as a long task (see
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On | 2026-12-05 | Server on v1.2.0-rc.2 with sandbox 1.2.2 under gVisor (`runsc`). |
+| GOFSCO | On | 2026-12-05 | Server on v1.2.0-rc.3 with sandbox 1.2.4 under gVisor (`runsc`) since 2026-12-09. `longTasks` and `toolChaining` off. |
 | MODHS | On hold | | |
 
-Released in v1.2.0-rc.1 (sandbox 1.2.2: #88, PR #104).
+Released in v1.2.0-rc.1 (sandbox 1.2.2: #88, PR #104). Sandbox 1.2.4, long
+calculations and tool chaining in v1.2.0-rc.3.
 
 ## Limits and known issues
 - The third security review of the sandbox (ADR 0048, #166) found two
   problems: a job could use memory outside its limit, and a folder named
-  like a result file broke the run. Both are fixed in `dev` by PR #232
-  (sandbox 1.2.4), not in a release yet; data analysis stays on.
+  like a result file broke the run. Both are fixed by PR #232
+  (sandbox 1.2.4), released in v1.2.0-rc.3 and running on GOFSCO since
+  2026-12-09; data analysis stays on. Retest pending.
 - Each run has up to 30 seconds and 1 GB per process, with at most 2
   processes or threads per job, held by the kernel. Up to 4 runs and 150
   seconds per answer; 60 runs per user per day by default. The sandbox runs

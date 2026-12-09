@@ -1,6 +1,6 @@
 # Admin console
 
-Last updated: 2026-12-08 20:10 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -54,7 +54,7 @@ certificate first (IT sets this up).
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On for admins | Before 2026-12-03 | Company Anthropic key set. No data sources added. Admin web page: all four sections on, server on v1.2.0-rc.2. |
+| GOFSCO | On for admins | Before 2026-12-03 | Company Anthropic key set. No data sources added. Admin web page: all four sections on, server on v1.2.0-rc.3. |
 | MODHS | On hold | | |
 
 ## Limits and known issues

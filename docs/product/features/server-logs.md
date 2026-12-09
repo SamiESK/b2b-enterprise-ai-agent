@@ -1,6 +1,6 @@
 # Server logs
 
-Last updated: 2026-12-08 12:00 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -44,7 +44,7 @@ admins may come later).
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | Off | | Phase 1 built (#6); turned on with `qm-onprem central-logs on` after release |
+| GOFSCO | Off | | Phase 1 (#6) released in v1.2.0-rc.3 and on the server since 2026-12-09; off until turned on with `qm-onprem central-logs on` |
 | MODHS | On hold | | |
 
 ## Limits and known issues

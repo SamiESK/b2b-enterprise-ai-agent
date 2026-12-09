@@ -1,6 +1,6 @@
 # Updates
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -25,7 +25,7 @@ an update button and a notification.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On only if the company feed is enabled in the build | | Test build 1.2.0-rc.2 only; not yet published to the live stage. To confirm whether the GOFSCO build has its feed on. |
+| GOFSCO | On only if the company feed is enabled in the build | | Test builds only (1.2.0-rc.2 tested; 1.2.0-rc.3 built, not installed yet); not yet published to the live stage. To confirm whether the GOFSCO build has its feed on. |
 | MODHS | On hold | | |
 
 ## Limits and known issues

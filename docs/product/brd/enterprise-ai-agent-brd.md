@@ -1,6 +1,6 @@
 # BRD: Enterprise AI agent
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -49,9 +49,9 @@ server.
 
 Current clients:
 
-| Client | Delivery | State on 2026-12-05 |
+| Client | Delivery | State on 2026-12-09 |
 |---|---|---|
-| GOFSCO | On-prem: the client's own server, one server for test and live | Server on release candidate v1.2.0-rc.2 and licensed; Windows test app 1.2.0-rc.2; one tester so far |
+| GOFSCO | On-prem: the client's own server, one server for test and live | Server on release candidate v1.2.0-rc.3 and licensed; Windows test app 1.2.0-rc.2 tested, 1.2.0-rc.3 built and not installed yet; one tester so far |
 | MODHS | Cloud: a server we run for the client | On hold |
 
 ## 4. Value
@@ -78,7 +78,7 @@ Current clients:
   prompt library, company library).
 - The features listed as "on" for GOFSCO in the [SRS](../prd/srs.md),
   including the data analysis sandbox (issue #23; third security review done, its
-  two fixes in `dev` and not released yet), the company library and the prompt library.
+  two fixes released in v1.2.0-rc.3 with sandbox 1.2.4), the company library and the prompt library.
 
 ### Out of scope (for now)
 

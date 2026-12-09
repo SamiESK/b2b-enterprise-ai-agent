@@ -1,6 +1,6 @@
 # PRD: The enterprise AI agent
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -27,7 +27,7 @@ Each client gets a white-labelled app with its own name and logo.
 
 | Client | Delivery | State |
 |---|---|---|
-| GOFSCO | On-prem: one server of their own, used for test and live (no staging) | Server on release candidate v1.2.0-rc.2, healthy, licence active. The desktop app 1.2.0-rc.2 is a test build; it is not yet published to live. One user today: a tester |
+| GOFSCO | On-prem: one server of their own, used for test and live (no staging) | Server on release candidate v1.2.0-rc.3 since 2026-12-09, healthy, licence active. The desktop app tested so far is the 1.2.0-rc.2 test build; the 1.2.0-rc.3 test app is built and not installed yet. Neither is published to live. One user today: a tester |
 | MODHS | Cloud: a server we run for them | On hold |
 
 ## Users and their jobs
@@ -42,7 +42,7 @@ Other product and repository roles are to be agreed with Sami.
 
 ## Capabilities
 
-Status is for GOFSCO on 2026-12-05, server v1.2.0-rc.2. "On" means it works
+Status is for GOFSCO on 2026-12-09, server v1.2.0-rc.3. "On" means it works
 in the GOFSCO app today. "Off" means a company switch or the company build turns it off.
 
 ### Getting in and running the company
@@ -67,7 +67,7 @@ in the GOFSCO app today. "Off" means a company switch or the company build turns
 | Web search | Answers with fresh results and source links | On | [web-search](../features/web-search.md) |
 | Web pages | Reads a page the person links to | On | [web-pages](../features/web-pages.md) |
 | Files | Reads attached files; makes PDF, Word, Excel, CSV, Markdown and PowerPoint (with editable charts) | On | [files](../features/files.md) |
-| Data analysis | Calculations and charts from data, run in a locked sandbox on the server | On (third security review done; two fixes in `dev` (PR #232, sandbox 1.2.4), not released yet) | [data-analysis](../features/data-analysis.md) |
+| Data analysis | Calculations and charts from data, run in a locked sandbox on the server | On (third security review done; its fixes released in v1.2.0-rc.3 with sandbox 1.2.4, running on GOFSCO) | [data-analysis](../features/data-analysis.md) |
 | Company library | Company documents kept on the server, searched and cited with document and page | On (no documents yet) | [company-library](../features/company-library.md) |
 
 ### Remembering and organising
@@ -89,11 +89,23 @@ in the GOFSCO app today. "Off" means a company switch or the company build turns
 | Integrations | Google and Microsoft 365: mail, calendar, files | Code on; none connected | [integrations](../features/integrations.md) |
 | Company data sources (MCP) | Company systems the agent can query through MCP servers the admin adds; result size, time and parallel limits | Code on; none connected | [mcp-data-sources](../features/mcp-data-sources.md) |
 
+### New in v1.2.0-rc.3, off for GOFSCO
+
+On the GOFSCO server since 2026-12-09, each off until it is turned on: long
+tasks in the background (PR #126, PR #210), canvas (PR #211), web files
+(PR #192), tool chaining (PR #203), brand kit (PR #199) and central server
+logs (PR #149). Other parts of v1.2.0-rc.3 need no switch: richer Word and
+PowerPoint files with real Word tables (PR #195), editable diagrams (PR #206),
+charts shown in the answer (PR #196), web search settings (PR #205), the tool
+catalogue (PR #207) and the count of requests the agent could not do
+(PR #193). The parts that need the app come with the 1.2.0-rc.3 test app.
+
 ### Not released yet
 
-Open pull requests, not in any release: company skills (PR #129), Arabic
-answers and search (PR #127), long tasks in the background (PR #126) and
-central logging (PR #149).
+Open pull requests, not in any release: company skills (PR #129), skill
+proposals (PR #209), Arabic answers and search (PR #127), code tasks
+(PR #197), sandbox 1.4.0 (PR #202), the file check (PR #204), sub-agents
+(PR #208) and a sandbox test fix (PR #234).
 
 ### Off in company apps
 
@@ -131,7 +143,7 @@ All of these run in Docker on the client's own server:
 | Caddy | HTTPS. Its certificate is self-signed and pinned in the app |
 | TEI | Embeddings (the numbers used to search memory), with a local model |
 | Netdata, Dozzle | Server health and live container logs |
-| Sandbox | Runs analysis code with no network, under gVisor (sandbox 1.2.2) |
+| Sandbox | Runs analysis code with no network, under gVisor (sandbox 1.2.4) |
 
 The GOFSCO server has 32 CPU cores, 256 GB of memory and no GPU.
 
@@ -219,23 +231,23 @@ Desktop logs stay on each PC until central logging (#6) is built.
 | One server for test and live at GOFSCO | Every install is a live change. Mitigation: test workflow, small installs, health checks |
 | Memory stops silently when the provider is down | No retry, no alert. Fixed by the local model and a retry queue |
 | Remembered text can steer later answers | Text on screen can become a lasting preference. Quality fixes planned |
-| Model-written code on the client's server | Sandbox under gVisor, memory and processes held by the kernel (sandbox 1.2.2); two security reviews done; a third is in progress |
+| Model-written code on the client's server | Sandbox under gVisor, memory and processes held by the kernel (sandbox 1.2.4); three security reviews done; the third review's fixes are in v1.2.0-rc.3 |
 | Desktop analytics | It is not known whether the build sends analytics, and where. To confirm with Sami |
 | Desktop logs stay on the PC | Problems are hard to trace until #6 is built |
 | Desktop builds depend on one person | Sami builds and signs; delays block releases |
 | Local model speed | CPU only, no GPU. A speed test decides the model size |
-| Open: which desktop version goes live first | v1.2.0-rc.2 is the current test build |
+| Open: which desktop version goes live first | 1.2.0-rc.2 is the test build tested so far; the 1.2.0-rc.3 test app is built and waits to be installed and tested |
 
 ## Roadmap
 
 | When | Item | Brief or issue |
 |---|---|---|
-| Now | Data analysis sandbox: finish the third security review (sandbox installed and switched on at GOFSCO in v1.2.0-rc.1) | [brief](../briefs/2026-12-04-data-analysis-sandbox.md), #23, #88 |
-| Now | Company skills, Arabic, long tasks (open pull requests) | PR #129, PR #127, PR #126 |
+| Now | Data analysis sandbox: retest on GOFSCO with sandbox 1.2.4 after the third security review's fixes (v1.2.0-rc.3) | [brief](../briefs/2026-12-04-data-analysis-sandbox.md), #23, #88 |
+| Now | Company skills, Arabic (open pull requests) | PR #129, PR #127 |
 | Now | Local model for memory writing, with queue and retry | [brief](../briefs/2026-12-04-local-memory-model.md) |
 | Now | Standard desktop test workflow for every release | [brief](../briefs/2026-12-04-desktop-test-workflow.md) |
 | Next | Assistant actions on Windows | #26 |
-| Next | Central logging on the client's server | #6, PR #149 |
+| Next | Central logging on the client's server: phase 1 (server logs) released in v1.2.0-rc.3, off until turned on; desktop logs to follow | #6, PR #149 |
 | Next | A v1.2.0 desktop release to live at GOFSCO, after a passing test round | #20, #40 |
 | Later | Data analysis part 2: Drive, OneDrive, SharePoint and MCP data | #23 |
 | Later | Memory per company, leaver clean-up, quality fixes, cost meter fix | memory brief |
@@ -249,5 +261,5 @@ Desktop logs stay on each PC until central logging (#6) is built.
 - Briefs: `../briefs/`
 - Issues: #4, #6, #9, #11, #12, #20, #21, #23, #24, #25, #26, #40
 - Pull requests: #39 (sandbox part 1), #41 (sandbox isolation), #42 (web search on the company key), #104 (sandbox 1.2.2), #124 (prompt library), #125 (data source limits), #128 and #130 (company library)
-- Release notes: `CHANGELOG.md`, v1.2.0-rc.1 and v1.2.0-rc.2
+- Release notes: `CHANGELOG.md`, v1.2.0-rc.1, v1.2.0-rc.2 and v1.2.0-rc.3
 - Earlier QuickMind material: `docs/BRD.md`, `docs/SRS.md` (background only, not reviewed for this product)

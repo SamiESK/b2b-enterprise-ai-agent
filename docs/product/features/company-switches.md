@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-08 20:10 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -24,7 +24,7 @@ section of the admin web page lists every switch.
 - Nothing stored is deleted when a switch is turned off.
 - Some features are always off in company apps, whatever the switches say.
 
-Switches in the release (`server/companyFeatures.js`, v1.2.0-rc.2):
+Switches in the release (`server/companyFeatures.js`, v1.2.0-rc.3):
 
 | Switch key | Feature | Default | GOFSCO | Since |
 |---|---|---|---|---|
@@ -33,15 +33,13 @@ Switches in the release (`server/companyFeatures.js`, v1.2.0-rc.2):
 | `dataAnalysis` | [Data analysis](data-analysis.md) | Off unless set | On | 2026-12-05 |
 | `promptLibrary` | [Prompt library](prompt-library.md) | Off unless set | On | 2026-12-05 |
 | `library` | [Company library](company-library.md) | Off unless set | On (no documents yet) | 2026-12-05 |
+| `longTasks` | [Long tasks](long-tasks.md) | Off unless set | Off (new in v1.2.0-rc.3) | |
+| `canvas` | [Canvas](canvas.md) (needs an app update) | Off unless set | Off (new in v1.2.0-rc.3) | |
+| `webFiles` | Web files: reading PDF and Office files, and using images, from links (see [Web pages](web-pages.md)) | Off unless set | Off (new in v1.2.0-rc.3) | |
+| `toolChaining` | Tool chaining: calculations and charts on looked-up data (see [Data analysis](data-analysis.md)); needs data analysis | Off unless set | Off (new in v1.2.0-rc.3) | |
 
-Switches merged into `dev` after v1.2.0-rc.2, not in a release yet:
-
-| Switch key | Feature | Default | GOFSCO |
-|---|---|---|---|
-| `longTasks` | [Long tasks](long-tasks.md) | Off unless set | Not installed |
-| `canvas` | [Canvas](canvas.md) (needs an app update) | Off unless set | Not installed |
-| `webFiles` | Web files: reading PDF and Office files, and using images, from links (see [Web pages](web-pages.md)) | Off unless set | Not installed |
-| `toolChaining` | Tool chaining: calculations and charts on looked-up data (see [Data analysis](data-analysis.md)); needs data analysis | Off unless set | Not installed |
+The last four switches were added in v1.2.0-rc.3. Switches in open pull
+requests are not listed here until they are released.
 
 The admin web page has its own four sections, set with
 `qm-onprem admin-page <section> on|off`, each off until turned on (see
@@ -69,7 +67,7 @@ Not switches:
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On | 2026-12-03 | Server on v1.2.0-rc.2. |
+| GOFSCO | On | 2026-12-03 | Server on v1.2.0-rc.3 since 2026-12-09. |
 | MODHS | On hold | | |
 
 ## Limits and known issues
