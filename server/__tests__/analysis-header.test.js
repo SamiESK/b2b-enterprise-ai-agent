@@ -86,7 +86,7 @@ describe('both answer paths', () => {
   });
 
   it('read the header through the same function', () => {
-    expect(ENGINE.match(/_headerRequests\(_firstLine, \{ lookups: !!routingOpts\.lookups, analysis: !!routingOpts\.analysis \}\)/g) || []).toHaveLength(2);
+    expect(ENGINE.match(/_headerRequests\(_firstLine, \{ lookups: !!routingOpts\.lookups, analysis: !!routingOpts\.analysis, make: !!routingOpts\.codeTasks \}\)/g) || []).toHaveLength(2);
     expect(ENGINE.match(/if \(routingOpts\.analysis && h\.analyzeQuery\) yield \{ type: 'analyze', query: h\.analyzeQuery \};/g) || []).toHaveLength(2);
   });
 });
