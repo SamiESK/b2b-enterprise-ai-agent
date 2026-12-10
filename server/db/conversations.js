@@ -67,6 +67,7 @@ async function clearConversations(userId, { allData = false } = {}) {
   await require('../memory').forgetAllConversations(userId);
   await require('../usageLedger').unlinkUser(userId, { person: allData === true, db: pool });
   await pool.query('DELETE FROM conversations WHERE user_id = $1', [userId]);
+  if (allData === true) await require('../skillProposals').forgetPerson(userId, { db: pool });
 }
 
 async function fetchConversations(userId, { limit, offset = 0 } = {}) {

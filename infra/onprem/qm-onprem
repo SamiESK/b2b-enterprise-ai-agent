@@ -1138,6 +1138,61 @@ cmd_skill() {
   log "people use published skills only while the skills feature is on (qm-onprem feature skills on); the server picks up a change within 30 seconds"
 }
 
+cmd_skill_proposals() {
+  load_stack
+  local company action="${1:-list}" id="${2:-}" name="" desc="" skill="" tmp safe
+  safe='def safe: tostring | gsub("[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]"; "?");'
+  company="$(the_company)"
+  case "$action" in
+    list)
+      admin_call GET "/companies/${company}/skill-proposals" \
+        | jq -r "${safe}"' "\(.pending) waiting (new ones are kept while fewer than \(.limit) wait; unused ones go after \(.days) days)", "\(.notKept.count // 0) not kept because they may hold data", (.proposals[] | "\(.id)\t\(.status)\tseen \(.seen)\t\(.description | safe)")'
+      return 0
+      ;;
+    show|approve|reject|remove)
+      [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "usage: qm-onprem skill-proposals $action <proposal id> ..."
+      case "$action" in
+        show)
+          admin_call GET "/companies/${company}/skill-proposals/${id}" \
+            | jq -r "${safe}"' .proposal | "status: \(.status)\nseen: \(.seen) times by \(.people) people\ndescription: \(.description | safe)\nreads: \(.inputs | join(", ") | safe)\ncolumns: \(.columns | join(", ") | safe)\nmakes: \(.outputs | join(", ") | safe)\n\n\((.program // "(no program kept)") | safe)" + (if (.reviewNote // "") != "" then "\n\nnote: \(.reviewNote | safe)" else "" end)'
+          ;;
+        approve)
+          shift 2
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --name) name="${2:-}"; shift 2 ;;
+              --description) desc="${2:-}"; shift 2 ;;
+              --skill) skill="${2:-}"; shift 2 ;;
+              *) die "usage: qm-onprem skill-proposals approve <proposal id> (--name <name> | --skill <skill id>) --description <text>" ;;
+            esac
+          done
+          [ -n "$name" ] || [ -n "$skill" ] || die "usage: qm-onprem skill-proposals approve <proposal id> (--name <name> | --skill <skill id>) --description <text>"
+          [ -n "$desc" ] || die "--description is needed: write when the skill is to be used (qm-onprem skill-proposals show $id gives a suggestion)"
+          [ -z "$skill" ] || [[ "$skill" =~ ^[0-9a-fA-F-]{36}$ ]] || die "--skill takes a skill id (qm-onprem skill)"
+          SP_TMP="$(mktemp)"; tmp="$SP_TMP"
+          trap 'rm -f "${SP_TMP:-}"' EXIT
+          chmod 600 "$tmp"
+          jq -nc --arg name "$name" --arg description "$desc" --arg skillId "$skill" \
+            '{name: $name, description: $description, skillId: $skillId} | with_entries(select(.value != ""))' > "$tmp"
+          admin_call POST "/companies/${company}/skill-proposals/${id}/approve" "@${tmp}" \
+            | jq -r '.skill | "approved: \(.slug) published v\(.publishedVersion)"'
+          rm -f "$tmp"
+          ;;
+        reject)
+          admin_call POST "/companies/${company}/skill-proposals/${id}/reject" '{}' >/dev/null
+          say "rejected: ${id} (the same program is not proposed again)"
+          ;;
+        remove)
+          admin_call DELETE "/companies/${company}/skill-proposals/${id}" >/dev/null
+          say "removed: ${id}"
+          ;;
+      esac
+      ;;
+    *) die "usage: qm-onprem skill-proposals [list|show <id>|approve <id> (--name <name> | --skill <skill id>) --description <text>|reject <id>|remove <id>]" ;;
+  esac
+  log "proposals are kept only while the skillProposals feature is on (qm-onprem feature skillProposals on)"
+}
+
 cmd_usage_export() {
   load_stack
   local month="" from="" to="" q label dir file kind tmp n
@@ -1187,6 +1242,7 @@ case "${1:-}" in
   prompt)      shift; cmd_prompt "$@" ;;
   brand)       shift; cmd_brand "$@" ;;
   skill)       shift; cmd_skill "$@" ;;
+  skill-proposals) shift; cmd_skill_proposals "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
@@ -1194,5 +1250,5 @@ case "${1:-}" in
   library)     shift; cmd_library "$@" ;;
   web-search)  shift; cmd_web_search "$@" ;;
   central-logs) shift; cmd_central_logs "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|web-search [show|block|unblock|prefer|unprefer <site>...|location <country> [city]|location --clear]|central-logs [status|on|off|purge --yes]|skill [list|add|draft|file|publish|archive]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|web-search [show|block|unblock|prefer|unprefer <site>...|location <country> [city]|location --clear]|central-logs [status|on|off|purge --yes]|skill [list|add|draft|file|publish|archive]|skill-proposals [list|show|approve|reject|remove]}" >&2; exit 1 ;;
 esac

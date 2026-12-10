@@ -136,6 +136,7 @@ fits, or uses the one a library prompt names.
 - No teams or per-person skills: every member sees every published skill.
 
 ## Related
-- #122, [Prompt library](prompt-library.md), [Files](files.md),
+- #122, [Skill proposals](skill-proposals.md) (a skill can also carry an
+  approved program), [Prompt library](prompt-library.md), [Files](files.md),
   [Company switches](company-switches.md)
 - ADR 0038 (the AI decides what a request means), ADR 0050 (usage ledger)

@@ -27,7 +27,7 @@ describe('qm-onprem skill', () => {
   it('sends bodies from a private temporary file, so a large template never goes on the command line', () => {
     expect(QM).toContain('--data-binary "$body"');
     expect(QM).toContain('base64 -w0 "$file" | jq -Rs --arg n "$(basename "$file")" \'{filename: $n, base64: .}\' > "$tmp"');
-    expect(QM.match(/tmp="\$\(mktemp\)"; chmod 600 "\$tmp"/g)).toHaveLength(2);
+    expect(QM.slice(QM.indexOf('skill_body() {'), QM.indexOf('cmd_skill_proposals() {')).match(/tmp="\$\(mktemp\)"; chmod 600 "\$tmp"/g)).toHaveLength(2);
     expect(QM).toContain('[ "$(stat -c %s "$file")" -le 5242880 ] || die "a template can be up to 5 MB"');
   });
 

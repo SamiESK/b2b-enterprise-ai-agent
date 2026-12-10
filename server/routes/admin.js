@@ -844,6 +844,7 @@ router.delete('/companies/:id/brand-kit', async (req, res) => {
 });
 
 router.use('/companies/:id/skills', require('./skills').providerRoutes({ companies }));
+router.use('/companies/:id/skill-proposals', require('./skillProposals').providerRoutes({ companies }));
 
 const companyAdminPage = require('../companyAdminPage');
 

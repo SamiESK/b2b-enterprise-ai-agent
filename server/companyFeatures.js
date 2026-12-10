@@ -14,6 +14,7 @@ const FEATURES = Object.freeze({
   webFiles: Object.freeze({ title: 'Web files', detail: 'Reading PDF and Office files, and using images, from links people give', offUnlessSet: true }),
   toolChaining: Object.freeze({ title: 'Tool chaining', detail: 'Calculations and charts on looked-up data (data sources, notes, mail) within one answer; needs data analysis', offUnlessSet: true }),
   skills: Object.freeze({ title: 'Company skills', detail: 'The company\'s own task instructions and Word, Excel and PowerPoint templates, used by the agent when they fit', offUnlessSet: true }),
+  skillProposals: Object.freeze({ title: 'Skill proposals', detail: 'Programs that solved a request in the sandbox, kept for an admin to approve as skills', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -38,6 +39,7 @@ const OFF_MESSAGES = {
   webFiles: 'Reading files and images from web links is turned off for your organization.',
   toolChaining: 'Tool chaining is turned off for your organization.',
   skills: 'Company skills are turned off for your organization.',
+  skillProposals: 'Skill proposals are turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({

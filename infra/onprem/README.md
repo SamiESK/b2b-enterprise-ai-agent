@@ -285,6 +285,36 @@ time a test fill may take before the template is refused as too slow) and
 `TEMPLATE_TEST_FILLS_MAX` (2 test fills at once on the server; another upload
 waits up to 10 seconds for a free one, then is told the server is busy).
 
+### Skill proposals
+
+When the agent solves a request with a calculation in the sandbox, the program
+that worked can be kept as a proposal for a company skill. Nothing becomes a
+skill until it is approved. Proposals are kept only while the
+`skillProposals` feature is on; approved skills are used while `skills` is on.
+The request, the answer, the data and the file names are never kept. The
+text values written into the program (names, emails, phone numbers, ids) are
+replaced by `value_1`, `value_2` and so on, numbers of four or more digits by
+`number_1` and so on, and the variable names the program sets by `var_1` and
+so on. A program with written-out data, or one that cannot be read safely, is
+not kept at all; the list shows how many were not kept. Column headers,
+attribute, keyword, function and parameter names (apart from runs of five or
+more digits in them) and numbers of up to three digits stay as written, and
+`show` prints a note saying so: read the program before approving it.
+
+```bash
+sudo qm-onprem feature skillProposals on
+sudo qm-onprem skill-proposals                          # id, status, times seen, description
+sudo qm-onprem skill-proposals show <id>                # the suggested description, inputs, columns, outputs and the program
+sudo qm-onprem skill-proposals approve <id> --name "Totals by region" --description "..."
+sudo qm-onprem skill-proposals approve <id> --skill <skill id> --description "..."   # a new version of a published skill with no open draft
+sudo qm-onprem skill-proposals reject <id>              # keeps only a fingerprint, so it is not proposed again
+sudo qm-onprem skill-proposals remove <id>
+```
+
+A proposal that is not approved or rejected is deleted when it has not been
+seen for 30 days; set `SKILL_PROPOSAL_DAYS` in the server settings to change
+that. At most 200 proposals wait at a time.
+
 ### Admin web page for the client admin
 
 The client's admins can open `https://<server>/admin` on the company network

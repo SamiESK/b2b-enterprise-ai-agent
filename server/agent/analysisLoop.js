@@ -179,7 +179,7 @@ function _keepTables(into, tables) {
   }
 }
 
-async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, deps = {} } = {}) {
+async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, program = null, deps = {} } = {}) {
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const run = deps.run || ((job, opts) => sandbox.runPython(job, opts));
   let extra = TOOL_EXTRA;
@@ -198,24 +198,28 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
   });
   const deadline = Date.now() + deadlineMs;
   const messages = [
-    { role: 'system', content: systemPrompt(files, maxRuns) + (deps.background ? backgroundNote(deps.background) : '') },
+    { role: 'system', content: systemPrompt(files, maxRuns) + (deps.background ? backgroundNote(deps.background) : '') + (program ? require('./skillScript').programNote(program, files) : '') },
     { role: 'user', content: `Calculate: ${String(task || '').slice(0, TASK_MAX)}\n\nThe user's request, for context: ${String(command || '').slice(0, 2000)}` },
   ];
   const out = { runs: 0, okRuns: 0, summary: null, stdout: '', tables: [], charts: [], steps: [], failure: null };
   const job = { files: files.map((f) => ({ name: f.name, text: f.text, data: f.data })) };
+  let approved = program ? { choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'approved_1', type: 'function', function: { name: 'run_python', arguments: JSON.stringify({ code: require('./skillScript').bind(program, files) }) } }] } }] } : null;
 
   for (let round = 0; round < maxRuns + 2; round++) {
     const remaining = deadline - Date.now();
     if (remaining < 2000) { out.failure = out.failure || 'time'; break; }
     let data;
-    try { data = await complete(messages, remaining); }
+    const given = approved;
+    approved = null;
+    if (given) data = given;
+    else try { data = await complete(messages, remaining); }
     catch (e) {
       logger.warn('analysis', `the model call failed: ${String(e && e.message).slice(0, 160)}`);
       out.failure = out.failure || 'model';
       break;
     }
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
-    if (!deps.complete) {
+    if (!deps.complete && !given) {
       meterLLM(userId, {
         model, endpoint: LLM_ENDPOINT, usage: (data && data.usage) || undefined,
         inputText: messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'),
@@ -283,6 +287,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
         try { require('../usageLedger').recordTool({ kind: 'sandbox', source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
         if (r.ok) {
           out.okRuns++;
+          out.program = code;
           out.stdout = r.stdout;
           _keepCharts(out.charts, r.charts);
           _keepTables(out.tables, r.tables);
@@ -360,7 +365,7 @@ function resultsContext(result, task, { files = [], chartsBefore = 0, chartsLeft
 }
 
 async function analyzeForTurn({
-  userId, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0,
+  userId, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0, program = null,
   deps = {}, background = null,
 } = {}) {
   const loader = deps.gather || DATA.gather;
@@ -380,7 +385,7 @@ async function analyzeForTurn({
   const t = Date.now();
   const reserve = () => (deps.reserveRun || reserveRun)(userId, cap);
   const release = (ticket) => (deps.releaseRun || releaseRun)(ticket);
-  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps: background ? { ...deps, background } : deps });
+  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, program, deps: background ? { ...deps, background } : deps });
   logger.info('analysis', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} files=${files.length} dropped=${data.dropped || 0} charts=${result.charts.length} tables=${result.tables.length}${result.failure ? ` failure=${result.failure}` : ''}`);
   const made = result.okRuns ? result.charts : [];
   const charts = made.slice(0, Math.max(0, MAX_CHARTS - chartsBefore));
