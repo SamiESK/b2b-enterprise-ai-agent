@@ -1,6 +1,6 @@
 # Company skills
 
-Last updated: 2026-12-10 07:00 UTC
+Last updated: 2026-12-10 07:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -85,7 +85,9 @@ fits, or uses the one a library prompt names.
   name, or more parts than it lists), when one part holds more than 10 MB of
   text or unpacks to over 100 times its size, and when a test fill at upload
   fails or takes longer than 3 seconds (the setting `TEMPLATE_TEST_FILL_MS`).
-  The test fill runs in a separate thread, which is stopped at the limit.
+  The test fill runs in a separate thread, which is stopped at the limit; at
+  most 2 run at once (`TEMPLATE_TEST_FILLS_MAX`), and an upload that waits
+  over 10 seconds for one is told the server is busy and to try again.
   The admin sees the placeholders and the text the server found in the file.
   The model sees only the placeholder names, never the template's text.
 - The same checks run again when a file is built from a template, once per

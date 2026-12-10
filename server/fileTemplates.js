@@ -13,6 +13,9 @@ const RATIO_MAX = 100;
 const RATIO_FROM_BYTES = 1024 * 1024;
 const TEST_FILL_MS = 3000;
 const TEST_FILL_START_MS = 30000;
+const TEST_FILLS_MAX = 2;
+const TEST_FILL_WAIT_MS = 10000;
+const TEST_FILL_QUEUE_MAX = 20;
 const TEST_FILL_MEMORY_MB = 512;
 const TEST_FILL_STACK_MB = 0.75;
 const CHECKER_VERSION = 2;
@@ -43,7 +46,8 @@ const REFUSALS = {
   formulas: 'The workbook has a formula that reaches outside the file (DDE, WEBSERVICE, RTD, IMAGE, CALL or REGISTER, or a reference to another workbook). Replace it with its value and upload it again.',
   excel_extras: 'The workbook has charts, pivot tables or slicers, which would be lost when it is filled. Remove them, or keep them in a separate workbook.',
   part_too_big: `A part of the file holds more than ${PART_MAX_BYTES / 1024 / 1024} MB of text, which is too much to fill. Make the document shorter, or split it, and upload it again.`,
-  too_complex: 'The template takes too long to fill. Make it shorter or use fewer placeholders, and upload it again.',
+  too_complex: 'The template took too long to fill in a test run. The server may have been busy: try again in a moment. If it is refused again, make it shorter or use fewer placeholders, and upload it again.',
+  busy: 'The server is checking other templates right now and could not check this one in time. Try again in a moment.',
   cannot_fill: 'The template could not be filled in a test run, so it would fail each time a file is made from it. Open it in Word or Excel, save it again under a new name and upload that copy.',
   unreadable: 'A part of the file is written in a way that cannot be checked. Open the file in Word, Excel or PowerPoint, save it again under a new name and upload that copy.',
   too_many_markers: `A template can have up to ${MARKERS_MAX} placeholders.`,
@@ -506,6 +510,30 @@ function testFillMs(env = process.env) {
 }
 
 const _workers = new Set();
+const _slots = { running: 0, waiting: [] };
+
+function testFillsMax(env = process.env) {
+  const n = parseInt(env.TEMPLATE_TEST_FILLS_MAX, 10);
+  return Number.isInteger(n) && n >= 1 && n <= 16 ? n : TEST_FILLS_MAX;
+}
+
+function _slot(max, waitMs) {
+  if (_slots.running < max) { _slots.running += 1; return Promise.resolve(); }
+  if (_slots.waiting.length >= TEST_FILL_QUEUE_MAX) return Promise.reject(Object.assign(refuse('busy'), { status: 503 }));
+  return new Promise((resolve, reject) => {
+    const w = { resolve, timer: null };
+    w.timer = setTimeout(() => {
+      _slots.waiting.splice(_slots.waiting.indexOf(w), 1);
+      reject(Object.assign(refuse('busy'), { status: 503 }));
+    }, waitMs);
+    _slots.waiting.push(w);
+  });
+}
+
+function _release() {
+  const next = _slots.waiting.shift();
+  if (next) { clearTimeout(next.timer); next.resolve(); } else _slots.running -= 1;
+}
 
 function _runTrial(kind, buf, { ms = testFillMs(), file = path.join(__dirname, 'templateFillWorker.js') } = {}) {
   return new Promise((resolve, reject) => {
@@ -541,14 +569,17 @@ function _runTrial(kind, buf, { ms = testFillMs(), file = path.join(__dirname, '
   });
 }
 
-async function _trialFill(kind, buf, opts) {
+async function _trialFill(kind, buf, { max = testFillsMax(), wait = TEST_FILL_WAIT_MS, ...opts } = {}) {
   if (kind === 'pptx') return;
+  await _slot(max, wait);
   try {
     await _runTrial(kind, buf, opts);
   } catch (e) {
     if (e && e.code === 'template_refused') throw e;
     logger.warn('filegen', `a template failed its test fill (${(e && e.name) || 'error'})`);
     throw refuse('cannot_fill');
+  } finally {
+    _release();
   }
 }
 
@@ -823,9 +854,10 @@ async function generate(spec, template, images = []) {
 }
 
 module.exports = {
-  FILE_MAX_BYTES, UNZIPPED_MAX_BYTES, PART_MAX_BYTES, RATIO_MAX, TEST_FILL_MS, CHECKER_VERSION, testFillMs, ENTRIES_MAX, MARKERS_MAX, KINDS, REFUSALS,
+  FILE_MAX_BYTES, UNZIPPED_MAX_BYTES, PART_MAX_BYTES, RATIO_MAX, TEST_FILL_MS, TEST_FILLS_MAX, CHECKER_VERSION, testFillMs, testFillsMax, ENTRIES_MAX, MARKERS_MAX, KINDS, REFUSALS,
   kindOf, unpack, inspect, docxMarkers, fillDocx, fillXlsx, themeFromPptx, plainSpec, generate,
   __fillChecked: _fillChecked,
   __trialWorkers: () => _workers.size,
+  __trialSlots: () => ({ running: _slots.running, waiting: _slots.waiting.length }),
   __checked: { key: (kind, bytes) => _checkKey(kind, Buffer.from(bytes)), has: (kind, bytes) => _checked.has(_checkKey(kind, Buffer.from(bytes))) },
 };

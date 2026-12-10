@@ -739,6 +739,34 @@ describe('a template that would be slow or fail to fill is refused at upload (#1
     expect(FT.testFillMs({ TEMPLATE_TEST_FILL_MS: 'x' })).toBe(3000);
   }, 60000);
 
+  it('runs at most a set number of test fills at once; one that waits too long is refused as busy', async () => {
+    const marked = Array.from({ length: 20 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const slow = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 300 }, (_, n) => page(n)).join('')}`));
+    const first = reasonOf(() => FT.inspect('a.docx', slow, { testFill: { max: 1, ms: 1500 } }));
+    const t = Date.now();
+    const waited = await (async () => { try { await FT.inspect('a.docx', wordTemplate, { testFill: { max: 1, wait: 200 } }); } catch (e) { return e; } return null; })();
+    expect(waited).toMatchObject({ code: 'template_refused', reason: 'busy', status: 503 });
+    expect(waited.message).toBe(FT.REFUSALS.busy);
+    expect(Date.now() - t).toBeLessThan(1500);
+    expect(await first).toBe('too_complex');
+    expect(FT.__trialSlots()).toEqual({ running: 0, waiting: 0 });
+    expect((await FT.inspect('a.docx', wordTemplate, { testFill: { max: 1, wait: 200 } })).markers).toContain('month');
+    expect(FT.testFillsMax({})).toBe(2);
+    expect(FT.testFillsMax({ TEMPLATE_TEST_FILLS_MAX: '4' })).toBe(4);
+    expect(FT.testFillsMax({ TEMPLATE_TEST_FILLS_MAX: '0' })).toBe(2);
+  }, 60000);
+
+  it('a test fill that waits for a free slot runs once one is free', async () => {
+    const marked = Array.from({ length: 20 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const slow = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 300 }, (_, n) => page(n)).join('')}`));
+    const first = reasonOf(() => FT.inspect('a.docx', slow, { testFill: { max: 1, ms: 500 } }));
+    const second = FT.inspect('a.docx', wordTemplate, { testFill: { max: 1, wait: 20000 } });
+    expect(FT.__trialSlots()).toEqual({ running: 1, waiting: 1 });
+    expect(await first).toBe('too_complex');
+    expect((await second).markers).toContain('month');
+    expect(FT.__trialSlots()).toEqual({ running: 0, waiting: 0 });
+  }, 60000);
+
   it('refuses a template whose test fill fails, with a plain message', async () => {
     const deep = await rezip(wordTemplate, (z) => { z.file('customXml/item1.xml', `<?xml version="1.0"?>${'<a>'.repeat(6000)}${'</a>'.repeat(6000)}`); });
     const e = await refusal('a.docx', deep);
