@@ -1,6 +1,6 @@
 # Code tasks
 
-Last updated: 2026-12-07 19:40 UTC
+Last updated: 2026-12-10 06:05 UTC
 Maintained by: EWP
 Status: draft
 
@@ -92,7 +92,7 @@ PDFs" or "add a watermark to this picture".
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.4.0 (the first published image with output and input files), which is published with the next sandbox release. |
+| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.3.0 or later (the first image with output and input files), which is published with the next sandbox release. |
 
 ## Limits and known issues
 - What the app sends decides what a program can work on:
@@ -130,7 +130,8 @@ PDFs" or "add a watermark to this picture".
   too large to send). A request over the server's limit, from any app,
   gets a plain message: the message is too large to send, attach fewer or
   smaller files (status 413, code `too_large`).
-- The sandbox image must carry the runner from this change (image 1.4.0).
+- The sandbox image must carry the runner from this change (image 1.3.0
+  or later).
   The runner says what it can do in `/health` (`capabilities`, with
   `input_files`). Before a code task with a picture, PDF or Office file, the
   server reads it (kept for one minute). A runner without `input_files`, or

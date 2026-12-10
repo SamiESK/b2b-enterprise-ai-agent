@@ -61,7 +61,7 @@ sudo qm-onprem feature dataAnalysis off
 | `dailyBrief` | The Home card and the morning notification | off |
 | `dataAnalysis` | Calculations and charts in a sandbox | off (being built) |
 | `canvas` | A document beside the chat that the person and the agent change in place (app update needed) | off (being built) |
-| `codeTasks` | Pictures and files made by a short program in the same sandbox. Needs the sandbox image published with the next sandbox release (1.4.0) | off |
+| `codeTasks` | Pictures and files made by a short program in the same sandbox. Needs sandbox image 1.3.0 or later, published with the next sandbox release | off |
 
 - The server applies a change within 30 seconds. Apps follow within about 10
   minutes.

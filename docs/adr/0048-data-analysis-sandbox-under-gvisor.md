@@ -220,7 +220,7 @@ name, and no file is ever written over another. The files are data inside
 the job folder and nothing else changes: the same user per job, no network,
 the same filter and limits. A job that does not ask for this is checked by
 the old rules, unchanged. The runner lists what it can do in `/health`
-(`"capabilities": ["output_files", "input_files"]`, from image 1.4.0). The
+(`"capabilities": ["output_files", "input_files"]`, from image 1.3.0). The
 API reads that before it sends a picture, PDF or Office file, and sends an
 older runner, which would refuse those names, the text files only.
 
