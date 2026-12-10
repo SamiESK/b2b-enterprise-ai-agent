@@ -601,3 +601,146 @@ describe('sub-agents with tool chaining (#226)', () => {
     expect(r.lines.join('\n')).toContain('a job that runs in the background');
   });
 });
+
+describe('sub-agents: review fixes (#226)', () => {
+  const WEB = require_('../webPage.js');
+
+  it('a part that waited for a model slot never runs past the end, and the lookup ends near the deadline', async () => {
+    const ends = [];
+    let first = true;
+    const complete = async (messages, remaining) => {
+      const p = partOf(messages);
+      if (!p) {
+        if (first) { first = false; return reply([call('splitLookup', { parts: ['PART-A find it', 'PART-B find it'] }, 'sp')]); }
+        return reply([]);
+      }
+      ends.push(Date.now() + remaining);
+      await sleep(Math.min(1500, remaining));
+      if (remaining < 1500) throw Object.assign(new Error('timed out'), { code: 'timeout' });
+      return reply([call('searchNotes', { query: p }, `${p}1`)]);
+    };
+    const t0 = Date.now();
+    const r = await runSteps({ ...base(), deadlineMs: 2000, split: SP.make({ companyId: 'gate-co', env: { SUBAGENTS_MAX_PARALLEL: '1' } }), deps: { token: null, svc, complete } });
+    const took = Date.now() - t0;
+    expect(took).toBeLessThan(2300);
+    for (const e of ends) expect(e).toBeLessThanOrEqual(t0 + 2000 - 250 + 20);
+    expect(ends).toHaveLength(1);
+    expect(r.lines.join('\n')).toContain('Part 2 of 2 ("PART-B find it"): it ran out of time');
+  });
+
+  it('a part that waited gets the time left after the wait, not before it', async () => {
+    const seen = [];
+    let first = true;
+    const complete = async (messages, remaining) => {
+      const p = partOf(messages);
+      if (!p) {
+        if (first) { first = false; return reply([call('splitLookup', { parts: ['PART-A find it', 'PART-B find it'] }, 'sp')]); }
+        return reply([]);
+      }
+      seen.push({ p, at: Date.now(), remaining });
+      if (seen.filter((x) => x.p === p).length === 1) { await sleep(400); return reply([call('searchNotes', { query: p }, `${p}1`)]); }
+      return reply([]);
+    };
+    const t0 = Date.now();
+    await runSteps({ ...base(), deadlineMs: 3000, split: SP.make({ companyId: 'gate-co2', env: { SUBAGENTS_MAX_PARALLEL: '1' } }), deps: { token: null, svc, complete } });
+    const b = seen.find((x) => x.p === 'B');
+    expect(b.at - t0).toBeGreaterThanOrEqual(390);
+    for (const x of seen) expect(x.at + x.remaining).toBeLessThanOrEqual(t0 + 3000 - 250 + 20);
+  });
+
+  it('model calls from parts also wait for a server-wide slot shared by all companies (env)', async () => {
+    expect(SP.maxParallelTotal({})).toBe(32);
+    expect(SP.maxParallelTotal({ SUBAGENTS_MAX_PARALLEL_TOTAL: '3' })).toBe(3);
+    expect(SP.maxParallelTotal({ SUBAGENTS_MAX_PARALLEL_TOTAL: '0' })).toBe(32);
+    expect(SP.maxParallelTotal({ SUBAGENTS_MAX_PARALLEL_TOTAL: '9999' })).toBe(256);
+    const all = { inFlight: 0, max: 0 };
+    const counted = () => {
+      const m = fakeModel({ parts: ['PART-A', 'PART-B'], delays: { A: 150, B: 150 } });
+      const complete = async (messages, remaining, tools) => {
+        if (!partOf(messages)) return m.complete(messages, remaining, tools);
+        all.inFlight++; all.max = Math.max(all.max, all.inFlight);
+        try { return await m.complete(messages, remaining, tools); } finally { all.inFlight--; }
+      };
+      return complete;
+    };
+    const env = { SUBAGENTS_MAX_PARALLEL_TOTAL: '2' };
+    const t0 = Date.now();
+    const [r1, r2] = await Promise.all([
+      runSteps({ ...base(), split: SP.make({ companyId: 'co-one', env }), deps: { token: null, svc, complete: counted() } }),
+      runSteps({ ...base(), split: SP.make({ companyId: 'co-two', env }), deps: { token: null, svc, complete: counted() } }),
+    ]);
+    expect(all.max).toBe(2);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(300);
+    for (const r of [r1, r2]) expect(r.lines.filter((l) => /^Part \d of 2 \(.*\):$/.test(l))).toHaveLength(2);
+    expect(SP._internal._slots.size).toBe(0);
+  });
+
+  it('the server-wide slot is taken after the company slot and both are given back', async () => {
+    const gate = SP._internal.gateFor('co-x', 4, 1);
+    const slow = gate(() => sleep(200), Date.now() + 1000);
+    await expect(SP._internal.gateFor('co-y', 4, 1)(async () => 'x', Date.now() + 50)).rejects.toMatchObject({ code: 'busy', message: /on this server/ });
+    await slow;
+    expect(SP._internal._slots.size).toBe(0);
+    expect(await SP._internal.gateFor('co-y', 4, 1)(async () => 'y', Date.now() + 50)).toBe('y');
+  });
+
+  it('SUBAGENTS_MAX_PARALLEL is read like the other settings', () => {
+    expect(SP.maxParallel({ SUBAGENTS_MAX_PARALLEL: '0' })).toBe(8);
+    expect(SP.maxParallel({ SUBAGENTS_MAX_PARALLEL: 'many' })).toBe(8);
+    expect(SP.maxParallel({ SUBAGENTS_MAX_PARALLEL: '500' })).toBe(64);
+  });
+
+  it('parts share one list of background jobs: the same job is not started twice', async () => {
+    let started = 0;
+    const src = { ...fakeSource(), jobs: true, where: (fn) => ({ sourceId: 'erp', tool: fn }), run: async (name) => { started++; await sleep(100); return { source: 'ERP', tool: name, job: { id: `job-${started}` } }; } };
+    const m = fakeModel({ parts: ['PART-A', 'PART-B'], partScript: (p, k) => reply(k === 1 ? [call(ERP, { q: p }, `${p}e`)] : []) });
+    const r = await runSteps({ ...base(), orgTools: src, split: SP.make({ companyId: CO }), deps: { token: null, svc, complete: m.complete } });
+    expect(started).toBe(1);
+    expect(r.pending).toHaveLength(1);
+    expect(r.steps.filter((s) => /^p\ds1$/.test(s.id)).map((s) => s.state).sort()).toEqual(['done', 'fail']);
+  });
+
+  it('a part that ends on its own just before the end is not said to have run out of time', async () => {
+    const sp = SP.make({ companyId: CO, run: async ({ lookup, idPrefix, endBy, onOutOfTime }) => {
+      await sleep(Math.max(0, endBy - Date.now() - 100));
+      if (/two/.test(lookup)) onOutOfTime();
+      return { lines: [`found ${lookup}`], steps: [{ id: `${idPrefix}s1`, state: 'done', label: 'x' }], toolsUsed: [] };
+    } });
+    const out = await sp.run({ parts: ['one', 'two'] }, { deadline: Date.now() + 800 });
+    expect(out.lines[0]).toBe('Part 1 of 2 ("one"):');
+    expect(out.lines.join('\n')).toContain('Part 2 of 2 ("two") (it ran out of time');
+    expect(out.steps.filter((s) => /^p\d$/.test(s.id)).map((s) => s.state)).toEqual(['done', 'fail']);
+  });
+
+  it('a lookup says when it stopped because of the deadline, and only then', async () => {
+    let k = 0;
+    const done = async () => reply(k++ === 0 ? [call('searchNotes', { query: 'x' }, 'n1')] : []);
+    let late = false;
+    await runSteps({ ...base(), lookup: null, onOutOfTime: () => { late = true; }, deps: { token: null, svc, complete: done } });
+    expect(late).toBe(false);
+    const slow = async () => { await sleep(700); return reply([call('searchNotes', { query: 'x' }, `n${k++}`)]); };
+    await runSteps({ ...base(), lookup: null, deadlineMs: 1000, onOutOfTime: () => { late = true; }, deps: { token: null, svc, complete: slow } });
+    expect(late).toBe(true);
+  });
+
+  it('parts reading images at the same time stay within the image limit of a turn', async () => {
+    const links = ['a', 'b', 'c', 'd'].map((x) => `https://example.com/${x}.png`);
+    const asked = [];
+    const readWebPage = async (url, { images }) => {
+      asked.push(images);
+      await sleep(50);
+      if (!images) throw new Error('Only 3 linked images can be used in one answer.');
+      return { url, image: { buffer: Buffer.from('x'), mime: 'image/png' }, text: 'an image' };
+    };
+    const m = fakeModel({ parts: ['PART-A', 'PART-B', 'PART-C', 'PART-D'], partScript: (p, k) => reply(k === 1 ? [call('readWebPage', { url: links['ABCD'.indexOf(p)] }, `${p}w`)] : []) });
+    const pages = WEB.MAX_PAGES_PER_TURN;
+    WEB.MAX_PAGES_PER_TURN = 10;
+    let r;
+    try {
+      r = await runSteps({ ...base(), webPages: { allowedText: links.join(' '), files: true }, split: SP.make({ companyId: CO, env: { SUBAGENTS_TOOL_CALLS: '12' } }), deps: { token: null, svc, complete: m.complete, readWebPage } });
+    } finally { WEB.MAX_PAGES_PER_TURN = pages; }
+    expect(asked).toHaveLength(4);
+    expect(asked.filter(Boolean)).toHaveLength(WEB.MAX_IMAGES_PER_TURN);
+    expect(r.webImages.length).toBeLessThanOrEqual(WEB.MAX_IMAGES_PER_TURN);
+  });
+});

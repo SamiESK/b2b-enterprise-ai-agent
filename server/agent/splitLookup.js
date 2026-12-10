@@ -11,8 +11,9 @@ const PART_ROUNDS = 3;
 const PART_STEPS = 4;
 const PART_MAX_CHARS = 400;
 const END_MARGIN_MS = 250;
-const LATE_MS = 600;
 const DEFAULT_PARALLEL = 8;
+const DEFAULT_PARALLEL_TOTAL = 32;
+const TOTAL_KEY = '\u0000server';
 const DEFAULT_SOURCE_PARALLEL = 2;
 const LABEL = 'steps-part';
 const LABEL_MAX = 80;
@@ -47,10 +48,8 @@ const _env = (env, name, dflt, min, max) => {
   return Number.isFinite(n) && n >= min ? Math.min(n, max) : dflt;
 };
 
-function maxParallel(env = process.env) {
-  const n = parseInt(env && env.SUBAGENTS_MAX_PARALLEL, 10);
-  return n > 0 ? n : DEFAULT_PARALLEL;
-}
+const maxParallel = (env = process.env) => _env(env, 'SUBAGENTS_MAX_PARALLEL', DEFAULT_PARALLEL, 1, 64);
+const maxParallelTotal = (env = process.env) => _env(env, 'SUBAGENTS_MAX_PARALLEL_TOTAL', DEFAULT_PARALLEL_TOTAL, 1, 256);
 
 const maxSourceParallel = (env = process.env) => _env(env, 'SUBAGENTS_SOURCE_PARALLEL', DEFAULT_SOURCE_PARALLEL, 1, 64);
 
@@ -63,7 +62,7 @@ function answerBudget(env = process.env) {
 
 const _slots = new Map();
 
-function _acquire(key, limit, deadline) {
+function _acquire(key, limit, deadline, busy = 'too many lookups are running for this organization right now') {
   let s = _slots.get(key);
   if (!s) { s = { busy: 0, queue: [] }; _slots.set(key, s); }
   const release = () => {
@@ -78,17 +77,24 @@ function _acquire(key, limit, deadline) {
     const t = setTimeout(() => {
       const i = s.queue.indexOf(go);
       if (i >= 0) s.queue.splice(i, 1);
-      reject(Object.assign(new Error('too many lookups are running for this organization right now'), { code: 'busy' }));
+      reject(Object.assign(new Error(busy), { code: 'busy' }));
     }, Math.max(0, deadline - Date.now()));
     if (t.unref) t.unref();
     s.queue.push(go);
   });
 }
 
-function gateFor(key, limit) {
+function gateFor(key, limit, total = null) {
   return async (fn, deadline) => {
     const release = await _acquire(key, limit, deadline);
-    try { return await fn(); } finally { release(); }
+    let all = null;
+    try {
+      if (total) all = await _acquire(TOTAL_KEY, total, deadline, 'too many lookups are running on this server right now');
+      return await fn();
+    } finally {
+      if (all) all();
+      release();
+    }
   };
 }
 
@@ -105,7 +111,7 @@ function _why(settled, late, r) {
 
 function make({ companyId, env = process.env, run = runSteps } = {}) {
   const co = String(companyId || '');
-  const gate = gateFor(co, maxParallel(env));
+  const gate = gateFor(co, maxParallel(env), maxParallelTotal(env));
   const sourceGate = gateFor(`${co}/sources`, maxSourceParallel(env));
   return {
     schema: SCHEMA,
@@ -124,6 +130,9 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
       const end = deadline - END_MARGIN_MS;
       const share = Math.floor(SL.LINES_MAX_CHARS / n);
       const t0 = Date.now();
+      const jobs = Array.isArray(base.pendingJobs) ? base.pendingJobs.slice() : [];
+      const seed = jobs.length;
+      const ranOut = parts.map(() => false);
       const head = (i) => ({ id: `p${i + 1}`, part: i + 1, label: clip(`Part ${i + 1} of ${n}: ${parts[i]}`) });
       parts.forEach((_p, i) => emit({ ...head(i), state: 'run' }));
 
@@ -141,18 +150,20 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
         budget,
         paidCalls: 1,
         idPrefix: `p${i + 1}`,
+        pendingJobs: jobs,
+        onOutOfTime: () => { ranOut[i] = true; },
         onStep: (s) => emit({ ...s, part: i + 1 }),
-      }).then((r) => ({ r, at: Date.now() }))));
+      })));
       budget.calls += reserve;
 
-      const lines = [], steps = [], toolsUsed = new Set(), pending = [];
+      const lines = [], steps = [], toolsUsed = new Set(), pending = jobs.slice(seed);
       if (asked.length > n) {
         lines.push(`(The lookup was split into ${asked.length} parts and only the first ${n} were looked up: tell the user the rest was not looked up.)`);
       }
       const outcome = [], results = [];
       settled.forEach((s, i) => {
-        const r = s.status === 'fulfilled' ? s.value.r : null;
-        const late = s.status === 'fulfilled' && s.value.at >= end - LATE_MS;
+        const r = s.status === 'fulfilled' ? s.value : null;
+        const late = s.status === 'fulfilled' && ranOut[i];
         const title = `Part ${i + 1} of ${n} ("${san(parts[i])}")`;
         const ok = !!(r && r.lines.length) && !late;
         if (r && r.lines.length) {
@@ -168,7 +179,6 @@ function make({ companyId, env = process.env, run = runSteps } = {}) {
         if (r) {
           steps.push(...r.steps.map((x) => ({ ...x, part: i + 1 })));
           r.toolsUsed.forEach((t) => toolsUsed.add(t));
-          if (r.pending) pending.push(...r.pending);
         }
         if (s.status === 'rejected') logger.warn('steps', `part ${i + 1} of ${n} failed: ${s.reason && s.reason.message}`);
         outcome.push(ok ? 'done' : 'not done');
@@ -191,4 +201,4 @@ async function forTurn(company, { isOn, env = process.env } = {}) {
   return on ? make({ companyId: company.id, env }) : null;
 }
 
-module.exports = { forTurn, make, maxParallel, maxSourceParallel, answerBudget, SCHEMA, PROMPT, FEATURE, MIN_PARTS, MAX_PARTS, PART_ROUNDS, PART_STEPS, LABEL, _internal: { _acquire, gateFor, cleanParts, _slots } };
+module.exports = { forTurn, make, maxParallel, maxParallelTotal, maxSourceParallel, answerBudget, SCHEMA, PROMPT, FEATURE, MIN_PARTS, MAX_PARTS, PART_ROUNDS, PART_STEPS, LABEL, _internal: { _acquire, gateFor, cleanParts, _slots, TOTAL_KEY } };
