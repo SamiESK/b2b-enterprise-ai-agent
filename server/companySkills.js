@@ -538,9 +538,8 @@ function _programPart(sk, { analysis = false } = {}) {
   const sc = sk.script;
   if (!sc || !sc.code) return '';
   if (!analysis) return 'PROGRAM: this skill comes with a program the organization approved, and data analysis is turned off for this organization: say so if the task needs it.';
-  const reads = (sc.inputs || []).length ? ` It reads ${sc.inputs.map((k) => _cell(k, 20)).join(' or ')} data` : '';
-  const cols = (sc.columns || []).length ? ` with the columns ${sc.columns.slice(0, 20).map((c) => JSON.stringify(_cell(c, 60))).join(', ')}` : '';
-  return `PROGRAM: this skill comes with a program the organization approved.${reads}${reads ? `${cols}.` : ''} Set ANALYZE for the calculation: the approved program runs first in the sandbox on the attached data.`;
+  const reads = (sc.inputs || []).length ? ` It reads ${sc.inputs.map((k) => _cell(k, 20)).join(' or ')} data.` : '';
+  return `PROGRAM: this skill comes with a program the organization approved.${reads} Set ANALYZE for the calculation: the approved program runs first in the sandbox on the attached data.`;
 }
 
 function skillBlock(sk, opts = {}) {

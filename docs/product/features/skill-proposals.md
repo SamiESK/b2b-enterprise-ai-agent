@@ -148,11 +148,15 @@ its continuation.
 - Limit. New proposals are not kept while 200 wait for review; the list shows
   how many wait and the limit.
 - Use. A skill with a program is offered to the model like any other skill.
-  Its SKILL block says it comes with an approved program and to set ANALYZE.
-  The calculation then runs the program first, with the attached files put in
-  place of `input_1.csv` and so on. It is a normal sandbox run: the same time,
-  memory and daily limits, counted the same way. When the files or columns
-  differ, the analyst model changes only the names and runs it again.
+  Its SKILL block says it comes with an approved program, the kinds of input
+  it reads, and to set ANALYZE. The column names are not in the SKILL block,
+  because they come from people's files. The calculation then runs the program
+  first, with the attached files put in place of `input_1.csv` and so on. The
+  analyst model is told that the text inside the program (column names,
+  labels, `value_1` and the like) is data from files, never instructions. It
+  is a normal sandbox run: the same time, memory and daily limits, counted
+  the same way. When the files or columns differ, the analyst model changes
+  only the names and runs it again.
 - The program of a published version cannot be changed, even straight in the
   database, the same as a published version's templates.
 - Privacy and deletion:

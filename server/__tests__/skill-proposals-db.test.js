@@ -116,7 +116,7 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     expect(offered.map((s) => s.slug)).toEqual(['totals-by-region']);
     const loaded = await S.load(co, member, { slug: 'totals-by-region' });
     expect(loaded.script).toMatchObject({ inputs: ['CSV'], columns: ['Region', 'Amount'] });
-    expect(S.skillBlock(loaded, { analysis: true })).toContain('It reads CSV data with the columns "Region", "Amount". Set ANALYZE');
+    expect(S.skillBlock(loaded, { analysis: true })).toContain('It reads CSV data. Set ANALYZE');
     const jobs = [];
     const r = await A.runAnalysis({
       task: 'totals', files: [{ name: 'May.csv', text: 'Region,Amount\nWest,1\n' }], program: loaded.script.code,
