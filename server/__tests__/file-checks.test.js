@@ -168,6 +168,72 @@ describe('made Office files', () => {
     for (const [type, data] of Object.entries(good)) expect(C.officeType(data)).toEqual({ type });
   });
 
+  it('add-ins (web extensions) are refused by relationship, content type and part', () => {
+    const MS = 'http://schemas.microsoft.com/office/2011/relationships/';
+    const bad = {
+      'panes_rel.docx': makeOffice('docx', { '_rels/.rels': rel(`<Relationship Id="r9" Type="${MS}webextensiontaskpanes" Target="word/taskpanes.xml"/>`) }),
+      'addin_rel.xlsx': makeOffice('xlsx', { 'xl/_rels/workbook.xml.rels': rel(`<Relationship Id="r9" Type="${MS}webextension" Target="addin1.xml"/>`) }),
+      'addin_part.pptx': makeOffice('pptx', { 'ppt/webextensions/webextension1.xml': '<we:webextension/>' }),
+      'addin_type.docx': makeOffice('docx', {}, { typesExtra: '<Override PartName="/word/addin1.xml" ContentType="application/vnd.ms-office.webextension+xml"/>' }),
+      'panes_type.xlsx': makeOffice('xlsx', {}, { typesExtra: '<Override PartName="/xl/panes.xml" ContentType="application/vnd.ms-office.webextensiontaskpanes+xml"/>' }),
+    };
+    for (const [name, data] of Object.entries(bad)) expect([name, C.officeType(data)]).toEqual([name, { reason: 'office_active' }]);
+  });
+
+  it('a DOCTYPE or CDATA is found in UTF-16 parts too', () => {
+    const doctype = '<!DOCTYPE x [<!ENTITY e SYSTEM "https://example.com">]><w:document>&e;</w:document>';
+    const cdata = '<w:document><w:instrText><![CDATA[DDEAUTO x]]></w:instrText></w:document>';
+    const be = (t) => Buffer.from(t, 'utf16le').swap16();
+    const bad = {
+      le_bom: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(doctype, 'utf16le')]),
+      le: Buffer.from(doctype, 'utf16le'),
+      be_bom: Buffer.concat([Buffer.from([0xfe, 0xff]), be(cdata)]),
+      be: be(cdata),
+      utf32: Buffer.concat([Buffer.from([0xff, 0xfe, 0, 0]), Buffer.from([...doctype].flatMap((ch) => [ch.charCodeAt(0), 0, 0, 0]))]),
+    };
+    for (const [name, xml] of Object.entries(bad)) expect([name, C.officeType(makeOffice('docx', {}, { mainXml: xml }))]).toEqual([name, { reason: 'unchecked' }]);
+    expect(C.officeType(makeOffice('docx', {}, { mainXml: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('<w:document>x</w:document>', 'utf16le')]) }))).toEqual({ type: 'docx' });
+  });
+
+  it('comments and instructions are skipped exactly as before', () => {
+    const cases = {
+      pi: ['<w:document><w:instrText>D<?x y?>DE x</w:instrText></w:document>', 'office_active'],
+      open_comment: ['<w:document><!-- <w:instrText>D<?x?>DE x</w:instrText></w:document>', 'office_active'],
+      open_pi: ['<w:document><? <w:instrText>D<!-- y -->DE x</w:instrText></w:document>', 'office_active'],
+      hidden: ['<w:document><!-- <w:instrText>DDE x</w:instrText> --></w:document>', null],
+      arrow: ['<w:document><!--><w:instrText>DDE x</w:instrText>--></w:document>', null],
+    };
+    for (const [name, [xml, why]] of Object.entries(cases)) {
+      expect([name, C.officeType(makeOffice('docx', {}, { mainXml: xml }))]).toEqual([name, why ? { reason: why } : { type: 'docx' }]);
+    }
+  });
+
+  it('the check stays fast on parts built to slow it down', () => {
+    const timed = (kind, xml) => {
+      const data = makeOffice(kind, kind === 'xlsx' ? { 'xl/worksheets/sheet1.xml': xml } : {}, kind === 'docx' ? { mainXml: xml } : {});
+      const t = Date.now();
+      return [C.officeType(data), Date.now() - t];
+    };
+    for (const filler of ['<!--', '<?', '<!--<?']) {
+      const [got, took] = timed('docx', `<w:document>${filler.repeat(1_000_000)}`);
+      expect([filler, got]).toEqual([filler, { type: 'docx' }]);
+      expect(took).toBeLessThan(1000);
+    }
+    for (const [kind, filler] of [['docx', '<w:instrText '], ['docx', '<w:instrText>'], ['docx', 'instr="'], ['xlsx', '<f '], ['xlsx', '<definedName '], ['xlsx', '<x:f '], ['xlsx', '<f>']]) {
+      const [got, took] = timed(kind, `<w:document>${filler.repeat(Math.floor(4_000_000 / filler.length))}`);
+      expect([filler, got]).toEqual([filler, { type: kind }]);
+      expect(took).toBeLessThan(3000);
+    }
+    const [got, took] = timed('docx', `<w:document>${'<!--'.repeat(1_000_000)}--><w:instrText>DDE x</w:instrText>`);
+    expect(got).toEqual({ reason: 'office_active' });
+    expect(took).toBeLessThan(1000);
+  });
+
+  it('a part over the part cap is not checked', () => {
+    expect(C.officeType(makeOffice('docx', { 'word/media/big.png': Buffer.alloc(32_000_001) }))).toEqual({ reason: 'unchecked' });
+    expect(C.officeType(makeOffice('docx', { 'word/media/fits.png': Buffer.alloc(1000) }))).toEqual({ type: 'docx' });
+  });
+
   it('the type the runner named must match what the file is', () => {
     expect(C.contentCheck('docx', makeOffice('xlsx'))).toBe('type');
     expect(C.contentCheck('xlsx', makeOffice('xlsx'))).toBe(null);
@@ -227,6 +293,9 @@ describe('made CSV and SVG files', () => {
       '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url(https://example.com/a)"/></svg>',
       '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>',
       '<?xml version="1.0" encoding="utf-7"?><svg xmlns="http://www.w3.org/2000/svg"/>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:image-set(\'https://example.com/a.png\' 1x)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><style>rect { background: -webkit-image-set("a.png" 1x) }</style></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:IMAGE-SET (&quot;a.png&quot; 1x)"/></svg>',
     ];
     for (const t of bad) expect([t, C.contentCheck('svg', Buffer.from(t))]).toEqual([t, 'svg_active']);
     const ok = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><clipPath id="p1"><rect/></clipPath></defs><g clip-path="url(#p1)"><use xlink:href="#p1"/></g><image href="data:image/png;base64,iVBORw0KGgo="/></svg>';

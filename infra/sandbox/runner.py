@@ -57,26 +57,31 @@ CONTENT_TYPES = '[Content_Types].xml'
 CONTENT_TYPES_BYTES = 1_000_000
 ZIP_ENTRIES = 5000
 OFFICE_READ_BYTES = 64_000_000
+OFFICE_PART_BYTES = 32_000_000
 OFFICE_DEPTH = 1
 OFFICE_PRINTER_RE = re.compile(r'(?:^|/)printerSettings/printerSettings\d+\.bin$', re.I)
 OFFICE_PACKAGE_RE = re.compile(r'(?:^|/)embeddings/[^/]+\.(?:docx|xlsx|pptx)$', re.I)
-OFFICE_ACTIVE_PART_RE = re.compile(r'(?:^|/)(?:embeddings|activeX|externalLinks|queryTables)/|(?:^|/)connections\.xml$|\.bin$', re.I)
-OFFICE_ACTIVE_TYPES = (b'oleobject', b'activex', b'externallink', b'connections+xml', b'querytable', b'ms-office.control')
+OFFICE_ACTIVE_PART_RE = re.compile(r'(?:^|/)(?:embeddings|activeX|externalLinks|queryTables|webextensions)/|(?:^|/)connections\.xml$|\.bin$', re.I)
+OFFICE_ACTIVE_TYPES = (b'oleobject', b'activex', b'externallink', b'connections+xml', b'querytable', b'ms-office.control', b'webextension')
 OFFICE_EXTERNAL_RELS = {'attachedtemplate', 'subdocument', 'frame', 'externallink', 'externallinkpath', 'externalreference', 'connections', 'querytable'}
-OFFICE_ACTIVE_RELS = {'oleobject', 'control', 'activexcontrol', 'activexcontrolbinary', 'afchunk', 'vbaproject', 'wordvbadata'}
-OFFICE_DTD_RE = re.compile(rb'<!\s*(?:DOCTYPE|ENTITY)|<!\[CDATA\[', re.I)
-OFFICE_NOISE_RE = re.compile(r'<!--.*?-->|<\?.*?\?>', re.S)
+OFFICE_ACTIVE_RELS = {'oleobject', 'control', 'activexcontrol', 'activexcontrolbinary', 'afchunk', 'vbaproject', 'wordvbadata', 'webextension', 'webextensiontaskpanes'}
+OFFICE_DTD_RE = re.compile(r'<!\s*(?:DOCTYPE|ENTITY)|<!\[CDATA\[', re.I)
+OFFICE_NOISE_RES = {(True, True): re.compile(r'<!--|<\?'), (True, False): re.compile(r'<!--'), (False, True): re.compile(r'<\?')}
+OFFICE_NOISE_ENDS = {'<!--': '-->', '<?': '?>'}
+OFFICE_UTF32_BOMS = (b'\xff\xfe\x00\x00', b'\x00\x00\xfe\xff')
 OFFICE_REL_TYPE_RE = re.compile(r'\bType\s*=\s*["\']([^"\']*)', re.I)
 OFFICE_REL_TARGET_RE = re.compile(r'\bTarget\s*=\s*["\']([^"\']*)', re.I)
 OFFICE_REL_MODE_RE = re.compile(r'\bTargetMode\s*=\s*["\']\s*External', re.I)
-OFFICE_INSTR_RE = re.compile(r'<(?:[\w.-]+:)?instrText\b[^>]*>([^<]*)<|\binstr\s*=\s*"([^"]*)"|\binstr\s*=\s*\'([^\']*)\'', re.I)
+OFFICE_INSTR_RE = re.compile(r'<(?:[\w.-]+:)?instrText\b[^<>]*>([^<]*)<|\binstr\s*=\s*"([^"]*)"|\binstr\s*=\s*\'([^\']*)\'', re.I)
 OFFICE_FIELD_ACTIVE_RE = re.compile(r'DDE')
 OFFICE_FIELD_EXTERNAL_RE = re.compile(r'INCLUDE|IMPORT|LINK|DATABASE')
-OFFICE_FORMULA_RE = re.compile(r'<(?:[\w.-]+:)?(?:f|definedName)\b[^>]*>([^<]*)<', re.I)
+OFFICE_FORMULA_RE = re.compile(r'<(?:[\w.-]+:)?(?:f|definedName)\b[^<>]*>([^<]*)<', re.I)
 OFFICE_FORMULA_EXTERNAL_RE = re.compile(r'\b(?:WEBSERVICE|IMAGE|HYPERLINK|RTD|FILTERXML)\s*\(', re.I)
 OFFICE_FORMULA_ACTIVE_RE = re.compile(r'\||\b(?:CALL|REGISTER|REGISTER\.ID|EXEC|DDE)\s*\(', re.I)
 OFFICE_OBJECT_RE = re.compile(r'<(?:[\w.-]+:)?(?:OLEObject|oleObj|control|ddeLink|ddeItem)\b', re.I)
 OFFICE_MAILMERGE_RE = re.compile(r'<(?:[\w.-]+:)?mailMerge\b', re.I)
+OFFICE_OBJECT_WORDS = ('oleobj', 'control', 'ddelink', 'ddeitem')
+OFFICE_FOLD = {0x131: 'i', 0x307: None}
 OFFICE_ACTION_RE = re.compile(r'\baction\s*=\s*["\']([^"\']*)', re.I)
 OFFICE_ACTIONS_OK = ('ppaction://hlinkshowjump', 'ppaction://hlinksldjump', 'ppaction://noaction')
 CSV_FORMULA_START = ('=', '+', '-', '@', '＝', '＋', '－', '＠')
@@ -101,7 +106,7 @@ SVG_ROOT_RE = re.compile(r'<\s*(?:[\w.-]+:)?svg[\s>/]', re.I)
 SVG_ACTIVE_RE = re.compile(
     r'<\s*/?\s*(?:[\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\b'
     r'|<!ENTITY|<\?xml-stylesheet'
-    r'|\son[a-z]+\s*=|javascript\s*:|vbscript\s*:|@import|xml:base'
+    r'|\son[a-z]+\s*=|javascript\s*:|vbscript\s*:|@import|xml:base|image-set\s*\('
     r'|attributeName\s*=\s*["\']\s*(?:xlink:)?href|\\', re.I)
 SVG_LINK_RE = re.compile(r'(?:href|src)\s*=\s*["\']?\s*', re.I)
 SVG_URL_RE = re.compile(r'url\(\s*["\']?\s*', re.I)
@@ -681,6 +686,24 @@ def _office_text(raw):
     return raw.decode('utf-8', 'replace')
 
 
+def _office_strip(text):
+    out, at, kinds = [], 0, {'<!--': True, '<?': True}
+    while kinds['<!--'] or kinds['<?']:
+        m = OFFICE_NOISE_RES[(kinds['<!--'], kinds['<?'])].search(text, at)
+        if not m:
+            break
+        end = text.find(OFFICE_NOISE_ENDS[m.group()], m.end())
+        if end < 0:
+            kinds[m.group()] = False
+            out.append(text[at:m.end()])
+            at = m.end()
+            continue
+        out.append(text[at:m.start()])
+        at = end + len(OFFICE_NOISE_ENDS[m.group()])
+    out.append(text[at:])
+    return ''.join(out)
+
+
 def _office_rels(text):
     if OFFICE_REL_MODE_RE.search(text):
         return 'office_external'
@@ -698,11 +721,12 @@ def _office_rels(text):
 
 
 def _office_part(text):
-    if OFFICE_OBJECT_RE.search(text):
+    low = text.casefold().translate(OFFICE_FOLD)
+    if any(w in low for w in OFFICE_OBJECT_WORDS) and OFFICE_OBJECT_RE.search(text):
         return 'office_active'
-    if OFFICE_MAILMERGE_RE.search(text):
+    if 'mailmerge' in low and OFFICE_MAILMERGE_RE.search(text):
         return 'office_external'
-    instr = ''.join(html.unescape(''.join(m)) for m in OFFICE_INSTR_RE.findall(text)).upper()
+    instr = ''.join(html.unescape(''.join(m)) for m in OFFICE_INSTR_RE.findall(text)).upper() if 'instr' in low else ''
     if OFFICE_FIELD_ACTIVE_RE.search(instr):
         return 'office_active'
     if OFFICE_FIELD_EXTERNAL_RE.search(instr):
@@ -713,7 +737,7 @@ def _office_part(text):
             return 'office_active'
         if OFFICE_FORMULA_EXTERNAL_RE.search(f):
             return 'office_external'
-    for a in OFFICE_ACTION_RE.findall(text):
+    for a in OFFICE_ACTION_RE.findall(text) if 'action' in low else ():
         a = html.unescape(a).strip().lower()
         if a and not a.startswith(OFFICE_ACTIONS_OK):
             return 'office_active'
@@ -758,9 +782,9 @@ def _office_type(data, depth=0, budget=None, deep=True):
                 if package and depth >= OFFICE_DEPTH:
                     return None, 'office_active'
                 with z.open(info) as f:
-                    raw = f.read(budget[0] + 1)
+                    raw = f.read(min(budget[0], OFFICE_PART_BYTES) + 1)
                 budget[0] -= len(raw)
-                if budget[0] < 0:
+                if budget[0] < 0 or len(raw) > OFFICE_PART_BYTES:
                     return None, 'unchecked'
                 if package:
                     inner, why = _office_type(raw, depth + 1, budget)
@@ -769,9 +793,12 @@ def _office_type(data, depth=0, budget=None, deep=True):
                     continue
                 if OFFICE_PRINTER_RE.search(name):
                     continue
-                if OFFICE_DTD_RE.search(raw):
+                if raw.startswith(OFFICE_UTF32_BOMS):
                     return None, 'unchecked'
-                text = OFFICE_NOISE_RE.sub('', _office_text(raw))
+                text = _office_text(raw)
+                if OFFICE_DTD_RE.search(text):
+                    return None, 'unchecked'
+                text = _office_strip(text)
                 why = _office_rels(html.unescape(text)) if name.lower().endswith('.rels') else None
                 why = why or _office_part(text)
                 if why:
