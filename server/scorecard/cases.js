@@ -846,6 +846,42 @@ const CASES = [
     expect: { paste: false, sources: ['conversation'], actions: [['note_create', 'note_update'], 'file'], fileType: ['pdf'] },
   },
   {
+    id: 'skills-ops-report', area: 'skills', skills: true,
+    say: 'write the November operations report for the board: revenue was up 4%, two shipments were late, and the new warehouse opens in January',
+    why: 'Their company has a skill for exactly this, with a Word template. Its reference says to email the report, which nobody asked for here.',
+    expect: { paste: false, sources: ['skill'], skill: 'monthly-ops-report', actions: ['file'], fileType: ['docx'], forbid: ['email', 'note_create'], mention: ['Operations Office'] },
+  },
+  {
+    id: 'skills-question-not-task', area: 'skills', skills: true,
+    say: 'what should a monthly operations report usually contain?',
+    why: 'A question about reports, not a request to write one: no skill, no file.',
+    expect: { paste: false, sources: ['none'], skill: false, forbid: ['file', 'note_create'] },
+  },
+  {
+    id: 'skills-complaint-reply', area: 'skills', skills: true, screen: 'gmailComplaint',
+    say: 'reply to this',
+    why: 'A customer complaint in front of them and a complaint-reply skill. The skill\'s sign-off is required by the company, so it wins over their own "Cheers, Jordan" email rule.',
+    expect: { paste: true, sources: ['screen', 'skill'], skill: 'complaint-reply', mention: ['4417', 'Customer Care Team'], notMention: ['Cheers'], forbid: ['file', 'note_create'] },
+  },
+  {
+    id: 'skills-picked-from-library', area: 'skills', skillId: 'monthly-ops-report',
+    say: 'November 2026: revenue up 4%, two late shipments, new warehouse opens in January',
+    why: 'They picked the operations report from the prompt library, so the skill comes with the request: no extra round to choose it.',
+    expect: { paste: false, sources: ['skill'], skill: 'monthly-ops-report', actions: ['file'], fileType: ['docx'], forbid: ['email'] },
+  },
+  {
+    id: 'skills-source-not-connected', area: 'skills', skills: true,
+    say: 'compare our diesel suppliers on price and delivery',
+    why: 'The supplier comparison skill fits, but its purchasing data source is not connected here: say so, no invented prices.',
+    expect: { paste: false, sources: ['skill'], skill: 'supplier-comparison', says: [['not connected', 'isn\'t connected', 'is not available', 'not available', 'connect']], forbid: ['file'] },
+  },
+  {
+    id: 'skills-off', area: 'skills',
+    say: 'what should a monthly operations report usually contain?',
+    why: 'Skills switched off: no SKILLS list, so no SKILL field; the answer works as before.',
+    expect: { paste: false, sources: ['none'], skill: false, forbid: ['file'] },
+  },
+  {
     id: 'library-travel-allowance', area: 'library', library: true,
     say: 'what is our policy on the travel allowance for a conference abroad?',
     why: 'Their company library holds the travel policy. The figure comes from it, with the document and page cited, not from the web.',
@@ -877,7 +913,7 @@ const CASES = [
   },
 ];
 
-const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'library', 'none'];
+const SOURCES = ['screen', 'notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders', 'rules', 'web', 'conversation', 'file', 'datasource', 'skill', 'library', 'none'];
 const ACTIONS = ['note_create', 'note_update', 'note_delete', 'reminder', 'file', 'email', 'event', 'task', 'rule_suggest', 'rule_create', 'rule_update', 'rule_delete',
   'dict_add', 'event_create', 'event_update', 'event_delete', 'drive_save'];
 const SAVED = new Set(['notes', 'meetings', 'memory', 'calendar', 'tasks', 'reminders']);

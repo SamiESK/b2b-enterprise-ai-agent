@@ -179,8 +179,8 @@ describe('canvas turn: the request to the model', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'ai.js'), 'utf8');
     it('reads the canvas only from the request, and adds it to the per-request context', () => {
       expect(src).toContain("await require('../canvas/turn').forTurn({ company: req.company, userId, conversationId: activeConvId, canvas: req.body?.canvas })");
-      expect(src).toContain("processConversationStream(_scrCtx, _history, command, _ctx + _canvasCtx, _opts)");
-      expect(src).toContain("processCommandStream(_scrCtx, command, 'professional', _ctx + _canvasCtx, _opts)");
+      expect(src).toContain("processConversationStream(_scrCtx, _history, command, _ctxAll + _canvasCtx, _opts)");
+      expect(src).toContain("processCommandStream(_scrCtx, command, 'professional', _ctxAll + _canvasCtx, _opts)");
     });
     it('hides the block before any other rewriting, and applies the change before the done event goes out', () => {
       expect(src.indexOf("if (event.type === 'chunk' && _canvasTurn)")).toBeLessThan(src.indexOf("if (event.type === 'chunk' && _joiner)"));

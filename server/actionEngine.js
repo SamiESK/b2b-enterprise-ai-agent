@@ -297,6 +297,25 @@ function _withAnalysis(prompt, rules = ANALYZE_RULES) {
 }
 const COMBINED_SYSTEM_PROMPT_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT);
 const COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT_LOOKUPS);
+const SKILL_RULES = `SKILL field: this is how you use one of the organization's SKILLS, the list in your context of its own ways of doing certain tasks, each with when to use it.
+- When one listed skill plainly fits the task the user asks you to do, set SKILL to its name exactly as listed (the part before the colon) and output NOTHING after the header line, exactly as with SEARCH. QuickMind loads the skill's instructions and you do the task on the next turn following them.
+- Set SKILL:none when no listed skill fits, when the user only asks about a topic rather than asking you to do the task, or when there is no SKILLS list in your context. That is most turns. Never set SKILL to a name that is not listed.
+- When a SKILL LOADED block is in your context, the skill is already loaded: follow it and set SKILL:none.`;
+
+function _withSkills(prompt, rules = SKILL_RULES) {
+  const swaps = [
+    ['1. First line: an INTENT label, a PASTE flag, ', '1. First line: an INTENT label, a PASTE flag, a SKILL field, '],
+    ['\nINTENT label rules:', `\n${rules}\n\nINTENT label rules:`],
+  ];
+  let out = prompt;
+  for (const [from, to] of swaps) {
+    if (!out.includes(from)) throw new Error(`actionEngine: the SKILL prompt's anchor is missing: ${from.slice(0, 60)}`);
+    out = out.replace(from, to);
+  }
+  return out.replace(/PASTE:(true|false) (?=ANALYZE:|LOOKUP:|SEARCH:)/g, 'PASTE:$1 SKILL:none ');
+}
+const _SKILL_VARIANTS = new Map([COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS].map((p) => [p, _withSkills(p)]));
+const _skillsOf = (p) => { if (_SKILL_VARIANTS.has(p)) return _SKILL_VARIANTS.get(p); try { return _withSkills(p); } catch { return p; } };
 const _analysisOf = (p) => { try { return _withAnalysis(p); } catch { return p; } };
 const _candidate = (p) => (typeof p === 'string' && p) || null;
 const _basePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
@@ -314,6 +333,11 @@ function _withChaining(prompt, routingOpts) {
 }
 
 function _livePrompt(routingOpts) {
+  const p = _livePromptNoSkills(routingOpts);
+  return routingOpts && routingOpts.skills ? _skillsOf(p) : p;
+}
+
+function _livePromptNoSkills(routingOpts) {
   const base = _basePrompt(routingOpts);
   if (!(routingOpts && routingOpts.analysis)) return base;
   if (base === COMBINED_SYSTEM_PROMPT_LOOKUPS) return COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS;
@@ -368,34 +392,42 @@ function _parseHeaderOnly(buffer, validIntents) {
   const searchQuery = _parseSearchField(head);
   const lookupQuery = _parseLookupField(head);
   const analyzeQuery = _parseAnalyzeField(head);
+  const skillName = _parseSkillField(head);
   const imagesQuery = _parseImagesField(head);
   const rest = buffer.slice(full.length).replace(/^\r?\n/, '').trimStart();
-  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, imagesQuery, unmet, rest };
+  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, skillName, imagesQuery, unmet, rest };
 }
 
 function _parseSearchField(headLine) {
-  const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bANALYZE:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bANALYZE:|\bSKILL:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
 function _parseLookupField(headLine) {
-  const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bANALYZE:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bANALYZE:|\bSKILL:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
 function _parseAnalyzeField(headLine) {
-  const m = (headLine || '').match(/ANALYZE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bIMAGES:|$)/i);
+  const m = (headLine || '').match(/ANALYZE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bSKILL:|\bIMAGES:|$)/i);
   if (!m) return null;
   const q = m[1].trim();
-  return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|IMAGES):/i.test(q)) ? null : q;
+  return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|SKILL|IMAGES):/i.test(q)) ? null : q;
+}
+
+function _parseSkillField(headLine) {
+  const m = (headLine || '').match(/SKILL:\s*(.+?)\s*(?:\bANALYZE:|\bLOOKUP:|\bSEARCH:|\bIMAGES:|$)/i);
+  if (!m) return null;
+  const q = m[1].trim();
+  return (!q || /^none$/i.test(q) || /^(ANALYZE|LOOKUP|SEARCH|IMAGES):/i.test(q)) ? null : q.slice(0, 80);
 }
 
 function _parseImagesField(headLine) {
-  const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|$)/i);
+  const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|\bSKILL:|$)/i);
   return m ? m[1].trim() : null;
 }
 
@@ -475,6 +507,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
+          if (routingOpts.skills && _parseSkillField(_takeUnmet(_firstLine).line)) yield { type: 'skill', name: _parseSkillField(_takeUnmet(_firstLine).line) };
           for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
@@ -497,6 +530,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
     if (h.noHeader) logger.warn('process-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (h.unmet) yield { type: 'unmet', kind: h.unmet };
+    if (routingOpts.skills && h.skillName) yield { type: 'skill', name: h.skillName };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
@@ -572,6 +606,7 @@ async function* processConversationStream(screenContext, conversation, newComman
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
+          if (routingOpts.skills && _parseSkillField(_takeUnmet(_firstLine).line)) yield { type: 'skill', name: _parseSkillField(_takeUnmet(_firstLine).line) };
           for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
@@ -594,6 +629,7 @@ async function* processConversationStream(screenContext, conversation, newComman
     if (h.noHeader) logger.warn('process-conv-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (h.unmet) yield { type: 'unmet', kind: h.unmet };
+    if (routingOpts.skills && h.skillName) yield { type: 'skill', name: h.skillName };
     if (routingOpts.lookups && h.lookupQuery) yield { type: 'lookup', query: h.lookupQuery };
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
@@ -646,7 +682,7 @@ async function* guardRunawayTranscript(events) {
 
 module.exports = {
   processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote, webSearchNote,
-  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
-  __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
+  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, SKILL_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, withSkills: _withSkills, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
+  __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseSkillField, _parseImagesField, _headerRequests },
 };
 module.exports.__prompt.CHAIN_RULE = CHAIN_RULE;

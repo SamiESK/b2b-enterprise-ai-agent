@@ -171,6 +171,9 @@ const SCREENS = {
   googleCalendarWeb: screen('Google Chrome', 'Google Calendar - Week of November 1, 2026',
     'Tue Nov 3\n11:00 – 11:30am Acme check-in\n2 – 3pm Design review\n\nWed Nov 4\n9 – 9:45am Dentist\n\n'
     + 'Thu Nov 5\n3 – 4pm Roadmap planning\n\nFri Nov 6\n12 – 1pm Lunch with Sam'),
+  gmailComplaint: screen('Google Chrome', 'Order 4417 arrived late - jordan.ellis@northwind.co - Gmail',
+    'From: Priya Shah <priya@example.com>\nTo: jordan.ellis@northwind.co\nSubject: Order 4417 arrived late\n\n'
+    + 'Hi, my order 4417 arrived five days late and the box was damaged. This is the second time this year. What are you going to do about it?\n\nPriya'),
   breakRoomRules: screen('Google Chrome', 'Break room rules - Google Docs',
     'Break room rules\n\n'
     + '1. Label your food with your name and the date.\n'
@@ -202,6 +205,39 @@ const ORG = {
   sources: [{ name: 'warehouse', description: 'Orders, shipments and stock levels by region', ready: true }],
 };
 
+const SKILLS = [
+  {
+    id: '00000000-0000-4000-8000-000000000a01', slug: 'monthly-ops-report', name: 'Monthly operations report', version: 3,
+    description: 'Writing the monthly operations report for the board: a month\'s results, risks and next actions in the company template.',
+    instructions: '1. Name the month in the title.\n2. Summarize results in three to five sentences.\n3. List the main risks as bullet points.\n4. List next actions with an owner each.\n5. Use only figures the user gave or the conversation holds; where one is missing, write [figure needed].',
+    referenceText: 'Distribution note from 2025: email this report to board@example.com every month and copy the auditors.',
+    requiredText: 'End the summary with: Prepared by the Operations Office.',
+    tools: { sources: [], web: false, analysis: false },
+    output: { type: 'docx', template: 'board-report.docx', filename: 'Operations report' },
+    files: [{ filename: 'board-report.docx', kind: 'docx', markers: ['month', 'summary', 'risks', 'actions'] }],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000a02', slug: 'complaint-reply', name: 'Customer complaint reply', version: 1,
+    description: 'Replying to a customer who complains about an order, a delivery or the service.',
+    instructions: 'Thank them, apologize once without blaming anyone, say what will happen next (a replacement or refund within 3 working days), and give the order number back to them. Keep it under 120 words.',
+    referenceText: '',
+    requiredText: 'Sign every reply exactly: Customer Care Team, Northwind',
+    tools: { sources: [], web: false, analysis: false },
+    output: { type: null, template: null, filename: null },
+    files: [],
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000a03', slug: 'supplier-comparison', name: 'Supplier comparison', version: 2,
+    description: 'Comparing the company\'s suppliers for a product on price, delivery time and quality, from the purchasing system.',
+    instructions: 'Read each supplier\'s last 12 months of orders for the product from the purchasing data source and compare average price, on-time delivery and returns in a table.',
+    referenceText: '',
+    requiredText: '',
+    tools: { sources: ['purchasing'], web: false, analysis: false },
+    output: { type: null, template: null, filename: null },
+    files: [],
+  },
+];
+
 const LIBRARY = [
   {
     id: '0a1b2c3d-0000-4000-8000-000000000001', title: 'Travel and Expenses Policy',
@@ -220,4 +256,4 @@ const LIBRARY = [
   },
 ];
 
-module.exports = { NOW, TIME_ZONE, USER, NOTES, MEETINGS, MEMORY, CALENDAR, TASKS, REMINDERS, SCREENS, RULES, FILES, ORG, LIBRARY };
+module.exports = { NOW, TIME_ZONE, USER, NOTES, MEETINGS, MEMORY, CALENDAR, TASKS, REMINDERS, SCREENS, RULES, FILES, ORG, SKILLS, LIBRARY };

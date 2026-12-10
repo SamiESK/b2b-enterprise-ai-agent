@@ -723,6 +723,8 @@ router.delete('/brand-kit', authenticate, requireAdmin, async (req, res) => {
   } catch (e) { sendError(res, e, 'brand-kit/remove'); }
 });
 
+router.use('/skills', authenticate, require('./skills').companyRoutes({ upsertUser, limited }));
+
 const POLICY_TITLES = { screenContext: 'Screen context', magicDot: 'MagicDot', runningApps: 'Open apps and tabs in the + menu' };
 const POLICY_WORDS = { 'on-locked': 'On for everyone', on: 'On, each person can turn it off', off: 'Off, each person can turn it on', 'off-locked': 'Off for everyone' };
 router.get('/policies', authenticate, requireMember, async (req, res) => {

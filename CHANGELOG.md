@@ -27,6 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-04  Company skills (server)
+- Requested by: GOFSCO
+- Area: server, infra
+- Needs: server update; the new stack bundle for `qm-onprem skill`; the switch `skills` turned on; admin screens come in a later desktop build
+- Effect: Nothing changes until the switch is on. Then company admins (or the provider) publish skills: when to use it, instructions, reference text and Word, Excel or PowerPoint templates, in versions that never change. The agent sees a short list of skills, loads one when it fits, and fills the company's template or uses its PowerPoint look. Templates that reach outside the file, carry macros or embedded objects, or are too large or slow to fill (a test fill runs at upload) are refused, naming what was found, and checked again when a file is built. Each use is a usage ledger row.
+- Issue: #122 (review fixes #140, #219)
+- Pull request: #129
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

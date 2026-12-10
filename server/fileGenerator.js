@@ -1514,4 +1514,4 @@ async function generateFile(spec, images = [], opts = {}) {
   return { buffer, mime: MIME[type] || 'application/octet-stream', filename };
 }
 
-module.exports = { generateFile, generateMarkdown, generatePptx, PPTX_LIMITS };
+module.exports = { generateFile, generateMarkdown, generatePptx, PPTX_LIMITS, __docx: { renderBody: _renderDocxBody, table: _docxTable, image: _docxImage } };

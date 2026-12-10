@@ -843,6 +843,8 @@ router.delete('/companies/:id/brand-kit', async (req, res) => {
   } catch (e) { companyError(res, e, 'brand-kit/remove'); }
 });
 
+router.use('/companies/:id/skills', require('./skills').providerRoutes({ companies }));
+
 const companyAdminPage = require('../companyAdminPage');
 
 router.get('/companies/:id/admin-page', async (req, res) => {

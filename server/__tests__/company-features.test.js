@@ -55,12 +55,12 @@ function call(mw, req) {
 }
 
 describe('the switches', () => {
-  it('are voice, the daily brief, data analysis, the prompt library the company library and long tasks', () => {
-    expect(F.KEYS).toEqual(['voice', 'dailyBrief', 'dataAnalysis', 'promptLibrary', 'library', 'longTasks', 'canvas', 'webFiles', 'toolChaining']);
+  it('are voice, the daily brief, data analysis, the prompt library, the company library, long tasks and company skills', () => {
+    expect(F.KEYS).toEqual(['voice', 'dailyBrief', 'dataAnalysis', 'promptLibrary', 'library', 'longTasks', 'canvas', 'webFiles', 'toolChaining', 'skills']);
   });
 
-  it('are on for a company that has no rows, except data analysis, the two libraries and long tasks, which are off until turned on', async () => {
-    const none = { voice: { on: true, since: null }, dailyBrief: { on: true, since: null }, dataAnalysis: { on: false, since: null }, promptLibrary: { on: false, since: null }, library: { on: false, since: null }, longTasks: { on: false, since: null }, canvas: { on: false, since: null }, webFiles: { on: false, since: null }, toolChaining: { on: false, since: null } };
+  it('are on for a company that has no rows, except data analysis, the two libraries, long tasks and skills, which are off until turned on', async () => {
+    const none = { voice: { on: true, since: null }, dailyBrief: { on: true, since: null }, dataAnalysis: { on: false, since: null }, promptLibrary: { on: false, since: null }, library: { on: false, since: null }, longTasks: { on: false, since: null }, canvas: { on: false, since: null }, webFiles: { on: false, since: null }, toolChaining: { on: false, since: null }, skills: { on: false, since: null } };
     expect(F.view([])).toEqual(none);
     expect(await F.forCompany(CO)).toEqual(none);
     expect(await F.isOn(CO, 'dataAnalysis')).toBe(false);

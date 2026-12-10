@@ -1,6 +1,6 @@
 # Company switches
 
-Last updated: 2026-12-07 20:35 UTC
+Last updated: 2026-12-08 19:35 UTC
 Maintained by: EWP
 Status: draft
 
@@ -32,6 +32,7 @@ console (Policies).
 | Canvas | Switch (off unless set) | Off | Default |
 | Web files | Switch (off unless set) | Off | Default |
 | Tool chaining (calculations and charts on looked-up data; needs data analysis) | Switch (off unless set) | Off | Default |
+| Company skills | Switch (off unless set) | Off | Default |
 | Meetings | Always off in company apps | Off | |
 | QuickDot | Always off in company apps | Off | |
 | Assistant actions | Not released | Off | |

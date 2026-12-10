@@ -1163,6 +1163,103 @@ const STATEMENTS = [
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `ALTER TABLE company_brand_kits ENABLE ROW LEVEL SECURITY`,
+  `CREATE TABLE IF NOT EXISTS company_skills (
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id         UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    slug               TEXT NOT NULL CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,39}$'),
+    name               TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 60),
+    status             TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+    published_version  INTEGER,
+    position           INTEGER NOT NULL DEFAULT 0,
+    created_by         UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_by         UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (company_id, slug)
+  )`,
+  `ALTER TABLE company_skills ENABLE ROW LEVEL SECURITY`,
+  `CREATE TABLE IF NOT EXISTS company_skill_versions (
+    skill_id        UUID NOT NULL REFERENCES company_skills(id) ON DELETE CASCADE,
+    version         INTEGER NOT NULL CHECK (version >= 1),
+    description     TEXT NOT NULL DEFAULT '' CHECK (char_length(description) <= 300),
+    instructions    TEXT NOT NULL DEFAULT '' CHECK (char_length(instructions) <= 8000),
+    reference_text  TEXT NOT NULL DEFAULT '' CHECK (char_length(reference_text) <= 12000),
+    required_text   TEXT NOT NULL DEFAULT '' CHECK (char_length(required_text) <= 2000),
+    required_tools  JSONB NOT NULL DEFAULT '{}'::jsonb,
+    output          JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by      UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    published_at    TIMESTAMPTZ,
+    PRIMARY KEY (skill_id, version)
+  )`,
+  `ALTER TABLE company_skill_versions ENABLE ROW LEVEL SECURITY`,
+  `CREATE TABLE IF NOT EXISTS company_skill_blobs (
+    skill_id    UUID NOT NULL REFERENCES company_skills(id) ON DELETE CASCADE,
+    sha256      TEXT NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    size        INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880),
+    bytes       BYTEA NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (skill_id, sha256)
+  )`,
+  `ALTER TABLE company_skill_blobs ENABLE ROW LEVEL SECURITY`,
+  `CREATE TABLE IF NOT EXISTS company_skill_files (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    skill_id      UUID NOT NULL,
+    version       INTEGER NOT NULL,
+    kind          TEXT NOT NULL DEFAULT 'template' CHECK (kind IN ('template')),
+    filename      TEXT NOT NULL CHECK (filename ~ '^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,99}[.](docx|xlsx|pptx)$'),
+    mime          TEXT NOT NULL,
+    size          INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880),
+    sha256        TEXT NOT NULL,
+    markers       JSONB NOT NULL DEFAULT '[]'::jsonb,
+    checks        JSONB NOT NULL DEFAULT '{}'::jsonb,
+    text_extract  TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (skill_id, version) REFERENCES company_skill_versions(skill_id, version) ON DELETE CASCADE,
+    UNIQUE (skill_id, version, filename)
+  )`,
+  `ALTER TABLE company_skill_files ENABLE ROW LEVEL SECURITY`,
+  `DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'company_skill_files' AND column_name = 'bytes') THEN
+      INSERT INTO company_skill_blobs (skill_id, sha256, size, bytes)
+        SELECT DISTINCT ON (skill_id, sha256) skill_id, sha256, size, bytes FROM company_skill_files WHERE bytes IS NOT NULL ORDER BY skill_id, sha256, created_at DESC
+        ON CONFLICT (skill_id, sha256) DO NOTHING;
+      ALTER TABLE company_skill_files DROP COLUMN bytes;
+    END IF;
+  END $$`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'company_skill_files_blob_fkey') THEN
+      ALTER TABLE company_skill_files ADD CONSTRAINT company_skill_files_blob_fkey
+        FOREIGN KEY (skill_id, sha256) REFERENCES company_skill_blobs(skill_id, sha256);
+    END IF;
+  END $$`,
+  `CREATE OR REPLACE FUNCTION company_skill_version_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.created_by IS NOT NULL AND NEW.created_by IS NULL
+       AND (to_jsonb(NEW) - 'created_by') = (to_jsonb(OLD) - 'created_by') THEN
+      RETURN NEW;
+    END IF;
+    IF OLD.published_at IS NOT NULL AND EXISTS (SELECT 1 FROM company_skills WHERE id = OLD.skill_id) THEN
+      RAISE EXCEPTION 'a published skill version cannot be changed' USING ERRCODE = 'check_violation';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END $$`,
+  `CREATE OR REPLACE TRIGGER company_skill_version_frozen BEFORE UPDATE OR DELETE ON company_skill_versions
+     FOR EACH ROW EXECUTE FUNCTION company_skill_version_frozen()`,
+  `CREATE OR REPLACE FUNCTION company_skill_file_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
+  DECLARE r RECORD;
+  BEGIN
+    IF TG_OP = 'INSERT' THEN r := NEW; ELSE r := OLD; END IF;
+    IF EXISTS (SELECT 1 FROM company_skill_versions v WHERE v.skill_id = r.skill_id AND v.version = r.version AND v.published_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'the files of a published skill version cannot be changed' USING ERRCODE = 'check_violation';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END $$`,
+  `CREATE OR REPLACE TRIGGER company_skill_file_frozen BEFORE INSERT OR UPDATE OR DELETE ON company_skill_files
+     FOR EACH ROW EXECUTE FUNCTION company_skill_file_frozen()`,
+  `ALTER TABLE company_prompts ADD COLUMN IF NOT EXISTS skill_id UUID REFERENCES company_skills(id) ON DELETE SET NULL`,
   ...require('./library/schema').statements(DIMS),
   ...require('./longTaskSchema').STATEMENTS,
 ];

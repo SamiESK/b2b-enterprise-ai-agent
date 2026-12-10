@@ -753,7 +753,7 @@ admin_call() {
   chmod 600 "$hdr"
   printf 'x-admin-token: %s\n' "$tok" > "$hdr"
   local args=(-sS --max-time "${ADMIN_TIMEOUT:-10}" -o "$out" -w '%{http_code}' -X "$method" -H "@$hdr")
-  if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data "$body"); fi
+  if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data-binary "$body"); fi
   code="$(curl "${args[@]}" "http://127.0.0.1:5000/api/admin${path}")" || rc=$?
   rm -f "$hdr"
   if [ "$rc" != 0 ]; then rm -f "$out"; die "the API did not answer"; fi
@@ -1077,6 +1077,67 @@ cmd_web_search() {
   say "the server uses it within 30 seconds"
 }
 
+skill_body() {
+  local file="$1" filter="$2" tmp
+  [ -f "$file" ] || die "no such file: $file"
+  tmp="$(mktemp)"; chmod 600 "$tmp"
+  jq -c "$filter" "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; die "not valid JSON: $file"; }
+  printf '%s' "$tmp"
+}
+
+cmd_skill() {
+  load_stack
+  local company action="${1:-list}" id="${2:-}" file="${3:-}" tmp
+  company="$(the_company)"
+  case "$action" in
+    list)
+      admin_call GET "/companies/${company}/skills" \
+        | jq -r '.skills[] | "\(.id)\t\(.status)\tpublished v\(.publishedVersion // "-") of v\(.latestVersion // "-")\t\(.slug)\t\(.name)"'
+      return 0
+      ;;
+    add)
+      file="${2:-}"
+      [ -n "$file" ] || die "usage: qm-onprem skill add <skill.json>"
+      tmp="$(skill_body "$file" '{name, slug, description, instructions, referenceText, requiredText, tools, output} | with_entries(select(.value != null))')"
+      admin_call POST "/companies/${company}/skills" "@${tmp}" | jq -r '.skill | "added: \(.id)\t\(.slug)\tdraft v\(.latestVersion)"'
+      rm -f "$tmp"
+      ;;
+    draft|file|publish|archive)
+      [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "usage: qm-onprem skill $action <skill id> ..."
+      case "$action" in
+        draft)
+          [ -n "$file" ] || die "usage: qm-onprem skill draft <skill id> <skill.json>"
+          tmp="$(skill_body "$file" '{description, instructions, referenceText, requiredText, tools, output} | with_entries(select(.value != null))')"
+          admin_call PUT "/companies/${company}/skills/${id}/draft" "@${tmp}" | jq -r '.skill | "\(.slug): draft v\(.latestVersion) saved"'
+          rm -f "$tmp"
+          ;;
+        file)
+          [ -f "$file" ] || die "usage: qm-onprem skill file <skill id> <template.docx|.xlsx|.pptx>"
+          [ "$(stat -c %s "$file")" -le 5242880 ] || die "a template can be up to 5 MB"
+          tmp="$(mktemp)"; chmod 600 "$tmp"
+          base64 -w0 "$file" | jq -Rs --arg n "$(basename "$file")" '{filename: $n, base64: .}' > "$tmp"
+          admin_call PUT "/companies/${company}/skills/${id}/draft/files" "@${tmp}" \
+            | jq -r '"\(.file.filename): in draft v\(.version)\tplaceholders: \(.file.markers | join(", "))"'
+          rm -f "$tmp"
+          ;;
+        publish)
+          if [ -n "$file" ]; then
+            [[ "$file" =~ ^[0-9]{1,6}$ ]] || die "usage: qm-onprem skill publish <skill id> [version]"
+            admin_call POST "/companies/${company}/skills/${id}/publish" "{\"version\": ${file}}" | jq -r '.skill | "\(.slug): published v\(.publishedVersion)"'
+          else
+            admin_call POST "/companies/${company}/skills/${id}/publish" '{}' | jq -r '.skill | "\(.slug): published v\(.publishedVersion)"'
+          fi
+          ;;
+        archive)
+          admin_call POST "/companies/${company}/skills/${id}/archive" '{}' | jq -r '.skill | "\(.slug): archived"'
+          ;;
+      esac
+      ;;
+    *) die "usage: qm-onprem skill [list|add <skill.json>|draft <id> <skill.json>|file <id> <template>|publish <id> [version]|archive <id>]" ;;
+  esac
+  log "people use published skills only while the skills feature is on (qm-onprem feature skills on); the server picks up a change within 30 seconds"
+}
+
 cmd_usage_export() {
   load_stack
   local month="" from="" to="" q label dir file kind tmp n
@@ -1125,6 +1186,7 @@ case "${1:-}" in
   admin-page)  shift; cmd_admin_page "$@" ;;
   prompt)      shift; cmd_prompt "$@" ;;
   brand)       shift; cmd_brand "$@" ;;
+  skill)       shift; cmd_skill "$@" ;;
   sandbox)     cmd_sandbox ;;
   gvisor)      cmd_gvisor ;;
   trust)       shift; cmd_trust "$@" ;;
@@ -1132,5 +1194,5 @@ case "${1:-}" in
   library)     shift; cmd_library "$@" ;;
   web-search)  shift; cmd_web_search "$@" ;;
   central-logs) shift; cmd_central_logs "$@" ;;
-  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|web-search [show|block|unblock|prefer|unprefer <site>...|location <country> [city]|location --clear]|central-logs [status|on|off|purge --yes]}" >&2; exit 1 ;;
+  *) echo "usage: qm-onprem {install <version>|update <version>|version|status|fingerprint|logs [service]|feature [name on|off]|agent-name [name|--clear]|admin-page [section on|off]|prompt [list|add|on|off|remove]|brand [show|set|logo <file>|on|off|remove]|sandbox|gvisor|trust [list|add <pem> <name> [--yes]|remove <name>]|usage-export [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD]|library [list|add <file> [--title <title>]|retry|remove <id>]|web-search [show|block|unblock|prefer|unprefer <site>...|location <country> [city]|location --clear]|central-logs [status|on|off|purge --yes]|skill [list|add|draft|file|publish|archive]}" >&2; exit 1 ;;
 esac

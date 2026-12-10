@@ -63,8 +63,17 @@ async function brandFor(companyId, { load } = {}) {
 async function fileFor(userId, spec, { db, generate, companyId = null, loadBrand } = {}) {
   const found = await find(userId, spec, db ? { db } : {});
   if (found) return { ...found, kept: true, brandMissed: false };
+  const { skill: _from, ...plain } = spec;
+  const tpl = spec.template && _from ? await require('./companySkills').templateOfSpec(userId, spec, db ? { db } : {}).catch(() => null) : null;
+  const FT = require('./fileTemplates');
+  const fromTpl = tpl ? await FT.generate(plain, tpl, []).catch((e) => {
+    if (!e || e.code !== 'template_refused') throw e;
+    _log().warn('files', `the template did not pass the safety check (${e.reason}): made without it`);
+    return null;
+  }) : null;
+  if (fromTpl) return { filename: fromTpl.filename, mime: fromTpl.mime, buffer: fromTpl.buffer, kept: false, brandMissed: false };
   const { brandKit, brandMissed } = await brandFor(companyId, { load: loadBrand });
-  const g = await (generate || require('./fileGenerator').generateFile)(spec, [], { companyId, brandKit });
+  const g = await (generate || require('./fileGenerator').generateFile)(spec.template ? FT.plainSpec(plain) : plain, [], { companyId, brandKit });
   return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false, brandMissed };
 }
 
