@@ -20,6 +20,8 @@ const fake = (p, exports) => { saved[p] = require.cache[p]; require.cache[p] = {
 const calls = [];
 const audits = [];
 let featureOn = true;
+const limits = [];
+let limitedNow = null;
 let server;
 let base;
 
@@ -54,7 +56,12 @@ beforeAll(async () => {
     req.company = role ? { id: CO, role } : null;
     next();
   });
-  app.use('/api/enterprise/skills', R.companyRoutes({ upsertUser: async () => ME, limited: async () => false }));
+  app.use('/api/enterprise/skills', R.companyRoutes({ upsertUser: async () => ME, limited: async (res, ns, id, max, windowSeconds) => {
+    limits.push([ns, id, max, windowSeconds]);
+    if (ns !== limitedNow) return false;
+    res.status(429).json({ code: 'rate_limited' });
+    return true;
+  } }));
   app.use('/api/admin/companies/:id/skills', R.providerRoutes({ companies: { getCompany: async (id) => (id === CO ? { id: CO } : null) } }));
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -66,7 +73,7 @@ afterAll(async () => {
   for (const [p, entry] of Object.entries(saved)) { if (entry) require.cache[p] = entry; else delete require.cache[p]; }
 });
 
-beforeEach(() => { calls.length = 0; audits.length = 0; featureOn = true; });
+beforeEach(() => { calls.length = 0; audits.length = 0; limits.length = 0; limitedNow = null; featureOn = true; });
 
 async function call(method, url, { role, body } = {}) {
   const r = await fetch(`${base}${url}`, {
@@ -103,6 +110,27 @@ describe('company admins', () => {
     expect(audits.map((a) => [a.companyId, a.sub, a.action])).toEqual([
       [CO, 'sub-1', 'skill.create'], [CO, 'sub-1', 'skill.draft'], [CO, 'sub-1', 'skill.file'], [CO, 'sub-1', 'skill.publish'], [CO, 'sub-1', 'skill.archive'],
     ]);
+  });
+});
+
+describe('rate limits per company', () => {
+  it('saving a draft, removing a file and publishing share one hourly limit per company', async () => {
+    await call('PUT', `/api/enterprise/skills/manage/${SKILL}/draft`, { role: 'admin', body: { instructions: 'x' } });
+    await call('DELETE', `/api/enterprise/skills/manage/${SKILL}/draft/files/t.docx`, { role: 'admin' });
+    await call('POST', `/api/enterprise/skills/manage/${SKILL}/publish`, { role: 'admin', body: {} });
+    expect(limits).toEqual([
+      ['ent-skill-version', CO, 120, 3600], ['ent-skill-version', CO, 120, 3600], ['ent-skill-version', CO, 120, 3600],
+    ]);
+  });
+
+  it('a company over the limit gets 429 and nothing is saved or published', async () => {
+    limitedNow = 'ent-skill-version';
+    expect((await call('PUT', `/api/enterprise/skills/manage/${SKILL}/draft`, { role: 'admin', body: { instructions: 'x' } })).status).toBe(429);
+    expect((await call('POST', `/api/enterprise/skills/manage/${SKILL}/publish`, { role: 'admin', body: {} })).status).toBe(429);
+    expect(calls).toEqual([]);
+    expect(audits).toEqual([]);
+    expect((await call('PUT', `/api/enterprise/skills/manage/${SKILL}/draft/files`, { role: 'admin', body: { filename: 't.docx', base64: 'AA==' } })).status).toBe(200);
+    expect(limits.at(-1)).toEqual(['ent-skill-write', CO, 60, 3600]);
   });
 });
 
