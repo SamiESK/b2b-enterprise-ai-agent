@@ -140,6 +140,10 @@ PDFs" or "add a watermark to this picture".
 - Up to 4 runs per answer, 30 seconds and 1 GB per run. Runs count toward
   the same daily limit as data analysis (60 runs per user per day by
   default).
+- The sandbox runs two jobs at once, and one company holds at most one of
+  them, for calculations and programs together (`SANDBOX_COMPANY_RUNS`, 1
+  by default). A second run of the same company waits for the first, or
+  gets the "busy" message.
 - One sandbox use per answer: either a calculation or a program, not both.
 - No map or boundary data, no HTML to PDF renderer and no extra fonts yet.
   Arabic and other joined or right-to-left scripts may not draw correctly in

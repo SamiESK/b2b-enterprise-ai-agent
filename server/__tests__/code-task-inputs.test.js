@@ -259,12 +259,14 @@ describe('a code task with attached files', () => {
   it('sends the bytes to the sandbox, lists each input in the prompt, and names what was left out', async () => {
     const { complete, seen } = script([toolTurn(call('merge()')), textTurn('Merged.')]);
     const jobs = [];
+    const companies = [];
     const r = await C.makeForTurn({
-      userId: 'u1', query: 'merge the two PDFs', command: 'merge these', attachments, images: [img(JPEG)], history: [],
+      userId: 'u1', companyId: 'c1', query: 'merge the two PDFs', command: 'merge these', attachments, images: [img(JPEG)], history: [],
       earlierImages: async () => [img(PNG, 'image/png')], manyFiles: true,
-      deps: turnDeps({ complete, run: async (j) => { jobs.push(j); return okRun({ files: [out('merged.pdf', 'pdf', PDF)] }); } }),
+      deps: turnDeps({ complete, run: async (j, o) => { jobs.push(j); companies.push(o.companyId); return okRun({ files: [out('merged.pdf', 'pdf', PDF)] }); } }),
     });
     expect(jobs.length).toBe(1);
+    expect(companies).toEqual(['c1']);
     expect(jobs[0].inputFiles).toBe(true);
     expect(jobs[0].outputFiles).toBe(true);
     expect(jobs[0].files.map((f) => [f.name, Buffer.isBuffer(f.data) ? f.data.length : typeof f.text])).toEqual([
@@ -425,12 +427,12 @@ describe('data analysis is left as it was', () => {
     const { complete, seen } = script([toolTurn(call('calc()')), textTurn('North is 5.')]);
     const jobs = [];
     const r = await A.analyzeForTurn({
-      userId: 'u1', query: 'total by region', command: 'totals', attachments, history: [], images: [img(JPEG)], earlierImages: [img(PNG)], manyFiles: true,
-      deps: turnDeps({ complete, run: async (j, o) => { jobs.push({ j, keys: Object.keys(o).sort() }); return okRun({ stdout: 'north 5\n' }); } }),
+      userId: 'u1', companyId: 'c1', query: 'total by region', command: 'totals', attachments, history: [], images: [img(JPEG)], earlierImages: [img(PNG)], manyFiles: true,
+      deps: turnDeps({ complete, run: async (j, o) => { jobs.push({ j, keys: Object.keys(o).sort(), company: o.companyId }); return okRun({ stdout: 'north 5\n' }); } }),
     });
     const want = [{ name: 'sales.csv', text: 'region,total\nnorth,5\n', source: 'attachments' }, { name: 'report.txt', text: 'the text of the file', source: 'attachments' }];
     expect(r.files).toEqual(want);
-    expect(jobs).toEqual([{ j: { code: 'calc()', files: want.map((f) => ({ name: f.name, text: f.text, data: undefined })) }, keys: ['deadlineAt', 'timeoutMs'] }]);
+    expect(jobs).toEqual([{ j: { code: 'calc()', files: want.map((f) => ({ name: f.name, text: f.text, data: undefined })) }, keys: ['companyId', 'deadlineAt', 'timeoutMs'], company: 'c1' }]);
     expect(Object.keys(jobs[0].j)).toEqual(['code', 'files']);
     expect(seen[0][0].content).toBe(A.systemPrompt(want));
     expect(r.context).not.toContain('NOT given to the program');

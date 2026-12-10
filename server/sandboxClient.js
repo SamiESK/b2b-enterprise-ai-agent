@@ -9,6 +9,7 @@ const RUN_TIMEOUT_MS = 75_000;
 const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 const MAX_IN_FLIGHT = 2;
 const MAX_WAITING = 10;
+const COMPANY_IN_FLIGHT = 1;
 const WAIT_MS = 60_000;
 const STDOUT_MAX = 20_000;
 const STDERR_MAX = 8_000;
@@ -94,19 +95,55 @@ function sandboxTarget(env = process.env) {
 
 const configured = (env) => !!sandboxTarget(env);
 
+function companyRuns(env = process.env, max = MAX_IN_FLIGHT) {
+  const n = Number.parseInt(String((env && env.SANDBOX_COMPANY_RUNS) || ''), 10);
+  return Math.max(1, Math.min(max, Number.isFinite(n) && n > 0 ? n : COMPANY_IN_FLIGHT));
+}
+
 class Limiter {
-  constructor(max = MAX_IN_FLIGHT, waitingMax = MAX_WAITING) {
+  constructor(max = MAX_IN_FLIGHT, waitingMax = MAX_WAITING, perCompany = companyRuns(process.env, max)) {
     this.max = max;
     this.waitingMax = waitingMax;
+    this.perCompany = Math.max(1, Math.min(max, perCompany));
     this.running = 0;
     this.queue = [];
+    this.byCompany = new Map();
   }
 
-  async run(fn, waitMs = WAIT_MS) {
-    if (this.running >= this.max) {
+  fits(company = null) {
+    return this.running < this.max && (company == null || (this.byCompany.get(company) || 0) < this.perCompany);
+  }
+
+  _take(company) {
+    this.running++;
+    if (company != null) this.byCompany.set(company, (this.byCompany.get(company) || 0) + 1);
+  }
+
+  _give(company) {
+    this.running--;
+    if (company == null) return;
+    const left = (this.byCompany.get(company) || 0) - 1;
+    if (left > 0) this.byCompany.set(company, left); else this.byCompany.delete(company);
+  }
+
+  _next() {
+    for (let i = 0; i < this.queue.length && this.running < this.max;) {
+      const entry = this.queue[i];
+      if (!this.fits(entry.company)) { i++; continue; }
+      this.queue.splice(i, 1);
+      clearTimeout(entry.timer);
+      this._take(entry.company);
+      entry.resolve();
+    }
+  }
+
+  async run(fn, waitMs = WAIT_MS, company = null) {
+    const key = company == null || company === '' ? null : String(company);
+    if (this.fits(key)) this._take(key);
+    else {
       if (this.queue.length >= this.waitingMax) throw new SandboxError('busy', null, { neverSent: true });
       await new Promise((resolve, reject) => {
-        const entry = { resolve, timer: null };
+        const entry = { resolve, timer: null, company: key };
         entry.timer = setTimeout(() => {
           const i = this.queue.indexOf(entry);
           if (i >= 0) this.queue.splice(i, 1);
@@ -114,14 +151,12 @@ class Limiter {
         }, waitMs);
         this.queue.push(entry);
       });
-    } else {
-      this.running++;
     }
     try {
       return await fn();
     } finally {
-      const next = this.queue.shift();
-      if (next) { clearTimeout(next.timer); next.resolve(); } else this.running--;
+      this._give(key);
+      this._next();
     }
   }
 }
@@ -281,7 +316,7 @@ function _jobFiles(files) {
     : { name: f.name, text: String(f.text == null ? '' : f.text) }));
 }
 
-async function runPython({ code, files = [], outputFiles = false, inputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES, signal = null } = {}) {
+async function runPython({ code, files = [], outputFiles = false, inputFiles = false } = {}, { env = process.env, timeoutMs = RUN_TIMEOUT_MS, waitMs = WAIT_MS, deadlineAt = Infinity, limiter = shared, maxBytes = MAX_RESPONSE_BYTES, signal = null, companyId = null } = {}) {
   const target = sandboxTarget(env);
   if (!target) throw new SandboxError('not_configured', null, { neverSent: true });
   const body = JSON.stringify({ code: String(code || ''), files: _jobFiles(files), ...(outputFiles === true ? { output_files: true } : {}), ...(inputFiles === true ? { input_files: true } : {}) });
@@ -300,7 +335,7 @@ async function runPython({ code, files = [], outputFiles = false, inputFiles = f
     let raw;
     try { raw = JSON.parse(res.buffer.toString('utf8')); } catch { throw new SandboxError('bad_response'); }
     return cleanResult(raw);
-  }, Math.max(0, Math.min(waitMs, deadlineAt - Date.now())));
+  }, Math.max(0, Math.min(waitMs, deadlineAt - Date.now())), companyId);
 }
 
 const CAPS_TTL_MS = 60_000;
@@ -328,6 +363,6 @@ const _resetCapabilities = () => { _caps = null; };
 
 module.exports = {
   capabilities, takesInputFiles, _resetCapabilities,
-  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS, shared,
-  LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
+  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, companyRuns, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS, shared,
+  LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, COMPANY_IN_FLIGHT, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };

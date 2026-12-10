@@ -1,6 +1,6 @@
 # Running the on-prem server
 
-Last updated: 2026-12-08 19:18 UTC
+Last updated: 2026-12-10 06:05 UTC
 Maintained by: EWP
 Status: draft
 For: operator
@@ -219,6 +219,11 @@ Notes:
   to never start it, `GVISOR_RELEASE` (the dated gVisor release).
 - Each person can run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
   `/etc/quickmind/settings.env`).
+- The sandbox runs two jobs at once, and one company holds at most one of
+  them (`SANDBOX_COMPANY_RUNS` in `/etc/quickmind/settings.env`, 1 by
+  default, at most 2). A second run of the same company waits for the
+  first, or gets the "busy" message. A server with only one company can
+  set 2.
 - Without the registry, EWP can put the image files in the bundle; they are
   kept in `/opt/quickmind/images` and loaded automatically. Or load the
   sandbox image file by hand:

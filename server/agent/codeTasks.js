@@ -272,7 +272,7 @@ function _stopped(failure, query) {
 }
 
 async function makeForTurn({
-  userId, query, command, attachments, history, images, earlierImages, manyFiles = false, model, onStep, deadlineMs,
+  userId, companyId = null, query, command, attachments, history, images, earlierImages, manyFiles = false, model, onStep, deadlineMs,
   deps = {},
 } = {}) {
   const loader = deps.gather || ((ctx) => INPUTS.build(ctx, { env: deps.env || process.env }));
@@ -304,7 +304,7 @@ async function makeForTurn({
   const reserve = () => (deps.reserveRun || AN.reserveRun)(userId, cap);
   const release = (ticket) => (deps.releaseRun || AN.releaseRun)(ticket);
   const profile = { ...PROFILE, inputFiles: takesFiles, prompt: (list) => systemPrompt(list, { inputs, manyFiles }) };
-  const result = await AN.runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps, profile });
+  const result = await AN.runAnalysis({ userId, companyId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps, profile });
   const made = delivery(result, { manyFiles });
   logger.info('code-task', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} inputs=${files.length} inputBytes=${data.bytes || 0} leftOut=${inputs.leftOut.length} textOnly=${inputs.textOnly.length} oldSandbox=${inputs.oldSandbox.length} `
     + `files=${made.files.length} first=${made.file ? made.file.type : '-'} `
