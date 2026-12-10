@@ -1,6 +1,6 @@
 # Company skills
 
-Last updated: 2026-12-10 06:10 UTC
+Last updated: 2026-12-10 07:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -83,9 +83,9 @@ fits, or uses the one a library prompt names.
   A file is also refused when its zip names a part in two ways (a second
   name in an extra field, a different local name, two parts with the same
   name, or more parts than it lists), when one part holds more than 10 MB of
-  text or unpacks to over 100 times its size, when a Word part is too long or
-  has too many placeholders for its length to be filled quickly, and when a
-  test fill at upload fails.
+  text or unpacks to over 100 times its size, and when a test fill at upload
+  fails or takes longer than 3 seconds (the setting `TEMPLATE_TEST_FILL_MS`).
+  The test fill runs in a separate thread, which is stopped at the limit.
   The admin sees the placeholders and the text the server found in the file.
   The model sees only the placeholder names, never the template's text.
 - The same checks run again when a file is built from a template, once per

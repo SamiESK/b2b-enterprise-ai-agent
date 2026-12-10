@@ -2,6 +2,8 @@
 
 const zlib = require('zlib');
 const crypto = require('crypto');
+const path = require('path');
+const { Worker } = require('worker_threads');
 const logger = require('./logger');
 
 const FILE_MAX_BYTES = 5 * 1024 * 1024;
@@ -9,8 +11,10 @@ const UNZIPPED_MAX_BYTES = 60 * 1024 * 1024;
 const PART_MAX_BYTES = 10 * 1024 * 1024;
 const RATIO_MAX = 100;
 const RATIO_FROM_BYTES = 1024 * 1024;
-const FILL_ELEMENTS_MAX = 30000;
-const FILL_WORK_MAX = 6e9;
+const TEST_FILL_MS = 3000;
+const TEST_FILL_START_MS = 30000;
+const TEST_FILL_MEMORY_MB = 512;
+const TEST_FILL_STACK_MB = 0.75;
 const CHECKER_VERSION = 2;
 const CHECKED_MAX = 200;
 const ENTRIES_MAX = 1000;
@@ -39,7 +43,7 @@ const REFUSALS = {
   formulas: 'The workbook has a formula that reaches outside the file (DDE, WEBSERVICE, RTD, IMAGE, CALL or REGISTER, or a reference to another workbook). Replace it with its value and upload it again.',
   excel_extras: 'The workbook has charts, pivot tables or slicers, which would be lost when it is filled. Remove them, or keep them in a separate workbook.',
   part_too_big: `A part of the file holds more than ${PART_MAX_BYTES / 1024 / 1024} MB of text, which is too much to fill. Make the document shorter, or split it, and upload it again.`,
-  too_complex: 'The template is too long, or has too many placeholders, to be filled quickly. Make it shorter or use fewer placeholders, and upload it again.',
+  too_complex: 'The template takes too long to fill. Make it shorter or use fewer placeholders, and upload it again.',
   cannot_fill: 'The template could not be filled in a test run, so it would fail each time a file is made from it. Open it in Word or Excel, save it again under a new name and upload that copy.',
   unreadable: 'A part of the file is written in a way that cannot be checked. Open the file in Word, Excel or PowerPoint, save it again under a new name and upload that copy.',
   too_many_markers: `A template can have up to ${MARKERS_MAX} placeholders.`,
@@ -78,6 +82,33 @@ function _partName(raw) {
   return name;
 }
 
+function _small(v) {
+  if (v >= 0x100000000n) throw refuse('zip_bomb');
+  return Number(v);
+}
+
+function _endRecord(buf, eocd) {
+  const disk = buf.readUInt16LE(eocd + 4);
+  const cdDisk = buf.readUInt16LE(eocd + 6);
+  const onDisk = buf.readUInt16LE(eocd + 8);
+  const count = buf.readUInt16LE(eocd + 10);
+  const cdSize = buf.readUInt32LE(eocd + 12);
+  const cdOffset = buf.readUInt32LE(eocd + 16);
+  const wide = [disk, cdDisk, onDisk, count].includes(0xffff) || cdSize === 0xffffffff || cdOffset === 0xffffffff;
+  if (!wide) {
+    if (disk !== 0 || cdDisk !== 0 || onDisk !== count) throw refuse('not_office');
+    return { count, cdSize, cdOffset, cdEnd: eocd };
+  }
+  const loc = eocd - 20;
+  if (loc < 0 || buf.readUInt32LE(loc) !== 0x07064b50 || buf.readUInt32LE(loc + 4) !== 0 || buf.readUInt32LE(loc + 16) !== 1) throw refuse('not_office');
+  const rec = _small(buf.readBigUInt64LE(loc + 8));
+  if (rec + 56 > loc || buf.readUInt32LE(rec) !== 0x06064b50 || rec + 12 + _small(buf.readBigUInt64LE(rec + 4)) !== loc) throw refuse('not_office');
+  if (buf.readUInt32LE(rec + 16) !== 0 || buf.readUInt32LE(rec + 20) !== 0) throw refuse('not_office');
+  const all = _small(buf.readBigUInt64LE(rec + 32));
+  if (_small(buf.readBigUInt64LE(rec + 24)) !== all) throw refuse('not_office');
+  return { count: all, cdSize: _small(buf.readBigUInt64LE(rec + 40)), cdOffset: _small(buf.readBigUInt64LE(rec + 48)), cdEnd: rec };
+}
+
 function _entries(buf) {
   const minEnd = Math.max(0, buf.length - 22 - 65535);
   let eocd = -1;
@@ -85,16 +116,15 @@ function _entries(buf) {
     if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   }
   if (eocd < 0) throw refuse('not_office');
-  const count = buf.readUInt16LE(eocd + 10);
-  if (count === 0xffff || count > ENTRIES_MAX) throw refuse('zip_bomb');
-  if (buf.readUInt16LE(eocd + 4) !== 0 || buf.readUInt16LE(eocd + 6) !== 0 || buf.readUInt16LE(eocd + 8) !== count) throw refuse('not_office');
-  const cdSize = buf.readUInt32LE(eocd + 12);
-  let p = buf.readUInt32LE(eocd + 16);
-  if (cdSize === 0xffffffff || p === 0xffffffff || p + cdSize !== eocd) throw refuse('not_office');
+  const end = _endRecord(buf, eocd);
+  const { count, cdSize } = end;
+  if (count > ENTRIES_MAX) throw refuse('zip_bomb');
+  let p = end.cdOffset;
+  if (p + cdSize !== end.cdEnd) throw refuse('not_office');
   const out = new Map();
   const seen = new Set();
   for (let n = 0; n < count; n++) {
-    if (p + 46 > eocd || buf.readUInt32LE(p) !== 0x02014b50) throw refuse('not_office');
+    if (p + 46 > end.cdEnd || buf.readUInt32LE(p) !== 0x02014b50) throw refuse('not_office');
     const method = buf.readUInt16LE(p + 10);
     const csize = buf.readUInt32LE(p + 20);
     const usize = buf.readUInt32LE(p + 24);
@@ -103,7 +133,7 @@ function _entries(buf) {
     const commentLen = buf.readUInt16LE(p + 32);
     const offset = buf.readUInt32LE(p + 42);
     if (csize === 0xffffffff || usize === 0xffffffff || offset === 0xffffffff) throw refuse('zip_bomb');
-    if (p + 46 + nameLen + extraLen + commentLen > eocd) throw refuse('not_office');
+    if (p + 46 + nameLen + extraLen + commentLen > end.cdEnd) throw refuse('not_office');
     const raw = buf.subarray(p + 46, p + 46 + nameLen);
     if (offset + 30 > buf.length || buf.readUInt32LE(offset) !== 0x04034b50) throw refuse('not_office');
     const localLen = buf.readUInt16LE(offset + 26);
@@ -118,7 +148,7 @@ function _entries(buf) {
     out.set(name, { method, csize, usize, offset });
     p += 46 + nameLen + extraLen + commentLen;
   }
-  if (p !== eocd) throw refuse('not_office');
+  if (p !== end.cdEnd) throw refuse('not_office');
   return out;
 }
 
@@ -435,7 +465,6 @@ function _checkSafety(kind, parts) {
       }
     }
   }
-  if (kind === 'docx') _fillWork(parts, docxMarkers(parts).length);
   if (kind === 'xlsx') {
     for (const name of parts.keys()) {
       if (/^xl\/(charts|chartsheets|pivotTables|pivotCache|slicers|slicerCaches|timelines|timelineCaches)\//i.test(name)) throw refuse('excel_extras', name);
@@ -461,26 +490,6 @@ function _remember(key) {
   while (_checked.size > CHECKED_MAX) _checked.delete(_checked.keys().next().value);
 }
 
-function _elementCount(data) {
-  let n = 0;
-  for (let i = data.indexOf(0x3c); i >= 0; i = data.indexOf(0x3c, i + 1)) {
-    const c = data[i + 1];
-    if (c !== 0x2f && c !== 0x21 && c !== 0x3f) n += 1;
-  }
-  return n;
-}
-
-function _fillWork(parts, markers) {
-  let work = 0;
-  for (const [name, data] of parts) {
-    if (!name.startsWith('word/') || name.endsWith('.xml.rels') || !/\.(xml|rels)$/.test(name)) continue;
-    const n = _elementCount(data);
-    if (n > FILL_ELEMENTS_MAX) throw refuse('too_complex', `${n} elements in ${name}`);
-    work += (2 * markers + 1) * n * n;
-  }
-  if (work > FILL_WORK_MAX) throw refuse('too_complex', `${markers} placeholders`);
-}
-
 function _safeParts(kind, bytes) {
   const buf = Buffer.from(bytes);
   const parts = unpack(buf);
@@ -491,16 +500,62 @@ function _safeParts(kind, bytes) {
   return parts;
 }
 
-async function _trialFill(kind, buf) {
+function testFillMs(env = process.env) {
+  const n = Number(env.TEMPLATE_TEST_FILL_MS);
+  return Number.isFinite(n) && n >= 100 && n <= 60000 ? n : TEST_FILL_MS;
+}
+
+const _workers = new Set();
+
+function _runTrial(kind, buf, { ms = testFillMs(), file = path.join(__dirname, 'templateFillWorker.js') } = {}) {
+  return new Promise((resolve, reject) => {
+    const bytes = Uint8Array.from(buf);
+    let worker;
+    try {
+      worker = new Worker(file, {
+        workerData: { kind, bytes },
+        transferList: [bytes.buffer],
+        resourceLimits: { maxOldGenerationSizeMb: TEST_FILL_MEMORY_MB, maxYoungGenerationSizeMb: 64, stackSizeMb: TEST_FILL_STACK_MB },
+      });
+    } catch (e) { reject(Object.assign(new Error('the test fill could not start'), { name: 'StartError' })); return; }
+    _workers.add(worker);
+    let settled = false;
+    let timer = setTimeout(() => done(reject, Object.assign(new Error('the test fill did not start'), { name: 'StartError' })), TEST_FILL_START_MS);
+    function done(fn, v) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      worker.terminate().catch(() => {}).finally(() => { _workers.delete(worker); fn(v); });
+    }
+    worker.on('message', (m) => {
+      if (m && m.ready) {
+        clearTimeout(timer);
+        timer = setTimeout(() => done(reject, refuse('too_complex')), ms);
+        worker.postMessage('go');
+      } else if (m && m.ok) done(resolve);
+      else if (m && m.code === 'template_refused') done(reject, refuse(m.reason));
+      else done(reject, Object.assign(new Error('the test fill failed'), { name: (m && m.name) || 'Error' }));
+    });
+    worker.on('error', (e) => done(reject, Object.assign(new Error('the test fill failed'), { name: (e && e.code) || (e && e.name) || 'Error' })));
+    worker.on('exit', () => done(reject, Object.assign(new Error('the test fill stopped'), { name: 'Exit' })));
+  });
+}
+
+async function _trialFill(kind, buf, opts) {
   if (kind === 'pptx') return;
   try {
-    if (kind === 'docx') await fillDocx(buf, {});
-    else await fillXlsx(buf, {});
+    await _runTrial(kind, buf, opts);
   } catch (e) {
     if (e && e.code === 'template_refused') throw e;
     logger.warn('filegen', `a template failed its test fill (${(e && e.name) || 'error'})`);
     throw refuse('cannot_fill');
   }
+}
+
+async function _fillChecked(kind, buf) {
+  _remember(_checkKey(kind, buf));
+  if (kind === 'docx') await fillDocx(buf, {});
+  else await fillXlsx(buf, {});
 }
 
 function _paraText(xml) {
@@ -545,7 +600,7 @@ function _text(kind, buf) {
   }
 }
 
-async function inspect(filename, buffer) {
+async function inspect(filename, buffer, { testFill = {} } = {}) {
   const kind = kindOf(filename);
   if (!kind) throw refuse('bad_type');
   const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || '');
@@ -559,7 +614,7 @@ async function inspect(filename, buffer) {
   if (kind === 'docx') markers = docxMarkers(parts);
   if (kind === 'xlsx') markers = _workbookNames(parts).map((x) => x.name);
   if (markers.length > MARKERS_MAX) throw refuse('too_many_markers');
-  await _trialFill(kind, buf);
+  await _trialFill(kind, buf, testFill);
   let theme = null;
   if (kind === 'pptx') {
     const t = pptxTheme(parts);
@@ -768,7 +823,9 @@ async function generate(spec, template, images = []) {
 }
 
 module.exports = {
-  FILE_MAX_BYTES, UNZIPPED_MAX_BYTES, PART_MAX_BYTES, RATIO_MAX, FILL_ELEMENTS_MAX, FILL_WORK_MAX, CHECKER_VERSION, ENTRIES_MAX, MARKERS_MAX, KINDS, REFUSALS,
+  FILE_MAX_BYTES, UNZIPPED_MAX_BYTES, PART_MAX_BYTES, RATIO_MAX, TEST_FILL_MS, CHECKER_VERSION, testFillMs, ENTRIES_MAX, MARKERS_MAX, KINDS, REFUSALS,
   kindOf, unpack, inspect, docxMarkers, fillDocx, fillXlsx, themeFromPptx, plainSpec, generate,
+  __fillChecked: _fillChecked,
+  __trialWorkers: () => _workers.size,
   __checked: { key: (kind, bytes) => _checkKey(kind, Buffer.from(bytes)), has: (kind, bytes) => _checked.has(_checkKey(kind, Buffer.from(bytes))) },
 };

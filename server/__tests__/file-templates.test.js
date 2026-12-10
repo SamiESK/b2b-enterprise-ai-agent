@@ -536,7 +536,7 @@ describe('field names written to get past the check (#219)', () => {
 
 const zlib = require('zlib');
 
-function rawZip(entries, { countLess = 0 } = {}) {
+function rawZip(entries, { countLess = 0, zip64 = false } = {}) {
   const locals = [];
   const centrals = [];
   let off = 0;
@@ -572,7 +572,15 @@ function rawZip(entries, { countLess = 0 } = {}) {
   const count = entries.length - countLess;
   eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(count, 8); eocd.writeUInt16LE(count, 10);
   eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(off, 16);
-  return Buffer.concat([...locals, cd, eocd]);
+  if (!zip64) return Buffer.concat([...locals, cd, eocd]);
+  const rec = Buffer.alloc(56);
+  rec.writeUInt32LE(0x06064b50, 0); rec.writeBigUInt64LE(44n, 4); rec.writeUInt16LE(45, 12); rec.writeUInt16LE(45, 14);
+  rec.writeBigUInt64LE(BigInt(count), 24); rec.writeBigUInt64LE(BigInt(count), 32);
+  rec.writeBigUInt64LE(BigInt(cd.length), 40); rec.writeBigUInt64LE(BigInt(off), 48);
+  const loc = Buffer.alloc(20);
+  loc.writeUInt32LE(0x07064b50, 0); loc.writeBigUInt64LE(BigInt(off + cd.length), 8); loc.writeUInt32LE(1, 16);
+  eocd.writeUInt16LE(0xffff, 8); eocd.writeUInt16LE(0xffff, 10); eocd.writeUInt32LE(0xffffffff, 12); eocd.writeUInt32LE(0xffffffff, 16);
+  return Buffer.concat([...locals, cd, rec, loc, eocd]);
 }
 
 async function entriesOf(buf) {
@@ -668,6 +676,15 @@ describe('the zip is read the way the filling library reads it (#129)', () => {
     expect((await refusal('a.docx', buf) || {}).reason).toBe('unreadable');
   });
 
+  it('reads a zip with a Zip64 end record, as .NET and Java writers make, and refuses one whose Zip64 record does not add up', async () => {
+    const wide = rawZip(await entriesOf(wordTemplate), { zip64: true });
+    expect(Object.keys((await JSZip.loadAsync(wide)).files)).toContain('word/document.xml');
+    expect((await FT.inspect('a.docx', wide)).markers).toContain('month');
+    const off = Buffer.from(wide);
+    off.writeBigUInt64LE(off.readBigUInt64LE(off.length - 22 - 20 - 56 + 40) - 1n, off.length - 22 - 20 - 56 + 40);
+    expect((await refusal('a.docx', off) || {}).reason).toBe('not_office');
+  });
+
   it('refuses a central directory with more parts than it says, or with bytes in front of the zip', async () => {
     const hidden = await swapped((list, evil) => rawZip([...list, { name: 'word/glossary/document.xml', data: evil }], { countLess: 1 }));
     expect(Object.keys((await JSZip.loadAsync(hidden)).files)).toContain('word/glossary/document.xml');
@@ -700,15 +717,27 @@ describe('a template that would be slow or fail to fill is refused at upload (#1
     expect((await refusal('a.docx', packed) || {}).reason).toBe('zip_bomb');
   });
 
-  it('refuses a Word part with too many elements, or too many placeholders for its length', async () => {
-    const long = await withDocument((s) => s.replace('<w:body>', `<w:body>${lines(Math.ceil(FT.FILL_ELEMENTS_MAX / 7) + 10)}`));
-    expect((await refusal('a.docx', long) || {}).reason).toBe('too_complex');
-    const marked = Array.from({ length: 45 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
-    const busy = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${lines(1300)}`));
-    expect((await refusal('a.docx', busy) || {}).reason).toBe('too_complex');
-    const fine = await withDocument((s) => s.replace('<w:body>', `<w:body>${lines(1300)}`));
-    expect((await FT.inspect('a.docx', fine)).markers).toContain('month');
-  });
+  const page = (n) => Array.from({ length: 12 }, (_, i) => `<w:p><w:pPr><w:pStyle w:val="Normal"/><w:spacing w:after="120" w:line="276" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-GB"/></w:rPr><w:t xml:space="preserve">Page ${n}, paragraph ${i}: the terms below apply to every order placed under this agreement.</w:t></w:r></w:p>`).join('');
+
+  it('keeps an ordinary long template: 40 pages with 25 placeholders fill within the time limit', async () => {
+    const marked = Array.from({ length: 25 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const long = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 40 }, (_, n) => page(n)).join('')}`));
+    expect(FT.testFillMs({})).toBe(3000);
+    expect((await FT.inspect('a.docx', long, { testFill: { ms: 20000 } })).markers.length).toBeGreaterThanOrEqual(25);
+    expect(FT.__trialWorkers()).toBe(0);
+  }, 60000);
+
+  it('refuses a template whose test fill runs past the time limit, and stops the fill', async () => {
+    const marked = Array.from({ length: 20 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const slow = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 300 }, (_, n) => page(n)).join('')}`));
+    const t = Date.now();
+    const e = await reasonOf(() => FT.inspect('a.docx', slow, { testFill: { ms: 300 } }));
+    expect(e).toBe('too_complex');
+    expect(Date.now() - t).toBeLessThan(15000);
+    expect(FT.__trialWorkers()).toBe(0);
+    expect(FT.testFillMs({ TEMPLATE_TEST_FILL_MS: '5000' })).toBe(5000);
+    expect(FT.testFillMs({ TEMPLATE_TEST_FILL_MS: 'x' })).toBe(3000);
+  }, 60000);
 
   it('refuses a template whose test fill fails, with a plain message', async () => {
     const deep = await rezip(wordTemplate, (z) => { z.file('customXml/item1.xml', `<?xml version="1.0"?>${'<a>'.repeat(6000)}${'</a>'.repeat(6000)}`); });
