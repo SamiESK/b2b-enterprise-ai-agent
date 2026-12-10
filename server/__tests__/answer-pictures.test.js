@@ -251,7 +251,7 @@ describe('a chat the app uploads or lists keeps its pictures', () => {
 
   it('an uploaded chat stores each answer\'s pictures as small records', () => {
     expect(CONVS).toContain("const pictures = m.role === 'assistant' ? forHistory(m.pictures) : [];");
-    expect(CONVS).toContain('INSERT INTO messages (conversation_id, role, content, position, pictures) VALUES');
+    expect(CONVS).toContain('INSERT INTO messages (conversation_id, role, content, position, pictures, data_lookup) VALUES');
   });
 
   it('the chat list returns them with the answer', () => {
@@ -283,7 +283,7 @@ describe('the command route', () => {
 
   it('saves them with the answer, and image search results stay where they were', () => {
     expect(AI).toContain('setLastAnswerPictures(activeConvId, userId, _shownPictures)');
-    expect(AI).toMatch(/appendExchange\([^)]*_shownImages, _sources\)/);
+    expect(AI).toMatch(/appendExchange\([^)]*_shownImages, _sources, \{ dataLookup: _dataLookup \}\)/);
     expect(AI).toContain("res.write(`data: ${JSON.stringify({ type: 'images', images })}\\n\\n`);");
   });
 });

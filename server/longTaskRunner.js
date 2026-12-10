@@ -99,7 +99,7 @@ function createRunner(overrides = {}) {
   async function _end(row, out) {
     let resultPos = null;
     if (out.state === 'done' && row.conversation_id) {
-      try { resultPos = await d.append(row.conversation_id, row.user_id, out.text, { dataLookup: true }); } catch (e) { logger.warn('long-tasks', `Adding the answer of ${row.id} to its chat failed: ${errorText(e)}`); }
+      try { resultPos = await d.append(row.conversation_id, row.user_id, out.text, { dataLookup: row.kind === 'data_job' }); } catch (e) { logger.warn('long-tasks', `Adding the answer of ${row.id} to its chat failed: ${errorText(e)}`); }
     } else if (out.state === 'failed' && row.conversation_id) {
       try { resultPos = await d.append(row.conversation_id, row.user_id, _failLine(row, out.error)); } catch { }
     }

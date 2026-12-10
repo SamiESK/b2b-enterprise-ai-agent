@@ -251,7 +251,7 @@ describe('the answer route', () => {
   it('adds the cited documents to the sources it sends and saves', () => {
     expect(AI).toContain('const _docSources = _lib.sources(_cite.cited);');
     expect(AI).toContain('_sources = [...(Array.isArray(_sources) ? _sources : []), ..._docSources];');
-    expect(AI).toMatch(/appendExchange\([^)]*_sources\)/);
+    expect(AI).toMatch(/appendExchange\([^)]*_sources, \{ dataLookup: _dataLookup \}\)/);
   });
 });
 

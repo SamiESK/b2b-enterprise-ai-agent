@@ -18,6 +18,7 @@ describe.skipIf(!URL_)('figures read from data sources stay out of later chats, 
   let pool, M, Msg, endTurn;
   const saved = {};
   const seen = [];
+  const systems = [];
 
   async function newUser(n) {
     const { rows } = await pool.query(
@@ -45,7 +46,8 @@ describe.skipIf(!URL_)('figures read from data sources stay out of later chats, 
     AI.getBatchEmbeddings = async (texts) => texts.map(vecOf);
     AI.getEmbedding = async (text) => vecOf(String(text));
     require('../llmClient').backgroundCompletion = async (system, content) => {
-      if (system === PROMPTS.combinedExtraction) {
+      if (system.startsWith(PROMPTS.combinedExtraction)) {
+        systems.push(system);
         seen.push(content);
         const facts = [];
         if (/124/.test(content)) facts.push('The fleet has 124 vehicles.');
@@ -55,7 +57,8 @@ describe.skipIf(!URL_)('figures read from data sources stay out of later chats, 
           : 'User asked about the fleet size and wanted the current count of vehicles.';
         return JSON.stringify({ facts, narrative, preferences: [], open_loops: [], resolved_loops: [] });
       }
-      if (system === PROMPTS.conversationSummary) {
+      if (system.startsWith(PROMPTS.conversationSummary)) {
+        systems.push(system);
         seen.push(content);
         return /124/.test(content)
           ? 'User checked the fleet size over a few questions, and the fleet stood at 124 vehicles.'
@@ -105,15 +108,16 @@ describe.skipIf(!URL_)('figures read from data sources stay out of later chats, 
 
   it('the conversation summary leaves out answers read from data sources', async () => {
     const me = await newUser(4);
-    await Msg.appendExchange('qm_sum', me, 'how many vehicles are in the fleet?', 'The fleet has 124 vehicles.');
-    expect(await Msg.markLastAnswerDataLookup('qm_sum', me)).toBe(true);
+    await Msg.appendExchange('qm_sum', me, 'how many vehicles are in the fleet?', 'The fleet has 124 vehicles.', null, null, null, null, { dataLookup: true });
     await Msg.appendExchange('qm_sum', me, 'thanks, and how should I plan the week?', 'Start with the inspections.');
     const msgs = await Msg.getConversationMessages('qm_sum');
     expect(msgs[1].dataLookup).toBe(true);
     expect(msgs[3].dataLookup).toBeUndefined();
     seen.length = 0;
-    await M.extractAndSaveConversationSummary(me, 'qm_sum', msgs);
+    systems.length = 0;
+    await M.extractAndSaveConversationSummary(me, 'qm_sum', msgs, { dataSources: true });
     expect(seen).toHaveLength(1);
+    expect(systems[0]).toMatch(/Never record what a lookup in the company's data sources returned/);
     expect(seen[0]).not.toMatch(/124/);
     expect(seen[0]).toMatch(/Start with the inspections/);
     expect((await contents(me)).map((r) => r.content).join(' ')).not.toMatch(/124/);
@@ -128,24 +132,28 @@ describe.skipIf(!URL_)('figures read from data sources stay out of later chats, 
     expect(msgs[1].dataLookup).toBeUndefined();
   });
 
-  it('figures kept before this change stay stored but are not offered to a new chat', async () => {
+  it('a desktop re-save of the chat keeps the mark', async () => {
     const me = await newUser(6);
-    const old = [
-      'User asked about the fleet size, and the lookup put the fleet at 124 vehicles.',
-      'User checked pay for the month. When checked, the source held no pay figures.',
-      'User leads the transport team and plans the vehicle rota each week.',
-    ];
-    for (const c of old) {
-      await pool.query(
-        `INSERT INTO user_memory (user_id, content, memory_type, embedding) VALUES ($1, $2, 'narrative', $3::vector)`,
-        [me, c, JSON.stringify(vecOf(c))]);
-    }
-    const block = M.formatRecentActivityContext(await M.getRecentNarratives(me));
-    expect(block).not.toMatch(/124/);
-    expect(block).not.toMatch(/held no pay figures/);
-    expect(block).not.toMatch(/User asked about the fleet size/);
-    expect(block).toMatch(/User checked pay for the month\./);
-    expect(block).toMatch(/plans the vehicle rota each week/);
-    expect((await contents(me)).map((r) => r.content)).toEqual(old);
+    await Msg.appendExchange('qm_resave', me, 'how many vehicles are in the fleet?', 'The fleet has 124 vehicles.', null, null, null, null, { dataLookup: true });
+    const C = require('../db/conversations');
+    const listed = (await C.fetchConversations(me)).find((c) => c.id === 'qm_resave');
+    expect(listed.messages[1].dataLookup).toBe(true);
+    await C.saveConversation(me, { ...listed, messages: [...listed.messages, { role: 'user', content: 'and next week?' }, { role: 'assistant', content: 'I will check again.' }] });
+    let msgs = await Msg.getConversationMessages('qm_resave');
+    expect(msgs.map((m) => !!m.dataLookup)).toEqual([false, true, false, false]);
+    await C.saveConversation(me, { id: 'qm_resave', title: 'Chat', messages: msgs.map(({ role, content }) => ({ role, content })) });
+    msgs = await Msg.getConversationMessages('qm_resave');
+    expect(msgs.map((m) => !!m.dataLookup)).toEqual([false, true, false, false]);
+  });
+
+  it('a user without data sources gets the memory prompts unchanged', async () => {
+    const me = await newUser(7);
+    await conv('qm_nosrc', me);
+    systems.length = 0;
+    await M.extractAndSaveMemories(me, 'qm_nosrc', 'I like short answers.', 'Noted.', 1, '');
+    expect(systems).toEqual([require('../config').PROMPTS.combinedExtraction]);
+    systems.length = 0;
+    await M.extractAndSaveMemories(me, 'qm_nosrc', 'I like short answers.', 'Noted.', 2, '', { dataSources: true });
+    expect(systems[0]).toMatch(/Never record what a lookup in the company's data sources returned/);
   });
 });

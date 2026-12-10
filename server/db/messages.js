@@ -41,7 +41,7 @@ async function getConversationMessages(convId, limit = 200, { latest = false } =
   });
 }
 
-async function appendExchange(convId, userId, userMsg, assistantMsg, contextLabel = null, contextIcon = null, assistantImages = null, assistantSources = null) {
+async function appendExchange(convId, userId, userMsg, assistantMsg, contextLabel = null, contextIcon = null, assistantImages = null, assistantSources = null, { dataLookup = false } = {}) {
   const title = typeof userMsg === 'string' && userMsg.length > 60
     ? userMsg.slice(0, 57) + '...'
     : (typeof userMsg === 'string' ? userMsg : 'Conversation');
@@ -69,12 +69,13 @@ async function appendExchange(convId, userId, userMsg, assistantMsg, contextLabe
     );
 
     await client.query(
-      `INSERT INTO messages (conversation_id, role, content, position, context_label, context_icon, images, sources) VALUES
-       ($1, 'user',      $2, $3, $6,   $7,   NULL,     NULL),
-       ($1, 'assistant', $4, $5, NULL, NULL, $8::jsonb, $9::jsonb)`,
+      `INSERT INTO messages (conversation_id, role, content, position, context_label, context_icon, images, sources, data_lookup) VALUES
+       ($1, 'user',      $2, $3, $6,   $7,   NULL,     NULL,      NULL),
+       ($1, 'assistant', $4, $5, NULL, NULL, $8::jsonb, $9::jsonb, $10::boolean)`,
       [convId, userMsg, nextPos, assistantMsg, nextPos + 1, contextLabel || null, contextIcon || null,
        (assistantImages && assistantImages.length) ? JSON.stringify(assistantImages) : null,
-       (assistantSources && assistantSources.length) ? JSON.stringify(assistantSources) : null]
+       (assistantSources && assistantSources.length) ? JSON.stringify(assistantSources) : null,
+       dataLookup ? true : null]
     );
 
     await client.query('COMMIT');
@@ -130,20 +131,6 @@ async function appendAssistant(convId, userId, text, { sources = null, dataLooku
   }
 }
 
-async function markLastAnswerDataLookup(convId, userId) {
-  if (!convId || !userId) return false;
-  const res = await pool.query(
-    `UPDATE messages m SET data_lookup = true
-       FROM (SELECT m2.id FROM messages m2 JOIN conversations c ON c.id = m2.conversation_id
-              WHERE m2.conversation_id = $1 AND c.user_id = $2 AND m2.role = 'assistant'
-              ORDER BY m2.position DESC LIMIT 1) last
-      WHERE m.id = last.id
-      RETURNING m.id`,
-    [convId, userId]
-  );
-  return res.rows.length > 0;
-}
-
 async function setLastAnswerPictures(convId, userId, pictures) {
   const list = require('../answerPictures').forHistory(pictures);
   if (!convId || !userId || !list.length) return false;
@@ -159,4 +146,4 @@ async function setLastAnswerPictures(convId, userId, pictures) {
   return res.rows.length > 0;
 }
 
-module.exports = { getConversationMessages, appendExchange, appendToLastAnswer, appendAssistant, markLastAnswerDataLookup, setLastAnswerPictures };
+module.exports = { getConversationMessages, appendExchange, appendToLastAnswer, appendAssistant, setLastAnswerPictures };
