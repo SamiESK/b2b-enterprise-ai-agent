@@ -33,6 +33,7 @@ An entry:
 - Needs: app update
 - Effect: pressing Download on a file card in a chat (Word, PDF, PowerPoint and the rest) saves the file to Downloads and the button changes to Saved to Downloads, as the user guide says; the file no longer opens by itself. Pressing the button again shows the file in its folder. If the Downloads folder cannot be written, a save dialog opens; if that fails too, the file goes to a temporary folder and that folder is shown.
 - Issue: #57
+- Pull request: #246
 
 ## v1.2.0-rc.3, 2026-12-09
 
