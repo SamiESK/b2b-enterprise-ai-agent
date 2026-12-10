@@ -182,6 +182,11 @@ const LOGGING = {
 
 const NOT_THE_AI_EXCUSE = `Never record what the AI said it could not do or was not allowed to do, or why it did not do something ("it could not read the chat", "it declined for privacy reasons", "it had no access to the sheet"): that is the software at one moment, often wrong, and recalled later it makes the AI refuse again. Record what the user was trying to do, not the AI's excuse.`;
 
+const NOT_A_LOOKUP_RESULT = `Never record what a lookup in the company's data sources returned: figures, counts, totals, dates or records read from them, or that they held nothing. Those are live data at one moment; recalled later they are stale and get quoted instead of a fresh lookup. Record what the user was trying to find, not what was found.`;
+const NO_EARLIER_LOOKUPS = `Figures and records from the company's data sources are never kept here: for a question about them, look them up again, and never answer from an earlier lookup or an earlier chat.`;
+const DATA_LOOKUP_ANSWER = `[The answer was read from the company's data sources just now. Its figures and records are live data and are left out here: do not record them, or that the sources held nothing.]`;
+const DATA_SOURCE_MEMORY = { NOT_A_LOOKUP_RESULT, NO_EARLIER_LOOKUPS, DATA_LOOKUP_ANSWER };
+
 const PROMPTS = {
 
   extraction: process.env.PROMPT_EXTRACTION || `You are a memory extraction assistant for an AI productivity tool.
@@ -588,4 +593,4 @@ function monthlyCostCapUsd(planNameOrObj) {
   return Number.isFinite(own) ? own : 0;
 }
 
-module.exports = { MODELS, TOKENS, TIMEOUTS, ANTHROPIC, MEMORY, AI, DB, SERVER, LOGGING, PROMPTS, TRANSCRIBE, COMMAND_CORRECTION, OPENROUTER, MODEL_PICKS, RETIRED_PICKS, modelPick, QUICKDOT, NOTES, IMAGES, PRICING, QUOTA, TEXT_POLICY, sanitizeOutput, CREDITS, costToCredits, isPremiumModel, PLANS, PLAN_KEYS, getPlan, ENTERPRISE_PLAN, dailyCostCapUsd, monthlyCostCapUsd, TOPUP_PACKS, getTopupPack, ASSISTANT, BILLING };
+module.exports = { MODELS, TOKENS, TIMEOUTS, ANTHROPIC, MEMORY, AI, DB, SERVER, LOGGING, PROMPTS, DATA_SOURCE_MEMORY, TRANSCRIBE, COMMAND_CORRECTION, OPENROUTER, MODEL_PICKS, RETIRED_PICKS, modelPick, QUICKDOT, NOTES, IMAGES, PRICING, QUOTA, TEXT_POLICY, sanitizeOutput, CREDITS, costToCredits, isPremiumModel, PLANS, PLAN_KEYS, getPlan, ENTERPRISE_PLAN, dailyCostCapUsd, monthlyCostCapUsd, TOPUP_PACKS, getTopupPack, ASSISTANT, BILLING };

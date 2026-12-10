@@ -138,6 +138,16 @@ sessions drain (`server/authIssuers.js`, `LEGACY_AUTH_URL`), so a non-zero
   as "source excerpts" and the model cited itself), more than ONE narrative per
   conversation (each summary replaces the last), or a one-off question as a
   fact. Don't reintroduce any of these without revisiting that ADR.
+- **New lookup answers are not turned into memory** (issue #153). An answer
+  read from the company's data sources is marked on its message in the same
+  insert (`messages.data_lookup`; a long task marks only `data_job` answers,
+  and a chat re-saved from the app keeps the mark). The memory step and the
+  conversation summary see a note in its place. For users whose company has
+  data sources, the memory prompts also say not to record lookup results, and
+  the MEMORY and RECENT ACTIVITY blocks tell the AI to look figures up again
+  rather than use remembered ones (`config.js` `DATA_SOURCE_MEMORY`). Memories
+  stored before this are not deleted or filtered: they can still reach the
+  prompt and the memory search step, and only those prompt lines guard them.
 
 ### Transcription / voice — `server/routes/deepgram.js`, `server/routes/ai.js` (`/transcribe`, `/log-dictation`), `server/dictationMeter.js`, `server/transcribeVocabulary.js`
 - **Deepgram** nova-3 (STT) + Aura (TTS). Keyterm biasing uses plain terms

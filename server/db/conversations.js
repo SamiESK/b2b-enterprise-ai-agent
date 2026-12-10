@@ -32,15 +32,21 @@ async function saveConversation(userId, conv) {
     }
 
     if (msgs.length > 0) {
+      const marked = await client.query(
+        "SELECT content FROM messages WHERE conversation_id = $1 AND role = 'assistant' AND data_lookup",
+        [conv.id]
+      );
+      const wasLookup = new Set(marked.rows.map((r) => r.content));
       await client.query('DELETE FROM messages WHERE conversation_id = $1', [conv.id]);
       const { forHistory } = require('../answerPictures');
-      const values = msgs.map((_, i) => `($${i * 5 + 1}, $${i * 5 + 2}, $${i * 5 + 3}, $${i * 5 + 4}, $${i * 5 + 5}::jsonb)`).join(', ');
+      const values = msgs.map((_, i) => `($${i * 6 + 1}, $${i * 6 + 2}, $${i * 6 + 3}, $${i * 6 + 4}, $${i * 6 + 5}::jsonb, $${i * 6 + 6}::boolean)`).join(', ');
       const params = msgs.flatMap((m, i) => {
         const pictures = m.role === 'assistant' ? forHistory(m.pictures) : [];
-        return [conv.id, m.role, m.content, i, pictures.length ? JSON.stringify(pictures) : null];
+        const dataLookup = m.role === 'assistant' && (m.dataLookup === true || wasLookup.has(m.content));
+        return [conv.id, m.role, m.content, i, pictures.length ? JSON.stringify(pictures) : null, dataLookup ? true : null];
       });
       await client.query(
-        `INSERT INTO messages (conversation_id, role, content, position, pictures) VALUES ${values}`,
+        `INSERT INTO messages (conversation_id, role, content, position, pictures, data_lookup) VALUES ${values}`,
         params
       );
     }
@@ -85,7 +91,7 @@ async function fetchConversations(userId, { limit, offset = 0 } = {}) {
 
   const ids = convRes.rows.map(r => r.id);
   const msgRes = await pool.query(
-    `SELECT conversation_id, role, content, position, pictures, created_at
+    `SELECT conversation_id, role, content, position, pictures, created_at, data_lookup
      FROM messages
      WHERE conversation_id = ANY($1)
      ORDER BY conversation_id, position`,
@@ -99,6 +105,7 @@ async function fetchConversations(userId, { limit, offset = 0 } = {}) {
       role: m.role,
       content: m.content,
       ...(Array.isArray(m.pictures) && m.pictures.length ? { pictures: m.pictures } : {}),
+      ...(m.data_lookup ? { dataLookup: true } : {}),
       ...(m.created_at ? { ts: m.created_at.toISOString() } : {}),
     });
   }

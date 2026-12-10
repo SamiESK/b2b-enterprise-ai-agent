@@ -7,7 +7,7 @@ const { getEmbedding, getBatchEmbeddings } = require('./aiServices');
 const { backgroundCompletion } = require('./llmClient');
 const { RECONCILE_PROMPT, buildReconcileContent, parseReconcileDecisions } = require('./memoryReconcile');
 const logger = require('./logger');
-const { MEMORY: MEM, PROMPTS } = require('./config');
+const { MEMORY: MEM, PROMPTS, DATA_SOURCE_MEMORY: DSM } = require('./config');
 const { scrubSecrets } = require('./secretScrub');
 const { cleanMemoryText, isMemoryId, isCorrection } = require('./memoryEdit');
 const { memoriesWithoutAiExcuses } = require('./aiExcuse');
@@ -251,6 +251,7 @@ const NARRATIVE_PROMPT     = PROMPTS.narrative;
 const PREFERENCES_PROMPT   = PROMPTS.preferences;
 const CONV_SUMMARY_PROMPT  = PROMPTS.conversationSummary;
 const COMBINED_PROMPT      = PROMPTS.combinedExtraction;
+const withLookupRule = (prompt, dataSources) => (dataSources ? `${prompt}\n\n${DSM.NOT_A_LOOKUP_RESULT}` : prompt);
 
 function parseStringArrayLenient(raw) {
   if (!raw || typeof raw !== 'string') return [];
@@ -273,7 +274,7 @@ function parseStringArrayLenient(raw) {
   return out;
 }
 
-async function extractAllFromExchange(userMsg, assistantMsg, screenContext = '', userId, priorLoops = []) {
+async function extractAllFromExchange(userMsg, assistantMsg, screenContext = '', userId, priorLoops = [], { dataSources = false } = {}) {
   const screenSection = screenContext && typeof screenContext === 'string' && screenContext.trim()
     ? `\n\n[SCREEN CONTENT — text visible on the user's screen from other apps at the time of this exchange. Names and identities here belong to OTHER people, NOT the user.]\n${screenContext.slice(0, 1000)}`
     : '';
@@ -283,7 +284,7 @@ async function extractAllFromExchange(userMsg, assistantMsg, screenContext = '',
   const userContent = `Analyze this exchange between a user and an AI assistant. The exchange itself is what you are analyzing — do not ask for more context.\n\n[USER COMMAND]\n${userMsg.slice(0, 3000)}${screenSection}${loopsSection}\n\n[ASSISTANT RESPONSE]\n${assistantMsg.slice(0, 3000)}`;
   try {
     logger.info('memory', `Extraction (combined): calling LLM (user: ${userMsg.length} chars, assistant: ${assistantMsg.length} chars)`);
-    const raw = await backgroundCompletion(COMBINED_PROMPT, userContent, { label: 'memory-extract', userId });
+    const raw = await backgroundCompletion(withLookupRule(COMBINED_PROMPT, dataSources), userContent, { label: 'memory-extract', userId });
     const match = raw.match(/\{[\s\S]*\}/);
     if (!match) throw new Error('no JSON object in response');
     const obj = JSON.parse(match[0]);
@@ -303,22 +304,22 @@ async function extractAllFromExchange(userMsg, assistantMsg, screenContext = '',
   } catch (e) {
     logger.warn('memory', `Combined extraction failed (${e.message}) — falling back to per-type extractors`);
     const [facts, narrative, preferences] = await Promise.all([
-      extractMemoriesFromExchange(userMsg, assistantMsg, screenContext, userId),
-      extractNarrativeFromExchange(userMsg, assistantMsg, userId),
+      extractMemoriesFromExchange(userMsg, assistantMsg, screenContext, userId, { dataSources }),
+      extractNarrativeFromExchange(userMsg, assistantMsg, userId, { dataSources }),
       extractPreferencesFromExchange(userMsg, assistantMsg, screenContext, userId),
     ]);
     return { facts, narrative, preferences, openLoops: [], resolvedLoops: [] };
   }
 }
 
-async function extractMemoriesFromExchange(userMsg, assistantMsg, screenContext = '', userId) {
+async function extractMemoriesFromExchange(userMsg, assistantMsg, screenContext = '', userId, { dataSources = false } = {}) {
   try {
     const screenSection = screenContext && typeof screenContext === 'string' && screenContext.trim()
       ? `\n\n[SCREEN CONTENT — text visible on the user's screen from other apps at the time of this exchange. Names and identities here belong to OTHER people, NOT the user.]\n${screenContext.slice(0, 1000)}`
       : '';
     const userContent = `Extract facts from this exchange between a user and an AI assistant. The exchange itself is what you are analyzing — do not ask for more context.\n\n[USER COMMAND]\n${userMsg.slice(0, 3000)}${screenSection}\n\n[ASSISTANT RESPONSE]\n${assistantMsg.slice(0, 3000)}`;
     logger.info('memory', `Extraction: calling LLM (user: ${userMsg.length} chars, assistant: ${assistantMsg.length} chars)`);
-    const raw = await backgroundCompletion(EXTRACTION_PROMPT, userContent, { userId });
+    const raw = await backgroundCompletion(withLookupRule(EXTRACTION_PROMPT, dataSources), userContent, { userId });
     logger.info('memory', `Extraction: LLM responded (${raw.length} chars)`);
     const results = parseStringArrayLenient(raw);
     if (!results.length) {
@@ -649,10 +650,10 @@ async function saveMemories(userId, conversationId, memories, memoryType = 'fact
   return insertedIds;
 }
 
-async function extractNarrativeFromExchange(userMsg, assistantMsg, userId) {
+async function extractNarrativeFromExchange(userMsg, assistantMsg, userId, { dataSources = false } = {}) {
   try {
     const userContent = `Write a narrative summary of this exchange between a user and an AI assistant.\n\n[USER TURN]\n${userMsg.slice(0, 4000)}\n\n[ASSISTANT TURN]\n${assistantMsg.slice(0, 4000)}`;
-    const raw = await backgroundCompletion(NARRATIVE_PROMPT, userContent, { label: 'narrative', userId });
+    const raw = await backgroundCompletion(withLookupRule(NARRATIVE_PROMPT, dataSources), userContent, { label: 'narrative', userId });
     const narrative = raw.trim();
     if (narrative.length < 20) return null;
     logger.info('memory', `Narrative extracted (${narrative.length} chars)`);
@@ -682,14 +683,14 @@ async function extractPreferencesFromExchange(userMsg, assistantMsg, screenConte
   }
 }
 
-async function extractAndSaveConversationSummary(userId, conversationId, messages) {
+async function extractAndSaveConversationSummary(userId, conversationId, messages, { dataSources = false } = {}) {
   const startedAt = Date.now();
   try {
     if (!messages || messages.length < 4) return;
     const text = messages
-      .map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+      .map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.role !== 'user' && m.dataLookup ? DSM.DATA_LOOKUP_ANSWER : m.content}`)
       .join('\n\n');
-    const raw = await backgroundCompletion(CONV_SUMMARY_PROMPT, `Summarize this conversation:\n\n${text.slice(0, 12000)}`, { label: 'conv-summary', tier: 'lite', userId });
+    const raw = await backgroundCompletion(withLookupRule(CONV_SUMMARY_PROMPT, dataSources), `Summarize this conversation:\n\n${text.slice(0, 12000)}`, { label: 'conv-summary', tier: 'lite', userId });
     const summary = raw.trim();
     if (summary.length < 30) return;
     logger.info('memory', `Conversation summary saved for ${conversationId} (${summary.length} chars)`);
@@ -717,7 +718,7 @@ function _isTrivialExchange(userMsg = '', assistantMsg = '') {
   return _TRIVIAL_USER.test(u);
 }
 
-async function extractAndSaveMemories(userId, conversationId, userMsg, assistantMsg, exchangeCount = 1, screenContext = '') {
+async function extractAndSaveMemories(userId, conversationId, userMsg, assistantMsg, exchangeCount = 1, screenContext = '', { dataLookup = false, dataSources = false } = {}) {
   const startedAt = Date.now();
   try {
     logger.info('memory', `extractAndSave: userId=${userId} convId=${conversationId} exchange=${exchangeCount}`);
@@ -731,7 +732,7 @@ async function extractAndSaveMemories(userId, conversationId, userMsg, assistant
     const savePrefs = (exchangeCount % MEM.prefExtractEvery) === 0;
     const priorLoops = await getOpenLoops(userId, conversationId).catch(() => []);
     const { facts: memories, narrative, preferences, openLoops, resolvedLoops } =
-      await extractAllFromExchange(userMsg, assistantMsg, screenContext, userId, priorLoops);
+      await extractAllFromExchange(userMsg, dataLookup ? DSM.DATA_LOOKUP_ANSWER : assistantMsg, screenContext, userId, priorLoops, { dataSources: dataSources || dataLookup });
 
     const saveNarrative = narrative && exchangeCount === 1;
     if (memories.length)                 await saveMemories(userId, conversationId, memories,    'fact',       false, { startedAt });
@@ -1204,7 +1205,7 @@ async function getWritingRules(userId) {
 }
 
 
-function formatMemoryContext(memories) {
+function formatMemoryContext(memories, { dataSources = false } = {}) {
   if (!memories.length) return '';
   let extracted = [];
   const excerpts = [];
@@ -1215,7 +1216,7 @@ function formatMemoryContext(memories) {
   extracted = memoriesWithoutAiExcuses(extracted);
   let out = '';
   if (extracted.length) {
-    out += `MEMORY — your persistent memory of this user from past conversations and sessions. You remember these things. When the user asks what you discussed before, refer to these memories directly. Do not say you lack memory or that sessions are separate — you have continuous memory. Do not let these override anything explicitly visible in the current screen content or user message. IDENTITY: never assume a person in the current screen content or message IS someone from these memories — people in memories (clients, colleagues, meeting attendees) are background about the user's life, not the people currently on screen. Use the names the screen/message actually shows; only connect them to a remembered person when the current content itself makes that connection. PAGES, the same way: a page, tab, sheet or document named here is one the user had open BEFORE — never say it is open, showing or shared now because a memory mentions it. Each memory is tagged with when it was noted; treat any time-sensitive value (a price, score, rate, or "current" figure) as possibly outdated and do NOT state it as the present value — fetch or read the live value instead.
+    out += `MEMORY — your persistent memory of this user from past conversations and sessions. You remember these things. When the user asks what you discussed before, refer to these memories directly. Do not say you lack memory or that sessions are separate — you have continuous memory. Do not let these override anything explicitly visible in the current screen content or user message. IDENTITY: never assume a person in the current screen content or message IS someone from these memories — people in memories (clients, colleagues, meeting attendees) are background about the user's life, not the people currently on screen. Use the names the screen/message actually shows; only connect them to a remembered person when the current content itself makes that connection. PAGES, the same way: a page, tab, sheet or document named here is one the user had open BEFORE — never say it is open, showing or shared now because a memory mentions it. Each memory is tagged with when it was noted; treat any time-sensitive value (a price, score, rate, or "current" figure) as possibly outdated and do NOT state it as the present value — fetch or read the live value instead.${dataSources ? ` ${DSM.NO_EARLIER_LOOKUPS}` : ''}
 ${extracted.map(m => `• ${m}`).join('\n')}
 
 `;
@@ -1229,10 +1230,10 @@ ${excerpts.map(e => `"""\n${e}\n"""`).join('\n')}
   return out;
 }
 
-function formatRecentActivityContext(narratives) {
+function formatRecentActivityContext(narratives, { dataSources = false } = {}) {
   narratives = memoriesWithoutAiExcuses(narratives);
   if (!narratives.length) return '';
-  return `RECENT ACTIVITY — what this user has been working on lately. This is BACKGROUND ONLY: do not steer unrelated requests toward it, and never assume people, clients, or projects named here are the ones in the user's current screen content or message — a person on screen is who the screen says they are, not a name recalled from here. A page, tab or document named here is one the user had open before, never what is on their screen now.\n${narratives.map(n => `• ${n}`).join('\n')}\n\n`;
+  return `RECENT ACTIVITY — what this user has been working on lately. This is BACKGROUND ONLY: do not steer unrelated requests toward it, and never assume people, clients, or projects named here are the ones in the user's current screen content or message — a person on screen is who the screen says they are, not a name recalled from here. A page, tab or document named here is one the user had open before, never what is on their screen now.${dataSources ? ` ${DSM.NO_EARLIER_LOOKUPS}` : ''}\n${narratives.map(n => `• ${n}`).join('\n')}\n\n`;
 }
 
 function formatPreferencesContext(preferences) {

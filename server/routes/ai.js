@@ -556,8 +556,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     }
 
     const { connectedProviders, lines: intLines, mcpServers = [] } = integResult;
-    const memoryContext       = formatMemoryContext(memories);
-    const recentActivityCtx   = formatRecentActivityContext(recentNarratives);
+    const memoryContext       = formatMemoryContext(memories, { dataSources: !!_orgTools });
+    const recentActivityCtx   = formatRecentActivityContext(recentNarratives, { dataSources: !!_orgTools });
     const preferencesCtx      = formatPreferencesContext(pinnedPreferences);
     const openLoopsCtx        = formatOpenLoopsContext(openLoops);
     const _rulesForCtx = _plan.rules ? writingRules : [];
@@ -1921,7 +1921,8 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         };
         const _actType = (fullResponse.match(/ACTION_JSON:\s*\{[^}]*"type"\s*:\s*"([a-z_]+)"/) || [])[1];
         const _savedResponse = _stripped || _ACTION_SUMMARY[_actType] || 'Prepared an action for you to confirm.';
-        const savedCount = await appendExchange(activeConvId, userId, command, _savedResponse, _ctxLabel, _ctxIcon, _shownImages, _sources);
+        const _dataLookup = !!(_orgTools && _googleLive && (_googleLive.toolsUsed || []).some((n) => _orgTools.has(n)));
+        const savedCount = await appendExchange(activeConvId, userId, command, _savedResponse, _ctxLabel, _ctxIcon, _shownImages, _sources, { dataLookup: _dataLookup });
         if (_shownPictures.length) {
           await require('../conversationSync').setLastAnswerPictures(activeConvId, userId, _shownPictures)
             .catch((e) => logger.warn('ai', `[pictures] not saved with the answer: ${e.message}`));
@@ -1972,7 +1973,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
           (savedCount > minN && savedCount % everyN === 0);
         if (_plan.memory && shouldSummarize) {
           getConversationMessages(activeConvId)
-            .then(msgs => extractAndSaveConversationSummary(userId, activeConvId, msgs))
+            .then(msgs => extractAndSaveConversationSummary(userId, activeConvId, msgs, { dataSources: !!_orgTools }))
             .catch(() => {});
         }
 
@@ -1982,7 +1983,7 @@ Write "subject" and "body" as the user, to the recipient: a short, friendly emai
         const exchangeCount = Math.ceil(savedCount / 2);
         const textScreenContext = (_screenOnly && typeof _screenOnly === 'string') ? _screenOnly : '';
         if (_plan.memory) {
-          trackTxn(extractAndSaveMemories(userId, activeConvId, command, fullResponse, exchangeCount, textScreenContext)
+          trackTxn(extractAndSaveMemories(userId, activeConvId, command, fullResponse, exchangeCount, textScreenContext, { dataLookup: _dataLookup, dataSources: !!_orgTools })
             .catch(err => logger.warn('ai', `Memory extraction failed: ${err.message}`)));
         }
       } catch (saveErr) {

@@ -6,12 +6,12 @@ async function getConversationMessages(convId, limit = 200, { latest = false } =
   const res = await pool.query(
     latest
       ? `SELECT * FROM (
-           SELECT role, content, context_label, context_icon, images, sources, pictures, created_at, position FROM messages
+           SELECT role, content, data_lookup, context_label, context_icon, images, sources, pictures, created_at, position FROM messages
            WHERE conversation_id = $1
            ORDER BY position DESC
            LIMIT $2
          ) recent ORDER BY position ASC`
-      : `SELECT role, content, context_label, context_icon, images, sources, pictures, created_at FROM messages
+      : `SELECT role, content, data_lookup, context_label, context_icon, images, sources, pictures, created_at FROM messages
          WHERE conversation_id = $1
          ORDER BY position ASC
          LIMIT $2`,
@@ -35,12 +35,13 @@ async function getConversationMessages(convId, limit = 200, { latest = false } =
       ...(Array.isArray(r.images) && r.images.length ? { images: r.images } : {}),
       ...(Array.isArray(r.sources) && r.sources.length ? { sources: r.sources } : {}),
       ...(Array.isArray(r.pictures) && r.pictures.length ? { pictures: r.pictures } : {}),
+      ...(r.data_lookup ? { dataLookup: true } : {}),
       ...(r.created_at ? { ts: r.created_at.toISOString() } : {}),
     };
   });
 }
 
-async function appendExchange(convId, userId, userMsg, assistantMsg, contextLabel = null, contextIcon = null, assistantImages = null, assistantSources = null) {
+async function appendExchange(convId, userId, userMsg, assistantMsg, contextLabel = null, contextIcon = null, assistantImages = null, assistantSources = null, { dataLookup = false } = {}) {
   const title = typeof userMsg === 'string' && userMsg.length > 60
     ? userMsg.slice(0, 57) + '...'
     : (typeof userMsg === 'string' ? userMsg : 'Conversation');
@@ -68,12 +69,13 @@ async function appendExchange(convId, userId, userMsg, assistantMsg, contextLabe
     );
 
     await client.query(
-      `INSERT INTO messages (conversation_id, role, content, position, context_label, context_icon, images, sources) VALUES
-       ($1, 'user',      $2, $3, $6,   $7,   NULL,     NULL),
-       ($1, 'assistant', $4, $5, NULL, NULL, $8::jsonb, $9::jsonb)`,
+      `INSERT INTO messages (conversation_id, role, content, position, context_label, context_icon, images, sources, data_lookup) VALUES
+       ($1, 'user',      $2, $3, $6,   $7,   NULL,     NULL,      NULL),
+       ($1, 'assistant', $4, $5, NULL, NULL, $8::jsonb, $9::jsonb, $10::boolean)`,
       [convId, userMsg, nextPos, assistantMsg, nextPos + 1, contextLabel || null, contextIcon || null,
        (assistantImages && assistantImages.length) ? JSON.stringify(assistantImages) : null,
-       (assistantSources && assistantSources.length) ? JSON.stringify(assistantSources) : null]
+       (assistantSources && assistantSources.length) ? JSON.stringify(assistantSources) : null,
+       dataLookup ? true : null]
     );
 
     await client.query('COMMIT');
@@ -104,7 +106,7 @@ async function appendToLastAnswer(convId, userId, text, { expectTail = '' } = {}
   return true;
 }
 
-async function appendAssistant(convId, userId, text, { sources = null } = {}) {
+async function appendAssistant(convId, userId, text, { sources = null, dataLookup = false } = {}) {
   if (!convId || !userId || typeof text !== 'string' || !text) return null;
   const client = await pool.connect();
   try {
@@ -114,8 +116,8 @@ async function appendAssistant(convId, userId, text, { sources = null } = {}) {
     const posRes = await client.query('SELECT COALESCE(MAX(position), -1) AS max_pos FROM messages WHERE conversation_id = $1', [convId]);
     const pos = Number(posRes.rows[0].max_pos) + 1;
     await client.query(
-      `INSERT INTO messages (conversation_id, role, content, position, sources) VALUES ($1, 'assistant', $2, $3, $4::jsonb)`,
-      [convId, text, pos, (sources && sources.length) ? JSON.stringify(sources) : null]);
+      `INSERT INTO messages (conversation_id, role, content, position, sources, data_lookup) VALUES ($1, 'assistant', $2, $3, $4::jsonb, $5)`,
+      [convId, text, pos, (sources && sources.length) ? JSON.stringify(sources) : null, dataLookup ? true : null]);
     await client.query(
       `UPDATE conversations SET message_count = COALESCE(message_count, 0) + 1, last_result = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2`,
       [convId, userId, text.slice(0, 1000)]);
