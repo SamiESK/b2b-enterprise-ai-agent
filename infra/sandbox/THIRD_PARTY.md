@@ -1,6 +1,6 @@
 # Third-party software, fonts and data in the sandbox image
 
-Last updated: 2026-12-07 20:30 UTC
+Last updated: 2026-12-10 05:48 UTC
 
 This file lists what image 1.4.0 adds to image 1.3.0: every Python package,
 system package, font and data set, with its version, licence and size. The
@@ -23,6 +23,12 @@ here.
 - LGPL and EPL libraries are accepted when they are loaded as separate shared
   libraries and are not changed. They are marked below.
 - Every addition gets a row here with its size.
+- A new pin is a release that came out about 14 days earlier or more, so a
+  bad release has time to be found and pulled first. These pins were younger
+  than that when they were added and are kept as exceptions: cryptography
+  51.0.1, pyshp 3.1.11, soupsieve 4.1.4, pyphen 0.19.0 and narwhals 2.30.0.
+  Check each again (still published, not pulled, no advisory) before the
+  image is published.
 
 ## Image size
 
@@ -45,6 +51,11 @@ Added per group, unpacked:
 | Maps (Natural Earth, pyshp, shapely) | 9.7 MB | 38.6 MB | 48.3 MB |
 | Compiled bytecode of the new Python packages | 37.5 MB | | 37.5 MB |
 | Total | | | about 593 MB |
+
+The group sizes were measured on the installed files before the build's
+clean-up steps, so they add up to more than the difference between the two
+measured totals above (401 MB to 967 MB). The totals above are the final
+image.
 
 The five largest items are scipy (138 MB), duckdb (71 MB), sympy (69 MB),
 statsmodels (59 MB) and scikit-learn (46 MB). The test folders inside scipy,

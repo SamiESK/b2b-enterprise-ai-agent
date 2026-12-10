@@ -2,7 +2,7 @@
 
 Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami)
 
-Last updated: 2026-12-07 20:30 UTC
+Last updated: 2026-12-10 05:48 UTC
 
 ## Context
 
@@ -181,9 +181,10 @@ reach outside the file when it is opened (#220):
   links.
   WeasyPrint and the Graphviz PDF output write object streams, so the
   helpers `html_to_pdf` and `dot_to` rewrite their PDF with pypdf inside
-  the job, and `plain_pdf` does it for any other PDF. `html_to_pdf` also
-  drops link annotations that point outside the page (web, mail, file), so
-  the words stay and the PDF is not refused; links inside the page stay.
+  the job, and `plain_pdf` does it for any other PDF. `html_to_pdf` and
+  `dot_to` also drop link annotations that point outside the page (web,
+  mail, file), so the words stay and the PDF is not refused; links inside
+  the page stay.
 - SVG: a script or a reference outside the file.
 - CSV: a file is not refused for its cells. A cell that starts with `=`,
   `+`, `-` or `@` (or their full-width forms) and is not a number gets a
@@ -276,8 +277,10 @@ Why the isolation is unchanged:
   (tested).
 - WeasyPrint's default loader is replaced in the image by one that reads
   only `data:` URLs and files inside the job's folder, and never opens a
-  network address. It applies to `sandbox_tools.html_to_pdf` and to a
-  program that calls WeasyPrint directly.
+  network address. `sandbox_tools.html_to_pdf` uses it, and so does a
+  program that calls WeasyPrint directly without naming a loader. A program
+  can pass its own loader; it is then still bound by the job's walls: no
+  network, and only the files the job's own user may read.
 - WeasyPrint needs cffi. With cffi a job can call native code without
   passing the Python audit hook (the hook stops `ctypes`, child processes
   and sockets at the Python level). The hook was never the wall: the

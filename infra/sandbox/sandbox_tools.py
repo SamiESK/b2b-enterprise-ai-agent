@@ -282,10 +282,12 @@ def dot_to(source, out='diagram.svg', engine='dot'):
         cgraph.agclose(graph)
     with open(out, 'wb') as f:
         f.write(body)
-    return plain_pdf(out) if out.lower().endswith('.pdf') else out
+    return plain_pdf(out, outside_links=False) if out.lower().endswith('.pdf') else out
 
 
 def map_shapes(level='countries', where=None):
+    if level not in ('countries', 'regions'):
+        raise ValueError('a map level is countries or regions')
     import shapefile
     from shapely.geometry import shape
     out = []

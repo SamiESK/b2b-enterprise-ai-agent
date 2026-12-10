@@ -122,6 +122,7 @@ jobs:
             --tmpfs /tmp:size=1m,mode=0700 --tmpfs /testtmp:size=64m,mode=0711 \
             -e TMPDIR=/testtmp -e SANDBOX_TEST_CONTAINER=1 -e SANDBOX_TEST_JOBS_DIR=/jobs -e SANDBOX_APP_DIR=/app \
             -v "$PWD/infra/sandbox/test_libs.py:/tests/test_libs.py:ro" \
+            -v "$PWD/infra/sandbox/requirements.txt:/tests/requirements.txt:ro" \
             sandbox:test python -I /tests/test_libs.py 2>&1 | tee library-tests.log
           if grep -E '^test_.*skipped' library-tests.log; then echo "::error::a library test was skipped inside the image"; exit 1; fi
           grep -E '^OK$' library-tests.log >/dev/null

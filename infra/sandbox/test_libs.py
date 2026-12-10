@@ -19,6 +19,8 @@ MODULES = (
     'weasyprint', 'graphviz', 'shapefile', 'shapely.geometry', 'sandbox_tools', 'fontTools.ttLib', 'cffi', 'pdfminer.high_level',
     'pandas', 'numpy', 'matplotlib.pyplot', 'openpyxl', 'pypdf', 'reportlab.pdfgen.canvas', 'docx', 'pptx', 'qrcode', 'PIL.Image',
 )
+PINNED = ('weasyprint', 'scipy', 'duckdb')
+REQUIREMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'requirements.txt')
 SALAM = '\u0633\u0644\u0627\u0645'
 ARABIC = SALAM + ' \u0639\u0644\u064a\u0643\u0645'
 SEEN_INITIAL = '\ufeb3'
@@ -42,6 +44,14 @@ def pdf_chars(pdf):
     import pdfplumber
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         return [(c['text'], c['fontname'], c['x0']) for c in doc.pages[0].chars]
+
+
+class ToolsTest(unittest.TestCase):
+    def test_a_map_level_other_than_countries_or_regions_is_refused(self):
+        tools = importlib.import_module('sandbox_tools')
+        for level in ('cities', 'Regions', '', None):
+            with self.assertRaisesRegex(ValueError, 'countries or regions'):
+                tools.map_shapes(level)
 
 
 @unittest.skipUnless(IN_IMAGE, 'the libraries, fonts and map data are in the image only')
@@ -94,6 +104,13 @@ class LibrariesTest(unittest.TestCase):
         for line in ('scipy 3.0', 'sklearn 3.0', 'statsmodels 3.0', 'sympy t**3/3', 'networkx [0, 1, 2, 3]', '|   a |   b |', 'jinja2 1-2', 'bs4 hi there'):
             self.assertIn(line, r['stdout'])
         self.assertEqual(r['stderr'], '')
+
+    def test_the_installed_versions_are_the_pinned_ones(self):
+        from importlib.metadata import version
+        with open(REQUIREMENTS) as f:
+            pins = dict(line.split(' ')[0].split('==') for line in f if '==' in line and not line.startswith(' '))
+        for name in PINNED:
+            self.assertEqual(version(name), pins[name], name)
 
     def test_nothing_can_be_installed_or_downloaded(self):
         code = (
@@ -176,7 +193,8 @@ class LibrariesTest(unittest.TestCase):
             "import weasyprint\nfrom pypdf import PdfReader\n"
             "weasyprint.HTML(string=html).write_pdf('linked.pdf')\nplain_pdf('linked.pdf')\n"
             "html_to_pdf(html, 'page.pdf')\n"
-            "for n in ('linked.pdf', 'page.pdf'):\n"
+            "dot_to('digraph { a [URL=\"https://example.com/a\"]; a -> b [href=\"https://example.com/b\"] }', 'graph.pdf')\n"
+            "for n in ('linked.pdf', 'page.pdf', 'graph.pdf'):\n"
             "    links = [a.get_object() for p in PdfReader(n).pages for a in p.get('/Annots', [])]\n"
             "    print(n, len(links), sorted(str(a['/Dest']) for a in links if '/Dest' in a), b'/URI' in open(n, 'rb').read())\n"
         )
@@ -184,7 +202,8 @@ class LibrariesTest(unittest.TestCase):
         self.assertTrue(r['ok'], r)
         self.assertIn("linked.pdf 4 ['top'] True\n", r['stdout'], r)
         self.assertIn("page.pdf 1 ['top'] False\n", r['stdout'], r)
-        self.assertEqual(self.types(r), {'page.pdf': 'pdf'}, r)
+        self.assertRegex(r['stdout'], r"graph\.pdf \d+ \[\] False\n")
+        self.assertEqual(self.types(r), {'page.pdf': 'pdf', 'graph.pdf': 'pdf'}, r)
         self.assertEqual({f['name']: f['reason'] for f in r['refused']}, {'linked.pdf': 'pdf_active'})
         text = ''.join(c[0] for c in pdf_chars(self.data(r, 'page.pdf')))
         self.assertIn('oursite(https://example.com/a?b=1)', text.replace(' ', ''))
@@ -294,6 +313,7 @@ class LibrariesTest(unittest.TestCase):
             "print('countries', len(countries), sorted(r['NAME'] for r, _ in countries if r['ISO_A3'] in ('JOR', 'BRA', 'JPN')))\n"
             "regions = map_shapes('regions', where=lambda r: r['admin'] == 'Jordan')\n"
             "print('regions', len(regions), sorted(r['name'] for r, _ in regions)[:2])\n"
+            "try:\n    map_shapes('cities'); print('DREW cities')\nexcept ValueError as e:\n    print('refused', e)\n"
             "fig, ax = plt.subplots(figsize=(6, 4))\n"
             "for row, shape in countries:\n"
             "    for part in getattr(shape, 'geoms', [shape]):\n"
@@ -310,6 +330,8 @@ class LibrariesTest(unittest.TestCase):
         self.assertIn("countries 242 ['Brazil', 'Japan', 'Jordan']", r['stdout'], r)
         self.assertIn("regions 12 ['Ajlun', 'Amman']", r['stdout'], r)
         self.assertIn('area 707', r['stdout'], r)
+        self.assertIn('refused a map level is countries or regions', r['stdout'], r)
+        self.assertNotIn('DREW', r['stdout'])
         self.assertEqual(self.types(r), {'map.png': 'png'})
         from PIL import Image
         img = Image.open(io.BytesIO(self.data(r, 'map.png'))).convert('RGB')
