@@ -913,6 +913,7 @@ const STATEMENTS = [
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `ALTER TABLE company_ai_settings ENABLE ROW LEVEL SECURITY`,
+  `ALTER TABLE company_ai_settings ADD COLUMN IF NOT EXISTS web_search JSONB NOT NULL DEFAULT '{}'::jsonb`,
   `CREATE TABLE IF NOT EXISTS company_requests (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     company_id        UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
@@ -1143,6 +1144,25 @@ const STATEMENTS = [
       ALTER TABLE canvas_versions ENABLE ROW LEVEL SECURITY;
     END IF;
   END $$`,
+  `CREATE TABLE IF NOT EXISTS company_brand_kits (
+    company_id        UUID PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+    enabled           BOOLEAN NOT NULL DEFAULT TRUE,
+    primary_color     TEXT CHECK (primary_color IS NULL OR primary_color ~ '^[0-9A-F]{6}$'),
+    accent_color      TEXT CHECK (accent_color IS NULL OR accent_color ~ '^[0-9A-F]{6}$'),
+    heading_font      TEXT CHECK (heading_font IS NULL OR char_length(heading_font) <= 40),
+    body_font         TEXT CHECK (body_font IS NULL OR char_length(body_font) <= 40),
+    footer_text       TEXT CHECK (footer_text IS NULL OR char_length(footer_text) <= 100),
+    logo_every_slide  BOOLEAN NOT NULL DEFAULT FALSE,
+    logo              BYTEA CHECK (logo IS NULL OR octet_length(logo) <= 1048576),
+    logo_mime         TEXT CHECK (logo_mime IS NULL OR logo_mime IN ('image/png', 'image/jpeg')),
+    logo_hash         TEXT,
+    logo_width        INTEGER,
+    logo_height       INTEGER,
+    updated_by        UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `ALTER TABLE company_brand_kits ENABLE ROW LEVEL SECURITY`,
   ...require('./library/schema').statements(DIMS),
   ...require('./longTaskSchema').STATEMENTS,
 ];

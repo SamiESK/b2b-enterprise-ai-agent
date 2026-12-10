@@ -217,13 +217,22 @@ CODE FORMATTING: whenever your answer contains code — a function, a snippet, a
 const WEB_SEARCH_INSTRUCTION = `
 
 LIVE WEB SEARCH IS ACTIVE for this turn: you can get live web results right now. They reach you in one of two ways: web search results already placed in this conversation, or a web search tool you can call yourself. When the results you need are not already in this conversation, call the web search tool now, before you answer. Answer the user's question using those results — state the value/figure directly (price, rate, weather, score, news, etc.) with its source.
-DATES OF LIVE FIGURES: every live figure you give (a price, rate, index level, score, count or reading) carries the date it is from, and the time when the result shows one, taken from the result itself (for example "Brent was $63.10 at 14:30 GMT on 3 December"). Never call a figure current, latest or today's without that date, and never give a figure as current when the result does not say when it is from: say the result gives no date. When the newest figure you found is more than a day older than today's date, say so plainly next to it (for example "the newest figure I found is from 7 November, nearly four weeks old"). You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.`;
+DATES OF LIVE FIGURES: every live figure you give (a price, rate, index level, score, count or reading) carries the date it is from, and the time when the result shows one, taken from the result itself (for example "Brent was $63.10 at 14:30 GMT on 3 December"). Never call a figure current, latest or today's without that date, and never give a figure as current when the result does not say when it is from: say the result gives no date. When the newest figure you found is more than a day older than today's date, say so plainly next to it (for example "the newest figure I found is from 7 November, nearly four weeks old"). You DO have access to real-time information for this turn; NEVER say you lack live/real-time data or that your knowledge has a cutoff. If the results don't contain the answer, say what you did find and suggest a refinement.` + require('./webSources').SOURCE_RULE;
 
 const WEB_HEADER_RULE = `
 For this turn the SEARCH field rules above are replaced: write SEARCH:none on the header line, then search if you still need to, then write the whole answer right after the header line. Never stop after the header line: no later turn will bring search results.`;
 
 function featuresNote(routingOpts) {
   return (routingOpts && routingOpts.companyName && typeof routingOpts.featuresNote === 'string') ? routingOpts.featuresNote : '';
+}
+
+function webSearchNote(routingOpts) {
+  return routingOpts && routingOpts.web ? require('./webSources').searchNote(routingOpts.webSearch) : '';
+}
+
+function withWebSearchNote(memoryContext, routingOpts) {
+  const note = webSearchNote(routingOpts);
+  return note ? (memoryContext || '') + note : memoryContext;
 }
 
 function webInstruction(routingOpts) {
@@ -237,7 +246,7 @@ const LOOKUP_RULES = `LOOKUP field: this is how you READ more of the user's own 
 - When you set a real LOOKUP, output NOTHING after the header line, exactly as with SEARCH. QuickMind looks it up and you answer on the next turn with the results.
 - Set LOOKUP:none when this turn's Screen Context, the conversation, your context or your general knowledge has what you need. That is most turns. To add to a note you need only its id from the NOTES list, not its text.
 - Never LOOKUP something the Screen Context shows. Never SEARCH the web for the user's own notes, meetings, tasks, reminders, deals or plans: those are a LOOKUP.
-- LOOKUP also reads a web page the user linked (a link in their command, an attached file or the Screen Context) when its text is not in your context: set LOOKUP to the word read followed by the link, copied exactly as the user gave it. Only a link the user gave can be read: never build, change or guess one. A page already in your context as [Web page: …] has been read.
+- LOOKUP also reads a web page the user linked (a link in their command, an attached file or the Screen Context) when its text is not in your context: set LOOKUP to the word read followed by the link, copied exactly as the user gave it. Only a link the user gave can be read: never build, change or guess one. A page already in your context as [Web page: …] has been read. Where the organization allows it, the same reads a linked PDF, Word, Excel or PowerPoint file, and fetches a linked image so a file you make in this answer can include it; where it does not, you are told the link could not be read.
 
 WHAT THE USER MEANS: "my notes", "the meeting", "my tasks" and "this list" often mean what is on the screen (lecture notes in a document, a meeting-notes page, a task board, a list in another app), not what is saved in QuickMind. Decide where to read from the request and the Screen Context together, never from the word alone.
 - When the request points at the screen ("this", "these", "here", "look at", "on my screen"), or the Screen Context plainly shows what they mean, read it from the Screen Context. "Summarize my notes" with notes open in a document means those notes.
@@ -294,7 +303,14 @@ const _basePrompt = (routingOpts) => (routingOpts && routingOpts.lookups
   ? _candidate(routingOpts.lookupPrompt) || COMBINED_SYSTEM_PROMPT_LOOKUPS
   : _candidate(routingOpts && routingOpts.plainPrompt) || COMBINED_SYSTEM_PROMPT);
 function livePrompt(routingOpts) {
-  return _livePrompt(routingOpts) + featuresNote(routingOpts);
+  return _withChaining(_livePrompt(routingOpts), routingOpts) + featuresNote(routingOpts);
+}
+
+const CHAIN_ANCHOR = 'A page already in your context as [Web page: …] has been read.';
+const CHAIN_RULE = '- A LOOKUP can also calculate and chart what it finds, so when the data must be looked up first (a data source, notes, mail), put the calculation or chart in the LOOKUP instead of ANALYZE, for example LOOKUP:work orders per month this year as a bar chart.';
+function _withChaining(prompt, routingOpts) {
+  if (!(routingOpts && routingOpts.chaining && routingOpts.lookups) || !prompt.includes(CHAIN_ANCHOR)) return prompt;
+  return prompt.replace(CHAIN_ANCHOR, `${CHAIN_ANCHOR}\n${CHAIN_RULE}`);
 }
 
 function _livePrompt(routingOpts) {
@@ -416,7 +432,7 @@ function withContext(userMessage, context) {
 async function* processCommandStream(screenContext, command, preferredTone = 'professional', memoryContext = '', routingOpts = {}) {
   logger.info('process-stream', `Command: ${command.length} chars, screen context: ${(screenContext || '').length} chars`);
 
-  const userMessage = withContext(buildUserMessage(command, screenContext || ''), memoryContext);
+  const userMessage = withContext(buildUserMessage(command, screenContext || ''), withWebSearchNote(memoryContext, routingOpts));
 
   let intentBuffer = '';
   let intentEmitted = false;
@@ -517,7 +533,7 @@ async function* processConversationStream(screenContext, conversation, newComman
     ? screenContext.trim()
     : (screenContext.imageBuffer || (Array.isArray(screenContext.images) && screenContext.images.length)));
   const latestTurn = hasCtx ? buildUserMessage(newCommand, screenContext) : newCommand;
-  openaiMessages.push({ role: 'user', content: withContext(latestTurn, memoryContext) });
+  openaiMessages.push({ role: 'user', content: withContext(latestTurn, withWebSearchNote(memoryContext, routingOpts)) });
 
   const VALID_INTENTS = ['explain','summarize','rewrite','reply','extract_tasks','general'];
   let intentBuffer = '';
@@ -629,7 +645,8 @@ async function* guardRunawayTranscript(events) {
 }
 
 module.exports = {
-  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote,
+  processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote, webSearchNote,
   __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
   __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
 };
+module.exports.__prompt.CHAIN_RULE = CHAIN_RULE;

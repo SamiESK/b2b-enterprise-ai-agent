@@ -688,6 +688,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const _assistantNudge = assistantCaps.nudgeBlock(_assistantAsked);
 
     const fullContext = userCtx + timeCtx + _planCapsCtx + styleCtx + writingRulesCtx + integrationContext + assistantCtx + continuityCtx + preferencesCtx + recentActivityCtx + sessionContext + openLoopsCtx + memoryContext + meetingsCtx + googleLiveCtx + recallCtx + remindersCtx + tasksCtx + notesCtx + _emailFactGuard + _assistantNudge;
+    const _webSearch = req.company ? await require('../webSearchSettings').current(req.company.id).catch(() => null) : null;
     const _webContext = timeCtx + _planCapsCtx + writingRulesCtx;
     const _ctxReadyMs = Date.now() - _t0;
     logger.info('ai', `[TIMING] context ready, starting stream: ${_ctxReadyMs}ms total`);
@@ -752,6 +753,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       companyName: req.company ? (req.company.agentName || req.company.name) : null,
       featuresNote: req.company ? offNote(await companyFeatures.current(req.company.id).catch(() => null), { assistant: _assistantOn }) : '',
       reportCut: true,
+      webSearch: _webSearch,
     };
     if (_plan.premiumModels && routingOpts.allowPremium === false) {
       const _pickedId = OPENROUTER.models[_effectiveModel];
@@ -772,9 +774,23 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _lookupDone = false;
     const _AN = require('../agent/analysisLoop');
     const _analysisOn = !_continuing && await _AN.enabledFor(req.company);
+    const _webFilesOn = !!req.company && await companyFeatures.isOn(req.company.id, 'webFiles').catch(() => false);
+    let _webImages = [];
+    let _webImagesAfter = 0;
+    let _priorImagesP = null;
+    const _priorImages = () => (_priorImagesP = _priorImagesP || (async () => {
+      if (!_cacheKeys || attachList.length) return [];
+      try {
+        const cached = await redisClient.get(_cacheKeys.img);
+        const arr = cached ? JSON.parse(cached) : null;
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    })());
     let _analysisCtx = '';
     let _analysisDone = false;
     let _analysisCharts = [];
+    const _chainOn = _analysisOn && _modelLookups && await require('../agent/calcTool').enabledFor(req.company);
+    if (_chainOn) routingOpts.chaining = true;
     let _emptyCtx = '';
     let _emptyRetried = false;
     let _webRetried = false;
@@ -793,7 +809,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         : '';
       const _libIdx = _lib ? _lib.indexContext({ offer: _offer }) : '';
       _cite = _lib ? _lib.rewriter({ keep: req.body?.docChips === true }) : null;
-      const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + _libIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + _emptyCtx;
+      const _ctx     = webOn ? _webContext + _analysisCtx : fullContext + _meetingsIdx + _orgIdx + _libIdx + (_offer ? _L.PARTIAL_DATA_NOTE : '') + _lookupCtx + _analysisCtx + require('../webPage').imageIndexNote(_webImages, _analysisCharts.length + _webImagesAfter) + _emptyCtx;
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
@@ -902,10 +918,11 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] the model asked for a lookup (${String(event.query).length} chars)`);
             const _tl = Date.now();
             let _found = null;
+            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, command, model: modelId || require('../modelTable').DEFAULTS.companySmart, chartsBefore: _analysisCharts.length }) : null;
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
-                webPages: { allowedText: _pageText },
+                webPages: { allowedText: _pageText, files: _webFilesOn },
                 userNowStr: _userNowStr || `${new Date().toISOString().slice(0, 16).replace('T', ' ')} (UTC)`,
                 today: _userToday,
                 timeZone: clientTz,
@@ -913,6 +930,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 orgTools: _orgTools,
                 meetings: _meetingsHere,
                 library: _lib,
+                calc: _calc,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
@@ -921,6 +939,9 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             } catch (e) { logger.warn('ai', `[lookup] failed: ${e.message}`); }
             logger.info('ai', `[lookup] ${Date.now() - _tl}ms ${_found ? `tools=${_found.toolsUsed.join(',')} steps=${(_found.steps || []).length} lines=${_found.lines.length}` : '(nothing found)'}`);
             if (_found) _googleLive = _found;
+            if (_calc && _calc.charts.length) _analysisCharts = [..._analysisCharts, ..._calc.charts];
+            if (_found && Array.isArray(_found.webImages)) _webImages = _found.webImages;
+            if (_webImages.length) _webImagesAfter = attachList.length || (await _priorImages()).length;
             _lookupCtx = require('../agent/lookups').resultsContext(_found, event.query);
             _lookupCtx += await _startJobs(_found, modelId);
             stream = makeStream(_webActive);
@@ -941,6 +962,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                chartsBefore: _analysisCharts.length,
                 background: (!skipSave && req.company) ? await require('../longTaskCalc').offerFor(req.company.id) : null,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
@@ -948,7 +970,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 },
               });
               _analysisCtx = _an.context;
-              _analysisCharts = _an.charts;
+              _analysisCharts = [..._analysisCharts, ..._an.charts];
               if (_an.result && _an.result.background) {
                 _analysisCtx = await require('../longTaskCalc').startFromAnalysis(_an, {
                   userId, companyId: req.company.id, conversationId: await _jobConv(), request: command,
@@ -980,7 +1002,13 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           }
           continue;
         }
-        if (event.type === 'sources') { _sources = event.sources; res.write(`data: ${JSON.stringify(event)}\n\n`); continue; }
+        if (event.type === 'sources') {
+          const _ranked = require('../webSources').orderSources(event.sources, _webSearch);
+          if (_ranked.blocked || _ranked.merged) logger.info('ai', `[sources] ${_ranked.blocked} from blocked sites left out, ${_ranked.merged} repeat(s) of the same story merged`);
+          _sources = _ranked.sources;
+          res.write(`data: ${JSON.stringify({ ...event, sources: _sources })}\n\n`);
+          continue;
+          }
         if (event.type === 'chunk' && _canvasTurn) {
           event.content = _canvasTurn.push(event.content);
           if (!event.content) continue;
@@ -1464,21 +1492,14 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           if (attachList.length) {
             return attachList.map(i => ({ buffer: Buffer.from(i.data, 'base64'), mime: i.mimeType || 'image/png' }));
           }
-          if (_cacheKeys) {
-            try {
-              const cached = await redisClient.get(_cacheKeys.img);
-              if (cached) {
-                const arr = JSON.parse(cached);
-                if (Array.isArray(arr) && arr.length) {
-                  logger.info('ai', `File image recovered from conversation cache (${arr.length})`);
-                  return arr.map(i => ({ buffer: Buffer.from(i.data, 'base64'), mime: i.mimeType || 'image/png' }));
-                }
-              }
-            } catch { }
+          const arr = await _priorImages();
+          if (arr.length) {
+            logger.info('ai', `File image recovered from conversation cache (${arr.length})`);
+            return arr.map(i => ({ buffer: Buffer.from(i.data, 'base64'), mime: i.mimeType || 'image/png' }));
           }
           return [];
         })();
-        const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages];
+        const _fileImages = [..._analysisCharts.map((c) => ({ buffer: c.buffer, mime: 'image/png' })), ..._attachedImages, ..._webImages.map((i) => ({ buffer: i.buffer, mime: i.mime }))];
         const _emptyWhy = fileSpecGuard.emptyFileReason(spec, _fileImages.length);
         if (_emptyWhy) {
           const _note = `\n\n${fileSpecGuard.noteFor(_emptyWhy)}`;
@@ -1487,7 +1508,9 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
-        const { buffer, mime, filename } = await generateFile(spec, _fileImages, { companyId: req.company ? req.company.id : null });
+        const { brandKit: _brandKit, brandMissed: _brandMissed } = await require('../generatedFiles').brandFor(req.company ? req.company.id : null);
+        const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };
+        const { buffer, mime, filename } = await generateFile(spec, _fileImages, _fileOpts);
         require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
@@ -1498,6 +1521,11 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         if (_madeNote) {
           if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: `\n\n${_madeNote}` })}\n\n`);
           fullResponse += `\n\n${_madeNote}`;
+        }
+        if (_brandMissed) {
+          const _brandNote = '\n\nThe company brand could not be loaded just now, so this file has the plain look. Ask again to get it with the brand.';
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _brandNote })}\n\n`);
+          fullResponse += _brandNote;
         }
         logger.info('ai', `File generated: ${(spec && spec.type) || '?'} (${size} bytes)`);
         try { require('../usageLedger').recordTool({ kind: 'file', source: 'file', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
@@ -2356,6 +2384,20 @@ router.post('/transcribe', activity.track('dictation_cleanup'), requireFeature('
   }
 });
 
+
+router.post('/files/rebuild', async (req, res) => {
+  try {
+    const spec = req.body && req.body.spec;
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return res.status(400).json({ error: 'Send the file spec' });
+    const userId = await resolveUserId(req);
+    const g = await require('../generatedFiles').fileFor(userId, spec, { companyId: req.company ? req.company.id : null });
+    logger.info('ai', `File rebuilt: ${g.buffer.length} bytes, ${g.kept ? 'kept copy' : 'built again'}${g.brandMissed ? ', brand not loaded' : ''}`);
+    res.json({ filename: g.filename, mime: g.mime, base64: g.buffer.toString('base64'), size: g.buffer.length, kept: g.kept, ...(g.brandMissed ? { note: require('../generatedFiles').BRAND_MISSED_NOTE } : {}) });
+  } catch (err) {
+    logger.error('ai', `File rebuild failed: ${err.message}`);
+    res.status(500).json({ error: 'Could not rebuild the file' });
+  }
+});
 
 router.post('/log-dictation', activity.track('dictation'), requireFeature('voice'), async (req, res) => {
   try {

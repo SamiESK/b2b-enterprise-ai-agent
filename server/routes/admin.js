@@ -752,6 +752,7 @@ router.put('/companies/:id/features', async (req, res) => {
 });
 
 router.use('/companies/:id/library', require('./libraryAdmin'));
+router.use('/companies/:id/web-search', require('./webSearchAdmin'));
 
 const companyPrompts = require('../companyPrompts');
 
@@ -795,6 +796,51 @@ router.delete('/companies/:id/prompts/:promptId', async (req, res) => {
     await providerAudit(company.id, 'prompt.remove', `Removed the prompt ${title} (by your provider)`, { promptId: String(req.params.promptId).toLowerCase() });
     res.json({ ok: true });
   } catch (e) { companyError(res, e, 'prompts/remove'); }
+});
+
+const companyBrandKit = require('../companyBrandKit');
+
+const brandLogoBody = (req, res, next) => express.raw({ type: () => true, limit: companyBrandKit.LOGO_MAX_BYTES + 1 })(req, res, (e) => {
+  if (e && e.type === 'entity.too.large') return res.status(413).json({ error: 'The logo can be up to 1 MB.', code: 'logo_large' });
+  return e ? companyError(res, e, 'brand-kit/logo') : next();
+});
+
+router.get('/companies/:id/brand-kit', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    res.json({ brandKit: await companyBrandKit.get(company.id), fonts: companyBrandKit.FONT_NAMES });
+  } catch (e) { companyError(res, e, 'brand-kit'); }
+});
+
+router.put('/companies/:id/brand-kit', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    const brandKit = await companyBrandKit.set(company.id, req.body);
+    await providerAudit(company.id, 'brand_kit.set', `Brand kit for files changed by your provider (${companyBrandKit.summary(brandKit)})`, { fields: Object.keys(req.body || {}) });
+    res.json({ brandKit });
+  } catch (e) { companyError(res, e, 'brand-kit/set'); }
+});
+
+router.put('/companies/:id/brand-kit/logo', brandLogoBody, async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    const brandKit = await companyBrandKit.setLogo(company.id, Buffer.isBuffer(req.body) ? req.body : null);
+    await providerAudit(company.id, 'brand_kit.logo', 'Brand kit logo for files set by your provider', { hash: brandKit.logo.hash });
+    res.json({ brandKit });
+  } catch (e) { companyError(res, e, 'brand-kit/logo'); }
+});
+
+router.delete('/companies/:id/brand-kit', async (req, res) => {
+  try {
+    const company = await companies.getCompany(req.params.id);
+    if (!company) return res.status(404).json({ error: 'No such company.', code: 'not_found' });
+    await companyBrandKit.remove(company.id);
+    await providerAudit(company.id, 'brand_kit.remove', 'Brand kit for files removed by your provider', {});
+    res.json({ ok: true });
+  } catch (e) { companyError(res, e, 'brand-kit/remove'); }
 });
 
 const companyAdminPage = require('../companyAdminPage');

@@ -255,6 +255,65 @@ function _contrastText(hex) {
   const n = parseInt(hex, 16);
   return (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 140 ? 'FFFFFF' : '000000';
 }
+const _PDF_FAMILIES = {
+  sans: { regular: 'Helvetica', bold: 'Helvetica-Bold', italic: 'Helvetica-Oblique', boldItalic: 'Helvetica-BoldOblique' },
+  serif: { regular: 'Times-Roman', bold: 'Times-Bold', italic: 'Times-Italic', boldItalic: 'Times-BoldItalic' },
+  mono: { regular: 'Courier', bold: 'Courier-Bold', italic: 'Courier-Oblique', boldItalic: 'Courier-BoldOblique' },
+};
+const _PDF_STYLE = { Helvetica: 'regular', 'Helvetica-Bold': 'bold', 'Helvetica-Oblique': 'italic', 'Helvetica-BoldOblique': 'boldItalic' };
+
+function _brandOf(kit) {
+  if (!kit || typeof kit !== 'object') return null;
+  const font = (v) => (typeof v === 'string' && /^[A-Za-z0-9 .'-]{1,40}$/.test(v.trim()) ? v.trim() : null);
+  const headingFont = font(kit.headingFont), bodyFont = font(kit.bodyFont);
+  const logo = kit.logo && Buffer.isBuffer(kit.logo.buffer) && _imageDims(kit.logo.buffer) ? kit.logo.buffer : null;
+  const b = {
+    primary: _hexColor(kit.primary, null),
+    accent: _hexColor(kit.accent, null),
+    headingFont,
+    bodyFont,
+    headingFamily: headingFont && _PDF_FAMILIES[kit.headingFamily] ? kit.headingFamily : null,
+    bodyFamily: bodyFont && _PDF_FAMILIES[kit.bodyFamily] ? kit.bodyFamily : null,
+    footer: typeof kit.footer === 'string' ? kit.footer.replace(/\s+/g, ' ').trim() : '',
+    logo,
+    logoOnEverySlide: kit.logoOnEverySlide === true,
+  };
+  return b.primary || b.accent || b.headingFont || b.bodyFont || b.footer || b.logo ? b : null;
+}
+
+function _pdfBrand(doc, brand) {
+  const raw = doc.font.bind(doc);
+  const body = brand.bodyFamily ? _PDF_FAMILIES[brand.bodyFamily] : null;
+  const head = _PDF_FAMILIES[brand.headingFamily || brand.bodyFamily || 'sans'];
+  if (body) doc.font = (name, ...rest) => raw(_PDF_STYLE[name] ? body[_PDF_STYLE[name]] : name, ...rest);
+  doc._brand = {
+    heading: (size) => { raw(head.bold); return doc.fontSize(size).fillColor(`#${brand.primary || '000000'}`); },
+    accent: brand.accent ? `#${brand.accent}` : null,
+    footer: brand.footer,
+  };
+  if (body) doc.font('Helvetica');
+}
+
+function _pdfHead(doc, size) {
+  return doc._brand ? doc._brand.heading(size) : doc.fontSize(size).font('Helvetica-Bold');
+}
+
+function _pdfHeadEnd(doc) {
+  if (doc._brand) doc.fillColor('#000');
+}
+
+function _pdfLogo(doc, logo) {
+  try {
+    const { w, h } = _fitDims(logo, 150, 50);
+    const x = doc.page.margins.left, y = doc.page.margins.top - 14;
+    doc.image(logo, x, y, { width: w, height: h });
+    doc.x = x;
+    doc.y = y + h + 18;
+  } catch (e) {
+    logger.warn('filegen', `PDF logo not drawn: ${e.message}`);
+  }
+}
+
 const _pdfFontFor = (s) => s.bold
   ? (s.italic ? 'Helvetica-BoldOblique' : 'Helvetica-Bold')
   : (s.italic ? 'Helvetica-Oblique' : 'Helvetica');
@@ -296,7 +355,12 @@ function _renderPdfBody(doc, body, opts = {}) {
     const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
     const b = line.match(/^\s*[*\-+]\s+(.*)$/);
     const n = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
-    if (h) { doc.font('Helvetica-Bold').fontSize(12).fillColor('#000').text(h[2], doc.page.margins.left, doc.y); doc.moveDown(0.3); }
+    if (h) {
+      if (doc._brand) doc._brand.heading(12); else doc.font('Helvetica-Bold').fontSize(12).fillColor('#000');
+      doc.text(h[2], doc.page.margins.left, doc.y);
+      _pdfHeadEnd(doc);
+      doc.moveDown(0.3);
+    }
     else if (b) _pdfParagraph(doc, b[1], { indent: 12, prefix: '•  ' });
     else if (n) _pdfParagraph(doc, n[2], { indent: 12, prefix: `${n[1]}.  ` });
     else _pdfParagraph(doc, line);
@@ -322,7 +386,7 @@ function _pdfSectionExtras(doc, section) {
     if (doc.y + h > doc.page.height - doc.page.margins.bottom) doc.addPage();
     const y = doc.y;
     doc.rect(left, y, width, h).fillColor('#eef3f8').fill();
-    doc.rect(left, y, 3, h).fillColor('#2f5d8a').fill();
+    doc.rect(left, y, 3, h).fillColor((doc._brand && doc._brand.accent) || '#2f5d8a').fill();
     doc.y = y + 9;
     for (const line of text.split('\n')) _pdfParagraph(doc, line, { indent: 14 });
     doc.y = Math.max(doc.y, y + h) + 8;
@@ -341,7 +405,7 @@ function _pdfSectionExtras(doc, section) {
     const y = doc.y + 6;
     let bottom = y;
     row.forEach((f, i) => {
-      doc.font('Helvetica-Bold').fontSize(22).fillColor('#2f5d8a').text(f.value, left + i * w, y, { width: w - 8, align: 'center' });
+      doc.font('Helvetica-Bold').fontSize(22).fillColor((doc._brand && doc._brand.accent) || '#2f5d8a').text(f.value, left + i * w, y, { width: w - 8, align: 'center' });
       if (f.label) doc.font('Helvetica').fontSize(9).fillColor('#666666').text(f.label, left + i * w, doc.y + 2, { width: w - 8, align: 'center' });
       bottom = Math.max(bottom, doc.y);
     });
@@ -354,7 +418,8 @@ function _pdfSectionExtras(doc, section) {
 function _pdfFurniture(doc, spec) {
   const header = typeof spec.header === 'string' ? spec.header.trim() : '';
   const footer = typeof spec.footer === 'string' ? spec.footer.trim() : '';
-  if (!header && !footer && spec.pageNumbers !== true) return;
+  const line = doc._brand ? doc._brand.footer : '';
+  if (!header && !footer && spec.pageNumbers !== true && !line) return;
   const range = doc.bufferedPageRange();
   for (let i = 0; i < range.count; i++) {
     if (spec.titlePage === true && i === 0 && range.count > 1) continue;
@@ -369,6 +434,12 @@ function _pdfFurniture(doc, spec) {
     const y = doc.page.height - 34;
     if (footer) doc.text(footer, m.left, y, { lineBreak: false });
     if (spec.pageNumbers === true) right(`Page ${i + 1} of ${range.count}`, y);
+    if (line) {
+      const low = footer || spec.pageNumbers === true ? y + 11 : y;
+      doc.fontSize(8);
+      doc.fontSize(8 * Math.min(1, width / doc.widthOfString(line)));
+      doc.text(line, m.left, low, { lineBreak: false });
+    }
     doc.fillColor('#000');
     m.top = keep.top; m.bottom = keep.bottom;
   }
@@ -376,21 +447,21 @@ function _pdfFurniture(doc, spec) {
 
 const _PDF_SCALES = [1, 0.92, 0.85, 0.78];
 
-async function generatePdf(spec, images = []) {
+async function generatePdf(spec, images = [], brand = null) {
   const asked = Number.isInteger(spec.pages) && spec.pages > 0 ? spec.pages : null;
   let made;
   for (const scale of asked ? _PDF_SCALES : [1]) {
-    made = await _buildPdf(spec, images, scale);
+    made = await _buildPdf(spec, images, scale, brand);
     if (!asked || made.pages <= asked) break;
   }
   require('./fileSpecGuard').recordMade(made.buffer, { type: 'pdf', pages: made.pages, asked, titlePage: made.titlePage });
   return made.buffer;
 }
 
-function _buildPdf(spec, images, scale) {
+function _buildPdf(spec, images, scale, brand) {
   const PDFDocument = require('pdfkit');
   return new Promise((resolve, reject) => {
-    const furniture = !!(spec.header || spec.footer || spec.pageNumbers === true);
+    const furniture = !!(spec.header || spec.footer || spec.pageNumbers === true || (brand && brand.footer));
     const doc = new PDFDocument({ margin: 50, size: 'A4', ...(furniture ? { bufferPages: true } : {}) });
     const chunks = [];
     let pages = 1;
@@ -403,6 +474,8 @@ function _buildPdf(spec, images, scale) {
       const setSize = doc.fontSize.bind(doc);
       doc.fontSize = (n) => setSize(n * scale);
     }
+    if (brand) _pdfBrand(doc, brand);
+    if (brand && brand.logo) _pdfLogo(doc, brand.logo);
 
     const usedImages = new Set();
     const explicit = _specHasExplicitImage(spec);
@@ -413,7 +486,8 @@ function _buildPdf(spec, images, scale) {
 
     if (spec.title) {
       if (titlePage) doc.y = doc.page.height * 0.36;
-      doc.fontSize(titlePage ? 28 : 20).font('Helvetica-Bold').text(spec.title, { align: 'center' });
+      _pdfHead(doc, titlePage ? 28 : 20).text(spec.title, { align: 'center' });
+      _pdfHeadEnd(doc);
       if (subtitle) { doc.moveDown(0.4); doc.fontSize(titlePage ? 14 : 12).font('Helvetica').fillColor('#555555').text(subtitle, { align: 'center' }); doc.fillColor('#000'); }
       if (titlePage) doc.addPage(); else doc.moveDown(1);
     }
@@ -422,7 +496,8 @@ function _buildPdf(spec, images, scale) {
     for (const section of sections) {
       if (section.heading) {
         if (!_firstSection) doc.moveDown(1.1);
-        doc.fontSize([14, 12.5, 11.5][_headingLevel(section.level) - 1]).font('Helvetica-Bold').text(section.heading);
+        _pdfHead(doc, [14, 12.5, 11.5][_headingLevel(section.level) - 1]).text(section.heading);
+        _pdfHeadEnd(doc);
         doc.moveDown(0.45);
       }
       _firstSection = false;
@@ -565,11 +640,11 @@ function _docxList(docx, items, numbering) {
   }));
 }
 
-function _docxCallout(docx, callout) {
+function _docxCallout(docx, callout, accent = _DOCX_ACCENT) {
   const { Paragraph, TextRun, BorderStyle, ShadingType } = docx;
   const box = {
     shading: { type: ShadingType.CLEAR, fill: 'EEF3F8', color: 'auto' },
-    border: { left: { style: BorderStyle.SINGLE, size: 18, color: _DOCX_ACCENT, space: 8 } },
+    border: { left: { style: BorderStyle.SINGLE, size: 18, color: accent, space: 8 } },
     indent: { left: 240, right: 240 },
   };
   const lines = callout.text.split('\n').filter((l) => l.trim());
@@ -590,7 +665,7 @@ function _docxQuote(docx, quote) {
   return out;
 }
 
-function _docxFigures(docx, figures) {
+function _docxFigures(docx, figures, accent = _DOCX_ACCENT) {
   const { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, AlignmentType } = docx;
   const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   const borders = { top: none, bottom: none, left: none, right: none };
@@ -606,7 +681,7 @@ function _docxFigures(docx, figures) {
           borders,
           width: { size: Math.floor(100 / row.length), type: WidthType.PERCENTAGE },
           children: [
-            new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 20 }, children: [new TextRun({ text: f.value, bold: true, size: 44, color: _DOCX_ACCENT })] }),
+            new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 20 }, children: [new TextRun({ text: f.value, bold: true, size: 44, color: accent })] }),
             new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: f.label, size: 18, color: '666666' })] }),
           ],
         })),
@@ -617,22 +692,50 @@ function _docxFigures(docx, figures) {
   return out;
 }
 
-function _docxFurniture(docx, spec) {
+function _docxFurniture(docx, spec, brand) {
   const { Header, Footer, Paragraph, TextRun, PageNumber, AlignmentType, TabStopType, TabStopPosition, Tab } = docx;
   const header = typeof spec.header === 'string' ? spec.header.trim() : '';
   const footer = typeof spec.footer === 'string' ? spec.footer.trim() : '';
   const out = {};
   if (header) out.headers = { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: header, size: 18, color: '666666' })] })] }) };
-  if (footer || spec.pageNumbers === true) {
+  const line = brand ? brand.footer : '';
+  if (footer || spec.pageNumbers === true || line) {
     const runs = [];
     if (footer) runs.push(new TextRun({ text: footer, size: 18, color: '666666' }));
     if (spec.pageNumbers === true) runs.push(new TextRun({ children: [new Tab(), 'Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 18, color: '666666' }));
-    out.footers = { default: new Footer({ children: [new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }], children: runs })] }) };
+    const paras = [];
+    if (runs.length) paras.push(new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }], children: runs }));
+    if (line) paras.push(new Paragraph({ children: [new TextRun({ text: line, size: 16, color: '666666' })] }));
+    out.footers = { default: new Footer({ children: paras }) };
   }
   return out;
 }
 
-async function generateDocx(spec, images = []) {
+function _docxBrandStyles(brand) {
+  const head = (size, color) => ({ run: { size, color: brand.primary || color, ...(brand.headingFont || brand.bodyFont ? { font: brand.headingFont || brand.bodyFont } : {}) } });
+  return {
+    default: {
+      ...(brand.bodyFont ? { document: { run: { font: brand.bodyFont } } } : {}),
+      title: { run: { size: 56, ...(brand.primary ? { color: brand.primary } : {}), ...(brand.headingFont || brand.bodyFont ? { font: brand.headingFont || brand.bodyFont } : {}) } },
+      heading1: head(32, '2E74B5'),
+      heading2: head(26, '2E74B5'),
+      heading3: head(24, '1F4D78'),
+    },
+  };
+}
+
+function _docxLogo(docx, logo) {
+  const { Paragraph, ImageRun } = docx;
+  try {
+    const { w, h } = _fitDims(logo, 180, 60);
+    return [new Paragraph({ spacing: { after: 240 }, children: [new ImageRun({ data: logo, transformation: { width: w, height: h } })] })];
+  } catch (e) {
+    logger.warn('filegen', `DOCX logo not placed: ${e.message}`);
+    return [];
+  }
+}
+
+async function generateDocx(spec, images = [], brand = null) {
   const docx = require('docx');
   const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, PageOrientation, TableOfContents, LevelFormat } = docx;
 
@@ -647,7 +750,10 @@ async function generateDocx(spec, images = []) {
   const subtitle = typeof spec.subtitle === 'string' ? spec.subtitle.trim() : '';
   const titlePage = spec.titlePage === true && !!spec.title && (sections.length > 0 || !!spec.content || images.length > 0);
   const toc = spec.toc === true && sections.some((x) => x.heading);
+  const accent = (brand && brand.accent) || undefined;
+  const bodyOpts = brand ? { heading: { ...(brand.primary ? { color: brand.primary } : {}), ...(brand.headingFont ? { font: brand.headingFont } : {}) } } : {};
 
+  if (brand && brand.logo) children.push(..._docxLogo(docx, brand.logo));
   if (spec.title) {
     children.push(new Paragraph({
       text: spec.title,
@@ -679,20 +785,20 @@ async function generateDocx(spec, images = []) {
       }));
     }
     if (section.body) {
-      target.push(..._renderDocxBody(docx, section.body, { table: section.table }));
+      target.push(..._renderDocxBody(docx, section.body, { table: section.table, ...bodyOpts }));
     }
     target.push(..._docxList(docx, _listItems(section.bullets)));
     const numbered = _listItems(section.numbered);
     if (numbered.length) target.push(..._docxList(docx, numbered, { reference: 'numbered', instance: lists++ }));
     const callout = _noteBlock(section.callout, 'title');
-    if (callout) target.push(..._docxCallout(docx, callout));
+    if (callout) target.push(..._docxCallout(docx, callout, accent));
     const quote = _noteBlock(section.quote, 'by');
     if (quote) target.push(..._docxQuote(docx, quote));
-    target.push(..._docxFigures(docx, _figureItems(section.figures)));
+    target.push(..._docxFigures(docx, _figureItems(section.figures), accent));
     if (section.table) {
       target.push(_docxTable(section.table.headers || [], section.table.rows || [], section.table));
     }
-    if (section.diagram) target.push(...require('./diagramLayout').docxDiagram(docx, section.diagram, spec.theme && spec.theme.colors), new Paragraph({ text: '' }));
+    if (section.diagram) target.push(...require('./diagramLayout').docxDiagram(docx, section.diagram, accent ? { ...((spec.theme && spec.theme.colors) || {}), accent } : (spec.theme && spec.theme.colors)), new Paragraph({ text: '' }));
     const secImg = _resolveImage(section.image, images);
     if (secImg) {
       target.push(..._docxImage(docx, secImg.buffer, secImg.caption)); usedImages.add(secImg.index);
@@ -703,7 +809,7 @@ async function generateDocx(spec, images = []) {
   }
 
   if (spec.content && !spec.sections) {
-    target.push(..._renderDocxBody(docx, spec.content));
+    target.push(..._renderDocxBody(docx, spec.content, bodyOpts));
   }
 
   const topImg = _resolveImage(spec.image, images);
@@ -713,7 +819,7 @@ async function generateDocx(spec, images = []) {
     if (img && img.buffer && !usedImages.has(i)) target.push(..._docxImage(docx, img.buffer, ''));
   });
 
-  const furniture = _docxFurniture(docx, spec);
+  const furniture = _docxFurniture(docx, spec, brand);
   const numbering = lists ? {
     numbering: {
       config: [{
@@ -726,6 +832,7 @@ async function generateDocx(spec, images = []) {
     },
   } : {};
   const doc = new Document({
+    ...(brand ? { styles: _docxBrandStyles(brand) } : {}),
     ...numbering,
     sections: groups.map((g, i) => {
       const page = g.landscape ? { page: { size: { orientation: PageOrientation.LANDSCAPE } } } : {};
@@ -762,9 +869,9 @@ function _docxImage(docx, buffer, caption) {
   }
 }
 
-function _docxInlineRuns(TextRun, text, forceBold = false, size = 24) {
+function _docxInlineRuns(TextRun, text, forceBold = false, size = 24, extra = null) {
   return _parseInline(text).map(s => new TextRun({
-    text: s.text, bold: forceBold || s.bold, italics: s.italic, size,
+    text: s.text, bold: forceBold || s.bold, italics: s.italic, size, ...(extra || {}),
   }));
 }
 
@@ -787,7 +894,7 @@ function _renderDocxBody(docx, body, opts = {}) {
     const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
     const b = line.match(/^\s*[*\-+]\s+(.*)$/);
     const n = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
-    if (h) out.push(new Paragraph({ children: _docxInlineRuns(TextRun, h[2], true, 26), spacing: { before: 120, after: 60 } }));
+    if (h) out.push(new Paragraph({ children: _docxInlineRuns(TextRun, h[2], true, 26, opts.heading), spacing: { before: 120, after: 60 } }));
     else if (b) out.push(new Paragraph({ bullet: { level: 0 }, children: _docxInlineRuns(TextRun, b[1]), spacing: { after: 60 } }));
     else if (n) out.push(new Paragraph({ children: [new TextRun({ text: `${n[1]}.  `, size: 24 }), ..._docxInlineRuns(TextRun, n[2])], spacing: { after: 60 } }));
     else out.push(new Paragraph({ children: _docxInlineRuns(TextRun, line), spacing: { after: 80 } }));
@@ -825,7 +932,7 @@ function _docxTable(headers, rows, opts = {}) {
 }
 
 
-async function generateXlsx(spec) {
+async function generateXlsx(spec, brand = null) {
   const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook();
   wb.creator = 'QuickMind';
@@ -839,8 +946,8 @@ async function generateXlsx(spec) {
       ws.addRow(sh.headers);
       const headerRow = ws.getRow(1);
       headerRow.font = { bold: true };
-      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E1E2E' } };
-      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: brand && brand.primary ? `FF${brand.primary}` : 'FF1E1E2E' } };
+      headerRow.font = { bold: true, color: { argb: brand && brand.primary ? `FF${_contrastText(brand.primary)}` : 'FFFFFFFF' } };
       headerRow.commit();
     }
     for (const row of (sh.rows || [])) {
@@ -1020,12 +1127,54 @@ function _pptBox(theme) {
   return { W: L.w, H: L.h, m, top: 1.45, bottom: L.h - 0.65 };
 }
 
+function _pptLogoSize(lg, kind) {
+  return lg.small && kind === 'content' ? lg.small : lg;
+}
+
 function _pptLogoObject(theme, box, kind) {
   const lg = theme.logo;
   if (!lg || !lg.on.includes(kind)) return [];
-  const x = lg.place.endsWith('left') ? box.m : box.W - box.m - lg.w;
-  const y = lg.place.startsWith('top') ? 0.3 : box.H - 0.3 - lg.h;
-  return [{ image: { x, y, w: lg.w, h: lg.h, data: lg.data } }];
+  const { w, h } = _pptLogoSize(lg, kind);
+  const x = lg.place.endsWith('left') ? box.m : box.W - box.m - w;
+  const y = lg.place.startsWith('top') ? 0.3 : box.H - 0.3 - h;
+  return [{ image: { x, y, w, h, data: lg.data } }];
+}
+
+function _pptBrandTheme(base, brand) {
+  const colors = { ...base.colors, chart: base.colors.chart.slice() };
+  if (brand.accent) {
+    colors.accent = brand.accent;
+    colors.sectionBackground = brand.accent;
+    colors.sectionText = _contrastText(brand.accent);
+    colors.chart[0] = brand.accent;
+  }
+  if (brand.primary) {
+    colors.tableHeader = brand.primary;
+    colors.tableHeaderText = _contrastText(brand.primary);
+    colors.titleBackground = brand.primary;
+    colors.titleText = _contrastText(brand.primary);
+  }
+  let logo = base.logo;
+  if (brand.logo) {
+    const d = _imageDims(brand.logo);
+    const fit = (maxW, maxH) => { const k = Math.min(maxW / d.width, maxH / d.height); return { w: Math.round(d.width * k * 1000) / 1000, h: Math.round(d.height * k * 1000) / 1000 }; };
+    colors.titleBackground = 'FFFFFF';
+    colors.titleText = brand.primary || colors.text;
+    logo = {
+      data: `${_imageFormat(brand.logo) === 'jpeg' ? 'image/jpeg' : 'image/png'};base64,${brand.logo.toString('base64')}`,
+      ...fit(2.4, 0.9),
+      small: fit(1.3, 0.5),
+      place: 'top-right',
+      on: brand.logoOnEverySlide ? ['title', 'closing', 'content'] : ['title'],
+    };
+  }
+  return {
+    ...base,
+    colors,
+    fonts: { heading: brand.headingFont || brand.bodyFont || base.fonts.heading, body: brand.bodyFont || base.fonts.body },
+    footer: { ...base.footer, text: brand.footer || base.footer.text },
+    logo,
+  };
 }
 
 function _pptMasters(pptx, theme, box) {
@@ -1191,7 +1340,7 @@ function _pptSpecial(slide, s, theme, area) {
 function _pptContentSlide(pptx, theme, box, s) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const slide = pptx.addSlide({ masterName: 'QM_CONTENT' });
-  const titleW = box.W - box.m * 2 - (theme.logo && theme.logo.on.includes('content') && theme.logo.place === 'top-right' ? theme.logo.w + 0.2 : 0);
+  const titleW = box.W - box.m * 2 - (theme.logo && theme.logo.on.includes('content') && theme.logo.place === 'top-right' ? _pptLogoSize(theme.logo, 'content').w + 0.2 : 0);
   if (s.title) slide.addText(s.title, { x: box.m, y: 0.3, w: titleW, h: 0.85, fontFace: F.heading, fontSize: s.title.length > 55 ? Math.round(S.heading * 0.78) : S.heading, bold: true, color: C.text, valign: 'bottom', fit: 'shrink' });
   const area = s.layout ? _pptSpecial(slide, s, theme, { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top }) : { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top };
   if (!area) { if (s.notes) slide.addNotes(s.notes); return slide; }
@@ -1342,14 +1491,21 @@ async function generateFile(spec, images = [], opts = {}) {
   }
   const imgFmts = (images || []).map(im => _imageFormat(im && im.buffer)).join(',');
   logger.info('filegen', `generateFile[img-embed-v2] type=${type} attachedImages=${(images || []).length} fmts=[${imgFmts}] hasImageField=${_specHasExplicitImage(spec)}`);
+  const brand = ['pdf', 'docx', 'xlsx', 'pptx'].includes(type) ? _brandOf(opts.brandKit) : null;
+  if (brand && brand.logo) brand.logo = (await _toEmbeddableImage(brand.logo)) || brand.logo;
+  if (brand) logger.info('filegen', `brand kit applied to ${type}`);
   let buffer;
   switch (type) {
     case 'csv':  buffer = generateCsv(spec);               break;
-    case 'pdf':  buffer = await generatePdf(spec, images); break;
-    case 'docx': buffer = await generateDocx(spec, images); break;
-    case 'xlsx': buffer = await generateXlsx(spec);        break;
+    case 'pdf':  buffer = await generatePdf(spec, images, brand); break;
+    case 'docx': buffer = await generateDocx(spec, images, brand); break;
+    case 'xlsx': buffer = await generateXlsx(spec, brand); break;
     case 'md':   buffer = generateMarkdown(spec);          break;
-    case 'pptx': buffer = await generatePptx(spec, images || [], { theme: opts.theme || require('./pptxTheme').loadTheme({ companyId: opts.companyId }) }); break;
+    case 'pptx': {
+      const theme = opts.theme || require('./pptxTheme').loadTheme({ companyId: opts.companyId });
+      buffer = await generatePptx(spec, images || [], { theme: brand ? _pptBrandTheme(theme, brand) : theme });
+      break;
+    }
     default:     buffer = Buffer.from(spec.content || '', 'utf8'); break;
   }
   const notes = require('./fileSpecGuard').specNotes(spec);

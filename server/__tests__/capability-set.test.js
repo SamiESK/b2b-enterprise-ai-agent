@@ -415,7 +415,7 @@ describe('the runner', () => {
 
   it('reads the switches from the server', async () => {
     const { fetchImpl, calls } = fakeServer(() => answer('x'), { features: { dataAnalysis: { on: true }, library: { on: false } } });
-    expect(await R.readSwitches({ server: SERVER, token: TOKEN, fetchImpl })).toEqual({ voice: false, dailyBrief: false, dataAnalysis: true, promptLibrary: false, library: false, longTasks: false, canvas: false });
+    expect(await R.readSwitches({ server: SERVER, token: TOKEN, fetchImpl })).toEqual({ voice: false, dailyBrief: false, dataAnalysis: true, promptLibrary: false, library: false, longTasks: false, canvas: false, webFiles: false, toolChaining: false });
     expect(calls[0].url).toBe(`${SERVER}/api/enterprise/me`);
     await expect(R.readSwitches({ server: SERVER, token: TOKEN, fetchImpl: async () => new Response('{}', { status: 404 }) })).rejects.toThrow('--switches');
     await expect(R.readSwitches({ server: SERVER, token: TOKEN, fetchImpl: async () => new Response('{}', { status: 401 }) })).rejects.toThrow('refused');

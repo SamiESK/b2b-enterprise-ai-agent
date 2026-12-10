@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-05 11:00 UTC
+Last updated: 2026-12-08 06:20 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -113,6 +113,15 @@ MCP_MAX_PARALLEL=16           # calls at once on this server (backstop)
 
 A cut result or a call that gave up is told to the user and the model. Apply
 a change with `sudo qm-onprem update $(sudo qm-onprem version)`.
+
+When the tools one question could use are described in more than 12,000
+characters in all (for example two data sources with many tools), the model
+first gets a short catalogue and loads only the tools it needs. To change the
+size where this starts:
+
+```
+STEP_TOOLS_CATALOGUE_CHARS=12000   # tool descriptions above this: catalogue first
+```
 
 ### PowerPoint theme
 
@@ -297,6 +306,59 @@ sudo qm-onprem agent-name --clear          # removes it; the agent uses the comp
 The company name stays separate: setting or clearing the agent name does not
 change it. The server applies the change within 30 seconds. With more than one
 company on the server, set `QM_COMPANY=<company id>`.
+
+### Brand kit for files
+
+A company's logo, colours, fonts and footer line, used in every Word, PDF,
+PowerPoint and Excel file the agent makes for its people. Until a kit is set,
+files have the plain look.
+
+```bash
+sudo qm-onprem brand                                    # shows the kit, or "not set"
+sudo qm-onprem brand set --primary '#1A4F8B' --accent '#B8451F' \
+  --heading-font Georgia --body-font Calibri --footer "Northfield Supplies, internal"
+sudo qm-onprem brand set --logo-on-every-slide on       # the logo also small on content slides
+sudo qm-onprem brand logo logo.png                      # PNG or JPEG, up to 1 MB
+sudo qm-onprem brand logo --remove                      # takes the logo off, keeps the rest
+sudo qm-onprem brand off                                # files have the plain look; on brings the kit back
+sudo qm-onprem brand remove                             # deletes the kit
+```
+
+`set` changes only the fields it is given; an empty value (`--footer ""`)
+clears one. Fonts are one of Calibri, Arial, Verdana, Tahoma, Trebuchet MS,
+Cambria, Georgia, Garamond, Times New Roman, Courier New. A PDF uses the
+nearest built-in font (Helvetica, Times or Courier); `qm-onprem brand` shows
+which. A colour too light to read on a white page, a font not on the list, a
+footer over 100 characters or a file that is not really a PNG or JPEG is
+refused with the reason. The next file the agent makes uses the kit. With
+more than one company on the server, set `QM_COMPANY=<company id>`. Details:
+`docs/product/features/brand-kit.md`.
+
+### Web search sites and location
+
+Sites the agent must not search, sites it should look at first, and the place
+used for local results. With none set, web search works as before.
+
+```bash
+sudo qm-onprem web-search                               # blocked sites, preferred sites, location
+sudo qm-onprem web-search block example.com other.org   # never search or show these sites
+sudo qm-onprem web-search unblock example.com
+sudo qm-onprem web-search prefer example.com            # search and show these first
+sudo qm-onprem web-search unprefer example.com
+sudo qm-onprem web-search location SA Riyadh            # two-letter country code, city optional
+sudo qm-onprem web-search location --clear
+```
+
+- Sites are plain names like `example.com`, with no `https://`, path or port.
+  A site includes its subdomains. Up to 100 blocked and 20 preferred sites; a
+  site cannot be in both lists.
+- Preferred sites are not the only sites searched: other sites still appear,
+  after them.
+- Blocked sites and the location go to the AI provider's search tool when it
+  takes them (Anthropic does). With other providers the agent is told about
+  them, and links from blocked sites are left out of the answer.
+- The server applies a change within 30 seconds. With more than one company on
+  the server, set `QM_COMPANY=<company id>`.
 
 ### Usage ledger (costing)
 
@@ -503,7 +565,8 @@ replaced. Limits, in `/etc/quickmind/settings.env`:
 `LIBRARY_EXTRACT_MEMORY_MB` (1024), `LIBRARY_EXTRACT_TIMEOUT_MS` (300000),
 `LIBRARY_EMBED_BATCH` (8), `LIBRARY_EMBED_PAUSE_MS` (200); for answers,
 `LIBRARY_PASSAGES` (8), `LIBRARY_PASSAGE_CHARS` (14000), `LIBRARY_READ_CHARS`
-(12000), `LIBRARY_SEARCH_TIMEOUT_MS` (3000). With more than one
+(12000), `LIBRARY_SEARCH_TIMEOUT_MS` (3000); for linked web files,
+`WEB_FILE_READS_MAX` (1 parse at a time on the server). With more than one
 company on the server, set `QM_COMPANY=<company id>`.
 
 ## Redis
