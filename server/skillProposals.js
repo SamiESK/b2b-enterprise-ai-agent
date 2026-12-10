@@ -228,7 +228,7 @@ function _company(companyId) {
 
 async function list(companyId, { db = pool, env = process.env } = {}) {
   const cid = _company(companyId);
-  await sweep({ db, env });
+  await _maybeSweep({ db, env });
   const { rows } = await db.query(
     `SELECT ${COLS} FROM skill_proposals p WHERE p.company_id = $1
       ORDER BY (p.status = 'pending') DESC, seen DESC, p.last_seen DESC LIMIT 500`, [cid]);
@@ -250,7 +250,7 @@ async function _row(db, cid, id, { lock = false } = {}) {
 
 async function get(companyId, id, { db = pool, env = process.env } = {}) {
   const cid = _company(companyId);
-  await sweep({ db, env });
+  await _maybeSweep({ db, env });
   return view(await _row(db, cid, id), { env, program: true });
 }
 

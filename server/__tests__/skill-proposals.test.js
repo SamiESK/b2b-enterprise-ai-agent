@@ -197,6 +197,28 @@ describe('telling the person', () => {
   });
 });
 
+describe('the expiry sweep', () => {
+  it('runs at most once an hour from the list and the detail view, not on every request', async () => {
+    const PID = '77777777-7777-4777-8777-777777777777';
+    const log = [];
+    const db = { query: async (sql) => {
+      log.push(sql);
+      if (/^DELETE FROM skill_proposals/.test(sql)) return { rows: [], rowCount: 0 };
+      if (/WHERE p.company_id = \$1 AND p.id = \$2/.test(sql)) return { rows: [{ id: PID, status: 'pending', inputs: [], columns: [], outputs: [] }] };
+      return { rows: [], rowCount: 0 };
+    } };
+    await P.sweep({ db });
+    log.length = 0;
+    for (let i = 0; i < 3; i++) {
+      await P.list(CO, { db });
+      await P.get(CO, PID, { db });
+    }
+    expect(log.filter((q) => /^DELETE FROM skill_proposals/.test(q))).toEqual([]);
+    const src = readFileSync(path.resolve(HERE, '../skillProposals.js'), 'utf8');
+    expect(src.split('await sweep(').length - 1).toBe(1);
+  });
+});
+
 describe('reject', () => {
   const PID = '77777777-7777-4777-8777-777777777777';
   const row = { id: PID, status: 'pending', kind: 'analysis', program: 'print(1)', inputs: [], columns: [], outputs: [], seen: 1, people: 1 };

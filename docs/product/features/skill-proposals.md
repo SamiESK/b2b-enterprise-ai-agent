@@ -143,8 +143,9 @@ its continuation.
     proposed again).
   Each change is in the company's activity log.
 - Expiry. A proposal nobody approved or rejected is deleted when it has not
-  been seen for 30 days (`SKILL_PROPOSAL_DAYS` in the server settings).
-  Approved and rejected fingerprints stay.
+  been seen for 30 days (`SKILL_PROPOSAL_DAYS` in the server settings). The
+  server checks for these at most once an hour, when a proposal is kept or
+  the list is opened. Approved and rejected fingerprints stay.
 - Limit. New proposals are not kept while 200 wait for review; the list shows
   how many wait and the limit.
 - Use. A skill with a program is offered to the model like any other skill.
