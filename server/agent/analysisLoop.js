@@ -80,11 +80,11 @@ function runsPerDay(env = process.env) {
   return Number.isFinite(n) && n >= 0 ? n : RUNS_PER_DAY_DEFAULT;
 }
 
-async function enabledFor(company, { env = process.env, isOn } = {}) {
+async function enabledFor(company, { env = process.env, isOn, feature = FEATURE } = {}) {
   if (!sandbox.configured(env)) return false;
   if (!company || !company.id) return false;
   const check = isOn || require('../companyFeatures').isOn;
-  try { return (await check(company.id, FEATURE)) === true; } catch { return false; }
+  try { return (await check(company.id, feature)) === true; } catch { return false; }
 }
 
 async function releaseRun(id, { db } = {}) {
@@ -179,17 +179,32 @@ function _keepTables(into, tables) {
   }
 }
 
-async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, deps = {} } = {}) {
+const ANALYSIS_PROFILE = Object.freeze({
+  log: 'analysis',
+  tool: RUN_PYTHON,
+  prompt: systemPrompt,
+  lead: 'Calculate',
+  labels: STEP_LABELS,
+  toolKind: 'sandbox',
+  llmEndpoint: LLM_ENDPOINT,
+  forModel: _forModel,
+  limitReply: 'the daily limit of calculations is reached: answer now with what you have',
+  stepResult: (r) => (r.charts.length ? `${r.charts.length} chart${r.charts.length === 1 ? '' : 's'}` : 'done'),
+});
+
+async function runAnalysis({ userId, companyId = null, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, deps = {}, profile = ANALYSIS_PROFILE } = {}) {
+  const TOOL = profile.tool;
+  const LABELS = profile.labels;
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
   const run = deps.run || ((job, opts) => sandbox.runPython(job, opts));
   let extra = TOOL_EXTRA;
   const maxRuns = deps.maxRuns || MAX_RUNS;
-  const tools = deps.background ? [RUN_PYTHON, RUN_IN_BACKGROUND] : [RUN_PYTHON];
+  const tools = deps.background ? [TOOL, RUN_IN_BACKGROUND] : [TOOL];
   const complete = deps.complete || (async (messages, remaining) => {
     try { return await TL._toolCompletion(model, messages, remaining, tools, extra); }
     catch (e) {
       if (e && e.status === 400 && extra !== undefined) {
-        logger.warn('analysis', `the model refused the tool options (${String(e.message).slice(0, 120)}): retrying without`);
+        logger.warn(profile.log, `the model refused the tool options (${String(e.message).slice(0, 120)}): retrying without`);
         extra = undefined;
         return TL._toolCompletion(model, messages, remaining, tools);
       }
@@ -198,10 +213,11 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
   });
   const deadline = Date.now() + deadlineMs;
   const messages = [
-    { role: 'system', content: systemPrompt(files, maxRuns) + (deps.background ? backgroundNote(deps.background) : '') },
-    { role: 'user', content: `Calculate: ${String(task || '').slice(0, TASK_MAX)}\n\nThe user's request, for context: ${String(command || '').slice(0, 2000)}` },
+    { role: 'system', content: profile.prompt(files, maxRuns) + (deps.background ? backgroundNote(deps.background) : '') },
+    { role: 'user', content: `${profile.lead}: ${String(task || '').slice(0, TASK_MAX)}\n\nThe user's request, for context: ${String(command || '').slice(0, 2000)}` },
   ];
   const out = { runs: 0, okRuns: 0, summary: null, stdout: '', tables: [], charts: [], steps: [], failure: null };
+  if (profile.start) profile.start(out);
   const job = { files: files.map((f) => ({ name: f.name, text: f.text, data: f.data })) };
 
   for (let round = 0; round < maxRuns + 2; round++) {
@@ -210,14 +226,14 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
     let data;
     try { data = await complete(messages, remaining); }
     catch (e) {
-      logger.warn('analysis', `the model call failed: ${String(e && e.message).slice(0, 160)}`);
+      logger.warn(profile.log, `the model call failed: ${String(e && e.message).slice(0, 160)}`);
       out.failure = out.failure || 'model';
       break;
     }
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
     if (!deps.complete) {
       meterLLM(userId, {
-        model, endpoint: LLM_ENDPOINT, usage: (data && data.usage) || undefined,
+        model, endpoint: profile.llmEndpoint, usage: (data && data.usage) || undefined,
         inputText: messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'),
         outputText: ((msg && msg.content) || '') + JSON.stringify((msg && msg.tool_calls) || ''),
         countRequest: false,
@@ -241,7 +257,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
         stop = true;
         continue;
       }
-      if (name !== 'run_python') { reply({ error: `unknown tool: ${name}` }); continue; }
+      if (name !== TOOL.function.name) { reply({ error: `unknown tool: ${name}` }); continue; }
       const left = deadline - Date.now() - 1000;
       if (stop || out.runs >= maxRuns || left < MIN_RUN_MS) {
         reply({ error: `run limit reached (${maxRuns} runs, or no time left): answer now with what you have` });
@@ -255,7 +271,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
         let ok = null;
         try { ok = await reserve(); }
         catch (e) {
-          logger.warn('analysis', `could not reserve a run: ${e && e.message}`);
+          logger.warn(profile.log, `could not reserve a run: ${e && e.message}`);
           out.failure = 'unverified';
           stop = true;
           reply({ error: 'the run could not be counted, so it was not run' });
@@ -265,7 +281,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
         if (!ok) {
           out.failure = 'limit';
           stop = true;
-          reply({ error: 'the daily limit of calculations is reached: answer now with what you have' });
+          reply({ error: profile.limitReply });
           continue;
         }
         if (deadline - Date.now() - 1000 < MIN_RUN_MS) {
@@ -276,32 +292,34 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
       }
       out.runs++;
       const id = `a${out.runs}`;
-      emit({ id, state: 'run', label: STEP_LABELS.run(out.runs) });
+      emit({ id, state: 'run', label: LABELS.run(out.runs) });
       const _t0 = Date.now();
       try {
-        const r = await run({ code, files: job.files }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: deadline - 1000 });
-        try { require('../usageLedger').recordTool({ kind: 'sandbox', source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
+        const r = await run({ code, files: job.files, ...(profile.outputFiles ? { outputFiles: true } : {}), ...(profile.inputFiles ? { inputFiles: true } : {}) }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: deadline - 1000, companyId });
+        try { require('../usageLedger').recordTool({ kind: profile.toolKind, source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
         if (r.ok) {
           out.okRuns++;
           out.stdout = r.stdout;
           _keepCharts(out.charts, r.charts);
           _keepTables(out.tables, r.tables);
+          if (profile.keep) profile.keep(out, r);
         }
+        if (profile.seen) profile.seen(out, r);
         const result = r.ok
-          ? (r.charts.length ? `${r.charts.length} chart${r.charts.length === 1 ? '' : 's'}` : 'done')
+          ? profile.stepResult(r)
           : (r.timedOut ? 'stopped at the time limit' : 'stopped with an error');
-        const step = { id, state: 'done', label: STEP_LABELS.done, result };
+        const step = { id, state: 'done', label: LABELS.done, result };
         out.steps.push(step); emit(step);
-        reply(_forModel(r));
+        reply(profile.forModel(r));
       } catch (e) {
         const code2 = e && e.code;
-        try { require('../usageLedger').recordTool({ kind: 'sandbox', source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: false }); } catch { }
-        const step = { id, state: 'fail', label: STEP_LABELS.fail, result: (e && e.message) || 'failed' };
+        try { require('../usageLedger').recordTool({ kind: profile.toolKind, source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: false }); } catch { }
+        const step = { id, state: 'fail', label: LABELS.fail, result: (e && e.message) || 'failed' };
         out.steps.push(step); emit(step);
-        logger.warn('analysis', `sandbox run failed: ${code2 || ''} ${String(e && e.message).slice(0, 160)}`);
+        logger.warn(profile.log, `sandbox run failed: ${code2 || ''} ${String(e && e.message).slice(0, 160)}`);
         out.failure = code2 || 'sandbox';
         if (release && ticket && e && (e.neverSent === true || e.cancelled === true)) {
-          try { await release(ticket); } catch (err) { logger.warn('analysis', `could not give back a run: ${err && err.message}`); }
+          try { await release(ticket); } catch (err) { logger.warn(profile.log, `could not give back a run: ${err && err.message}`); }
         }
         reply({ error: (e && e.message) || 'the sandbox failed' });
         if (STOP_LOOP.has(code2)) stop = true;
@@ -360,7 +378,7 @@ function resultsContext(result, task, { files = [], chartsBefore = 0, chartsLeft
 }
 
 async function analyzeForTurn({
-  userId, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0,
+  userId, companyId = null, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0,
   deps = {}, background = null,
 } = {}) {
   const loader = deps.gather || DATA.gather;
@@ -380,7 +398,7 @@ async function analyzeForTurn({
   const t = Date.now();
   const reserve = () => (deps.reserveRun || reserveRun)(userId, cap);
   const release = (ticket) => (deps.releaseRun || releaseRun)(ticket);
-  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps: background ? { ...deps, background } : deps });
+  const result = await runAnalysis({ userId, companyId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps: background ? { ...deps, background } : deps });
   logger.info('analysis', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} files=${files.length} dropped=${data.dropped || 0} charts=${result.charts.length} tables=${result.tables.length}${result.failure ? ` failure=${result.failure}` : ''}`);
   const made = result.okRuns ? result.charts : [];
   const charts = made.slice(0, Math.max(0, MAX_CHARTS - chartsBefore));
@@ -413,7 +431,7 @@ async function chartsFile(charts, { made = null, generate } = {}) {
 }
 
 module.exports = {
-  chartsFile,
+  chartsFile, ANALYSIS_PROFILE,
   FEATURE, MAX_RUNS, MAX_ROUNDS, MAX_CHARTS, DEADLINE_MS, RUN_PYTHON, RUN_IN_BACKGROUND, FAILURES, RUN_ENDPOINT, LLM_ENDPOINT, STEP_LABELS,
   enabledFor, runsToday, reserveRun, releaseRun, runsPerDay, runAnalysis, resultsContext, analyzeForTurn, systemPrompt,
 };

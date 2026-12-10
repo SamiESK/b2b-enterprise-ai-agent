@@ -54,19 +54,19 @@ async function offerFor(companyId, { env = process.env, enabled } = {}) {
 
 let _bgRunning = 0;
 
-function slotFree(limiter = sandbox.shared) {
-  return _bgRunning < BG_SLOTS && limiter.queue.length === 0 && limiter.running + 1 < limiter.max;
+function slotFree(limiter = sandbox.shared, companyId = null) {
+  return _bgRunning < BG_SLOTS && limiter.queue.length === 0 && limiter.running + 1 < limiter.max && limiter.fits(companyId == null ? null : String(companyId));
 }
 
-async function runInSlot(job, { run, limiter = sandbox.shared, deadlineAt, signal, sleep, now = Date.now }) {
-  while (!slotFree(limiter)) {
+async function runInSlot(job, { run, limiter = sandbox.shared, deadlineAt, signal, sleep, now = Date.now, companyId = null }) {
+  while (!slotFree(limiter, companyId)) {
     if (signal && signal.aborted) throw new sandbox.SandboxError('cancelled', null, { neverSent: true });
     if (now() + SLOT_POLL_MS >= deadlineAt) throw new sandbox.SandboxError('busy', 'no free slot before the time ran out', { neverSent: true });
     try { await sleep(SLOT_POLL_MS); } catch { throw new sandbox.SandboxError('cancelled', null, { neverSent: true }); }
   }
   _bgRunning += 1;
   try {
-    return await run(job, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt, waitMs: 0, limiter, signal });
+    return await run(job, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt, waitMs: 0, limiter, signal, companyId });
   } finally {
     _bgRunning -= 1;
   }
@@ -256,7 +256,7 @@ async function run(row, ctx) {
     };
     const runOne = async (job, opts) => {
       const r = await runInSlot(job, {
-        run: c.run, limiter: c.limiter, deadlineAt: opts.deadlineAt, signal: ctx.signal, sleep: ctx.sleep, now: ctx.now,
+        run: c.run, limiter: c.limiter, deadlineAt: opts.deadlineAt, signal: ctx.signal, sleep: ctx.sleep, now: ctx.now, companyId: row.company_id || null,
       }).catch(async (e) => {
         if (!(e && e.neverSent)) {
           cp.runs += 1;
@@ -275,7 +275,7 @@ async function run(row, ctx) {
     };
     const cap2 = c.runsPerDay();
     const out = await _AN().runAnalysis({
-      userId: row.user_id, task: input.task, command: row.request, files: _loopFiles(input.files), model,
+      userId: row.user_id, companyId: row.company_id || null, task: input.task, command: row.request, files: _loopFiles(input.files), model,
       deadlineMs: left,
       reserve: () => c.reserve(row.user_id, cap2),
       release: (t) => c.release(t),

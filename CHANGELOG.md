@@ -27,6 +27,20 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Code tasks: attached files go into the job, every made file comes back
+- Requested by: GOFSCO
+- Area: server | desktop | infra | docs
+- Needs: server update | app update (to send PDF, Word and Excel files themselves, and to show a card for each file) | sandbox image 1.3.0 or later (its runner reports `input_files`) for files to go into the job
+- Effect: a code task can now work on the attached files themselves: merge or split PDFs, turn a Word file into a PDF, resize or stamp a picture. Pictures, PDF, Word, Excel and PowerPoint files are checked by their content before they go in; macro files and files over the limits are left out, and the answer says which and why. Every file the program makes is sent as its own download card (up to 5), not only the first. An app from before this change keeps working: it gets one file and sends text only. When only the text of a file arrived and the request needs the file itself, the answer says so. The app sends the files themselves only when code tasks are on, and within one 20 MB budget for the whole request with the pictures; a request over the server's 25 MB limit gets a plain message instead of a bare error. A server whose sandbox image is older than 1.3.0 (its runner does not report `input_files`) gives the program the text only and the answer says the sandbox needs an update. Data analysis is unchanged.
+- Pull request: #197
+
+### 2026-12-07  Code tasks: the sandbox makes pictures and files
+- Requested by: GOFSCO
+- Area: server | infra | docs
+- Needs: server update | a setting (`qm-onprem feature codeTasks on`; off unless set) | sandbox image 1.3.0 or later, published with the next sandbox release
+- Effect: when the switch is on, the agent can write and run a short program to make a QR code, a drawing or a file (PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV, text) and send it with the answer. Each file is checked by its content, in the sandbox and again on the server; macro files, Office files with outside links, remote templates, OLE or ActiveX objects, add-ins, or calling fields and formulas, PDF files with actions, links or attached files (also when hidden by name escapes), with compressed object streams or cross-reference streams (named or not) or without a plain cross-reference table, SVG with scripts or outside references, and files over the size limits are refused, and the answer says which and why. Links are not allowed in made PDF files. A CSV cell that would run as a formula is kept as text with a `'` in front, so the file stays usable (#220). The two sandbox slots are shared fairly between companies, for calculations and programs together: a company can use both while no other company waits, and when another company has a job waiting the next free slot goes to it (`SANDBOX_COMPANY_RUNS`, 1 by default). One company holds at most 5 of the 10 waiting places (`SANDBOX_COMPANY_WAITING`); past that a run gets the "busy" message. A server with one company works as before. Data analysis is otherwise unchanged. The sandbox also refuses namespace calls a job could use to get around its memory limit, and a folder named like a result file no longer breaks a run (#166).
+- Pull request: #197
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

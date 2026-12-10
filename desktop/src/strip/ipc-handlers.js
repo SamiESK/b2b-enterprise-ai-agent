@@ -23,6 +23,7 @@ import {
 import { pasteTextFor } from '../shared/markers.js';
 import { hasDraft } from '../shared/drafts.js';
 import { doneWithText } from '../shared/empty-answer.js';
+import { cardFor } from '../shared/file-cards.js';
 import { draftPasteResult, expectDraftPaste, draftTarget } from '../shared/draft-card.js';
 import { adjustHeight, clearFadeTimer, closeStrip, STRIP_MODE as FM_STRIP_MODE, _stripMode, setStripMode, applyStripMode, _closeAllPanels } from './fade.js';
 import { applyStripTheme } from './theme.js';
@@ -430,16 +431,18 @@ try {
     window.stripAPI.onFileReady((file) => {
       if (!file) return;
       window._qm_lastFileReady = file;
+      window._qm_filesReady = [...(window._qm_filesReady || []), file];
 
       const bubbles = convThread.querySelectorAll('.conv-msg-ai');
       const lastBubble = bubbles[bubbles.length - 1];
       if (_fileShownAsPictures(file, lastBubble)) { window._qm_lastFileReady = null; return; }
       if (lastBubble && !lastBubble.classList.contains('streaming')) {
         try {
-          const existing = lastBubble.querySelector('[data-file-card]');
+          const existing = cardFor(lastBubble.querySelectorAll('[data-file-card]'), file);
           if (existing) upgradeFileCard(existing, file);
           else if (!placeLateFile(file)) lastBubble.appendChild(buildFileCard(file));
           window._qm_lastFileReady = null;
+          window._qm_filesReady = null;
           adjustHeight();
         } catch {}
       }

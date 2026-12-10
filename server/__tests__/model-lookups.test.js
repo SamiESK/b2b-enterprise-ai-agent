@@ -180,7 +180,7 @@ describe('the header', () => {
   });
 
   it('both answer paths read the header through the same function, and only offer LOOKUP when asked', () => {
-    expect(ENGINE.match(/_headerRequests\(_firstLine, \{ lookups: !!routingOpts\.lookups, analysis: !!routingOpts\.analysis \}\)/g) || []).toHaveLength(2);
+    expect(ENGINE.match(/_headerRequests\(_firstLine, \{ lookups: !!routingOpts\.lookups, analysis: !!routingOpts\.analysis, make: !!routingOpts\.codeTasks \}\)/g) || []).toHaveLength(2);
     expect(ENGINE.match(/if \(routingOpts\.lookups && h\.lookupQuery\) yield \{ type: 'lookup', query: h\.lookupQuery \}/g) || []).toHaveLength(2);
   });
 });

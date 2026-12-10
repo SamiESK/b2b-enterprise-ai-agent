@@ -63,6 +63,9 @@ async function brandFor(companyId, { load } = {}) {
 async function fileFor(userId, spec, { db, generate, companyId = null, loadBrand } = {}) {
   const found = await find(userId, spec, db ? { db } : {});
   if (found) return { ...found, kept: true, brandMissed: false };
+  if (spec && spec.source === 'code_task') {
+    throw Object.assign(new Error('That file is no longer kept. Ask for it again.'), { code: 'file_gone' });
+  }
   const { brandKit, brandMissed } = await brandFor(companyId, { load: loadBrand });
   const g = await (generate || require('./fileGenerator').generateFile)(spec, [], { companyId, brandKit });
   return { filename: g.filename, mime: g.mime, buffer: g.buffer, kept: false, brandMissed };

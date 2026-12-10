@@ -193,6 +193,29 @@ describe('a lookup with data source tools', () => {
   });
 });
 
+describe('a code task run', () => {
+  it('is recorded under its own kind, apart from data analysis', async () => {
+    const CT = require_('../agent/codeTasks');
+    const call = { id: 'c1', type: 'function', function: { name: 'run_python', arguments: JSON.stringify({ code: `print("${SECRET_TEXT}")` }) } };
+    const turns = [{ choices: [{ message: { content: '', tool_calls: [call] } }] }, { choices: [{ message: { content: 'Made it.' } }] }];
+    await A.runWithLlmAuth(companyAuth(), async () => {
+      UM.startTxn({ label: 'command', userId: USER });
+      await AN.runAnalysis({
+        userId: USER, task: 'a QR code', files: [], profile: CT.PROFILE,
+        deps: { complete: async () => turns.shift(), run: async () => ({ ok: true, stdout: SECRET_TEXT, stderr: '', charts: [], tables: [], files: [], refused: [], timedOut: false, stopped: null }) },
+      });
+      await L.flush();
+    });
+    const rows = inserted(db, 'usage_tool_calls', L.TOOL_COLS);
+    expect(rows.map((r) => [r.tool_kind, r.source, r.tool, r.ok])).toEqual([['code_task', 'sandbox', 'run_python', true]]);
+    expect(L.TOOL_KINDS).toContain('code_task');
+    expect(L.TOOL_KINDS).toContain('sandbox');
+    expect(JSON.stringify(db.seen)).not.toContain('PATIENT');
+    const migrations = readFileSync(path.join(HERE, '..', 'migrations.js'), 'utf8');
+    expect(migrations).toContain("CHECK (tool_kind IN ('data_source', 'tool', 'web_search', 'sandbox', 'file', 'code_task'))");
+  });
+});
+
 describe('an analysis run', () => {
   it('records each sandbox run, and not the code or its output', async () => {
     const call = { id: 'c1', type: 'function', function: { name: 'run_python', arguments: JSON.stringify({ code: `print("${SECRET_TEXT}")` }) } };

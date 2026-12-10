@@ -1097,6 +1097,21 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_usage_tool_calls_company_time ON usage_tool_calls(company_id, created_at)`,
   `ALTER TABLE usage_monthly ADD COLUMN IF NOT EXISTS failed_rows BIGINT NOT NULL DEFAULT 0`,
   `UPDATE usage_monthly SET failed_rows = failed_rows + unpriced_rows, unpriced_rows = 0 WHERE kind = 'tool' AND unpriced_rows <> 0`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'usage_tool_calls_tool_kind_check'
+                    AND conrelid = 'usage_tool_calls'::regclass
+                    AND pg_get_constraintdef(oid) LIKE '%code_task%') THEN
+      PERFORM set_config('lock_timeout', '5s', true);
+      BEGIN
+        ALTER TABLE usage_tool_calls
+          DROP CONSTRAINT IF EXISTS usage_tool_calls_tool_kind_check,
+          ADD CONSTRAINT usage_tool_calls_tool_kind_check
+            CHECK (tool_kind IN ('data_source', 'tool', 'web_search', 'sandbox', 'file', 'code_task')) NOT VALID;
+      EXCEPTION WHEN lock_not_available THEN
+        RAISE WARNING 'usage_tool_calls is busy: the tool_kind check is widened on the next start';
+      END;
+    END IF;
+  END $$`,
   `CREATE TABLE IF NOT EXISTS company_prompts (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     company_id       UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,

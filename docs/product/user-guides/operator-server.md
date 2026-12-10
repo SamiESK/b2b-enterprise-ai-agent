@@ -1,6 +1,6 @@
 # Running the on-prem server
 
-Last updated: 2026-12-07 20:35 UTC
+Last updated: 2026-12-10 06:23 UTC
 Maintained by: EWP
 Status: draft
 For: operator
@@ -61,6 +61,7 @@ sudo qm-onprem feature dataAnalysis off
 | `dailyBrief` | The Home card and the morning notification | off |
 | `dataAnalysis` | Calculations and charts in a sandbox | off (being built) |
 | `canvas` | A document beside the chat that the person and the agent change in place (app update needed) | off (being built) |
+| `codeTasks` | Pictures and files made by a short program in the same sandbox. Needs sandbox image 1.3.0 or later, published with the next sandbox release | off |
 
 - The server applies a change within 30 seconds. Apps follow within about 10
   minutes.
@@ -218,6 +219,13 @@ Notes:
   to never start it, `GVISOR_RELEASE` (the dated gVisor release).
 - Each person can run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
   `/etc/quickmind/settings.env`).
+- The sandbox runs two jobs at once. A company can use both while no other
+  company waits. When another company has a job waiting, the next free
+  slot goes to that company, so one company holds at most
+  `SANDBOX_COMPANY_RUNS` (1 by default) while others wait. One company
+  holds at most `SANDBOX_COMPANY_WAITING` (5 by default) of the 10 waiting
+  places. Past that, a run gets the "busy" message. Both are set in
+  `/etc/quickmind/settings.env`.
 - Without the registry, EWP can put the image files in the bundle; they are
   kept in `/opt/quickmind/images` and loaded automatically. Or load the
   sandbox image file by hand:

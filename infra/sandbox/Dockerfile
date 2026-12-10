@@ -17,7 +17,7 @@ RUN pip install --require-hashes --no-deps -r /tmp/requirements.txt \
  && pip check \
  && rm /tmp/requirements.txt \
  && mkdir -p /opt/mplconfig \
- && python -c "import matplotlib.pyplot, pandas, numpy, openpyxl" \
+ && python -c "import matplotlib.pyplot, pandas, numpy, openpyxl, pypdf, reportlab.pdfgen.canvas, docx, pptx, qrcode" \
  && chmod -R a+rX /opt/mplconfig \
  && python -m compileall -q /usr/local/lib/python3.13/site-packages \
  && pip uninstall -y -q pip \

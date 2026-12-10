@@ -237,6 +237,7 @@ function register(deps) {
       const textCmdPayload = {
         command,
         sourceChips:         true,
+        fileCards:           true,
         screenContext:       _safeContext,
         appName:             require('../lib/focusTracker').getFocusedAppName(),
         styleSettings:       store.get('styleSettings') || undefined,
@@ -276,12 +277,14 @@ function register(deps) {
         textCmdPayload.attachImages = allImages.map(img => ({ data: img.base64, mimeType: img.mimeType }));
       }
       if (_docs.length) {
-        textCmdPayload.files = _docs.map(d => ({ name: d.name, content: d.content }));
+        textCmdPayload.files = require('../lib/attachPayload').docsForSending(_docs);
         textCmdPayload.fileText = _docs[0].content;
         textCmdPayload.fileName = _docs[0].name;
       } else if (fileCtxForStream && fileCtxForStream.type !== "image") {
         textCmdPayload.fileText = fileCtxForStream.content;
         textCmdPayload.fileName = fileCtxForStream.name;
+        const _whole = require('../lib/attachPayload').docsForSending([fileCtxForStream]);
+        if (_whole[0].data || _whole[0].dataLeftOut) textCmdPayload.files = _whole;
       }
       if ((!Array.isArray(textCmdPayload.attachImages) || !textCmdPayload.attachImages.length)
           && state.lastAttachedImages
@@ -320,6 +323,7 @@ function register(deps) {
       } else {
         console.log(`[QM] Payload: text-only (${_scLen} chars), images ${_bareImg || _selImgs.length ? 'skipped' : 'none'}`);
       }
+      require('../lib/attachPayload').fitOriginals(textCmdPayload);
       require('./assistant').logRequest(textCmdPayload);
       if (_activeStreamAborted) return;
 

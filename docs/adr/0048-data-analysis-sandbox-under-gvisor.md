@@ -134,3 +134,101 @@ Tests: `infra/sandbox/test_runner.py` checks the filter's program, and inside
 the image (under runsc and under runc in CI) that `unshare`, `setns`,
 `clone3` and `clone` with each namespace flag fail in a job while a thread
 still starts.
+
+## Addendum, 2026-12-07: the sandbox also gives back files (image 1.3.0)
+
+The same sandbox now serves a second use, code tasks (#182): a program that
+makes a picture or a file. The isolation is the same for both uses: gVisor,
+no network, a new user per job, the seccomp filter and the limits above.
+
+What is new is on the way out. When the API asks for files, the runner reads
+each file the job left with the same no-follow, regular-file-only read as
+for charts, and checks it by its content: PNG, JPEG, SVG, PDF, DOCX, XLSX,
+PPTX, CSV and TXT only. It refuses a file over `SANDBOX_OUT_FILE_BYTES`
+(5 MB), more than `SANDBOX_MAX_OUT_FILES` (5) files, files past
+`SANDBOX_OUT_TOTAL_BYTES` (8 MB) together, and content that can run or
+reach outside the file when it is opened (#220):
+
+- Office: macros; any relationship with `TargetMode="External"` (web links
+  included); remote or attached templates, frames, sub-documents, external
+  workbook links, data connections and query tables; OLE objects, ActiveX
+  parts and controls, add-ins (web extensions and their task panes, by
+  relationship, content type or part), and any other embedded part except
+  a Word, Excel or PowerPoint package, which is checked the same way one
+  level down; fields
+  that call out (DDE, INCLUDE*, IMPORT, LINK, HYPERLINK, DATABASE) read
+  across runs, with comments removed and character references decoded;
+  formulas and defined names that call out (DDE `|`, WEBSERVICE, IMAGE,
+  HYPERLINK, RTD, CALL, REGISTER); slide actions other than jumps between
+  slides; and XML with a DOCTYPE, an entity or CDATA, looked for in the
+  decoded text. Parts are read in UTF-8 or UTF-16 (a UTF-32 part is
+  refused), with a 32 MB cap on one part and 64 MB on what is unpacked in
+  all. Comments and processing instructions are removed in one pass, and
+  no check reads past the next `<` inside a tag, so the time stays linear
+  in the size of the part.
+- PDF: name escapes (`#xx`) are decoded first, then any JavaScript, launch,
+  URI, form submit or import, remote go-to, thread, sound, movie,
+  rendition, rich media, 3D, XFA, embedded or attached file, `/AA`, or an
+  `/OpenAction` that is not a plain destination array is refused. A PDF
+  that is encrypted, or has object streams or cross-reference streams, is
+  refused as not checkable. Objects inside a compressed object stream are
+  only reachable through those streams, so refusing them leaves every
+  object in plain sight. This was chosen over unpacking the streams in the
+  runner (pypdf or our own decoder) because it adds no PDF parser to the
+  trusted side, and none of the libraries in the image write object
+  streams. A viewer does not need `/Type /ObjStm` or `/Type /XRef` to use
+  such a stream, so the names alone are not trusted: the file must have a
+  `startxref`, every `startxref` and every `/Prev` number must point at a
+  plain `xref` table, a trailer's `/Prev` must be a number, and a stream
+  whose dictionary has `/N` with `/First`, or `/W` with `/Size`, is
+  refused. The dictionaries are read with a small tokenizer (strings,
+  comments, name escapes) that has a work budget; past the budget the file
+  is refused. Web links (`/URI`) stay refused: made files carry no outside
+  links.
+- SVG: a script or a reference outside the file (`url(` to anything but
+  `#`, and any `image-set(`).
+- CSV: a file is not refused for its cells. A cell that starts with `=`,
+  `+`, `-` or `@` (or their full-width forms) and is not a number gets a
+  `'` in front, under comma, semicolon, tab and the separator a first line
+  `sep=` names. The rest of the file is kept byte for byte. A cell that
+  holds a separator and starts with a number is left alone unless it has
+  `(`, `|`, `!` or `#`, which a call or an outside reference needs. The
+  file is refused only when it still has such a cell after the change, or
+  when `sep=` names a letter, a digit, a quote or a formula sign.
+
+Each refusal is returned with the file's name and a reason, so the answer
+can say it. The API runs the same content checks again
+(`server/fileChecks.js`), not only the type and size, before it keeps or
+sends a file. A job that does not ask for files is answered exactly as
+before.
+
+A code task can also bring the user's own files into the job (#182). When
+the API asks for it (`"input_files": true`), the runner takes pictures (PNG,
+JPEG, GIF, WebP), PDF, DOCX, XLSX and PPTX files beside the text files, and
+checks each one by its content with the same code as on the way out, but
+only for its type and for macros: the link, object, action and formula
+checks of #220 are left out for inputs, because nothing opens an input
+except the program, which has no network, and every file the program makes
+from it, a copy included, gets the full checks on the way out. The API does
+the same (`server/agent/codeInputs.js` calls `fileChecks.officeType` with
+`deep: false`). It leaves out other content, an Office file with macros, a file over
+`SANDBOX_IN_FILE_BYTES` (10 MB), more than `SANDBOX_MAX_IN_FILES` (12)
+files, and files past `SANDBOX_IN_TOTAL_BYTES` (20 MB) together, and returns
+each with its name and a reason. A name must pass the same name rule as
+before; two files with one name are both written, the second under a new
+name, and no file is ever written over another. The files are data inside
+the job folder and nothing else changes: the same user per job, no network,
+the same filter and limits. A job that does not ask for this is checked by
+the old rules, unchanged. The runner lists what it can do in `/health`
+(`"capabilities": ["output_files", "input_files"]`, from image 1.3.0). The
+API reads that before it sends a picture, PDF or Office file, and sends an
+older runner, which would refuse those names, the text files only.
+
+The image adds pypdf, reportlab, python-docx, python-pptx and qrcode, with
+lxml, charset-normalizer, typing-extensions and xlsxwriter as their
+dependencies, all pinned by hash. More code inside the sandbox is more code
+a job can attack, but only inside the same walls.
+
+The `codeTasks` company switch is separate from `dataAnalysis` and off
+unless set.
+

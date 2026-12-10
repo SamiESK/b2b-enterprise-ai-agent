@@ -92,7 +92,7 @@ function fileFor(id, kept) {
   return DATA.filesFromAttachment(`${id} ${label}${ext}`, text);
 }
 
-function forTurn({ userId, command, model, env = process.env, deps = {}, chartsBefore = 0 } = {}) {
+function forTurn({ userId, companyId = null, command, model, env = process.env, deps = {}, chartsBefore = 0 } = {}) {
   const kept = new Map();
   const charts = [];
   let calcs = 0;
@@ -138,7 +138,7 @@ function forTurn({ userId, command, model, env = process.env, deps = {}, chartsB
 
     const t0 = Date.now();
     const result = await AN.runAnalysis({
-      userId, task, command, files: got.files, model,
+      userId, companyId, task, command, files: got.files, model,
       deadlineMs: Math.max(0, Math.min(timeLeft(), AN.DEADLINE_MS)),
       onStep: (s) => { if (emit) emit({ ...s, id: `c${n}${s.id}` }); },
       reserve: () => (deps.reserveRun || AN.reserveRun)(userId, cap),

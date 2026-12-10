@@ -295,6 +295,35 @@ function _withAnalysis(prompt, rules = ANALYZE_RULES) {
   }
   return out.replace(/PASTE:(true|false) (?=LOOKUP:|SEARCH:)/g, 'PASTE:$1 ANALYZE:none ');
 }
+const MAKE_RULES = `MAKE field: this is how you make a picture or a file that only a PROGRAM can make. QuickMind writes and runs a short Python program in a locked sandbox with no internet (pillow, matplotlib, qrcode, reportlab, pypdf, python-docx, python-pptx, openpyxl) and sends the user what it made: PNG, JPEG, SVG, PDF, Word, Excel, PowerPoint, CSV or plain text.
+- Set MAKE to what to make, in a few words, when the user wants a result that you cannot write as text and no other block or field makes: a QR code, a drawing, a diagram or a shape drawn as an image, a picture built from numbers or text in the request, a file laid out in a way the [FILE] block cannot do. Example: MAKE:a QR code PNG for the link in the request.
+- An ordinary document, table, spreadsheet or deck is still a [FILE] block, not a MAKE. A photo or a picture found on the web is still IMAGES, not a MAKE. MAKE draws with code: it cannot paint a photo, an illustration of a scene or a likeness.
+- The sandbox has no internet, no map or boundary data and no web page renderer. When the request needs one of these, do not set MAKE: say plainly that this cannot be made here.
+- When you set a real MAKE, output NOTHING after the header line, exactly as with SEARCH. QuickMind runs it, and you answer on the next turn from the PROGRAM RESULTS.
+- One step a turn: with a real MAKE, every other field of the header is none. When the program needs a fact you have to look up or calculate first, set that field alone on this turn and MAKE on the next.
+- Set MAKE:none when nothing has to be made by a program. That is most turns.`;
+
+function _withMake(prompt, rules = MAKE_RULES) {
+  const swaps = [
+    ['1. First line: an INTENT label, a PASTE flag, ', '1. First line: an INTENT label, a PASTE flag, a MAKE field, '],
+    ['\nINTENT label rules:', `\n${rules}\n\nINTENT label rules:`],
+  ];
+  let out = prompt;
+  for (const [from, to] of swaps) {
+    if (!out.includes(from)) throw new Error(`actionEngine: the MAKE prompt's anchor is missing: ${from.slice(0, 60)}`);
+    out = out.replace(from, to);
+  }
+  return out.replace(/PASTE:(true|false) (?=ANALYZE:|LOOKUP:|SEARCH:)/g, 'PASTE:$1 MAKE:none ');
+}
+const _makePrompts = new Map();
+function _makeOf(p) {
+  if (_makePrompts.has(p)) return _makePrompts.get(p);
+  let out = p;
+  try { out = _withMake(p); } catch { }
+  if (_makePrompts.size >= 16) _makePrompts.clear();
+  _makePrompts.set(p, out);
+  return out;
+}
 const COMBINED_SYSTEM_PROMPT_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT);
 const COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS = _withAnalysis(COMBINED_SYSTEM_PROMPT_LOOKUPS);
 const _analysisOf = (p) => { try { return _withAnalysis(p); } catch { return p; } };
@@ -314,6 +343,11 @@ function _withChaining(prompt, routingOpts) {
 }
 
 function _livePrompt(routingOpts) {
+  const p = _analysisPrompt(routingOpts);
+  return routingOpts && routingOpts.codeTasks ? _makeOf(p) : p;
+}
+
+function _analysisPrompt(routingOpts) {
   const base = _basePrompt(routingOpts);
   if (!(routingOpts && routingOpts.analysis)) return base;
   if (base === COMBINED_SYSTEM_PROMPT_LOOKUPS) return COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS;
@@ -358,45 +392,60 @@ function buildUserMessage(command, screenContext) {
   return msg;
 }
 
-function _parseHeaderOnly(buffer, validIntents) {
+function _parseHeaderOnly(buffer, validIntents, { make = false } = {}) {
   const m = (buffer || '').match(/^\s*INTENT:\s*([a-z_]+)\b[^\n]*/i);
   if (!m) return { intent: 'general', paste: false, searchQuery: null, imagesQuery: null, rest: buffer || '', noHeader: true };
   const full = m[0];
   const { kind: unmet, line: head } = _takeUnmet(full);
   const intent = validIntents.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : 'general';
   const paste = /PASTE:\s*true/i.test(head);
-  const searchQuery = _parseSearchField(head);
-  const lookupQuery = _parseLookupField(head);
-  const analyzeQuery = _parseAnalyzeField(head);
-  const imagesQuery = _parseImagesField(head);
+  const searchQuery = _parseSearchField(head, make);
+  const lookupQuery = _parseLookupField(head, make);
+  const analyzeQuery = _parseAnalyzeField(head, make);
+  const makeQuery = _parseMakeField(head);
+  const imagesQuery = _parseImagesField(head, make);
   const rest = buffer.slice(full.length).replace(/^\r?\n/, '').trimStart();
-  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, imagesQuery, unmet, rest };
+  return { intent, paste, searchQuery, lookupQuery, analyzeQuery, makeQuery, imagesQuery, unmet, rest };
 }
 
-function _parseSearchField(headLine) {
+const _beforeMake = (q, make) => (make ? q.split(/\s*\bMAKE:/)[0] : q);
+
+function _parseSearchField(headLine, make = false) {
   const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bANALYZE:|\bIMAGES:|$)/i);
   if (!m) return null;
-  const q = m[1].trim();
+  const q = _beforeMake(m[1], make).trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
-function _parseLookupField(headLine) {
+function _parseLookupField(headLine, make = false) {
   const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bANALYZE:|\bIMAGES:|$)/i);
   if (!m) return null;
-  const q = m[1].trim();
+  const q = _beforeMake(m[1], make).trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
-function _parseAnalyzeField(headLine) {
+function _parseAnalyzeField(headLine, make = false) {
   const m = (headLine || '').match(/ANALYZE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bIMAGES:|$)/i);
   if (!m) return null;
-  const q = m[1].trim();
+  const q = _beforeMake(m[1], make).trim();
   return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|IMAGES):/i.test(q)) ? null : q;
 }
 
-function _parseImagesField(headLine) {
+function _parseMakeField(headLine) {
+  const m = (headLine || '').match(/\bMAKE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|\bIMAGES:|$)/);
+  if (!m) return null;
+  const q = m[1].trim();
+  return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|ANALYZE|IMAGES):/.test(q)) ? null : q;
+}
+
+function _parseImagesField(headLine, make = false) {
   const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|$)/i);
-  return m ? m[1].trim() : null;
+  return m ? _beforeMake(m[1], make).trim() : null;
+}
+
+function _makeRequest(firstLine, routingOpts) {
+  const q = routingOpts && routingOpts.codeTasks ? _parseMakeField(firstLine) : null;
+  return q ? [{ type: 'make', query: q }] : [];
 }
 
 function _takeUnmet(headLine) {
@@ -406,17 +455,17 @@ function _takeUnmet(headLine) {
   return { kind: unmetKind(m[1]), line: line.slice(0, m.index) + line.slice(m.index + m[0].length) };
 }
 
-function _headerRequests(headLine, { lookups = false, analysis = false } = {}) {
+function _headerRequests(headLine, { lookups = false, analysis = false, make = false } = {}) {
   const out = [];
   const { kind, line: firstLine } = _takeUnmet(headLine);
   if (kind) out.push({ type: 'unmet', kind });
-  const lookupQ = lookups ? _parseLookupField(firstLine) : null;
+  const lookupQ = lookups ? _parseLookupField(firstLine, make) : null;
   if (lookupQ) out.push({ type: 'lookup', query: lookupQ });
-  const analyzeQ = analysis ? _parseAnalyzeField(firstLine) : null;
+  const analyzeQ = analysis ? _parseAnalyzeField(firstLine, make) : null;
   if (analyzeQ) out.push({ type: 'analyze', query: analyzeQ });
-  const searchQ = _parseSearchField(firstLine);
+  const searchQ = _parseSearchField(firstLine, make);
   if (searchQ) out.push({ type: 'search', query: searchQ });
-  const imagesQ = _parseImagesField(firstLine);
+  const imagesQ = _parseImagesField(firstLine, make);
   if (imagesQ) out.push({ type: 'images_query', query: imagesQ });
   return out;
 }
@@ -475,7 +524,8 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
-          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
+          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis, make: !!routingOpts.codeTasks })) yield ev;
+          for (const ev of _makeRequest(_firstLine, routingOpts)) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
           intentBuffer = '';
@@ -493,7 +543,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
   }
 
   if (!intentEmitted) {
-    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
+    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS, { make: !!routingOpts.codeTasks });
     if (h.noHeader) logger.warn('process-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (h.unmet) yield { type: 'unmet', kind: h.unmet };
@@ -501,6 +551,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
     if (h.imagesQuery) yield { type: 'images_query', query: h.imagesQuery };
+    if (routingOpts.codeTasks && h.makeQuery) yield { type: 'make', query: h.makeQuery };
     if (h.rest) yield { type: 'chunk', content: h.rest };
   }
 
@@ -572,7 +623,8 @@ async function* processConversationStream(screenContext, conversation, newComman
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
-          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
+          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis, make: !!routingOpts.codeTasks })) yield ev;
+          for (const ev of _makeRequest(_firstLine, routingOpts)) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
           intentBuffer = '';
@@ -590,7 +642,7 @@ async function* processConversationStream(screenContext, conversation, newComman
   }
 
   if (!intentEmitted) {
-    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
+    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS, { make: !!routingOpts.codeTasks });
     if (h.noHeader) logger.warn('process-conv-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (h.unmet) yield { type: 'unmet', kind: h.unmet };
@@ -598,6 +650,7 @@ async function* processConversationStream(screenContext, conversation, newComman
     if (routingOpts.analysis && h.analyzeQuery) yield { type: 'analyze', query: h.analyzeQuery };
     if (h.searchQuery) yield { type: 'search', query: h.searchQuery };
     if (h.imagesQuery) yield { type: 'images_query', query: h.imagesQuery };
+    if (routingOpts.codeTasks && h.makeQuery) yield { type: 'make', query: h.makeQuery };
     if (h.rest) yield { type: 'chunk', content: h.rest };
   }
 
@@ -646,7 +699,7 @@ async function* guardRunawayTranscript(events) {
 
 module.exports = {
   processCommand, processCommandStream, processConversationStream, guardRunawayTranscript, WEB_SEARCH_INSTRUCTION, webInstruction, featuresNote, webSearchNote,
-  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, UNMET_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
-  __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseImagesField, _headerRequests },
+  __prompt: { COMBINED_SYSTEM_PROMPT, COMBINED_SYSTEM_PROMPT_LOOKUPS, COMBINED_SYSTEM_PROMPT_ANALYSIS, COMBINED_SYSTEM_PROMPT_LOOKUPS_ANALYSIS, LOOKUP_RULES, ANALYZE_RULES, MAKE_RULES, UNMET_RULES, DRAFT_RULES, livePrompt, withLookups: _withLookups, withAnalysis: _withAnalysis, withMake: _withMake, WRITING_RULES, NO_INVENTED_LIMITS_RULE, buildUserMessage, withContext, withGuide },
+  __header: { _takeUnmet, _parseHeaderOnly, _parseSearchField, _parseLookupField, _parseAnalyzeField, _parseMakeField, _parseImagesField, _headerRequests, _makeRequest },
 };
 module.exports.__prompt.CHAIN_RULE = CHAIN_RULE;

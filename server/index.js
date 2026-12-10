@@ -166,6 +166,7 @@ const { handleStripeWebhook } = require('./routes/stripeWebhook');
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), handleStripeWebhook);
 
 app.use(express.json({ limit: SERVER.bodyLimitJson }));
+app.use(require('./bodyTooLarge').handler(SERVER.bodyLimitJson));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed' && String(err.body || '').trim() === 'null') {
     req.body = {};

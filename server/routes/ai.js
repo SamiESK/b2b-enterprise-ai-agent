@@ -113,6 +113,11 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         .filter(f => f && typeof f.content === 'string' && f.content.trim())
         .map(f => ({ name: String(f.name || 'file'), content: f.content }))
     : [];
+  const _fileOriginals = (Array.isArray(req.body?.files) ? req.body.files : [])
+    .filter(f => f && typeof f.content === 'string' && f.content.trim())
+    .map(f => ({ name: String(f.name || 'file'), data: typeof f.data === 'string' && f.data ? f.data : null, leftOut: f.dataLeftOut === 'too_large' ? 'too_large' : null }))
+    .filter(o => o.data || o.leftOut);
+  const _manyFiles = req.body?.fileCards === true;
   if (_filesIn.length === 1) {
     fileText = _filesIn[0].content;
     fileName = _filesIn[0].name;
@@ -789,6 +794,12 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     let _analysisCtx = '';
     let _analysisDone = false;
     let _analysisCharts = [];
+    const _CT = require('../agent/codeTasks');
+    const _codeOn = !_continuing && await _CT.enabledFor(req.company);
+    let _codeCtx = '';
+    let _codeDone = false;
+    let _codeFile = null;
+    let _codeFiles = [];
     const _chainOn = _analysisOn && _modelLookups && await require('../agent/calcTool').enabledFor(req.company);
     if (_chainOn) routingOpts.chaining = true;
     let _emptyCtx = '';
@@ -800,6 +811,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
     const makeStream = (webOn) => {
       const _offer = _modelLookups && !_lookupDone && !webOn && !_continuing;
       const _offerAnalysis = _analysisOn && !_analysisDone && !webOn;
+      const _offerMake = _codeOn && !_codeDone && !_analysisDone && !webOn;
       const _L = require('../agent/lookups');
       const _meetingsIdx = _L.meetingsIndexContext(meetingsIndex, {
         offer: _offer, timeZone: (typeof clientTz === 'string' && clientTz.length <= 64) ? clientTz : null,
@@ -813,9 +825,10 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       const _scrCtx  = webOn ? _webScreenText : effectiveContext;
       const _history = webOn ? _webHistory    : conversationHistory;
       const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };
+      if (_offerMake) _opts.codeTasks = true;
       return guardRunawayTranscript(isFollowUp
-        ? processConversationStream(_scrCtx, _history, command, _ctx + _canvasCtx, _opts)
-        : processCommandStream(_scrCtx, command, 'professional', _ctx + _canvasCtx, _opts));
+        ? processConversationStream(_scrCtx, _history, command, _ctx + _codeCtx + _canvasCtx, _opts)
+        : processCommandStream(_scrCtx, command, 'professional', _ctx + _codeCtx + _canvasCtx, _opts));
     };
 
     let _webActive    = useOpenRouterWeb;
@@ -918,7 +931,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] the model asked for a lookup (${String(event.query).length} chars)`);
             const _tl = Date.now();
             let _found = null;
-            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, command, model: modelId || require('../modelTable').DEFAULTS.companySmart, chartsBefore: _analysisCharts.length }) : null;
+            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, companyId: req.company ? req.company.id : null, command, model: modelId || require('../modelTable').DEFAULTS.companySmart, chartsBefore: _analysisCharts.length }) : null;
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
@@ -950,6 +963,47 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           }
           continue;
         }
+        if (event.type === 'make') {
+          if (_codeOn && !_codeDone && !_analysisDone && event.query) {
+            _codeDone = true;
+            _analysisDone = true;
+            fullResponse = '';
+            status('analysis', 'Running a program…');
+            logger.info('ai', `[code-task] the model asked for a program (${String(event.query).length} chars)`);
+            try {
+              const _mk = await _CT.makeForTurn({
+                userId, companyId: req.company ? req.company.id : null, query: event.query, command,
+                attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName, originals: _fileOriginals },
+                history: conversationHistory,
+                images: attachList,
+                earlierImages: async () => {
+                  if (attachList.length || !_cacheKeys) return [];
+                  const cached = await redisClient.get(_cacheKeys.img);
+                  const arr = cached ? JSON.parse(cached) : [];
+                  return (Array.isArray(arr) ? arr : []).filter(i => i && typeof i.data === 'string' && i.data.length <= TOKENS.screenCaptureMaxBytes).slice(0, 35);
+                },
+                manyFiles: _manyFiles,
+                model: modelId || require('../modelTable').DEFAULTS.companySmart,
+                onStep: (st) => {
+                  _sse({ type: 'step', step: st });
+                  if (st.state === 'run') _sse({ type: 'status', phase: 'analysis', label: `${st.label}…`, step: true });
+                },
+              });
+              _codeCtx = _mk.context;
+              _analysisCharts = _mk.charts;
+              _codeFile = _mk.manyFiles ? null : _mk.file;
+              _codeFiles = _mk.manyFiles ? _mk.sendFiles : [];
+            } catch (e) {
+              logger.warn('ai', `[code-task] failed: ${e.message}`);
+              _codeCtx = _CT.resultsContext(null, event.query);
+            }
+            status('thinking', 'Thinking…');
+            stream = makeStream(_webActive);
+            _restart = true;
+            break;
+          }
+          continue;
+        }
         if (event.type === 'analyze') {
           if (_analysisOn && !_analysisDone && event.query) {
             _analysisDone = true;
@@ -958,7 +1012,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[analysis] the model asked for an analysis (${String(event.query).length} chars)`);
             try {
               const _an = await _AN.analyzeForTurn({
-                userId, query: event.query, command,
+                userId, companyId: req.company ? req.company.id : null, query: event.query, command,
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
@@ -1419,7 +1473,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
         && !(typeof _screenOnly === 'string' && _screenOnly.trim().length > 1000)
         && fileSpecGuard.contentComesLater(command);
       if (_cmdWantsFile && _nothingYet) logger.info('ai', 'Content for the file is still to come — not forcing a file');
-      if (_cmdWantsFile && !_nothingYet) {
+      if (_cmdWantsFile && !_nothingYet && _codeDone) logger.info('ai', 'A program was run for this answer — not forcing a file');
+      if (_cmdWantsFile && !_nothingYet && !_codeDone) {
         try {
           status('file_gen', 'Creating your file…');
           _wsSend('file', _SL.pendingStep('file', {}, 'run'));
@@ -1533,6 +1588,39 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         logger.warn('ai', `File generation failed: ${e.message}`);
         _wsSend('file', _SL.writeFailed('file', _fileSpec));
       }
+    }
+
+    if (_codeFile && !clientGone) {
+      if (_made.file) {
+        const _note = `\n\n${_CT.replacedNote(_codeFile, _made.file.filename)}`;
+        logger.info('ai', `[code-task] a ${_codeFile.type || 'file'} file not sent: this answer already carries a file`);
+        res.write(`data: ${JSON.stringify({ type: 'chunk', content: _note })}\n\n`);
+        fullResponse += _note;
+      } else {
+        const { filename, mime, buffer, spec, type } = _codeFile;
+        require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
+        const size = buffer.length;
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec } })}\n\n`);
+        _made.file = { filename, size, spec };
+        _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
+        logger.info('ai', `[code-task] sent a ${type || 'file'} file (${size} bytes)`);
+        try { require('../usageLedger').recordTool({ kind: 'file', source: 'code_task', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
+      }
+    }
+
+    if (_codeFiles.length && !clientGone) {
+      for (const { filename, mime, buffer, spec, type } of _codeFiles) {
+        require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
+        const size = buffer.length;
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64: buffer.toString('base64'), size, spec } })}\n\n`);
+        if (!_made.file) {
+          _made.file = { filename, size, spec };
+          _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
+        }
+        logger.info('ai', `[code-task] sent a ${type || 'file'} file (${size} bytes)`);
+        try { require('../usageLedger').recordTool({ kind: 'file', source: 'code_task', tool: String(filename).split('.').pop().toLowerCase(), ok: true, bytes: size }); } catch { }
+      }
+      _analysisCharts = [];
     }
 
     if (_analysisCharts.length && !clientGone) {

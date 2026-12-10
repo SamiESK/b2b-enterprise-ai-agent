@@ -8,7 +8,7 @@ const QUEUE_MAX = 5000;
 const BATCH = 200;
 const FLUSH_MS = 2000;
 const KEEP_MONTHS = 13;
-const TOOL_KINDS = Object.freeze(['data_source', 'tool', 'web_search', 'sandbox', 'file']);
+const TOOL_KINDS = Object.freeze(['data_source', 'tool', 'web_search', 'sandbox', 'file', 'code_task']);
 const UNMET_KINDS = Object.freeze(['image', 'map_or_drawing', 'diagram', 'file_conversion', 'file_edit', 'web_file', 'audio_video', 'app_action', 'data_source', 'calculation', 'other']);
 const ROUTES = Object.freeze({ company: 'company_key', user: 'own_key', quickmind: 'vendor_openrouter' });
 
