@@ -1,6 +1,6 @@
 # Web search
 
-Last updated: 2026-12-07 20:01 UTC
+Last updated: 2026-12-08 20:10 UTC
 Maintained by: EWP
 Status: draft
 
@@ -73,6 +73,12 @@ every other site. It cannot be sent together with `blocked_domains`.
 ## Limits and known issues
 - Searches leave the company network; the search words go to the AI provider.
 - Only public pages. Company intranet pages are not searched.
+- A request that carries its own table of numbers is not sent to web search;
+  it gets data analysis, like an attached file (PR #160, v1.2.0-rc.2).
+- An answer that ran a calculation, made a chart or made a file shows no web
+  photos under it (PR #158, v1.2.0-rc.2).
+- A company question can still go to web search when a connected data source
+  holds the answer (#151).
 - Scheduled tasks that search the web do not use the company settings yet.
 - When two links are the same story from the same publisher, only the first is
   kept; a citation number in the answer that pointed at the second points at
@@ -80,4 +86,4 @@ every other site. It cannot be sent together with `blocked_domains`.
 
 ## Related
 - [Web pages](web-pages.md), [Chat and history](chat-and-history.md)
-- #21, PR #22, PR #42, #176
+- #21, PR #22, PR #42, PR #158, PR #160, #151, #176

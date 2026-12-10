@@ -1,26 +1,29 @@
 # Data analysis
 
-Last updated: 2026-12-07 20:20 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
 ## What it does
-The agent will be able to do real calculations and make charts from data the
-user attaches, such as an Excel or CSV file. It writes a small program, runs
-it in a locked-down sandbox on the company's server, and answers from the
+The agent does real calculations and makes charts from data the user gives
+it: an attached Excel or CSV file, a file it made earlier in the chat, or a
+table of numbers typed into the request. It writes a small program, runs it
+in a locked-down sandbox on the company's server, and answers from the
 results.
 
 ## Who uses it and when
 Users who ask questions that need numbers worked out: totals, trends,
-comparisons and charts.
+comparisons, forecasts and charts.
 
 ## How it works (in plain words)
-- The user attaches a data file and asks a question.
+- The user attaches a data file, or puts the numbers in the message, and asks
+  a question.
 - The server asks the AI to write a short Python program, then runs it in the
   sandbox on the company's own server. The sandbox has no network access and
-  each job runs on its own (gVisor isolation).
+  each job runs on its own, under gVisor.
 - The server gives the results, tables and up to 4 charts back to the AI,
-  which writes the answer using only those figures.
+  which writes the answer using only those figures. Charts can go into a PDF,
+  Word or PowerPoint file.
 - Nothing runs on the user's PC. Results stay in the chat.
 - Each chart is shown as a picture under the answer text, sized to the chat.
   A click opens it larger; Save puts the PNG in Downloads and Copy puts the
@@ -34,6 +37,7 @@ comparisons and charts.
   in it as a picture.
 - Outside services: the AI provider writes the program; the data itself is
   worked on only in the sandbox on the server.
+- It is behind the company switch `dataAnalysis`, off until turned on.
 
 ## Longer calculations in the background
 With long tasks also on for the company, a calculation that does not fit in
@@ -77,14 +81,26 @@ one answer can run in the background as a long task (see
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | Off (being built) | | Part 1 is in the server code. gVisor installed on 2026-12-04; the sandbox is not running yet. Switch is off. |
+| GOFSCO | On | 2026-12-05 | Server on v1.2.0-rc.3 with sandbox 1.2.4 under gVisor (`runsc`) since 2026-12-09. `longTasks` and `toolChaining` on since 2026-12-09. |
 | MODHS | On hold | | |
 
+Released in v1.2.0-rc.1 (sandbox 1.2.2: #88, PR #104). Sandbox 1.2.4, long
+calculations and tool chaining in v1.2.0-rc.3.
+
 ## Limits and known issues
-- Isolation fixes are in PR #41 after two security reviews; a third review
-  is pending. Then install on GOFSCO and switch on.
-- Each run up to 45 seconds; up to 4 runs per answer; 60 runs per user per
-  day by default.
+- The third security review of the sandbox (ADR 0048, #166) found two
+  problems: a job could use memory outside its limit, and a folder named
+  like a result file broke the run. Both are fixed by PR #232
+  (sandbox 1.2.4), released in v1.2.0-rc.3 and running on GOFSCO since
+  2026-12-09; data analysis stays on. Retest pending.
+- Each run has up to 30 seconds and 1 GB per process, with at most 2
+  processes or threads per job, held by the kernel. Up to 4 runs and 150
+  seconds per answer; 60 runs per user per day by default. The sandbox runs
+  2 jobs at a time.
+- A request that carries its own table of numbers gets data analysis instead
+  of web search (PR #160). Years alone do not count.
+- With data analysis off, a chart request skips the company data sources
+  (#152).
 - The app does not show the files of a background calculation yet; they can
   be downloaded with `GET /api/long-tasks/<id>/files/<name>` until the app
   has a place for them.
@@ -95,10 +111,6 @@ one answer can run in the background as a long task (see
   in that file and shows them as pictures too.
 - Part 2 (data from Google Drive, OneDrive, SharePoint and MCP sources) is
   not started.
-
-## Related
-- #23, PR #39, PR #41, #9, #167
-- #23, PR #39, PR #41, #9, #175
 - Calculations on looked-up data need both `dataAnalysis` and
   `toolChaining` on. A lookup keeps its normal 20 second budget; only when
   it asks for a calculation does the budget grow to 2 minutes by default
@@ -113,5 +125,6 @@ one answer can run in the background as a long task (see
   only, and the answer says so.
 
 ## Related
-- #23, PR #39, PR #41, #9, #167, #184, [ADR 0053](../../adr/0053-tool-chaining-lanes.md)
+- #23, #88, #89, #152, #167, #175, #184, PR #39, PR #41, PR #104, PR #106, PR #160, #9
+- ADR 0048, [ADR 0053](../../adr/0053-tool-chaining-lanes.md)
 - [Files](files.md), [Company switches](company-switches.md)

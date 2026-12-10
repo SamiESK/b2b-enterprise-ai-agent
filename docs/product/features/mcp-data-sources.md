@@ -1,6 +1,6 @@
 # MCP data sources
 
-Last updated: 2026-12-07 19:47 UTC
+Last updated: 2026-12-08 20:10 UTC
 Maintained by: EWP
 Status: draft
 
@@ -60,7 +60,13 @@ questions about company data.
   whole server; others wait briefly. One company's busy source does not hold
   up another company.
 - The server's IT can change these numbers in the server settings
-  (see the on-prem guide, "Data source limits").
+  (see the on-prem guide, "Data source limits"). These limits are in
+  v1.2.0-rc.1 (#111, PR #125).
+- A company question can go to web search when a connected data source holds
+  the answer (#151).
+- A chart request skips the data sources when data analysis is off (#152).
+- Figures from data source results can carry into new chats through memory
+  (#153).
 - Calculations and charts on data source results work when the company
   has both `dataAnalysis` and `toolChaining` on: the lookup passes the
   result to the sandbox as a file and the chart comes with the answer (see
@@ -81,4 +87,4 @@ questions about company data.
 ## Related
 - [Long tasks](long-tasks.md): how a data source says an answer will take minutes (the job convention)
 - [Admin console](admin-console.md), [Integrations](integrations.md)
-- #23, #167, #184
+- #23, #111, PR #125, #151, #152, #153, #167, #184

@@ -1,10 +1,10 @@
 # Company settings for admins
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 For: admins
-Applies to: app 1.1.0 / server 2026-12-04 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.3 and later
 
 This guide is for company admins who manage the agent inside the app. Server
 work (updates, switching features on and off, logs) is for the server operator:
@@ -17,6 +17,7 @@ see [Running the on-prem server](operator-server.md).
 - Add company data sources (MCP) and choose who signs in.
 - Set company policies.
 - Read the activity reports.
+- Use the admin web page in a browser.
 
 ## Steps
 
@@ -137,8 +138,14 @@ own account in **Settings**, **Connect**.
    ("Set by your provider"). Both are off for your company. To change one, ask
    EWP; the server operator switches it.
 
-Other features that are off for your company: Meetings, QuickDot, actions in
-other apps, and data analysis (being built). Ask EWP if you need one.
+Other company switches are set on the server and are not shown here: data
+analysis, the prompt library and the company library. All three are on for
+your company. Four newer switches (long tasks, canvas, web files and tool
+chaining) are on for your company since 2026-12-09. Voice and the daily brief
+are off. The **Server health and features** section of the admin web
+page (step 6) lists every switch.
+
+Always off in the company app: Meetings, QuickDot and actions in other apps.
 
 ### 5. Activity
 
@@ -153,6 +160,21 @@ other apps, and data analysis (being built). Ask EWP if you need one.
      **Copy** the request ID if EWP needs to look into one.
    - **Admin changes**: who changed which setting, and when.
 4. Press **Export CSV** to download the current view.
+
+### 6. Admin web page
+
+The server also has a view-only admin page you open in a browser on the
+company network, without the app.
+
+1. Open `https://<server>/admin` (your IT gives you the address). Your
+   browser must trust the server's certificate first; if it shows a
+   certificate warning, stop and tell IT. Do not click through it.
+2. Type your work email if asked, then the 6-digit code from the email.
+3. Pick a section: **People and seats**, **Usage and activity**, **Data
+   sources and policies** or **Server health and features**. Each section is
+   turned on by the server operator; all four are on for your company.
+4. The page only shows; it never changes anything. Keys, tokens and data
+   source addresses are never shown. Press **Sign out** when you are done.
 
 ## If something goes wrong
 

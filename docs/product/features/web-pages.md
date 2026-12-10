@@ -1,6 +1,6 @@
 # Web pages
 
-Last updated: 2026-12-08 06:20 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -33,7 +33,7 @@ link to.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On | 2026-12-03 | Installed with server 4d06772 (#24). No intranet sites allowed. |
+| GOFSCO | On | 2026-12-03 | Installed with server 4d06772 (#24). No intranet sites allowed. Web files (`webFiles`: PDF and Office files and images from links) on since 2026-12-09 with v1.2.0-rc.3. |
 | MODHS | On hold | | |
 
 ## Limits and known issues
