@@ -1,15 +1,16 @@
 # Impact review: tool chaining
 
-Last updated: 2026-12-08 20:25 UTC
+Last updated: 2026-12-10 06:00 UTC
 
-Idea: #184, row in [ideas.md](../ideas.md). Status: built (lane 1).
+Idea: #184, row in [ideas.md](../ideas.md). Status: released (lane 1).
 
 ## Where this stands
 
 Option C below is being built, one lane at a time. #203 is lane 1:
 calculations and charts as a tool in the step loop, behind the company
 switch `toolChaining`, off by default, with the design in ADR 0053. #203 was
-merged into `dev` on 2026-12-08; it is not in a release yet. The other
+merged into `dev` on 2026-12-08 and is released in v1.2.0-rc.3; the switch
+is on for GOFSCO since 2026-12-09. The other
 lanes (web search, images, file building) have no pull request.
 
 The sections below are the review as written before the work started.

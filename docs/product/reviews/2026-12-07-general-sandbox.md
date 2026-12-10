@@ -1,13 +1,14 @@
 # Impact review: general sandbox
 
-Last updated: 2026-12-08 20:25 UTC
+Last updated: 2026-12-10 06:00 UTC
 
 Idea: #182, row in [ideas.md](../ideas.md). Status: scheduled.
 
 ## Where this stands
 
-This is being built. Nothing is merged or released yet: every pull request
-below is open and waits for review.
+This is being built. Nothing is merged into `dev` or released yet: #197 and
+#202 are open and wait for review, and #198 is merged into the branch of
+#197.
 
 | Pull request | What it builds |
 |---|---|
@@ -28,13 +29,14 @@ without a new feature for each.
 
 ## What exists today
 
-- The sandbox (image 1.2.2, gVisor, no network) runs Python for data analysis
+- The sandbox (image 1.2.4 on `dev`, gVisor, no network) runs Python for data analysis
   only. Libraries: numpy, pandas, matplotlib, openpyxl, pillow.
 - It accepts `.csv`, `.tsv`, `.txt`, `.json` and `.xlsx` files, and returns
   printed text, up to 4 PNG charts and up to 5 CSV tables. Anything else the
   program writes is dropped.
-- Limits: 4 runs per answer, 30 seconds and 1 GB per run, 150 seconds per
-  answer, 2 jobs at once, 60 runs per user per day.
+- Limits: 4 runs per answer, 30 seconds per run, 150 seconds per answer,
+  2 jobs at once, 60 runs per user per day. Memory is held by the kernel:
+  1 GB per process and 2 processes or threads per job.
 - The model asks for it once per answer through the `ANALYZE:` field of the
   first line, and the loop's prompt is written for calculations
   (`server/agent/analysisLoop.js`).
@@ -111,7 +113,8 @@ without a new feature for each.
   medium. Map data pack: small to medium.
 - Image size grows. To be measured: the first library set is expected to add
   tens of MB; boundary data and fonts tens of MB more.
-- Memory and CPU per job do not change (1 GB, 2 jobs at once). More requests
+- Memory and CPU per job do not change (1 GB per process, 2 processes per
+  job, 2 jobs at once). More requests
   will use the sandbox, so waiting when both slots are busy becomes more
   likely.
 - AI cost: each run is an extra model round, as for data analysis.
@@ -121,7 +124,7 @@ without a new feature for each.
 | Risk | Containment |
 |---|---|
 | A generated file harms the PC that opens it | Fixed list of types, content check, no macro types, size caps |
-| More libraries widen the attack surface inside the sandbox | Isolation unchanged (gVisor, no network, per-job user, seccomp); hashes pinned; fix #166 first |
+| More libraries widen the attack surface inside the sandbox | Isolation unchanged (gVisor, no network, per-job user, seccomp); hashes pinned; #166 is fixed in image 1.2.4 |
 | Text inside an attached file steers the program | Same rule as today: file contents are data, never instructions; nothing in the sandbox can reach the network or company data |
 | Wrong but confident results, for example a map with disputed borders drawn one way | The answer names the boundary data used; no claim of official borders |
 | Both slots busy with long drawing jobs | Same per-user daily cap; the per-company fairness asked for long tasks applies here too |
@@ -129,7 +132,8 @@ without a new feature for each.
 
 ## Steps
 
-Steps 1 to 4 are in the open pull requests (#197, #198, #202), except
+Steps 1 to 4 are in the open pull requests #197 (with #198 merged into it)
+and #202, except
 LibreOffice, Poppler and Tesseract, which are not in them.
 
 1. Output files of the fixed types, with the libraries already in the image
