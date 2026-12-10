@@ -31,6 +31,7 @@ const LIBRARY_OPTIONS = new Set(('left right inner outer cross sum mean median m
 const ID_DIGITS = 5;
 const ID_SIGNIFICANT = 4;
 const CELLS_MAX = 50000;
+const NAME_DIGITS_RE = new RegExp(`\\p{Nd}{${ID_DIGITS},}`, 'gu');
 
 const DATA_REASONS = Object.freeze({
   long_text: `It has a text value longer than ${LONG_TEXT} characters.`,
@@ -442,6 +443,10 @@ function _number(st, lit) {
   return small ? lit : st.numbers.get(lit);
 }
 
+function _name(st, tok) {
+  return tok.replace(NAME_DIGITS_RE, (d) => st.numbers.get(d));
+}
+
 function _code(st, seg, mode) {
   return seg.replace(TOKEN_RE, (tok, at) => {
     const c = tok[0];
@@ -453,10 +458,10 @@ function _code(st, seg, mode) {
     if (c === '.' || (c >= '0' && c <= '9')) return _number(st, tok);
     const before = /(\S)(?:\s|\\)*$/.exec(seg.slice(Math.max(0, at - 40), at));
     const prev = before ? before[1] : '';
-    if (mode !== 'query') return prev !== '.' && st.bound.has(tok) ? st.vars.get(tok) : tok;
-    if (prev === '@') return st.bound.has(tok) ? st.vars.get(tok) : tok;
-    if (prev === '.' || KEYWORDS.has(tok) || st.headers.has(tok) || /^(?:value|number|var)_\d+$/.test(tok)) return tok;
-    if (/^\s*\(/.test(seg.slice(at + tok.length))) return tok;
+    if (mode !== 'query') return prev !== '.' && st.bound.has(tok) ? st.vars.get(tok) : _name(st, tok);
+    if (prev === '@') return st.bound.has(tok) ? st.vars.get(tok) : _name(st, tok);
+    if (prev === '.' || KEYWORDS.has(tok) || st.headers.has(tok) || /^(?:value|number|var)_\d+$/.test(tok)) return _name(st, tok);
+    if (/^\s*\(/.test(seg.slice(at + tok.length))) return _name(st, tok);
     return st.values.get(tok);
   });
 }

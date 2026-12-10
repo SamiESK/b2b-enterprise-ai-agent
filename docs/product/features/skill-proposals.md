@@ -73,7 +73,9 @@ its continuation.
   to three digits (`0`, `1`, `10`, `150`, `0.05`) stay, because programs need
   them for sizes, rounding and percentages. `number_1` is not defined, so a
   program that had such a number stops with an error until the number is put
-  in; it never runs with a wrong figure.
+  in; it never runs with a wrong figure. A run of five or more digits inside
+  a name the masking keeps (`df.emp_55123`, `report_55123(...)`) is taken out
+  the same way (`df.emp_number_1`).
 - Text inside code. In an f-string the code in `{...}` is kept and masked like
   the rest of the program, and only the text around it is taken out:
   `f"{df.Salary.sum()} total for Fatima"` is kept as
@@ -94,8 +96,10 @@ its continuation.
   - column headers of the attached files, including a first line that is
     really data in a file with no header line;
   - attribute names (`df.fatima_saleh`) and keyword names
-    (`df.assign(fatima_saleh=...)`);
-  - function, class and parameter names (`def bonus_for_omar(rate)`);
+    (`df.assign(fatima_saleh=...)`), except a run of five or more digits in
+    them;
+  - function, class and parameter names (`def bonus_for_omar(rate)`), with
+    the same exception;
   - a variable name that is also used as an attribute, a keyword or a
     parameter somewhere in the program, because replacing it could break the
     program;

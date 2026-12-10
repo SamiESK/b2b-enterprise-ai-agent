@@ -168,6 +168,17 @@ describe('what the second review found', () => {
     expect(mask('a = 90000\nb = a + 90000')).toBe('var_1 = number_1\nvar_2 = var_1 + number_1');
   });
 
+  it('takes out a run of five or more digits inside a name it keeps, and leaves shorter runs', () => {
+    expect(mask('print(df.emp_55123.sum(), df.assign(emp_55123=1), report_55123(df))\nprint(df.q_2024)'))
+      .toBe('print(df.emp_number_1.sum(), df.assign(emp_number_1=1), report_number_1(df))\nprint(df.q_2024)');
+    expect(mask('print(df.id55123, 55123)')).toBe('print(df.idnumber_1, number_1)');
+    expect(mask('df.query("Salary.emp_55123 > @lim_55123 and emp_55123 > 1")')).toBe('df.query("Salary.emp_number_1 > @lim_number_1 and value_1 > 1")');
+    expect(mask('print(f"{df.emp_55123.sum()}")')).toBe('print(f"{df.emp_number_1.sum()}")');
+    const p = SS.prepare('import pandas as pd\ndf = pd.read_csv("a.csv")\nprint(df.emp_55123.sum())', [{ name: 'a.csv', text: 'emp_55123,Amount\n1,2\n' }]);
+    expect(p.program).not.toContain('55123');
+    expect(mask(mask('print(df.emp_55123)'))).toBe('print(df.emp_number_1)');
+  });
+
   it('replaces the variable names the program sets, and leaves library names, attributes and keywords alone', () => {
     expect(mask('import pandas as pd\nfatima_saleh = df[df["Employee"] == "Fatima Saleh"]\nprint(fatima_saleh["Salary"].sum(), pd.isna(fatima_saleh))'))
       .toBe('import pandas as pd\nvar_1 = df[df["Employee"] == "value_1"]\nprint(var_1["Salary"].sum(), pd.isna(var_1))');

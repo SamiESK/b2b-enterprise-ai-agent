@@ -292,9 +292,9 @@ replaced by `value_1`, `value_2` and so on, numbers of four or more digits by
 `number_1` and so on, and the variable names the program sets by `var_1` and
 so on. A program with written-out data, or one that cannot be read safely, is
 not kept at all; the list shows how many were not kept. Column headers,
-attribute, keyword, function and parameter names and numbers of up to three
-digits stay as written, and `show` prints a note saying so: read the program
-before approving it.
+attribute, keyword, function and parameter names (apart from runs of five or
+more digits in them) and numbers of up to three digits stay as written, and
+`show` prints a note saying so: read the program before approving it.
 
 ```bash
 sudo qm-onprem feature skillProposals on

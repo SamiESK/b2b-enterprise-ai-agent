@@ -34,7 +34,7 @@ const NOTICE_STEP = Object.freeze({
 });
 
 const REVIEW_NOTE = 'Text values and numbers of four or more digits were taken out of this program, and the variable names it sets were replaced with var_1, var_2 and so on. '
-  + 'Column headers, attribute names, keyword names, function and parameter names, and numbers of up to three digits are kept as written and can still point to a person. '
+  + 'Column headers, attribute names, keyword names, function and parameter names (apart from runs of five or more digits in them), and numbers of up to three digits are kept as written and can still point to a person. '
   + 'Read the program before approving it.';
 
 function httpError(status, code) {

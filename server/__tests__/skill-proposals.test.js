@@ -244,7 +244,7 @@ describe('what the admin is shown', () => {
   it('says what was taken out and what was not, next to the program', () => {
     const v = P.view(row, { program: true });
     expect(v.reviewNote).toBe(P.REVIEW_NOTE);
-    expect(P.REVIEW_NOTE).toMatch(/Column headers, attribute names, keyword names, function and parameter names, and numbers of up to three digits are kept as written/);
+    expect(P.REVIEW_NOTE).toMatch(/Column headers, attribute names, keyword names, function and parameter names \(apart from runs of five or more digits in them\), and numbers of up to three digits are kept as written/);
     expect(P.REVIEW_NOTE).toMatch(/Read the program before approving it\.$/);
     expect(P.view(row)).not.toHaveProperty('reviewNote');
     expect(P.view({ ...row, program: null }, { program: true }).reviewNote).toBe('');
