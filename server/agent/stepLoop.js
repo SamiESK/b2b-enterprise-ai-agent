@@ -14,6 +14,7 @@ const CAT = require('./toolCatalogue');
 const MAX_ROUNDS = 5;
 const MAX_STEPS = 8;
 const LINES_MAX_CHARS = 500000;
+const ON_RESULTS = new Set(['runCalculation']);
 const DOC_MAX = 6000;
 const STEER_MAX = 5000;
 const READ_FOUND_MAX = 3;
@@ -149,7 +150,10 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
       if (!web) throw new Error(`unknown tool: ${name}`);
       if (web.read >= WEB.MAX_PAGES_PER_TURN) throw new Error(`at most ${WEB.MAX_PAGES_PER_TURN} web pages a turn`);
       web.read++;
-      const d = await web.reader(String(args.url || ''), { allowedText: web.allowedText, files: web.files, images: web.images.length < WEB.MAX_IMAGES_PER_TURN, deadline: deadline || undefined });
+      const image = web.images.length + (web.imageSlots || 0) < WEB.MAX_IMAGES_PER_TURN;
+      if (image) web.imageSlots = (web.imageSlots || 0) + 1;
+      let d;
+      try { d = await web.reader(String(args.url || ''), { allowedText: web.allowedText, files: web.files, images: image, deadline: deadline || undefined }); } finally { if (image) web.imageSlots--; }
       if (d.image) { web.images.push({ buffer: d.image.buffer, mime: d.image.mime, url: d.url }); return { data: d, forModel: { url: d.url, kind: 'image', note: d.text } }; }
       return { data: d, forModel: { url: d.url, title: d.title, ...(d.kind ? { kind: d.kind } : {}), ..._preview(d.text, STEER_MAX) } };
     }
@@ -168,10 +172,25 @@ async function _runTool(name, args, { userId, token, svc, calendar = listCalenda
   }
 }
 
-async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, calc = null } = {}) {
+const _starting = new WeakMap();
+
+async function _jobTurn(list, name) {
+  let m = _starting.get(list);
+  if (!m) { m = new Map(); _starting.set(list, m); }
+  while (m.has(name)) await m.get(name);
+  let done;
+  m.set(name, new Promise((r) => { done = r; }));
+  return () => { m.delete(name); done(); };
+}
+
+async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, onStep, deadlineMs = 20000, deps = {}, orgTools = null, timeZone = null, meetings = true, webPages = null, library = null, calc = null, maxRounds = MAX_ROUNDS, maxSteps = MAX_STEPS, meterLabel = 'steps', gate = null, split = null, budget: budgetIn = null, paidCalls = 0, idPrefix = '', sourceGate = null, endBy = Infinity, pendingJobs = null, onOutOfTime = null } = {}) {
+  const opts = arguments[0] || {};
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
-  const lines = [], steps = [], toolsUsed = new Set(), pending = [];
+  const lines = [], steps = [], toolsUsed = new Set(), pending = Array.isArray(pendingJobs) ? pendingJobs : [];
   let webImages = [];
+  let outOfTime = false;
+  let deadline = Infinity;
+  const timeUp = () => { outOfTime = true; };
   try {
     const svc = deps.svc || require('../aiAppsService');
     const injected = Object.keys(deps).length > 0;
@@ -182,9 +201,10 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
     const ext = orgTools && Array.isArray(orgTools.tools) && orgTools.tools.length ? orgTools : null;
     const data = meetings ? DATA_SCHEMAS : DATA_SCHEMAS.filter((t) => !MEETING_TOOLS.has(t.function.name));
     const webText = webPages && typeof webPages.allowedText === 'string' ? webPages.allowedText : '';
-    const web = webText && WEB.linksIn(webText).length
+    const web = webPages && webPages.shared ? webPages.shared : webText && WEB.linksIn(webText).length
       ? { allowedText: webText, reader: deps.readWebPage || WEB.readWebPage, read: 0, files: !!webPages.files, images: webImages }
       : null;
+    if (web) webImages = web.images;
     const tools = [...(token ? [CALENDAR_SCHEMA] : []), ...(ms ? MS.TOOL_SCHEMAS : []), ...data, ...(web ? [web.files ? WEB_FILE_SCHEMA : WEB_PAGE_SCHEMA] : []), ...(library ? library.tools : []), ...(ext ? ext.tools : []), ...(calc ? calc.tools : [])];
     const cat = CAT.create(tools, { groupOf: (n) => ext && ext.has(n) && ext.labels && ext.labels[n] });
     let extra = TOOL_EXTRA;
@@ -204,7 +224,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
       || new Date().toISOString().slice(0, 10);
     const ctx = { today, extra: ext ? ext.labels : null };
     const started = Date.now();
-    let deadline = started + deadlineMs;
+    deadline = Math.min(started + deadlineMs, endBy);
 
     const messages = [
       { role: 'system', content:
@@ -227,6 +247,7 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         (lookup ? ` The assistant answering the user, who can see their screen and the conversation, has decided what is needed and asked for it: find it and read what you find. If what it asked for does not fit the user's request, go by the request. When it names a note or meeting and what you read there does not hold what the request needs, search the other notes and meetings for it before you reply DONE.` : '') +
         (cat ? CAT.SYSTEM_NOTE : '') +
         (calc ? calc.prompt : '') +
+        (split ? split.prompt : '') +
         _guides(ext) },
       { role: 'user', content: lookup
         ? `Find this in the user's QuickMind data: ${String(lookup).slice(0, 400)}\n\nThe user's request, for context: ${String(command || '')}`
@@ -235,15 +256,26 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
 
     let total = 0;
     const found = {};
+    const budget = budgetIn || (split ? split.budget() : { calls: maxRounds, steps: maxSteps });
+    let paid = paidCalls;
+    const takeCall = () => {
+      if (paid > 0) { paid--; return () => { paid++; }; }
+      if (budget.calls > 0) { budget.calls--; return () => { budget.calls++; }; }
+      return null;
+    };
     const runOne = async (name, args) => {
       total++;
-      const id = `s${total}`;
+      budget.steps--;
+      const id = `${idPrefix}s${total}`;
       emit({ id, state: 'run', label: stepLabel(name, args, ctx) });
       const _t0 = Date.now();
       const _own = !(ext && ext.has(name));
+      let jobTurn = null;
       try {
+        if (ext && ext.jobs && ext.has(name)) jobTurn = await _jobTurn(pending, name);
         if (ext && ext.jobs && pending.some((p) => p.fn === name)) throw new Error('that job has already started; its answer comes later');
-        const r = await _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library, calc, emit });
+        const go = () => _runTool(name, args, { userId, token, svc, calendar: deps.listCalendarEvents || listCalendarEvents, extra: ext, ms, web, deadline, library, calc, emit });
+        const r = await (sourceGate && !_own ? sourceGate(go, deadline) : go());
         if (_own) { try { require('../usageLedger').recordTool({ kind: 'tool', source: 'built-in', tool: name, durationMs: Date.now() - _t0, ok: true, bytes: require('../usageLedger').sizeOf(r && r.data) }); } catch { } }
         const done = stepDone(name, args, r.data, ctx);
         const step = { id, state: 'done', label: done.label, result: done.result };
@@ -275,17 +307,33 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         else if (ext && ext.has(name)) lines.push(...LINES.extraFailed(args, ext.labels && ext.labels[name] || 'a data source', e));
         else if (calc && calc.has(name)) lines.push(...calc.failed(args, e));
         return JSON.stringify({ error: e.message });
+      } finally {
+        if (jobTurn) jobTurn();
       }
     };
 
-    for (let round = 0; round < MAX_ROUNDS && total < MAX_STEPS; round++) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 500) break;
-      const data = await complete(messages, remaining, cat ? cat.offer() : tools);
+    let splitDone = false;
+    const onResults = tools.filter((t) => ON_RESULTS.has(t.function.name));
+    const offer = (round) => {
+      if (splitDone) return onResults;
+      const now = cat ? cat.offer() : tools;
+      return split && round === 0 ? [...now, split.schema] : now;
+    };
+    for (let round = 0; round < maxRounds && total < maxSteps && budget.steps > 0; round++) {
+      if (deadline - Date.now() <= 500) { timeUp(); break; }
+      const giveBack = takeCall();
+      if (!giveBack) break;
+      const offered = offer(round);
+      const ask = () => {
+        const remaining = deadline - Date.now();
+        return remaining <= 500 ? null : complete(messages, remaining, offered);
+      };
+      const data = await (gate ? gate(ask, deadline) : ask());
+      if (data === null) { giveBack(); timeUp(); break; }
       const msg = data && data.choices && data.choices[0] && data.choices[0].message;
       if (!deps.complete) {
         meterLLM(userId, {
-          model: TL._toolModel(), endpoint: 'steps', usage: data && data.usage || undefined,
+          model: TL._toolModel(), endpoint: meterLabel, usage: data && data.usage || undefined,
           inputText: messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'),
           outputText: (msg && msg.content || '') + JSON.stringify(msg && msg.tool_calls || ''),
           countRequest: false,
@@ -309,16 +357,35 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const name = tc.function && tc.function.name;
         let args = {};
         try { args = JSON.parse((tc.function && tc.function.arguments) || '{}') || {}; } catch { }
-        if (calc && calc.has(name) && calc.budgetMs > deadline - started) {
-          deadline = started + calc.budgetMs;
-          logger.info('steps', `a calculation was asked for: the lookup budget is now ${calc.budgetMs}ms`);
+        if (name === 'splitLookup') {
+          const r = split && round === 0 && !splitDone
+            ? await split.run(args, {
+              deadline, emit, budget, reserve: onResults.length ? 1 : 0, minSteps: cat ? 2 : 1,
+              base: { ...opts, today, budget, pendingJobs: pending, calc: calc ? { tools: [], prompt: '', budgetMs: 0, has: () => false, keep: calc.keep } : null, webPages: web ? { ...(webPages || {}), allowedText: webText, shared: web } : webPages },
+            })
+            : { error: 'splitLookup is not available here' };
+          if (r.error) { messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: r.error }) }); continue; }
+          splitDone = true;
+          lines.push(...r.lines); steps.push(...r.steps); r.toolsUsed.forEach((t) => toolsUsed.add(t));
+          if (r.pending) pending.push(...r.pending);
+          messages.push({ role: 'tool', tool_call_id: tc.id, content: r.forModel });
+          continue;
         }
-        if (total >= MAX_STEPS || Date.now() > deadline) {
+        if (calc && calc.has(name) && calc.budgetMs > deadline - started) {
+          const to = Math.min(started + calc.budgetMs, endBy);
+          if (to > deadline) {
+            deadline = to;
+            logger.info('steps', `a calculation was asked for: the lookup budget is now ${deadline - started}ms`);
+          }
+        }
+        if (total >= maxSteps || budget.steps <= 0 || Date.now() > deadline) {
+          if (Date.now() > deadline) timeUp();
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'step limit reached' }) });
           continue;
         }
         if (cat && cat.is(name)) {
           total++;
+          budget.steps--;
           messages.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(cat.load(args)) });
           continue;
         }
@@ -330,21 +397,24 @@ async function runSteps({ userId, command, lookup, userNowStr, today: todayIn, o
         const content = await runOne(name, args);
         messages.push({ role: 'tool', tool_call_id: tc.id, content });
       }
-      if (cat && calls.every((c) => cat.is(c.function && c.function.name))) round--;
+      if (cat && calls.every((c) => cat.is(c.function && c.function.name))) { round--; giveBack(); }
+      if (splitDone && !onResults.length) break;
     }
 
     if (lookup) {
       for (const [search, read] of Object.entries(READ_FOR)) {
         const ids = found[search];
         if (!ids || ids.length > READ_FOUND_MAX || toolsUsed.has(read)) continue;
-        if (total >= MAX_STEPS || Date.now() > deadline) break;
+        if (total >= maxSteps || budget.steps <= 0 || Date.now() > deadline) { if (Date.now() > deadline) timeUp(); break; }
         logger.info('steps', `${search} found ${ids.length} and none was read: reading the top one`);
         await runOne(read, { id: ids[0] });
       }
     }
   } catch (e) {
     logger.warn('steps', `runSteps stopped: ${e.message}`);
+    if ((e && e.code === 'busy') || Date.now() >= deadline - 500) timeUp();
   }
+  if (outOfTime && onOutOfTime) { try { onOutOfTime(); } catch { } }
   if (!steps.length) return null;
   return { lines: cutLines(lines), steps, toolsUsed: [...toolsUsed], webImages, ...(pending.length ? { pending } : {}) };
 }
@@ -365,4 +435,4 @@ function cutLines(lines, max = LINES_MAX_CHARS) {
   return out;
 }
 
-module.exports = { runSteps, MAX_STEPS, MAX_ROUNDS, DATA_SCHEMAS, CALENDAR_SCHEMA, WEB_PAGE_SCHEMA, WEB_FILE_SCHEMA, _internal: { LINES_MAX_CHARS, DOC_MAX, STEER_MAX, cutLines, fence } };
+module.exports = { runSteps, MAX_STEPS, MAX_ROUNDS, DATA_SCHEMAS, CALENDAR_SCHEMA, WEB_PAGE_SCHEMA, WEB_FILE_SCHEMA, _internal: { LINES_MAX_CHARS, ON_RESULTS, DOC_MAX, STEER_MAX, cutLines, fence } };

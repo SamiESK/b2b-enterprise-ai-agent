@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { CHECKS } = require('./checks');
 
-const SWITCHES = Object.freeze(['voice', 'dailyBrief', 'dataAnalysis', 'promptLibrary', 'library', 'longTasks', 'canvas', 'webFiles', 'toolChaining']);
+const SWITCHES = Object.freeze(['voice', 'dailyBrief', 'dataAnalysis', 'promptLibrary', 'library', 'longTasks', 'canvas', 'webFiles', 'toolChaining', 'subAgents']);
 const DIR = __dirname;
 const FIXTURES = path.join(DIR, 'fixtures');
 const IMAGE_TYPES = Object.freeze({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' });

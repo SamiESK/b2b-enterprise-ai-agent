@@ -68,6 +68,12 @@ been proven on the capability test set.
   back.
 - The per-user daily run cap (`ANALYSIS_RUNS_PER_DAY`) is checked and
   reserved exactly as for `ANALYZE`.
+- When a lookup is split into parts (sub-agents, #189), the parts only look
+  up: they keep their results under their own ids (`p1s2`) and are not
+  offered `runCalculation`. The main lookup runs the calculation after the
+  split, with one model call and one step kept for it, and only then does
+  its deadline move. A part's deadline is never later than the main
+  lookup's.
 
 ### Logging
 

@@ -88,7 +88,7 @@ describe('the switch', () => {
     expect(AI).toContain('if (_chainOn) routingOpts.chaining = true;');
     expect(AI).toContain('_analysisCharts = [..._analysisCharts, ..._an.charts];');
     expect(AI).toContain('const _opts = { ...routingOpts, web: webOn, lookups: _offer, analysis: _offerAnalysis };');
-    expect(STEP_SRC).toContain('webPages = null, library = null, calc = null } = {}) {');
+    expect(STEP_SRC).toContain('webPages = null, library = null, calc = null, maxRounds = MAX_ROUNDS, maxSteps = MAX_STEPS,');
   });
 });
 

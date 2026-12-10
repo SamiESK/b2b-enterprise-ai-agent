@@ -931,6 +931,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 meetings: _meetingsHere,
                 library: _lib,
                 calc: _calc,
+                split: await require('../agent/splitLookup').forTurn(req.company),
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
