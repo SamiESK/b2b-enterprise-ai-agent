@@ -1169,7 +1169,9 @@ cmd_skill_proposals() {
           [ -n "$name" ] || [ -n "$skill" ] || die "usage: qm-onprem skill-proposals approve <proposal id> (--name <name> | --skill <skill id>) --description <text>"
           [ -n "$desc" ] || die "--description is needed: write when the skill is to be used (qm-onprem skill-proposals show $id gives a suggestion)"
           [ -z "$skill" ] || [[ "$skill" =~ ^[0-9a-fA-F-]{36}$ ]] || die "--skill takes a skill id (qm-onprem skill)"
-          tmp="$(mktemp)"; chmod 600 "$tmp"
+          SP_TMP="$(mktemp)"; tmp="$SP_TMP"
+          trap 'rm -f "${SP_TMP:-}"' EXIT
+          chmod 600 "$tmp"
           jq -nc --arg name "$name" --arg description "$desc" --arg skillId "$skill" \
             '{name: $name, description: $description, skillId: $skillId} | with_entries(select(.value != ""))' > "$tmp"
           admin_call POST "/companies/${company}/skill-proposals/${id}/approve" "@${tmp}" \

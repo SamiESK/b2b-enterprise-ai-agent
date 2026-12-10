@@ -12,7 +12,7 @@ const HAS_JQ = spawnSync('jq', ['--version']).status === 0;
 const ID = '77777777-7777-4777-8777-777777777777';
 const SKILL = '99999999-9999-4999-8999-999999999999';
 
-function run(args) {
+function run(args, env = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'qm-sp-'));
   const calls = path.join(dir, 'calls');
   const script = path.join(dir, 'run.sh');
@@ -27,14 +27,14 @@ function run(args) {
     '  case "$1 $2" in',
     `    "GET /companies/CO/skill-proposals") echo '{"pending":1,"limit":200,"days":30,"notKept":{"count":2},"proposals":[{"id":"${ID}","status":"pending","seen":3,"description":"Adds up a column.\\u001b[2J"}]}' ;;`,
     `    "GET /companies/CO/skill-proposals/${ID}") echo '{"proposal":{"status":"pending","seen":3,"people":2,"description":"d\\u202eb","inputs":["CSV"],"columns":["Amount"],"outputs":[],"reviewNote":"Read the program before approving it.","program":"print(1)\\u001b]0;x\\u0007\\nprint(2)\\tz\\u2066\\u200f"}}' ;;`,
-    `    *approve) echo '{"skill":{"slug":"totals","publishedVersion":1}}' ;;`,
+    `    *approve) if [ -n "\${FAIL_APPROVE:-}" ]; then die "the API answered 409: taken"; fi; echo '{"skill":{"slug":"totals","publishedVersion":1}}' ;;`,
     "    *) echo '{}' ;;",
     '  esac',
     '}',
     FN,
     'cmd_skill_proposals "$@"',
   ].join('\n'));
-  const r = spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, TMPDIR: dir } });
+  const r = spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, TMPDIR: dir, ...env } });
   let log = '';
   try { log = readFileSync(calls, 'utf8'); } catch { }
   return { ...r, log, leftovers: readdirSync(dir) };
@@ -80,6 +80,14 @@ describe('qm-onprem skill-proposals', () => {
     expect(none.status).not.toBe(0);
     expect(none.stderr).toContain('--description is needed');
     expect(none.log).toBe('');
+  });
+
+  it.skipIf(!HAS_JQ)('approve removes the private file when the API refuses it', () => {
+    const a = run(['approve', ID, '--name', 'Totals', '--description', 'Adds up.'], { FAIL_APPROVE: '1' });
+    expect(a.status).not.toBe(0);
+    expect(a.stderr).toContain('the API answered 409');
+    expect(a.log).toContain('"name":"Totals"');
+    expect(a.leftovers.sort()).toEqual(['calls', 'run.sh']);
   });
 
   it.skipIf(!HAS_JQ)('refuses a bad id, an approve with neither name nor skill, and an unknown action', () => {
