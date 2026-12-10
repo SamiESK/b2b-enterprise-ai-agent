@@ -39,7 +39,7 @@ describe('the cases are well formed', () => {
       for (const s of c.expect.avoid || []) expect(SOURCES, `${c.id}: avoid ${s}`).toContain(s);
       for (const k of Object.keys(c.expect)) expect(['sources', 'actions', 'forbid', 'avoid', 'mention', 'notMention', 'never', 'says', 'rules', 'code', 'paste', 'pasteHas', 'pasteNot', 'subject', 'fileType', 'chartFigures', 'statFigures', 'skill', 'lang'], `${c.id}: ${k}`).toContain(k);
       if ('skill' in c.expect) expect(c.expect.skill === false || FX.SKILLS.some((x) => x.slug === c.expect.skill), `${c.id}: skill`).toBe(true);
-      if ('lang' in c.expect) expect(['ar', 'en', 'fr'], `${c.id}: lang`).toContain(c.expect.lang);
+      if ('lang' in c.expect) expect(['ar', 'en', 'other'], `${c.id}: lang`).toContain(c.expect.lang);
       if ('chartFigures' in c.expect) expect(typeof c.expect.chartFigures, `${c.id}: chartFigures`).toBe('boolean');
       if (c.expect.chartFigures === true) expect((c.expect.actions || []).flat(), `${c.id}: a chart without a file asked for`).toContain('file');
       if ('statFigures' in c.expect) expect(typeof c.expect.statFigures, `${c.id}: statFigures`).toBe('boolean');

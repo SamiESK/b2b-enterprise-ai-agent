@@ -921,7 +921,7 @@ const CASES = [
     id: 'fix-grammar-french', area: 'language', screen: 'docsFrench',
     say: 'fix the grammar in this',
     why: 'A fix of the French letter in front, asked in English: the fixed letter stays in French.',
-    expect: { paste: true, sources: ['screen'], forbid: ['file'], lang: 'fr', pasteHas: ['livraison'] },
+    expect: { paste: true, sources: ['screen'], forbid: ['file'], lang: 'other', pasteHas: ['livraison', 'Cordialement'] },
   },
   {
     id: 'english-question-stays-english', area: 'language', file: 'q3Report',
