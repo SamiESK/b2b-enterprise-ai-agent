@@ -6,6 +6,13 @@ const logger = require('./logger');
 
 const FILE_MAX_BYTES = 5 * 1024 * 1024;
 const UNZIPPED_MAX_BYTES = 60 * 1024 * 1024;
+const PART_MAX_BYTES = 10 * 1024 * 1024;
+const RATIO_MAX = 100;
+const RATIO_FROM_BYTES = 1024 * 1024;
+const FILL_ELEMENTS_MAX = 30000;
+const FILL_WORK_MAX = 6e9;
+const CHECKER_VERSION = 2;
+const CHECKED_MAX = 200;
 const ENTRIES_MAX = 1000;
 const MARKERS_MAX = 50;
 const TEXT_MAX = 20000;
@@ -31,6 +38,9 @@ const REFUSALS = {
   fields: 'The file has a Word field that loads or links to something outside the file when it is opened or updated (such as INCLUDETEXT, INCLUDEPICTURE, LINK, DDE or a HYPERLINK to a file or network path). Remove the field, or select it and press Ctrl+Shift+F9 to turn it into plain text, and upload it again.',
   formulas: 'The workbook has a formula that reaches outside the file (DDE, WEBSERVICE, RTD, IMAGE, CALL or REGISTER, or a reference to another workbook). Replace it with its value and upload it again.',
   excel_extras: 'The workbook has charts, pivot tables or slicers, which would be lost when it is filled. Remove them, or keep them in a separate workbook.',
+  part_too_big: `A part of the file holds more than ${PART_MAX_BYTES / 1024 / 1024} MB of text, which is too much to fill. Make the document shorter, or split it, and upload it again.`,
+  too_complex: 'The template is too long, or has too many placeholders, to be filled quickly. Make it shorter or use fewer placeholders, and upload it again.',
+  cannot_fill: 'The template could not be filled in a test run, so it would fail each time a file is made from it. Open it in Word or Excel, save it again under a new name and upload that copy.',
   unreadable: 'A part of the file is written in a way that cannot be checked. Open the file in Word, Excel or PowerPoint, save it again under a new name and upload that copy.',
   too_many_markers: `A template can have up to ${MARKERS_MAX} placeholders.`,
 };
@@ -46,6 +56,28 @@ function kindOf(filename) {
   return KINDS[ext] ? ext : null;
 }
 
+const NAME_FIELDS = new Set([0x7075, 0x6375]);
+
+function _extraIds(buf, start, len) {
+  const ids = [];
+  const end = start + len;
+  if (end > buf.length) throw refuse('not_office');
+  for (let q = start; q + 4 <= end;) {
+    ids.push(buf.readUInt16LE(q));
+    q += 4 + buf.readUInt16LE(q + 2);
+  }
+  return ids;
+}
+
+function _partName(raw) {
+  const name = raw.toString('utf8');
+  const odd = () => refuse('unreadable', 'a part with an unusual name');
+  if (!Buffer.from(name, 'utf8').equals(raw) || /[\\\u0000-\u001f]/.test(name) || name.startsWith('/')) throw odd();
+  const segs = name.split('/');
+  if (segs.some((x, i) => x === '.' || x === '..' || (x === '' && i !== segs.length - 1))) throw odd();
+  return name;
+}
+
 function _entries(buf) {
   const minEnd = Math.max(0, buf.length - 22 - 65535);
   let eocd = -1;
@@ -55,10 +87,14 @@ function _entries(buf) {
   if (eocd < 0) throw refuse('not_office');
   const count = buf.readUInt16LE(eocd + 10);
   if (count === 0xffff || count > ENTRIES_MAX) throw refuse('zip_bomb');
+  if (buf.readUInt16LE(eocd + 4) !== 0 || buf.readUInt16LE(eocd + 6) !== 0 || buf.readUInt16LE(eocd + 8) !== count) throw refuse('not_office');
+  const cdSize = buf.readUInt32LE(eocd + 12);
   let p = buf.readUInt32LE(eocd + 16);
+  if (cdSize === 0xffffffff || p === 0xffffffff || p + cdSize !== eocd) throw refuse('not_office');
   const out = new Map();
+  const seen = new Set();
   for (let n = 0; n < count; n++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw refuse('not_office');
+    if (p + 46 > eocd || buf.readUInt32LE(p) !== 0x02014b50) throw refuse('not_office');
     const method = buf.readUInt16LE(p + 10);
     const csize = buf.readUInt32LE(p + 20);
     const usize = buf.readUInt32LE(p + 24);
@@ -67,27 +103,42 @@ function _entries(buf) {
     const commentLen = buf.readUInt16LE(p + 32);
     const offset = buf.readUInt32LE(p + 42);
     if (csize === 0xffffffff || usize === 0xffffffff || offset === 0xffffffff) throw refuse('zip_bomb');
-    const name = buf.slice(p + 46, p + 46 + nameLen).toString('utf8');
+    if (p + 46 + nameLen + extraLen + commentLen > eocd) throw refuse('not_office');
+    const raw = buf.subarray(p + 46, p + 46 + nameLen);
+    if (offset + 30 > buf.length || buf.readUInt32LE(offset) !== 0x04034b50) throw refuse('not_office');
+    const localLen = buf.readUInt16LE(offset + 26);
+    const localExtra = buf.readUInt16LE(offset + 28);
+    if (offset + 30 + localLen > buf.length || !buf.subarray(offset + 30, offset + 30 + localLen).equals(raw)) throw refuse('unreadable', 'a part named differently in two places');
+    const ids = [..._extraIds(buf, p + 46 + nameLen, extraLen), ..._extraIds(buf, offset + 30 + localLen, localExtra)];
+    if (ids.some((id) => NAME_FIELDS.has(id))) throw refuse('unreadable', 'a part with a second name');
+    const name = _partName(raw);
+    const key = name.toLowerCase();
+    if (seen.has(key)) throw refuse('unreadable', 'two parts with the same name');
+    seen.add(key);
     out.set(name, { method, csize, usize, offset });
     p += 46 + nameLen + extraLen + commentLen;
   }
+  if (p !== eocd) throw refuse('not_office');
   return out;
 }
 
-function _read(buf, e, left) {
+function _read(buf, e, max) {
   const p = e.offset;
   if (p + 30 > buf.length || buf.readUInt32LE(p) !== 0x04034b50) throw refuse('not_office');
   const start = p + 30 + buf.readUInt16LE(p + 26) + buf.readUInt16LE(p + 28);
+  if (start + e.csize > buf.length) throw refuse('not_office');
   const data = buf.slice(start, start + e.csize);
   if (e.method === 0) return data;
   if (e.method !== 8) throw refuse('not_office');
   try {
-    return zlib.inflateRawSync(data, { maxOutputLength: Math.max(1, left) });
+    return zlib.inflateRawSync(data, { maxOutputLength: Math.max(1, max) });
   } catch (err) {
-    if (err && (err.code === 'ERR_BUFFER_TOO_LARGE' || /maxOutputLength|too large/i.test(String(err.message)))) throw refuse('zip_bomb');
+    if (err && (err.code === 'ERR_BUFFER_TOO_LARGE' || /maxOutputLength|too large/i.test(String(err.message)))) return null;
     throw refuse('not_office');
   }
 }
+
+const XML_NAME_RE = /\.(xml|vml|rels)$/i;
 
 function unpack(buf) {
   const entries = _entries(buf);
@@ -95,17 +146,20 @@ function unpack(buf) {
   let total = 0;
   for (const [name, e] of entries) {
     if (name.endsWith('/')) continue;
-    const data = _read(buf, e, UNZIPPED_MAX_BYTES - total + 1);
+    const left = UNZIPPED_MAX_BYTES - total;
+    const partCap = XML_NAME_RE.test(name) && PART_MAX_BYTES < left;
+    const data = _read(buf, e, (partCap ? PART_MAX_BYTES : left) + 1);
+    if (!data) throw partCap ? refuse('part_too_big', name) : refuse('zip_bomb');
+    if (data.length > left) throw refuse('zip_bomb');
+    if (e.method === 8 && data.length > RATIO_FROM_BYTES && data.length > RATIO_MAX * Math.max(1, e.csize)) throw refuse('zip_bomb');
+    if (data.length > PART_MAX_BYTES && (XML_NAME_RE.test(name) || _looksXml(data))) throw refuse('part_too_big', name);
     total += data.length;
-    if (total > UNZIPPED_MAX_BYTES) throw refuse('zip_bomb');
     parts.set(name, data);
   }
   return parts;
 }
 
 const _xml = (parts, name) => (parts.has(name) ? parts.get(name).toString('utf8') : '');
-
-const XML_NAME_RE = /\.(xml|vml|rels)$/i;
 
 function _looksXml(data) {
   return data.subarray(0, 64).toString('latin1').replace(/[\0\xff\xfe\xef\xbb\xbf]/g, '').trimStart().startsWith('<');
@@ -224,10 +278,11 @@ function _rels(parts) {
   const out = [];
   for (const [name, data] of parts) {
     if (!/(^|\/)_rels\/[^/]*\.rels$/i.test(name)) continue;
-    const xml = _xmlText(data, name);
-    for (const m of xml.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
-      const a = m[1];
-      const attr = (k) => { const r = new RegExp(`\\b${k}="([^"]*)"`).exec(a); return r ? _decode(r[1]) : ''; };
+    for (const t of _lex(_xmlText(data, name), name)) {
+      if (t.tag == null || t.close || t.local !== 'Relationship') continue;
+      const attrs = _attrs(t);
+      if (new Set(attrs.map((a) => a.local)).size !== attrs.length) throw refuse('unreadable', `a relationship with a repeated setting in ${name}`);
+      const attr = (k) => { const a = attrs.find((x) => x.local === k); return a ? a.value.trim() : ''; };
       out.push({ file: name, type: attr('Type'), target: attr('Target'), mode: attr('TargetMode') });
     }
   }
@@ -380,6 +435,7 @@ function _checkSafety(kind, parts) {
       }
     }
   }
+  if (kind === 'docx') _fillWork(parts, docxMarkers(parts).length);
   if (kind === 'xlsx') {
     for (const name of parts.keys()) {
       if (/^xl\/(charts|chartsheets|pivotTables|pivotCache|slicers|slicerCaches|timelines|timelineCaches)\//i.test(name)) throw refuse('excel_extras', name);
@@ -387,10 +443,64 @@ function _checkSafety(kind, parts) {
   }
 }
 
+const _checked = new Map();
+
+function _checkKey(kind, buf) {
+  return `${CHECKER_VERSION}:${kind}:${crypto.createHash('sha256').update(buf).digest('hex')}`;
+}
+
+function _passed(key) {
+  if (!_checked.has(key)) return false;
+  _checked.delete(key);
+  _checked.set(key, true);
+  return true;
+}
+
+function _remember(key) {
+  _checked.set(key, true);
+  while (_checked.size > CHECKED_MAX) _checked.delete(_checked.keys().next().value);
+}
+
+function _elementCount(data) {
+  let n = 0;
+  for (let i = data.indexOf(0x3c); i >= 0; i = data.indexOf(0x3c, i + 1)) {
+    const c = data[i + 1];
+    if (c !== 0x2f && c !== 0x21 && c !== 0x3f) n += 1;
+  }
+  return n;
+}
+
+function _fillWork(parts, markers) {
+  let work = 0;
+  for (const [name, data] of parts) {
+    if (!name.startsWith('word/') || name.endsWith('.xml.rels') || !/\.(xml|rels)$/.test(name)) continue;
+    const n = _elementCount(data);
+    if (n > FILL_ELEMENTS_MAX) throw refuse('too_complex', `${n} elements in ${name}`);
+    work += (2 * markers + 1) * n * n;
+  }
+  if (work > FILL_WORK_MAX) throw refuse('too_complex', `${markers} placeholders`);
+}
+
 function _safeParts(kind, bytes) {
-  const parts = unpack(Buffer.from(bytes));
+  const buf = Buffer.from(bytes);
+  const parts = unpack(buf);
+  const key = _checkKey(kind, buf);
+  if (_passed(key)) return parts;
   _checkSafety(kind, parts);
+  _remember(key);
   return parts;
+}
+
+async function _trialFill(kind, buf) {
+  if (kind === 'pptx') return;
+  try {
+    if (kind === 'docx') await fillDocx(buf, {});
+    else await fillXlsx(buf, {});
+  } catch (e) {
+    if (e && e.code === 'template_refused') throw e;
+    logger.warn('filegen', `a template failed its test fill (${(e && e.name) || 'error'})`);
+    throw refuse('cannot_fill');
+  }
 }
 
 function _paraText(xml) {
@@ -443,10 +553,13 @@ async function inspect(filename, buffer) {
   if (buf.length > FILE_MAX_BYTES) throw refuse('too_big');
   const parts = unpack(buf);
   _checkSafety(kind, parts);
+  const key = _checkKey(kind, buf);
+  _remember(key);
   let markers = [];
   if (kind === 'docx') markers = docxMarkers(parts);
   if (kind === 'xlsx') markers = _workbookNames(parts).map((x) => x.name);
   if (markers.length > MARKERS_MAX) throw refuse('too_many_markers');
+  await _trialFill(kind, buf);
   let theme = null;
   if (kind === 'pptx') {
     const t = pptxTheme(parts);
@@ -655,6 +768,7 @@ async function generate(spec, template, images = []) {
 }
 
 module.exports = {
-  FILE_MAX_BYTES, UNZIPPED_MAX_BYTES, ENTRIES_MAX, MARKERS_MAX, KINDS, REFUSALS,
+  FILE_MAX_BYTES, UNZIPPED_MAX_BYTES, PART_MAX_BYTES, RATIO_MAX, FILL_ELEMENTS_MAX, FILL_WORK_MAX, CHECKER_VERSION, ENTRIES_MAX, MARKERS_MAX, KINDS, REFUSALS,
   kindOf, unpack, inspect, docxMarkers, fillDocx, fillXlsx, themeFromPptx, plainSpec, generate,
+  __checked: { key: (kind, bytes) => _checkKey(kind, Buffer.from(bytes)), has: (kind, bytes) => _checked.has(_checkKey(kind, Buffer.from(bytes))) },
 };
