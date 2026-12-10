@@ -1,6 +1,6 @@
 # Data analysis
 
-Last updated: 2026-12-10 06:05 UTC
+Last updated: 2026-12-10 06:23 UTC
 Maintained by: EWP
 Status: draft
 
@@ -59,10 +59,12 @@ one answer can run in the background as a long task (see
 - The sandbox has 2 job slots. A background job uses at most one, and only
   starts a run when no normal request is waiting and the other slot stays
   free, so normal answers keep priority.
-- One company holds at most one slot at a time, for calculations and code
-  tasks together (`SANDBOX_COMPANY_RUNS`, 1 by default), so one company
-  cannot keep another waiting. A second run of the same company waits for
-  the first, up to a minute, or gets the "busy" message.
+- A company can use both slots while no other company waits. When another
+  company has a job waiting, the next free slot goes to it, so one company
+  holds at most one slot while others wait (`SANDBOX_COMPANY_RUNS`, 1 by
+  default), for calculations and code tasks together. One company holds at
+  most 5 of the 10 waiting places (`SANDBOX_COMPANY_WAITING`). A run waits
+  up to a minute, or gets the "busy" message.
 ### Data that is looked up first (tool chaining, #184)
 - With the company switch `toolChaining` also on, a lookup can calculate and
   chart what it finds in the same answer. Example: "get the work orders per

@@ -146,24 +146,25 @@ describe('sandbox slots: interactive requests keep priority', () => {
     expect(CALC.slotFree(lim)).toBe(false);
   });
 
-  it('a background run of a company that is at its cap waits, and is counted against that company', async () => {
+  it('a background run is counted against its company, uses a free slot when no one else waits, and waits while another company does', async () => {
     const lim = new sandbox.Limiter(3, 10, 1);
     let release;
     const interactive = lim.run(() => new Promise((r) => { release = r; }), 5000, 'company-a');
     await new Promise((r) => setImmediate(r));
+    expect(CALC.slotFree(lim, 'company-a')).toBe(true);
+    lim.queue.push({ company: 'company-b' });
     expect(CALC.slotFree(lim, 'company-a')).toBe(false);
-    expect(CALC.slotFree(lim, 'company-b')).toBe(true);
-    let waited = 0;
+    lim.queue.pop();
     const seen = [];
-    const p = CALC.runInSlot({ code: 'x' }, {
-      limiter: lim, deadlineAt: Date.now() + 60_000, companyId: 'company-a',
-      sleep: async () => { waited += 1; if (waited === 2) release(); await new Promise((r) => setImmediate(r)); },
+    const r = await CALC.runInSlot({ code: 'x' }, {
+      limiter: lim, deadlineAt: Date.now() + 60_000, companyId: 'company-a', sleep: async () => {},
       run: async (job, opts) => { seen.push(opts.companyId); return opts.limiter.run(async () => { seen.push(lim.byCompany.get('company-a')); return okRun(); }, opts.waitMs, opts.companyId); },
     });
+    expect(r.ok).toBe(true);
+    expect(seen).toEqual(['company-a', 2]);
+    release();
     await interactive;
-    expect((await p).ok).toBe(true);
-    expect(waited).toBeGreaterThanOrEqual(2);
-    expect(seen).toEqual(['company-a', 1]);
+    expect(lim.running).toBe(0);
   });
 
   it('a background run waits while an interactive run holds a slot, then runs through the shared limiter', async () => {

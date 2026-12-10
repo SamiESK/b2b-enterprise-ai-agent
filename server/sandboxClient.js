@@ -95,23 +95,35 @@ function sandboxTarget(env = process.env) {
 
 const configured = (env) => !!sandboxTarget(env);
 
-function companyRuns(env = process.env, max = MAX_IN_FLIGHT) {
-  const n = Number.parseInt(String((env && env.SANDBOX_COMPANY_RUNS) || ''), 10);
-  return Math.max(1, Math.min(max, Number.isFinite(n) && n > 0 ? n : COMPANY_IN_FLIGHT));
+function _setting(env, name, fallback, max) {
+  const n = Number.parseInt(String((env && env[name]) || ''), 10);
+  return Math.max(1, Math.min(max, Number.isFinite(n) && n > 0 ? n : fallback));
 }
 
+const companyRuns = (env = process.env, max = MAX_IN_FLIGHT) => _setting(env, 'SANDBOX_COMPANY_RUNS', COMPANY_IN_FLIGHT, max);
+const companyWaiting = (env = process.env, waitingMax = MAX_WAITING) => _setting(env, 'SANDBOX_COMPANY_WAITING', Math.ceil(waitingMax / 2), waitingMax);
+
 class Limiter {
-  constructor(max = MAX_IN_FLIGHT, waitingMax = MAX_WAITING, perCompany = companyRuns(process.env, max)) {
+  constructor(max = MAX_IN_FLIGHT, waitingMax = MAX_WAITING, perCompany = companyRuns(process.env, max), perCompanyWaiting = companyWaiting(process.env, waitingMax)) {
     this.max = max;
     this.waitingMax = waitingMax;
     this.perCompany = Math.max(1, Math.min(max, perCompany));
+    this.perCompanyWaiting = Math.max(1, Math.min(waitingMax, perCompanyWaiting));
     this.running = 0;
     this.queue = [];
     this.byCompany = new Map();
   }
 
+  _under(company) {
+    return company == null || (this.byCompany.get(company) || 0) < this.perCompany;
+  }
+
+  _othersWait(company) {
+    return this.queue.some((e) => e.company !== company);
+  }
+
   fits(company = null) {
-    return this.running < this.max && (company == null || (this.byCompany.get(company) || 0) < this.perCompany);
+    return this.running < this.max && (this._under(company) || !this._othersWait(company));
   }
 
   _take(company) {
@@ -126,11 +138,18 @@ class Limiter {
     if (left > 0) this.byCompany.set(company, left); else this.byCompany.delete(company);
   }
 
+  _pick() {
+    const under = this.queue.findIndex((e) => this._under(e.company));
+    if (under >= 0) return under;
+    const first = this.queue[0];
+    return first && this.queue.every((e) => e.company === first.company) ? 0 : -1;
+  }
+
   _next() {
-    for (let i = 0; i < this.queue.length && this.running < this.max;) {
-      const entry = this.queue[i];
-      if (!this.fits(entry.company)) { i++; continue; }
-      this.queue.splice(i, 1);
+    while (this.running < this.max && this.queue.length) {
+      const i = this._pick();
+      if (i < 0) return;
+      const [entry] = this.queue.splice(i, 1);
       clearTimeout(entry.timer);
       this._take(entry.company);
       entry.resolve();
@@ -142,12 +161,14 @@ class Limiter {
     if (this.fits(key)) this._take(key);
     else {
       if (this.queue.length >= this.waitingMax) throw new SandboxError('busy', null, { neverSent: true });
+      if (key != null && this.queue.filter((e) => e.company === key).length >= this.perCompanyWaiting) throw new SandboxError('busy', null, { neverSent: true });
       await new Promise((resolve, reject) => {
         const entry = { resolve, timer: null, company: key };
         entry.timer = setTimeout(() => {
           const i = this.queue.indexOf(entry);
           if (i >= 0) this.queue.splice(i, 1);
           reject(new SandboxError('busy', null, { neverSent: true }));
+          this._next();
         }, waitMs);
         this.queue.push(entry);
       });
@@ -363,6 +384,6 @@ const _resetCapabilities = () => { _caps = null; };
 
 module.exports = {
   capabilities, takesInputFiles, _resetCapabilities,
-  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, companyRuns, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS, shared,
+  runPython, configured, sandboxTarget, cleanResult, cleanFiles, cleanInputs, post, Limiter, companyRuns, companyWaiting, SandboxError, MESSAGES, FILE_TYPES, REFUSAL_REASONS, INPUT_REASONS, shared,
   LIMITS: { RUN_TIMEOUT_MS, MAX_RESPONSE_BYTES, MAX_IN_FLIGHT, MAX_WAITING, COMPANY_IN_FLIGHT, WAIT_MS, STDOUT_MAX, STDERR_MAX, MAX_CHARTS, CHART_MAX_BYTES, MAX_TABLES, TABLE_MAX, MAX_OUT_FILES, OUT_FILE_MAX_BYTES, OUT_TOTAL_MAX_BYTES, REFUSED_MAX },
 };

@@ -267,102 +267,134 @@ describe('at most two runs at once', () => {
   });
 });
 
-describe('one company cannot take every slot', () => {
+describe('one company cannot take every slot while another waits', () => {
   const tick = () => new Promise((r) => setTimeout(r, 5));
-
-  it('a company at its cap waits while another company runs in the free slot, then runs', async () => {
-    const L = new S.Limiter(2, 10, 1);
+  const held = () => {
     const gates = {};
-    const job = (name) => () => new Promise((resolve) => { gates[name] = resolve; });
+    const job = (name) => () => new Promise((resolve) => { gates[name] = () => resolve(name); });
+    return { gates, job };
+  };
+
+  it('a single company uses both slots when no one else waits, as before', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
     const a1 = L.run(job('a1'), 5000, 'company-a');
     const a2 = L.run(job('a2'), 5000, 'company-a');
     await tick();
-    expect(Object.keys(gates)).toEqual(['a1']);
-    expect([L.running, L.queue.length]).toEqual([1, 1]);
-    const b1 = L.run(job('b1'), 5000, 'company-b');
-    await tick();
-    expect(Object.keys(gates).sort()).toEqual(['a1', 'b1']);
-    expect(L.running).toBe(2);
-    gates.a1('a1');
-    await expect(a1).resolves.toBe('a1');
-    await tick();
-    expect(Object.keys(gates).sort()).toEqual(['a1', 'a2', 'b1']);
-    gates.a2('a2'); gates.b1('b1');
-    await expect(Promise.all([a2, b1])).resolves.toEqual(['a2', 'b1']);
-    expect([L.running, L.queue.length, L.byCompany.size]).toEqual([0, 0, 0]);
+    expect(Object.keys(gates).sort()).toEqual(['a1', 'a2']);
+    expect([L.running, L.queue.length]).toEqual([2, 0]);
+    gates.a1(); gates.a2();
+    await expect(Promise.all([a1, a2])).resolves.toEqual(['a1', 'a2']);
+    expect([L.running, L.byCompany.size]).toEqual([0, 0]);
   });
 
-  it('a company over its cap that waits too long gets the same busy message', async () => {
+  it('two companies each get a slot', async () => {
     const L = new S.Limiter(2, 10, 1);
-    let release;
-    const first = L.run(() => new Promise((r) => { release = r; }), 5000, 'company-a');
+    const { gates, job } = held();
+    const a = L.run(job('a'), 5000, 'company-a');
+    const b = L.run(job('b'), 5000, 'company-b');
+    await tick();
+    expect(Object.keys(gates).sort()).toEqual(['a', 'b']);
+    gates.a(); gates.b();
+    await Promise.all([a, b]);
+  });
+
+  it('a company at its cap waits while another company has a job queued, and the freed slot goes to the other company', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
+    const a1 = L.run(job('a1'), 5000, 'company-a');
+    const a2 = L.run(job('a2'), 5000, 'company-a');
+    await tick();
+    const b1 = L.run(job('b1'), 5000, 'company-b');
+    const a3 = L.run(job('a3'), 5000, 'company-a');
+    await tick();
+    expect(L.queue.map((e) => e.company)).toEqual(['company-b', 'company-a']);
+    gates.a1();
+    await a1;
+    await tick();
+    expect(Object.keys(gates).sort()).toEqual(['a1', 'a2', 'b1']);
+    const a4 = L.run(job('a4'), 5000, 'company-a');
+    await tick();
+    expect(gates.a4).toBeUndefined();
+    gates.a2();
+    await a2;
+    await tick();
+    expect(gates.a3).toBeDefined();
+    expect(gates.a4).toBeUndefined();
+    gates.b1(); await b1; await tick();
+    expect(gates.a4).toBeDefined();
+    gates.a3(); gates.a4();
+    await expect(Promise.all([b1, a3, a4])).resolves.toEqual(['b1', 'a3', 'a4']);
+    expect([L.running, L.queue.length]).toEqual([0, 0]);
+  });
+
+  it('a company over its cap that waits too long gets the same busy message, and the slot then goes back to work', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
+    const a1 = L.run(job('a1'), 5000, 'company-a');
+    const b1 = L.run(job('b1'), 5000, 'company-b');
     const e = await L.run(async () => 'late', 20, 'company-a').catch((err) => err);
     expect([e.code, e.neverSent, e.message]).toEqual(['busy', true, S.MESSAGES.busy]);
     expect(L.queue).toHaveLength(0);
-    await expect(L.run(async () => 'other', 20, 'company-b')).resolves.toBe('other');
-    release('done');
-    await first;
+    gates.a1(); gates.b1();
+    await Promise.all([a1, b1]);
     expect(L.running).toBe(0);
   });
 
-  it('the global limit stays: a third company waits for a free slot', async () => {
-    const L = new S.Limiter(2, 10, 1);
-    const gates = [];
-    const job = () => new Promise((resolve) => gates.push(resolve));
-    const a = L.run(job, 5000, 'company-a');
-    const b = L.run(job, 5000, 'company-b');
-    const c = L.run(job, 5000, 'company-c');
+  it('one company holds at most its share of the waiting places, and gets busy past it', async () => {
+    const L = new S.Limiter(2, 10, 1, 5);
+    const { gates, job } = held();
+    const running = [L.run(job('a1'), 5000, 'company-a'), L.run(job('a2'), 5000, 'company-a')];
     await tick();
-    expect([gates.length, L.running, L.queue.length]).toEqual([2, 2, 1]);
-    gates[0]('a');
-    await a;
+    const waiting = [];
+    for (let i = 0; i < 5; i++) waiting.push(L.run(async () => `a-wait${i}`, 5000, 'company-a'));
+    const e = await L.run(async () => 'one too many', 5000, 'company-a').catch((err) => err);
+    expect([e.code, e.message]).toEqual(['busy', S.MESSAGES.busy]);
+    for (let i = 0; i < 5; i++) waiting.push(L.run(async () => `b-wait${i}`, 5000, 'company-b'));
+    expect(L.queue).toHaveLength(10);
+    await expect(L.run(async () => 'c', 5000, 'company-c')).rejects.toMatchObject({ code: 'busy' });
+    gates.a1(); gates.a2();
+    await Promise.all([...running, ...waiting]);
+    expect([L.running, L.queue.length]).toEqual([0, 0]);
+  });
+
+  it('the global limits hold: a third company waits for a free slot, and a full queue is busy', async () => {
+    const L = new S.Limiter(2, 1, 1);
+    const { gates, job } = held();
+    const a = L.run(job('a'), 5000, 'company-a');
+    const b = L.run(job('b'), 5000, 'company-b');
+    const c = L.run(job('c'), 5000, 'company-c');
     await tick();
-    expect(gates).toHaveLength(3);
-    gates[1]('b'); gates[2]('c');
+    expect([L.running, L.queue.length]).toEqual([2, 1]);
+    await expect(L.run(async () => 'd', 5000, 'company-d')).rejects.toMatchObject({ code: 'busy' });
+    gates.a(); await a; await tick();
+    expect(gates.c).toBeDefined();
+    gates.b(); gates.c();
     await Promise.all([b, c]);
     expect(L.running).toBe(0);
   });
 
-  it('a waiting run of a company under its cap is never passed over by one at its cap', async () => {
+  it('runs without a company count only toward the global limits, as before', async () => {
     const L = new S.Limiter(2, 10, 1);
-    const gates = {};
-    const job = (name) => () => new Promise((resolve) => { gates[name] = resolve; });
-    const a1 = L.run(job('a1'), 5000, 'company-a');
-    const b1 = L.run(job('b1'), 5000, 'company-b');
-    const a2 = L.run(job('a2'), 5000, 'company-a');
-    const c1 = L.run(job('c1'), 5000, 'company-c');
-    await tick();
-    gates.b1('b1');
-    await b1;
-    await tick();
-    expect(Object.keys(gates).sort()).toEqual(['a1', 'b1', 'c1']);
-    gates.a1('a1'); await a1; await tick();
-    gates.a2('a2'); gates.c1('c1');
-    await Promise.all([a2, c1]);
-    expect(L.running).toBe(0);
-  });
-
-  it('runs without a company count only toward the global limit, as before', async () => {
-    const L = new S.Limiter(2, 10, 1);
-    const gates = [];
-    const job = () => new Promise((resolve) => gates.push(resolve));
-    const a = L.run(job);
-    const b = L.run(job);
+    const { gates, job } = held();
+    const a = L.run(job('a'));
+    const b = L.run(job('b'));
     await tick();
     expect(L.running).toBe(2);
-    gates[0](1); gates[1](2);
+    gates.a(); gates.b();
     await Promise.all([a, b]);
   });
 
-  it('the cap is a setting: one by default, never above the global limit', () => {
+  it('the caps are settings with sensible defaults and bounds', () => {
     expect(S.companyRuns({})).toBe(1);
     expect(S.LIMITS.COMPANY_IN_FLIGHT).toBe(1);
     expect(S.companyRuns({ SANDBOX_COMPANY_RUNS: '2' })).toBe(2);
     expect(S.companyRuns({ SANDBOX_COMPANY_RUNS: '9' })).toBe(S.LIMITS.MAX_IN_FLIGHT);
-    expect(S.companyRuns({ SANDBOX_COMPANY_RUNS: '0' })).toBe(1);
     expect(S.companyRuns({ SANDBOX_COMPANY_RUNS: 'many' })).toBe(1);
-    expect(new S.Limiter(2, 10, 5).perCompany).toBe(2);
-    expect(S.shared.perCompany).toBe(1);
+    expect(S.companyWaiting({})).toBe(5);
+    expect(S.companyWaiting({ SANDBOX_COMPANY_WAITING: '3' })).toBe(3);
+    expect(S.companyWaiting({ SANDBOX_COMPANY_WAITING: '99' })).toBe(S.LIMITS.MAX_WAITING);
+    expect([S.shared.perCompany, S.shared.perCompanyWaiting]).toEqual([1, 5]);
   });
 
   it('every chat path and the background job name the company of the run', () => {

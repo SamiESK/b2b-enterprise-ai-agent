@@ -1,6 +1,6 @@
 # Code tasks
 
-Last updated: 2026-12-10 06:13 UTC
+Last updated: 2026-12-10 06:23 UTC
 Maintained by: EWP
 Status: draft
 
@@ -141,10 +141,12 @@ PDFs" or "add a watermark to this picture".
 - Up to 4 runs per answer, 30 seconds and 1 GB per run. Runs count toward
   the same daily limit as data analysis (60 runs per user per day by
   default).
-- The sandbox runs two jobs at once, and one company holds at most one of
-  them, for calculations and programs together (`SANDBOX_COMPANY_RUNS`, 1
-  by default). A second run of the same company waits for the first, or
-  gets the "busy" message.
+- The sandbox runs two jobs at once, for calculations and programs
+  together. A company can use both while no other company waits; when
+  another company has a job waiting, the next free slot goes to it
+  (`SANDBOX_COMPANY_RUNS`, 1 by default). One company holds at most 5 of
+  the 10 waiting places (`SANDBOX_COMPANY_WAITING`). Past that, or after a
+  minute of waiting, a run gets the "busy" message.
 - One sandbox use per answer: either a calculation or a program, not both.
 - No map or boundary data, no HTML to PDF renderer and no extra fonts yet.
   Arabic and other joined or right-to-left scripts may not draw correctly in

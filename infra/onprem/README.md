@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-10 06:05 UTC
+Last updated: 2026-12-10 06:23 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -483,10 +483,12 @@ start the sandbox with it unless `SANDBOX_ALLOW_RUNC=1` is also set),
 `SANDBOX=off` to never start it, `GVISOR_RELEASE` (the dated gVisor release),
 `SANDBOX_MEM_MB` (the sandbox's memory in MB; see "Memory" above). Each user
 may run 60 calculations a day (`ANALYSIS_RUNS_PER_DAY` in
-`/etc/quickmind/settings.env`). The API sends the sandbox two jobs at once,
-and one company at most one of them (`SANDBOX_COMPANY_RUNS` in
-`/etc/quickmind/settings.env`, 1 by default, at most 2); a second run of
-the same company waits, or gets the "busy" message.
+`/etc/quickmind/settings.env`). The API sends the sandbox two jobs at once.
+A company can use both while no other company waits; when another company
+has a job waiting, the next free slot goes to it, so one company holds at
+most `SANDBOX_COMPANY_RUNS` (1 by default) while others wait, and at most
+`SANDBOX_COMPANY_WAITING` (5 by default) of the 10 waiting places. Both
+are set in `/etc/quickmind/settings.env`.
 
 Without the registry, put the image file in the bundle (see section 1):
 `quickmind-onprem-sandbox-<version>.tar.gz` from the **Sandbox image**
