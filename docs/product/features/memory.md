@@ -1,6 +1,6 @@
 # Memory
 
-Last updated: 2026-12-08 20:35 UTC
+Last updated: 2026-12-10 05:53 UTC
 Maintained by: EWP
 Status: draft
 
@@ -60,8 +60,9 @@ has not started:
 - Planned quality fixes: scrub secrets before sending, do not turn screen
   text into permanent preferences, summarise whole long chats, make deletes
   recoverable and make "forget" also remove attachments. Arabic keyword
-  search is built (switch `arabicText`, issue #120); notes search does not
-  normalize Arabic in the same way, behind the same switch.
+  search is built (switch `arabicText`, issue #120). Once any company on a
+  server turns `arabicText` on, the shared trigram search indexes add write
+  cost for every company on that server.
 - No company-wide memory switch and no clean-up when someone leaves. Both
   are planned.
 
