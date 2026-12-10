@@ -1,6 +1,6 @@
 # Sub-agents
 
-Last updated: 2026-12-08 19:30 UTC
+Last updated: 2026-12-10 06:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -30,7 +30,8 @@ steps of each part and one answer.
   combines them. The parts also get every other option of the lookup (for
   example the shared web page counter and its files and images). A data
   source job that a part starts in the background (long tasks) is handed back
-  with the lookup, so its answer is still added to the chat.
+  with the lookup, so its answer is still added to the chat. All parts share
+  one list of these jobs, so two parts do not start the same job twice.
 - With the tool catalogue (PR #207) the first offer is `findTools` and
   `splitLookup`. Each part has its own catalogue: it loads the tools it needs
   with `findTools` and then calls them.
@@ -77,10 +78,17 @@ steps of each part and one answer.
   the most one answer reads from data sources). A call that cannot start
   before the deadline fails and is reported.
 - At most 8 AI calls from parts run at once for one company
-  (`SUBAGENTS_MAX_PARALLEL`). A call that cannot start before the deadline
-  gives up.
+  (`SUBAGENTS_MAX_PARALLEL`, at most 64), and at most 32 on the whole server
+  (`SUBAGENTS_MAX_PARALLEL_TOTAL`, at most 256). A call takes its company slot
+  first, then a server slot. A call that cannot start before the deadline
+  gives up. A call that waited for a slot gets only the time left after the
+  wait; with half a second or less left it is not made and the part stops.
 - A part that fails or runs out of time is reported in the answer; the other
-  parts still count.
+  parts still count. A part is reported as out of time only when it stopped
+  because of the deadline, not when it ended on its own just before it.
+- Parts share the web page and image limits of the answer. A page and an
+  image are counted before they are fetched, so parts reading at the same
+  time stay within them.
 - The results of all parts together stay within the normal size limit; each
   part gets an equal share, and any cut is said.
 - Every AI call is recorded in the usage ledger. Calls made by parts have the
