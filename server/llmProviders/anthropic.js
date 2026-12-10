@@ -190,7 +190,7 @@ async function* _streamOnce(client, params, run, progress, { auth, maxRetries })
   }
 }
 
-async function complete({ auth, system, messages, model, maxTokens, cacheAt, onUsage, onFinish }) {
+async function complete({ auth, system, messages, model, maxTokens, cacheAt, onUsage, onFinish, signal }) {
   const client = _client(auth);
   let params = _params({ system, messages, model, maxTokens: _backgroundRoom(model, maxTokens), cacheAt, kind: 'background' });
   const content = [];
@@ -198,7 +198,7 @@ async function complete({ auth, system, messages, model, maxTokens, cacheAt, onU
   let final;
   try {
     for (let turn = 0; ; turn++) {
-      final = await client.messages.stream(params).finalMessage();
+      final = await client.messages.stream(params, signal ? { signal } : undefined).finalMessage();
       content.push(...(final.content || []));
       usage = F.addUsage(usage, final.usage);
       if (final.stop_reason !== 'pause_turn' || turn >= ANTHROPIC.pauseTurns) break;

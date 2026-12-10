@@ -372,6 +372,19 @@ describe('OpenAI', () => {
     await expect(onOpenAI(() => collect(G.llmStream('s', 'hi', 'google/gemini-2.5-flash')))).rejects.toMatchObject({ code: 'byok_no_credit' });
   });
 
+  it('a whole answer can be stopped by its caller on Anthropic and OpenAI (#213)', async () => {
+    const stopped = new AbortController();
+    stopped.abort();
+    replies = [sseResponse(antText(['late']))];
+    await expect(onAnthropic(() => G.llmCompletion('sys', 'hi', 'google/gemini-2.5-flash-lite', 40, { signal: stopped.signal }))).rejects.toThrow();
+    expect(calls.every((c) => !c.signal || c.signal.aborted)).toBe(true);
+    calls = [];
+    const live = new AbortController();
+    replies = [jsonResponse(200, { choices: [{ message: { content: 'ok' } }] })];
+    expect(await onOpenAI(() => G.llmCompletion('sys', 'hi', 'google/gemini-2.5-flash', 50, { signal: live.signal }))).toBe('ok');
+    expect(calls[0].signal).toBe(live.signal);
+  });
+
   it('background work and the tool loop run on OpenAI too', async () => {
     replies = [jsonResponse(200, { choices: [{ message: { content: 'A title' } }], usage: { prompt_tokens: 5, completion_tokens: 2 } })];
     expect(await onOpenAI(() => LLM.backgroundCompletion('sys', 'hi', { tier: 'lite' }))).toBe('A title');

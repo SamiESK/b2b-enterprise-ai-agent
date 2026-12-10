@@ -131,7 +131,7 @@ describe('one place decides which key a request sends', () => {
     const client = read('openrouterClient.js');
     expect(client).toMatch(/res\.status === 404 && model !== FALLBACK_MODEL && !paidByUser\(auth\)/);
     const llm = read('llmClient.js');
-    expect(llm.match(/if \(!_isOverload\(err\) \|\| fallback === primary \|\| paidByUser\(\)\) throw err;/g)).toHaveLength(2);
+    expect(llm.match(/if \(!_isOverload\(err\) \|\| fallback === primary \|\| paidByUser\(\)(?: \|\| \(signal && signal\.aborted\))?\) throw err;/g)).toHaveLength(2);
   });
 });
 

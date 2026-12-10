@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-07 20:35 UTC
+Last updated: 2026-12-10 06:00 UTC
 Maintained by: EWP
 Status: draft
 
@@ -42,6 +42,7 @@ details, limits and links to GitHub issues.
 | [Long tasks](long-tasks.md) | Data source jobs that take minutes run in the background; the answer is added to the chat | Off (switch off by default, #123) |
 | [Canvas](canvas.md) | A document beside the chat that the person and the agent change in place, with versions | Off (switch, step 1 of #185) |
 | [Brand kit](brand-kit.md) | The company's logo, colours, fonts and footer line in every file the agent makes | No kit set (server only) |
+| [File check](file-check.md) | The agent checks a Word, PDF or PowerPoint file it made and fixes it once before sending it | Off (switch; server update, and an app update for the app's history, #171, #213) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
 | [Server logs](server-logs.md) | Every server log in one place on the server, kept 30 days, searchable by the operator | Off (switch, server only, #6) |
 

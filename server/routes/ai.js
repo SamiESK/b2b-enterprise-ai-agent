@@ -1510,17 +1510,39 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         }
         const { brandKit: _brandKit, brandMissed: _brandMissed } = await require('../generatedFiles').brandFor(req.company ? req.company.id : null);
         const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };
-        const { buffer, mime, filename } = await generateFile(spec, _fileImages, _fileOpts);
-        require('../generatedFiles').keep(userId, spec, { filename, mime, buffer }).catch(() => {});
+        const { buffer: _firstBuffer, mime, filename } = await generateFile(spec, _fileImages, _fileOpts);
+        const _checkOn = req.company ? await companyFeatures.isOn(req.company.id, 'fileCheck').catch(() => false) : false;
+        const _left = _checkOn ? require('../fileCheck').leftSignal(res) : null;
+        const _checked = _checkOn
+          ? await require('../fileCheck').review({
+            spec,
+            file: { buffer: _firstBuffer, mime, filename },
+            images: _fileImages,
+            build: (s) => generateFile(s, _fileImages, _fileOpts),
+            ask: (sys, msg, { signal, onStart, onFinish } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', priority: 'high', userId, signal, onStart, onFinish }),
+            onFix: () => status('file_gen', 'Checking your file…'),
+            company: req.company.id,
+            signal: _left.signal,
+          }).finally(() => _left.done())
+          : null;
+        if (_checked) logger.info('ai', `File check: ${_checked.found} problem(s), fix round ${_checked.round}, ${_checked.fixed ? 'fixed file sent' : 'first file sent'}, ${_checked.problems.length} left`);
+        const buffer = _checked ? _checked.file.buffer : _firstBuffer;
+        const _sentSpec = _checked ? _checked.spec : spec;
+        if (_checked && _checked.fixed) fullResponse = require('../fileCheck').savedAnswer(fullResponse, _sentSpec);
+        require('../generatedFiles').keep(userId, _sentSpec, { filename, mime, buffer }).catch(() => {});
         const base64 = buffer.toString('base64');
         const size = buffer.length;
-        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec } })}\n\n`);
-        _made.file = { filename, size, spec };
+        res.write(`data: ${JSON.stringify({ type: 'file_ready', file: { filename, mime, base64, size, spec: _sentSpec, ...(_checked && _checked.fixed ? { fixed: true } : {}) } })}\n\n`);
+        _made.file = { filename, size, spec: _sentSpec };
         _wsSend('file', _SL.writeStep('file', _made.file, _wctx));
         const _madeNote = fileSpecGuard.madeNote(buffer);
         if (_madeNote) {
           if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: `\n\n${_madeNote}` })}\n\n`);
           fullResponse += `\n\n${_madeNote}`;
+        }
+        if (_checked && _checked.note) {
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: `\n\n${_checked.note}` })}\n\n`);
+          fullResponse += `\n\n${_checked.note}`;
         }
         if (_brandMissed) {
           const _brandNote = '\n\nThe company brand could not be loaded just now, so this file has the plain look. Ask again to get it with the brand.';

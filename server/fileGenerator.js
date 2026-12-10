@@ -1015,6 +1015,11 @@ function generateMarkdown(spec) {
 
 
 const PPTX_LIMITS = { slides: 60, bullets: 14, text: 1500, tableRows: 12, tableCols: 10, cell: 300, series: 8, points: 60 };
+const PPTX_SLIDE_CONTENT = Object.freeze({
+  any: Object.freeze(['body', 'bullets', 'chart', 'table', 'image', 'diagram']),
+  bignumber: Object.freeze(['number']),
+  twocolumns: Object.freeze(['left', 'right']),
+});
 const _PPT_CHARTS = { bar: 'bar', column: 'bar', col: 'bar', hbar: 'bar', line: 'line', area: 'area', pie: 'pie', doughnut: 'doughnut', donut: 'doughnut' };
 
 function _pptText(v, max = PPTX_LIMITS.text) {
@@ -1514,4 +1519,4 @@ async function generateFile(spec, images = [], opts = {}) {
   return { buffer, mime: MIME[type] || 'application/octet-stream', filename };
 }
 
-module.exports = { generateFile, generateMarkdown, generatePptx, PPTX_LIMITS };
+module.exports = { generateFile, generateMarkdown, generatePptx, PPTX_LIMITS, PPTX_SLIDE_CONTENT, pptSlidesOf: _pptSlidesOf };

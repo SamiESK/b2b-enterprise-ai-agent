@@ -31,16 +31,17 @@ function _modelsFor(tier) {
   return { primary: CHORE_MODEL, fallback: BACKGROUND_MODEL };
 }
 
-async function _completionWithFallback(systemPrompt, userMessage, maxTokens, { primary, fallback }) {
+async function _completionWithFallback(systemPrompt, userMessage, maxTokens, { primary, fallback }, signal, onFinish) {
   let usage = null;
   const onUsage = (u) => { usage = u; };
+  const opts = { onUsage, ...(signal ? { signal } : {}), ...(typeof onFinish === 'function' ? { onFinish } : {}) };
   try {
-    return { text: await llmCompletion(systemPrompt, userMessage, primary, maxTokens, { onUsage }), model: effectiveModelId(primary), usage };
+    return { text: await llmCompletion(systemPrompt, userMessage, primary, maxTokens, opts), model: effectiveModelId(primary), usage };
   } catch (err) {
-    if (!_isOverload(err) || fallback === primary || paidByUser()) throw err;
+    if (!_isOverload(err) || fallback === primary || paidByUser() || (signal && signal.aborted)) throw err;
     logger.warn('llm', `${primary} overloaded after retries — falling back to ${fallback}`);
     usage = null;
-    return { text: await llmCompletion(systemPrompt, userMessage, fallback, maxTokens, { onUsage }), model: fallback, usage };
+    return { text: await llmCompletion(systemPrompt, userMessage, fallback, maxTokens, opts), model: fallback, usage };
   }
 }
 
@@ -65,7 +66,7 @@ function _flat(x) {
   return String(x);
 }
 
-function _meterChore(userId, model, label, sys, input, output, usage, durationMs) {
+function _meterChore(userId, model, label, sys, input, output, usage, durationMs, status) {
   try {
     meterLLM(userId, {
       model,
@@ -75,15 +76,26 @@ function _meterChore(userId, model, label, sys, input, output, usage, durationMs
       inputText: _flat(sys) + ' ' + _flat(input),
       outputText: _flat(output),
       countRequest: false,
+      ...(status ? { status } : {}),
     });
   } catch (e) { }
 }
 
-function backgroundCompletion(systemPrompt, userMessage, { priority = 'normal', label = 'completion', tier = 'chore', userId } = {}) {
+function backgroundCompletion(systemPrompt, userMessage, { priority = 'normal', label = 'completion', tier = 'chore', userId, signal, onStart, onFinish } = {}) {
   const auth = currentLlmAuth();
   return runQueued(() => runWithLlmAuth(auth, async () => {
+    if (signal && signal.aborted) throw Object.assign(new Error('Stopped before it started'), { name: 'AbortError' });
+    if (typeof onStart === 'function') { try { onStart(); } catch { } }
     const _t0 = Date.now();
-    const { text, model, usage } = await _completionWithFallback(systemPrompt, userMessage, TOKENS.haiku, _modelsFor(tier));
+    const models = _modelsFor(tier);
+    let done;
+    try {
+      done = await _completionWithFallback(systemPrompt, userMessage, TOKENS.haiku, models, signal, onFinish);
+    } catch (err) {
+      if (signal && signal.aborted && userId !== undefined) _meterChore(userId, effectiveModelId(models.primary), label, systemPrompt, userMessage, '', null, Date.now() - _t0, 'stopped');
+      throw err;
+    }
+    const { text, model, usage } = done;
     if (userId !== undefined) _meterChore(userId, model, label, systemPrompt, userMessage, text, usage, Date.now() - _t0);
     return text;
   }), { priority, label });

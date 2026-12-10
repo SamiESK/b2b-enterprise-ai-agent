@@ -187,9 +187,9 @@ async function* stream({ auth, system, messages, model, web = false, maxTokens, 
   }
 }
 
-async function complete({ auth, system, messages, model, maxTokens, onUsage, onFinish }) {
+async function complete({ auth, system, messages, model, maxTokens, onUsage, onFinish, signal }) {
   const body = F.chatBody({ native: model.native, system, messages, maxTokens: maxTokens || TOKENS.sonnetStream, effort: _effort(model) });
-  const res = await _request(auth, '/chat/completions', body, model);
+  const res = await _request(auth, '/chat/completions', body, model, signal);
   const data = await res.json();
   const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
   if (!text) throw Object.assign(new Error('Empty response from OpenAI'), { status: 503, emptyResponse: true });

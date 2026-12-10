@@ -213,6 +213,8 @@ function register(deps) {
       let fullResult = "";
       let _turnSources = null;
       let _turnSaved = false;
+      let _turnFile = null;
+      const _fixedFile = require('../lib/fixedFile');
       const _turnPictures = require('./pictures').tracker();
       const _reply = () => ({ role: "assistant", content: fullResult, ts: Date.now(), ...(_turnSources && _turnSources.length ? { sources: _turnSources } : {}) });
       let intent = "general";
@@ -365,6 +367,7 @@ function register(deps) {
           sendToStrip("strip-stream-chunk", { chunk: event.content });
         } else if (event.type === "done") {
           if (_activeStreamAborted) break;
+          fullResult = _fixedFile.withFixedFile(fullResult, _turnFile);
           const displayResult = fullResult.replace(/\n?ACTION_JSON:\{[\s\S]*?\}\s*$/m, '').trimEnd();
           if (shouldPaste && (_assistantActed || require('./assistant').replyHasAssistantAction(fullResult))) shouldPaste = false;
           const _imgThumb = (Array.isArray(attachImages) && attachImages[0] && attachImages[0].data)
@@ -430,6 +433,9 @@ function register(deps) {
           sendToStrip("strip-premium-exhausted", { model: event.model, resetsAt: event.resetsAt, canBuy: !!event.canBuy });
         } else if (event.type === "file_ready") {
           console.log(`[file] file_ready received → forwarding to strip: ${event.file?.filename} (${event.file?.size} bytes)`);
+          _turnFile = event.file;
+          fullResult = _fixedFile.withFixedFile(fullResult, _turnFile);
+          if (_turnSaved && _fixedFile.keepInSaved(_turnFile, state.sessionMessages, state.lastConversation)) saveToChatHistory(scDisplay);
           sendToStrip("strip-file-ready", event.file);
         } else if (event.type === "reminder_created") {
           sendToStrip("strip-reminder-action", { action: event.type, reminder: event.reminder });
@@ -560,6 +566,7 @@ function register(deps) {
                 state.lastActiveConversationId = ev.conversationId;
                 sendToStrip("strip-conversation-saved", { conversationId: ev.conversationId });
               } else if (ev.type === 'done') {
+                fullResult = _fixedFile.withFixedFile(fullResult, _turnFile);
                 const displayResult = fullResult.replace(/\n?ACTION_JSON:\{[\s\S]*?\}\s*$/m, '').trimEnd();
                 if (_pendingUserMsg) state.lastConversation.push({ role: "user", content: _pendingUserMsg, ts: _pendingUserTs || Date.now() });
                 state.lastConversation.push(_reply());
@@ -593,6 +600,7 @@ function register(deps) {
         }
 
         if (!_resumed && !_stale()) {
+          fullResult = _fixedFile.withFixedFile(fullResult, _turnFile);
           const displayResult = fullResult.replace(/\n?ACTION_JSON:\{[\s\S]*?\}\s*$/m, '').trimEnd();
           if (_pendingUserMsg) state.lastConversation.push({ role: "user", content: _pendingUserMsg, ts: _pendingUserTs || Date.now() });
           state.lastConversation.push(_reply());
@@ -686,6 +694,7 @@ function register(deps) {
     };
     console.log(`[continue] the rest of a ${prior.length}-character answer`);
     let rest = '';
+    let _restFile = null;
     let done = false;
     let failed = null;
     const _alive = () => { if (!_activeStreamAborted && _streamGen === _myGen) sendToStrip('strip-stream-alive', {}); };
@@ -705,7 +714,7 @@ function register(deps) {
           sendToStrip('strip-stream-chunk', { chunk: ev.content || '' });
         } else if (ev.type === 'done') {
           done = true;
-          const whole = prior + rest;
+          const whole = require('../lib/fixedFile').withFixedFile(prior + rest, _restFile);
           _replaceAnswer(prior, whole);
           saveToChatHistory(state.lastScreenContext);
           sendToStrip('strip-stream-done', {
@@ -724,6 +733,7 @@ function register(deps) {
           failed = { message: 'The connection dropped before the rest came. Try again.' };
           break;
         } else {
+          if (ev.type === 'file_ready') _restFile = ev.file;
           _forwardAnswerWork(ev, sendToStrip);
         }
       }
