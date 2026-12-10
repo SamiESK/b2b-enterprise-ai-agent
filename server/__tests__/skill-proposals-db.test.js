@@ -63,8 +63,9 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     require('../companyFeatures').bust();
     await require('../companyFeatures').set(co, { skillProposals: true });
     const r = await P.capture({ companyId: co, userId: member, result: ok(), files: FILES }, { describe: describeIt });
-    expect(r).toMatchObject({ kept: true, repeat: false });
+    expect(r).toMatchObject({ kept: true, repeat: false, step: P.NOTICE_STEP });
     first = r.id;
+    expect(await r.described).toBe('Adds up an amount column by region from a CSV file.');
     const { rows } = await pool.query('SELECT * FROM skill_proposals');
     const all = JSON.stringify(rows);
     for (const bit of [REQUEST, 'Dana', 'Whitfield', 'Lakeside', '48213', 'North']) expect(all, bit).not.toContain(bit);
@@ -105,7 +106,8 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     const row = (await pool.query('SELECT program, columns FROM skill_proposals WHERE id = $1', [first])).rows[0];
     expect(row).toEqual({ program: null, columns: [] });
     await expect(P.approve(co, first, admin, { name: 'x', description: 'd' })).rejects.toMatchObject({ code: 'not_pending', status: 409 });
-    expect((await keep(member, ok())).why).toBe('approved');
+    const late = await keep(member, ok());
+    expect(late).toEqual({ kept: false, why: 'approved', id: first });
     await expect(pool.query('UPDATE company_skill_scripts SET script = $1', ['print(2)'])).rejects.toThrow(/cannot be changed/);
   });
 
@@ -174,10 +176,16 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     expect(t).toMatchObject({ status: 'rejected', description: '', seen: 0 });
     const row = (await pool.query('SELECT program, description FROM skill_proposals WHERE id = $1', [q.id])).rows[0];
     expect(row).toEqual({ program: null, description: null });
-    expect(await keep(member, ok('print(3)'), [])).toMatchObject({ kept: false, why: 'rejected' });
+    expect(await keep(member, ok('print(3)'), [])).toEqual({ kept: false, why: 'rejected', id: q.id });
     await expect(P.reject(co, q.id, admin)).rejects.toMatchObject({ code: 'not_pending' });
     await P.remove(co, q.id);
     expect((await keep(member, ok('print(3)'), [])).kept).toBe(true);
+  });
+
+  it('a program the table cannot hold is not kept and gives no step', async () => {
+    const long = `print(1)\n${'x = 1\n'.repeat(3400)}`;
+    await expect(keep(member, ok(long), [])).rejects.toThrow();
+    expect((await pool.query('SELECT count(*)::int AS n FROM skill_proposals WHERE char_length(program) > 20000')).rows[0].n).toBe(0);
   });
 
   it('pending proposals expire after the set number of days; decided ones stay', async () => {

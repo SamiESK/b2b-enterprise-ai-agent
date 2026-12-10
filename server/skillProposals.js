@@ -157,22 +157,19 @@ async function capture({ company = null, companyId = null, userId = null, result
   if (rows[0]) {
     if (rows[0].status !== 'pending') return { kept: false, why: rows[0].status, id: rows[0].id };
     await _seen(db, rows[0].id, uid);
-    return { kept: true, id: rows[0].id, repeat: true };
+    return { kept: true, id: rows[0].id, repeat: true, step: { ...NOTICE_STEP } };
   }
   const c = await db.query(`SELECT count(*)::int AS n FROM skill_proposals WHERE company_id = $1 AND status = 'pending'`, [cid]);
   if (((c.rows[0] && c.rows[0].n) || 0) >= PENDING_MAX) {
     logger.info('skill-proposals', `not kept: ${PENDING_MAX} proposals are already waiting for review`);
     return { kept: false, why: 'full' };
   }
-  let description = '';
-  try { description = await (deps.describe || describe)(p.program, { model, userId: uid }); }
-  catch (e) { logger.warn('skill-proposals', `no description: ${String(e && e.message).slice(0, 160)}`); }
   const ins = await db.query(
     `INSERT INTO skill_proposals (company_id, hash, kind, program, description, inputs, columns, outputs)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb)
      ON CONFLICT (company_id, hash) DO UPDATE SET last_seen = NOW()
      RETURNING id, status, (xmax = 0) AS fresh`,
-    [cid, p.hash, KINDS.includes(kind) ? kind : 'analysis', p.program, description || null,
+    [cid, p.hash, KINDS.includes(kind) ? kind : 'analysis', p.program, null,
       JSON.stringify(p.inputs), JSON.stringify(p.columns), JSON.stringify(p.outputs)]);
   const row = ins.rows[0];
   if (row.status !== 'pending') return { kept: false, why: row.status, id: row.id };
@@ -183,15 +180,21 @@ async function capture({ company = null, companyId = null, userId = null, result
       [row.id, uid]);
   }
   logger.info('skill-proposals', `${row.fresh ? 'new proposal' : 'seen again'} ${row.id} (${p.values} value${p.values === 1 ? '' : 's'} taken out, ${p.renamed} name${p.renamed === 1 ? '' : 's'} replaced)`);
-  return { kept: true, id: row.id, repeat: !row.fresh, values: p.values };
+  const described = row.fresh ? _describeLater(db, row.id, p.program, { model, userId: uid }, deps) : Promise.resolve(null);
+  return { kept: true, id: row.id, repeat: !row.fresh, values: p.values, step: { ...NOTICE_STEP }, described };
 }
 
-async function notice({ company = null, companyId = null, result = null, files = [] } = {}, deps = {}) {
-  const cid = _uuid(companyId || (company && company.id));
-  if (!cid || !result || !result.okRuns || typeof result.program !== 'string' || !result.program.trim()) return null;
-  if (!(await _switchOn(cid, deps.isOn))) return null;
-  const p = SS.prepare(result.program, files);
-  return p.program && !p.dataReasons.length ? { ...NOTICE_STEP } : null;
+async function _describeLater(db, id, program, { model, userId }, deps) {
+  try {
+    const description = await (deps.describe || describe)(program, { model, userId });
+    if (!description) return null;
+    await db.query(
+      `UPDATE skill_proposals SET description = $2 WHERE id = $1 AND status = 'pending' AND description IS NULL`, [id, description]);
+    return description;
+  } catch (e) {
+    logger.warn('skill-proposals', `no description: ${String(e && e.message).slice(0, 160)}`);
+    return null;
+  }
 }
 
 const COLS = `p.id, p.status, p.kind, p.program, p.description, p.inputs, p.columns, p.outputs,
@@ -363,5 +366,5 @@ async function forgetPerson(userId, { db = pool } = {}) {
 
 module.exports = {
   FEATURE, DAYS_DEFAULT, PENDING_MAX, DESC_MAX, INSTRUCTIONS, MESSAGES, DESCRIBE_TOOL, NOTICE_STEP, REVIEW_NOTE,
-  days, sweep, describe, describePrompt, capture, notice, view, list, get, cleanApproval, approve, reject, remove, forgetPerson,
+  days, sweep, describe, describePrompt, capture, view, list, get, cleanApproval, approve, reject, remove, forgetPerson,
 };

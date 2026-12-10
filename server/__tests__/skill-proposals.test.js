@@ -58,9 +58,23 @@ describe('capture', () => {
     const all = JSON.stringify(ins.params);
     expect(all).not.toContain('march');
     expect(all).not.toContain('North');
-    expect(ins.params[4]).toBe('Adds up an amount column from a CSV file.');
+    expect(ins.params[4]).toBe(null);
     expect(JSON.parse(ins.params[5])).toEqual(['CSV']);
     expect(JSON.parse(ins.params[6])).toEqual(['Amount']);
+    expect(await r.described).toBe('Adds up an amount column from a CSV file.');
+    const upd = db.log.find((q) => /^UPDATE skill_proposals SET description/.test(q.sql));
+    expect(upd.params).toEqual(['p1', 'Adds up an amount column from a CSV file.']);
+    expect(upd.sql).toContain("status = 'pending' AND description IS NULL");
+  });
+
+  it('does not wait for the description: the proposal is kept first and described after', async () => {
+    const db = fakeDb();
+    let done;
+    const r = await P.capture({ companyId: CO, userId: ME, result: OK, files: FILES }, { db, isOn: async () => true, describe: () => new Promise((ok) => { done = ok; }) });
+    expect(r).toMatchObject({ kept: true, id: 'p1', step: P.NOTICE_STEP });
+    expect(db.log.some((q) => /^UPDATE skill_proposals SET description/.test(q.sql))).toBe(false);
+    done('Adds up a column.');
+    expect(await r.described).toBe('Adds up a column.');
   });
 
   it('keeps the proposal without a description when the description call fails', async () => {
@@ -68,6 +82,8 @@ describe('capture', () => {
     const r = await P.capture({ companyId: CO, userId: ME, result: OK, files: FILES }, { db, isOn: async () => true, describe: async () => { throw new Error('down'); } });
     expect(r.kept).toBe(true);
     expect(db.log.find((q) => /INSERT INTO skill_proposals/.test(q.sql)).params[4]).toBe(null);
+    expect(await r.described).toBe(null);
+    expect(db.log.some((q) => /^UPDATE skill_proposals SET description/.test(q.sql))).toBe(false);
   });
 });
 
@@ -134,13 +150,50 @@ describe('a program that may hold data', () => {
 });
 
 describe('telling the person', () => {
-  it('gives a fixed step only when the switch is on and the program would be kept', async () => {
-    const on = { isOn: async () => true };
-    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, on)).toEqual({ ...P.NOTICE_STEP });
-    expect(await P.notice({ companyId: CO, result: OK, files: FILES }, { isOn: async () => false })).toBe(null);
-    expect(await P.notice({ companyId: CO, result: { okRuns: 0 }, files: FILES }, on)).toBe(null);
-    expect(await P.notice({ companyId: CO, result: { ...OK, program: `ages = [${AGES}]` }, files: FILES }, on)).toBe(null);
-    expect(await P.notice({ result: OK, files: FILES }, on)).toBe(null);
+  const on = (db) => ({ db, isOn: async () => true, describe: async () => 'd' });
+  const dbWith = (answer) => {
+    const db = fakeDb();
+    const base = db.query;
+    db.query = async (sql, params) => (answer(sql) || base(sql, params));
+    return db;
+  };
+
+  it('gives the fixed step only with a proposal that was kept', async () => {
+    const r = await P.capture({ companyId: CO, userId: ME, result: OK, files: FILES }, on(fakeDb()));
+    expect(r).toMatchObject({ kept: true, step: { ...P.NOTICE_STEP } });
+    const again = await P.capture({ companyId: CO, userId: ME, result: OK, files: FILES },
+      on(dbWith((sql) => (/^SELECT id, status FROM skill_proposals/.test(sql) ? { rows: [{ id: 'p1', status: 'pending' }] } : null))));
+    expect(again).toMatchObject({ kept: true, repeat: true, step: { ...P.NOTICE_STEP } });
+    expect(await P.capture({ companyId: CO, result: OK, files: FILES }, { db: fakeDb(), isOn: async () => false })).not.toHaveProperty('step');
+    expect(await P.capture({ companyId: CO, result: { ...OK, program: `ages = [${AGES}]` }, files: FILES }, on(fakeDb()))).not.toHaveProperty('step');
+    expect(P).not.toHaveProperty('notice');
+  });
+
+  for (const status of ['approved', 'rejected']) {
+    it(`gives no step when the same program was already ${status}`, async () => {
+      const db = dbWith((sql) => (/^SELECT id, status FROM skill_proposals/.test(sql) ? { rows: [{ id: 'p1', status }] } : null));
+      const r = await P.capture({ companyId: CO, userId: ME, result: OK, files: FILES }, on(db));
+      expect(r).toEqual({ kept: false, why: status, id: 'p1' });
+      expect(db.log.some((q) => /INSERT INTO skill_proposals/.test(q.sql))).toBe(false);
+    });
+
+    it(`gives no step when the program was ${status} while it was being kept`, async () => {
+      const db = dbWith((sql) => (/^\s*INSERT INTO skill_proposals/.test(sql) ? { rows: [{ id: 'p1', status, fresh: false }] } : null));
+      expect(await P.capture({ companyId: CO, userId: ME, result: OK, files: FILES }, on(db))).toEqual({ kept: false, why: status, id: 'p1' });
+    });
+  }
+
+  it(`gives no step when ${P.PENDING_MAX} proposals already wait`, async () => {
+    const db = dbWith((sql) => (/count\(\*\)/.test(sql) ? { rows: [{ n: P.PENDING_MAX }] } : null));
+    expect(await P.capture({ companyId: CO, userId: ME, result: OK, files: FILES }, on(db))).toEqual({ kept: false, why: 'full' });
+    expect(db.log.some((q) => /INSERT INTO skill_proposals/.test(q.sql))).toBe(false);
+  });
+
+  it('gives no step when the proposal cannot be stored', async () => {
+    const db = dbWith((sql) => { if (/^\s*INSERT INTO skill_proposals/.test(sql)) throw new Error('new row violates check constraint'); return null; });
+    let asked = false;
+    await expect(P.capture({ companyId: CO, userId: ME, result: OK, files: FILES }, { db, isOn: async () => true, describe: async () => { asked = true; return 'd'; } })).rejects.toThrow(/check constraint/);
+    expect(asked).toBe(false);
   });
 });
 
@@ -236,10 +289,11 @@ describe('wiring', () => {
   const read = (f) => readFileSync(path.resolve(HERE, '..', f), 'utf8');
   it('the chat route keeps a proposal after a calculation and hands a loaded skill\'s program to it', () => {
     const ai = read('routes/ai.js');
-    expect(ai).toContain("require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files,");
+    expect(ai).toContain("const _kept = await require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files,");
     expect(ai).toContain('program: _skill && _skill.script ? _skill.script.code : null');
-    expect(ai).toContain("const _kept = await require('../skillProposals').notice({ company: req.company, result: _an.result, files: _an.files }).catch(() => null);");
-    expect(ai).toContain("if (_kept) _sse({ type: 'step', step: _kept });");
+    expect(ai).toContain("logger.warn('ai', `[skill-proposals] not kept: ${e.message}`); return null; });");
+    expect(ai).toContain("if (_kept && _kept.kept === true) _sse({ type: 'step', step: _kept.step });");
+    expect(ai).not.toContain('.notice(');
   });
 
   it('a person\'s proposals go when the account goes and with "wipe all data"', () => {

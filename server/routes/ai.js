@@ -1017,9 +1017,8 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
               });
               _analysisCtx = _an.context;
               _analysisCharts = [..._analysisCharts, ..._an.charts];
-              require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files, model: modelId || require('../modelTable').DEFAULTS.companySmart }).catch((e) => logger.warn('ai', `[skill-proposals] not kept: ${e.message}`));
-              const _kept = await require('../skillProposals').notice({ company: req.company, result: _an.result, files: _an.files }).catch(() => null);
-              if (_kept) _sse({ type: 'step', step: _kept });
+              const _kept = await require('../skillProposals').capture({ company: req.company, userId, result: _an.result, files: _an.files, model: modelId || require('../modelTable').DEFAULTS.companySmart }).catch((e) => { logger.warn('ai', `[skill-proposals] not kept: ${e.message}`); return null; });
+              if (_kept && _kept.kept === true) _sse({ type: 'step', step: _kept.step });
               if (_an.result && _an.result.background) {
                 _analysisCtx = await require('../longTaskCalc').startFromAnalysis(_an, {
                   userId, companyId: req.company.id, conversationId: await _jobConv(), request: command,
