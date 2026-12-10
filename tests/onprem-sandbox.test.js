@@ -515,6 +515,33 @@ describe('the sandbox image', () => {
     expect(WORKFLOW).toMatch(/the sandbox has a network/);
   });
 
+  it('takes system packages from one dated Debian snapshot, signatures checked, and leaves no GPL library or broken package record', () => {
+    expect(DOCKERFILE).toMatch(/^ARG DEBIAN_SNAPSHOT=\d{8}T\d{6}Z$/m);
+    expect(DOCKERFILE).toMatch(/rm \/etc\/apt\/sources\.list\.d\/debian\.sources/);
+    expect(DOCKERFILE).toMatch(/URIs: http:\/\/snapshot\.debian\.org\/archive\/debian\/%s/);
+    expect(DOCKERFILE).toMatch(/URIs: http:\/\/snapshot\.debian\.org\/archive\/debian-security\/%s/);
+    expect(DOCKERFILE.match(/Check-Valid-Until: no\\nSigned-By: \/usr\/share\/keyrings\/debian-archive-keyring\.gpg/g)).toHaveLength(2);
+    expect(DOCKERFILE).toMatch(/Acquire::Retries "8"/);
+    expect(DOCKERFILE).not.toMatch(/force-depends|allow-unauthenticated|trusted=yes|AllowUnauthenticated/);
+    expect(DOCKERFILE.match(/^FROM base/gm)).toHaveLength(2);
+    expect(DOCKERFILE).toMatch(/test -z "\$\(dpkg --audit\)"/);
+    expect(DOCKERFILE).toMatch(/&& apt-get check/);
+    expect(DOCKERFILE).toMatch(/grep -E '\^\(libx265\|libgd3\|libheif\)'/);
+    expect(DOCKERFILE).toMatch(/-name 'libx265\*' -o -name 'libgd\.so\*' -o -name 'libheif\*'/);
+    const final = DOCKERFILE.slice(DOCKERFILE.lastIndexOf('\nFROM base\n'));
+    expect(final).not.toMatch(/libgvc6=|fonts-noto-core=|gcc=/);
+    for (const l of DOCKERFILE.split('\n').filter((x) => /^ {6}[a-z]/.test(x) && /=/.test(x))) {
+      for (const pkg of l.trim().replace(/ \\$/, '').split(' ')) expect(pkg, pkg).toMatch(/^[a-z0-9.+-]+=[0-9][0-9a-z.:+~-]*$/);
+    }
+  });
+
+  it('CI also runs the library tests inside the image, and builds and tests every week without publishing', () => {
+    expect(WORKFLOW).toMatch(/python -I \/tests\/test_libs\.py/);
+    expect(WORKFLOW).toMatch(/a library test was skipped inside the image/);
+    expect(WORKFLOW).toMatch(/^ {2}schedule:\n {4}- cron: '17 3 \* \* 1'$/m);
+    expect(WORKFLOW).not.toMatch(/secrets\.(?!GITHUB_TOKEN)/);
+  });
+
   it('publishes only from a sandbox-v tag on a commit of dev, behind the sandbox-publish environment; never by hand', () => {
     expect(WORKFLOW).not.toMatch(/workflow_dispatch/);
     expect(WORKFLOW).toMatch(/^ {4}tags: \['sandbox-v\*'\]$/m);

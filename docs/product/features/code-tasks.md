@@ -6,11 +6,12 @@ Status: draft
 
 ## What it does
 The agent can make a picture or a file by writing a short program and running
-it in the sandbox on the company's server: a QR code, a drawing, a PDF, a
-Word, Excel or PowerPoint file, a CSV or a text file. This covers requests
-that have no tool of their own and that the agent cannot write as plain text.
-The program can also work on the files the user attached: merge two PDFs,
-split a PDF, turn a Word file into a PDF, resize or stamp a picture.
+it in the sandbox on the company's server: a QR code, a drawing, a diagram,
+a map, a designed page as a PDF or a picture, a Word, Excel or PowerPoint
+file, a CSV or a text file. This covers requests that have no tool of their
+own and that the agent cannot write as plain text. The program can also
+work on the files the user attached: merge two PDFs, split a PDF, turn a
+Word file into a PDF, resize or stamp a picture.
 
 ## Who uses it and when
 Users who ask for something that has to be built by a program, for example
@@ -83,8 +84,27 @@ PDFs" or "add a watermark to this picture".
 - Every accepted file reaches the user as a normal generated file (its own
   download card, kept 24 hours on the server like other generated files), up
   to 5 files in one answer.
-- Libraries in the sandbox: pillow, matplotlib, qrcode, reportlab, pypdf,
-  python-docx, python-pptx, openpyxl, pandas and numpy.
+- Everything the program can use is installed in the sandbox image in
+  advance (image 1.4.0). Nothing is downloaded or installed when a request
+  runs. When a request needs a library that is not there, the answer says so
+  and names it.
+- Libraries: pillow, matplotlib, seaborn, qrcode, python-barcode, reportlab,
+  pypdf, pdfplumber, python-docx, python-pptx, openpyxl, xlsxwriter, pandas,
+  numpy, scipy, scikit-learn, statsmodels, sympy, networkx, duckdb,
+  beautifulsoup4, lxml, jinja2, tabulate, shapely and pyshp.
+- Designed pages: the program writes a page in HTML and CSS and WeasyPrint
+  turns it into a PDF or a PNG picture. There is no JavaScript. A page can
+  load only `data:` URLs and files in the job's own folder.
+- Diagrams: Graphviz draws a diagram from DOT text as SVG, PNG or PDF.
+- Maps: country borders (1:50m) and first-level regions (1:10m) from Natural
+  Earth are in the image. The answer says that the borders come from Natural
+  Earth and are not official.
+- Arabic text: the Noto Sans, Noto Naskh Arabic and Noto Sans Arabic fonts
+  are in the image. HTML pages and Graphviz pictures join the letters and
+  order them right to left by themselves. For matplotlib, pillow and
+  reportlab a helper does it.
+- The list of everything added, with versions, licences and sizes, is in
+  `infra/sandbox/THIRD_PARTY.md`.
 - Nothing runs on the user's PC.
 - Outside services: the AI provider writes the program; the program runs only
   in the sandbox on the server.
@@ -92,7 +112,7 @@ PDFs" or "add a watermark to this picture".
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.3.0 or later (the first image with output and input files), which is published with the next sandbox release. |
+| All clients | Off | | The `codeTasks` switch is off unless set. It needs sandbox image 1.4.0 (the first published image with output and input files, and with designed pages, diagrams, maps, Arabic text and the wider library set), which is published with the next sandbox release. |
 
 ## Limits and known issues
 - What the app sends decides what a program can work on:
@@ -148,19 +168,35 @@ PDFs" or "add a watermark to this picture".
   the 10 waiting places (`SANDBOX_COMPANY_WAITING`). Past that, or after a
   minute of waiting, a run gets the "busy" message.
 - One sandbox use per answer: either a calculation or a program, not both.
-- No map or boundary data, no HTML to PDF renderer and no extra fonts yet.
-  Arabic and other joined or right-to-left scripts may not draw correctly in
-  pictures and PDFs.
+- Maps have country and first-level region borders only: no streets, no
+  cities, no satellite pictures. Disputed borders are drawn the way Natural
+  Earth draws them.
+- The page renderer runs no JavaScript and cannot open a web address, so a
+  page cannot use web fonts or pictures from the internet.
+- A program cannot start another program. Graphviz therefore runs inside
+  the program through a helper, and the `dot` command does not run.
+- Arabic is joined in matplotlib, pillow and reportlab only when the program
+  uses the helper. Other joined scripts (for example Devanagari) are drawn
+  correctly in HTML pages only, and only if one of the fonts has the script.
+- The image is larger: about 1.35 GB on the server's disk, up from 562 MB.
 - Made files carry no outside links. A PDF with a web link, or an Office
   file with a web link, is refused even though a link only opens when
   clicked. The refusal says that links are not allowed in made PDF files,
   and the program can write the address as plain text instead. Links
   inside the file (a table of contents, bookmarks) are fine.
+- A designed page (`html_to_pdf`) keeps the words of a link and drops the
+  link itself when it points at a web address, a mail address or a file, so
+  the PDF is not refused. The program writes the address in the text when
+  the reader needs it. Links inside the page stay. `plain_pdf` leaves links
+  as they are, so a PDF that has outside links is still refused.
 - A PDF saved with compressed object streams or a cross-reference stream is
-  refused. The libraries in the sandbox (reportlab, matplotlib, pypdf) write
-  plain files by default, with outlines, embedded fonts, pictures and form
-  fields too. A pypdf incremental save (`PdfWriter(..., incremental=True)`)
-  adds a cross-reference stream and is refused: save the whole file.
+  refused. reportlab, matplotlib and pypdf write plain files by default,
+  with outlines, embedded fonts, pictures and form fields too. WeasyPrint
+  and the Graphviz PDF output write object streams, so `html_to_pdf` and
+  `dot_to` rewrite the PDF with pypdf inside the job before it is checked,
+  and `plain_pdf("name.pdf")` does the same for any other PDF. A pypdf
+  incremental save (`PdfWriter(..., incremental=True)`) adds a
+  cross-reference stream and is refused: save the whole file.
 - The PDF check reads the whole file, picture data included, so a PDF with
   a lot of picture data can be refused by mistake when that data happens to
   spell a short action name (`/JS`, `/AA`, `/3D`). In a test with reportlab,
@@ -175,6 +211,6 @@ PDFs" or "add a watermark to this picture".
   data analysis (`sandbox`).
 
 ## Related
-- #182, #166, #220, the impact review "General sandbox" (PR #191)
+- #182, #168, #172, #166, #220, the impact review "General sandbox" (PR #191)
 - ADR 0048 (sandbox under gVisor), ADR 0038 (the model decides), ADR 0045 (no silent cuts)
 - [Data analysis](data-analysis.md), [Files](files.md), [Company switches](company-switches.md)

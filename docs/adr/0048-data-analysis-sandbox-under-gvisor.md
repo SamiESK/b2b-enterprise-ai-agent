@@ -2,7 +2,7 @@
 
 Date: 2026-12-04 · Status: Proposed (not yet reviewed by Sami)
 
-Last updated: 2026-12-07 22:30 UTC
+Last updated: 2026-12-10 05:48 UTC
 
 ## Context
 
@@ -185,6 +185,12 @@ reach outside the file when it is opened (#220):
   comments, name escapes) that has a work budget; past the budget the file
   is refused. Web links (`/URI`) stay refused: made files carry no outside
   links.
+  WeasyPrint and the Graphviz PDF output write object streams, so the
+  helpers `html_to_pdf` and `dot_to` rewrite their PDF with pypdf inside
+  the job, and `plain_pdf` does it for any other PDF. `html_to_pdf` and
+  `dot_to` also drop link annotations that point outside the page (web,
+  mail, file), so the words stay and the PDF is not refused; links inside
+  the page stay.
 - SVG: a script or a reference outside the file (`url(` to anything but
   `#`, and any `image-set(`).
 - CSV: a file is not refused for its cells. A cell that starts with `=`,
@@ -232,3 +238,100 @@ a job can attack, but only inside the same walls.
 The `codeTasks` company switch is separate from `dataAnalysis` and off
 unless set.
 
+## Addendum, 2026-12-07: libraries are installed in advance (image 1.4.0)
+
+Code tasks need more than the first library set: designed pages (#168),
+diagrams (#172), maps and Arabic text (#182). The decision is to put a
+broad, reviewed set into the image in advance. Nothing is downloaded or
+installed when a request runs, and the sandbox still has no network. A
+request that needs something the image lacks is told so.
+
+What image 1.4.0 adds:
+
+- Libraries: scipy, scikit-learn, statsmodels, sympy, networkx, seaborn,
+  duckdb, pdfplumber, beautifulsoup4, jinja2, tabulate, python-barcode,
+  arabic-reshaper and python-bidi, with the dependencies they need.
+- HTML to PDF and PNG: WeasyPrint with Pango, HarfBuzz and fontconfig. A PDF
+  page becomes a PNG through PDFium, which pdfplumber already brings.
+- Diagrams: Graphviz and the `graphviz` Python package.
+- Maps: Natural Earth 5.1.2 countries (1:50m) and first-level regions
+  (1:10m) in `/opt/naturalearth`, read with pyshp and shapely. geopandas was
+  left out: it adds about 146 MB against 10 MB.
+- Fonts: Noto Sans, Noto Naskh Arabic and Noto Sans Arabic.
+- `sandbox_tools.py`, a small helper module for jobs.
+
+Python packages are pinned by hash and the map files by commit and SHA-256.
+System packages are pinned by version and come from one dated Debian
+snapshot (see "Updating the image's system packages" below), so the same
+commit builds the same image. Versions, licences and sizes are in
+`infra/sandbox/THIRD_PARTY.md`. The image grows from 562 MB to 1.35 GB.
+
+Why the isolation is unchanged:
+
+- gVisor, no network, the read-only file system, the per-job user, the
+  seccomp filter, the limits (30 seconds, 1 GB, 2 processes or threads) and
+  the checks on returned files are the same. `bootstrap.py` is not changed.
+  `runner.py` gets one more environment variable for the job
+  (`JOBLIB_MULTIPROCESSING=0`, which stops a warning).
+- A job still cannot start a child process, so the `dot` program is not
+  used. `sandbox_tools.dot_to` loads the Graphviz libraries into the job's
+  own process. With the audit hook off, `dot` as a child also fails: it is
+  the job's second process and its first thread would be a third.
+- Pango starts two short threads for every font lookup, which is one more
+  than a job may have. The limit was not raised. A small library
+  (`pango_threads.c`, loaded before Pango) runs these two lookups on the
+  calling thread. After a page or a diagram is drawn the job has one thread
+  (tested).
+- WeasyPrint's default loader is replaced in the image by one that reads
+  only `data:` URLs and files inside the job's folder, and never opens a
+  network address. `sandbox_tools.html_to_pdf` uses it, and so does a
+  program that calls WeasyPrint directly without naming a loader. A program
+  can pass its own loader; it is then still bound by the job's walls: no
+  network, and only the files the job's own user may read.
+- WeasyPrint needs cffi. With cffi a job can call native code without
+  passing the Python audit hook (the hook stops `ctypes`, child processes
+  and sockets at the Python level). The hook was never the wall: the
+  isolation tests have always run with the hook off. A new test calls
+  `socket`, `fork`, `unshare`, `memfd_create` and `shmget` through cffi
+  inside a job and checks that the kernel-level walls answer as before.
+- More code in the image is more code a job can attack, but only inside the
+  same walls. No GPL, AGPL or SSPL library is linked. Debian's `libgvc6`
+  package needs libgd, which brings libx265 (GPL-2.0), so that package is
+  installed only in a builder stage. The image gets Graphviz's main library,
+  four plugins (core, dot, neato, pango) and the `dot` program copied from
+  there, without the gd plugin. The build fails if libx265, libgd or libheif
+  is in the image, and if `dpkg --audit` or `apt-get check` reports a
+  problem.
+
+Tests: `infra/sandbox/test_libs.py` runs inside the image in CI, under runsc
+and under runc, with the server's container settings. Every job goes through
+the runner as its own user, and every result comes back through the checks
+on returned files.
+
+### Updating the image's system packages
+
+The system packages come from `snapshot.debian.org` at one fixed date. The
+date is `DEBIAN_SNAPSHOT` at the top of `infra/sandbox/Dockerfile`
+(`20261123T000000Z`, the date the base Python image itself was built from).
+Both stages of the build use it. Package signatures are still checked with
+Debian's keyring; only the "this list is too old" check is off, because a
+snapshot is old on purpose.
+
+To move it forward, in a pull request of its own:
+
+1. Set `DEBIAN_SNAPSHOT` to the new date. When the base image
+   (`PYTHON_IMAGE`) is raised too, use the date written in its
+   `/etc/apt/sources.list.d/debian.sources`.
+2. Build. A pinned version that the new date no longer has stops the build
+   with the package's name. Raise that pin to the version the snapshot has
+   (`apt-cache policy <package>` in the base stage shows it).
+3. Check that the build's own checks pass (no libx265, libgd or libheif,
+   `dpkg --audit`, `apt-get check`) and that `test_runner.py` and
+   `test_libs.py` pass under runsc and under runc. CI does both.
+4. Update the versions and sizes in `infra/sandbox/THIRD_PARTY.md`, raise
+   `infra/sandbox/VERSION`, and note the change in the changelog.
+
+A weekly CI run (Monday 03:17 UTC, `sandbox-image.yml`) builds the image
+from `dev` and runs the same tests. It publishes nothing. It shows whether
+the snapshot, PyPI, the map files and the pinned gVisor release can still be
+fetched, and whether the tests still pass on GitHub's current runners.

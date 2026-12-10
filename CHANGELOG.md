@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-07  Sandbox image 1.4.0: more libraries, Arabic text, HTML to PDF, diagrams, maps
+- Requested by: GOFSCO
+- Area: server | infra | docs
+- Needs: server update | sandbox image 1.4.0, published with the next sandbox release (about 1.35 GB on disk, up from 562 MB)
+- Effect: with code tasks on, the agent can make a designed page as a PDF or a picture (HTML and CSS), a Graphviz diagram, a map with country and region borders (Natural Earth; the answer says the borders are not official), and charts and PDFs with Arabic text joined and right to left. More libraries are there for calculations and files (scipy, scikit-learn, statsmodels, sympy, networkx, seaborn, duckdb, pdfplumber and others). Everything is installed in the image in advance: nothing is downloaded when a request runs, and when a library is missing the answer says so. The sandbox's isolation is unchanged. Licences and sizes are in `infra/sandbox/THIRD_PARTY.md` (#182, #168, #172). The image's system packages come from one dated Debian snapshot, so the same commit builds the same image, and a weekly CI run builds and tests the image without publishing it.
+- Pull request: #202
+
 ### 2026-12-07  Code tasks: attached files go into the job, every made file comes back
 - Requested by: GOFSCO
 - Area: server | desktop | infra | docs
