@@ -508,6 +508,32 @@ function _pdfBidiLayout(doc, segs, bx, { rtl, width, size, lineGap = 3 }) {
     cur.items.push(it); cur.w += it.w;
   });
   if (cur) words.push(cur);
+  const widthOf = (it, text) => { doc.font(it.font).fontSize(size); return doc.widthOfString(text, it.arabic ? { features: _arPdfFeatures() } : {}); };
+  const split = (wd) => {
+    const out = [];
+    let part = { space: false, items: [], w: 0 };
+    for (const it of wd.items) {
+      const clusters = [];
+      for (const ch of it.text) {
+        if (clusters.length && _isMark(ch.codePointAt(0))) clusters[clusters.length - 1] += ch;
+        else clusters.push(ch);
+      }
+      let piece = '', pw = 0;
+      const put = () => {
+        if (piece) { const w = widthOf(it, piece); part.items.push({ ...it, text: piece, w }); part.w += w; }
+        piece = ''; pw = 0;
+      };
+      for (const c of clusters) {
+        const cw = widthOf(it, c);
+        if (part.w + pw + cw > width && (part.items.length || piece)) { put(); out.push(part); part = { space: false, items: [], w: 0 }; }
+        piece += c; pw += cw;
+      }
+      put();
+    }
+    if (part.items.length) out.push(part);
+    return out;
+  };
+  const fitted = words.flatMap((wd) => (!wd.space && wd.w > width ? split(wd) : [wd]));
   const lines = [];
   let line = [], lw = 0;
   const flush = () => {
@@ -516,7 +542,7 @@ function _pdfBidiLayout(doc, segs, bx, { rtl, width, size, lineGap = 3 }) {
     if (line.length) lines.push(line);
     line = []; lw = 0;
   };
-  for (const wd of words) {
+  for (const wd of fitted) {
     if (wd.space) { if (line.length) { line.push(...wd.items); lw += wd.w; } continue; }
     if (line.length && lw + wd.w > width) flush();
     line.push(...wd.items); lw += wd.w;
@@ -1519,10 +1545,11 @@ function _pptBrandTheme(base, brand) {
   };
 }
 
-function _pptMasters(pptx, theme, box) {
+function _pptMasters(pptx, theme, box, dir = null) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const footer = [];
-  if (theme.footer.text) footer.push({ text: { text: theme.footer.text, options: { x: box.m, y: box.H - 0.5, w: box.W * 0.6, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted } } });
+  const ft = theme.footer.text;
+  if (ft) footer.push({ text: { text: ft, options: { x: box.m, y: box.H - 0.5, w: box.W * 0.6, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted, ...(dir && _isRtl(dir, ft) ? { align: 'right' } : {}), ...(dir && _hasArabic(ft) ? { fontFace: _PPT_AR_FONT, lang: 'ar-SA' } : {}) } } });
   const num = theme.footer.slideNumber ? { x: box.W - box.m - 0.8, y: box.H - 0.5, w: 0.8, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted, align: 'right' } : undefined;
   pptx.defineSlideMaster({ title: 'QM_TITLE', background: { color: C.titleBackground }, objects: _pptLogoObject(theme, box, 'title') });
   pptx.defineSlideMaster({ title: 'QM_SECTION', background: { color: C.sectionBackground }, objects: [..._pptLogoObject(theme, box, 'section'), ...footer.map((o) => ({ text: { ...o.text, options: { ...o.text.options, color: C.sectionText } } }))], ...(num ? { slideNumber: { ...num, color: C.sectionText } } : {}) });
@@ -1747,8 +1774,8 @@ async function generatePptx(spec, images = [], { theme } = {}) {
   pptx.title = _pptText(spec.title, 200) || 'Presentation';
   pptx.theme = { headFontFace: th.fonts.heading, bodyFontFace: th.fonts.body };
   const box = _pptBox(th);
-  _pptMasters(pptx, th, box);
   const dir = _direction(spec);
+  _pptMasters(pptx, th, box, dir);
   const texts = [];
 
   const usedImages = new Set();

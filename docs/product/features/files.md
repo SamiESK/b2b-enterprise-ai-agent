@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-08 20:35 UTC
+Last updated: 2026-12-10 05:53 UTC
 Maintained by: EWP
 Status: draft
 
@@ -124,7 +124,11 @@ ready-made report or deck.
   there too once the app is rebuilt. Slide layouts are not mirrored. The PDF
   orders mixed Arabic and English lines with a simple rule (Arabic words
   right-to-left, English words and numbers left-to-right), not the full
-  Unicode bidirectional algorithm.
+  Unicode bidirectional algorithm. A word wider than its line or table cell,
+  such as a long link, is split by letters onto the next line. A brand
+  footer line on slides is right-aligned in Arial with the Arabic language,
+  but its paragraph is not marked right-to-left, so mixed Arabic, English
+  and numbers in it can show in another order.
 - Calculations and charts from attached data need [data analysis](data-analysis.md),
   which is off for now.
 

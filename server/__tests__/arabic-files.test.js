@@ -147,6 +147,28 @@ describe('PowerPoint files with Arabic', () => {
       expect(await zip.file(n).async('string'), n).not.toMatch(/rtl="1"|lang="ar-SA"/);
     }
   });
+
+  it('an Arabic brand footer is right-aligned in Arial with the Arabic language; an English one, or one without a direction, is as before', async () => {
+    const footerOf = async (s, footer) => {
+      const f = await generateFile(s, [], { brandKit: { footer } });
+      const zip = await JSZip.loadAsync(f.buffer);
+      const xmls = await Promise.all(Object.keys(zip.files).filter((x) => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(x)).map((n) => zip.file(n).async('string')));
+      return xmls.map((x) => x.match(new RegExp(`<a:p>(?:(?!</a:p>)[\\s\\S])*${footer}[\\s\\S]*?</a:p>`))).filter(Boolean).map((m) => m[0]);
+    };
+    const ar = await footerOf(spec, 'سري للاستخدام الداخلي');
+    expect(ar.length).toBeGreaterThan(0);
+    for (const p of ar) {
+      expect(p).toMatch(/algn="r"/);
+      expect(p).toContain('lang="ar-SA"');
+      expect(p).toContain('typeface="Arial"');
+    }
+    const en = await footerOf(spec, 'Internal use only');
+    expect(en.length).toBeGreaterThan(0);
+    for (const p of en) expect(p).not.toMatch(/algn="r"|ar-SA|typeface="Arial"/);
+    const off = await footerOf({ ...spec, direction: undefined }, 'سري للاستخدام الداخلي');
+    expect(off.length).toBeGreaterThan(0);
+    for (const p of off) expect(p).not.toMatch(/algn="r"|ar-SA|typeface="Arial"/);
+  });
 });
 
 describe('Excel files with Arabic', () => {
@@ -206,6 +228,27 @@ describe('PDF files with Arabic', () => {
     expect(run.glyphs.some((g) => /dot/.test(g.name || ''))).toBe(false);
     expect(run.glyphs.every((g) => g.id !== 0)).toBe(true);
     expect(run.direction).toBe('rtl');
+  });
+
+  it('a word wider than its table cell, a long link or a long Arabic word, is split by letters and stays inside its cell', async () => {
+    const url = 'https://example.com/a/very/long/path/that/keeps/going/without/any/space/so/it/cannot/wrap/index.html?x=1&y=2';
+    const ar = 'والمستشفياتوالمراكزالصحيةوالعياداتالتخصصيةوالمختبراتالمركزيةوالصيدليات';
+    const f = await generateFile({ type: 'pdf', direction: 'auto', title: 'T', sections: [{ heading: 'H', table: { headers: ['Link', 'Note', 'Third'], rows: [[url, 'short', 'x'], [ar, 'قصير', 'y']] } }] });
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(f.buffer), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+    const page = await doc.getPage(1);
+    const items = (await page.getTextContent()).items.filter((i) => i.str.trim()).map((i) => ({ str: i.str, x: i.transform[4], r: i.transform[4] + i.width, y: i.transform[5] }));
+    const note = items.find((i) => i.str === 'Note');
+    const head = items.find((i) => i.str === 'Link');
+    const first = items.filter((i) => i.y < head.y && i.x < note.x);
+    expect(first.length).toBeGreaterThan(2);
+    for (const i of first) expect(i.r, i.str).toBeLessThan(note.x);
+    const rows = [...new Set(first.map((i) => i.y))].sort((a, b) => b - a);
+    const text = first.slice().sort((a, b) => b.y - a.y || a.x - b.x).map((i) => i.str).join('');
+    expect(text).toContain(url);
+    expect(first.filter((i) => i.str.includes('والمستشفيات') || i.str.includes('والصيدليات')).length).toBe(2);
+    expect(first.find((i) => i.str.includes('والمستشفيات')).y).toBeGreaterThan(first.find((i) => i.str.includes('والصيدليات')).y);
+    expect(rows.length).toBeGreaterThan(4);
   });
 
   it('an English PDF without a direction is made as before, with the built-in font only', async () => {
