@@ -1,4 +1,4 @@
-import { $, esc, showOk, showErr, toastName } from './utils.js';
+import { $, esc, escA, showOk, showErr, toastName } from './utils.js';
 import { qmConfirm } from './dialog.js';
 import { initAtlasCanvas } from './atlas-canvas.js';
 
@@ -144,6 +144,8 @@ function normalizeMemories(memories, graphData) {
       topic,
       weight:   m.weight || 1,
       source:   m.source || 'Conversation',
+      conversationId: m.source_conversation_id || null,
+      sourceTitle: m.source_conversation_title || null,
       date:     new Date(m.created_at || m.createdAt || Date.now()),
       related:  (relatedMap[m.id] || []).filter(Boolean),
     });
@@ -655,7 +657,7 @@ function openDetail(memory, allMemories) {
     </div>
 
     <div class="atlas-detail__body scrollArea">
-      <div class="atlas-row"><span class="atlas-row__label">Source</span><span class="atlas-row__value">${esc(memory.source)}</span></div>
+      <div class="atlas-row"><span class="atlas-row__label">Source</span>${_sourceValue(memory)}</div>
       <div class="atlas-row"><span class="atlas-row__label">First learned</span><span class="atlas-row__value">${dateStr}</span></div>
       <div class="atlas-row"><span class="atlas-row__label">Reinforced</span><span class="atlas-row__value">${esc(reinforcedStr)}</span></div>
 
@@ -675,6 +677,9 @@ function openDetail(memory, allMemories) {
   panel.classList.add('is-open');
 
   panel.querySelector('#atlasDetailCloseBtn')?.addEventListener('click', closeDetail);
+  panel.querySelector('.atlas-source-link[data-conversation-id]')?.addEventListener('click', (e) => {
+    _openSourceChat(e.currentTarget.dataset.conversationId);
+  });
   panel.querySelector('#atlasDetailForgetBtn')?.addEventListener('click', async () => {
     if (!await _confirmForget(memory)) return;
     await _forgetMemory(memory);
@@ -696,6 +701,22 @@ function openDetail(memory, allMemories) {
   });
 
   openNativeDetail(innerHtml, tint);
+}
+
+function _sourceValue(memory) {
+  if (!memory.conversationId) return `<span class="atlas-row__value">${esc(memory.source)}</span>`;
+  const label = memory.sourceTitle || 'Open the chat';
+  return `<button type="button" class="atlas-row__value atlas-source-link" data-conversation-id="${escA(memory.conversationId)}" title="Open the chat this came from">${esc(label)}</button>`;
+}
+
+async function _openSourceChat(conversationId) {
+  if (!conversationId) return;
+  const all = await window.electronAPI.getChatHistory().catch(() => []);
+  const session = (all || []).find(s => s && s.id === conversationId);
+  if (!session) { showErr('That chat is not on this computer'); return; }
+  closeDetail();
+  if (typeof window._qm_openChatSession === 'function') window._qm_openChatSession(session);
+  else if (typeof window._qm_openConversation === 'function') window._qm_openConversation(session);
 }
 
 function _confirmForget(memory) {
@@ -896,6 +917,7 @@ function openNativeDetail(html, tint) {
     if (mem) openDetail(mem, _memories);
   });
   window.electronAPI.onMemoryDetailHoverRelated((id) => _canvasCtrl?.highlightNode(id));
+  window.electronAPI.onMemoryDetailOpenSource?.((id) => _openSourceChat(id));
   _detailResizeHandler = () => {
     const r = _detailRect();
     if (r) window.electronAPI.repositionMemoryDetail(r);

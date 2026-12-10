@@ -141,6 +141,11 @@ function register() {
   ipcMain.on('mdetail:close',  () => { const sc = _ownerContents(); if (sc) sc.send('memory-detail:closed'); });
   ipcMain.on('mdetail:forget', () => { const sc = _ownerContents(); if (sc) sc.send('memory-detail:forget'); });
   ipcMain.on('mdetail:open',   (_e, id) => { const sc = _ownerContents(); if (sc) sc.send('memory-detail:open-related', id); });
+  ipcMain.on('mdetail:open-source', (e, id) => {
+    if (typeof id !== 'string' || !id || id.length > 200) return;
+    if (!_isOpen() || e.sender !== state.memoryDetailWindow.webContents) return;
+    const sc = _ownerContents(); if (sc) sc.send('memory-detail:open-source', id);
+  });
   ipcMain.on('mdetail:hover',  (_e, id) => { const sc = _ownerContents(); if (sc) sc.send('memory-detail:hover-related', id); });
 }
 

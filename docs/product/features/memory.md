@@ -1,6 +1,6 @@
 # Memory
 
-Last updated: 2026-12-04 21:41 UTC
+Last updated: 2026-12-10 00:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -25,6 +25,8 @@ each chat. Users open the Memory view when they want to check or correct it.
 - In the Memory view the user sees a map or a list of notes, searches them,
   edits a note or forgets it. Forgetting a chat or clearing all memory is also
   possible.
+- A note's details name the chat it came from; clicking the name opens that
+  chat (fixed in dev, not released yet, #57).
 - Each user's memory is private to that user.
 - Outside services: the AI provider takes the notes (Anthropic for GOFSCO).
   Embeddings stay on the server.

@@ -27,7 +27,7 @@ const DAY = 86400000;
 const iso = (daysAgo) => new Date(Date.now() - daysAgo * DAY).toISOString();
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const RAW = [
-  { id: id(1), content: 'Wants every chart to say when things happened', category: 'Facts', topic: 'product', created_at: iso(1) },
+  { id: id(1), content: 'Wants every chart to say when things happened', category: 'Facts', topic: 'product', created_at: iso(1), source_conversation_id: 'c-1', source_conversation_title: 'Chart dates' },
   { id: id(2), content: 'Likes cards with 16 px corners', category: 'Facts', topic: 'product', created_at: iso(20) },
   { id: id(3), content: 'Signs emails with just a first name', category: 'Facts', topic: 'you', created_at: iso(30) },
   { id: id(4), content: 'Dictates most emails instead of typing', category: 'Facts', topic: 'voice', created_at: iso(2) },
@@ -239,5 +239,55 @@ describe('while the memories load', () => {
     expect(css).toMatch(/animation: atlasNebulaPulse 2\.8s ease-in-out infinite; animation-delay: var\(--d, 0s\);/);
     expect(css).toMatch(/\.atlas-loading__cloud \{[^}]*animation: atlasNebulaTurn 60s linear infinite;/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.atlas-loading__cloud, \.atlas-loading__cloud circle, \.atlas-loading__label \{ animation: none; \}/);
+  });
+});
+
+describe('a memory names the chat it came from, and opens it', () => {
+  const openRow = (n) => {
+    row('product').click();
+    readRows().find((r) => r.dataset.memoryId === id(n)).querySelector('[data-act="open"]').click();
+  };
+
+  it('shows the chat title as a link and opens that chat', async () => {
+    const session = { id: 'c-1', messages: [{ role: 'user', content: 'x' }] };
+    api.getChatHistory = vi.fn(async () => [{ id: 'other', messages: [] }, session]);
+    window._qm_openChatSession = vi.fn();
+    openRow(1);
+    const link = $('#atlasDetail .atlas-source-link');
+    expect(link.tagName).toBe('BUTTON');
+    expect(link.textContent).toBe('Chart dates');
+    expect(link.dataset.conversationId).toBe('c-1');
+    link.click();
+    await flush();
+    expect(window._qm_openChatSession).toHaveBeenCalledWith(session);
+    expect($('#atlasDetail').classList.contains('is-open')).toBe(false);
+  });
+
+  it('says so when the chat is not on this computer', async () => {
+    api.getChatHistory = vi.fn(async () => []);
+    window._qm_openChatSession = vi.fn();
+    openRow(1);
+    $('#atlasDetail .atlas-source-link').click();
+    await flush();
+    expect(window._qm_openChatSession).not.toHaveBeenCalled();
+    expect(utils.showErr).toHaveBeenCalledWith('That chat is not on this computer');
+  });
+
+  it('without a source chat it stays plain text', () => {
+    openRow(2);
+    expect($('#atlasDetail .atlas-source-link')).toBeNull();
+    expect($('#atlasDetail').textContent).toMatch(/Source\s*Conversation/);
+  });
+
+  it('the Windows detail window relays the click to the main window', () => {
+    const read = (p) => readFileSync(path.join(DESKTOP, p), 'utf8');
+    expect(read('memory-detail.html')).toMatch(/closest\('\.atlas-source-link\[data-conversation-id\]'\);\s*if \(src\) \{ window\.detailAPI\.openSource\(src\.dataset\.conversationId\)/);
+    expect(read('preload-memory-detail.js')).toMatch(/openSource: \(id\) => ipcRenderer\.send\('mdetail:open-source', id\)/);
+    expect(read('ipc/memoryDetail.js')).toMatch(/ipcMain\.on\('mdetail:open-source'[\s\S]*?sc\.send\('memory-detail:open-source', id\)/);
+    const relay = read('ipc/memoryDetail.js').match(/ipcMain\.on\('mdetail:open-source'[\s\S]*?\n {2}\}\);/)[0];
+    expect(relay, 'only a short string id').toContain("if (typeof id !== 'string' || !id || id.length > 200) return;");
+    expect(relay, 'only from the detail window').toContain('if (!_isOpen() || e.sender !== state.memoryDetailWindow.webContents) return;');
+    expect(read('preload.js')).toMatch(/onMemoryDetailOpenSource:\s+\(cb\) => ipcRenderer\.on\('memory-detail:open-source'/);
+    expect(read('src/overlay/memory.js')).toMatch(/onMemoryDetailOpenSource\?\.\(\(id\) => _openSourceChat\(id\)\)/);
   });
 });
