@@ -1530,7 +1530,12 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
     if (_fileSpec) {
       try {
         const _tpl = _fileSpec && _fileSpec.template ? await _SK.templateFor(_skill, _fileSpec.template).catch(() => null) : null;
-        if (_fileSpec && _fileSpec.template && !_tpl) logger.warn('ai', '[skill] the file named a template that is not in the skill loaded this turn: made without it');
+        if (_fileSpec && _fileSpec.template && !_tpl) {
+          logger.warn('ai', '[skill] the file named a template that is not in the skill loaded this turn: made without it');
+          const _noTplNote = '\n\nThe file asked for a template that is not part of a skill used for this answer, so it was made without the template.';
+          if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _noTplNote })}\n\n`);
+          fullResponse += _noTplNote;
+        }
         const spec = _fileSpec && _fileSpec.template && !_tpl ? require('../fileTemplates').plainSpec(_fileSpec) : _fileSpec;
         status('file_gen', 'Creating your file…');
         _wsSend('file', _SL.pendingStep('file', spec, 'run'));

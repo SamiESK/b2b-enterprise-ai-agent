@@ -260,6 +260,20 @@ async function update(companyId, skillId, by, body, { db = pool } = {}) {
   return get(id, sid, { db });
 }
 
+const _frozen = (e) => !!(e && e.code === '23514' && /published skill version/.test(String(e.message)));
+
+async function _orphan(skillId, sha256, db) {
+  if (!sha256) return;
+  try {
+    await db.query(
+      `DELETE FROM company_skill_blobs b WHERE b.skill_id = $1 AND b.sha256 = $2
+          AND NOT EXISTS (SELECT 1 FROM company_skill_files f WHERE f.skill_id = b.skill_id AND f.sha256 = b.sha256)`,
+      [skillId, sha256]);
+  } catch (e) {
+    if (!e || e.code !== '23503') throw e;
+  }
+}
+
 async function _draft(skillId, by, db, from = null) {
   const { rows } = await db.query(
     'SELECT * FROM company_skill_versions WHERE skill_id = $1 ORDER BY version DESC LIMIT 1', [skillId]);
@@ -269,8 +283,12 @@ async function _draft(skillId, by, db, from = null) {
     if (from != null) throw httpError(409, 'draft_open');
     return last;
   }
-  const source = from == null ? Number(last.version) : Number(from);
   const next = Number(last.version) + 1;
+  let source = from == null ? null : Number(from);
+  if (source == null) {
+    const live = await db.query('SELECT published_version FROM company_skills WHERE id = $1', [skillId]);
+    source = live.rows[0] && live.rows[0].published_version != null ? Number(live.rows[0].published_version) : Number(last.version);
+  }
   const ins = await db.query(
     `WITH made AS (
        INSERT INTO company_skill_versions (skill_id, version, description, instructions, reference_text, required_text, required_tools, output, created_by)
@@ -279,8 +297,8 @@ async function _draft(skillId, by, db, from = null) {
        ON CONFLICT (skill_id, version) DO NOTHING
        RETURNING *
      ), copied AS (
-       INSERT INTO company_skill_files (skill_id, version, kind, filename, mime, size, sha256, bytes, markers, checks, text_extract)
-       SELECT f.skill_id, made.version, f.kind, f.filename, f.mime, f.size, f.sha256, f.bytes, f.markers, f.checks, f.text_extract
+       INSERT INTO company_skill_files (skill_id, version, kind, filename, mime, size, sha256, markers, checks, text_extract)
+       SELECT f.skill_id, made.version, f.kind, f.filename, f.mime, f.size, f.sha256, f.markers, f.checks, f.text_extract
          FROM company_skill_files f JOIN made ON made.skill_id = f.skill_id
         WHERE f.version = $4::int
      ), scripts AS (
@@ -337,15 +355,27 @@ async function putFile(companyId, skillId, by, { filename, base64 } = {}, { db =
   const bytes = Buffer.from(base64, 'base64');
   const info = await FT.inspect(name, bytes);
   const draft = await _draft(sid, by, db);
-  const have = await db.query('SELECT filename FROM company_skill_files WHERE skill_id = $1 AND version = $2', [sid, draft.version]);
-  if (!have.rows.some((r) => r.filename === name) && have.rows.length >= FILES_PER_VERSION) throw httpError(400, 'too_many_files');
-  await db.query(
-    `INSERT INTO company_skill_files (skill_id, version, kind, filename, mime, size, sha256, bytes, markers, checks, text_extract)
-     VALUES ($1, $2, 'template', $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
-     ON CONFLICT (skill_id, version, filename) DO UPDATE SET
-       mime = EXCLUDED.mime, size = EXCLUDED.size, sha256 = EXCLUDED.sha256, bytes = EXCLUDED.bytes,
-       markers = EXCLUDED.markers, checks = EXCLUDED.checks, text_extract = EXCLUDED.text_extract, created_at = NOW()`,
-    [sid, draft.version, name, info.mime, info.size, info.sha256, bytes, JSON.stringify(info.markers), JSON.stringify(info.checks), info.text]);
+  const have = await db.query('SELECT filename, sha256 FROM company_skill_files WHERE skill_id = $1 AND version = $2', [sid, draft.version]);
+  const before = have.rows.find((r) => r.filename === name);
+  if (!before && have.rows.length >= FILES_PER_VERSION) throw httpError(400, 'too_many_files');
+  try {
+    await db.query(
+      `WITH blob AS (
+         INSERT INTO company_skill_blobs (skill_id, sha256, size, bytes) VALUES ($1, $6, $5, $7)
+         ON CONFLICT (skill_id, sha256) DO UPDATE SET size = EXCLUDED.size
+         RETURNING sha256
+       )
+       INSERT INTO company_skill_files (skill_id, version, kind, filename, mime, size, sha256, markers, checks, text_extract)
+       SELECT $1, $2, 'template', $3, $4, $5, blob.sha256, $8::jsonb, $9::jsonb, $10 FROM blob
+       ON CONFLICT (skill_id, version, filename) DO UPDATE SET
+         mime = EXCLUDED.mime, size = EXCLUDED.size, sha256 = EXCLUDED.sha256,
+         markers = EXCLUDED.markers, checks = EXCLUDED.checks, text_extract = EXCLUDED.text_extract, created_at = NOW()`,
+      [sid, draft.version, name, info.mime, info.size, info.sha256, bytes, JSON.stringify(info.markers), JSON.stringify(info.checks), info.text]);
+  } catch (e) {
+    if (_frozen(e)) throw httpError(409, 'published');
+    throw e;
+  }
+  if (before && before.sha256 !== info.sha256) await _orphan(sid, before.sha256, db);
   await db.query('UPDATE company_skills SET updated_by = $2, updated_at = NOW() WHERE id = $1', [sid, _uuid(by)]);
   return { version: Number(draft.version), file: { filename: name, kind: info.kind, size: info.size, sha256: info.sha256, markers: info.markers, checks: info.checks, text: info.text } };
 }
@@ -356,8 +386,15 @@ async function removeFile(companyId, skillId, by, filename, { db = pool } = {}) 
   await _skillRow(id, sid, db);
   const name = _fileName(filename);
   const draft = await _draft(sid, by, db);
-  const { rowCount } = await db.query('DELETE FROM company_skill_files WHERE skill_id = $1 AND version = $2 AND filename = $3', [sid, draft.version, name]);
-  if (!rowCount) throw httpError(404, 'no_file');
+  let gone;
+  try {
+    gone = await db.query('DELETE FROM company_skill_files WHERE skill_id = $1 AND version = $2 AND filename = $3 RETURNING sha256', [sid, draft.version, name]);
+  } catch (e) {
+    if (_frozen(e)) throw httpError(409, 'published');
+    throw e;
+  }
+  if (!gone.rowCount) throw httpError(404, 'no_file');
+  await _orphan(sid, gone.rows[0].sha256, db);
   if (draft.output && draft.output.template === name) {
     await db.query(
       `UPDATE company_skill_versions SET output = jsonb_set(output, '{template}', 'null'::jsonb) WHERE skill_id = $1 AND version = $2 AND published_at IS NULL`,
@@ -464,7 +501,8 @@ async function templateFor(loaded, name, { db = pool } = {}) {
   const f = (loaded.files || []).find((x) => x.filename.toLowerCase() === want);
   if (!f) return null;
   const { rows } = await db.query(
-    'SELECT filename, bytes FROM company_skill_files WHERE skill_id = $1 AND version = $2 AND filename = $3', [loaded.id, loaded.version, f.filename]);
+    `SELECT f.filename, b.bytes FROM company_skill_files f JOIN company_skill_blobs b ON b.skill_id = f.skill_id AND b.sha256 = f.sha256
+      WHERE f.skill_id = $1 AND f.version = $2 AND f.filename = $3`, [loaded.id, loaded.version, f.filename]);
   return rows[0] ? { filename: rows[0].filename, bytes: Buffer.from(rows[0].bytes) } : null;
 }
 
@@ -480,8 +518,9 @@ async function templateOfSpec(userId, spec, { db = pool, isOn = (id) => companyF
   const name = spec && typeof spec.template === 'string' ? spec.template.trim() : '';
   if (!uid || !sid || !Number.isInteger(from.version) || from.version < 1 || !name) return null;
   const { rows } = await db.query(
-    `SELECT f.filename, f.bytes, s.company_id
+    `SELECT f.filename, b.bytes, s.company_id
        FROM company_skill_files f
+       JOIN company_skill_blobs b ON b.skill_id = f.skill_id AND b.sha256 = f.sha256
        JOIN company_skill_versions v ON v.skill_id = f.skill_id AND v.version = f.version AND v.published_at IS NOT NULL
        JOIN company_skills s ON s.id = f.skill_id AND s.status = 'published' AND s.published_version = f.version
        JOIN company_members m ON m.company_id = s.company_id AND m.user_id = $1

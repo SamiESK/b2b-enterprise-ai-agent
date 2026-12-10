@@ -80,7 +80,7 @@ describe.skipIf(!URL_)('company skills, against a real database', () => {
     await expect(pool.query('DELETE FROM company_skill_versions WHERE skill_id = $1 AND version = 1', [skill.id])).rejects.toThrow(/cannot be changed/);
     await expect(pool.query("UPDATE company_skill_files SET filename = 'x.docx' WHERE skill_id = $1 AND version = 1", [skill.id])).rejects.toThrow(/files of a published skill version/);
     await expect(pool.query(
-      `INSERT INTO company_skill_files (skill_id, version, filename, mime, size, sha256, bytes) VALUES ($1, 1, 'late.docx', 'x', 1, 'x', '\\x00')`, [skill.id])).rejects.toThrow(/files of a published skill version/);
+      `INSERT INTO company_skill_files (skill_id, version, filename, mime, size, sha256) VALUES ($1, 1, 'late.docx', 'x', 1, 'x')`, [skill.id])).rejects.toThrow(/files of a published skill version/);
   });
 
   it('an edit makes a new draft with the files; publishing an older version rolls back', async () => {
@@ -268,6 +268,83 @@ describe.skipIf(!URL_)('company skills, against a real database', () => {
     await S.publish(co, s.id, admin);
     expect(await body()).toContain('Summary');
   });
+
+  const blobs = async (id) => Number((await pool.query('SELECT count(*) AS n FROM company_skill_blobs WHERE skill_id = $1', [id])).rows[0].n);
+
+  it('a new draft shares the template bytes of the version it copies; they are stored once per file (#129)', async () => {
+    const s = await S.create(co, admin, { name: 'Stored once', description: 'When asked', instructions: 'v1' });
+    await S.putFile(co, s.id, admin, { filename: 'board-report.docx', base64: b64(word) });
+    await S.putFile(co, s.id, admin, { filename: 'copy.docx', base64: b64(word) });
+    for (let n = 2; n <= 5; n += 1) {
+      await S.publish(co, s.id, admin);
+      await S.saveDraft(co, s.id, admin, { instructions: `v${n}` });
+    }
+    expect(Number((await pool.query('SELECT count(*) AS n FROM company_skill_files WHERE skill_id = $1', [s.id])).rows[0].n)).toBe(10);
+    expect(await blobs(s.id)).toBe(1);
+    expect((await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'company_skill_files' AND column_name = 'bytes'")).rows).toEqual([]);
+    const tpl = await S.templateFor(await S.load(co, member, { id: s.id }), 'copy.docx');
+    expect(Buffer.compare(tpl.bytes, Buffer.from(word))).toBe(0);
+
+    const other = await word2();
+    await S.putFile(co, s.id, admin, { filename: 'copy.docx', base64: b64(other) });
+    expect(await blobs(s.id)).toBe(2);
+    await S.removeFile(co, s.id, admin, 'copy.docx');
+    expect(await blobs(s.id)).toBe(1);
+    await expect(pool.query('DELETE FROM company_skill_blobs WHERE skill_id = $1', [s.id])).rejects.toThrow(/foreign key/);
+  });
+
+  async function word2() {
+    const docx = require('docx');
+    return docx.Packer.toBuffer(new docx.Document({ sections: [{ children: [new docx.Paragraph('{{other}}')] }] }));
+  }
+
+  it('after a rollback, the next draft starts from the live version, not the newest (#129)', async () => {
+    const s = await S.create(co, admin, { name: 'Rolled back', description: 'When asked', instructions: 'First.' });
+    await S.putFile(co, s.id, admin, { filename: 'board-report.docx', base64: b64(word) });
+    await S.saveDraft(co, s.id, admin, { output: { template: 'board-report.docx' } });
+    await S.publish(co, s.id, admin);
+    await S.saveDraft(co, s.id, admin, { instructions: 'Second.' });
+    await S.removeFile(co, s.id, admin, 'board-report.docx');
+    await S.publish(co, s.id, admin);
+    await S.publish(co, s.id, admin, 1);
+    const d = await S.saveDraft(co, s.id, admin, { description: 'When asked again' });
+    expect(d.versions[0]).toMatchObject({ version: 3, instructions: 'First.', description: 'When asked again', output: { template: 'board-report.docx' } });
+    expect(d.versions[0].files.map((f) => f.filename)).toEqual(['board-report.docx']);
+  });
+
+  it('an upload that races a publish of the same draft is refused as published, not a server error (#129)', async () => {
+    const s = await S.create(co, admin, { name: 'Raced', description: 'When asked', instructions: 'Go.' });
+    const db = {
+      query: async (sql, args) => {
+        if (/INSERT INTO company_skill_files/.test(sql)) await pool.query('UPDATE company_skill_versions SET published_at = NOW() WHERE skill_id = $1 AND published_at IS NULL', [s.id]);
+        return pool.query(sql, args);
+      },
+    };
+    await expect(S.putFile(co, s.id, admin, { filename: 'board-report.docx', base64: b64(word) }, { db })).rejects.toMatchObject({ status: 409, code: 'published' });
+    const late = await S.create(co, admin, { name: 'Raced removal', description: 'When asked', instructions: 'Go.' });
+    await S.putFile(co, late.id, admin, { filename: 'board-report.docx', base64: b64(word) });
+    const db2 = {
+      query: async (sql, args) => {
+        if (/^DELETE FROM company_skill_files/.test(sql)) await pool.query('UPDATE company_skill_versions SET published_at = NOW() WHERE skill_id = $1 AND published_at IS NULL', [late.id]);
+        return pool.query(sql, args);
+      },
+    };
+    await expect(S.removeFile(co, late.id, admin, 'board-report.docx', { db: db2 })).rejects.toMatchObject({ status: 409, code: 'published' });
+  });
+
+  it('a database made before templates were stored once moves its bytes over when the migrations run (#129)', async () => {
+    const s = await S.create(co, admin, { name: 'Moved over', description: 'When asked', instructions: 'Go.' });
+    const sha = require('crypto').createHash('sha256').update(Buffer.from('old bytes')).digest('hex');
+    await pool.query('ALTER TABLE company_skill_files DROP CONSTRAINT company_skill_files_blob_fkey');
+    await pool.query('ALTER TABLE company_skill_files ADD COLUMN bytes BYTEA');
+    await pool.query(
+      `INSERT INTO company_skill_files (skill_id, version, filename, mime, size, sha256, bytes) VALUES ($1, 1, 'old.docx', 'x', 9, $2, $3)`,
+      [s.id, sha, Buffer.from('old bytes')]);
+    await require('../migrations').runMigrations();
+    expect((await pool.query('SELECT bytes FROM company_skill_blobs WHERE skill_id = $1 AND sha256 = $2', [s.id, sha])).rows[0].bytes.toString()).toBe('old bytes');
+    expect((await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'company_skill_files' AND column_name = 'bytes'")).rows).toEqual([]);
+    expect((await pool.query("SELECT 1 FROM pg_constraint WHERE conname = 'company_skill_files_blob_fkey'")).rows.length).toBe(1);
+  }, 120000);
 
   it('skills, their published versions and files go with their organization', async () => {
     await pool.query('DELETE FROM companies WHERE id = $1', [co]);

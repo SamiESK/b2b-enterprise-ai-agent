@@ -608,3 +608,256 @@ describe('Arabic in a filled template (#218)', () => {
     expect(off).not.toMatch(/rightToLeft|readingOrder/);
   });
 });
+
+const zlib = require('zlib');
+
+function rawZip(entries, { countLess = 0, zip64 = false } = {}) {
+  const locals = [];
+  const centrals = [];
+  let off = 0;
+  const field = (id, body) => { const f = Buffer.alloc(4 + body.length); f.writeUInt16LE(id, 0); f.writeUInt16LE(body.length, 2); body.copy(f, 4); return f; };
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'utf8');
+    const local = Buffer.from(e.localName == null ? e.name : e.localName, 'utf8');
+    const data = zlib.deflateRawSync(e.data);
+    const crc = zlib.crc32(e.data);
+    const extras = [];
+    if (e.upath) {
+      const head = Buffer.alloc(5);
+      head.writeUInt8(1, 0);
+      head.writeUInt32LE(zlib.crc32(name), 1);
+      extras.push(field(0x7075, Buffer.concat([head, Buffer.from(e.upath, 'utf8')])));
+    }
+    if (e.ucomment) extras.push(field(0x6375, Buffer.concat([Buffer.from([1, 0, 0, 0, 0]), Buffer.from(e.ucomment, 'utf8')])));
+    const extra = Buffer.concat(extras);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(e.data.length, 22);
+    lh.writeUInt16LE(local.length, 26); lh.writeUInt16LE(e.localOnly ? extra.length : 0, 28);
+    locals.push(lh, local, e.localOnly ? extra : Buffer.alloc(0), data);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(e.data.length, 24);
+    ch.writeUInt16LE(name.length, 28); ch.writeUInt16LE(e.localOnly ? 0 : extra.length, 30); ch.writeUInt32LE(off, 42);
+    centrals.push(ch, name, e.localOnly ? Buffer.alloc(0) : extra);
+    off += 30 + local.length + (e.localOnly ? extra.length : 0) + data.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  const count = entries.length - countLess;
+  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(count, 8); eocd.writeUInt16LE(count, 10);
+  eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(off, 16);
+  if (!zip64) return Buffer.concat([...locals, cd, eocd]);
+  const rec = Buffer.alloc(56);
+  rec.writeUInt32LE(0x06064b50, 0); rec.writeBigUInt64LE(44n, 4); rec.writeUInt16LE(45, 12); rec.writeUInt16LE(45, 14);
+  rec.writeBigUInt64LE(BigInt(count), 24); rec.writeBigUInt64LE(BigInt(count), 32);
+  rec.writeBigUInt64LE(BigInt(cd.length), 40); rec.writeBigUInt64LE(BigInt(off), 48);
+  const loc = Buffer.alloc(20);
+  loc.writeUInt32LE(0x07064b50, 0); loc.writeBigUInt64LE(BigInt(off + cd.length), 8); loc.writeUInt32LE(1, 16);
+  eocd.writeUInt16LE(0xffff, 8); eocd.writeUInt16LE(0xffff, 10); eocd.writeUInt32LE(0xffffffff, 12); eocd.writeUInt32LE(0xffffffff, 16);
+  return Buffer.concat([...locals, cd, rec, loc, eocd]);
+}
+
+async function entriesOf(buf) {
+  const z = await JSZip.loadAsync(buf);
+  const out = [];
+  for (const name of Object.keys(z.files)) {
+    if (!z.files[name].dir) out.push({ name, data: await z.file(name).async('nodebuffer') });
+  }
+  return out;
+}
+
+const reasonOf = async (fn) => { try { await fn(); } catch (e) { return e.reason || e.message; } return null; };
+
+describe('relationships are read the way the file\'s markup allows (#129)', () => {
+  const withRel = (rel, part = 'word/_rels/document.xml.rels') => rezip(wordTemplate, async (z) => {
+    const r = z.file(part) ? await z.file(part).async('string')
+      : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+    z.file(part, r.replace('</Relationships>', `${rel}</Relationships>`));
+  });
+  const IMAGE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+  const LINK = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink';
+  const TEMPLATE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate';
+
+  it.each([
+    ['single quotes', `<Relationship Id='rIdX' Type='${IMAGE}' Target='file://host/share/a.png' TargetMode='External'/>`],
+    ['mixed quotes', `<Relationship Id="rIdX" Type='${IMAGE}' Target="file://host/share/a.png" TargetMode='External'/>`],
+    ['spaces around the equals sign', `<Relationship Id = "rIdX" Type = "${IMAGE}" Target = "file://host/share/a.png" TargetMode = "External" />`],
+    ['entity-encoded values', `<Relationship Id="rIdX" Type="${IMAGE}" Target="file://host/share/a.png" TargetMode="&#69;xtern&#x61;l"/>`],
+    ['a prefixed element', `<r:Relationship xmlns:r="http://schemas.openxmlformats.org/package/2006/relationships" Id="rIdX" Type="${IMAGE}" Target="file://host/a.png" TargetMode="External"/>`],
+  ])('refuses a linked image written with %s, at upload and when the file is built', async (_label, rel) => {
+    const buf = await withRel(rel);
+    expect((await refusal('a.docx', buf) || {}).reason).toBe('external');
+    expect(await reasonOf(() => FT.fillDocx(buf, { month: 'x' }))).toBe('external');
+  });
+
+  it('refuses a remote template and a link to a network path written with single quotes or spaces', async () => {
+    expect((await refusal('a.docx', await withRel(`<Relationship Id="rIdT" Type = '${TEMPLATE}' Target="\\\\host\\t.dotx" TargetMode="External"/>`, 'word/_rels/settings.xml.rels')) || {}).reason).toBe('external');
+    expect((await refusal('a.docx', await withRel(`<Relationship Id='rIdL' Type='${LINK}' Target='file:///C:/a.docx' TargetMode='External'/>`)) || {}).reason).toBe('external');
+    expect((await refusal('a.docx', await withRel(`<Relationship Id="rIdL" Type="${LINK.replace(/\//g, '&#x2F;')}" Target="&#92;&#92;host&#92;a" TargetMode="External"/>`)) || {}).reason).toBe('external');
+  });
+
+  it('refuses a relationship that gives a setting twice, and keeps an ordinary web link', async () => {
+    expect((await refusal('a.docx', await withRel(`<Relationship Id="rIdX" Type="${IMAGE}" Target="a.png" TargetMode="Internal" TargetMode="External"/>`)) || {}).reason).toBe('unreadable');
+    const web = await withRel(`<Relationship Id='rIdW' Type='${LINK}' Target='https://example.com/a' TargetMode='External'/>`);
+    expect((await FT.inspect('a.docx', web)).markers).toContain('month');
+  });
+});
+
+describe('the zip is read the way the filling library reads it (#129)', () => {
+  const swapped = async (change) => {
+    const list = await entriesOf(wordTemplate);
+    const body = list.find((e) => e.name === 'word/document.xml');
+    const evil = Buffer.from(body.data.toString('utf8').replace('<w:body>', '<w:body><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> INCLUDEPICTURE "\\\\\\\\host\\\\a.png" \\d </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'));
+    return change(list, evil);
+  };
+
+  it('an ordinary file built the same way passes', async () => {
+    const buf = rawZip(await entriesOf(wordTemplate));
+    expect((await FT.inspect('a.docx', buf)).markers).toContain('month');
+  });
+
+  it('refuses a part renamed by a Unicode path field, at upload and when the file is built', async () => {
+    const buf = await swapped((list, evil) => rawZip(list.map((e) => (e.name === 'word/document.xml' ? { name: 'word/media/a.png', upath: 'word/document.xml', data: evil } : e))));
+    expect(Object.keys((await JSZip.loadAsync(buf)).files)).toContain('word/document.xml');
+    expect((await refusal('a.docx', buf) || {}).reason).toBe('unreadable');
+    expect(await reasonOf(() => FT.fillDocx(buf, {}))).toBe('unreadable');
+    const local = await swapped((list, evil) => rawZip([...list, { name: 'word/media/b.png', upath: 'word/x.xml', data: evil, localOnly: true }]));
+    expect((await refusal('a.docx', local) || {}).reason).toBe('unreadable');
+    const comment = rawZip((await entriesOf(wordTemplate)).map((e, i) => (i === 0 ? { ...e, ucomment: 'x' } : e)));
+    expect((await refusal('a.docx', comment) || {}).reason).toBe('unreadable');
+  });
+
+  it('refuses a part whose local name differs from its listed name', async () => {
+    const buf = await swapped((list, evil) => rawZip([...list.filter((e) => e.name !== 'word/document.xml'), { name: 'word/media/a.png', localName: 'word/document.xml', data: evil }, list.find((e) => e.name === 'word/document.xml')].filter(Boolean)));
+    expect((await refusal('a.docx', buf) || {}).reason).toBe('unreadable');
+  });
+
+  it('refuses two parts with the same name, also when they differ only in case', async () => {
+    const twice = await swapped((list, evil) => rawZip([...list, { name: 'word/document.xml', data: evil }]));
+    expect((await refusal('a.docx', twice) || {}).reason).toBe('unreadable');
+    const cased = await swapped((list, evil) => rawZip([...list, { name: 'Word/Document.xml', data: evil }]));
+    expect((await refusal('a.docx', cased) || {}).reason).toBe('unreadable');
+  });
+
+  it.each([
+    ['a dot-dot step', 'word/media/../document.xml'],
+    ['a dot step', 'word/./document.xml'],
+    ['a double slash', 'word//document.xml'],
+    ['a backslash', 'word\\document.xml'],
+    ['a leading slash', '/word/document.xml'],
+  ])('refuses a part name with %s', async (_label, name) => {
+    const buf = await swapped((list, evil) => rawZip([...list.filter((e) => e.name !== 'word/document.xml'), { name, data: evil }, list.find((e) => e.name === 'word/document.xml')]));
+    expect((await refusal('a.docx', buf) || {}).reason).toBe('unreadable');
+  });
+
+  it('reads a zip with a Zip64 end record, as .NET and Java writers make, and refuses one whose Zip64 record does not add up', async () => {
+    const wide = rawZip(await entriesOf(wordTemplate), { zip64: true });
+    expect(Object.keys((await JSZip.loadAsync(wide)).files)).toContain('word/document.xml');
+    expect((await FT.inspect('a.docx', wide)).markers).toContain('month');
+    const off = Buffer.from(wide);
+    off.writeBigUInt64LE(off.readBigUInt64LE(off.length - 22 - 20 - 56 + 40) - 1n, off.length - 22 - 20 - 56 + 40);
+    expect((await refusal('a.docx', off) || {}).reason).toBe('not_office');
+  });
+
+  it('refuses a central directory with more parts than it says, or with bytes in front of the zip', async () => {
+    const hidden = await swapped((list, evil) => rawZip([...list, { name: 'word/glossary/document.xml', data: evil }], { countLess: 1 }));
+    expect(Object.keys((await JSZip.loadAsync(hidden)).files)).toContain('word/glossary/document.xml');
+    expect((await refusal('a.docx', hidden) || {}).reason).toBe('not_office');
+    const prepended = Buffer.concat([Buffer.from('PK\u0003\u0004 not a part'), rawZip(await entriesOf(wordTemplate))]);
+    expect(Object.keys((await JSZip.loadAsync(prepended)).files)).toContain('word/document.xml');
+    expect((await refusal('a.docx', prepended) || {}).reason).toBe('not_office');
+  });
+});
+
+describe('a template that would be slow or fail to fill is refused at upload (#129)', () => {
+  const withDocument = (fn) => rezip(wordTemplate, async (z) => {
+    const s = await z.file('word/document.xml').async('string');
+    z.file('word/document.xml', fn(s));
+  });
+  const lines = (n) => Array.from({ length: n }, (_, i) => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">line ${i}</w:t></w:r></w:p>`).join('');
+
+  it('refuses a part with more than 10 MB of text quickly, at upload and when the file is built', async () => {
+    const para = '<w:p><w:r><w:t xml:space="preserve">Line of ordinary text in a long policy document number</w:t></w:r></w:p>';
+    const big = await withDocument((s) => s.replace('<w:body>', `<w:body>${para.repeat(Math.ceil((FT.PART_MAX_BYTES + 1024) / para.length))}`));
+    expect(big.length).toBeLessThan(FT.FILE_MAX_BYTES);
+    const t = Date.now();
+    expect((await refusal('a.docx', big) || {}).reason).toBe('part_too_big');
+    expect(await reasonOf(() => FT.fillDocx(big, {}))).toBe('part_too_big');
+    expect(Date.now() - t).toBeLessThan(5000);
+  });
+
+  it('refuses a part that unpacks to over 100 times its packed size', async () => {
+    const packed = await rezip(wordTemplate, (z) => { z.file('word/media/blank.bin', Buffer.alloc(4 * 1024 * 1024)); });
+    expect((await refusal('a.docx', packed) || {}).reason).toBe('zip_bomb');
+  });
+
+  const page = (n) => Array.from({ length: 12 }, (_, i) => `<w:p><w:pPr><w:pStyle w:val="Normal"/><w:spacing w:after="120" w:line="276" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-GB"/></w:rPr><w:t xml:space="preserve">Page ${n}, paragraph ${i}: the terms below apply to every order placed under this agreement.</w:t></w:r></w:p>`).join('');
+
+  it('keeps an ordinary long template: 40 pages with 25 placeholders fill within the time limit', async () => {
+    const marked = Array.from({ length: 25 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const long = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 40 }, (_, n) => page(n)).join('')}`));
+    expect(FT.testFillMs({})).toBe(3000);
+    expect((await FT.inspect('a.docx', long, { testFill: { ms: 20000 } })).markers.length).toBeGreaterThanOrEqual(25);
+    expect(FT.__trialWorkers()).toBe(0);
+  }, 60000);
+
+  it('refuses a template whose test fill runs past the time limit, and stops the fill', async () => {
+    const marked = Array.from({ length: 20 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const slow = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 300 }, (_, n) => page(n)).join('')}`));
+    const t = Date.now();
+    const e = await reasonOf(() => FT.inspect('a.docx', slow, { testFill: { ms: 300 } }));
+    expect(e).toBe('too_complex');
+    expect(Date.now() - t).toBeLessThan(15000);
+    expect(FT.__trialWorkers()).toBe(0);
+    expect(FT.testFillMs({ TEMPLATE_TEST_FILL_MS: '5000' })).toBe(5000);
+    expect(FT.testFillMs({ TEMPLATE_TEST_FILL_MS: 'x' })).toBe(3000);
+  }, 60000);
+
+  it('runs at most a set number of test fills at once; one that waits too long is refused as busy', async () => {
+    const marked = Array.from({ length: 20 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const slow = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 300 }, (_, n) => page(n)).join('')}`));
+    const first = reasonOf(() => FT.inspect('a.docx', slow, { testFill: { max: 1, ms: 1500 } }));
+    const t = Date.now();
+    const waited = await (async () => { try { await FT.inspect('a.docx', wordTemplate, { testFill: { max: 1, wait: 200 } }); } catch (e) { return e; } return null; })();
+    expect(waited).toMatchObject({ code: 'template_refused', reason: 'busy', status: 503 });
+    expect(waited.message).toBe(FT.REFUSALS.busy);
+    expect(Date.now() - t).toBeLessThan(1500);
+    expect(await first).toBe('too_complex');
+    expect(FT.__trialSlots()).toEqual({ running: 0, waiting: 0 });
+    expect((await FT.inspect('a.docx', wordTemplate, { testFill: { max: 1, wait: 200 } })).markers).toContain('month');
+    expect(FT.testFillsMax({})).toBe(2);
+    expect(FT.testFillsMax({ TEMPLATE_TEST_FILLS_MAX: '4' })).toBe(4);
+    expect(FT.testFillsMax({ TEMPLATE_TEST_FILLS_MAX: '0' })).toBe(2);
+  }, 60000);
+
+  it('a test fill that waits for a free slot runs once one is free', async () => {
+    const marked = Array.from({ length: 20 }, (_, i) => `<w:p><w:r><w:t>{{f${i}}}</w:t></w:r></w:p>`).join('');
+    const slow = await withDocument((s) => s.replace('<w:body>', `<w:body>${marked}${Array.from({ length: 300 }, (_, n) => page(n)).join('')}`));
+    const first = reasonOf(() => FT.inspect('a.docx', slow, { testFill: { max: 1, ms: 500 } }));
+    const second = FT.inspect('a.docx', wordTemplate, { testFill: { max: 1, wait: 20000 } });
+    expect(FT.__trialSlots()).toEqual({ running: 1, waiting: 1 });
+    expect(await first).toBe('too_complex');
+    expect((await second).markers).toContain('month');
+    expect(FT.__trialSlots()).toEqual({ running: 0, waiting: 0 });
+  }, 60000);
+
+  it('refuses a template whose test fill fails, with a plain message', async () => {
+    const deep = await rezip(wordTemplate, (z) => { z.file('customXml/item1.xml', `<?xml version="1.0"?>${'<a>'.repeat(6000)}${'</a>'.repeat(6000)}`); });
+    const e = await refusal('a.docx', deep);
+    expect(e).toMatchObject({ code: 'template_refused', reason: 'cannot_fill', status: 400 });
+    expect(e.message).toBe(FT.REFUSALS.cannot_fill);
+  });
+
+  it('a passed check is kept by the file\'s sha256 and the checker version, so building does not check again', async () => {
+    const fresh = await withDocument((s) => s.replace('<w:body>', '<w:body><w:p><w:r><w:t>cache test</w:t></w:r></w:p>'));
+    expect(FT.__checked.has('docx', fresh)).toBe(false);
+    await FT.inspect('a.docx', fresh);
+    expect(FT.__checked.has('docx', fresh)).toBe(true);
+    expect(FT.__checked.has('xlsx', fresh)).toBe(false);
+    expect(FT.__checked.key('docx', fresh)).toMatch(new RegExp(`^${FT.CHECKER_VERSION}:docx:[0-9a-f]{64}$`));
+    const bad = await rezip(fresh, (z) => { z.file('word/vbaProject.bin', 'vba'); });
+    await refusal('a.docx', bad);
+    expect(FT.__checked.has('docx', bad)).toBe(false);
+  });
+});
