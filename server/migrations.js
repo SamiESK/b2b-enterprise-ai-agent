@@ -1193,6 +1193,15 @@ const STATEMENTS = [
     PRIMARY KEY (skill_id, version)
   )`,
   `ALTER TABLE company_skill_versions ENABLE ROW LEVEL SECURITY`,
+  `CREATE TABLE IF NOT EXISTS company_skill_blobs (
+    skill_id    UUID NOT NULL REFERENCES company_skills(id) ON DELETE CASCADE,
+    sha256      TEXT NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    size        INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880),
+    bytes       BYTEA NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (skill_id, sha256)
+  )`,
+  `ALTER TABLE company_skill_blobs ENABLE ROW LEVEL SECURITY`,
   `CREATE TABLE IF NOT EXISTS company_skill_files (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     skill_id      UUID NOT NULL,
@@ -1202,7 +1211,6 @@ const STATEMENTS = [
     mime          TEXT NOT NULL,
     size          INTEGER NOT NULL CHECK (size > 0 AND size <= 5242880),
     sha256        TEXT NOT NULL,
-    bytes         BYTEA NOT NULL,
     markers       JSONB NOT NULL DEFAULT '[]'::jsonb,
     checks        JSONB NOT NULL DEFAULT '{}'::jsonb,
     text_extract  TEXT,
@@ -1211,6 +1219,20 @@ const STATEMENTS = [
     UNIQUE (skill_id, version, filename)
   )`,
   `ALTER TABLE company_skill_files ENABLE ROW LEVEL SECURITY`,
+  `DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'company_skill_files' AND column_name = 'bytes') THEN
+      INSERT INTO company_skill_blobs (skill_id, sha256, size, bytes)
+        SELECT DISTINCT ON (skill_id, sha256) skill_id, sha256, size, bytes FROM company_skill_files WHERE bytes IS NOT NULL ORDER BY skill_id, sha256, created_at DESC
+        ON CONFLICT (skill_id, sha256) DO NOTHING;
+      ALTER TABLE company_skill_files DROP COLUMN bytes;
+    END IF;
+  END $$`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'company_skill_files_blob_fkey') THEN
+      ALTER TABLE company_skill_files ADD CONSTRAINT company_skill_files_blob_fkey
+        FOREIGN KEY (skill_id, sha256) REFERENCES company_skill_blobs(skill_id, sha256);
+    END IF;
+  END $$`,
   `CREATE OR REPLACE FUNCTION company_skill_version_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN
     IF TG_OP = 'UPDATE' AND OLD.created_by IS NOT NULL AND NEW.created_by IS NULL
@@ -1223,8 +1245,7 @@ const STATEMENTS = [
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END $$`,
-  `DROP TRIGGER IF EXISTS company_skill_version_frozen ON company_skill_versions`,
-  `CREATE TRIGGER company_skill_version_frozen BEFORE UPDATE OR DELETE ON company_skill_versions
+  `CREATE OR REPLACE TRIGGER company_skill_version_frozen BEFORE UPDATE OR DELETE ON company_skill_versions
      FOR EACH ROW EXECUTE FUNCTION company_skill_version_frozen()`,
   `CREATE OR REPLACE FUNCTION company_skill_file_frozen() RETURNS trigger LANGUAGE plpgsql AS $$
   DECLARE r RECORD;
@@ -1236,8 +1257,7 @@ const STATEMENTS = [
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END $$`,
-  `DROP TRIGGER IF EXISTS company_skill_file_frozen ON company_skill_files`,
-  `CREATE TRIGGER company_skill_file_frozen BEFORE INSERT OR UPDATE OR DELETE ON company_skill_files
+  `CREATE OR REPLACE TRIGGER company_skill_file_frozen BEFORE INSERT OR UPDATE OR DELETE ON company_skill_files
      FOR EACH ROW EXECUTE FUNCTION company_skill_file_frozen()`,
   `ALTER TABLE company_prompts ADD COLUMN IF NOT EXISTS skill_id UUID REFERENCES company_skills(id) ON DELETE SET NULL`,
   ...require('./skillProposalsSchema').statements(),

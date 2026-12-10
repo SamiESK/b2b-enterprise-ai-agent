@@ -195,12 +195,14 @@ describe('the wiring', () => {
 
   it('the tables are per company with row-level security, and a published version and its files are frozen in the database', () => {
     const m = read('migrations.js');
-    for (const t of ['company_skills', 'company_skill_versions', 'company_skill_files']) {
+    for (const t of ['company_skills', 'company_skill_versions', 'company_skill_blobs', 'company_skill_files']) {
       expect(m).toContain(`CREATE TABLE IF NOT EXISTS ${t} (`);
       expect(m).toContain(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
     }
-    expect(m).toContain('CREATE TRIGGER company_skill_version_frozen BEFORE UPDATE OR DELETE ON company_skill_versions');
-    expect(m).toContain('CREATE TRIGGER company_skill_file_frozen BEFORE INSERT OR UPDATE OR DELETE ON company_skill_files');
+    expect(m).toContain('CREATE OR REPLACE TRIGGER company_skill_version_frozen BEFORE UPDATE OR DELETE ON company_skill_versions');
+    expect(m).toContain('CREATE OR REPLACE TRIGGER company_skill_file_frozen BEFORE INSERT OR UPDATE OR DELETE ON company_skill_files');
+    expect(m).not.toMatch(/DROP TRIGGER IF EXISTS company_skill_/);
+    expect(m).toContain('FOREIGN KEY (skill_id, sha256) REFERENCES company_skill_blobs(skill_id, sha256)');
     expect(m).toContain('ALTER TABLE company_prompts ADD COLUMN IF NOT EXISTS skill_id UUID REFERENCES company_skills(id) ON DELETE SET NULL');
   });
 });

@@ -45,6 +45,7 @@ function routes({ companyOf, byOf, auditAs, guard = [], limit = null }) {
   }));
 
   r.put('/:skillId/draft', ...guard, run('skills/draft', async (req, res, co, by) => {
+    if (limit && await limit(req, res, co, 'version')) return;
     const skill = await companySkills.saveDraft(co, req.params.skillId, by, req.body);
     const v = skill.versions[0];
     await record(req, co, 'skill.draft', `Saved draft version ${v ? v.version : ''} of the skill ${skill.name}`, { skillId: skill.id, version: v && v.version });
@@ -60,12 +61,14 @@ function routes({ companyOf, byOf, auditAs, guard = [], limit = null }) {
   }));
 
   r.delete('/:skillId/draft/files/:filename', ...guard, run('skills/file-remove', async (req, res, co, by) => {
+    if (limit && await limit(req, res, co, 'version')) return;
     const skill = await companySkills.removeFile(co, req.params.skillId, by, req.params.filename);
     await record(req, co, 'skill.file', `Removed the template ${req.params.filename} from the draft of ${skill.name}`, { skillId: skill.id });
     res.json({ skill });
   }));
 
   r.post('/:skillId/publish', ...guard, run('skills/publish', async (req, res, co, by) => {
+    if (limit && await limit(req, res, co, 'version')) return;
     const asked = req.body && req.body.version != null ? req.body.version : null;
     const skill = await companySkills.publish(co, req.params.skillId, by, asked);
     await record(req, co, 'skill.publish', `Published version ${skill.publishedVersion} of the skill ${skill.name}`, { skillId: skill.id, version: skill.publishedVersion });
@@ -106,7 +109,9 @@ function companyRoutes({ upsertUser, limited }) {
     byOf: me,
     auditAs: (req, companyId, action, summary, meta) => companyAudit.record({ companyId, sub: req.user && req.user.sub, action, summary, meta }),
     guard: [requireAdmin, companyFeatures.requireFeature('skills')],
-    limit: (req, res, co) => limited(res, 'ent-skill-write', co, 60, 60 * 60),
+    limit: (req, res, co, what = 'write') => (what === 'version'
+      ? limited(res, 'ent-skill-version', co, 120, 60 * 60)
+      : limited(res, 'ent-skill-write', co, 60, 60 * 60)),
   }));
   return admin;
 }

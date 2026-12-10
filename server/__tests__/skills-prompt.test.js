@@ -124,6 +124,13 @@ describe('the command route and SKILL', () => {
     expect(AI).toContain("source: _usedTpl ? 'template' : 'file'");
   });
 
+  it('a file that names a template the loaded skill does not have says so in the answer (ADR 0045)', () => {
+    const miss = cut(AI, 'if (_fileSpec && _fileSpec.template && !_tpl) {', "const spec = _fileSpec && _fileSpec.template && !_tpl ?");
+    expect(miss).toContain("const _noTplNote = '\\n\\nThe file asked for a template that is not part of a skill used for this answer, so it was made without the template.';");
+    expect(miss).toContain("if (!clientGone) res.write(`data: ${JSON.stringify({ type: 'chunk', content: _noTplNote })}\\n\\n`);");
+    expect(miss).toContain('fullResponse += _noTplNote;');
+  });
+
   it('a template that fails the safety check when the file is built is left out, and the answer says so (#219)', () => {
     expect(AI).toContain("if (!e || e.code !== 'template_refused') throw e;");
     expect(AI).toContain('was not used: ${e.message} A company admin can replace it. The file below was made without it.');

@@ -35,10 +35,11 @@ An entry:
 - Pull request: #209
 
 ### 2026-12-04  Company skills (server)
-- Requested by: internal
+- Requested by: GOFSCO
 - Area: server, infra
 - Needs: server update; the new stack bundle for `qm-onprem skill`; the switch `skills` turned on; admin screens come in a later desktop build
-- Effect: Nothing changes until the switch is on. Then a company's admins (or the provider with `qm-onprem skill` or the staff API) write skills: when to use it, instructions, reference text and Word, Excel or PowerPoint templates, published as versions that never change. The agent sees a short list of skills, asks for one with a new `SKILL:` header field (or gets it straight from a library prompt's `skillId`), follows its instructions, and fills the company's Word or Excel template or uses its PowerPoint look. Templates with macros, external links, Word fields or Excel formulas that reach outside the file, or embedded objects are refused at upload, naming what was found, and checked again each time a file is built from them (#219). The Word field check reads the file's markup the way Word does: field names written as CDATA, without a prefix, split by comments or hidden characters, partly built by another field, saved as UTF-16 or put in a part with another name or place are refused too, and a part that cannot be read for checking is refused (#219). A saved file is rebuilt from its template only while the skill is published with that version and the switch is on; Continue keeps the skill the cut answer used (#219). Each use is a usage ledger row. Deleting the account of an admin who wrote a published version keeps the version and clears only its author (#140). Closes #122.
+- Effect: Nothing changes until the switch is on. Then company admins (or the provider) publish skills: when to use it, instructions, reference text and Word, Excel or PowerPoint templates, in versions that never change. The agent sees a short list of skills, loads one when it fits, and fills the company's template or uses its PowerPoint look. Templates that reach outside the file, carry macros or embedded objects, or are too large or slow to fill (a test fill runs at upload) are refused, naming what was found, and checked again when a file is built. Each use is a usage ledger row.
+- Issue: #122 (review fixes #140, #219)
 - Pull request: #129
 
 ## v1.2.0-rc.3, 2026-12-09
