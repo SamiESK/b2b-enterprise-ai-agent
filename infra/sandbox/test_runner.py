@@ -502,6 +502,27 @@ class OutputFilesTest(unittest.TestCase):
         self.assertEqual(runner.file_type('x.svg', (head + '<rect/>' * 60_000 + '</svg>').encode()), ('svg', None))
         self.assertLess(time.monotonic() - t, 3)
 
+    def test_the_svg_check_stays_fast_on_whitespace_after_a_tag_start(self):
+        pad = ' \t\n' * 1_400_000
+        for head in ('<svg xmlns="http://www.w3.org/2000/svg"><', '<svg xmlns="http://www.w3.org/2000/svg"></', '<svg xmlns="http://www.w3.org/2000/svg"><a href=', '<svg xmlns="http://www.w3.org/2000/svg"><a style="fill:url('):
+            t = time.monotonic()
+            runner.file_type('x.svg', (head + pad).encode())
+            self.assertLess(time.monotonic() - t, 1, head)
+        self.assertEqual(runner.file_type('x.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><  /  \n script>x</script></svg>'), (None, 'svg_active'))
+        self.assertEqual(runner.file_type('x.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><a href = \' https://example.com\'/></svg>'), (None, 'svg_active'))
+        self.assertEqual(runner.file_type('x.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><a href = " #x"/></svg>'), ('svg', None))
+
+    def test_the_pdf_check_stays_fast_when_a_string_or_comment_never_ends(self):
+        def plain(mid):
+            body = b'%PDF-1.7\n' + mid + b'\n'
+            return body + b'xref\n0 1\n0000000000 65535 f \nstartxref\n%d\n%%%%EOF\n' % len(body)
+        for mid in (b'obj<< <x' * 200_000, b'obj<</A <x' * 200_000, b'obj%' * 400_000, b'obj ' * 400_000):
+            t = time.monotonic()
+            runner.file_type('x.pdf', plain(mid))
+            self.assertLess(time.monotonic() - t, 1, mid[:10])
+        self.assertEqual(runner.file_type('x.pdf', plain(b'obj<< <x' * 200_000)), (None, 'unchecked'))
+        self.assertEqual(runner.file_type('ok.pdf', plain(b'1 0 obj\n<< /Type /Catalog /ID [<ab> <cd>] >>\nendobj')), ('pdf', None))
+
     def test_a_pdf_that_runs_something_when_opened_is_refused(self):
         code = (
             "open('a.pdf', 'wb').write(b'%PDF-1.4\\n1 0 obj\\n<< /S /JavaScript /JS (app.alert(1)) >>\\nendobj\\n')\n"

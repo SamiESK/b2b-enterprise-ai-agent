@@ -65,12 +65,12 @@ const CSV_SEP_BAD_RE = /^(?:["']|[\p{L}\p{N}]|[\ud800-\udfff])?$/u;
 const CSV_PASSES = 3;
 const SVG_ROOT_RE = /<\s*(?:[\w.-]+:)?svg[\s>/]/i;
 const SVG_ACTIVE_RE = new RegExp(
-  '<\\s*/?\\s*(?:[\\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\\b'
+  '<\\s*(?:/\\s*)?(?:[\\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\\b'
   + '|<!ENTITY|<\\?xml-stylesheet'
   + '|\\son[a-z]+\\s*=|javascript\\s*:|vbscript\\s*:|@import|xml:base|image-set\\s*\\('
   + '|attributeName\\s*=\\s*["\']\\s*(?:xlink:)?href|\\\\', 'i');
-const SVG_LINK_RE = /(?:href|src)\s*=\s*["']?\s*/gi;
-const SVG_URL_RE = /url\(\s*["']?\s*/gi;
+const SVG_LINK_RE = /(?:href|src)\s*=\s*(?:["']\s*)?/gi;
+const SVG_URL_RE = /url\(\s*(?:["']\s*)?/gi;
 const SVG_INLINE_IMAGES = ['data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,'];
 const SVG_DOCTYPE = '<!doctype';
 const SVG_ENCODING_RE = /<\?xml[^>]*encoding\s*=\s*["']([^"']*)/i;
@@ -235,6 +235,12 @@ const _pdfPlain = (s) => s.replace(PDF_ESCAPE_RE, (m, h) => String.fromCharCode(
 const _at = (re, s, at) => { re.lastIndex = at; return re.exec(s); };
 const _spend = (left, n) => { left.n -= n; if (left.n < 0) throw new RangeError('scan'); };
 
+function _pdfSkip(s, from, left) {
+  const n = _at(PDF_SKIP_RE, s, from)[0].length;
+  _spend(left, n);
+  return from + n;
+}
+
 function _pdfStringEnd(s, from, left) {
   let at = from;
   let depth = 1;
@@ -249,12 +255,16 @@ function _pdfStringEnd(s, from, left) {
 }
 
 function _pdfDict(s, from, left) {
-  let at = from + _at(PDF_SKIP_RE, s, from)[0].length;
+  let at = _pdfSkip(s, from, left);
   if (!s.startsWith('<<', at)) return null;
   const start = at;
   const names = new Set();
   let depth = 0;
   for (;;) {
+    if (s[at] === '<' && s[at + 1] !== '<' && s.indexOf('>', at) < 0) {
+      _spend(left, s.length - at);
+      return null;
+    }
     const m = _at(PDF_TOKEN_RE, s, at);
     if (!m) return null;
     _spend(left, m[0].length);
@@ -295,7 +305,7 @@ function _pdfPlainLayout(s, plain) {
       if (!got) continue;
       if (m[0] === 'trailer') {
         for (const p of _pdfPlain(s.slice(got.start, got.end)).matchAll(PDF_PREV_RE)) if (p[2] != null) return false;
-      } else if (s.startsWith('stream', got.end + _at(PDF_SKIP_RE, s, got.end)[0].length)
+      } else if (s.startsWith('stream', _pdfSkip(s, got.end, left))
         && PDF_PACKED_NAMES.some((pair) => pair.every((n) => got.names.has(n)))) return false;
     }
   } catch (e) {

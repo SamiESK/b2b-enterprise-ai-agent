@@ -117,6 +117,20 @@ describe('made PDF files', () => {
     expect(Date.now() - t).toBeLessThan(3000);
   });
 
+  it('the check stays fast when a string or a comment never ends', () => {
+    const plain = (mid) => {
+      const body = `%PDF-1.7\n${mid}\n`;
+      return Buffer.from(`${body}xref\n0 1\n0000000000 65535 f \nstartxref\n${body.length}\n%%EOF\n`, 'latin1');
+    };
+    for (const mid of ['obj<< <x'.repeat(200_000), 'obj<</A <x'.repeat(200_000), 'obj%'.repeat(400_000), 'obj '.repeat(400_000)]) {
+      const t = Date.now();
+      C.pdfCheck(plain(mid));
+      expect([mid.slice(0, 10), Date.now() - t < 1000]).toEqual([mid.slice(0, 10), true]);
+    }
+    expect(C.pdfCheck(plain('obj<< <x'.repeat(200_000)))).toBe('unchecked');
+    expect(C.pdfCheck(plain('1 0 obj\n<< /Type /Catalog /ID [<ab> <cd>] >>\nendobj'))).toBe(null);
+  });
+
   it('plain view actions and words in the text pass', () => {
     expect(C.pdfCheck(pdfWith('1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OpenAction [3 0 R /Fit] >>\nendobj'))).toBe(null);
     expect(C.pdfCheck(pdfWith('4 0 obj\n<< /Type /Annot /Subtype /Link /A << /S /GoTo /D [3 0 R /Fit] >> >>\nendobj'))).toBe(null);
@@ -282,6 +296,18 @@ describe('made CSV and SVG files', () => {
     for (const cell of ['-1,234.50+cmd|x!A0', '+1e5x', '-1 2', '-A1', '+.', '-,', '-5,SUM(1)', "-5;'file:///x.ods'#$S.A1", '- a, b']) {
       expect([cell, C.csvSafe(Buffer.from(`a\n"${cell}"\n`)).toString()]).toEqual([cell, `a\n"'${cell}"\n`]);
     }
+  });
+
+  it('the SVG check stays fast on whitespace after a tag start', () => {
+    const pad = ' \t\n'.repeat(1_400_000);
+    for (const head of ['<svg xmlns="http://www.w3.org/2000/svg"><', '<svg xmlns="http://www.w3.org/2000/svg"></', '<svg xmlns="http://www.w3.org/2000/svg"><a href=', '<svg xmlns="http://www.w3.org/2000/svg"><a style="fill:url(']) {
+      const t = Date.now();
+      C.contentCheck('svg', Buffer.from(head + pad));
+      expect([head, Date.now() - t < 1000]).toEqual([head, true]);
+    }
+    expect(C.contentCheck('svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><  /  \n script>x</script></svg>'))).toBe('svg_active');
+    expect(C.contentCheck('svg', Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\"><a href = ' https://example.com'/></svg>"))).toBe('svg_active');
+    expect(C.contentCheck('svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><a href = " #x"/></svg>'))).toBe(null);
   });
 
   it('an SVG with a script or an outside reference is refused here too', () => {

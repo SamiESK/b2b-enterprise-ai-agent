@@ -102,14 +102,16 @@ OFFICE_TYPES = (
     ('ppt/presentation.xml', b'presentationml.presentation.main+xml', 'pptx'),
 )
 TEXT_EXTS = {'.csv': 'csv', '.txt': 'txt'}
-SVG_ROOT_RE = re.compile(r'<\s*(?:[\w.-]+:)?svg[\s>/]', re.I)
-SVG_ACTIVE_RE = re.compile(
-    r'<\s*/?\s*(?:[\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\b'
-    r'|<!ENTITY|<\?xml-stylesheet'
-    r'|\son[a-z]+\s*=|javascript\s*:|vbscript\s*:|@import|xml:base|image-set\s*\('
-    r'|attributeName\s*=\s*["\']\s*(?:xlink:)?href|\\', re.I)
-SVG_LINK_RE = re.compile(r'(?:href|src)\s*=\s*["\']?\s*', re.I)
-SVG_URL_RE = re.compile(r'url\(\s*["\']?\s*', re.I)
+SVG_ROOT_RE = re.compile(r'<\s*+(?:[\w.-]+:)?svg[\s>/]', re.I)
+SVG_ACTIVE_RES = (
+    re.compile(r'<\s*+(?:/\s*+)?(?:[\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\b', re.I),
+    re.compile(r'\son[a-z]+\s*=', re.I),
+    re.compile(
+        r'(?=[<@xajvi\\])(?:<!ENTITY|<\?xml-stylesheet|javascript\s*:|vbscript\s*:|@import|xml:base|image-set\s*\('
+        r'|attributeName\s*=\s*["\']\s*(?:xlink:)?href|\\)', re.I),
+)
+SVG_LINK_RE = re.compile(r'(?:href|src)\s*=\s*(?:["\']\s*)?', re.I)
+SVG_URL_RE = re.compile(r'url\(\s*(?:["\']\s*)?', re.I)
 SVG_INLINE_IMAGES = ('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,')
 SVG_DOCTYPE = '<!doctype'
 SVG_ENCODING_RE = re.compile(r'<\?xml[^>]*encoding\s*=\s*["\']([^"\']*)', re.I)
@@ -890,12 +892,27 @@ def _pdf_string_end(data, at, left):
     return at
 
 
+def _pdf_spend(left, n):
+    left[0] -= n
+    if left[0] < 0:
+        raise OverflowError
+
+
+def _pdf_skip(data, at, left):
+    end = PDF_SKIP_RE.match(data, at).end()
+    _pdf_spend(left, end - at)
+    return end
+
+
 def _pdf_dict(data, at, left):
-    at = PDF_SKIP_RE.match(data, at).end()
+    at = _pdf_skip(data, at, left)
     if not data.startswith(b'<<', at):
         return None
     start, depth, names = at, 0, set()
     while True:
+        if data.startswith(b'<', at) and not data.startswith(b'<<', at) and data.find(b'>', at) < 0:
+            _pdf_spend(left, len(data) - at)
+            return None
         m = PDF_TOKEN_RE.match(data, at)
         if not m:
             return None
@@ -945,7 +962,7 @@ def _pdf_plain_layout(data, plain):
             if m.group() == b'trailer':
                 if any(p.group(2) is not None for p in PDF_PREV_RE.finditer(_pdf_plain(data[start:end]))):
                     return False
-            elif data.startswith(b'stream', PDF_SKIP_RE.match(data, end).end()) and any(p <= names for p in PDF_PACKED_NAMES):
+            elif data.startswith(b'stream', _pdf_skip(data, end, left)) and any(p <= names for p in PDF_PACKED_NAMES):
                 return False
     except OverflowError:
         return False
@@ -977,7 +994,7 @@ def _svg_safe(text):
     if enc and enc.group(1).strip().lower() not in ('utf-8', 'utf8'):
         return False
     for t in (text, html.unescape(text)):
-        if SVG_ACTIVE_RE.search(t) or not _svg_doctype_ok(t):
+        if any(r.search(t) for r in SVG_ACTIVE_RES) or not _svg_doctype_ok(t):
             return False
         for m in SVG_LINK_RE.finditer(t):
             if not t.startswith('#', m.end()) and not t[m.end():m.end() + 24].lower().startswith(SVG_INLINE_IMAGES):
