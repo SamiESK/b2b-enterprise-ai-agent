@@ -1,6 +1,6 @@
 # Prompt library
 
-Last updated: 2026-12-04 20:04 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -37,7 +37,11 @@ often each prompt was used.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| All | Off (switch off by default) | | Server part only; the app screens come in a later desktop build |
+| GOFSCO | On | 2026-12-05 | Server part only; the app screens come in a later desktop build. Server on v1.2.0-rc.3. |
+| MODHS | On hold | | |
+| Other companies | Off (switch off by default) | | |
+
+Released in v1.2.0-rc.1 (server part, PR #124).
 
 ## Limits and known issues
 - No app screens yet: the Home card, the list and "/" picker in the strip, the
@@ -45,8 +49,9 @@ often each prompt was used.
   then prompts are managed through the API or `qm-onprem prompt`.
 - No teams or per-person prompts: every member sees every enabled prompt.
 - Company prompts only; people cannot save their own prompts here.
-- Linking a prompt to a company skill comes with company skills (#122).
+- Linking a prompt to a company skill comes with company skills (#122,
+  PR #129), which are open and not released yet.
 
 ## Related
-- #122, [Company switches](company-switches.md), [Admin console](admin-console.md)
+- #122, PR #124, [Company switches](company-switches.md), [Admin console](admin-console.md)
 - ADR 0050 (usage ledger)

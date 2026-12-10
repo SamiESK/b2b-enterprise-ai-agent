@@ -1,6 +1,6 @@
 # BRD: Enterprise AI agent
 
-Last updated: 2026-12-04 21:41 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -49,9 +49,9 @@ server.
 
 Current clients:
 
-| Client | Delivery | State on 2026-12-04 |
+| Client | Delivery | State on 2026-12-09 |
 |---|---|---|
-| GOFSCO | On-prem: the client's own server, one server for test and live | Server running and licensed; Windows test app v1.1.0 in retest; one tester so far |
+| GOFSCO | On-prem: the client's own server, one server for test and live | Server on release candidate v1.2.0-rc.3 and licensed; Windows test app 1.2.0-rc.2 tested, 1.2.0-rc.3 built and not installed yet; one tester so far |
 | MODHS | Cloud: a server we run for the client | On hold |
 
 ## 4. Value
@@ -74,9 +74,12 @@ Current clients:
 - The License Manager (the provider's staff page) and the on-prem licence check.
 - Company admin console: people and invites, AI models and keys, budget,
   policies, data sources, activity.
-- Company switches set per company (voice, daily brief, data analysis).
-- The features listed as "on" for GOFSCO in the [SRS](../prd/srs.md), and the
-  data analysis sandbox now being built (issue #23).
+- Company switches set per company (voice, daily brief, data analysis,
+  prompt library, company library, long tasks, canvas, web files, tool
+  chaining).
+- The features listed as "on" for GOFSCO in the [SRS](../prd/srs.md),
+  including the data analysis sandbox (issue #23; third security review done, its
+  two fixes released in v1.2.0-rc.3 with sandbox 1.2.4), the company library and the prompt library.
 
 ### Out of scope (for now)
 
@@ -104,7 +107,7 @@ Priority: Must, Should, Could.
 | BR-06 | Company admins manage people, roles, invites and email-domain join | Must | Admin console People & invites works for an admin; non-admins do not see it |
 | BR-07 | Company admins add, check and remove the company AI key, choose models per task, and set a monthly budget with alerts | Must | Admin console AI models & keys; budget emails at 50, 80 or 100% |
 | BR-08 | Company admins set policies for screen context and listing open apps, and can lock them | Must | Admin console Policies; locked settings cannot be changed by staff |
-| BR-09 | Features can be switched on or off per company (voice, daily brief, data analysis) | Must | `qm-onprem feature` changes the switch; the app hides the feature; admins see it read-only |
+| BR-09 | Features can be switched on or off per company (voice, daily brief, data analysis, prompt library, company library, long tasks, canvas, web files, tool chaining) | Must | `qm-onprem feature` changes the switch; the app hides the feature; admins see it read-only |
 | BR-10 | The on-prem server serves only while its licence is valid; seats are enforced | Must | Hourly signed check-in; 7 days grace offline; paused licence blocks every request; invites stop at the seat count |
 | BR-11 | Staff can chat with the agent, keep and search history, and continue long answers | Must | Chat and history feature pages; retest suite passes |
 | BR-12 | Staff can attach files and get new files back (PDF, Word, Excel, CSV, Markdown, PowerPoint with editable charts) | Must | Files feature page; retest suite |
@@ -220,7 +223,8 @@ What the repository states, nothing more:
   [desktop test workflow](../briefs/2026-12-04-desktop-test-workflow.md).
 - Feature pages in [`../features/`](../features/README.md).
 - Issues: #6 central logging, #9 supporting services, #20 desktop build, #23
-  data analysis sandbox, #26 Windows agent actions, #40 glass tint slider.
+  data analysis sandbox, #26 Windows agent actions, #40 glass tint slider,
+  #121 company library, #122 company skills and prompt library.
 - ADRs: 0037 enterprise companies, licences and white label; 0040 organisation
   data sources; 0043 Microsoft 365 connector; 0046 a company's own server;
   0047 self-hosted licence and kill switch; proposed: 0048 data analysis

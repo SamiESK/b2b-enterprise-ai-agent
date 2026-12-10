@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-07 20:09 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -103,8 +103,13 @@ ready-made report or deck.
   flow with branches that skip a step. Groups are drawn only in flow
   diagrams. In Word a diagram is a table, not shapes.
 - Calculations and charts from attached data need [data analysis](data-analysis.md),
-  which is off for now.
+  a company switch (on for GOFSCO).
+- No unrelated web photos are shown under an answer that made a file or chart
+  (PR #158, v1.2.0-rc.2).
+- In v1.2.0-rc.2, tables in made Word files come out as pipe-separated text
+  (#154). Fixed in v1.2.0-rc.3 by PR #195 (real tables); on the GOFSCO
+  server, retest pending.
 
 ## Related
-- #4, #25, #170, #172, #173, #179, #180, #154, PR #8, PR #17, PR #28
+- #4, #25, #154, #170, #172, #173, #179, #180, PR #8, PR #17, PR #28, PR #158, PR #195
 - [Data analysis](data-analysis.md), [Integrations](integrations.md)

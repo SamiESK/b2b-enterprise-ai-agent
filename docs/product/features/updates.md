@@ -1,6 +1,6 @@
 # Updates
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 
@@ -25,13 +25,17 @@ an update button and a notification.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On only if the company feed is enabled in the build | | Test build v1.1.0 only; not yet published to the live stage. To confirm whether the GOFSCO build has its feed on. |
+| GOFSCO | On only if the company feed is enabled in the build | | Test builds only (1.2.0-rc.2 tested; 1.2.0-rc.3 built, not installed yet); not yet published to the live stage. To confirm whether the GOFSCO build has its feed on. |
 | MODHS | On hold | | |
 
 ## Limits and known issues
 - Server updates are separate: they are installed on the company server with
   `qm-onprem update` and logged in `daily-work/actions-log.md`.
 - Off in development builds.
+- Renaming a client's app no longer installs a second app: `installName` in
+  the client's `client.json` keeps the install folder, program and data
+  folder, while shortcuts and windows show the new name (PR #161,
+  v1.2.0-rc.2). GOFSCO's is "GOFSCO".
 
 ## Related
-- #20 (desktop build), PR #33, PR #36, PR #38
+- #20 (desktop build), #82, PR #33, PR #36, PR #38, PR #161

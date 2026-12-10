@@ -1,10 +1,10 @@
 # Getting started with the agent
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 For: users
-Applies to: app 1.1.0 / server 2026-12-04 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
 
 The agent is your company's AI assistant on your PC. It carries your
 company's name and logo. In this guide it is called "the agent".
@@ -21,7 +21,8 @@ company's name and logo. In this guide it is called "the agent".
 
 ### 1. Install the app (Windows)
 
-Today the app is a Windows test build, version 1.1.0. Your admin sends you the
+Today the app is a Windows test build, version 1.2.0-rc.2 (version 1.2.0-rc.3
+is built and comes next). Your admin sends you the
 download link. Use only that link.
 
 1. If an older version of the app is on your PC, remove it first: open Windows
@@ -33,7 +34,7 @@ download link. Use only that link.
 4. When the install ends, the app opens the sign-in screen.
 5. To check the version later: open **Settings** in the main window (bottom
    left). The version number is at the bottom of the Settings page. It should
-   say 1.1.0 or later.
+   say 1.2.0-rc.2 or later.
 
 ### 2. Sign in
 
@@ -113,6 +114,8 @@ Good first questions:
 | Chat, and find past chats in **Chats** | [Chat, files and the web](user-chat-files-and-web.md) |
 | Attach files and images, and get PDF, Word, Excel, CSV, Markdown and PowerPoint files back | [Chat, files and the web](user-chat-files-and-web.md) |
 | Search the web, and read links you paste | [Chat, files and the web](user-chat-files-and-web.md) |
+| Work out numbers and draw charts from your data | [Chat, files and the web](user-chat-files-and-web.md) |
+| Ask about your company's documents, with the document and page cited (once documents are added) | [Chat, files and the web](user-chat-files-and-web.md) |
 | Let it remember facts about you, and edit or forget them | [Memory, notes and tasks](user-memory-notes-tasks.md) |
 | Keep notes, set reminders, and run scheduled tasks | [Memory, notes and tasks](user-memory-notes-tasks.md) |
 | Import chats from ChatGPT, Claude or Gemini | [Memory, notes and tasks](user-memory-notes-tasks.md) |
@@ -129,7 +132,6 @@ These are off for your company. Your admin can ask for any of them.
 | Daily brief | No morning summary. |
 | QuickDot | No dot beside selected text. |
 | Actions in your apps | It does not click or type in other apps for you. |
-| Data analysis | It does not run calculations or draw charts from data yet. This is being built. |
 
 Also:
 
