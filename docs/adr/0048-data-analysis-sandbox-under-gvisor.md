@@ -152,14 +152,20 @@ reach outside the file when it is opened (#220):
 - Office: macros; any relationship with `TargetMode="External"` (web links
   included); remote or attached templates, frames, sub-documents, external
   workbook links, data connections and query tables; OLE objects, ActiveX
-  parts and controls, and any other embedded part except a Word, Excel or
-  PowerPoint package, which is checked the same way one level down; fields
+  parts and controls, add-ins (web extensions and their task panes, by
+  relationship, content type or part), and any other embedded part except
+  a Word, Excel or PowerPoint package, which is checked the same way one
+  level down; fields
   that call out (DDE, INCLUDE*, IMPORT, LINK, HYPERLINK, DATABASE) read
   across runs, with comments removed and character references decoded;
   formulas and defined names that call out (DDE `|`, WEBSERVICE, IMAGE,
   HYPERLINK, RTD, CALL, REGISTER); slide actions other than jumps between
-  slides; and XML with a DOCTYPE, an entity or CDATA. Parts are read in
-  UTF-8 or UTF-16, with a 64 MB cap on what is unpacked.
+  slides; and XML with a DOCTYPE, an entity or CDATA, looked for in the
+  decoded text. Parts are read in UTF-8 or UTF-16 (a UTF-32 part is
+  refused), with a 32 MB cap on one part and 64 MB on what is unpacked in
+  all. Comments and processing instructions are removed in one pass, and
+  no check reads past the next `<` inside a tag, so the time stays linear
+  in the size of the part.
 - PDF: name escapes (`#xx`) are decoded first, then any JavaScript, launch,
   URI, form submit or import, remote go-to, thread, sound, movie,
   rendition, rich media, 3D, XFA, embedded or attached file, `/AA`, or an
@@ -185,7 +191,8 @@ reach outside the file when it is opened (#220):
   `dot_to` also drop link annotations that point outside the page (web,
   mail, file), so the words stay and the PDF is not refused; links inside
   the page stay.
-- SVG: a script or a reference outside the file.
+- SVG: a script or a reference outside the file (`url(` to anything but
+  `#`, and any `image-set(`).
 - CSV: a file is not refused for its cells. A cell that starts with `=`,
   `+`, `-` or `@` (or their full-width forms) and is not a number gets a
   `'` in front, under comma, semicolon, tab and the separator a first line
@@ -219,7 +226,7 @@ name, and no file is ever written over another. The files are data inside
 the job folder and nothing else changes: the same user per job, no network,
 the same filter and limits. A job that does not ask for this is checked by
 the old rules, unchanged. The runner lists what it can do in `/health`
-(`"capabilities": ["output_files", "input_files"]`, from image 1.4.0). The
+(`"capabilities": ["output_files", "input_files"]`, from image 1.3.0). The
 API reads that before it sends a picture, PDF or Office file, and sends an
 older runner, which would refuse those names, the text files only.
 

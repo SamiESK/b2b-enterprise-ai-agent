@@ -484,6 +484,9 @@ class OutputFilesTest(unittest.TestCase):
             's.svg': '<svg xmlns="http://www.w3.org/2000/svg"><image href=https://example.com/x.png /></svg>',
             't.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url( \'https://example.com/a\' )"/></svg>',
             'u.svg': '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/svg+xml;base64,PHN2Zz4="/></svg>',
+            'v.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:image-set(\'https://example.com/a.png\' 1x)"/></svg>',
+            'w.svg': '<svg xmlns="http://www.w3.org/2000/svg"><style>rect { background: -webkit-image-set("a.png" 1x) }</style></svg>',
+            'x.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:IMAGE-SET (&quot;a.png&quot; 1x)"/></svg>',
         }
         for name, text in bad.items():
             self.assertEqual(runner.file_type(name, text.encode()), (None, 'svg_active'), name)
@@ -498,6 +501,27 @@ class OutputFilesTest(unittest.TestCase):
         t = time.monotonic()
         self.assertEqual(runner.file_type('x.svg', (head + '<rect/>' * 60_000 + '</svg>').encode()), ('svg', None))
         self.assertLess(time.monotonic() - t, 3)
+
+    def test_the_svg_check_stays_fast_on_whitespace_after_a_tag_start(self):
+        pad = ' \t\n' * 1_400_000
+        for head in ('<svg xmlns="http://www.w3.org/2000/svg"><', '<svg xmlns="http://www.w3.org/2000/svg"></', '<svg xmlns="http://www.w3.org/2000/svg"><a href=', '<svg xmlns="http://www.w3.org/2000/svg"><a style="fill:url('):
+            t = time.monotonic()
+            runner.file_type('x.svg', (head + pad).encode())
+            self.assertLess(time.monotonic() - t, 1, head)
+        self.assertEqual(runner.file_type('x.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><  /  \n script>x</script></svg>'), (None, 'svg_active'))
+        self.assertEqual(runner.file_type('x.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><a href = \' https://example.com\'/></svg>'), (None, 'svg_active'))
+        self.assertEqual(runner.file_type('x.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><a href = " #x"/></svg>'), ('svg', None))
+
+    def test_the_pdf_check_stays_fast_when_a_string_or_comment_never_ends(self):
+        def plain(mid):
+            body = b'%PDF-1.7\n' + mid + b'\n'
+            return body + b'xref\n0 1\n0000000000 65535 f \nstartxref\n%d\n%%%%EOF\n' % len(body)
+        for mid in (b'obj<< <x' * 200_000, b'obj<</A <x' * 200_000, b'obj%' * 400_000, b'obj ' * 400_000):
+            t = time.monotonic()
+            runner.file_type('x.pdf', plain(mid))
+            self.assertLess(time.monotonic() - t, 1, mid[:10])
+        self.assertEqual(runner.file_type('x.pdf', plain(b'obj<< <x' * 200_000)), (None, 'unchecked'))
+        self.assertEqual(runner.file_type('ok.pdf', plain(b'1 0 obj\n<< /Type /Catalog /ID [<ab> <cd>] >>\nendobj')), ('pdf', None))
 
     def test_a_pdf_that_runs_something_when_opened_is_refused(self):
         code = (
@@ -658,6 +682,72 @@ class OutputFilesTest(unittest.TestCase):
         }
         for name, data in good.items():
             self.assertEqual(runner.file_type(name, data), (name.rsplit('.', 1)[1], None), name)
+
+    def test_office_add_ins_are_refused(self):
+        rel = lambda body: REL.format(body)
+        ms = 'http://schemas.microsoft.com/office/2011/relationships/'
+        bad = {
+            'panes_rel.docx': office_bytes('docx', {'_rels/.rels': rel(f'<Relationship Id="r9" Type="{ms}webextensiontaskpanes" Target="word/taskpanes.xml"/>')}),
+            'addin_rel.xlsx': office_bytes('xlsx', {'xl/_rels/workbook.xml.rels': rel(f'<Relationship Id="r9" Type="{ms}webextension" Target="addin1.xml"/>')}),
+            'addin_part.pptx': office_bytes('pptx', {'ppt/webextensions/webextension1.xml': '<we:webextension/>'}),
+            'addin_type.docx': office_bytes('docx', types_extra='<Override PartName="/word/addin1.xml" ContentType="application/vnd.ms-office.webextension+xml"/>'),
+            'panes_type.xlsx': office_bytes('xlsx', types_extra='<Override PartName="/xl/panes.xml" ContentType="application/vnd.ms-office.webextensiontaskpanes+xml"/>'),
+        }
+        for name, data in bad.items():
+            self.assertEqual(runner.file_type(name, data), (None, 'office_active'), name)
+
+    def test_office_doctype_and_cdata_are_found_in_utf16_parts(self):
+        doctype = '<!DOCTYPE x [<!ENTITY e SYSTEM "https://example.com">]><w:document>&e;</w:document>'
+        cdata = '<w:document><w:instrText><![CDATA[DDEAUTO x]]></w:instrText></w:document>'
+        bad = {
+            'le_bom.docx': doctype.encode('utf-16'),
+            'le.docx': doctype.encode('utf-16-le'),
+            'be_bom.docx': b'\xfe\xff' + cdata.encode('utf-16-be'),
+            'be.docx': cdata.encode('utf-16-be'),
+            'utf32.docx': doctype.encode('utf-32'),
+        }
+        for name, xml in bad.items():
+            self.assertEqual(runner.file_type(name, office_bytes('docx', main_xml=xml)), (None, 'unchecked'), name)
+        self.assertEqual(runner.file_type('ok.docx', office_bytes('docx', main_xml='<w:document>x</w:document>'.encode('utf-16'))), ('docx', None))
+
+    def test_comments_and_instructions_are_skipped_exactly_as_before(self):
+        cases = {
+            'pi.docx': ('<w:document><w:instrText>D<?x y?>DE x</w:instrText></w:document>', 'office_active'),
+            'open_comment.docx': ('<w:document><!-- <w:instrText>D<?x?>DE x</w:instrText></w:document>', 'office_active'),
+            'open_pi.docx': ('<w:document><? <w:instrText>D<!-- y -->DE x</w:instrText></w:document>', 'office_active'),
+            'hidden.docx': ('<w:document><!-- <w:instrText>DDE x</w:instrText> --></w:document>', None),
+            'arrow.docx': ('<w:document><!--><w:instrText>DDE x</w:instrText>--></w:document>', None),
+            'folded.docx': ('<w:document><w:\u0131n\u017ftrText>DDE x</w:\u0131n\u017ftrText></w:document>', 'office_active'),
+            'dotted.docx': ('<w:document><w:\u0130NSTRTEXT>DDE x</w:\u0130NSTRTEXT></w:document>', 'office_active'),
+        }
+        for name, (xml, why) in cases.items():
+            got = runner.file_type(name, office_bytes('docx', main_xml=xml))
+            self.assertEqual(got, (None, why) if why else ('docx', None), name)
+            self.assertEqual(runner._office_strip(xml), runner.re.sub(r'<!--.*?-->|<\?.*?\?>', '', xml, flags=runner.re.S), name)
+
+    def test_the_office_check_stays_fast_on_parts_built_to_slow_it_down(self):
+        def timed(kind, xml):
+            data = office_bytes(kind, {'xl/worksheets/sheet1.xml': xml} if kind == 'xlsx' else {}, main_xml=xml if kind == 'docx' else '<x/>')
+            t = time.monotonic()
+            got = runner.file_type('slow.' + kind, data)
+            return got, time.monotonic() - t
+        for filler in ('<!--', '<?', '<!--<?'):
+            got, took = timed('docx', '<w:document>' + filler * 1_000_000)
+            self.assertEqual(got, ('docx', None), filler)
+            self.assertLess(took, 1, filler)
+        for kind, filler in (('docx', '<w:instrText '), ('docx', '<w:instrText>'), ('docx', 'instr="'), ('xlsx', '<f '), ('xlsx', '<definedName '), ('xlsx', '<x:f '), ('xlsx', '<f>')):
+            got, took = timed(kind, '<w:document>' + filler * (4_000_000 // len(filler)))
+            self.assertEqual(got, (kind, None), filler)
+            self.assertLess(took, 3, filler)
+        got, took = timed('docx', '<w:document>' + '<!--' * 1_000_000 + '--><w:instrText>DDE x</w:instrText>')
+        self.assertEqual(got, (None, 'office_active'))
+        self.assertLess(took, 1)
+
+    def test_an_office_part_over_the_part_cap_is_not_checked(self):
+        data = office_bytes('docx', {'word/media/big.png': b'\x00' * (runner.OFFICE_PART_BYTES + 1)})
+        self.assertEqual(runner.file_type('big.docx', data), (None, 'unchecked'))
+        data = office_bytes('docx', {'word/media/fits.png': b'\x00' * 1000})
+        self.assertEqual(runner.file_type('fits.docx', data), ('docx', None))
 
     def test_a_csv_cell_that_would_run_as_a_formula_is_kept_as_text(self):
         cases = {

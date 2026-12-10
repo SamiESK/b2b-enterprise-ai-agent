@@ -8,6 +8,7 @@ const EOCD_SPAN = 65_557;
 const CONTENT_TYPES = '[Content_Types].xml';
 const CONTENT_TYPES_BYTES = 1_000_000;
 const OFFICE_READ_BYTES = 64_000_000;
+const OFFICE_PART_BYTES = 32_000_000;
 const OFFICE_DEPTH = 1;
 const OFFICE_TYPES = [
   ['word/document.xml', 'wordprocessingml.document.main+xml', 'docx'],
@@ -16,19 +17,20 @@ const OFFICE_TYPES = [
 ];
 const OFFICE_PRINTER_RE = /(?:^|\/)printerSettings\/printerSettings\d+\.bin$/i;
 const OFFICE_PACKAGE_RE = /(?:^|\/)embeddings\/[^/]+\.(?:docx|xlsx|pptx)$/i;
-const OFFICE_ACTIVE_PART_RE = /(?:^|\/)(?:embeddings|activeX|externalLinks|queryTables)\/|(?:^|\/)connections\.xml$|\.bin$/i;
-const OFFICE_ACTIVE_TYPES = ['oleobject', 'activex', 'externallink', 'connections+xml', 'querytable', 'ms-office.control'];
+const OFFICE_ACTIVE_PART_RE = /(?:^|\/)(?:embeddings|activeX|externalLinks|queryTables|webextensions)\/|(?:^|\/)connections\.xml$|\.bin$/i;
+const OFFICE_ACTIVE_TYPES = ['oleobject', 'activex', 'externallink', 'connections+xml', 'querytable', 'ms-office.control', 'webextension'];
 const OFFICE_EXTERNAL_RELS = new Set(['attachedtemplate', 'subdocument', 'frame', 'externallink', 'externallinkpath', 'externalreference', 'connections', 'querytable']);
-const OFFICE_ACTIVE_RELS = new Set(['oleobject', 'control', 'activexcontrol', 'activexcontrolbinary', 'afchunk', 'vbaproject', 'wordvbadata']);
+const OFFICE_ACTIVE_RELS = new Set(['oleobject', 'control', 'activexcontrol', 'activexcontrolbinary', 'afchunk', 'vbaproject', 'wordvbadata', 'webextension', 'webextensiontaskpanes']);
 const OFFICE_DTD_RE = /<!\s*(?:DOCTYPE|ENTITY)|<!\[CDATA\[/i;
-const OFFICE_NOISE_RE = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g;
+const OFFICE_NOISE_RES = { both: /<!--|<\?/g, comment: /<!--/g, pi: /<\?/g };
+const OFFICE_NOISE_ENDS = { '<!--': '-->', '<?': '?>' };
 const OFFICE_REL_TYPE_RE = /\bType\s*=\s*["']([^"']*)/gi;
 const OFFICE_REL_TARGET_RE = /\bTarget\s*=\s*["']([^"']*)/gi;
 const OFFICE_REL_MODE_RE = /\bTargetMode\s*=\s*["']\s*External/i;
-const OFFICE_INSTR_RE = /<(?:[\w.-]+:)?instrText\b[^>]*>([^<]*)<|\binstr\s*=\s*"([^"]*)"|\binstr\s*=\s*'([^']*)'/gi;
+const OFFICE_INSTR_RE = /<(?:[\w.-]+:)?instrText\b[^<>]*>([^<]*)<|\binstr\s*=\s*"([^"]*)"|\binstr\s*=\s*'([^']*)'/gi;
 const OFFICE_FIELD_ACTIVE_RE = /DDE/;
 const OFFICE_FIELD_EXTERNAL_RE = /INCLUDE|IMPORT|LINK|DATABASE/;
-const OFFICE_FORMULA_RE = /<(?:[\w.-]+:)?(?:f|definedName)\b[^>]*>([^<]*)</gi;
+const OFFICE_FORMULA_RE = /<(?:[\w.-]+:)?(?:f|definedName)\b[^<>]*>([^<]*)</gi;
 const OFFICE_FORMULA_EXTERNAL_RE = /\b(?:WEBSERVICE|IMAGE|HYPERLINK|RTD|FILTERXML)\s*\(/i;
 const OFFICE_FORMULA_ACTIVE_RE = /\||\b(?:CALL|REGISTER|REGISTER\.ID|EXEC|DDE)\s*\(/i;
 const OFFICE_OBJECT_RE = /<(?:[\w.-]+:)?(?:OLEObject|oleObj|control|ddeLink|ddeItem)\b/i;
@@ -63,12 +65,12 @@ const CSV_SEP_BAD_RE = /^(?:["']|[\p{L}\p{N}]|[\ud800-\udfff])?$/u;
 const CSV_PASSES = 3;
 const SVG_ROOT_RE = /<\s*(?:[\w.-]+:)?svg[\s>/]/i;
 const SVG_ACTIVE_RE = new RegExp(
-  '<\\s*/?\\s*(?:[\\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\\b'
+  '<\\s*(?:/\\s*)?(?:[\\w.-]+:)?(?:script|foreignObject|iframe|embed|object|audio|video|handler|listener)\\b'
   + '|<!ENTITY|<\\?xml-stylesheet'
-  + '|\\son[a-z]+\\s*=|javascript\\s*:|vbscript\\s*:|@import|xml:base'
+  + '|\\son[a-z]+\\s*=|javascript\\s*:|vbscript\\s*:|@import|xml:base|image-set\\s*\\('
   + '|attributeName\\s*=\\s*["\']\\s*(?:xlink:)?href|\\\\', 'i');
-const SVG_LINK_RE = /(?:href|src)\s*=\s*["']?\s*/gi;
-const SVG_URL_RE = /url\(\s*["']?\s*/gi;
+const SVG_LINK_RE = /(?:href|src)\s*=\s*(?:["']\s*)?/gi;
+const SVG_URL_RE = /url\(\s*(?:["']\s*)?/gi;
 const SVG_INLINE_IMAGES = ['data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/gif;base64,'];
 const SVG_DOCTYPE = '<!doctype';
 const SVG_ENCODING_RE = /<\?xml[^>]*encoding\s*=\s*["']([^"']*)/i;
@@ -120,10 +122,36 @@ function zipRead(b, e, max) {
   try { return zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, max) }); } catch { return null; }
 }
 
+const _utf32 = (raw) => raw.length >= 4 && ((raw[0] === 0xff && raw[1] === 0xfe && raw[2] === 0 && raw[3] === 0) || (raw[0] === 0 && raw[1] === 0 && raw[2] === 0xfe && raw[3] === 0xff));
+
 function _officeText(raw) {
   if ((raw[0] === 0xff && raw[1] === 0xfe) || (raw[0] === 0x3c && raw[1] === 0x00)) return new TextDecoder('utf-16le').decode(raw);
   if ((raw[0] === 0xfe && raw[1] === 0xff) || (raw[0] === 0x00 && raw[1] === 0x3c)) return new TextDecoder('utf-16be').decode(raw);
   return raw.toString('utf8');
+}
+
+function _officeStrip(text) {
+  const open = { '<!--': true, '<?': true };
+  const out = [];
+  let at = 0;
+  while (open['<!--'] || open['<?']) {
+    const re = open['<!--'] && open['<?'] ? OFFICE_NOISE_RES.both : (open['<!--'] ? OFFICE_NOISE_RES.comment : OFFICE_NOISE_RES.pi);
+    re.lastIndex = at;
+    const m = re.exec(text);
+    if (!m) break;
+    const close = OFFICE_NOISE_ENDS[m[0]];
+    const end = text.indexOf(close, m.index + m[0].length);
+    if (end < 0) {
+      open[m[0]] = false;
+      out.push(text.slice(at, m.index + m[0].length));
+      at = m.index + m[0].length;
+      continue;
+    }
+    out.push(text.slice(at, m.index));
+    at = end + close.length;
+  }
+  out.push(text.slice(at));
+  return out.join('');
 }
 
 function _officeRels(text) {
@@ -184,7 +212,7 @@ function officeType(b, { deep = true, depth = 0, budget = { left: OFFICE_READ_BY
     if (pkg && depth >= OFFICE_DEPTH) return { reason: 'office_active' };
     if (budget.left <= 0) return { reason: 'unchecked' };
     let raw = null;
-    try { raw = zipRead(b, e, budget.left); } catch { raw = null; }
+    try { raw = zipRead(b, e, Math.min(budget.left, OFFICE_PART_BYTES)); } catch { raw = null; }
     if (!raw) return { reason: e.size > 0 ? 'unchecked' : 'type' };
     budget.left -= raw.length;
     if (pkg) {
@@ -193,8 +221,10 @@ function officeType(b, { deep = true, depth = 0, budget = { left: OFFICE_READ_BY
       continue;
     }
     if (printer) continue;
-    if (OFFICE_DTD_RE.test(raw.toString('latin1'))) return { reason: 'unchecked' };
-    const part = _officeText(raw).replace(OFFICE_NOISE_RE, '');
+    if (_utf32(raw)) return { reason: 'unchecked' };
+    const decoded = _officeText(raw);
+    if (OFFICE_DTD_RE.test(decoded)) return { reason: 'unchecked' };
+    const part = _officeStrip(decoded);
     const why = (e.name.toLowerCase().endsWith('.rels') ? _officeRels(_unescape(part)) : null) || _officePart(part);
     if (why) return { reason: why };
   }
@@ -204,6 +234,12 @@ function officeType(b, { deep = true, depth = 0, budget = { left: OFFICE_READ_BY
 const _pdfPlain = (s) => s.replace(PDF_ESCAPE_RE, (m, h) => String.fromCharCode(parseInt(h, 16)));
 const _at = (re, s, at) => { re.lastIndex = at; return re.exec(s); };
 const _spend = (left, n) => { left.n -= n; if (left.n < 0) throw new RangeError('scan'); };
+
+function _pdfSkip(s, from, left) {
+  const n = _at(PDF_SKIP_RE, s, from)[0].length;
+  _spend(left, n);
+  return from + n;
+}
 
 function _pdfStringEnd(s, from, left) {
   let at = from;
@@ -219,12 +255,16 @@ function _pdfStringEnd(s, from, left) {
 }
 
 function _pdfDict(s, from, left) {
-  let at = from + _at(PDF_SKIP_RE, s, from)[0].length;
+  let at = _pdfSkip(s, from, left);
   if (!s.startsWith('<<', at)) return null;
   const start = at;
   const names = new Set();
   let depth = 0;
   for (;;) {
+    if (s[at] === '<' && s[at + 1] !== '<' && s.indexOf('>', at) < 0) {
+      _spend(left, s.length - at);
+      return null;
+    }
     const m = _at(PDF_TOKEN_RE, s, at);
     if (!m) return null;
     _spend(left, m[0].length);
@@ -265,7 +305,7 @@ function _pdfPlainLayout(s, plain) {
       if (!got) continue;
       if (m[0] === 'trailer') {
         for (const p of _pdfPlain(s.slice(got.start, got.end)).matchAll(PDF_PREV_RE)) if (p[2] != null) return false;
-      } else if (s.startsWith('stream', got.end + _at(PDF_SKIP_RE, s, got.end)[0].length)
+      } else if (s.startsWith('stream', _pdfSkip(s, got.end, left))
         && PDF_PACKED_NAMES.some((pair) => pair.every((n) => got.names.has(n)))) return false;
     }
   } catch (e) {

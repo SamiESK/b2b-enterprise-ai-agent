@@ -267,6 +267,156 @@ describe('at most two runs at once', () => {
   });
 });
 
+describe('one company cannot take every slot while another waits', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  const held = () => {
+    const gates = {};
+    const job = (name) => () => new Promise((resolve) => { gates[name] = () => resolve(name); });
+    return { gates, job };
+  };
+
+  it('a single company uses both slots when no one else waits, as before', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
+    const a1 = L.run(job('a1'), 5000, 'company-a');
+    const a2 = L.run(job('a2'), 5000, 'company-a');
+    await tick();
+    expect(Object.keys(gates).sort()).toEqual(['a1', 'a2']);
+    expect([L.running, L.queue.length]).toEqual([2, 0]);
+    gates.a1(); gates.a2();
+    await expect(Promise.all([a1, a2])).resolves.toEqual(['a1', 'a2']);
+    expect([L.running, L.byCompany.size]).toEqual([0, 0]);
+  });
+
+  it('two companies each get a slot', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
+    const a = L.run(job('a'), 5000, 'company-a');
+    const b = L.run(job('b'), 5000, 'company-b');
+    await tick();
+    expect(Object.keys(gates).sort()).toEqual(['a', 'b']);
+    gates.a(); gates.b();
+    await Promise.all([a, b]);
+  });
+
+  it('a company at its cap waits while another company has a job queued, and the freed slot goes to the other company', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
+    const a1 = L.run(job('a1'), 5000, 'company-a');
+    const a2 = L.run(job('a2'), 5000, 'company-a');
+    await tick();
+    const b1 = L.run(job('b1'), 5000, 'company-b');
+    const a3 = L.run(job('a3'), 5000, 'company-a');
+    await tick();
+    expect(L.queue.map((e) => e.company)).toEqual(['company-b', 'company-a']);
+    gates.a1();
+    await a1;
+    await tick();
+    expect(Object.keys(gates).sort()).toEqual(['a1', 'a2', 'b1']);
+    const a4 = L.run(job('a4'), 5000, 'company-a');
+    await tick();
+    expect(gates.a4).toBeUndefined();
+    gates.a2();
+    await a2;
+    await tick();
+    expect(gates.a3).toBeDefined();
+    expect(gates.a4).toBeUndefined();
+    gates.b1(); await b1; await tick();
+    expect(gates.a4).toBeDefined();
+    gates.a3(); gates.a4();
+    await expect(Promise.all([b1, a3, a4])).resolves.toEqual(['b1', 'a3', 'a4']);
+    expect([L.running, L.queue.length]).toEqual([0, 0]);
+  });
+
+  it('a company over its cap that waits too long gets the same busy message, and the slot then goes back to work', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
+    const a1 = L.run(job('a1'), 5000, 'company-a');
+    const b1 = L.run(job('b1'), 5000, 'company-b');
+    const e = await L.run(async () => 'late', 20, 'company-a').catch((err) => err);
+    expect([e.code, e.neverSent, e.message]).toEqual(['busy', true, S.MESSAGES.busy]);
+    expect(L.queue).toHaveLength(0);
+    gates.a1(); gates.b1();
+    await Promise.all([a1, b1]);
+    expect(L.running).toBe(0);
+  });
+
+  it('one company holds at most its share of the waiting places, and gets busy past it', async () => {
+    const L = new S.Limiter(2, 10, 1, 5);
+    const { gates, job } = held();
+    const running = [L.run(job('a1'), 5000, 'company-a'), L.run(job('a2'), 5000, 'company-a')];
+    await tick();
+    const waiting = [];
+    for (let i = 0; i < 5; i++) waiting.push(L.run(async () => `a-wait${i}`, 5000, 'company-a'));
+    const e = await L.run(async () => 'one too many', 5000, 'company-a').catch((err) => err);
+    expect([e.code, e.message]).toEqual(['busy', S.MESSAGES.busy]);
+    for (let i = 0; i < 5; i++) waiting.push(L.run(async () => `b-wait${i}`, 5000, 'company-b'));
+    expect(L.queue).toHaveLength(10);
+    await expect(L.run(async () => 'c', 5000, 'company-c')).rejects.toMatchObject({ code: 'busy' });
+    gates.a1(); gates.a2();
+    await Promise.all([...running, ...waiting]);
+    expect([L.running, L.queue.length]).toEqual([0, 0]);
+  });
+
+  it('the global limits hold: a third company waits for a free slot, and a full queue is busy', async () => {
+    const L = new S.Limiter(2, 1, 1);
+    const { gates, job } = held();
+    const a = L.run(job('a'), 5000, 'company-a');
+    const b = L.run(job('b'), 5000, 'company-b');
+    const c = L.run(job('c'), 5000, 'company-c');
+    await tick();
+    expect([L.running, L.queue.length]).toEqual([2, 1]);
+    await expect(L.run(async () => 'd', 5000, 'company-d')).rejects.toMatchObject({ code: 'busy' });
+    gates.a(); await a; await tick();
+    expect(gates.c).toBeDefined();
+    gates.b(); gates.c();
+    await Promise.all([b, c]);
+    expect(L.running).toBe(0);
+  });
+
+  it('runs without a company count only toward the global limits, as before', async () => {
+    const L = new S.Limiter(2, 10, 1);
+    const { gates, job } = held();
+    const a = L.run(job('a'));
+    const b = L.run(job('b'));
+    await tick();
+    expect(L.running).toBe(2);
+    gates.a(); gates.b();
+    await Promise.all([a, b]);
+  });
+
+  it('the caps are settings with sensible defaults and bounds', () => {
+    expect(S.companyRuns({})).toBe(1);
+    expect(S.LIMITS.COMPANY_IN_FLIGHT).toBe(1);
+    expect(S.companyRuns({ SANDBOX_COMPANY_RUNS: '2' })).toBe(2);
+    expect(S.companyRuns({ SANDBOX_COMPANY_RUNS: '9' })).toBe(S.LIMITS.MAX_IN_FLIGHT);
+    expect(S.companyRuns({ SANDBOX_COMPANY_RUNS: 'many' })).toBe(1);
+    expect(S.companyWaiting({})).toBe(5);
+    expect(S.companyWaiting({ SANDBOX_COMPANY_WAITING: '3' })).toBe(3);
+    expect(S.companyWaiting({ SANDBOX_COMPANY_WAITING: '99' })).toBe(S.LIMITS.MAX_WAITING);
+    expect([S.shared.perCompany, S.shared.perCompanyWaiting]).toEqual([1, 5]);
+  });
+
+  it('every chat path and the background job name the company of the run', () => {
+    const src = (f) => fs.readFileSync(path.join(path.dirname(require_.resolve('../sandboxClient')), f), 'utf8');
+    const ai = src('routes/ai.js');
+    expect(ai).toContain("_AN.analyzeForTurn({\n                userId, companyId: req.company ? req.company.id : null,");
+    expect(ai).toContain("_CT.makeForTurn({\n                userId, companyId: req.company ? req.company.id : null,");
+    expect(ai).toContain("require('../agent/calcTool').forTurn({ userId, companyId: req.company ? req.company.id : null,");
+    expect(src('longTaskCalc.js')).toContain('companyId: row.company_id || null');
+    expect(src('agent/analysisLoop.js')).toContain('deadlineAt: deadline - 1000, companyId });');
+  });
+
+  it('runPython counts the run against the company it is for', async () => {
+    let seen = null;
+    const L = new S.Limiter(2, 10, 1);
+    handler = (req, res) => { seen = [L.running, L.byCompany.get('company-a')]; reply(200, good)(req, res); };
+    await run({ limiter: L, companyId: 'company-a' });
+    expect(seen).toEqual([1, 1]);
+    expect(L.byCompany.size).toBe(0);
+  });
+});
+
 describe('output files', () => {
   const PDF = pdfFile(['1 0 obj\n<< /Type /Catalog >>\nendobj']);
   const DOCX = makeOffice('docx');

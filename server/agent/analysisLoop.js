@@ -192,7 +192,7 @@ const ANALYSIS_PROFILE = Object.freeze({
   stepResult: (r) => (r.charts.length ? `${r.charts.length} chart${r.charts.length === 1 ? '' : 's'}` : 'done'),
 });
 
-async function runAnalysis({ userId, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, deps = {}, profile = ANALYSIS_PROFILE } = {}) {
+async function runAnalysis({ userId, companyId = null, task, command, files = [], model, onStep, deadlineMs = DEADLINE_MS, reserve = null, release = null, deps = {}, profile = ANALYSIS_PROFILE } = {}) {
   const TOOL = profile.tool;
   const LABELS = profile.labels;
   const emit = (s) => { try { if (onStep) onStep(s); } catch { } };
@@ -295,7 +295,7 @@ async function runAnalysis({ userId, task, command, files = [], model, onStep, d
       emit({ id, state: 'run', label: LABELS.run(out.runs) });
       const _t0 = Date.now();
       try {
-        const r = await run({ code, files: job.files, ...(profile.outputFiles ? { outputFiles: true } : {}), ...(profile.inputFiles ? { inputFiles: true } : {}) }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: deadline - 1000 });
+        const r = await run({ code, files: job.files, ...(profile.outputFiles ? { outputFiles: true } : {}), ...(profile.inputFiles ? { inputFiles: true } : {}) }, { timeoutMs: sandbox.LIMITS.RUN_TIMEOUT_MS, deadlineAt: deadline - 1000, companyId });
         try { require('../usageLedger').recordTool({ kind: profile.toolKind, source: 'sandbox', tool: 'run_python', durationMs: Date.now() - _t0, ok: !!r.ok, bytes: require('../usageLedger').sizeOf(r && r.stdout), cpuSeconds: r && r.cpuSeconds }); } catch { }
         if (r.ok) {
           out.okRuns++;
@@ -378,7 +378,7 @@ function resultsContext(result, task, { files = [], chartsBefore = 0, chartsLeft
 }
 
 async function analyzeForTurn({
-  userId, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0,
+  userId, companyId = null, query, command, attachments, history, model, onStep, deadlineMs, chartsBefore = 0,
   deps = {}, background = null,
 } = {}) {
   const loader = deps.gather || DATA.gather;
@@ -398,7 +398,7 @@ async function analyzeForTurn({
   const t = Date.now();
   const reserve = () => (deps.reserveRun || reserveRun)(userId, cap);
   const release = (ticket) => (deps.releaseRun || releaseRun)(ticket);
-  const result = await runAnalysis({ userId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps: background ? { ...deps, background } : deps });
+  const result = await runAnalysis({ userId, companyId, task: query, command, files, model, onStep, deadlineMs, reserve, release, deps: background ? { ...deps, background } : deps });
   logger.info('analysis', `${Date.now() - t}ms runs=${result.runs} ok=${result.okRuns} files=${files.length} dropped=${data.dropped || 0} charts=${result.charts.length} tables=${result.tables.length}${result.failure ? ` failure=${result.failure}` : ''}`);
   const made = result.okRuns ? result.charts : [];
   const charts = made.slice(0, Math.max(0, MAX_CHARTS - chartsBefore));

@@ -1,6 +1,6 @@
 # Code tasks
 
-Last updated: 2026-12-08 19:35 UTC
+Last updated: 2026-12-10 06:23 UTC
 Maintained by: EWP
 Status: draft
 
@@ -53,12 +53,12 @@ PDFs" or "add a watermark to this picture".
   one run, and:
   - an Office file with macros, an outside link of any kind (web links
     included), a remote or attached template, an embedded OLE object or
-    ActiveX control, a data connection or link to another workbook, a field
-    that calls out (DDE, INCLUDETEXT, INCLUDEPICTURE, IMPORT, LINK,
-    HYPERLINK, DATABASE), a formula that calls out (DDE, WEBSERVICE, IMAGE,
-    HYPERLINK, RTD, CALL, REGISTER), or a slide action that starts a
-    program. An embedded Word, Excel or PowerPoint file is checked the same
-    way;
+    ActiveX control, an add-in (web extension), a data connection or link
+    to another workbook, a field that calls out (DDE, INCLUDETEXT,
+    INCLUDEPICTURE, IMPORT, LINK, HYPERLINK, DATABASE), a formula that
+    calls out (DDE, WEBSERVICE, IMAGE, HYPERLINK, RTD, CALL, REGISTER), a
+    slide action that starts a program, or a part over 32 MB unpacked. An
+    embedded Word, Excel or PowerPoint file is checked the same way;
   - a PDF with an action, a link or an attached file (JavaScript, launch,
     web links, form submit or import, links to other files, media, an
     open action or event actions other than going to a page). Links are
@@ -70,7 +70,8 @@ PDFs" or "add a watermark to this picture".
     table (every `startxref` and every `/Prev` must point at one), and any
     stream whose dictionary has `/N` with `/First`, or `/W` with `/Size`,
     is refused;
-  - an SVG that has a script or points outside the file.
+  - an SVG that has a script or points outside the file (a `url(` that is
+    not `#...`, or any `image-set(`).
 - A CSV is not refused for its cells. A cell that starts with `=`, `+`, `-`
   or `@` and is not a number gets a `'` in front, so a spreadsheet shows it
   as text and does not run it as a formula. This covers real formulas
@@ -149,7 +150,8 @@ PDFs" or "add a watermark to this picture".
   too large to send). A request over the server's limit, from any app,
   gets a plain message: the message is too large to send, attach fewer or
   smaller files (status 413, code `too_large`).
-- The sandbox image must carry the runner from this change (image 1.4.0).
+- The sandbox image must carry the runner from this change (image 1.3.0
+  or later).
   The runner says what it can do in `/health` (`capabilities`, with
   `input_files`). Before a code task with a picture, PDF or Office file, the
   server reads it (kept for one minute). A runner without `input_files`, or
@@ -159,6 +161,12 @@ PDFs" or "add a watermark to this picture".
 - Up to 4 runs per answer, 30 seconds and 1 GB per run. Runs count toward
   the same daily limit as data analysis (60 runs per user per day by
   default).
+- The sandbox runs two jobs at once, for calculations and programs
+  together. A company can use both while no other company waits; when
+  another company has a job waiting, the next free slot goes to it
+  (`SANDBOX_COMPANY_RUNS`, 1 by default). One company holds at most 5 of
+  the 10 waiting places (`SANDBOX_COMPANY_WAITING`). Past that, or after a
+  minute of waiting, a run gets the "busy" message.
 - One sandbox use per answer: either a calculation or a program, not both.
 - Maps have country and first-level region borders only: no streets, no
   cities, no satellite pictures. Disputed borders are drawn the way Natural

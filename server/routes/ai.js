@@ -931,7 +931,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[lookup] the model asked for a lookup (${String(event.query).length} chars)`);
             const _tl = Date.now();
             let _found = null;
-            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, command, model: modelId || require('../modelTable').DEFAULTS.companySmart, chartsBefore: _analysisCharts.length }) : null;
+            const _calc = _chainOn ? require('../agent/calcTool').forTurn({ userId, companyId: req.company ? req.company.id : null, command, model: modelId || require('../modelTable').DEFAULTS.companySmart, chartsBefore: _analysisCharts.length }) : null;
             try {
               _found = await runSteps({
                 userId, command, lookup: event.query,
@@ -972,7 +972,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[code-task] the model asked for a program (${String(event.query).length} chars)`);
             try {
               const _mk = await _CT.makeForTurn({
-                userId, query: event.query, command,
+                userId, companyId: req.company ? req.company.id : null, query: event.query, command,
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName, originals: _fileOriginals },
                 history: conversationHistory,
                 images: attachList,
@@ -1012,7 +1012,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
             logger.info('ai', `[analysis] the model asked for an analysis (${String(event.query).length} chars)`);
             try {
               const _an = await _AN.analyzeForTurn({
-                userId, query: event.query, command,
+                userId, companyId: req.company ? req.company.id : null, query: event.query, command,
                 attachments: { files: _filesIn, fileText: typeof fileText === 'string' ? fileText : '', fileName },
                 history: conversationHistory,
                 model: modelId || require('../modelTable').DEFAULTS.companySmart,
