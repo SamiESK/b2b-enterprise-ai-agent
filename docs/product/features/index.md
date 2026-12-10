@@ -1,6 +1,6 @@
 # Feature index
 
-Last updated: 2026-12-09 21:40 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -45,7 +45,7 @@ installed yet; the app tested so far is 1.2.0-rc.2.
 | [Company library](company-library.md) | Company documents indexed on the server and cited in answers | On (released in v1.2.0-rc.1; no documents yet) |
 | Tool chaining, in [Data analysis](data-analysis.md) | Calculate and chart looked-up data in one answer | On (released in v1.2.0-rc.3, on since 2026-12-09, switch, #184) |
 | [Long tasks](long-tasks.md) | Data source jobs that take minutes run in the background; the answer is added to the chat | On (released in v1.2.0-rc.3, on since 2026-12-09, switch, #123) |
-| [Canvas](canvas.md) | A document beside the chat that the person and the agent change in place, with versions | On (released in v1.2.0-rc.3, on since 2026-12-09, switch, step 1 of #185) |
+| [Canvas](canvas.md) | A document beside the chat that the person and the agent change in place, with versions | On on the server (released in v1.2.0-rc.3, on since 2026-12-09, switch, step 1 of #185); the app part waits for the 1.2.0-rc.3 test app |
 | [Brand kit](brand-kit.md) | The company's logo, colours, fonts and footer line in every file the agent makes | No kit set (released in v1.2.0-rc.3, server only, #169) |
 | [Company switches](company-switches.md) | Turn whole features on or off for one company | In use |
 | [Server logs](server-logs.md) | Every server log in one place on the server, kept 30 days, searchable by the operator | On (released in v1.2.0-rc.3, on since 2026-12-09, server only, #6) |

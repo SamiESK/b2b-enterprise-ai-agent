@@ -1,6 +1,6 @@
 # PRD: The enterprise AI agent
 
-Last updated: 2026-12-09 21:40 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -51,7 +51,7 @@ in the GOFSCO app today. "Off" means a company switch or the company build turns
 |---|---|---|---|
 | Sign-in and accounts | Sign in with an email code. Microsoft sign-in exists in code but is not set up | On (email code) | [sign-in-and-accounts](../features/sign-in-and-accounts.md) |
 | Admin console | Members, AI key and models, policies, data sources, usage; a view-only admin web page on the server | On, admins only; admin web page: all four sections on | [admin-console](../features/admin-console.md) |
-| Company switches | Turn whole features on or off for a company; enforced by the server | On (voice and daily brief off; data analysis, prompt library and company library on) | [company-switches](../features/company-switches.md) |
+| Company switches | Turn whole features on or off for a company; enforced by the server | On (voice and daily brief off; data analysis, prompt library, company library, long tasks, canvas, web files and tool chaining on) | [company-switches](../features/company-switches.md) |
 | Prompt library | Starter prompts the company publishes for its people | On (server part; app screens in a later desktop build) | [prompt-library](../features/prompt-library.md) |
 | Settings | The person's own preferences: look, shortcuts, writing style | On | [settings](../features/settings.md) |
 | Updates | The app updates itself from the company's update feed | On only if the company feed is enabled | [updates](../features/updates.md) |

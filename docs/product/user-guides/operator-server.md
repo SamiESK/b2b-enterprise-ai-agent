@@ -1,10 +1,10 @@
 # Running the on-prem server
 
-Last updated: 2026-12-09 21:40 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 For: operator
-Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.3 and later
 
 This guide is for the person who runs the company's own server for the agent
 (GOFSCO today). You work on the server over SSH, as a user with sudo, through

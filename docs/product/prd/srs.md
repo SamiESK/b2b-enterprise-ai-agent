@@ -1,6 +1,6 @@
 # SRS: Enterprise AI agent
 
-Last updated: 2026-12-09 21:40 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -325,7 +325,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 
 | # | Requirement | Status |
 |---|---|---|
-| FR-SW-1 | `voice`, `dailyBrief` (on by default), `dataAnalysis`, `promptLibrary` and `library` (off unless set) are set per company with `qm-onprem feature` | On |
+| FR-SW-1 | `voice`, `dailyBrief` (on by default), `dataAnalysis`, `promptLibrary`, `library`, `longTasks`, `canvas`, `webFiles` and `toolChaining` (off unless set) are set per company with `qm-onprem feature` | On (GOFSCO: voice and daily brief off; the other seven on) |
 | FR-SW-2 | A switched-off feature is hidden in the app and refused by the server | On |
 | FR-SW-3 | Admins see switches read-only | On |
 | FR-SW-4 | Stored data of a switched-off feature is kept and hidden, not deleted | On |

@@ -1,10 +1,10 @@
 # Chat, files and the web
 
-Last updated: 2026-12-09 21:40 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 For: users
-Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.3 and later
 
 ## What you will do
 
