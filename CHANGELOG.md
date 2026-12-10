@@ -33,6 +33,7 @@ An entry:
 - Needs: server update
 - Effect: answers read from company data sources are no longer turned into memory, so new chats stop picking up their figures. For users with data sources, the AI is told to look figures up again rather than use remembered ones. Memories already stored are not deleted. Preferences and other memories work as before.
 - Issue: #153
+- Pull request: #242
 
 ## v1.2.0-rc.3, 2026-12-09
 
