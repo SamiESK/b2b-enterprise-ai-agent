@@ -53,14 +53,27 @@ describe('the MAKE header field', () => {
     expect(h._parseMakeField('INTENT:general PASTE:false REMAKE:x SEARCH:none')).toBeNull();
   });
 
-  it('the other fields stop at it, so it never leaks into a search, a lookup, a calculation or an image query', () => {
+  it('the other fields stop at it when the turn offers it, so it never leaks into a search, a lookup, a calculation or an image query', () => {
     const h = H();
-    expect(h._parseSearchField('INTENT:general PASTE:false SEARCH:eur usd rate MAKE:a chart IMAGES:none')).toBe('eur usd rate');
-    expect(h._parseSearchField('INTENT:general PASTE:false SEARCH:none MAKE:a chart')).toBeNull();
-    expect(h._parseLookupField('INTENT:general PASTE:false LOOKUP:the price list MAKE:a QR code SEARCH:none')).toBe('the price list');
-    expect(h._parseAnalyzeField('INTENT:general PASTE:false ANALYZE:sum by region MAKE:none SEARCH:none')).toBe('sum by region');
-    expect(h._parseAnalyzeField('INTENT:general PASTE:false ANALYZE:none MAKE:a QR code')).toBeNull();
-    expect(h._parseImagesField('INTENT:general PASTE:false IMAGES:none MAKE:a QR code')).toBe('none');
+    expect(h._parseSearchField('INTENT:general PASTE:false SEARCH:eur usd rate MAKE:a chart IMAGES:none', true)).toBe('eur usd rate');
+    expect(h._parseSearchField('INTENT:general PASTE:false SEARCH:none MAKE:a chart', true)).toBeNull();
+    expect(h._parseLookupField('INTENT:general PASTE:false LOOKUP:the price list MAKE:a QR code SEARCH:none', true)).toBe('the price list');
+    expect(h._parseAnalyzeField('INTENT:general PASTE:false ANALYZE:sum by region MAKE:none SEARCH:none', true)).toBe('sum by region');
+    expect(h._parseAnalyzeField('INTENT:general PASTE:false ANALYZE:none MAKE:a QR code', true)).toBeNull();
+    expect(h._parseImagesField('INTENT:general PASTE:false IMAGES:none MAKE:a QR code', true)).toBe('none');
+    expect(h._headerRequests('INTENT:general PASTE:false SEARCH:eur usd rate MAKE:a chart', { make: true })).toEqual([{ type: 'search', query: 'eur usd rate' }]);
+    expect(h._parseHeaderOnly('INTENT:general PASTE:false SEARCH:eur usd rate MAKE:a chart', ['general'], { make: true }).searchQuery).toBe('eur usd rate');
+  });
+
+  it('with code tasks off, a query that holds MAKE: is read whole, as before the field existed', () => {
+    const h = H();
+    const line = 'INTENT:general PASTE:false SEARCH:what does MAKE: mean in a makefile IMAGES:none';
+    expect(h._parseSearchField(line)).toBe('what does MAKE: mean in a makefile');
+    expect(h._parseLookupField('INTENT:general PASTE:false LOOKUP:the MAKE: column of the order sheet SEARCH:none')).toBe('the MAKE: column of the order sheet');
+    expect(h._parseAnalyzeField('INTENT:general PASTE:false ANALYZE:count rows by MAKE: brand SEARCH:none')).toBe('count rows by MAKE: brand');
+    expect(h._parseImagesField('INTENT:general PASTE:false IMAGES:car MAKE: toyota')).toBe('car MAKE: toyota');
+    expect(h._headerRequests(line, { lookups: true, analysis: true }).filter((e) => e.type === 'search')).toEqual([{ type: 'search', query: 'what does MAKE: mean in a makefile' }]);
+    expect(h._parseHeaderOnly(line, ['general']).searchQuery).toBe('what does MAKE: mean in a makefile');
   });
 
   it('headers without it are read exactly as before', () => {
@@ -100,6 +113,18 @@ describe('both answer paths', () => {
       expect(onlyAnalysis.some((e) => e.type === 'make')).toBe(false);
       const short = await events('INTENT:general PASTE:false MAKE:a drawing SEARCH:none IMAGES:none', { codeTasks: true }, conv);
       expect(short.filter((e) => e.type === 'make')).toEqual([{ type: 'make', query: 'a drawing' }]);
+    }
+  });
+
+  it('with the switch off, a search that holds MAKE: is sent whole on both paths', async () => {
+    for (const conv of [null, [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }]]) {
+      const head = 'INTENT:general PASTE:false SEARCH:what does MAKE: mean in a makefile IMAGES:none\n';
+      const off = await events(head, {}, conv);
+      expect(off.filter((e) => e.type === 'search')).toEqual([{ type: 'search', query: 'what does MAKE: mean in a makefile' }]);
+      const short = await events('INTENT:general PASTE:false SEARCH:what does MAKE: mean', {}, conv);
+      expect(short.filter((e) => e.type === 'search')).toEqual([{ type: 'search', query: 'what does MAKE: mean' }]);
+      const on = await events(head, { codeTasks: true }, conv);
+      expect(on.filter((e) => e.type === 'search')).toEqual([{ type: 'search', query: 'what does' }]);
     }
   });
 

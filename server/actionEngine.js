@@ -392,42 +392,42 @@ function buildUserMessage(command, screenContext) {
   return msg;
 }
 
-function _parseHeaderOnly(buffer, validIntents) {
+function _parseHeaderOnly(buffer, validIntents, { make = false } = {}) {
   const m = (buffer || '').match(/^\s*INTENT:\s*([a-z_]+)\b[^\n]*/i);
   if (!m) return { intent: 'general', paste: false, searchQuery: null, imagesQuery: null, rest: buffer || '', noHeader: true };
   const full = m[0];
   const { kind: unmet, line: head } = _takeUnmet(full);
   const intent = validIntents.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : 'general';
   const paste = /PASTE:\s*true/i.test(head);
-  const searchQuery = _parseSearchField(head);
-  const lookupQuery = _parseLookupField(head);
-  const analyzeQuery = _parseAnalyzeField(head);
+  const searchQuery = _parseSearchField(head, make);
+  const lookupQuery = _parseLookupField(head, make);
+  const analyzeQuery = _parseAnalyzeField(head, make);
   const makeQuery = _parseMakeField(head);
-  const imagesQuery = _parseImagesField(head);
+  const imagesQuery = _parseImagesField(head, make);
   const rest = buffer.slice(full.length).replace(/^\r?\n/, '').trimStart();
   return { intent, paste, searchQuery, lookupQuery, analyzeQuery, makeQuery, imagesQuery, unmet, rest };
 }
 
-const _beforeMake = (q) => q.split(/\s*\bMAKE:/)[0];
+const _beforeMake = (q, make) => (make ? q.split(/\s*\bMAKE:/)[0] : q);
 
-function _parseSearchField(headLine) {
+function _parseSearchField(headLine, make = false) {
   const m = (headLine || '').match(/SEARCH:\s*(.+?)\s*(?:\bLOOKUP:|\bANALYZE:|\bIMAGES:|$)/i);
   if (!m) return null;
-  const q = _beforeMake(m[1]).trim();
+  const q = _beforeMake(m[1], make).trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
-function _parseLookupField(headLine) {
+function _parseLookupField(headLine, make = false) {
   const m = (headLine || '').match(/LOOKUP:\s*(.+?)\s*(?:\bSEARCH:|\bANALYZE:|\bIMAGES:|$)/i);
   if (!m) return null;
-  const q = _beforeMake(m[1]).trim();
+  const q = _beforeMake(m[1], make).trim();
   return (!q || /^none$/i.test(q)) ? null : q;
 }
 
-function _parseAnalyzeField(headLine) {
+function _parseAnalyzeField(headLine, make = false) {
   const m = (headLine || '').match(/ANALYZE:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bIMAGES:|$)/i);
   if (!m) return null;
-  const q = _beforeMake(m[1]).trim();
+  const q = _beforeMake(m[1], make).trim();
   return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|IMAGES):/i.test(q)) ? null : q;
 }
 
@@ -438,9 +438,9 @@ function _parseMakeField(headLine) {
   return (!q || /^none$/i.test(q) || /^(LOOKUP|SEARCH|ANALYZE|IMAGES):/.test(q)) ? null : q;
 }
 
-function _parseImagesField(headLine) {
+function _parseImagesField(headLine, make = false) {
   const m = (headLine || '').match(/IMAGES:\s*(.+?)\s*(?:\bLOOKUP:|\bSEARCH:|\bANALYZE:|$)/i);
-  return m ? _beforeMake(m[1]).trim() : null;
+  return m ? _beforeMake(m[1], make).trim() : null;
 }
 
 function _makeRequest(firstLine, routingOpts) {
@@ -455,17 +455,17 @@ function _takeUnmet(headLine) {
   return { kind: unmetKind(m[1]), line: line.slice(0, m.index) + line.slice(m.index + m[0].length) };
 }
 
-function _headerRequests(headLine, { lookups = false, analysis = false } = {}) {
+function _headerRequests(headLine, { lookups = false, analysis = false, make = false } = {}) {
   const out = [];
   const { kind, line: firstLine } = _takeUnmet(headLine);
   if (kind) out.push({ type: 'unmet', kind });
-  const lookupQ = lookups ? _parseLookupField(firstLine) : null;
+  const lookupQ = lookups ? _parseLookupField(firstLine, make) : null;
   if (lookupQ) out.push({ type: 'lookup', query: lookupQ });
-  const analyzeQ = analysis ? _parseAnalyzeField(firstLine) : null;
+  const analyzeQ = analysis ? _parseAnalyzeField(firstLine, make) : null;
   if (analyzeQ) out.push({ type: 'analyze', query: analyzeQ });
-  const searchQ = _parseSearchField(firstLine);
+  const searchQ = _parseSearchField(firstLine, make);
   if (searchQ) out.push({ type: 'search', query: searchQ });
-  const imagesQ = _parseImagesField(firstLine);
+  const imagesQ = _parseImagesField(firstLine, make);
   if (imagesQ) out.push({ type: 'images_query', query: imagesQ });
   return out;
 }
@@ -524,7 +524,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
-          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
+          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis, make: !!routingOpts.codeTasks })) yield ev;
           for (const ev of _makeRequest(_firstLine, routingOpts)) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
@@ -543,7 +543,7 @@ async function* processCommandStream(screenContext, command, preferredTone = 'pr
   }
 
   if (!intentEmitted) {
-    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
+    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS, { make: !!routingOpts.codeTasks });
     if (h.noHeader) logger.warn('process-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (h.unmet) yield { type: 'unmet', kind: h.unmet };
@@ -623,7 +623,7 @@ async function* processConversationStream(screenContext, conversation, newComman
           intentEmitted = true;
           yield { type: 'intent', intent: detectedIntent, paste: detectedPaste };
           const _firstLine = intentBuffer.substring(0, afterTag);
-          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis })) yield ev;
+          for (const ev of _headerRequests(_firstLine, { lookups: !!routingOpts.lookups, analysis: !!routingOpts.analysis, make: !!routingOpts.codeTasks })) yield ev;
           for (const ev of _makeRequest(_firstLine, routingOpts)) yield ev;
           const rest = intentBuffer.substring(afterTag + 1).trimStart();
           if (rest) yield { type: 'chunk', content: rest };
@@ -642,7 +642,7 @@ async function* processConversationStream(screenContext, conversation, newComman
   }
 
   if (!intentEmitted) {
-    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS);
+    const h = _parseHeaderOnly(intentBuffer, VALID_INTENTS, { make: !!routingOpts.codeTasks });
     if (h.noHeader) logger.warn('process-conv-stream', 'no INTENT line in the answer: answered as general, not pasted');
     yield { type: 'intent', intent: h.intent, paste: h.paste, ...(h.noHeader ? { noHeader: true } : {}) };
     if (h.unmet) yield { type: 'unmet', kind: h.unmet };
