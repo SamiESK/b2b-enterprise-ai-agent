@@ -1,6 +1,6 @@
 # Company skills
 
-Last updated: 2026-12-08 06:15 UTC
+Last updated: 2026-12-10 06:10 UTC
 Maintained by: EWP
 Status: draft
 
@@ -25,11 +25,15 @@ fits, or uses the one a library prompt names.
   instructions (up to 8,000), reference text (up to 12,000), a part
   "required by the organization" (up to 2,000), the data sources, web search
   or calculations it needs, the output it makes, and up to 5 template files of
-  up to 5 MB each. Everything is kept in the server's database.
+  up to 5 MB each. Everything is kept in the server's database; a template
+  file is stored once per skill, however many versions use it.
 - Draft, publish, archive. A published version is never changed: editing makes
   the next draft version (with the same files), and publishing an older
   version again rolls back. The database itself refuses changes to a
-  published version or its files. One thing may change: when the account of
+  published version or its files. A new draft starts from the published
+  version in use, so after a rollback it starts from the older one. Saving
+  drafts, removing templates and publishing are limited to 120 an hour per
+  company. One thing may change: when the account of
   the admin who wrote a version is deleted, the version stays and only its
   author is cleared. Two admins saving at the same moment work on the same
   new draft.
@@ -76,11 +80,20 @@ fits, or uses the one a library prompt names.
   checking (a document type declaration, broken markup, or an encoding such
   as UTF-7 or UTF-32) is refused. Parts declared as pictures are not read.
   Excel formulas are read the same way.
+  A file is also refused when its zip names a part in two ways (a second
+  name in an extra field, a different local name, two parts with the same
+  name, or more parts than it lists), when one part holds more than 10 MB of
+  text or unpacks to over 100 times its size, when a Word part is too long or
+  has too many placeholders for its length to be filled quickly, and when a
+  test fill at upload fails.
   The admin sees the placeholders and the text the server found in the file.
   The model sees only the placeholder names, never the template's text.
-- The same checks run again each time a file is built from a template. If a
-  stored template fails them, the file is made without it, the answer says
-  so, and a company admin can replace the template.
+- The same checks run again when a file is built from a template, once per
+  file and checker version while the server runs. If a stored template fails
+  them, the file is made without it, the answer says so, and a company admin
+  can replace the template. If the agent names a template that is not in the
+  skill used for the answer, the file is made without it and the answer says
+  so.
 - Each use is one row in the usage ledger (`skill`, `slug@vN`), and a file
   made from a template is a `file` row from `template`.
 - A file made from a template records the skill and version it came from.
