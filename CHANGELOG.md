@@ -33,6 +33,7 @@ An entry:
 - Needs: app update
 - Effect: on Windows, the Glass tint slider in Settings now shades the main window when the app's own glass is not carrying the tint: when that glass is turned off (from the tray, or not available on that PC), and when the main window uses the system backdrop because the app's glass could not attach (Windows 11). On Windows 11 that shade lies over Electron's acrylic. In both cases 70 keeps today's look and 100 is solid. It also makes the strip's solid panel more solid, from 88% at 70 to fully solid at 100. Before, the slider only changed the app's own glass, so in these cases it did nothing. With the app's own glass working, nothing changes.
 - Issue: #40
+- Pull request: #243
 
 ## v1.2.0-rc.3, 2026-12-09
 
