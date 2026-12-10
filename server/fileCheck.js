@@ -423,6 +423,13 @@ function _take(company, cap) {
   };
 }
 
+function leftSignal(res) {
+  const ctrl = new AbortController();
+  const onClose = () => { if (!res.writableEnded) ctrl.abort(); };
+  if (res.destroyed && !res.writableEnded) ctrl.abort(); else res.once('close', onClose);
+  return { signal: ctrl.signal, done: () => res.removeListener('close', onClose) };
+}
+
 async function review({ spec, file, images = [], build, ask, onFix, company, signal, limits = {} }) {
   const L = { ...LIMITS, ...limits };
   const first = { spec, file, problems: inspect(spec, file, images) };
@@ -473,4 +480,4 @@ function savedAnswer(text, spec) {
   return t.replace(/\[FILE\][\s\S]*?\[\/FILE\]/, () => `[FILE]${JSON.stringify(spec)}[/FILE]`);
 }
 
-module.exports = { LIMITS, FIX_SYSTEM, readZip, wrapLines, charWidth, inspect, review, note, parseFix, score, savedAnswer, tokensOf, contentSize, cutAnswer };
+module.exports = { LIMITS, FIX_SYSTEM, readZip, wrapLines, charWidth, inspect, review, note, parseFix, score, savedAnswer, tokensOf, contentSize, cutAnswer, leftSignal };

@@ -67,6 +67,9 @@ of these files. People do nothing different.
     status `stopped` and the prompt that was sent as its input.
   - When the person closes the answer before the fix round starts, no fix
     call is made; when they close it during the call, the call is stopped.
+    The server knows from the connection of the answer itself closing before
+    the answer has ended (not from the request, which on current Node closes
+    as soon as it has been read).
     Nobody would get the fixed file: the saved answer keeps the first file
     (the one the person would have had with the check off) and the sentence
     about what is not right.

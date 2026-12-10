@@ -486,18 +486,18 @@ describe('the fileCheck switch', () => {
     expect(AI).toContain('const buffer = _checked ? _checked.file.buffer : _firstBuffer;');
     expect(AI).toContain('const _sentSpec = _checked ? _checked.spec : spec;');
     expect(AI).toContain('if (_checked && _checked.note) {');
-    expect(AI.match(/require\('\.\.\/fileCheck'\)/g)).toHaveLength(2);
+    expect(AI.match(/require\('\.\.\/fileCheck'\)/g)).toHaveLength(3);
   });
 
   it('records the fix call like other model calls, with its own label', () => {
     expect(AI).toContain("ask: (sys, msg, { signal, onStart, onFinish } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', priority: 'high', userId, signal, onStart, onFinish }),");
   });
 
-  it('counts fix calls per company and stops the round when the person goes (#171)', () => {
+  it('counts fix calls per company and passes the route its response, to hear when the person goes (#171)', () => {
     expect(AI).toContain('company: req.company.id,');
-    expect(AI).toContain('signal: _gone.signal,');
-    expect(AI).toContain("if (_checkOn) { if (clientGone) _leave(); else req.once('close', _leave); }");
-    expect(AI).toContain("}).finally(() => req.removeListener('close', _leave))");
+    expect(AI).toContain("const _left = _checkOn ? require('../fileCheck').leftSignal(res) : null;");
+    expect(AI).toContain('signal: _left.signal,');
+    expect(AI).toContain('}).finally(() => _left.done())');
   });
 
   it('the app is told when the file it gets is the fixed one, so it can keep that one too (#213)', () => {

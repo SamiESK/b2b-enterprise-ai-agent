@@ -1512,9 +1512,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
         const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };
         const { buffer: _firstBuffer, mime, filename } = await generateFile(spec, _fileImages, _fileOpts);
         const _checkOn = req.company ? await companyFeatures.isOn(req.company.id, 'fileCheck').catch(() => false) : false;
-        const _gone = new AbortController();
-        const _leave = () => _gone.abort();
-        if (_checkOn) { if (clientGone) _leave(); else req.once('close', _leave); }
+        const _left = _checkOn ? require('../fileCheck').leftSignal(res) : null;
         const _checked = _checkOn
           ? await require('../fileCheck').review({
             spec,
@@ -1524,8 +1522,8 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
             ask: (sys, msg, { signal, onStart, onFinish } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', priority: 'high', userId, signal, onStart, onFinish }),
             onFix: () => status('file_gen', 'Checking your file…'),
             company: req.company.id,
-            signal: _gone.signal,
-          }).finally(() => req.removeListener('close', _leave))
+            signal: _left.signal,
+          }).finally(() => _left.done())
           : null;
         if (_checked) logger.info('ai', `File check: ${_checked.found} problem(s), fix round ${_checked.round}, ${_checked.fixed ? 'fixed file sent' : 'first file sent'}, ${_checked.problems.length} left`);
         const buffer = _checked ? _checked.file.buffer : _firstBuffer;
