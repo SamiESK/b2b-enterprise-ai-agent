@@ -57,3 +57,36 @@ describe('the Organization panel’s role pickers are the app’s own dropdown',
     expect(read('css/overlay/34-organization.css')).not.toMatch(/qm-org__select/);
   });
 });
+
+describe('People & invites always says whether people can join by email domain', () => {
+  const row = () => document.getElementById('qmOrgDomainRow');
+  const toggle = () => document.getElementById('qmOrgDomainToggle');
+  const label = () => document.getElementById('qmOrgDomainLabel').textContent;
+  const load = async (me) => {
+    window.electronAPI.entMe = async () => ({ ok: true, seats: { total: 10, members: 1, invited: 0 }, ...me });
+    await org.loadPeoplePage();
+    await flush();
+  };
+
+  it('with a domain: the switch, and its state', async () => {
+    await load({ role: 'admin', emailDomains: ['example.com'], domainJoin: true });
+    expect(row().hidden).toBe(false);
+    expect(toggle().hidden).toBe(false);
+    expect(label()).toBe('Anyone with an @example.com email can join');
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('with no domain set: says it is off and why, with no switch', async () => {
+    await load({ role: 'admin', emailDomains: [], domainJoin: false });
+    expect(row().hidden).toBe(false);
+    expect(toggle().hidden).toBe(true);
+    expect(label()).toBe('Join by company email domain: off');
+    expect(document.getElementById('qmOrgDomainDesc').textContent).toMatch(/No email domain is set/);
+  });
+
+  it('not for members, and a hidden row really is hidden', async () => {
+    await load({ role: 'member' });
+    expect(row().hidden).toBe(true);
+    expect(read('css/overlay/34-organization.css')).toContain('#qmOrgDomainRow[hidden] { display: none; }');
+  });
+});

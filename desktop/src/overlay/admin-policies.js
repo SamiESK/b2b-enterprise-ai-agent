@@ -14,6 +14,13 @@ export const DEFAULTS = { screenContext: 'off', magicDot: 'off', runningApps: 'o
 export const FEATURES = [
   { key: 'voice', title: 'Voice', desc: 'Dictation, spoken commands, read aloud and AI Voice.' },
   { key: 'dailyBrief', title: 'Daily brief', desc: 'The Home card and the morning notification.' },
+  { key: 'dataAnalysis', title: 'Data analysis', desc: 'Calculations and charts from attached data, run in the server\'s sandbox.' },
+  { key: 'toolChaining', title: 'Tool chaining', desc: 'Calculations and charts on looked-up data (data sources, notes, mail) within one answer; needs data analysis.' },
+  { key: 'longTasks', title: 'Long tasks', desc: 'Data source jobs that take minutes run on the server in the background; the answer is added to the chat when done.' },
+  { key: 'library', title: 'Company library', desc: 'Company documents added on the server, searched and cited in answers.' },
+  { key: 'promptLibrary', title: 'Prompt library', desc: 'Starter prompts the company publishes for its people.' },
+  { key: 'canvas', title: 'Canvas', desc: 'A document beside the chat that the person and the agent change in place.' },
+  { key: 'webFiles', title: 'Web files', desc: 'Reading PDF and Office files, and using images, from links people give.' },
 ];
 
 export const CHOICES = [
@@ -94,7 +101,8 @@ export function featuresCard(features = _features) {
   const list = el('div', 'qm-pol__choices');
   list.setAttribute('role', 'list');
   for (const f of FEATURES) {
-    const on = !(features && features[f.key] && features[f.key].on === false);
+    if (!features || !features[f.key]) continue;
+    const on = features[f.key].on !== false;
     const row = el('div', 'qm-pol__choice is-readonly' + (on ? ' is-on' : ''));
     row.setAttribute('role', 'listitem');
     row.dataset.feature = f.key;
