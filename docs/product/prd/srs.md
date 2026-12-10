@@ -1,11 +1,11 @@
 # SRS: Enterprise AI agent
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
 Software Requirements Specification for the enterprise AI agent as it is
-today (release candidate v1.2.0-rc.2: server and desktop app). The business side is in the
+today (release candidate v1.2.0-rc.3: server and desktop app). The business side is in the
 [BRD](../brd/enterprise-ai-agent-brd.md) and the product view in the
 [PRD](enterprise-ai-agent.md). This document replaces QuickMind's
 pre-fork SRS (see the last section for what changed).
@@ -59,7 +59,7 @@ Out of scope: code-level design (see `docs/product-notes.md`, ADRs in
 | Caddy | HTTPS in front of the API; self-signed certificate on-prem, pinned in the app | Client server |
 | TEI embeddings | Text embeddings, Qwen/Qwen3-Embedding-0.6B, 1024 numbers, CPU | Client server |
 | Netdata, Dozzle | Server and container monitoring and logs | Client server |
-| Sandbox | Python for data analysis under gVisor (`runsc`), no network; sandbox 1.2.2 | Client server |
+| Sandbox | Python for data analysis under gVisor (`runsc`), no network; sandbox 1.2.4 | Client server |
 | `qm-onprem` | Operator tool: install, update by version, settings, feature switches, admin web page sections, company library documents, starter prompts | Client server |
 | License Manager | The provider's staff page: companies, licences, on-prem servers | The provider |
 | AI provider | Chat and background models on the company's key | Outside (Anthropic today) |
@@ -315,7 +315,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | # | Requirement | Status |
 |---|---|---|
 | FR-ANL-1 | The agent writes Python to calculate and chart from attached data, earlier chat files and numbers in the request; it runs in the sandbox | On (v1.2.0-rc.1; numbers in the request in v1.2.0-rc.2) |
-| FR-ANL-2 | The sandbox has no network, no secrets, a read-only file system, a separate user per job and a watchdog | On (sandbox 1.2.2); third security review done; two fixes in `dev` (PR #232, sandbox 1.2.4), not released yet |
+| FR-ANL-2 | The sandbox has no network, no secrets, a read-only file system, a separate user per job and a watchdog | On (sandbox 1.2.4); third security review done; its fixes released in v1.2.0-rc.3 (PR #232, PR #235) |
 | FR-ANL-3 | Up to 4 runs per question, 150 seconds per question, 60 runs a person a day | On |
 | FR-ANL-4 | Charts (up to 4) can go into PDF, Word and PowerPoint files | On |
 | FR-ANL-5 | Data from Drive, OneDrive, SharePoint and MCP sources | Planned (part 2) |
@@ -325,7 +325,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 
 | # | Requirement | Status |
 |---|---|---|
-| FR-SW-1 | `voice`, `dailyBrief` (on by default), `dataAnalysis`, `promptLibrary` and `library` (off unless set) are set per company with `qm-onprem feature` | On |
+| FR-SW-1 | `voice`, `dailyBrief` (on by default), `dataAnalysis`, `promptLibrary`, `library`, `longTasks`, `canvas`, `webFiles` and `toolChaining` (off unless set) are set per company with `qm-onprem feature` | On (GOFSCO: voice and daily brief off; the other seven on) |
 | FR-SW-2 | A switched-off feature is hidden in the app and refused by the server | On |
 | FR-SW-3 | Admins see switches read-only | On |
 | FR-SW-4 | Stored data of a switched-off feature is kept and hidden, not deleted | On |
@@ -357,7 +357,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | NFR-SEC-3 | Every request is signed in and checked for membership and licence; checks fail closed | On |
 | NFR-SEC-4 | Company AI keys and integration tokens are encrypted at rest | On |
 | NFR-SEC-5 | Web pages, emails, files, MCP results and recalled excerpts are fenced as untrusted | On; Gap: recalled facts and preferences are not marked as "not instructions" |
-| NFR-SEC-6 | Model-written code runs only in the sandbox: gVisor, no network at all (`network_mode: none`, reached only through a local socket), read-only, all capabilities dropped except the five the runner needs, 2 CPUs, 1 GB per process and 2 processes or threads per job held by the kernel, 30 s per run, 2 jobs at a time; container memory a quarter of the server's, 5.5 to 8 GB; `qm-onprem` refuses `runc` unless allowed | On (sandbox 1.2.2, #88, PR #104); third security review done; two fixes in `dev` (PR #232, sandbox 1.2.4), not released yet |
+| NFR-SEC-6 | Model-written code runs only in the sandbox: gVisor, no network at all (`network_mode: none`, reached only through a local socket), read-only, all capabilities dropped except the five the runner needs, 2 CPUs, 1 GB per process and 2 processes or threads per job held by the kernel, 30 s per run, 2 jobs at a time; container memory a quarter of the server's, 5.5 to 8 GB; `qm-onprem` refuses `runc` unless allowed | On (sandbox 1.2.4; first in sandbox 1.2.2, #88, PR #104); third security review done; its fixes released in v1.2.0-rc.3 (PR #232, PR #235) |
 | NFR-SEC-7 | HTTP hardening: helmet headers, CORS allow-list, request validation | On |
 | NFR-SEC-8 | Company people never use the vendor AI key | Planned |
 | NFR-SEC-9 | Signed installers (Windows code signing, Mac hardened runtime) and signed updates | On |
@@ -423,7 +423,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | NFR-LOG-1 | The server logs to stdout and a rotating file (5 MB); container logs are capped | On |
 | NFR-LOG-2 | Logs hold no tokens or keys; AI cost lines carry labels and counts, not text | On |
 | NFR-LOG-3 | Netdata and Dozzle show server and container health and logs to the operator | On |
-| NFR-LOG-4 | Desktop logs and crash breadcrumbs stay on the PC | On; central logging is issue #6 (PR #149 open, not released) |
+| NFR-LOG-4 | Desktop logs and crash breadcrumbs stay on the PC | On; central logging is issue #6. Phase 1 (server logs only, PR #149) is in v1.2.0-rc.3, off unless the operator turns it on; on at GOFSCO since 2026-12-09 |
 | NFR-LOG-5 | Sentry error reporting only if configured | Off |
 
 ### 4.7 Accessibility
@@ -541,8 +541,8 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | 3 | Fix the Haiku 5.5 cost meter | Memory review |
 | 4 | Company memory switch and leaver clean-up | Memory review |
 | 5 | Memory quality fixes (secrets before sending, screen text preferences, long chats, recoverable deletes, Arabic search) | Memory review |
-| 6 | Data analysis sandbox: third security review fixes (#166, in `dev` by PR #232, not released); part 2 data sources | #23, #88 |
-| 7 | Central logging | #6 |
+| 6 | Data analysis sandbox: third security review fixes (#166, PR #232, released in v1.2.0-rc.3 with sandbox 1.2.4; retest on GOFSCO pending); part 2 data sources | #23, #88 |
+| 7 | Central logging: phase 1 (server logs) in v1.2.0-rc.3, off by default, on at GOFSCO since 2026-12-09; desktop logs still to do | #6 |
 | 8 | Windows agent actions | #26 |
 | 9 | Glass tint slider | #40 |
 | 10 | Per-user or per-role tool visibility for MCP sources | Not filed |
@@ -554,7 +554,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | 16 | A company question goes to web search when a connected data source holds the answer | #151 |
 | 17 | A chart request skips the data sources when data analysis is off | #152 |
 | 18 | Data source results and figures carry into new chats through memory | #153 |
-| 19 | Word files: tables come out as pipe-separated text (fixed in `dev` by PR #195, not released) | #154 |
+| 19 | Word files: tables come out as pipe-separated text (fixed in v1.2.0-rc.3 by PR #195; retest on GOFSCO pending) | #154 |
 | 20 | "Send via Gmail" is offered when Gmail is not connected | #155 |
 | 21 | `/health` shows the version cut to 7 characters (`v1.2.0-`) | #157 |
 

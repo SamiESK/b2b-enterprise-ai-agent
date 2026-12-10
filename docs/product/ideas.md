@@ -1,6 +1,6 @@
 # Feature ideas
 
-Last updated: 2026-12-08 20:20 UTC
+Last updated: 2026-12-10 05:55 UTC
 Maintained by: EWP
 Status: the list is agreed; "How an idea moves" is a proposal, not agreed yet
 
@@ -55,7 +55,7 @@ addresses, names or user data.
 | Company document library: search company documents with page citations | #121 | EWP | High: answers from policies, procedures, contracts | L (phase 0: M) | released | Phase 0 (#128, #130) in v1.2.0-rc.1. Later phases in #137 |
 | Company skills: reusable task packages with templates | #122 | EWP | High: repeatable outputs in company format | L | scheduled | PR #129 open, not released. Prompt library in #124 |
 | Prompt library: admin-published starter prompts | #122 (with skills) | EWP | Medium | S | released | Server part (#124) in v1.2.0-rc.1. App cards need a desktop build |
-| Long tasks: background jobs with notifications | #123 | EWP | Medium to high; needed for long data source jobs | L | built | Merged into `dev` by PR #126, not released. |
+| Long tasks: background jobs with notifications | #123 | EWP | Medium to high; needed for long data source jobs | L | released | PR #126 (data source jobs) and PR #210 (long calculations) in v1.2.0-rc.3, behind the switch `longTasks` (on for GOFSCO since 2026-12-09) |
 | Arabic: answers in the user's language, Arabic search, right-to-left files | #120 | EWP | High in the Gulf | M | scheduled | PR #127 open, not released |
 | Search Windows file server contents from the desktop app | #131 | EWP | High | L | reviewed | Windows first; needs facts about the file servers before scheduling |
 | Research mode: deep research reports | #132 | EWP | High | L | reviewed | Uses the AI provider's own search. Needs long tasks |
@@ -70,25 +70,25 @@ addresses, names or user data.
 | Send sign-in codes through the client's own mail server | #50 | EWP | Medium | - | idea | |
 | Remove leavers when they leave the client's directory | #51 | EWP | Medium | - | idea | |
 | Web search run from our own server | #52 | EWP | Medium | - | not planned | The AI provider's own search is used instead |
-| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | built | Merged into `dev` by PR #210, not released. |
+| Data analysis on data source results, longer runs, charts in the chat | #167 | EWP | High | L | released | PR #210 (long calculations) in v1.2.0-rc.3, needs the switches `dataAnalysis` and `longTasks` (both on for GOFSCO) |
 | Designed PDFs and one-pagers rendered in the sandbox | #168 | EWP | High | M | scheduled | PR #202 open, not released |
-| Company brand kit for generated files | #169 | EWP | High | M | built | Merged into `dev` by PR #199, not released. |
-| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | built | Merged into `dev` by PR #195, not released. |
+| Company brand kit for generated files | #169 | EWP | High | M | released | PR #199 in v1.2.0-rc.3; no switch, nothing changes until a company sets a kit (none set for GOFSCO) |
+| Richer Word and PowerPoint layouts that stay editable | #170 | EWP | Medium | M | released | PR #195 in v1.2.0-rc.3; no switch |
 | Look and fix: the agent checks its own files before sending | #171 | EWP | Medium | M | scheduled | PR #204 open, not released |
 | Diagrams from content: flowcharts, org charts, architecture, timelines, mind maps | #172 | EWP | High | M | scheduled | PR #202 open, not released |
-| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | built | Merged into `dev` by PR #206, not released. |
+| Editable diagrams: PowerPoint shapes and draw.io files | #173 | EWP | Medium | M | released | PR #206 in v1.2.0-rc.3; no switch |
 | Image generation and editing | #174 | EWP | Medium | M | idea | No pull request; waits for a choice of image provider |
-| Pictures and charts shown inline in the chat | #175 | EWP | High | S | built | Merged into `dev` by PR #196, not released. |
-| Better web and news sources | #176 | EWP | Low | S | built | Merged into `dev` by PR #205, not released. |
+| Pictures and charts shown inline in the chat | #175 | EWP | High | S | released | PR #196 in v1.2.0-rc.3; no switch |
+| Better web and news sources | #176 | EWP | Low | S | released | PR #205 in v1.2.0-rc.3; no switch |
 | General sandbox: the agent writes and runs code when no tool fits (maps, drawings, file conversion) | #182 | EWP | High: covers many requests with one tool | L | scheduled | PR #197 open (with #198 merged into it) and PR #202 open, not released. Builds on the data analysis sandbox |
-| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | built | Merged into `dev` by PR #192, not released. |
-| Tool chaining: several tools in one answer | #184 | EWP | High | L | built | Merged into `dev` by PR #203 (lane 1), not released. Change in the core request flow |
-| Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | built | Merged into `dev` by PR #211 (step 1), not released. |
-| Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | built | Merged into `dev` by PR #193, not released. Counts only, no user text |
+| Web fetch: open a page or download a file or image and use it | #183 | EWP | High | M | released | PR #192 in v1.2.0-rc.3, behind the switch `webFiles` (on for GOFSCO since 2026-12-09) |
+| Tool chaining: several tools in one answer | #184 | EWP | High | L | released | PR #203 (lane 1) in v1.2.0-rc.3, behind the switch `toolChaining` (on for GOFSCO since 2026-12-09). Change in the core request flow |
+| Canvas: edit a document side by side with the agent | #185 | EWP | Medium | L | released | PR #211 (step 1) in v1.2.0-rc.3, behind the switch `canvas` (on for GOFSCO since 2026-12-09; the app part needs the 1.2.0-rc.3 app) |
+| Log of requests the agent could not do | #186 | EWP | High: shows missing tools from real use | S | released | PR #193 in v1.2.0-rc.3; no switch. Counts only, no user text |
 | Approved skills from solved requests | #187 | EWP | Medium | M | scheduled | PR #209 open, not released. Needs company skills (#122) and #182; a person approves each one |
-| Tool catalogue: load only the tools a task needs | #188 | EWP | Medium | M | built | Merged into `dev` by PR #207, not released. |
+| Tool catalogue: load only the tools a task needs | #188 | EWP | Medium | M | released | PR #207 in v1.2.0-rc.3; no switch |
 | Sub-agents: split big work into parallel parts | #189 | EWP | Low | L | scheduled | PR #208 open (step 1), not released |
-| Capability test set scored on every release | #190 | EWP | High: a measured gap against leading AI assistants | S | built | Merged into `dev` by PR #194, not released. |
+| Capability test set scored on every release | #190 | EWP | High: a measured gap against leading AI assistants | S | released | PR #194 in v1.2.0-rc.3; no switch |
 
 ## How to add an idea
 

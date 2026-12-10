@@ -129,7 +129,7 @@ to build first.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | Off | | Off until the switch is turned on (`qm-onprem feature longTasks on`) |
+| GOFSCO | On | 2026-12-09 | Turned on with `qm-onprem feature longTasks on` for the v1.2.0-rc.3 retest. Server on v1.2.0-rc.3. |
 | MODHS | On hold | | |
 
 ## Limits and known issues

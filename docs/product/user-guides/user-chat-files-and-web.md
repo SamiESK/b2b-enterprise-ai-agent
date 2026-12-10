@@ -1,10 +1,10 @@
 # Chat, files and the web
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 For: users
-Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.3 and later
 
 ## What you will do
 
@@ -142,7 +142,7 @@ documents yet.
 | No file card, only text | Ask again in one message with the data and the words "make a ... file". |
 | **Download** fails | Check that your **Downloads** folder exists and has space, then press **Download** again. |
 | A message that the file is too big | Split the file, or save only the part you need. |
-| A Word file shows tables as text with `|` signs | A known problem (#154). Ask for the table in Excel instead. |
+| A Word file shows tables as text with `|` signs | A known problem (#154), fixed on the server from v1.2.0-rc.3. If you still see it, ask for the table in Excel and tell your admin. |
 | A draft offers **Send via Gmail** but Gmail is not connected | A known problem (#155). Copy the draft into your mail app. |
 | A web page could not be read | It may need a sign-in, be too big (over 5 MB) or too slow (over 10 seconds). Copy the text into the chat instead. |
 | A message about a usage limit | Tell your admin. |

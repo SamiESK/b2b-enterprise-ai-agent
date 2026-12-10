@@ -1,6 +1,6 @@
 # Getting started with the agent
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-09 21:40 UTC
 Maintained by: EWP
 Status: draft
 For: users
@@ -21,7 +21,8 @@ company's name and logo. In this guide it is called "the agent".
 
 ### 1. Install the app (Windows)
 
-Today the app is a Windows test build, version 1.2.0-rc.2. Your admin sends you the
+Today the app is a Windows test build, version 1.2.0-rc.2 (version 1.2.0-rc.3
+is built and comes next). Your admin sends you the
 download link. Use only that link.
 
 1. If an older version of the app is on your PC, remove it first: open Windows

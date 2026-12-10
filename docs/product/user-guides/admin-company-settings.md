@@ -1,10 +1,10 @@
 # Company settings for admins
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 For: admins
-Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.3 and later
 
 This guide is for company admins who manage the agent inside the app. Server
 work (updates, switching features on and off, logs) is for the server operator:
@@ -140,7 +140,9 @@ own account in **Settings**, **Connect**.
 
 Other company switches are set on the server and are not shown here: data
 analysis, the prompt library and the company library. All three are on for
-your company. The **Server health and features** section of the admin web
+your company. Four newer switches (long tasks, canvas, web files and tool
+chaining) are on for your company since 2026-12-09. Voice and the daily brief
+are off. The **Server health and features** section of the admin web
 page (step 6) lists every switch.
 
 Always off in the company app: Meetings, QuickDot and actions in other apps.
