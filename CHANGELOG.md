@@ -27,6 +27,13 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-10  Sandbox tests: a too-large job no longer fails at random
+- Requested by: internal
+- Area: infra
+- Needs: nothing
+- Effect: the runner tests read the runner's 413 answer even when it hangs up before a too-large job has been fully sent, so the test no longer fails at random with a broken pipe and blocks merges. Only the too-large job checks accept the hang-up; every other call still fails on one. A new test sends too-large jobs 50 times in a row. The runner itself does not change.
+- Issue: #233
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

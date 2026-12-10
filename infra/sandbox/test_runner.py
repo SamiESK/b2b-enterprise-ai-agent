@@ -965,10 +965,14 @@ class HttpTest(unittest.TestCase):
         cls.server.server_close()
         cls._tmp.cleanup()
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, hangup_ok=False):
         c = UnixConnection(self.conf['socket'])
         data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
-        c.request(method, path, body=data, headers={'Content-Type': 'application/json'})
+        try:
+            c.request(method, path, body=data, headers={'Content-Type': 'application/json'})
+        except (BrokenPipeError, ConnectionResetError):
+            if not hangup_ok:
+                raise
         r = c.getresponse()
         out = (r.status, json.loads(r.read() or b'null'))
         c.close()
@@ -994,8 +998,14 @@ class HttpTest(unittest.TestCase):
     def test_bad_and_large_jobs(self):
         self.assertEqual(self.call('POST', '/run', {'code': ''})[0], 400)
         self.assertEqual(self.call('POST', '/run', b'not json')[0], 400)
-        self.assertEqual(self.call('POST', '/run', {'code': 'x' * 5000})[0], 413)
+        self.assertEqual(self.call('POST', '/run', {'code': 'x' * 5000}, hangup_ok=True)[0], 413)
         self.assertEqual(self.call('GET', '/nope')[0], 404)
+
+    def test_a_too_large_job_is_answered_413_even_when_the_runner_hangs_up_mid_send(self):
+        self.assertEqual(self.call('POST', '/run', {'code': 'x' * 4_000_000}, hangup_ok=True), (413, {'error': 'the job is too large'}))
+        for _ in range(50):
+            self.assertEqual(self.call('POST', '/run', {'code': 'x' * 5000}, hangup_ok=True)[0], 413)
+        self.assertEqual(self.call('POST', '/run', {'code': 'print(6*7)'})[1]['stdout'].strip(), '42')
 
     def test_a_job_whose_caller_hangs_up_is_stopped_at_once_and_its_slot_freed(self):
         body = json.dumps({'code': 'while True: pass'}).encode()
