@@ -1,6 +1,6 @@
 # Company library
 
-Last updated: 2026-12-05 14:03 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -43,11 +43,11 @@ questions in the app as they do today; nothing changes in the app.
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On | 2026-12-05 | Switch `library`. No documents added yet. Server on v1.2.0-rc.2. |
-| MODHS | On hold | |
+| GOFSCO | On | 2026-12-05 | Switch `library`. No documents added yet. Server on v1.2.0-rc.3. |
+| MODHS | On hold | | |
 
 Released in v1.2.0-rc.1 (parts 1 and 2: PR #128, PR #130). Off for other
-companies until the switch is turned on. |
+companies until the switch is turned on.
 
 ## Limits and known issues
 - A live scorecard run with library questions is pending.

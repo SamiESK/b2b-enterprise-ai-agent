@@ -1,10 +1,10 @@
 # Running the on-prem server
 
-Last updated: 2026-12-08 20:10 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 For: operator
-Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.2 and later
+Applies to: app 1.2.0-rc.2 / server v1.2.0-rc.3 and later
 
 This guide is for the person who runs the company's own server for the agent
 (GOFSCO today). You work on the server over SSH, as a user with sudo, through
@@ -68,8 +68,8 @@ sudo qm-onprem feature dataAnalysis on
 | `promptLibrary` | Starter prompts the company publishes (step 11) | off | on |
 | `library` | Company documents searched and cited in answers (step 10) | off | on |
 
-In `dev` after v1.2.0-rc.2, not in a release yet (all off unless set):
-`longTasks`, `canvas` (needs an app update), `webFiles`, `toolChaining`.
+New in v1.2.0-rc.3 (all off unless set; on at GOFSCO since 2026-12-09): `longTasks`,
+`canvas` (needs an app update), `webFiles`, `toolChaining`.
 
 - The server applies a change within 30 seconds. Apps follow within about 10
   minutes.
@@ -176,7 +176,12 @@ Then open `http://127.0.0.1:19999` (Netdata) or `http://127.0.0.1:8080`
 Logs can hold names and request details. Do not paste them into GitHub issues
 as they are; remove personal data first.
 
-Desktop app logs stay on each PC (there is no central logging yet).
+From v1.2.0-rc.3 the server can also keep every container's log in one
+searchable store on the server (`sudo qm-onprem central-logs on`, saved as
+`CENTRAL_LOGS` in `onprem.conf`). It is off unless turned on. See
+[Server logs](../features/server-logs.md).
+
+Desktop app logs stay on each PC (there is no central logging for them yet).
 
 ### 6. Certificate fingerprint
 
@@ -199,11 +204,13 @@ exactly this certificate. So:
 Data analysis lets the agent run Python on data to calculate and draw charts.
 The code runs in a locked-down `sandbox` container under gVisor (`runsc`): no
 internet, a read-only file system, no keys, limits on memory and time. The
-release pins sandbox 1.2.2 by digest in the stack's `sandbox.pin`. A third
-security review of the sandbox (ADR 0048) is in progress.
+release pins sandbox 1.2.4 by digest in the stack's `sandbox.pin`
+(v1.2.0-rc.3). It carries the fixes from the third security review of the
+sandbox (ADR 0048, #166). The new pin comes with the stack bundle: lay the
+bundle with `bootstrap.sh`, then run `update` (step 3).
 
-On the GOFSCO server the sandbox 1.2.2 runs under `runsc` and the
-`dataAnalysis` switch is on.
+On the GOFSCO server the sandbox 1.2.4 runs under `runsc` since 2026-12-09,
+and the `dataAnalysis` switch is on.
 
 Commands:
 

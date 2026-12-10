@@ -1,6 +1,6 @@
 # Admin console
 
-Last updated: 2026-12-08 20:10 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -54,7 +54,7 @@ certificate first (IT sets this up).
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On for admins | Before 2026-12-03 | Company Anthropic key set. No data sources added. Admin web page: all four sections on, server on v1.2.0-rc.2. |
+| GOFSCO | On for admins | Before 2026-12-03 | Company Anthropic key set. No data sources added. Admin web page: all four sections on, server on v1.2.0-rc.3. |
 | MODHS | On hold | | |
 
 ## Limits and known issues
@@ -67,7 +67,7 @@ certificate first (IT sets this up).
   (`USAGE_LEDGER=off`). The counts are in the admin web page only, not yet in
   the app's Activity part or the CSV exports.
 - Company switches (voice, daily brief, data analysis, prompt library,
-  company library) are not set here; they are set on the server. Policies
+  company library, long tasks, canvas, web files, tool chaining) are not set here; they are set on the server. Policies
   shows voice and the daily brief only. See
   [company switches](company-switches.md).
 - The admin web page sign-in opens only the page's read views and is refused

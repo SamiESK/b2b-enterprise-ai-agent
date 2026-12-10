@@ -1,6 +1,6 @@
 # Canvas
 
-Last updated: 2026-12-07 20:35 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -60,6 +60,7 @@ or type in the document themselves.
 | Client | On or off | Since | Notes |
 |---|---|---|---|
 | All companies | Off | | Switch `canvas`, off until set. Step 1 of #185. |
+| GOFSCO | On (server) | 2026-12-09 | Turned on for the v1.2.0-rc.3 retest. The app part waits for the 1.2.0-rc.3 test app, which is not installed yet. |
 
 ## Older and newer apps and servers
 - A newer app with an older server: the app asks the server whether the
