@@ -198,6 +198,19 @@ describe.skipIf(!URL_)('skill proposals, against a real database', () => {
     expect((await pool.query("SELECT count(*)::int AS n FROM skill_proposals WHERE status = 'approved'")).rows[0].n).toBe(3);
   });
 
+  it('an approve and a reject at the same time: one wins, the other is refused', async () => {
+    const q = await keep(member, ok('print(8)'), []);
+    const [a, r] = await Promise.allSettled([
+      P.approve(co, q.id, admin, { name: 'Prints eight', description: 'Prints a number.' }),
+      P.reject(co, q.id, second),
+    ]);
+    expect([a.status, r.status].sort()).toEqual(['fulfilled', 'rejected']);
+    const lost = a.status === 'rejected' ? a : r;
+    expect(lost.reason).toMatchObject({ code: 'not_pending', status: 409 });
+    const status = (await P.get(co, q.id)).status;
+    expect(status).toBe(a.status === 'fulfilled' ? 'approved' : 'rejected');
+  });
+
   it('wipe all data and account deletion remove the person\'s proposals; shared ones stay for the others', async () => {
     const mine = await keep(member, ok('print(5)'), []);
     const shared = await keep(member, ok('print(6)'), []);

@@ -336,10 +336,11 @@ async function reject(companyId, id, by, { db = pool } = {}) {
   const cid = _company(companyId);
   const row = await _row(db, cid, id);
   if (row.status !== 'pending') throw httpError(409, 'not_pending');
-  await db.query(
+  const done = await db.query(
     `UPDATE skill_proposals SET status = 'rejected', program = NULL, description = NULL, columns = '[]'::jsonb,
-       decided_by = $3, decided_at = NOW() WHERE company_id = $1 AND id = $2 AND status = 'pending'`,
+       decided_by = $3, decided_at = NOW() WHERE company_id = $1 AND id = $2 AND status = 'pending' RETURNING id`,
     [cid, row.id, _uuid(by)]);
+  if (!done || !done.rows || !done.rows[0]) throw httpError(409, 'not_pending');
   await db.query('DELETE FROM skill_proposal_sightings WHERE proposal_id = $1', [row.id]);
   return view(await _row(db, cid, row.id));
 }

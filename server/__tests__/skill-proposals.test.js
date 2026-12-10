@@ -197,6 +197,25 @@ describe('telling the person', () => {
   });
 });
 
+describe('reject', () => {
+  const PID = '77777777-7777-4777-8777-777777777777';
+  const row = { id: PID, status: 'pending', kind: 'analysis', program: 'print(1)', inputs: [], columns: [], outputs: [], seen: 1, people: 1 };
+
+  it('refuses with not_pending when the proposal was decided in the meantime, and changes nothing more', async () => {
+    const log = [];
+    const db = { query: async (sql, params) => {
+      log.push(sql);
+      if (/^SELECT/.test(sql)) return { rows: [row] };
+      if (/^UPDATE skill_proposals SET status = 'rejected'/.test(sql)) return { rows: [], rowCount: 0 };
+      return { rows: [], rowCount: 0 };
+    } };
+    await expect(P.reject(CO, PID, ME, { db })).rejects.toMatchObject({ code: 'not_pending', status: 409 });
+    const upd = log.find((q) => /^UPDATE skill_proposals SET status = 'rejected'/.test(q));
+    expect(upd).toMatch(/status = 'pending' RETURNING id$/);
+    expect(log.some((q) => /DELETE FROM skill_proposal_sightings/.test(q))).toBe(false);
+  });
+});
+
 describe('what the admin is shown', () => {
   const row = { id: 'p1', status: 'pending', kind: 'analysis', program: 'print(1)\u202e', description: 'Adds\u202e up \u2067a column', columns: ['Amo\u200funt', 'المبلغ'], inputs: [], outputs: [], seen: 1, people: 1 };
 

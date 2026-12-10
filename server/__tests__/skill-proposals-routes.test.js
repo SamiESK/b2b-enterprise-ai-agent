@@ -20,6 +20,7 @@ const fake = (p, exports) => { saved[p] = require.cache[p]; require.cache[p] = {
 const calls = [];
 const audits = [];
 let featureOn = true;
+let rejectLost = false;
 let server;
 let base;
 const proposal = { id: PID, status: 'pending', description: 'Adds up a column.', seen: 3 };
@@ -34,7 +35,11 @@ beforeAll(async () => {
     list: async (co) => { calls.push(['list', co]); return { proposals: [proposal], pending: 1, total: 1, limit: 200, days: 30 }; },
     get: async (co, id) => { calls.push(['get', co, id]); return { ...proposal, program: 'print(1)' }; },
     approve: async (co, id, by, body) => { calls.push(['approve', co, id, by, body]); return { proposal: { ...proposal, status: 'approved' }, skill, created: !body.skillId, renamed: !!(body.skillId && body.name), version: 1 }; },
-    reject: async (co, id, by) => { calls.push(['reject', co, id, by]); return { ...proposal, status: 'rejected' }; },
+    reject: async (co, id, by) => {
+      calls.push(['reject', co, id, by]);
+      if (rejectLost) throw Object.assign(new Error('This proposal was already approved or rejected.'), { status: 409, code: 'not_pending' });
+      return { ...proposal, status: 'rejected' };
+    },
     remove: async (co, id) => { calls.push(['remove', co, id]); return { removed: id }; },
   });
   saved[ROUTES] = require.cache[ROUTES];
@@ -61,7 +66,7 @@ afterAll(async () => {
   for (const [p, entry] of Object.entries(saved)) { if (entry) require.cache[p] = entry; else delete require.cache[p]; }
 });
 
-beforeEach(() => { calls.length = 0; audits.length = 0; featureOn = true; });
+beforeEach(() => { calls.length = 0; audits.length = 0; featureOn = true; rejectLost = false; });
 
 async function call(method, url, { role, body } = {}) {
   const r = await fetch(`${base}${url}`, {
@@ -99,6 +104,13 @@ describe('company admins', () => {
     expect(audits.map((a) => a.action)).toEqual(['skill.create', 'skill.publish', 'skill.proposal.approve', 'skill.proposal.reject', 'skill.proposal.remove']);
     expect(audits.every((a) => a.companyId === CO && a.sub === 'sub-1')).toBe(true);
     expect(JSON.stringify(audits)).not.toContain('print(1)');
+  });
+
+  it('a reject that loses to an approve gives 409 and writes no activity line', async () => {
+    rejectLost = true;
+    const r = await call('POST', `${E}/${PID}/reject`, { role: 'admin', body: {} });
+    expect(r).toEqual({ status: 409, body: { error: 'This proposal was already approved or rejected.', code: 'not_pending' } });
+    expect(audits).toEqual([]);
   });
 
   it('approving into an existing skill records the rename, the new draft and the publish like any skill change', async () => {
