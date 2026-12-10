@@ -1,6 +1,6 @@
 # Settings
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-10 00:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -35,7 +35,8 @@ Every user, mostly when they start and now and then after.
 - Hidden in company apps: the personal "AI model" tab (the company chooses
   models), the AI Apps section, plans and billing, and the Assistant
   actions switch.
-- The glass tint slider has no visible effect on Windows (#40).
+- Windows glass tint slider: fixed in dev, not released yet (#40). With the
+  app's own glass off it now shades the window; before, it changed nothing.
 
 ## Related
 - #40

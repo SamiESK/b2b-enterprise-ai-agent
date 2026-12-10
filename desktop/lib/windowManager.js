@@ -2558,6 +2558,7 @@ function createOverlayWindow(store) {
   state.mainWindow.on('enter-full-screen', () => _updateFilledClass('enter-full-screen'));
   state.mainWindow.on('leave-full-screen', () => _updateFilledClass('leave-full-screen'));
   state.mainWindow.webContents.on('did-finish-load', () => { _lastFilled = null; _updateFilledClass('load'); });
+  state.mainWindow.webContents.on('did-finish-load', () => _pushWinCssShade(state.mainWindow));
 
   const _rebuildMainGlass = (w) => {
     if (!w || w.isDestroyed()) return;
@@ -3293,7 +3294,23 @@ function applyGlassTint(alpha) {
       else _applyWcaAccentPolicy(win);
     } catch { }
   }
+  _pushWinCssShade(state.mainWindow);
+  _pushWinCssShade(state.miniStripWindow);
   return a;
+}
+
+function _pushWinCssShade(win) {
+  if (process.platform !== 'win32' || !win || win.isDestroyed()) return;
+  const pref = require('./glassTintPref');
+  const a = backdrop.GLASS_TINT.a;
+  let vars;
+  if (win === state.mainWindow) {
+    const native = !_glassDisabled && state.mainWindowGlassMode !== 'system';
+    vars = { '--qm-win-shade': native ? '' : String(pref.winCssAlpha(a, pref.WIN_CSS_BASE.main)) };
+  } else {
+    vars = { '--bg-solid': `rgba(24, 24, 27, ${pref.winCssAlpha(a, pref.WIN_CSS_BASE.stripSolid)})` };
+  }
+  try { win.webContents.send('glass:tint-css', { vars }); } catch { }
 }
 
 function _applyMacGlassTint(alpha) {

@@ -1,6 +1,6 @@
 # SRS: Enterprise AI agent
 
-Last updated: 2026-12-04 21:42 UTC
+Last updated: 2026-12-10 00:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -137,7 +137,7 @@ Each table: requirement number, requirement, feature page, status for GOFSCO.
 | FR-STRIP-1 | A floating pill opens the strip, a small chat panel above other windows | On |
 | FR-STRIP-2 | A hotkey opens the strip for typing; with voice off it never opens the microphone | On (typing only) |
 | FR-STRIP-3 | The strip can copy a result or replace the selected text | On |
-| FR-STRIP-4 | Strip size, auto-dismiss, always-show and glass tint are settings | On; Gap: glass tint has no visible effect (#40) |
+| FR-STRIP-4 | Strip size, auto-dismiss, always-show and glass tint are settings | On; glass tint on Windows fixed in dev, not released (#40) |
 
 ### 3.5 Screen context (`screen-context`)
 
@@ -524,7 +524,7 @@ listed by the operator (`QM_PRIVATE_HOSTS`).
 | 6 | Data analysis sandbox: third security review, install, switch on; part 2 data sources | #23, PR #41 |
 | 7 | Central logging | #6 |
 | 8 | Windows agent actions | #26 |
-| 9 | Glass tint slider | #40 |
+| 9 | Glass tint slider (fixed in dev, not released) | #40 |
 | 10 | Per-user or per-role tool visibility for MCP sources | Not filed |
 | 11 | Web search uses the provider's own search tool, not a server tool | Rule: provider tools only as fallback |
 | 12 | Sign-in code email goes through an outside service; consider the client's own mail server | Not filed |

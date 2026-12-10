@@ -230,3 +230,43 @@ describe('it persists and travels', () => {
       .toBeCloseTo(0.88 / 0.86, 10);
   });
 });
+
+describe('Windows without native glass: the slider moves the CSS shade', () => {
+  const pref = createRequire(import.meta.url)(path.join(D, 'lib/glassTintPref.js'));
+
+  it('maps 70 to today\'s look and 100 to solid', () => {
+    expect(pref.winCssAlpha(0.7, pref.WIN_CSS_BASE.main)).toBe(0.3);
+    expect(pref.winCssAlpha(1, pref.WIN_CSS_BASE.main)).toBe(1);
+    expect(pref.winCssAlpha(0.85, pref.WIN_CSS_BASE.main)).toBe(0.65);
+    expect(pref.winCssAlpha(0.7, pref.WIN_CSS_BASE.stripSolid)).toBe(0.88);
+    expect(pref.winCssAlpha(1, pref.WIN_CSS_BASE.stripSolid)).toBe(1);
+    expect(pref.winCssAlpha('junk', pref.WIN_CSS_BASE.main)).toBe(0.3);
+    expect(pref.winCssAlpha(5, pref.WIN_CSS_BASE.main)).toBe(1);
+  });
+
+  it('keeps the CSS default in step with the mapping floor', () => {
+    const ov = read('css/overlay/01-tokens.css');
+    const m = /\[data-platform=win32\]\s*\{\s*--bg-base:\s*rgba\(24, 24, 27, var\(--qm-win-shade, ([\d.]+)\)\);/.exec(ov);
+    expect(m, 'win32 --bg-base reads --qm-win-shade').toBeTruthy();
+    expect(Number(m[1])).toBe(pref.WIN_CSS_BASE.main);
+    const st = read('css/strip/01-tokens.css');
+    const s = /--bg-solid:rgba\(24, 24, 27, ([\d.]+)\)/.exec(st);
+    expect(Number(s[1])).toBe(pref.WIN_CSS_BASE.stripSolid);
+    expect(ov).toMatch(/\[data-platform=win32\]\.qm-win-glass \{\s*--bg-base: transparent;/);
+  });
+
+  it('pushes the shade to both windows after the native leg', () => {
+    const fn = WM.slice(WM.indexOf('function applyGlassTint(alpha)'), WM.indexOf('function _applyMacGlassTint(alpha)'));
+    expect(fn).toMatch(/_pushWinCssShade\(state\.mainWindow\);\s*_pushWinCssShade\(state\.miniStripWindow\);\s*return a;/);
+    expect(fn).toMatch(/const native = !_glassDisabled && state\.mainWindowGlassMode !== 'system';/);
+    expect(fn).toMatch(/'--qm-win-shade': native \? '' :/);
+    expect(fn).toMatch(/'--bg-solid': `rgba\(24, 24, 27, /);
+    expect(WM).toMatch(/webContents\.on\('did-finish-load', \(\) => _pushWinCssShade\(state\.mainWindow\)\)/);
+  });
+
+  it('is written by both renderers', () => {
+    expect(RJS).toMatch(/setProperty\('--qm-win-shade', v\)/);
+    expect(RJS).toMatch(/removeProperty\('--qm-win-shade'\)/);
+    expect(STRIP).toMatch(/getAttribute\('data-platform'\) === 'win32'[\s\S]*?setProperty\('--bg-solid', v\)/);
+  });
+});

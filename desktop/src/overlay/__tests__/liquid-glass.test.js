@@ -579,7 +579,7 @@ describe('the sign-in and onboarding window wears it too', () => {
   });
   it('on Windows the card is the main window\'s own ground, over the acrylic that carries the slider', () => {
     expect(read('onboarding.css')).toContain('.is-win .ob-window { border-radius: 10px; background: rgba(24, 24, 27, 0.3); }');
-    expect(read('css/overlay/01-tokens.css')).toMatch(/\[data-platform=win32\] \{\s*--bg-base: rgba\(24, 24, 27, 0\.3\);/);
+    expect(read('css/overlay/01-tokens.css')).toMatch(/\[data-platform=win32\] \{\s*--bg-base: rgba\(24, 24, 27, var\(--qm-win-shade, 0\.3\)\);/);
   });
 });
 

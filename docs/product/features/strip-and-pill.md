@@ -1,6 +1,6 @@
 # Strip and pill
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-10 00:30 UTC
 Maintained by: EWP
 Status: draft
 
@@ -36,7 +36,8 @@ to rewrite a paragraph, explain something on screen or draft a reply.
 ## Limits and known issues
 - The "Record meeting" button and spoken questions are hidden in company
   apps (meetings are always off; voice is off for GOFSCO).
-- The glass tint slider in Settings has no visible effect on Windows (#40).
+- Windows glass tint slider: fixed in dev, not released yet (#40). With the
+  app's own glass off it now also shades the strip's solid panel.
 - Windows test build v1.1.0 only; not yet published to the live stage.
 
 ## Related

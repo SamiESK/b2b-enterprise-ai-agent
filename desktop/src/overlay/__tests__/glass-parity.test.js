@@ -48,9 +48,10 @@ describe('the overlay and the strip are the same glass', () => {
     const norm = (v) => v.replace(/\s+/g, '');
     const stripBase = /--bg:\s*(rgba\([^)]*\))/.exec(stripTok);
     expect(stripBase, 'strip declares a base --bg').toBeTruthy();
-    const winBase = /\[data-platform=win32\]\s*\{\s*--bg-base:\s*(rgba\([^)]*\)|transparent)/.exec(overlayTok);
+    const winBase = /\[data-platform=win32\]\s*\{\s*--bg-base:\s*(rgba\([^;]*\)|transparent);/.exec(overlayTok);
     expect(winBase, 'overlay declares a win32 --bg-base').toBeTruthy();
-    expect(norm(winBase[1]), 'win32 --bg-base must equal the strip\'s base --bg')
+    const atDefault = winBase[1].replace(/var\(--qm-win-shade,\s*([\d.]+)\)/, '$1');
+    expect(norm(atDefault), 'win32 --bg-base must equal the strip\'s base --bg')
       .toBe(norm(stripBase[1]));
   });
 

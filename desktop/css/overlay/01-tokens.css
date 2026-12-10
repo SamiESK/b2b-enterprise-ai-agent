@@ -47,7 +47,7 @@ input,textarea,[contenteditable]{user-select:text;-webkit-user-select:text;}
 }
 
 [data-platform=win32] {
-  --bg-base: rgba(24, 24, 27, 0.3);
+  --bg-base: rgba(24, 24, 27, var(--qm-win-shade, 0.3));
 }
 [data-platform=win32] .app {
   backdrop-filter: none;
