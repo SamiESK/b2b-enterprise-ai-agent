@@ -177,6 +177,35 @@ describe('the admins\' Policies page', () => {
     expect(Function(`return (${m[1]})`)()).toEqual(P.DEFAULTS);
   });
 
+  it('the Features card lists every company switch the server sends, read only', async () => {
+    const server = readFileSync(path.join(D, '..', 'server', 'companyFeatures.js'), 'utf8');
+    const block = server.slice(server.indexOf('const FEATURES = Object.freeze({'), server.indexOf('const KEYS = '));
+    const keys = [...block.matchAll(/^ {2}(\w+): Object\.freeze\(/gm)].map((m) => m[1]);
+    expect(keys).toContain('dataAnalysis');
+    expect(P.FEATURES.map((f) => f.key).sort()).toEqual([...keys].sort());
+    const unq = (t) => t.replace(/\\'/g, "'");
+    const theirs = Object.fromEntries([...block.matchAll(/^ {2}(\w+): Object\.freeze\(\{ title: '((?:[^'\\]|\\.)*)', detail: '((?:[^'\\]|\\.)*)'/gm)]
+      .map((m) => [m[1], { title: unq(m[2]), detail: unq(m[3]) }]));
+    expect(Object.keys(theirs).sort()).toEqual([...keys].sort());
+    for (const f of P.FEATURES) {
+      expect(f.title, f.key).toBe(theirs[f.key].title);
+      expect(f.desc, f.key).toBe(`${theirs[f.key].detail}.`);
+    }
+    const features = Object.fromEntries(keys.map((k) => [k, { on: k !== 'dataAnalysis', since: null }]));
+    window.electronAPI.entPolicies = async () => ({ ok: true, admin: true, policies: POLICY('off'), features });
+    await P.loadAdminPolicies();
+    const rows = [...document.querySelectorAll('.qm-pol--features [data-feature]')];
+    expect(rows.map((r) => r.dataset.feature)).toEqual(P.FEATURES.map((f) => f.key));
+    expect(document.querySelector('[data-feature="dataAnalysis"] .qm-pol__label').textContent).toBe('Data analysis: off');
+    expect(document.querySelector('[data-feature="voice"] .qm-pol__label').textContent).toBe('Voice: on');
+    expect(rows.every((r) => r.tagName === 'DIV' && r.classList.contains('is-readonly'))).toBe(true);
+  });
+
+  it('a switch an older server does not send is left out, not shown as on', () => {
+    const card = P.featuresCard({ voice: { on: true }, dailyBrief: { on: false } });
+    expect([...card.querySelectorAll('[data-feature]')].map((r) => r.dataset.feature)).toEqual(['voice', 'dailyBrief']);
+  });
+
   it('nothing on it names the product', async () => {
     await P.loadAdminPolicies();
     expect(document.body.textContent).not.toMatch(/quick\s?mind/i);

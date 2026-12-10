@@ -27,6 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-10  Admin: every company feature is listed, and the email domain join setting always shows
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: Admin > Policies > Features now lists every company switch the server sends (Voice, Daily brief, Data analysis, Tool chaining, Long tasks, Company library, Prompt library, Canvas, Web files), each on or off and read only, with the server's own names and descriptions; a switch an older server does not send is left out. Admin > People & invites now always shows the join by company email domain setting to admins. When no email domain is set for the organization, it says joining this way is off and that the provider can add one, with no switch. Before, the row was empty in that case.
+- Issue: #57
+- Pull request: #245
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

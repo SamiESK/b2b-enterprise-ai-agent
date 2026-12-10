@@ -413,3 +413,4 @@
 .qm-act-private { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding-top: 14px; border-top: 1px solid var(--qm-border-2);
   font-size: 12px; line-height: 1.5; color: var(--qm-text-3); }
 .qm-act-private svg { flex-shrink: 0; margin-top: 2px; }
+#qmOrgDomainRow[hidden] { display: none; }

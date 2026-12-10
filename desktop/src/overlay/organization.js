@@ -133,10 +133,18 @@ function renderDomain(me) {
   const label = $('qmOrgDomainLabel');
   const toggle = $('qmOrgDomainToggle');
   if (!row || !label || !toggle) return;
-  const domains = (me && me.emailDomains) || [];
-  row.hidden = !domains.length;
-  if (!domains.length) return;
+  const desc = $('qmOrgDomainDesc');
+  if (!me || me.role !== 'admin') { row.hidden = true; return; }
+  row.hidden = false;
+  const domains = Array.isArray(me.emailDomains) ? me.emailDomains : [];
+  toggle.hidden = !domains.length;
+  if (!domains.length) {
+    label.textContent = 'Join by company email domain: off';
+    if (desc) desc.textContent = 'No email domain is set for your organization, so nobody joins this way. Your provider can add one; then you can turn this on here.';
+    return;
+  }
   label.textContent = `Anyone with an ${domains.map((d) => '@' + d).join(' or ')} email can join`;
+  if (desc) desc.textContent = 'They join as members, and still sign in with a code sent to their address.';
   const on = !!me.domainJoin;
   toggle.classList.toggle('is-on', on);
   toggle.setAttribute('aria-checked', on ? 'true' : 'false');

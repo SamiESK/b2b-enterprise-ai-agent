@@ -1,6 +1,6 @@
 # Company settings for admins
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-10 00:30 UTC
 Maintained by: EWP
 Status: draft
 For: admins
@@ -35,8 +35,11 @@ see them. You can also reach **Manage people** from your picture (top right).
    - **Remove** a person (confirm with **Remove this person?**),
    - **Send again** an invitation,
    - **Cancel invitation**.
-6. If shown, the email-domain switch lets anyone with your company's email
-   domain join without an invitation. Leave it off unless you want that.
+6. The **join by company email domain** row is always shown to admins. With
+   an email domain set for your company, its switch lets anyone with that
+   email domain join without an invitation. Leave it off unless you want that.
+   With no email domain set, the row says joining that way is off; your
+   provider can add a domain, then the switch appears.
 
 Admins can see every admin page. Members cannot. Give the Admin role to as few
 people as you can.
@@ -133,12 +136,13 @@ own account in **Settings**, **Connect**.
    - **Off, can turn on** (each person decides),
    - **Off for everyone** (locked off).
 3. A change reaches everyone's app within a few minutes.
-4. **Features** shows **Voice** and **Daily brief**. They are read-only here
-   ("Set by your provider"). Both are off for your company. To change one, ask
-   EWP; the server operator switches it.
+4. **Features** lists every company switch the server has (Voice, Daily
+   brief, Data analysis, Tool chaining, Long tasks, Company library, Prompt
+   library, Canvas, Web files), each with on or off. They are read-only here
+   ("Set by your provider"). To change one, ask EWP; the server operator
+   switches it.
 
-Other features that are off for your company: Meetings, QuickDot, actions in
-other apps, and data analysis (being built). Ask EWP if you need one.
+Not in the company app at all: Meetings, QuickDot and actions in other apps.
 
 ### 5. Activity
 
