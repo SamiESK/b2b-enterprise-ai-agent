@@ -191,7 +191,7 @@ contextBridge.exposeInMainWorld("stripAPI", {
   onPremiumExhausted: (cb) => ipcRenderer.on("strip-premium-exhausted", (_, data) => cb(data)),
   onStep:          (cb) => ipcRenderer.on("strip-step", (_, data) => cb(data)),
   onFileReady:    (cb) => ipcRenderer.on("strip-file-ready",    (_, data) => cb(data)),
-  downloadFile:   (filename, base64, opts) => ipcRenderer.invoke('file:download', { filename, base64, silent: !!(opts && opts.silent) }),
+  downloadFile:   (filename, base64, opts) => ipcRenderer.invoke('file:download', { filename, base64, silent: !!(opts && opts.silent), open: !!(opts && opts.open) }),
   regenFile:      (spec, opts)=> ipcRenderer.invoke('file:regen-from-spec', spec, opts),
   saveToDrive:     (payload)         => ipcRenderer.invoke('google-drive:save', payload),
   connectIntegration: (provider)    => ipcRenderer.invoke('integrations:connect', { provider }),

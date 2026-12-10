@@ -140,11 +140,12 @@ function register(deps) {
     }
   });
 
-  ipcMain.handle('file:download', async (_, { filename, base64, silent }) => {
+  ipcMain.handle('file:download', async (_, { filename, base64, silent, open }) => {
     const { shell, dialog } = require('electron');
     const safeName = (filename || 'file').replace(/[\/\\:*?"<>|]/g, '_').trim() || 'file';
 
     const _openAfter = (dest) => {
+      if (!open) return;
       shell.openPath(dest).then((err) => {
         if (err) { try { shell.showItemInFolder(dest); } catch {} }
       }).catch(() => { try { shell.showItemInFolder(dest); } catch {} });
@@ -195,7 +196,8 @@ function register(deps) {
     try {
       const tmpDir = pathMod.join(app.getPath('temp'), 'quickmind-files');
       const dest = _writeInto(tmpDir);
-      _openAfter(dest);
+      if (open) _openAfter(dest);
+      else { try { shell.showItemInFolder(dest); } catch {} }
       console.log('[file] saved to temp →', dest);
       return { success: true, path: dest, temp: true };
     } catch (e) {
