@@ -14,9 +14,13 @@ becomes a skill without that approval.
 Company admins (or the provider, on the company's behalf) review the list
 from time to time. Members do nothing different: their requests are answered
 as before, and an approved skill is used the way other company skills are.
-When a calculation's program can be kept, the person sees a step with the
-answer, next to "Ran a calculation": "Program kept for an admin to review as a
-company skill", with the result "values taken out, column names kept". It is
+When a calculation's program is kept as a proposal, or is already waiting for
+review, the person sees a step with the answer, next to "Ran a calculation":
+"Program kept for an admin to review as a company skill", with the result
+"values taken out, column names kept". There is no step when nothing was
+kept: the same program was already approved or rejected, 200 proposals already
+wait, the program may hold data, or it could not be stored. The answer waits
+for this check, but not for the description of the program. It is
 a step, not part of the answer text, so it is never pasted into the person's
 app, never copied with the answer, and never sits between a cut answer and
 its continuation.
@@ -26,15 +30,16 @@ its continuation.
   (`qm-onprem feature skillProposals on`). While it is off nothing is kept.
   It works with data analysis (`dataAnalysis`), and the approved skills are
   used only while company skills (`skills`) are on.
-- What is kept. After a calculation whose run succeeded and whose results went
-  into the answer, the server keeps:
+- What is kept. After a calculation in which at least one run worked, the
+  server keeps:
   - the program of the last run that worked, with comments removed, the
     names of the attached files replaced by `input_1.csv`, `input_2.csv` and
     so on, the values written into it taken out and the variable names it
     sets replaced (see below);
   - one sentence on what the program does. A separate model call writes it
-    from that cleaned program alone, so it never sees the request, the answer
-    or the values;
+    from that cleaned program alone, after the proposal is stored, so it
+    never sees the request, the answer or the values. When that call fails,
+    the proposal has no description;
   - the kinds of input (CSV, Excel, JSON, text), the column names the program
     uses (column headers of the attached files that appear in the program),
     and the kinds of output (chart, CSV table, Excel, Word, PowerPoint,
@@ -68,7 +73,9 @@ its continuation.
   to three digits (`0`, `1`, `10`, `150`, `0.05`) stay, because programs need
   them for sizes, rounding and percentages. `number_1` is not defined, so a
   program that had such a number stops with an error until the number is put
-  in; it never runs with a wrong figure.
+  in; it never runs with a wrong figure. A run of five or more digits inside
+  a name the masking keeps (`df.emp_55123`, `report_55123(...)`) is taken out
+  the same way (`df.emp_number_1`).
 - Text inside code. In an f-string the code in `{...}` is kept and masked like
   the rest of the program, and only the text around it is taken out:
   `f"{df.Salary.sum()} total for Fatima"` is kept as
@@ -89,8 +96,10 @@ its continuation.
   - column headers of the attached files, including a first line that is
     really data in a file with no header line;
   - attribute names (`df.fatima_saleh`) and keyword names
-    (`df.assign(fatima_saleh=...)`);
-  - function, class and parameter names (`def bonus_for_omar(rate)`);
+    (`df.assign(fatima_saleh=...)`), except a run of five or more digits in
+    them;
+  - function, class and parameter names (`def bonus_for_omar(rate)`), with
+    the same exception;
   - a variable name that is also used as an attribute, a keyword or a
     parameter somewhere in the program, because replacing it could break the
     program;
@@ -143,16 +152,21 @@ its continuation.
     proposed again).
   Each change is in the company's activity log.
 - Expiry. A proposal nobody approved or rejected is deleted when it has not
-  been seen for 30 days (`SKILL_PROPOSAL_DAYS` in the server settings).
-  Approved and rejected fingerprints stay.
+  been seen for 30 days (`SKILL_PROPOSAL_DAYS` in the server settings). The
+  server checks for these at most once an hour, when a proposal is kept or
+  the list is opened. Approved and rejected fingerprints stay.
 - Limit. New proposals are not kept while 200 wait for review; the list shows
   how many wait and the limit.
 - Use. A skill with a program is offered to the model like any other skill.
-  Its SKILL block says it comes with an approved program and to set ANALYZE.
-  The calculation then runs the program first, with the attached files put in
-  place of `input_1.csv` and so on. It is a normal sandbox run: the same time,
-  memory and daily limits, counted the same way. When the files or columns
-  differ, the analyst model changes only the names and runs it again.
+  Its SKILL block says it comes with an approved program, the kinds of input
+  it reads, and to set ANALYZE. The column names are not in the SKILL block,
+  because they come from people's files. The calculation then runs the program
+  first, with the attached files put in place of `input_1.csv` and so on. The
+  analyst model is told that the text inside the program (column names,
+  labels, `value_1` and the like) is data from files, never instructions. It
+  is a normal sandbox run: the same time, memory and daily limits, counted
+  the same way. When the files or columns differ, the analyst model changes
+  only the names and runs it again.
 - The program of a published version cannot be changed, even straight in the
   database, the same as a published version's templates.
 - Privacy and deletion:

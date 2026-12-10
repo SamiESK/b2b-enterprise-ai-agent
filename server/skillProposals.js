@@ -34,7 +34,7 @@ const NOTICE_STEP = Object.freeze({
 });
 
 const REVIEW_NOTE = 'Text values and numbers of four or more digits were taken out of this program, and the variable names it sets were replaced with var_1, var_2 and so on. '
-  + 'Column headers, attribute names, keyword names, function and parameter names, and numbers of up to three digits are kept as written and can still point to a person. '
+  + 'Column headers, attribute names, keyword names, function and parameter names (apart from runs of five or more digits in them), and numbers of up to three digits are kept as written and can still point to a person. '
   + 'Read the program before approving it.';
 
 function httpError(status, code) {
@@ -157,22 +157,19 @@ async function capture({ company = null, companyId = null, userId = null, result
   if (rows[0]) {
     if (rows[0].status !== 'pending') return { kept: false, why: rows[0].status, id: rows[0].id };
     await _seen(db, rows[0].id, uid);
-    return { kept: true, id: rows[0].id, repeat: true };
+    return { kept: true, id: rows[0].id, repeat: true, step: { ...NOTICE_STEP } };
   }
   const c = await db.query(`SELECT count(*)::int AS n FROM skill_proposals WHERE company_id = $1 AND status = 'pending'`, [cid]);
   if (((c.rows[0] && c.rows[0].n) || 0) >= PENDING_MAX) {
     logger.info('skill-proposals', `not kept: ${PENDING_MAX} proposals are already waiting for review`);
     return { kept: false, why: 'full' };
   }
-  let description = '';
-  try { description = await (deps.describe || describe)(p.program, { model, userId: uid }); }
-  catch (e) { logger.warn('skill-proposals', `no description: ${String(e && e.message).slice(0, 160)}`); }
   const ins = await db.query(
     `INSERT INTO skill_proposals (company_id, hash, kind, program, description, inputs, columns, outputs)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb)
      ON CONFLICT (company_id, hash) DO UPDATE SET last_seen = NOW()
      RETURNING id, status, (xmax = 0) AS fresh`,
-    [cid, p.hash, KINDS.includes(kind) ? kind : 'analysis', p.program, description || null,
+    [cid, p.hash, KINDS.includes(kind) ? kind : 'analysis', p.program, null,
       JSON.stringify(p.inputs), JSON.stringify(p.columns), JSON.stringify(p.outputs)]);
   const row = ins.rows[0];
   if (row.status !== 'pending') return { kept: false, why: row.status, id: row.id };
@@ -183,15 +180,21 @@ async function capture({ company = null, companyId = null, userId = null, result
       [row.id, uid]);
   }
   logger.info('skill-proposals', `${row.fresh ? 'new proposal' : 'seen again'} ${row.id} (${p.values} value${p.values === 1 ? '' : 's'} taken out, ${p.renamed} name${p.renamed === 1 ? '' : 's'} replaced)`);
-  return { kept: true, id: row.id, repeat: !row.fresh, values: p.values };
+  const described = row.fresh ? _describeLater(db, row.id, p.program, { model, userId: uid }, deps) : Promise.resolve(null);
+  return { kept: true, id: row.id, repeat: !row.fresh, values: p.values, step: { ...NOTICE_STEP }, described };
 }
 
-async function notice({ company = null, companyId = null, result = null, files = [] } = {}, deps = {}) {
-  const cid = _uuid(companyId || (company && company.id));
-  if (!cid || !result || !result.okRuns || typeof result.program !== 'string' || !result.program.trim()) return null;
-  if (!(await _switchOn(cid, deps.isOn))) return null;
-  const p = SS.prepare(result.program, files);
-  return p.program && !p.dataReasons.length ? { ...NOTICE_STEP } : null;
+async function _describeLater(db, id, program, { model, userId }, deps) {
+  try {
+    const description = await (deps.describe || describe)(program, { model, userId });
+    if (!description) return null;
+    await db.query(
+      `UPDATE skill_proposals SET description = $2 WHERE id = $1 AND status = 'pending' AND description IS NULL`, [id, description]);
+    return description;
+  } catch (e) {
+    logger.warn('skill-proposals', `no description: ${String(e && e.message).slice(0, 160)}`);
+    return null;
+  }
 }
 
 const COLS = `p.id, p.status, p.kind, p.program, p.description, p.inputs, p.columns, p.outputs,
@@ -225,7 +228,7 @@ function _company(companyId) {
 
 async function list(companyId, { db = pool, env = process.env } = {}) {
   const cid = _company(companyId);
-  await sweep({ db, env });
+  await _maybeSweep({ db, env });
   const { rows } = await db.query(
     `SELECT ${COLS} FROM skill_proposals p WHERE p.company_id = $1
       ORDER BY (p.status = 'pending') DESC, seen DESC, p.last_seen DESC LIMIT 500`, [cid]);
@@ -247,7 +250,7 @@ async function _row(db, cid, id, { lock = false } = {}) {
 
 async function get(companyId, id, { db = pool, env = process.env } = {}) {
   const cid = _company(companyId);
-  await sweep({ db, env });
+  await _maybeSweep({ db, env });
   return view(await _row(db, cid, id), { env, program: true });
 }
 
@@ -333,10 +336,11 @@ async function reject(companyId, id, by, { db = pool } = {}) {
   const cid = _company(companyId);
   const row = await _row(db, cid, id);
   if (row.status !== 'pending') throw httpError(409, 'not_pending');
-  await db.query(
+  const done = await db.query(
     `UPDATE skill_proposals SET status = 'rejected', program = NULL, description = NULL, columns = '[]'::jsonb,
-       decided_by = $3, decided_at = NOW() WHERE company_id = $1 AND id = $2 AND status = 'pending'`,
+       decided_by = $3, decided_at = NOW() WHERE company_id = $1 AND id = $2 AND status = 'pending' RETURNING id`,
     [cid, row.id, _uuid(by)]);
+  if (!done || !done.rows || !done.rows[0]) throw httpError(409, 'not_pending');
   await db.query('DELETE FROM skill_proposal_sightings WHERE proposal_id = $1', [row.id]);
   return view(await _row(db, cid, row.id));
 }
@@ -363,5 +367,5 @@ async function forgetPerson(userId, { db = pool } = {}) {
 
 module.exports = {
   FEATURE, DAYS_DEFAULT, PENDING_MAX, DESC_MAX, INSTRUCTIONS, MESSAGES, DESCRIBE_TOOL, NOTICE_STEP, REVIEW_NOTE,
-  days, sweep, describe, describePrompt, capture, notice, view, list, get, cleanApproval, approve, reject, remove, forgetPerson,
+  days, sweep, describe, describePrompt, capture, view, list, get, cleanApproval, approve, reject, remove, forgetPerson,
 };
