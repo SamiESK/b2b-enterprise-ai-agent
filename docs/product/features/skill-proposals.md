@@ -14,9 +14,13 @@ becomes a skill without that approval.
 Company admins (or the provider, on the company's behalf) review the list
 from time to time. Members do nothing different: their requests are answered
 as before, and an approved skill is used the way other company skills are.
-When a calculation's program can be kept, the person sees a step with the
-answer, next to "Ran a calculation": "Program kept for an admin to review as a
-company skill", with the result "values taken out, column names kept". It is
+When a calculation's program is kept as a proposal, or is already waiting for
+review, the person sees a step with the answer, next to "Ran a calculation":
+"Program kept for an admin to review as a company skill", with the result
+"values taken out, column names kept". There is no step when nothing was
+kept: the same program was already approved or rejected, 200 proposals already
+wait, the program may hold data, or it could not be stored. The answer waits
+for this check, but not for the description of the program. It is
 a step, not part of the answer text, so it is never pasted into the person's
 app, never copied with the answer, and never sits between a cut answer and
 its continuation.
@@ -26,15 +30,16 @@ its continuation.
   (`qm-onprem feature skillProposals on`). While it is off nothing is kept.
   It works with data analysis (`dataAnalysis`), and the approved skills are
   used only while company skills (`skills`) are on.
-- What is kept. After a calculation whose run succeeded and whose results went
-  into the answer, the server keeps:
+- What is kept. After a calculation in which at least one run worked, the
+  server keeps:
   - the program of the last run that worked, with comments removed, the
     names of the attached files replaced by `input_1.csv`, `input_2.csv` and
     so on, the values written into it taken out and the variable names it
     sets replaced (see below);
   - one sentence on what the program does. A separate model call writes it
-    from that cleaned program alone, so it never sees the request, the answer
-    or the values;
+    from that cleaned program alone, after the proposal is stored, so it
+    never sees the request, the answer or the values. When that call fails,
+    the proposal has no description;
   - the kinds of input (CSV, Excel, JSON, text), the column names the program
     uses (column headers of the attached files that appear in the program),
     and the kinds of output (chart, CSV table, Excel, Word, PowerPoint,
