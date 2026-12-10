@@ -27,6 +27,14 @@ An entry:
 
 ## Unreleased
 
+### 2026-12-10  Memory: the source chat opens from a memory
+- Requested by: GOFSCO
+- Area: desktop
+- Needs: app update
+- Effect: in Memory, a memory's details now show the title of the chat it came from as a link; clicking it closes the details and opens that chat (also in the separate details panel on Windows). If that chat is not on this computer, the app says so. Before, the source only said "Conversation" and could not be clicked.
+- Issue: #57
+- Pull request: #244
+
 ## v1.2.0-rc.3, 2026-12-09
 
 ### 2026-12-09  On-prem servers run sandbox 1.2.4

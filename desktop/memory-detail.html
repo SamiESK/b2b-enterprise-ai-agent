@@ -37,6 +37,8 @@
     panel.addEventListener('click', (e) => {
       if (e.target.closest('#atlasDetailCloseBtn'))  { window.detailAPI.close();  return; }
       if (e.target.closest('#atlasDetailForgetBtn')) { window.detailAPI.forget(); return; }
+      const src = e.target.closest('.atlas-source-link[data-conversation-id]');
+      if (src) { window.detailAPI.openSource(src.dataset.conversationId); return; }
       const rel = e.target.closest('.atlas-rel[data-memory-id]');
       if (rel) window.detailAPI.open(rel.dataset.memoryId);
     });

@@ -321,6 +321,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMemoryDetailForget:      (cb) => ipcRenderer.on('memory-detail:forget', () => cb()),
   onMemoryDetailOpenRelated: (cb) => ipcRenderer.on('memory-detail:open-related', (_e, id) => cb(id)),
   onMemoryDetailHoverRelated: (cb) => ipcRenderer.on('memory-detail:hover-related', (_e, id) => cb(id)),
+  onMemoryDetailOpenSource:  (cb) => ipcRenderer.on('memory-detail:open-source', (_e, id) => cb(id)),
 
   openContextPicker:         (payload) => ipcRenderer.send('context-picker:open', payload),
   onContextPickerApply:      (cb) => ipcRenderer.on('context-picker:apply', (_e, p) => cb(p)),

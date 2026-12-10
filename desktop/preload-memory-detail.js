@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('detailAPI', {
   close:  ()   => ipcRenderer.send('mdetail:close'),
   forget: ()   => ipcRenderer.send('mdetail:forget'),
   open:   (id) => ipcRenderer.send('mdetail:open', id),
+  openSource: (id) => ipcRenderer.send('mdetail:open-source', id),
   hoverRelated: (id) => ipcRenderer.send('mdetail:hover', id),
 });
