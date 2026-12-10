@@ -302,7 +302,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   openFilePicker:  (opts) => ipcRenderer.invoke('open-file-picker', opts && opts.multiple ? { multiple: true } : undefined),
   attachLog:       (event, detail) => ipcRenderer.send('attach:log', { event, detail }),
   parseFile:       (filePath) => ipcRenderer.invoke('parse-file', { filePath }),
-  downloadFile:    (filename, base64, opts) => ipcRenderer.invoke('file:download', { filename, base64, silent: !!(opts && opts.silent) }),
+  downloadFile:    (filename, base64, opts) => ipcRenderer.invoke('file:download', { filename, base64, silent: !!(opts && opts.silent), open: !!(opts && opts.open) }),
 
   shareCopyImage: (png)           => ipcRenderer.invoke('share:copy-image', png),
   shareSaveImage: (png, name)     => ipcRenderer.invoke('share:save-image', png, name),

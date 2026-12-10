@@ -621,7 +621,7 @@ $('mtgSharePdfBtn')?.addEventListener('click', async () => {
   try {
     const gen = await window.electronAPI.regenFile(spec);
     if (gen?.success) {
-      await window.electronAPI.downloadFile(gen.filename, gen.base64, { silent: false });
+      await window.electronAPI.downloadFile(gen.filename, gen.base64, { silent: false, open: true });
     } else {
       console.error('[meetings] PDF generate failed:', gen?.error);
     }
