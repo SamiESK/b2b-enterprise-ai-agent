@@ -652,7 +652,12 @@ $('qmDismissDelay').addEventListener('change', saveMinistripSettings);
   showValue(Number(slider.value));
 
   try {
-    window.electronAPI.onGlassTintCss(({ css, alpha } = {}) => {
+    window.electronAPI.onGlassTintCss(({ css, alpha, vars } = {}) => {
+      if (vars && Object.prototype.hasOwnProperty.call(vars, '--qm-win-shade')) {
+        const v = vars['--qm-win-shade'];
+        if (v) document.documentElement.style.setProperty('--qm-win-shade', v);
+        else document.documentElement.style.removeProperty('--qm-win-shade');
+      }
       if (!css) return;
       writeTint(css, Number(alpha));
     });

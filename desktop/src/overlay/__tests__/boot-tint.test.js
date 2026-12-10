@@ -31,7 +31,7 @@ describe('the first paint wears the saved tint', () => {
     expect(writes, 'the cache has exactly one writer').toBe(1);
     const setLocal = /const setLocal = \(t\) => \{([\s\S]*?)\n {2}\};/.exec(RJS);
     expect(setLocal && setLocal[1], 'drag path').toMatch(/writeTint\(/);
-    const push = /onGlassTintCss\(\(\{ css, alpha \} = \{\}\) => \{([\s\S]*?)\n\s*\}\)/.exec(RJS);
+    const push = /onGlassTintCss\(\(\{ css, alpha, vars \} = \{\}\) => \{([\s\S]*?)\n\s*\}\)/.exec(RJS);
     expect(push && push[1], 'push path').toMatch(/writeTint\(css, Number\(alpha\)\)/);
   });
 

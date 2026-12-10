@@ -105,6 +105,15 @@ async function init() {
   });
 }
 
+if (document.documentElement.getAttribute('data-platform') === 'win32') {
+  try {
+    window.stripAPI.onGlassTintCss(({ vars } = {}) => {
+      const v = vars && vars['--bg-solid'];
+      if (v) document.documentElement.style.setProperty('--bg-solid', v);
+    });
+  } catch {}
+}
+
 if (/Macintosh|Mac OS/.test(navigator.userAgent)) {
   document.documentElement.setAttribute('data-platform', 'darwin');
 

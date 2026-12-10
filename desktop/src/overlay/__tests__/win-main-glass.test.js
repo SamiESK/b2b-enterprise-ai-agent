@@ -78,6 +78,6 @@ describe("on the strip's engine the page paints no ground of its own, like the s
   it('the ground is transparent there and only there; elsewhere on Windows it stays', () => {
     const css = read('css/overlay/01-tokens.css');
     expect(css).toMatch(/\[data-platform=win32\]\.qm-win-glass \{\s*--bg-base: transparent;\s*\}/);
-    expect(css).toMatch(/\[data-platform=win32\] \{\s*--bg-base: rgba\(24, 24, 27, 0\.3\);/);
+    expect(css).toMatch(/\[data-platform=win32\] \{\s*--bg-base: rgba\(24, 24, 27, var\(--qm-win-shade, 0\.3\)\);/);
   });
 });
