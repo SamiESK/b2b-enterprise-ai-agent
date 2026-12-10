@@ -1,6 +1,6 @@
 # Admin console
 
-Last updated: 2026-12-07 18:15 UTC
+Last updated: 2026-12-10 05:45 UTC
 Maintained by: EWP
 Status: draft
 
@@ -40,10 +40,21 @@ The Admin section has five parts:
   counts show which tools are missing in real use.
 - Outside services: budget emails go through Resend.
 
+### Admin web page (on-prem, view only)
+
+On an on-prem server, admins can also open `https://<server>/admin` in a
+browser on the company network, without the app. They sign in with the
+emailed code; the page is for admins only and never changes anything. It has
+four sections, each off until the operator turns it on with
+`qm-onprem admin-page <section> on`: People and seats, Usage and activity,
+Data sources and policies, Server health and features. Keys, tokens and data
+source addresses are never shown. The browser must trust the server's
+certificate first (IT sets this up).
+
 ## Status per client
 | Client | On or off | Since | Notes |
 |---|---|---|---|
-| GOFSCO | On for admins | Before 2026-12-03 | Company Anthropic key set. No data sources added. |
+| GOFSCO | On for admins | Before 2026-12-03 | Company Anthropic key set. No data sources added. Admin web page: all four sections on, server on v1.2.0-rc.3. |
 | MODHS | On hold | | |
 
 ## Limits and known issues
@@ -55,8 +66,13 @@ The Admin section has five parts:
   recorded when the usage ledger is turned off on the server
   (`USAGE_LEDGER=off`). The counts are in the admin web page only, not yet in
   the app's Activity part or the CSV exports.
-- Company switches (voice, daily brief, data analysis) are not set here. The
-  provider sets them on the server. See [company switches](company-switches.md).
+- Company switches (voice, daily brief, data analysis, prompt library,
+  company library, long tasks, canvas, web files, tool chaining) are not set here; they are set on the server. Policies
+  shows voice and the daily brief only. See
+  [company switches](company-switches.md).
+- The admin web page sign-in opens only the page's read views and is refused
+  everywhere else; the page no longer lists the server's organizations
+  (#91, fixed in v1.2.0-rc.1 by PR #96).
 - Tools from data sources cannot be limited per person or role. Every member
   sees the same tools.
 - Cost meter: the Haiku 5.5 price is correct (checked 2026-12-04; an earlier
@@ -67,5 +83,7 @@ The Admin section has five parts:
 ## Related
 - [Company switches](company-switches.md), [MCP data sources](mcp-data-sources.md),
   [Integrations](integrations.md), [Screen context](screen-context.md)
-- #11 (company Claude key), PR #19
+- #11 (company Claude key), PR #19, #72 and PR #73 (admin web page), #91,
+  PR #96
+- ADR 0049 (client admin page)
 - #186 (requests the agent could not do)

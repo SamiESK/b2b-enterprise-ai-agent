@@ -1,6 +1,6 @@
 # Product
 
-Last updated: 2026-12-04 20:09 UTC
+Last updated: 2026-12-05 15:20 UTC
 
 Everything about the product as a business: what it does, who it is for, why
 we build each part, and how we sell and explain it. Code, infrastructure and
@@ -28,7 +28,8 @@ the usual labels (`in progress`, `in dev`, `testing on GOFSCO`,
 `ready for release`, `released`). All ideas:
 https://github.com/SamiESK/b2b-enterprise-ai-agent/issues?q=label%3Aidea
 
-The ranked list of ideas, with status and size, is [ideas.md](ideas.md).
+The ranked list of ideas, with status and size, is [ideas.md](ideas.md). How an
+idea moves is at its top; impact reviews are in [reviews/](reviews/README.md).
 
 ## Rules
 
