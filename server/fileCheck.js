@@ -3,8 +3,15 @@
 const zlib = require('zlib');
 const { cleanSpec, emptyFileReason, madeNote } = require('./fileSpecGuard');
 const { repairModelJson } = require('./jsonRepair');
+const { PPTX_SLIDE_CONTENT, pptSlidesOf } = require('./fileGenerator');
+const { TOKENS } = require('./config');
 
-const LIMITS = Object.freeze({ timeMs: 45_000, specChars: 24_000, overflow: 1.15, listed: 3 });
+const _envInt = (name, d) => { const n = parseInt(process.env[name], 10); return Number.isInteger(n) && n >= 1 ? n : d; };
+
+const LIMITS = Object.freeze({
+  waitMs: 10_000, modelMs: 45_000, buildMs: 15_000, specChars: 24_000, outTokens: TOKENS.haiku, keep: 0.6,
+  perCompany: _envInt('FILE_CHECK_PER_COMPANY', 2), overflow: 1.15, listed: 3,
+});
 const EMU_PT = 12700;
 const TWIP_PT = 20;
 const WEIGHT = { overflow: 2, table: 2, empty: 1, count: 1, image: 1, heading: 1 };
@@ -154,12 +161,14 @@ function _pptSlideProblems(xml, n, slideH, problems) {
   }
 }
 
-function _slideEntries(spec) {
-  return Array.isArray(spec.slides) ? spec.slides.filter((s) => s && typeof s === 'object') : null;
-}
-
 const _COVER = new Set(['title', 'section', 'closing']);
 const _has = (v) => (Array.isArray(v) ? v.some(_has) : v && typeof v === 'object' ? Object.keys(v).length > 0 : String(v == null ? '' : v).trim().length > 0);
+const _layoutKey = (s) => String(s.layout == null ? '' : s.layout).toLowerCase().replace(/[^a-z]/g, '');
+
+function _slideShows(s) {
+  const keys = [...PPTX_SLIDE_CONTENT.any, ...(PPTX_SLIDE_CONTENT[_layoutKey(s)] || [])];
+  return keys.some((k) => _has(s[k]));
+}
 
 function checkPptx(buffer, spec, images, problems) {
   const zip = readZip(buffer);
@@ -172,12 +181,10 @@ function checkPptx(buffer, spec, images, problems) {
     pictures += (xml.match(/<p:pic>/g) || []).length;
     _pptSlideProblems(xml, i + 1, slideH, problems);
   });
-  const entries = _slideEntries(spec);
-  if (entries) {
+  const entries = pptSlidesOf(spec).filter((s) => s && typeof s === 'object');
+  if (entries.length) {
     for (const s of entries) {
-      const layout = String(s.layout || '').toLowerCase();
-      const content = ['body', 'bullets', 'chart', 'table', 'image', 'number', 'left', 'right'].some((k) => _has(s[k]));
-      if (!_COVER.has(layout) && _has(s.title || s.heading) && !content) problems.push({ kind: 'empty', where: `slide ${_quote(s.title || s.heading)}`, detail: 'only a title, nothing under it', fix: true });
+      if (!_COVER.has(_layoutKey(s)) && _has(s.title || s.heading) && !_slideShows(s)) problems.push({ kind: 'empty', where: `slide ${_quote(s.title || s.heading)}`, detail: 'only a title, nothing under it', fix: true });
     }
     const asked = Number.isInteger(spec.pages) && spec.pages > 0 ? spec.pages : 0;
     if (asked && names.length && names.length !== asked) problems.push({ kind: 'count', where: 'deck', detail: `it has ${names.length} slides, ${asked} were asked for`, fix: true });
@@ -335,12 +342,13 @@ function inspect(spec, file, images = []) {
 const score = (problems) => problems.reduce((n, p) => n + (WEIGHT[p.kind] || 1), 0);
 const line = (p) => `${p.where}: ${p.detail}`;
 
-function note(problems) {
+function note(problems, fixed = false) {
   const left = problems.filter((p) => !p.noted);
-  if (!left.length) return '';
+  if (!left.length) return fixed ? `I checked the file before sending it and fixed ${problems.length ? 'some things' : 'what was not right'}.` : '';
   const shown = left.slice(0, LIMITS.listed).map(line);
   const more = left.length - shown.length;
-  return `I checked the file before sending it and some things are still not right: ${shown.join('; ')}${more ? `; and ${more} more` : ''}.`;
+  const start = fixed ? 'I checked the file before sending it and fixed some things, but some are still not right' : 'I checked the file before sending it and some things are still not right';
+  return `${start}: ${shown.join('; ')}${more ? `; and ${more} more` : ''}.`;
 }
 
 const FIX_SYSTEM = `You correct a file spec. You get the JSON spec of a file and a list of problems found in the file built from it.
@@ -362,42 +370,100 @@ function parseFix(text) {
   } catch { return null; }
 }
 
-const TIMEOUT = Symbol('timeout');
-
-function _within(promise, ms) {
-  let timer;
-  return Promise.race([
-    Promise.resolve(promise),
-    new Promise((resolve) => { timer = setTimeout(() => resolve(TIMEOUT), Math.max(0, ms)); }),
-  ]).finally(() => clearTimeout(timer));
+function tokensOf(text) {
+  const t = String(text == null ? '' : text);
+  let wide = 0;
+  for (const ch of t) { if (ch.codePointAt(0) > 0x7f) wide++; }
+  return Math.ceil((t.length - wide) / 3 + wide);
 }
 
-async function review({ spec, file, images = [], build, ask, onFix, limits = {}, now = Date.now }) {
+const _NOT_CONTENT = new Set(['type', 'filename', 'layout', 'theme', 'kind', 'widths', 'headerFill', 'pages', 'level', 'index', 'landscape', 'toc', 'titlePage', 'pageNumbers', 'horizontal']);
+
+function contentSize(v, key = '') {
+  if (_NOT_CONTENT.has(key) || v == null || typeof v === 'boolean') return 0;
+  if (Array.isArray(v)) return v.reduce((n, x) => n + contentSize(x), 0);
+  if (typeof v === 'object') return Object.keys(v).reduce((n, k) => n + contentSize(v[k], k), 0);
+  return String(v).replace(/\s+/g, ' ').trim().length;
+}
+
+function cutAnswer(text, finish, outTokens) {
+  if (finish === 'length') return true;
+  if (finish) return false;
+  return !/\[\/FILE\]/.test(String(text || '')) && tokensOf(text) >= outTokens * 0.9;
+}
+
+const TIMEOUT = Symbol('timeout');
+const STARTED = Symbol('started');
+const GONE = Symbol('gone');
+
+function _within(promise, ms, signal) {
+  let timer;
+  let onAbort;
+  const waits = [
+    Promise.resolve(promise),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(TIMEOUT), Math.max(0, ms)); }),
+  ];
+  if (signal) waits.push(new Promise((resolve) => { onAbort = () => resolve(GONE); if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }));
+  return Promise.race(waits).finally(() => { clearTimeout(timer); if (onAbort) signal.removeEventListener('abort', onAbort); });
+}
+
+const _running = new Map();
+
+function _take(company, cap) {
+  if (company == null) return () => {};
+  const n = _running.get(company) || 0;
+  if (n >= cap) return null;
+  _running.set(company, n + 1);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    const left = (_running.get(company) || 1) - 1;
+    if (left > 0) _running.set(company, left); else _running.delete(company);
+  };
+}
+
+async function review({ spec, file, images = [], build, ask, onFix, company, signal, limits = {} }) {
   const L = { ...LIMITS, ...limits };
   const first = { spec, file, problems: inspect(spec, file, images) };
-  const result = (best, round) => ({ spec: best.spec, file: best.file, problems: best.problems, round, fixed: best !== first, note: note(best.problems), found: first.problems.length });
+  const result = (best, round) => {
+    const fixed = best !== first;
+    return { spec: best.spec, file: best.file, problems: best.problems, round, fixed, note: note(best.problems, fixed), found: first.problems.length };
+  };
   if (!first.problems.length) return result(first, 'none');
   const fixable = first.problems.filter((p) => p.fix);
   if (!fixable.length || typeof ask !== 'function' || typeof build !== 'function') return result(first, 'skipped');
-  if (JSON.stringify(spec).length > L.specChars) return result(first, 'too_big');
-  const t0 = now();
+  if (signal && signal.aborted) return result(first, 'gone');
+  const text = JSON.stringify(spec);
+  if (text.length > L.specChars || tokensOf(text) > L.outTokens * 0.8) return result(first, 'too_big');
+  const release = _take(company, L.perCompany);
+  if (!release) return result(first, 'busy');
   const stop = new AbortController();
   try {
     if (typeof onFix === 'function') onFix();
-    const answer = await _within(ask(FIX_SYSTEM, fixMessage(spec, fixable), { signal: stop.signal }), L.timeMs);
-    if (answer === TIMEOUT) {
+    let finish = null;
+    let begin;
+    const started = new Promise((resolve) => { begin = resolve; });
+    const call = Promise.resolve(ask(FIX_SYSTEM, fixMessage(spec, fixable), { signal: stop.signal, onStart: () => begin(STARTED), onFinish: (r) => { finish = r; } }));
+    let answer = await _within(Promise.race([started, call]), L.waitMs, signal);
+    if (answer === STARTED) answer = await _within(call, L.modelMs, signal);
+    if (answer === TIMEOUT || answer === GONE) {
       stop.abort();
-      return result(first, 'timeout');
+      return result(first, answer === GONE ? 'gone' : 'timeout');
     }
+    if (cutAnswer(answer, finish, L.outTokens)) return result(first, 'cut');
     const next = parseFix(answer);
     if (!next || _typeOf(cleanSpec(next)) !== _typeOf(cleanSpec(spec)) || emptyFileReason(next, images.length)) return result(first, 'invalid');
-    const built = await _within(build(next), L.timeMs - (now() - t0));
+    if (contentSize(next) < contentSize(spec) * L.keep) return result(first, 'shrunk');
+    const built = await _within(build(next), L.buildMs);
     if (built === TIMEOUT) return result(first, 'timeout');
     if (!built || !Buffer.isBuffer(built.buffer)) return result(first, 'invalid');
     const second = { spec: next, file: built, problems: inspect(next, built, images) };
     return result(score(second.problems) < score(first.problems) ? second : first, 'done');
   } catch {
     return result(first, 'failed');
+  } finally {
+    release();
   }
 }
 
@@ -407,4 +473,4 @@ function savedAnswer(text, spec) {
   return t.replace(/\[FILE\][\s\S]*?\[\/FILE\]/, () => `[FILE]${JSON.stringify(spec)}[/FILE]`);
 }
 
-module.exports = { LIMITS, FIX_SYSTEM, readZip, wrapLines, charWidth, inspect, review, note, parseFix, score, savedAnswer };
+module.exports = { LIMITS, FIX_SYSTEM, readZip, wrapLines, charWidth, inspect, review, note, parseFix, score, savedAnswer, tokensOf, contentSize, cutAnswer };

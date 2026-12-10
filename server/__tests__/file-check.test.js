@@ -97,6 +97,93 @@ describe('file check: PowerPoint', () => {
   });
 });
 
+describe('file check: what counts as something under a slide title (#171)', () => {
+  const GEN = readFileSync(path.resolve(SERVER, 'fileGenerator.js'), 'utf8');
+  const { PPTX_SLIDE_CONTENT } = require_(path.resolve(SERVER, 'fileGenerator.js'));
+  const png = readFileSync(path.resolve(SERVER, 'scorecard/capability/fixtures/red-and-blue.png'));
+  const images = [{ buffer: png, mimeType: 'image/png' }];
+  const shown = {
+    body: { title: 'Body', body: 'A line of text under the title.' },
+    bullets: { title: 'Bullets', bullets: ['One point', 'Two points'] },
+    chart: { title: 'Chart', layout: 'chart', chart: { type: 'bar', labels: ['Jan', 'Feb'], values: [3, 5] } },
+    table: { title: 'Table', layout: 'table', table: { headers: ['Month', 'Sales'], rows: [['Jan', '10']] } },
+    image: { title: 'Picture', layout: 'picture', image: { index: 0 } },
+    diagram: { title: 'How it flows', layout: 'diagram', diagram: { kind: 'flow', nodes: ['Plan', 'Build', 'Check'] } },
+    number: { title: 'Big number', layout: 'big-number', number: '42%', label: 'of orders on time' },
+    left: { title: 'Left only', layout: 'two-columns', left: ['Before'] },
+    right: { title: 'Two columns', layout: 'two-columns', leftTitle: 'Before', rightTitle: 'After', right: ['After'] },
+  };
+  const titleOnly = {
+    callout: { title: 'Callout', callout: 'Shown only in Word and PDF sections' },
+    quote: { title: 'Quote', quote: { text: 'Words', by: 'Someone' } },
+    figures: { title: 'Figures', figures: [{ value: '12', label: 'sites' }] },
+    notes: { title: 'Notes', notes: 'Speaker notes only' },
+    number: { title: 'Number', number: '42%' },
+    label: { title: 'Label', layout: 'big-number', label: 'A label with no number' },
+    left: { title: 'Columns', left: ['Before'], right: ['After'] },
+    leftTitle: { title: 'Column titles', layout: 'two-columns', leftTitle: 'Before', rightTitle: 'After' },
+  };
+  const drawn = (xml) => (xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g) || []).filter((sp) => !sp.includes('type="slidenum"')).length - 1
+    + (xml.match(/<p:pic>|<p:graphicFrame\b|<p:cxnSp>/g) || []).length;
+  const slideXml = async (slide) => {
+    const file = await generateFile({ type: 'pptx', filename: 'a.pptx', slides: [slide] }, images);
+    return { file, xml: Check.readZip(file.buffer).get('ppt/slides/slide1.xml') };
+  };
+
+  it('every slide field the generator draws counts, the diagram too', () => {
+    expect([...PPTX_SLIDE_CONTENT.any, ...PPTX_SLIDE_CONTENT.bignumber, ...PPTX_SLIDE_CONTENT.twocolumns].sort()).toEqual(Object.keys(shown).sort());
+  });
+
+  for (const [key, slide] of Object.entries(shown)) {
+    it(`a slide with a title and ${key} is drawn with more than its title, and is not called empty`, async () => {
+      const { file, xml } = await slideXml(slide);
+      expect(drawn(xml)).toBeGreaterThan(0);
+      const problems = Check.inspect({ type: 'pptx', filename: 'a.pptx', slides: [slide] }, file, images);
+      expect(problems.filter((p) => p.kind === 'empty')).toEqual([]);
+    });
+  }
+
+  for (const [key, slide] of Object.entries(titleOnly)) {
+    it(`a slide with a title and only ${key} is drawn with its title alone, and is called empty`, async () => {
+      const { file, xml } = await slideXml(slide);
+      expect(drawn(xml)).toBe(0);
+      const problems = Check.inspect({ type: 'pptx', filename: 'a.pptx', slides: [slide] }, file, images);
+      expect(problems.find((p) => p.kind === 'empty')).toMatchObject({ where: `slide "${slide.title}"`, detail: 'only a title, nothing under it' });
+    });
+  }
+
+  it('a diagram slide makes no fix call (the case that started this)', async () => {
+    const spec = { type: 'pptx', filename: 'a.pptx', title: 'Deck', slides: [shown.diagram, { title: 'Points', bullets: ['one', 'two'] }] };
+    const file = await generateFile(spec, []);
+    let asked = 0;
+    const r = await Check.review({ spec, file, images: [], build: (s) => generateFile(s, []), ask: async () => { asked++; return ''; } });
+    expect(asked).toBe(0);
+    expect(r.round).toBe('none');
+  });
+
+  it('a deck made from sections counts callouts, quotes and figures, which become slide text', async () => {
+    const spec = { type: 'pptx', filename: 'a.pptx', sections: [
+      { heading: 'Callout', callout: { title: 'Note', text: 'Read this first' } },
+      { heading: 'Quote', quote: { text: 'Words', by: 'Someone' } },
+      { heading: 'Figures', figures: [{ value: '12', label: 'sites' }] },
+      { heading: 'Numbered', numbered: ['First', 'Second'] },
+      { heading: 'Empty' },
+    ] };
+    const { problems } = await made(spec);
+    expect(problems.filter((p) => p.kind === 'empty').map((p) => p.where)).toEqual(['slide "Empty"']);
+  });
+
+  it('every field the slide builder reads is either drawn content or goes with drawn content', () => {
+    const pptx = GEN.slice(GEN.indexOf('async function generatePptx('), GEN.indexOf('images.forEach((img, i) => {', GEN.indexOf('async function generatePptx(')));
+    const paras = GEN.slice(GEN.indexOf('function _pptParagraphs('), GEN.indexOf('function _pptFitSize('));
+    const read = new Set([...pptx.matchAll(/\braw\.(\w+)/g), ...paras.matchAll(/\bslide\.(\w+)/g)].map((m) => m[1]));
+    const content = new Set([...PPTX_SLIDE_CONTENT.any, ...PPTX_SLIDE_CONTENT.bignumber, ...PPTX_SLIDE_CONTENT.twocolumns]);
+    const withContent = new Set(['layout', 'title', 'heading', 'subtitle', 'notes', 'label', 'leftTitle', 'rightTitle']);
+    expect(read.size).toBeGreaterThan(10);
+    for (const k of read) expect(content.has(k) || withContent.has(k), k).toBe(true);
+  });
+});
+
 describe('file check: Word', () => {
   const doc = {
     type: 'docx', filename: 'report.docx', title: 'Report',
@@ -171,7 +258,7 @@ describe('file check: measuring', () => {
 });
 
 describe('fix round', () => {
-  const fixedDeck = { ...deckOver, slides: [deckOver.slides[0], { title: 'Everything at once', bullets: ['A short point', 'Another'] }] };
+  const fixedDeck = { ...deckOver, slides: [deckOver.slides[0], { title: 'Everything at once', bullets: ['A short point', 'Another'], notes: deckOver.slides[1].bullets.join(' ') }] };
   const build = (s) => generateFile(s, []);
   async function start(spec = deckOver) {
     const file = await generateFile(spec, []);
@@ -184,7 +271,7 @@ describe('fix round', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].sys).toBe(Check.FIX_SYSTEM);
     expect(calls[0].msg).toContain('- slide 3, text box: the text needs about');
-    expect(r).toMatchObject({ round: 'done', fixed: true, problems: [], note: '' });
+    expect(r).toMatchObject({ round: 'done', fixed: true, problems: [], note: 'I checked the file before sending it and fixed what was not right.' });
     expect(r.spec).toEqual(fixedDeck);
   });
 
@@ -210,12 +297,120 @@ describe('fix round', () => {
     const first = await start();
     const t0 = Date.now();
     let signal = null;
-    const r = await Check.review({ ...first, ask: (sys, msg, opts) => { signal = opts && opts.signal; return new Promise(() => {}); }, limits: { timeMs: 50 } });
+    const r = await Check.review({ ...first, ask: (sys, msg, opts) => { signal = opts && opts.signal; opts.onStart(); return new Promise(() => {}); }, limits: { modelMs: 50 } });
     expect(Date.now() - t0).toBeLessThan(2000);
     expect(r).toMatchObject({ round: 'timeout', fixed: false });
     expect(r.file).toBe(first.file);
     expect(signal).toBeTruthy();
     expect(signal.aborted).toBe(true);
+  });
+
+  it('the model has its own time from when its call leaves the queue, and the build has its own (#171)', async () => {
+    const wait = (ms, v) => new Promise((ok) => setTimeout(() => ok(v), ms));
+    const ask = async (sys, msg, opts) => { await wait(150); opts.onStart(); return wait(150, `[FILE]${JSON.stringify(fixedDeck)}[/FILE]`); };
+    const slowBuild = async (s) => { await wait(150); return generateFile(s, []); };
+    const r = await Check.review({ ...await start(), build: slowBuild, ask, limits: { waitMs: 250, modelMs: 250, buildMs: 250 } });
+    expect(r).toMatchObject({ round: 'done', fixed: true });
+  });
+
+  it('a call still waiting in the queue is given up and stopped before it is sent (#171)', async () => {
+    let signal = null;
+    const r = await Check.review({ ...await start(), ask: (sys, msg, opts) => { signal = opts.signal; return new Promise(() => {}); }, limits: { waitMs: 50, modelMs: 10_000 } });
+    expect(r).toMatchObject({ round: 'timeout', fixed: false });
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('a rebuild slower than its own limit keeps the first file (#171)', async () => {
+    const first = await start();
+    const r = await Check.review({ ...first, build: () => new Promise(() => {}), ask: async () => `[FILE]${JSON.stringify(fixedDeck)}[/FILE]`, limits: { buildMs: 50 } });
+    expect(r).toMatchObject({ round: 'timeout', fixed: false });
+    expect(r.file).toBe(first.file);
+  });
+
+  it('one company has at most its share of fix calls at once; the next is skipped as busy and still told (#171)', async () => {
+    let free;
+    const held = new Promise((ok) => { free = ok; });
+    const asked = [];
+    const ask = (name) => async () => { asked.push(name); if (name === 'first') await held; return `[FILE]${JSON.stringify(fixedDeck)}[/FILE]`; };
+    const one = Check.review({ ...await start(), ask: ask('first'), company: 'c1', limits: { perCompany: 1 } });
+    await new Promise((ok) => setTimeout(ok, 10));
+    const busy = await Check.review({ ...await start(), ask: ask('second'), company: 'c1', limits: { perCompany: 1 } });
+    expect(busy).toMatchObject({ round: 'busy', fixed: false });
+    expect(busy.note).toMatch(/^I checked the file before sending it and some things are still not right: slide 3, text box/);
+    const other = await Check.review({ ...await start(), ask: ask('other'), company: 'c2', limits: { perCompany: 1 } });
+    expect(other.round).toBe('done');
+    free();
+    expect((await one).round).toBe('done');
+    const after = await Check.review({ ...await start(), ask: ask('after'), company: 'c1', limits: { perCompany: 1 } });
+    expect(after.round).toBe('done');
+    expect(asked).toEqual(['first', 'other', 'after']);
+    expect(Check.LIMITS.perCompany).toBe(2);
+  });
+
+  it('a slot is given back when the call fails or is too slow', async () => {
+    const lim = { perCompany: 1, waitMs: 20 };
+    await Check.review({ ...await start(), ask: async () => { throw new Error('down'); }, company: 'c3', limits: lim });
+    await Check.review({ ...await start(), ask: () => new Promise(() => {}), company: 'c3', limits: lim });
+    const r = await Check.review({ ...await start(), ask: async () => `[FILE]${JSON.stringify(fixedDeck)}[/FILE]`, company: 'c3', limits: lim });
+    expect(r.round).toBe('done');
+  });
+
+  it('makes no fix call when the person has already gone, and stops one under way when they go (#171)', async () => {
+    const gone = new AbortController();
+    gone.abort();
+    let asked = 0;
+    const before = await Check.review({ ...await start(), ask: async () => { asked++; return ''; }, signal: gone.signal });
+    expect(asked).toBe(0);
+    expect(before).toMatchObject({ round: 'gone', fixed: false });
+    expect(before.note).toMatch(/still not right/);
+    const leaving = new AbortController();
+    let signal = null;
+    const t0 = Date.now();
+    setTimeout(() => leaving.abort(), 30);
+    const during = await Check.review({ ...await start(), ask: (sys, msg, opts) => { signal = opts.signal; opts.onStart(); return new Promise(() => {}); }, signal: leaving.signal });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(during).toMatchObject({ round: 'gone', fixed: false });
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('an answer cut at its length limit is no fix, even when its start reads as a spec (#171)', async () => {
+    const first = await start();
+    const r = await Check.review({ ...first, ask: async (sys, msg, opts) => { opts.onFinish('length'); return `[FILE]${JSON.stringify(fixedDeck)}[/FILE]`; } });
+    expect(r).toMatchObject({ round: 'cut', fixed: false });
+    expect(r.file).toBe(first.file);
+    const cutBare = `{"type":"pptx","filename":"plan.pptx","title":"Plan","slides":[{"title":"A","bullets":["${'word '.repeat(3000)}`;
+    const r2 = await Check.review({ ...await start(), ask: async () => cutBare, limits: { outTokens: 4000 } });
+    expect(r2.round).toBe('cut');
+    expect(Check.cutAnswer('[FILE]{}[/FILE]', 'stop', 10)).toBe(false);
+    expect(Check.cutAnswer('x'.repeat(100), null, 30)).toBe(true);
+    expect(Check.cutAnswer('x'.repeat(100), null, 1000)).toBe(false);
+  });
+
+  it('does not ask the model when the spec would not fit in its answer (#171)', async () => {
+    const arabic = { ...deckOver, slides: [...deckOver.slides, { title: 'ملخص', bullets: ['نص عربي طويل '.repeat(400)] }] };
+    expect(JSON.stringify(arabic).length).toBeLessThan(Check.LIMITS.specChars);
+    expect(Check.tokensOf(JSON.stringify(arabic))).toBeGreaterThan(Check.LIMITS.outTokens * 0.8);
+    let asked = 0;
+    const r = await Check.review({ ...await start(arabic), ask: async () => { asked++; return ''; } });
+    expect(asked).toBe(0);
+    expect(r.round).toBe('too_big');
+  });
+
+  it('refuses a fix that drops much of the content, and keeps the first file (#171)', async () => {
+    const first = await start();
+    const thin = { ...deckOver, slides: [{ title: 'Overview', bullets: ['Short'] }] };
+    const r = await Check.review({ ...first, ask: async () => `[FILE]${JSON.stringify(thin)}[/FILE]` });
+    expect(r).toMatchObject({ round: 'shrunk', fixed: false });
+    expect(r.file).toBe(first.file);
+    expect(Check.contentSize({ type: 'pptx', filename: 'a.pptx', layout: 'bullets', title: 'Abc', slides: [{ bullets: ['de', 'f'], notes: 'gh' }] })).toBe(8);
+  });
+
+  it('when the fixed file still has problems, its one sentence says it was fixed and what is left', () => {
+    const p = [{ kind: 'empty', where: 'section A', detail: 'the section is empty' }];
+    expect(Check.note(p, true)).toBe('I checked the file before sending it and fixed some things, but some are still not right: section A: the section is empty.');
+    expect(Check.note([], true)).toBe('I checked the file before sending it and fixed what was not right.');
+    expect(Check.note([], false)).toBe('');
+    expect(Check.note([{ kind: 'count', where: 'PDF', detail: 'pages', noted: true }], true)).toBe('I checked the file before sending it and fixed some things.');
   });
 
   it('a call that answers in time is not stopped', async () => {
@@ -295,7 +490,14 @@ describe('the fileCheck switch', () => {
   });
 
   it('records the fix call like other model calls, with its own label', () => {
-    expect(AI).toContain("ask: (sys, msg, { signal } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', userId, signal }),");
+    expect(AI).toContain("ask: (sys, msg, { signal, onStart, onFinish } = {}) => require('../llmClient').backgroundCompletion(sys, msg, { label: 'file-check-fix', tier: 'quality', priority: 'high', userId, signal, onStart, onFinish }),");
+  });
+
+  it('counts fix calls per company and stops the round when the person goes (#171)', () => {
+    expect(AI).toContain('company: req.company.id,');
+    expect(AI).toContain('signal: _gone.signal,');
+    expect(AI).toContain("if (_checkOn) { if (clientGone) _leave(); else req.once('close', _leave); }");
+    expect(AI).toContain("}).finally(() => req.removeListener('close', _leave))");
   });
 
   it('the app is told when the file it gets is the fixed one, so it can keep that one too (#213)', () => {

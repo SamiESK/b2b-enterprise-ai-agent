@@ -79,3 +79,24 @@ describe('a background call that is stopped part way (#213)', () => {
     expect('status' in metered[0]).toBe(false);
   });
 });
+
+describe('a background call tells its caller when it starts and how it ended (#171)', () => {
+  it('says when it leaves the queue, before the model is asked, and passes on the finish reason', async () => {
+    const order = [];
+    let finish = null;
+    reply = async (opts) => { order.push('model'); opts.onFinish('length'); return 'cut text'; };
+    const text = await LLM.backgroundCompletion('sys', 'msg', { label: 'file-check-fix', userId: 'u1', onStart: () => order.push('start'), onFinish: (r) => { finish = r; } });
+    expect(text).toBe('cut text');
+    expect(order).toEqual(['start', 'model']);
+    expect(finish).toBe('length');
+  });
+
+  it('a call stopped while it waited never says it started', async () => {
+    const gone = new AbortController();
+    gone.abort();
+    let started = false;
+    reply = () => { throw new Error('should not be called'); };
+    await expect(LLM.backgroundCompletion('sys', 'msg', { signal: gone.signal, onStart: () => { started = true; } })).rejects.toThrow('Stopped before it started');
+    expect(started).toBe(false);
+  });
+});

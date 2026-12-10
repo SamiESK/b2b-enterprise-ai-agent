@@ -1,6 +1,6 @@
 # A fully on-prem server
 
-Last updated: 2026-12-08 06:20 UTC
+Last updated: 2026-12-10 06:00 UTC
 
 QuickMind on a customer's own machine, on their own network (ADR 0047
 addendum). Built for GOFSCO: a VM in their data centre, no public IP, reached
@@ -227,6 +227,10 @@ sudo qm-onprem feature dailyBrief off  # the Home card and the morning notificat
 sudo qm-onprem feature longTasks on    # data source jobs that take minutes run in the background
 sudo qm-onprem feature fileCheck on    # check Word, PDF and PowerPoint files and fix them once before sending (off unless set)
 ```
+
+The file check is off until turned on. At most 2 fix calls run at once for
+one company (`FILE_CHECK_PER_COMPANY`, an environment setting of the API). See
+docs/product/features/file-check.md.
 
 Long tasks are off until turned on. Their limits are environment settings of
 the API (`LONG_TASKS_AT_ONCE` 4, `LONG_TASKS_PER_COMPANY` 3,

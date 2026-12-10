@@ -31,10 +31,10 @@ function _modelsFor(tier) {
   return { primary: CHORE_MODEL, fallback: BACKGROUND_MODEL };
 }
 
-async function _completionWithFallback(systemPrompt, userMessage, maxTokens, { primary, fallback }, signal) {
+async function _completionWithFallback(systemPrompt, userMessage, maxTokens, { primary, fallback }, signal, onFinish) {
   let usage = null;
   const onUsage = (u) => { usage = u; };
-  const opts = signal ? { onUsage, signal } : { onUsage };
+  const opts = { onUsage, ...(signal ? { signal } : {}), ...(typeof onFinish === 'function' ? { onFinish } : {}) };
   try {
     return { text: await llmCompletion(systemPrompt, userMessage, primary, maxTokens, opts), model: effectiveModelId(primary), usage };
   } catch (err) {
@@ -81,15 +81,16 @@ function _meterChore(userId, model, label, sys, input, output, usage, durationMs
   } catch (e) { }
 }
 
-function backgroundCompletion(systemPrompt, userMessage, { priority = 'normal', label = 'completion', tier = 'chore', userId, signal } = {}) {
+function backgroundCompletion(systemPrompt, userMessage, { priority = 'normal', label = 'completion', tier = 'chore', userId, signal, onStart, onFinish } = {}) {
   const auth = currentLlmAuth();
   return runQueued(() => runWithLlmAuth(auth, async () => {
     if (signal && signal.aborted) throw Object.assign(new Error('Stopped before it started'), { name: 'AbortError' });
+    if (typeof onStart === 'function') { try { onStart(); } catch { } }
     const _t0 = Date.now();
     const models = _modelsFor(tier);
     let done;
     try {
-      done = await _completionWithFallback(systemPrompt, userMessage, TOKENS.haiku, models, signal);
+      done = await _completionWithFallback(systemPrompt, userMessage, TOKENS.haiku, models, signal, onFinish);
     } catch (err) {
       if (signal && signal.aborted && userId !== undefined) _meterChore(userId, effectiveModelId(models.primary), label, systemPrompt, userMessage, '', null, Date.now() - _t0, 'stopped');
       throw err;
