@@ -33,6 +33,7 @@ An entry:
 - Needs: app update
 - Effect: in Memory, a memory's details now show the title of the chat it came from as a link; clicking it closes the details and opens that chat (also in the separate details panel on Windows). If that chat is not on this computer, the app says so. Before, the source only said "Conversation" and could not be clicked.
 - Issue: #57
+- Pull request: #244
 
 ## v1.2.0-rc.3, 2026-12-09
 
