@@ -15,6 +15,7 @@ const FEATURES = Object.freeze({
   toolChaining: Object.freeze({ title: 'Tool chaining', detail: 'Calculations and charts on looked-up data (data sources, notes, mail) within one answer; needs data analysis', offUnlessSet: true }),
   skills: Object.freeze({ title: 'Company skills', detail: 'The company\'s own task instructions and Word, Excel and PowerPoint templates, used by the agent when they fit', offUnlessSet: true }),
   skillProposals: Object.freeze({ title: 'Skill proposals', detail: 'Programs that solved a request in the sandbox, kept for an admin to approve as skills', offUnlessSet: true }),
+  arabicText: Object.freeze({ title: 'Arabic text', detail: 'Right-to-left Arabic in made files and Arabic-aware keyword search in memory', offUnlessSet: true }),
 });
 const KEYS = Object.freeze(Object.keys(FEATURES));
 
@@ -40,6 +41,7 @@ const OFF_MESSAGES = {
   toolChaining: 'Tool chaining is turned off for your organization.',
   skills: 'Company skills are turned off for your organization.',
   skillProposals: 'Skill proposals are turned off for your organization.',
+  arabicText: 'Arabic text handling is turned off for your organization.',
 };
 
 const OFF_NAMES = Object.freeze({

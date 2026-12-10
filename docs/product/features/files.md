@@ -1,6 +1,6 @@
 # Files
 
-Last updated: 2026-12-07 20:09 UTC
+Last updated: 2026-12-10 05:53 UTC
 Maintained by: EWP
 Status: draft
 
@@ -74,6 +74,22 @@ ready-made report or deck.
   of pages, a sentence with the real count is added to the answer. For Word
   the answer says the count could not be checked, because Word lays out the
   pages when it opens the file.
+- Arabic (with the `arabicText` company switch on): text that is mainly
+  Arabic (more than half of its letters) is set right-to-left. Word: the
+  paragraph is right-to-left, Arabic runs use Arial for Arabic letters, and a
+  mainly Arabic table is mirrored. PowerPoint: right-to-left and right-aligned
+  paragraphs and table cells; Arabic words use Arial and English words keep
+  the deck's theme font, even in the same line. Excel: a mainly Arabic sheet is shown
+  right-to-left and Arabic cells read right-to-left. PDF: Arabic is drawn with
+  the Noto Naskh Arabic font (shipped with the server, SIL Open Font Licence),
+  letters joined, lines in right-to-left order, numbers and English kept
+  left-to-right, and the text can be copied or read back from the PDF.
+  English text is unchanged. With the switch off, files are made as before.
+  The same applies to the newer layout parts (subtitle, lists, callouts,
+  quotes, key figures, header and footer, slide layouts) and to company
+  Word and Excel [templates](company-skills.md). With a brand kit, Arabic
+  letters still use Arial (Word, PowerPoint) or Noto Naskh Arabic (PDF),
+  because the brand fonts may have no Arabic letters.
 - Outside services: the AI provider used for chat. No outside service builds
   the files.
 
@@ -102,6 +118,17 @@ ready-made report or deck.
 - Diagrams are laid out by fixed rules per kind. Lines can cross a box in a
   flow with branches that skip a step. Groups are drawn only in flow
   diagrams. In Word a diagram is a table, not shapes.
+- Arabic: the app's own copy of the file maker (used to re-create a file from
+  chat history) has no Arabic PDF font until a new app build ships it; such a
+  PDF is re-created as before. Word, PowerPoint and Excel are right-to-left
+  there too once the app is rebuilt. Slide layouts are not mirrored. The PDF
+  orders mixed Arabic and English lines with a simple rule (Arabic words
+  right-to-left, English words and numbers left-to-right), not the full
+  Unicode bidirectional algorithm. A word wider than its line or table cell,
+  such as a long link, is split by letters onto the next line. A brand
+  footer line on slides is right-aligned in Arial with the Arabic language,
+  but its paragraph is not marked right-to-left, so mixed Arabic, English
+  and numbers in it can show in another order.
 - Calculations and charts from attached data need [data analysis](data-analysis.md),
   which is off for now.
 

@@ -225,6 +225,7 @@ sudo qm-onprem feature                 # each feature: on or off, and since when
 sudo qm-onprem feature voice off       # dictation, spoken commands, read aloud, AI Voice
 sudo qm-onprem feature dailyBrief off  # the Home card and the morning notification
 sudo qm-onprem feature longTasks on    # data source jobs that take minutes run in the background
+sudo qm-onprem feature arabicText on   # right-to-left Arabic in made files, Arabic keyword search in memory and notes (off until set)
 ```
 
 Long tasks are off until turned on. Their limits are environment settings of
@@ -236,7 +237,10 @@ kept in Postgres: `qm-onprem update` pauses a running job and it continues
 after the restart. See docs/product/features/long-tasks.md.
 
 The server applies a change within 30 seconds; apps follow within about 10
-minutes. Nothing stored is deleted: turning a feature back on shows it again.
+minutes. Turning `arabicText` on for the first company also starts building
+its search indexes in the background, without stopping writes; a server where
+no company has it on builds none; a build that times out is tried again in
+the background every 10 minutes, up to 6 times. Nothing stored is deleted: turning a feature back on shows it again.
 With more than one company on the server, set `QM_COMPANY=<company id>`.
 
 ### Prompt library

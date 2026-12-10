@@ -60,6 +60,14 @@ fits, or uses the one a library prompt names.
   rows; formulas and styles stay, and Excel recalculates when the file is
   opened. A PowerPoint template gives its colours, fonts, slide size and logo
   to the deck the agent builds; its own slides are not filled.
+- Arabic in templates (with the `arabicText` switch on): filled Word and
+  Excel templates follow the same right-to-left rule as other made files. In
+  Word, a filled paragraph whose text is mainly Arabic is set right-to-left,
+  Arabic runs are marked right-to-left with Arial for Arabic letters, and an
+  Arabic table or list placed in a field is right-to-left too; the template's
+  own alignment is kept. In Excel, Arabic cells that were filled read
+  right-to-left, and a sheet whose text is then mainly Arabic is shown
+  right-to-left. A template filled with no Arabic is made exactly as before.
 - Upload checks: only .docx, .xlsx and .pptx; refused when the file has
   macros (including Excel 4 macro sheets), links to something outside itself
   (linked images or media, a remote template, linked objects, data
@@ -133,6 +141,9 @@ fits, or uses the one a library prompt names.
 - Scheduled tasks cannot use a skill yet.
 - Word templates cannot repeat a table row per item; a whole table goes into
   one placeholder.
+- Arabic in Word templates: a placeholder inside a text box is filled, but
+  its paragraph is not set right-to-left; the template's own paragraphs
+  without a placeholder are left as they are.
 - No teams or per-person skills: every member sees every published skill.
 
 ## Related

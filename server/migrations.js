@@ -1263,6 +1263,7 @@ const STATEMENTS = [
   ...require('./skillProposalsSchema').statements(),
   ...require('./library/schema').statements(DIMS),
   ...require('./longTaskSchema').STATEMENTS,
+  ...require('./textNormalize').SEARCH_TEXT_MIGRATIONS,
 ];
 
 async function runMigrations() {

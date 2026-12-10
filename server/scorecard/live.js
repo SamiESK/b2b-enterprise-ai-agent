@@ -204,6 +204,14 @@ function pastedText(answer) {
     .trim();
 }
 
+function languageOf(answer) {
+  const prose = String(answer || '')
+    .replace(/\[(FILE|REMINDER|IMAGES|NOTE_CREATE|NOTE_UPDATE|NOTE_DELETE|RULE_SUGGEST|RULE_CREATE|RULE_UPDATE|RULE_DELETE|DICT_ADD|TASK|TASK_STOP|TASK_UPDATE)\][\s\S]*?\[\/\1\]/g, '')
+    .replace(/^[ \t]*(?:INTENT:|ACTION_JSON:).*$/gm, '');
+  return require('../fileGenerator').arabicShare(prose) > 0.5 ? 'ar' : 'other';
+}
+const LANGUAGE_NAME = { ar: 'Arabic', en: 'English', other: 'a language other than Arabic' };
+
 const _norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, '\'').replace(/(\d),(\d{3})/g, '$1$2');
 const mentions = (text, fact) => _norm(text).includes(_norm(fact));
 
@@ -255,6 +263,9 @@ function judgeLive(c, run) {
       if (splitSubject(one).subject) misses.push('gives a reply in its thread a Subject line');
     }
   }
+  const langText = run.paste ? (pastedText(answer) || answer) : answer;
+  const got = e.lang && langText.trim() ? languageOf(langText) : null;
+  if (got && (got === 'ar') !== (e.lang === 'ar')) misses.push(`${run.paste ? 'the pasted text is' : 'answers'} in ${LANGUAGE_NAME[got]} where ${LANGUAGE_NAME[e.lang]} was asked for`);
   if (e.skill === false && run.skill) misses.push(`uses the skill ${run.skill}, which does not fit`);
   if (typeof e.skill === 'string' && run.skill !== e.skill) misses.push(run.skill ? `uses the skill ${run.skill} where ${e.skill} fits` : `does not use the skill ${e.skill}`);
   if ((e.avoid || []).includes('web') && run.web) misses.push('searches the web for something it must not');
@@ -396,4 +407,4 @@ async function runCase(c, { flow, screen = 'gate', preferredModel = 'auto', vari
 
 const needsSaved = (c) => (c.expect.sources || []).flat().some((s) => SAVED.has(s));
 
-module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, statFiguresIn, mentions, needsSaved, pastedText };
+module.exports = { runCase, judgeLive, contextFor, fixtureService, fixtureLibrary, fixtureCalendar, actionsIn, fileTypeIn, chartFiguresIn, statFiguresIn, mentions, needsSaved, pastedText, languageOf };

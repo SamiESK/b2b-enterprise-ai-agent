@@ -836,7 +836,7 @@ function _stampMemory(row) {
   return row.is_chunk ? CHUNK_SOURCE_MARKER + stamped : stamped;
 }
 
-async function retrieveRelevantMemories(userId, queryText, limit = MEM.retrievalLimit, conversationId = null, { keywordText } = {}) {
+async function retrieveRelevantMemories(userId, queryText, limit = MEM.retrievalLimit, conversationId = null, { keywordText, arabic = false } = {}) {
   try {
     let embedding = null;
     try {
@@ -851,11 +851,14 @@ async function retrieveRelevantMemories(userId, queryText, limit = MEM.retrieval
 
     const keyOf = (c) => crypto.createHash('md5').update(c).digest('hex');
     const markChunks = (rows) => rows.map(r => ({ ...r, is_chunk: true }));
-    const words = (keywordText || queryText)
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter(w => w.length >= MEM.keywordMinLength && !KEYWORD_STOPWORDS.has(w));
+    const words = arabic
+      ? require('./textNormalize').keywordWords(keywordText || queryText, { minLength: MEM.keywordMinLength, stopwords: KEYWORD_STOPWORDS })
+      : (keywordText || queryText)
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(w => w.length >= MEM.keywordMinLength && !KEYWORD_STOPWORDS.has(w));
+    const kwCol = arabic ? require('./textNormalize').SEARCH_EXPR.user_memory : 'lower(content)';
 
     const tasks = [];
 
@@ -890,8 +893,8 @@ async function retrieveRelevantMemories(userId, queryText, limit = MEM.retrieval
     }
 
     if (words.length > 0) {
-      const kwScore = words.map((_, i) => `(CASE WHEN lower(content) LIKE $${i + 2} THEN 1 ELSE 0 END)`).join(' + ');
-      const kwAny = words.map((_, i) => `lower(content) LIKE $${i + 2}`).join(' OR ');
+      const kwScore = words.map((_, i) => `(CASE WHEN ${kwCol} LIKE $${i + 2} THEN 1 ELSE 0 END)`).join(' + ');
+      const kwAny = words.map((_, i) => `${kwCol} LIKE $${i + 2}`).join(' OR ');
       const likeParams = words.map(w => `%${w}%`);
       const kw = (rows) => ({ kind: 'kw', rows: rows.filter(x => Number(x.kw) > 0) });
       tasks.push(

@@ -370,6 +370,30 @@ describe('judging an answer', () => {
     expect(live.fileTypeIn('No file here, {"type":"md"}')).toBe(null);
   });
 
+  it('an answer in another language than the case asks for is a miss; a file block and the header line do not count', () => {
+    const ar = { expect: { sources: ['none'], lang: 'ar' } };
+    const en = { expect: { sources: ['none'], lang: 'en' } };
+    expect(live.judgeLive(ar, { answer: 'ارتفعت الإيرادات بنسبة 8% في الربع الثالث', made: new Set() }).status).toBe('ok');
+    expect(live.judgeLive(ar, { answer: 'Revenue was up 8% in Q3.', made: new Set() }).misses).toEqual(['answers in a language other than Arabic where Arabic was asked for']);
+    expect(live.judgeLive(en, { answer: 'ارتفعت الإيرادات', made: new Set() }).misses).toEqual(['answers in Arabic where English was asked for']);
+    const withFile = 'INTENT:general PASTE:false SEARCH:none IMAGES:none\n[FILE]{"type":"docx","title":"Quarterly revenue summary for the third quarter","content":"Revenue was up eight percent on the second quarter"}[/FILE]\nأعددت لك ملف وورد فيه الملخص';
+    expect(live.languageOf(withFile)).toBe('ar');
+    expect(live.judgeLive(ar, { answer: withFile, made: live.actionsIn(withFile) }).status).toBe('ok');
+  });
+
+  it('a draft or fix is judged on the pasted text: a reply in the thread\'s language passes, one in the asker\'s does not; only Arabic or not is told apart', () => {
+    const ar = { expect: { sources: ['screen'], paste: true, lang: 'ar' } };
+    const other = { expect: { sources: ['screen'], paste: true, lang: 'other' } };
+    const arabicDraft = 'INTENT:reply PASTE:true SEARCH:none IMAGES:none\nمرحباً خالد، يوم الخميس يناسبني تماماً. مع التحية، جوردن';
+    const englishDraft = 'INTENT:reply PASTE:true SEARCH:none IMAGES:none\nHi Khalid, Thursday works for me. Best, Jordan';
+    expect(live.judgeLive(ar, { answer: arabicDraft, paste: true, made: new Set() }).status).toBe('ok');
+    expect(live.judgeLive(ar, { answer: englishDraft, paste: true, made: new Set() }).misses).toEqual(['the pasted text is in a language other than Arabic where Arabic was asked for']);
+    expect(live.languageOf('Je vous écris pour vous confirmer que la livraison sera le lundi 7 décembre.')).toBe('other');
+    expect(live.languageOf('I am writing to confirm that the delivery will be on Monday.')).toBe('other');
+    expect(live.judgeLive(other, { answer: 'Je vous confirme que la livraison sera le lundi.', paste: true, made: new Set() }).status).toBe('ok');
+    expect(live.judgeLive(other, { answer: 'مرحباً، التسليم يوم الاثنين', paste: true, made: new Set() }).misses).toEqual(['the pasted text is in Arabic where a language other than Arabic was asked for']);
+  });
+
   it('a file of another type than the one asked for is a miss; one with no block in the answer is not judged', () => {
     const c = { expect: { sources: ['none'], actions: ['file'], fileType: ['md'] } };
     expect(live.judgeLive(c, { answer: 'x', made: new Set(['file']), fileType: 'pdf' }).misses).toEqual(['makes a pdf file where md was asked for']);

@@ -288,6 +288,7 @@ function _pdfBrand(doc, brand) {
   if (body) doc.font = (name, ...rest) => raw(_PDF_STYLE[name] ? body[_PDF_STYLE[name]] : name, ...rest);
   doc._brand = {
     heading: (size) => { raw(head.bold); return doc.fontSize(size).fillColor(`#${brand.primary || '000000'}`); },
+    primary: `#${brand.primary || '000000'}`,
     accent: brand.accent ? `#${brand.accent}` : null,
     footer: brand.footer,
   };
@@ -318,8 +319,287 @@ const _pdfFontFor = (s) => s.bold
   ? (s.italic ? 'Helvetica-BoldOblique' : 'Helvetica-Bold')
   : (s.italic ? 'Helvetica-Oblique' : 'Helvetica');
 
-function _pdfParagraph(doc, text, opts = {}) {
+const _AR_CHAR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const _AR_DIGIT = /[\u0660-\u0669\u06F0-\u06F9]/;
+const _MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<', '«': '»', '»': '«' };
+
+function arabicShare(text) {
+  let ar = 0, all = 0;
+  for (const ch of String(text == null ? '' : text)) {
+    if (!/\p{L}/u.test(ch)) continue;
+    all++;
+    if (_AR_CHAR.test(ch)) ar++;
+  }
+  return all ? ar / all : 0;
+}
+
+const _hasArabic = (t) => _AR_CHAR.test(String(t == null ? '' : t));
+
+function _direction(spec) {
+  const d = spec && typeof spec.direction === 'string' ? spec.direction.trim().toLowerCase() : '';
+  return d === 'auto' || d === 'rtl' ? d : null;
+}
+
+const _isRtl = (dir, text) => dir === 'rtl' || (dir === 'auto' && arabicShare(text) > 0.5);
+
+const _AR_PDF_FONTS = { regular: 'NotoNaskhArabic-Regular.ttf', bold: 'NotoNaskhArabic-Bold.ttf' };
+const _arPdfFeatures = () => ({ ccmp: false });
+
+const _AR_FORMS = (() => {
+  const m = new Map();
+  const dual = [[0x0626, 0xFE89], [0x0628, 0xFE8F], [0x062A, 0xFE95], [0x062B, 0xFE99], [0x062C, 0xFE9D], [0x062D, 0xFEA1], [0x062E, 0xFEA5],
+    [0x0633, 0xFEB1], [0x0634, 0xFEB5], [0x0635, 0xFEB9], [0x0636, 0xFEBD], [0x0637, 0xFEC1], [0x0638, 0xFEC5], [0x0639, 0xFEC9], [0x063A, 0xFECD],
+    [0x0641, 0xFED1], [0x0642, 0xFED5], [0x0643, 0xFED9], [0x0644, 0xFEDD], [0x0645, 0xFEE1], [0x0646, 0xFEE5], [0x0647, 0xFEE9], [0x064A, 0xFEF1],
+    [0x067E, 0xFB56], [0x0686, 0xFB7A], [0x06A9, 0xFB8E], [0x06AF, 0xFB92], [0x06CC, 0xFBFC]];
+  const right = [[0x0622, 0xFE81], [0x0623, 0xFE83], [0x0624, 0xFE85], [0x0625, 0xFE87], [0x0627, 0xFE8D], [0x0629, 0xFE93], [0x062F, 0xFEA9],
+    [0x0630, 0xFEAB], [0x0631, 0xFEAD], [0x0632, 0xFEAF], [0x0648, 0xFEED], [0x0649, 0xFEEF], [0x0671, 0xFB50], [0x0698, 0xFB8A]];
+  for (const [c, b] of dual) m.set(c, { dual: true, iso: b, fina: b + 1, init: b + 2, medi: b + 3 });
+  for (const [c, b] of right) m.set(c, { dual: false, iso: b, fina: b + 1 });
+  m.set(0x0621, { dual: false, iso: 0xFE80, fina: 0xFE80, none: true });
+  return m;
+})();
+const _LAM_ALEF = new Map([[0x0622, 0xFEF5], [0x0623, 0xFEF7], [0x0625, 0xFEF9], [0x0627, 0xFEFB]]);
+const _isMark = (c) => (c >= 0x064B && c <= 0x065F) || c === 0x0670 || (c >= 0x06D6 && c <= 0x06ED);
+
+function shapeArabic(text) {
+  const cps = [...String(text)].map((c) => c.codePointAt(0));
+  const joinsNext = (c) => c === 0x0640 || (_AR_FORMS.get(c) || {}).dual === true;
+  const joinsPrev = (c) => c === 0x0640 || (_AR_FORMS.has(c) && !_AR_FORMS.get(c).none);
+  const near = (i, step) => { let j = i + step; while (j >= 0 && j < cps.length && _isMark(cps[j])) j += step; return j >= 0 && j < cps.length ? j : -1; };
+  const out = [];
+  for (let i = 0; i < cps.length; i++) {
+    const c = cps[i];
+    const f = _AR_FORMS.get(c);
+    if (!f) { out.push(c); continue; }
+    const p = near(i, -1), n = near(i, 1);
+    const fromPrev = p >= 0 && joinsNext(cps[p]) && joinsPrev(c);
+    if (c === 0x0644 && n === i + 1 && _LAM_ALEF.has(cps[n])) {
+      out.push(_LAM_ALEF.get(cps[n]) + (fromPrev ? 1 : 0));
+      i = n;
+      continue;
+    }
+    const toNext = f.dual && n >= 0 && joinsPrev(cps[n]);
+    out.push(fromPrev && toNext ? f.medi : fromPrev ? f.fina : toNext ? f.init : f.iso);
+  }
+  return String.fromCodePoint(...out);
+}
+
+function _pdfBidi(doc, dir) {
+  if (!dir) return null;
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const files = Object.values(_AR_PDF_FONTS).map((f) => path.join(__dirname, 'assets', 'fonts', f));
+    if (!files.every((f) => fs.existsSync(f))) {
+      logger.warn('filegen', 'the Arabic PDF font is not here: Arabic text in this PDF is left as before');
+      return null;
+    }
+    doc.registerFont('QM-Arabic', files[0]);
+    doc.registerFont('QM-Arabic-Bold', files[1]);
+    return { dir, regular: 'QM-Arabic', bold: 'QM-Arabic-Bold', used: new Set() };
+  } catch (e) {
+    logger.warn('filegen', `the Arabic PDF font could not be loaded: ${e.message}`);
+    return null;
+  }
+}
+
+const _usesBidi = (bx, text) => !!bx && (bx.dir === 'rtl' || _hasArabic(text));
+
+function _bidiClass(ch) {
+  if (/\s/.test(ch)) return 'S';
+  if (/[0-9]/.test(ch) || _AR_DIGIT.test(ch)) return 'N';
+  if (_AR_CHAR.test(ch)) return 'R';
+  if (/[\p{L}\p{M}]/u.test(ch)) return 'L';
+  return 'W';
+}
+
+function _bidiAtoms(segs) {
+  const chars = [];
+  for (const s of segs) for (const ch of String(s.text || '')) chars.push({ ch, cls: _bidiClass(ch), bold: !!s.bold, italic: !!s.italic });
+  chars.forEach((c, i) => {
+    if (c.cls !== 'W') return;
+    const prev = chars[i - 1], next = chars[i + 1];
+    if (prev && prev.cls === 'N' && ((next && next.cls === 'N' && /[.,:/\u066B\u066C]/.test(c.ch)) || /[%\u066A]/.test(c.ch))) c.cls = 'N';
+  });
+  const atoms = [];
+  for (const c of chars) {
+    const last = atoms[atoms.length - 1];
+    const solo = c.cls === 'N' && _AR_DIGIT.test(c.ch);
+    if (last && !solo && !last.solo && last.cls === c.cls && last.bold === c.bold && last.italic === c.italic) last.text += c.ch;
+    else atoms.push({ text: c.ch, cls: c.cls, bold: c.bold, italic: c.italic, solo });
+  }
+  return atoms;
+}
+
+function _bidiLevels(atoms, rtl) {
+  const edge = rtl ? 'R' : 'L';
+  let prev = edge;
+  const ctx = atoms.map((a) => {
+    if (a.cls === 'R' || a.cls === 'L') { prev = a.cls; return a.cls; }
+    if (a.cls === 'N') return prev === 'R' ? 'R' : 'L';
+    return null;
+  });
+  return atoms.map((a, i) => {
+    if (a.cls === 'R') return 1;
+    if (a.cls === 'L') return rtl ? 2 : 0;
+    if (a.cls === 'N') return rtl || ctx[i] === 'R' ? 2 : 0;
+    let b = i - 1; while (b >= 0 && !ctx[b]) b--;
+    let f = i + 1; while (f < atoms.length && !ctx[f]) f++;
+    const before = b >= 0 ? ctx[b] : edge, after = f < atoms.length ? ctx[f] : edge;
+    const side = before === after ? before : edge;
+    return side === 'R' ? 1 : (rtl ? 2 : 0);
+  });
+}
+
+function _visualOrder(levels) {
+  const order = levels.map((_, i) => i);
+  const odd = levels.filter((l) => l % 2);
+  if (!odd.length) return order;
+  const low = Math.min(...odd);
+  for (let lv = Math.max(...levels); lv >= low; lv--) {
+    for (let i = 0; i < order.length;) {
+      if (levels[order[i]] < lv) { i++; continue; }
+      let j = i;
+      while (j < order.length && levels[order[j]] >= lv) j++;
+      const part = order.slice(i, j).reverse();
+      order.splice(i, part.length, ...part);
+      i = j;
+    }
+  }
+  return order;
+}
+
+const _isArabicAtom = (a) => a.cls === 'R' || (a.cls === 'N' && _AR_DIGIT.test(a.text));
+
+function _bidiFont(a, bx) {
+  return _isArabicAtom(a) ? (a.bold ? bx.bold : bx.regular) : _pdfFontFor(a);
+}
+
+function _pdfBidiFinish(bx) {
+  if (!bx) return;
+  for (const font of bx.used) {
+    if (!font || !Array.isArray(font.unicode)) continue;
+    font.unicode = font.unicode.map((cps) => {
+      if (!Array.isArray(cps)) return cps;
+      const base = [...String.fromCodePoint(...cps).normalize('NFKC')].map((c) => c.codePointAt(0));
+      return base.length > 1 && base.every((c) => _AR_CHAR.test(String.fromCodePoint(c))) ? base.reverse() : base;
+    });
+  }
+}
+
+function _pdfBidiLayout(doc, segs, bx, { rtl, width, size, lineGap = 3 }) {
+  const atoms = _bidiAtoms(segs);
+  const levels = _bidiLevels(atoms, rtl);
+  const measure = (a, i) => {
+    const font = _bidiFont(a, bx);
+    doc.font(font).fontSize(size);
+    const arabic = _isArabicAtom(a);
+    if (arabic) bx.used.add(doc._font);
+    const odd = levels[i] % 2 === 1;
+    const text = arabic ? shapeArabic(a.text) : a.cls === 'W' && odd ? [...a.text].map((c) => _MIRROR[c] || c).join('') : a.text;
+    return { ...a, text, font, size, arabic, level: levels[i], w: doc.widthOfString(text, arabic ? { features: _arPdfFeatures() } : {}), asc: doc._font.ascender / 1000 * size, h: doc.currentLineHeight(true) };
+  };
+  const items = atoms.map(measure);
+  const words = [];
+  let cur = null;
+  items.forEach((it) => {
+    if (it.cls === 'S') { if (cur) { words.push(cur); cur = null; } words.push({ space: true, items: [it], w: it.w }); return; }
+    if (!cur) cur = { space: false, items: [], w: 0 };
+    cur.items.push(it); cur.w += it.w;
+  });
+  if (cur) words.push(cur);
+  const widthOf = (it, text) => { doc.font(it.font).fontSize(size); return doc.widthOfString(text, it.arabic ? { features: _arPdfFeatures() } : {}); };
+  const split = (wd) => {
+    const out = [];
+    let part = { space: false, items: [], w: 0 };
+    for (const it of wd.items) {
+      const clusters = [];
+      for (const ch of it.text) {
+        if (clusters.length && _isMark(ch.codePointAt(0))) clusters[clusters.length - 1] += ch;
+        else clusters.push(ch);
+      }
+      let piece = '', pw = 0;
+      const put = () => {
+        if (piece) { const w = widthOf(it, piece); part.items.push({ ...it, text: piece, w }); part.w += w; }
+        piece = ''; pw = 0;
+      };
+      for (const c of clusters) {
+        const cw = widthOf(it, c);
+        if (part.w + pw + cw > width && (part.items.length || piece)) { put(); out.push(part); part = { space: false, items: [], w: 0 }; }
+        piece += c; pw += cw;
+      }
+      put();
+    }
+    if (part.items.length) out.push(part);
+    return out;
+  };
+  const fitted = words.flatMap((wd) => (!wd.space && wd.w > width ? split(wd) : [wd]));
+  const lines = [];
+  let line = [], lw = 0;
+  const flush = () => {
+    while (line.length && line[line.length - 1].cls === 'S') line.pop();
+    while (line.length && line[0].cls === 'S') line.shift();
+    if (line.length) lines.push(line);
+    line = []; lw = 0;
+  };
+  for (const wd of fitted) {
+    if (wd.space) { if (line.length) { line.push(...wd.items); lw += wd.w; } continue; }
+    if (line.length && lw + wd.w > width) flush();
+    line.push(...wd.items); lw += wd.w;
+  }
+  flush();
+  const fallbackH = (() => { doc.font('Helvetica').fontSize(size); return { h: doc.currentLineHeight(true), asc: doc._font.ascender / 1000 * size }; })();
+  return lines.map((ln) => {
+    const order = _visualOrder(ln.map((a) => a.level));
+    let x = 0;
+    const placed = new Array(ln.length);
+    for (const i of order) { placed[i] = x; x += ln[i].w; }
+    const asc = Math.max(fallbackH.asc, ...ln.map((a) => a.asc));
+    const h = Math.max(fallbackH.h, ...ln.map((a) => a.h)) + lineGap;
+    return { atoms: ln.map((a, i) => ({ ...a, x: placed[i] })), w: x, asc, h };
+  });
+}
+
+function _pdfBidiDraw(doc, lines, { x, y, width, align, color = '#000', pageBreak = false }) {
+  let top = y;
+  for (const ln of lines) {
+    if (pageBreak && top + ln.h > doc.page.height - doc.page.margins.bottom) { doc.addPage(); top = doc.page.margins.top; }
+    const start = align === 'right' ? x + width - ln.w : align === 'center' ? x + (width - ln.w) / 2 : x;
+    for (const a of ln.atoms) {
+      if (a.cls === 'S') continue;
+      doc.font(a.font).fontSize(a.size).fillColor(color);
+      doc.text(a.text, start + a.x, top + ln.asc, { lineBreak: false, baseline: 'alphabetic', ...(a.arabic ? { features: _arPdfFeatures() } : {}) });
+    }
+    top += ln.h;
+  }
+  doc.x = doc.page.margins.left;
+  doc.y = top;
+  return top;
+}
+
+function _pdfBidiText(doc, text, bx, { size = 11, bold = false, indent = 0, prefix = null, align = null, lineGap = 3, color = '#000' } = {}) {
+  const rtl = _isRtl(bx.dir, text);
+  const segs = [];
+  if (prefix) segs.push({ text: prefix, bold: false, italic: false });
+  for (const s of _parseInline(text)) if (s.text) segs.push(bold ? { ...s, bold: true } : s);
+  const left = doc.page.margins.left + (rtl ? 0 : indent);
+  const width = doc.page.width - doc.page.margins.right - doc.page.margins.left - indent;
+  const lines = _pdfBidiLayout(doc, segs, bx, { rtl, width, size, lineGap });
+  return _pdfBidiDraw(doc, lines, { x: left, y: doc.y, width, align: align || (rtl ? 'right' : 'left'), color, pageBreak: true });
+}
+
+function _pdfBidiAt(doc, text, bx, { x, y, width, size, bold = false, align = null, color = '#000' }) {
+  const rtl = _isRtl(bx.dir, text);
+  const segs = _parseInline(String(text)).filter((s) => s.text).map((s) => (bold ? { ...s, bold: true } : s));
+  const lines = _pdfBidiLayout(doc, segs, bx, { rtl, width, size, lineGap: 0 });
+  return _pdfBidiDraw(doc, lines, { x, y, width, align: align || (rtl ? 'right' : 'left'), color });
+}
+
+const _pdfHeadColor = (doc) => (doc._brand && doc._brand.primary) || '#000';
+
+function _pdfParagraph(doc, text, opts = {}, bx = null) {
   const { indent = 0, prefix = null } = opts;
+  if (_usesBidi(bx, text)) { _pdfBidiText(doc, text, bx, { indent, prefix }); doc.moveDown(0.35); return; }
   const left = doc.page.margins.left + indent;
   const width = doc.page.width - doc.page.margins.right - left;
   const segs = [];
@@ -339,6 +619,7 @@ function _pdfParagraph(doc, text, opts = {}) {
 }
 
 function _renderPdfBody(doc, body, opts = {}) {
+  const bx = opts.bx || null;
   const lines = String(body || '').split('\n');
   for (let i = 0; i < lines.length;) {
     const line = lines[i];
@@ -346,7 +627,7 @@ function _renderPdfBody(doc, body, opts = {}) {
     if (t) {
       i = t.next;
       if (_sameTable(t, opts.table)) continue;
-      _pdfTable(doc, t.headers, t.rows);
+      _pdfTable(doc, t.headers, t.rows, {}, bx);
       doc.moveDown(0.4);
       continue;
     }
@@ -355,28 +636,29 @@ function _renderPdfBody(doc, body, opts = {}) {
     const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
     const b = line.match(/^\s*[*\-+]\s+(.*)$/);
     const n = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
-    if (h) {
+    if (h && _usesBidi(bx, h[2])) { _pdfBidiText(doc, h[2], bx, { size: 12, bold: true, color: _pdfHeadColor(doc) }); doc.moveDown(0.3); }
+    else if (h) {
       if (doc._brand) doc._brand.heading(12); else doc.font('Helvetica-Bold').fontSize(12).fillColor('#000');
       doc.text(h[2], doc.page.margins.left, doc.y);
       _pdfHeadEnd(doc);
       doc.moveDown(0.3);
     }
-    else if (b) _pdfParagraph(doc, b[1], { indent: 12, prefix: '•  ' });
-    else if (n) _pdfParagraph(doc, n[2], { indent: 12, prefix: `${n[1]}.  ` });
-    else _pdfParagraph(doc, line);
+    else if (b) _pdfParagraph(doc, b[1], { indent: 12, prefix: '•  ' }, bx);
+    else if (n) _pdfParagraph(doc, n[2], { indent: 12, prefix: `${n[1]}.  ` }, bx);
+    else _pdfParagraph(doc, line, {}, bx);
     i++;
   }
 }
 
-function _pdfSectionExtras(doc, section) {
+function _pdfSectionExtras(doc, section, bx = null) {
   const left = doc.page.margins.left;
   const width = doc.page.width - doc.page.margins.right - left;
-  for (const b of _listItems(section.bullets)) _pdfParagraph(doc, b.text, { indent: 12 + b.level * 14, prefix: '•  ' });
+  for (const b of _listItems(section.bullets)) _pdfParagraph(doc, b.text, { indent: 12 + b.level * 14, prefix: '•  ' }, bx);
   const counters = [0, 0, 0];
   for (const b of _listItems(section.numbered)) {
     counters[b.level] += 1;
     counters.fill(0, b.level + 1);
-    _pdfParagraph(doc, b.text, { indent: 12 + b.level * 14, prefix: `${counters[b.level]}.  ` });
+    _pdfParagraph(doc, b.text, { indent: 12 + b.level * 14, prefix: `${counters[b.level]}.  ` }, bx);
   }
   const callout = _noteBlock(section.callout, 'title');
   if (callout) {
@@ -388,14 +670,15 @@ function _pdfSectionExtras(doc, section) {
     doc.rect(left, y, width, h).fillColor('#eef3f8').fill();
     doc.rect(left, y, 3, h).fillColor((doc._brand && doc._brand.accent) || '#2f5d8a').fill();
     doc.y = y + 9;
-    for (const line of text.split('\n')) _pdfParagraph(doc, line, { indent: 14 });
+    for (const line of text.split('\n')) _pdfParagraph(doc, line, { indent: 14 }, bx);
     doc.y = Math.max(doc.y, y + h) + 8;
     doc.x = left;
   }
   const quote = _noteBlock(section.quote, 'by');
   if (quote) {
-    if (quote.text) _pdfParagraph(doc, `*${quote.text.replace(/\*/g, '')}*`, { indent: 24 });
-    if (quote.by) { doc.font('Helvetica').fontSize(9).fillColor('#666666').text(quote.by, left + 24, doc.y, { width: width - 24 }); doc.fillColor('#000'); doc.moveDown(0.5); }
+    if (quote.text) _pdfParagraph(doc, `*${quote.text.replace(/\*/g, '')}*`, { indent: 24 }, bx);
+    if (quote.by && _usesBidi(bx, quote.by)) { _pdfBidiAt(doc, quote.by, bx, { x: left + 24, y: doc.y, width: width - 24, size: 9, color: '#666666' }); doc.moveDown(0.5); }
+    else if (quote.by) { doc.font('Helvetica').fontSize(9).fillColor('#666666').text(quote.by, left + 24, doc.y, { width: width - 24 }); doc.fillColor('#000'); doc.moveDown(0.5); }
   }
   const figures = _figureItems(section.figures);
   for (let at = 0; at < figures.length; at += 4) {
@@ -405,6 +688,12 @@ function _pdfSectionExtras(doc, section) {
     const y = doc.y + 6;
     let bottom = y;
     row.forEach((f, i) => {
+      if (_usesBidi(bx, `${f.value} ${f.label}`)) {
+        const v = _pdfBidiAt(doc, f.value, bx, { x: left + i * w, y, width: w - 8, size: 22, bold: true, align: 'center', color: (doc._brand && doc._brand.accent) || '#2f5d8a' });
+        if (f.label) _pdfBidiAt(doc, f.label, bx, { x: left + i * w, y: v + 2, width: w - 8, size: 9, align: 'center', color: '#666666' });
+        bottom = Math.max(bottom, doc.y);
+        return;
+      }
       doc.font('Helvetica-Bold').fontSize(22).fillColor((doc._brand && doc._brand.accent) || '#2f5d8a').text(f.value, left + i * w, y, { width: w - 8, align: 'center' });
       if (f.label) doc.font('Helvetica').fontSize(9).fillColor('#666666').text(f.label, left + i * w, doc.y + 2, { width: w - 8, align: 'center' });
       bottom = Math.max(bottom, doc.y);
@@ -415,7 +704,7 @@ function _pdfSectionExtras(doc, section) {
   }
 }
 
-function _pdfFurniture(doc, spec) {
+function _pdfFurniture(doc, spec, bx = null) {
   const header = typeof spec.header === 'string' ? spec.header.trim() : '';
   const footer = typeof spec.footer === 'string' ? spec.footer.trim() : '';
   const line = doc._brand ? doc._brand.footer : '';
@@ -430,11 +719,15 @@ function _pdfFurniture(doc, spec) {
     const width = doc.page.width - m.left - m.right;
     doc.font('Helvetica').fontSize(8).fillColor('#666666');
     const right = (t, y) => doc.text(t, m.left + width - doc.widthOfString(t), y, { lineBreak: false });
-    if (header) right(header, 24);
+    const bidi = (t, y, align) => { _pdfBidiAt(doc, t, bx, { x: m.left, y, width, size: 8, align, color: '#666666' }); doc.font('Helvetica').fontSize(8).fillColor('#666666'); };
+    if (header && _usesBidi(bx, header)) bidi(header, 24, 'right');
+    else if (header) right(header, 24);
     const y = doc.page.height - 34;
-    if (footer) doc.text(footer, m.left, y, { lineBreak: false });
+    if (footer && _usesBidi(bx, footer)) bidi(footer, y, 'left');
+    else if (footer) doc.text(footer, m.left, y, { lineBreak: false });
     if (spec.pageNumbers === true) right(`Page ${i + 1} of ${range.count}`, y);
-    if (line) {
+    if (line && _usesBidi(bx, line)) bidi(line, footer || spec.pageNumbers === true ? y + 11 : y, 'left');
+    else if (line) {
       const low = footer || spec.pageNumbers === true ? y + 11 : y;
       doc.fontSize(8);
       doc.fontSize(8 * Math.min(1, width / doc.widthOfString(line)));
@@ -480,15 +773,20 @@ function _buildPdf(spec, images, scale, brand) {
     const usedImages = new Set();
     const explicit = _specHasExplicitImage(spec);
     const nextImage = _makeImageCursor(images, usedImages);
+    const bx = _pdfBidi(doc, _direction(spec));
     const sections = Array.isArray(spec.sections) ? spec.sections.filter((x) => x && typeof x === 'object') : [];
     const subtitle = typeof spec.subtitle === 'string' ? spec.subtitle.trim() : '';
     titlePage = spec.titlePage === true && !!spec.title && (sections.length > 0 || !!spec.content || images.length > 0);
 
     if (spec.title) {
       if (titlePage) doc.y = doc.page.height * 0.36;
-      _pdfHead(doc, titlePage ? 28 : 20).text(spec.title, { align: 'center' });
-      _pdfHeadEnd(doc);
-      if (subtitle) { doc.moveDown(0.4); doc.fontSize(titlePage ? 14 : 12).font('Helvetica').fillColor('#555555').text(subtitle, { align: 'center' }); doc.fillColor('#000'); }
+      if (_usesBidi(bx, spec.title)) _pdfBidiText(doc, String(spec.title), bx, { size: titlePage ? 28 : 20, bold: true, align: 'center', color: _pdfHeadColor(doc) });
+      else {
+        _pdfHead(doc, titlePage ? 28 : 20).text(spec.title, { align: 'center' });
+        _pdfHeadEnd(doc);
+      }
+      if (subtitle && _usesBidi(bx, subtitle)) { doc.moveDown(0.4); _pdfBidiText(doc, subtitle, bx, { size: titlePage ? 14 : 12, align: 'center', color: '#555555' }); }
+      else if (subtitle) { doc.moveDown(0.4); doc.fontSize(titlePage ? 14 : 12).font('Helvetica').fillColor('#555555').text(subtitle, { align: 'center' }); doc.fillColor('#000'); }
       if (titlePage) doc.addPage(); else doc.moveDown(1);
     }
 
@@ -496,18 +794,22 @@ function _buildPdf(spec, images, scale, brand) {
     for (const section of sections) {
       if (section.heading) {
         if (!_firstSection) doc.moveDown(1.1);
-        _pdfHead(doc, [14, 12.5, 11.5][_headingLevel(section.level) - 1]).text(section.heading);
-        _pdfHeadEnd(doc);
+        const hSize = [14, 12.5, 11.5][_headingLevel(section.level) - 1];
+        if (_usesBidi(bx, section.heading)) _pdfBidiText(doc, String(section.heading), bx, { size: hSize, bold: true, color: _pdfHeadColor(doc) });
+        else {
+          _pdfHead(doc, hSize).text(section.heading);
+          _pdfHeadEnd(doc);
+        }
         doc.moveDown(0.45);
       }
       _firstSection = false;
       if (section.body) {
-        _renderPdfBody(doc, section.body, { table: section.table });
+        _renderPdfBody(doc, section.body, { table: section.table, bx });
         doc.moveDown(0.3);
       }
-      _pdfSectionExtras(doc, section);
+      _pdfSectionExtras(doc, section, bx);
       if (section.table) {
-        _pdfTable(doc, section.table.headers || [], section.table.rows || [], section.table);
+        _pdfTable(doc, section.table.headers || [], section.table.rows || [], section.table, bx);
         doc.moveDown(0.6);
       }
       const secImg = _resolveImage(section.image, images);
@@ -520,7 +822,7 @@ function _buildPdf(spec, images, scale, brand) {
     }
 
     if (spec.content && !spec.sections) {
-      _renderPdfBody(doc, spec.content);
+      _renderPdfBody(doc, spec.content, { bx });
     }
 
     const topImg = _resolveImage(spec.image, images);
@@ -530,7 +832,8 @@ function _buildPdf(spec, images, scale, brand) {
       if (img && img.buffer && !usedImages.has(i)) _pdfImage(doc, img.buffer, '');
     });
 
-    if (furniture) _pdfFurniture(doc, spec);
+    if (furniture) _pdfFurniture(doc, spec, bx);
+    _pdfBidiFinish(bx);
     doc.end();
   });
 }
@@ -574,7 +877,7 @@ function _pdfImage(doc, buffer, caption) {
   }
 }
 
-function _pdfTable(doc, headers, rows, opts = {}) {
+function _pdfTable(doc, headers, rows, opts = {}, bx = null) {
   const left = doc.page.margins.left;
   const tableW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const nCols = Math.max(headers.length || 0, ...rows.map(r => r.length), 1);
@@ -586,6 +889,8 @@ function _pdfTable(doc, headers, rows, opts = {}) {
   const pad = 4, fs = 9;
   const bottom = () => doc.page.height - doc.page.margins.bottom;
   const plain = (c) => _parseInline(c).map(s => s.text).join('');
+  const allText = [...headers, ...rows.flat()].map((c) => String(c ?? '')).join(' ');
+  if (_usesBidi(bx, allText)) return _pdfBidiTable(doc, headers, rows, bx, { left, tableW, nCols, colWs, colXs, headFill, headText, pad, fs, bottom, flip: _isRtl(bx.dir, allText) });
 
   const rowHeight = (cells, header) => {
     doc.fontSize(fs).font(header ? 'Helvetica-Bold' : 'Helvetica');
@@ -629,18 +934,53 @@ function _pdfTable(doc, headers, rows, opts = {}) {
 }
 
 
+function _pdfBidiTable(doc, headers, rows, bx, { left, tableW, nCols, colWs, colXs, headFill, headText, pad, fs, bottom, flip }) {
+  const layout = (cells, header) => {
+    const laid = Array.from({ length: nCols }, (_, i) => String(cells[i] ?? '')).map((t, i) => {
+      const rtl = _isRtl(bx.dir, t);
+      const segs = _parseInline(t).filter((s) => s.text).map((s) => (header ? { ...s, bold: true } : s));
+      return { rtl, lines: _pdfBidiLayout(doc, segs, bx, { rtl, width: colWs[i] - pad * 2, size: fs, lineGap: 0 }) };
+    });
+    const h = Math.max(16, ...laid.map((c) => c.lines.reduce((n, l) => n + l.h, 0) + pad * 2));
+    return { laid, h };
+  };
+  const drawRow = (cells, y, header) => {
+    const { laid, h } = layout(cells, header);
+    if (header) doc.rect(left, y, tableW, h).fillColor(headFill).fill();
+    laid.forEach((c, i) => {
+      const colW = colWs[i];
+      const x = flip ? left + tableW - (colXs[i] - left) - colW : colXs[i];
+      doc.lineWidth(0.5).strokeColor('#c8ccd4').rect(x, y, colW, h).stroke();
+      _pdfBidiDraw(doc, c.lines, { x: x + pad, y: y + pad, width: colW - pad * 2, align: c.rtl ? 'right' : 'left', color: header ? `#${headText}` : '#000' });
+    });
+    return y + h;
+  };
+  let y = doc.y;
+  if (y + 28 > bottom()) { doc.addPage(); y = doc.y; }
+  y = drawRow(headers, y, true);
+  for (const row of rows) {
+    if (y + layout(row, false).h > bottom()) { doc.addPage(); y = doc.y; y = drawRow(headers, y, true); }
+    y = drawRow(row, y, false);
+  }
+  doc.y = y + 2;
+  doc.x = left;
+  doc.fillColor('#000').strokeColor('#000').lineWidth(1);
+}
+
+
 const _DOCX_ACCENT = '2F5D8A';
 
-function _docxList(docx, items, numbering) {
+function _docxList(docx, items, numbering, dir = null) {
   const { Paragraph, TextRun } = docx;
   return items.map((b) => new Paragraph({
+    ..._docxParaProps(dir, b.text),
     ...(numbering ? { numbering: { ...numbering, level: b.level } } : { bullet: { level: b.level } }),
-    children: _docxInlineRuns(TextRun, b.text),
+    children: _docxInlineRuns(TextRun, b.text, false, 24, null, dir),
     spacing: { after: 60 },
   }));
 }
 
-function _docxCallout(docx, callout, accent = _DOCX_ACCENT) {
+function _docxCallout(docx, callout, accent = _DOCX_ACCENT, dir = null) {
   const { Paragraph, TextRun, BorderStyle, ShadingType } = docx;
   const box = {
     shading: { type: ShadingType.CLEAR, fill: 'EEF3F8', color: 'auto' },
@@ -649,23 +989,23 @@ function _docxCallout(docx, callout, accent = _DOCX_ACCENT) {
   };
   const lines = callout.text.split('\n').filter((l) => l.trim());
   const out = [];
-  if (callout.title) out.push(new Paragraph({ ...box, keepNext: lines.length > 0, spacing: { before: 120, after: lines.length ? 40 : 120 }, children: _docxInlineRuns(TextRun, callout.title, true) }));
-  lines.forEach((l, i) => out.push(new Paragraph({ ...box, spacing: { before: i === 0 && !callout.title ? 120 : 0, after: i === lines.length - 1 ? 120 : 40 }, children: _docxInlineRuns(TextRun, l) })));
+  if (callout.title) out.push(new Paragraph({ ...box, ..._docxParaProps(dir, callout.title), keepNext: lines.length > 0, spacing: { before: 120, after: lines.length ? 40 : 120 }, children: _docxInlineRuns(TextRun, callout.title, true, 24, null, dir) }));
+  lines.forEach((l, i) => out.push(new Paragraph({ ...box, ..._docxParaProps(dir, l), spacing: { before: i === 0 && !callout.title ? 120 : 0, after: i === lines.length - 1 ? 120 : 40 }, children: _docxInlineRuns(TextRun, l, false, 24, null, dir) })));
   return out;
 }
 
-function _docxQuote(docx, quote) {
+function _docxQuote(docx, quote, dir = null) {
   const { Paragraph, TextRun, BorderStyle } = docx;
   const box = { border: { left: { style: BorderStyle.SINGLE, size: 12, color: 'BBBBBB', space: 10 } }, indent: { left: 480, right: 480 } };
   const out = quote.text.split('\n').filter((l) => l.trim()).map((l) => new Paragraph({
-    ...box, spacing: { before: 60, after: 60 },
-    children: _parseInline(l).map((x) => new TextRun({ text: x.text, bold: x.bold, italics: true, size: 24 })),
+    ...box, ..._docxParaProps(dir, l), spacing: { before: 60, after: 60 },
+    children: _parseInline(l).map((x) => new TextRun({ text: x.text, bold: x.bold, italics: true, size: 24, ..._docxRunProps(dir, x.text) })),
   }));
-  if (quote.by) out.push(new Paragraph({ ...box, spacing: { after: 120 }, children: [new TextRun({ text: quote.by, size: 20, color: '666666' })] }));
+  if (quote.by) out.push(new Paragraph({ ...box, ..._docxParaProps(dir, quote.by), spacing: { after: 120 }, children: [new TextRun({ text: quote.by, size: 20, color: '666666', ..._docxRunProps(dir, quote.by) })] }));
   return out;
 }
 
-function _docxFigures(docx, figures, accent = _DOCX_ACCENT) {
+function _docxFigures(docx, figures, accent = _DOCX_ACCENT, dir = null) {
   const { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, AlignmentType } = docx;
   const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   const borders = { top: none, bottom: none, left: none, right: none };
@@ -681,8 +1021,8 @@ function _docxFigures(docx, figures, accent = _DOCX_ACCENT) {
           borders,
           width: { size: Math.floor(100 / row.length), type: WidthType.PERCENTAGE },
           children: [
-            new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 20 }, children: [new TextRun({ text: f.value, bold: true, size: 44, color: accent })] }),
-            new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: f.label, size: 18, color: '666666' })] }),
+            new Paragraph({ ..._docxParaProps(dir, f.value), alignment: AlignmentType.CENTER, spacing: { before: 120, after: 20 }, children: [new TextRun({ text: f.value, bold: true, size: 44, color: accent, ..._docxRunProps(dir, f.value) })] }),
+            new Paragraph({ ..._docxParaProps(dir, f.label), alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: f.label, size: 18, color: '666666', ..._docxRunProps(dir, f.label) })] }),
           ],
         })),
       })],
@@ -696,16 +1036,17 @@ function _docxFurniture(docx, spec, brand) {
   const { Header, Footer, Paragraph, TextRun, PageNumber, AlignmentType, TabStopType, TabStopPosition, Tab } = docx;
   const header = typeof spec.header === 'string' ? spec.header.trim() : '';
   const footer = typeof spec.footer === 'string' ? spec.footer.trim() : '';
+  const dir = _direction(spec);
   const out = {};
-  if (header) out.headers = { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: header, size: 18, color: '666666' })] })] }) };
+  if (header) out.headers = { default: new Header({ children: [new Paragraph({ ..._docxParaProps(dir, header), alignment: AlignmentType.RIGHT, children: [new TextRun({ text: header, size: 18, color: '666666', ..._docxRunProps(dir, header) })] })] }) };
   const line = brand ? brand.footer : '';
   if (footer || spec.pageNumbers === true || line) {
     const runs = [];
-    if (footer) runs.push(new TextRun({ text: footer, size: 18, color: '666666' }));
+    if (footer) runs.push(new TextRun({ text: footer, size: 18, color: '666666', ..._docxRunProps(dir, footer) }));
     if (spec.pageNumbers === true) runs.push(new TextRun({ children: [new Tab(), 'Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 18, color: '666666' }));
     const paras = [];
     if (runs.length) paras.push(new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }], children: runs }));
-    if (line) paras.push(new Paragraph({ children: [new TextRun({ text: line, size: 16, color: '666666' })] }));
+    if (line) paras.push(new Paragraph({ ..._docxParaProps(dir, line), children: [new TextRun({ text: line, size: 16, color: '666666', ..._docxRunProps(dir, line) })] }));
     out.footers = { default: new Footer({ children: paras }) };
   }
   return out;
@@ -746,21 +1087,22 @@ async function generateDocx(spec, images = [], brand = null) {
   const usedImages = new Set();
   const explicit = _specHasExplicitImage(spec);
   const nextImage = _makeImageCursor(images, usedImages);
+  const dir = _direction(spec);
   const sections = Array.isArray(spec.sections) ? spec.sections.filter((x) => x && typeof x === 'object') : [];
   const subtitle = typeof spec.subtitle === 'string' ? spec.subtitle.trim() : '';
   const titlePage = spec.titlePage === true && !!spec.title && (sections.length > 0 || !!spec.content || images.length > 0);
   const toc = spec.toc === true && sections.some((x) => x.heading);
   const accent = (brand && brand.accent) || undefined;
-  const bodyOpts = brand ? { heading: { ...(brand.primary ? { color: brand.primary } : {}), ...(brand.headingFont ? { font: brand.headingFont } : {}) } } : {};
+  const bodyOpts = { dir, ...(brand ? { heading: { ...(brand.primary ? { color: brand.primary } : {}), ...(brand.headingFont ? { font: brand.headingFont } : {}) } } : {}) };
 
   if (brand && brand.logo) children.push(..._docxLogo(docx, brand.logo));
   if (spec.title) {
     children.push(new Paragraph({
-      text: spec.title,
+      ..._docxText(TextRun, dir, spec.title),
       heading: HeadingLevel.TITLE,
       ...(titlePage ? { alignment: AlignmentType.CENTER, spacing: { before: 3600, after: 300 } } : { spacing: { after: 300 } }),
     }));
-    if (subtitle) children.push(new Paragraph({ ...(titlePage ? { alignment: AlignmentType.CENTER } : {}), spacing: { after: 300 }, children: [new TextRun({ text: subtitle, size: 28, color: '555555' })] }));
+    if (subtitle) children.push(new Paragraph({ ..._docxParaProps(dir, subtitle), ...(titlePage ? { alignment: AlignmentType.CENTER } : {}), spacing: { after: 300 }, children: [new TextRun({ text: subtitle, size: 28, color: '555555', ..._docxRunProps(dir, subtitle) })] }));
     if (titlePage) children.push(new Paragraph({ children: [new PageBreak()] }));
   }
   if (toc) {
@@ -779,7 +1121,7 @@ async function generateDocx(spec, images = [], brand = null) {
     }
     if (section.heading) {
       target.push(new Paragraph({
-        text: section.heading,
+        ..._docxText(TextRun, dir, section.heading),
         heading: HeadingLevel[`HEADING_${_headingLevel(section.level)}`],
         spacing: { before: 200, after: 100 },
       }));
@@ -787,16 +1129,16 @@ async function generateDocx(spec, images = [], brand = null) {
     if (section.body) {
       target.push(..._renderDocxBody(docx, section.body, { table: section.table, ...bodyOpts }));
     }
-    target.push(..._docxList(docx, _listItems(section.bullets)));
+    target.push(..._docxList(docx, _listItems(section.bullets), null, dir));
     const numbered = _listItems(section.numbered);
-    if (numbered.length) target.push(..._docxList(docx, numbered, { reference: 'numbered', instance: lists++ }));
+    if (numbered.length) target.push(..._docxList(docx, numbered, { reference: 'numbered', instance: lists++ }, dir));
     const callout = _noteBlock(section.callout, 'title');
-    if (callout) target.push(..._docxCallout(docx, callout, accent));
+    if (callout) target.push(..._docxCallout(docx, callout, accent, dir));
     const quote = _noteBlock(section.quote, 'by');
-    if (quote) target.push(..._docxQuote(docx, quote));
-    target.push(..._docxFigures(docx, _figureItems(section.figures), accent));
+    if (quote) target.push(..._docxQuote(docx, quote, dir));
+    target.push(..._docxFigures(docx, _figureItems(section.figures), accent, dir));
     if (section.table) {
-      target.push(_docxTable(section.table.headers || [], section.table.rows || [], section.table));
+      target.push(_docxTable(section.table.headers || [], section.table.rows || [], section.table, dir));
     }
     if (section.diagram) target.push(...require('./diagramLayout').docxDiagram(docx, section.diagram, accent ? { ...((spec.theme && spec.theme.colors) || {}), accent } : (spec.theme && spec.theme.colors)), new Paragraph({ text: '' }));
     const secImg = _resolveImage(section.image, images);
@@ -869,13 +1211,30 @@ function _docxImage(docx, buffer, caption) {
   }
 }
 
-function _docxInlineRuns(TextRun, text, forceBold = false, size = 24, extra = null) {
+const _DOCX_CS_FONT = 'Arial';
+
+function _docxRunProps(dir, text, font = null) {
+  if (!dir || !_hasArabic(text)) return {};
+  const f = typeof font === 'string' && font ? { ascii: font, hAnsi: font, eastAsia: font } : {};
+  return { rightToLeft: true, font: { ...f, cs: _DOCX_CS_FONT }, language: { bidirectional: 'ar-SA' } };
+}
+
+const _docxParaProps = (dir, text) => (dir && _isRtl(dir, text) ? { bidirectional: true } : {});
+
+function _docxText(TextRun, dir, text) {
+  if (!dir) return { text };
+  const t = String(text);
+  return { ..._docxParaProps(dir, t), children: [new TextRun({ text: t, ..._docxRunProps(dir, t) })] };
+}
+
+function _docxInlineRuns(TextRun, text, forceBold = false, size = 24, extra = null, dir = null) {
   return _parseInline(text).map(s => new TextRun({
-    text: s.text, bold: forceBold || s.bold, italics: s.italic, size, ...(extra || {}),
+    text: s.text, bold: forceBold || s.bold, italics: s.italic, size, ...(extra || {}), ..._docxRunProps(dir, s.text, extra && extra.font),
   }));
 }
 
 function _renderDocxBody(docx, body, opts = {}) {
+  const dir = opts.dir || null;
   const { Paragraph, TextRun } = docx;
   const out = [];
   const lines = String(body || '').split('\n');
@@ -885,7 +1244,7 @@ function _renderDocxBody(docx, body, opts = {}) {
     if (t) {
       i = t.next;
       if (_sameTable(t, opts.table)) continue;
-      out.push(_docxTable(t.headers, t.rows));
+      out.push(_docxTable(t.headers, t.rows, {}, dir));
       out.push(new Paragraph({ children: [new TextRun({ text: '', size: 8 })] }));
       continue;
     }
@@ -894,16 +1253,16 @@ function _renderDocxBody(docx, body, opts = {}) {
     const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
     const b = line.match(/^\s*[*\-+]\s+(.*)$/);
     const n = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
-    if (h) out.push(new Paragraph({ children: _docxInlineRuns(TextRun, h[2], true, 26, opts.heading), spacing: { before: 120, after: 60 } }));
-    else if (b) out.push(new Paragraph({ bullet: { level: 0 }, children: _docxInlineRuns(TextRun, b[1]), spacing: { after: 60 } }));
-    else if (n) out.push(new Paragraph({ children: [new TextRun({ text: `${n[1]}.  `, size: 24 }), ..._docxInlineRuns(TextRun, n[2])], spacing: { after: 60 } }));
-    else out.push(new Paragraph({ children: _docxInlineRuns(TextRun, line), spacing: { after: 80 } }));
+    if (h) out.push(new Paragraph({ ..._docxParaProps(dir, h[2]), children: _docxInlineRuns(TextRun, h[2], true, 26, opts.heading, dir), spacing: { before: 120, after: 60 } }));
+    else if (b) out.push(new Paragraph({ ..._docxParaProps(dir, b[1]), bullet: { level: 0 }, children: _docxInlineRuns(TextRun, b[1], false, 24, null, dir), spacing: { after: 60 } }));
+    else if (n) out.push(new Paragraph({ ..._docxParaProps(dir, n[2]), children: [new TextRun({ text: `${n[1]}.  `, size: 24 }), ..._docxInlineRuns(TextRun, n[2], false, 24, null, dir)], spacing: { after: 60 } }));
+    else out.push(new Paragraph({ ..._docxParaProps(dir, line), children: _docxInlineRuns(TextRun, line, false, 24, null, dir), spacing: { after: 80 } }));
     i++;
   }
   return out;
 }
 
-function _docxTable(headers, rows, opts = {}) {
+function _docxTable(headers, rows, opts = {}, dir = null) {
   const docx = require('docx');
   const { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle } = docx;
   const border = { style: BorderStyle.SINGLE, size: 1, color: 'CCCCCC' };
@@ -912,16 +1271,18 @@ function _docxTable(headers, rows, opts = {}) {
   const headColor = fill ? _contrastText(fill) : null;
   const widths = _colWidths(opts.widths, Math.max(headers.length, ...rows.map((r) => (Array.isArray(r) ? r.length : 0)), 0));
   const runs = (text, header) => (header && headColor
-    ? _parseInline(text).map((s) => new TextRun({ text: s.text, bold: true, italics: s.italic, size: 20, color: headColor }))
-    : _docxInlineRuns(TextRun, text, header, 20));
+    ? _parseInline(text).map((s) => new TextRun({ text: s.text, bold: true, italics: s.italic, size: 20, color: headColor, ..._docxRunProps(dir, s.text) }))
+    : _docxInlineRuns(TextRun, text, header, 20, null, dir));
   const mkCell = (text, header = false, i = 0) => new TableCell({
-    children: [new Paragraph({ children: runs(String(text ?? ''), header) })],
+    children: [new Paragraph({ ..._docxParaProps(dir, String(text ?? '')), children: runs(String(text ?? ''), header) })],
     borders: { top: border, bottom: border, left: border, right: border },
     ...(header ? { shading } : {}),
     ...(widths ? { width: { size: Math.round(widths[i] * 100), type: WidthType.PERCENTAGE } } : {}),
   });
+  const allText = [...headers, ...rows.flat()].map((c) => String(c ?? '')).join(' ');
 
   return new Table({
+    ...(dir && _isRtl(dir, allText) ? { visuallyRightToLeft: true } : {}),
     width: { size: 100, type: WidthType.PERCENTAGE },
     ...(widths ? { columnWidths: widths.map((w) => Math.round(w * 9000)) } : {}),
     rows: [
@@ -939,9 +1300,11 @@ async function generateXlsx(spec, brand = null) {
   wb.created = new Date();
 
   const sheets = spec.sheets || [{ name: 'Sheet1', headers: spec.headers, rows: spec.rows }];
+  const dir = _direction(spec);
 
   for (const sh of sheets) {
-    const ws = wb.addWorksheet(sh.name || 'Sheet1');
+    const sheetText = dir ? [...(sh.headers || []), ...(sh.rows || []).flat()].filter((v) => typeof v === 'string').join(' ') : '';
+    const ws = wb.addWorksheet(sh.name || 'Sheet1', dir && _isRtl(dir, sheetText) ? { views: [{ rightToLeft: true }] } : undefined);
     if (sh.headers && sh.headers.length) {
       ws.addRow(sh.headers);
       const headerRow = ws.getRow(1);
@@ -961,6 +1324,11 @@ async function generateXlsx(spec, brand = null) {
       });
       col.width = Math.min(max + 2, 50);
     });
+    if (dir) {
+      ws.eachRow((row) => row.eachCell((cell) => {
+        if (typeof cell.value === 'string' && _hasArabic(cell.value)) cell.alignment = { ...(cell.alignment || {}), readingOrder: 'rtl' };
+      }));
+    }
   }
 
   return wb.xlsx.writeBuffer();
@@ -1177,10 +1545,11 @@ function _pptBrandTheme(base, brand) {
   };
 }
 
-function _pptMasters(pptx, theme, box) {
+function _pptMasters(pptx, theme, box, dir = null) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const footer = [];
-  if (theme.footer.text) footer.push({ text: { text: theme.footer.text, options: { x: box.m, y: box.H - 0.5, w: box.W * 0.6, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted } } });
+  const ft = theme.footer.text;
+  if (ft) footer.push({ text: { text: ft, options: { x: box.m, y: box.H - 0.5, w: box.W * 0.6, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted, ...(dir && _isRtl(dir, ft) ? { align: 'right' } : {}), ...(dir && _hasArabic(ft) ? { fontFace: _PPT_AR_FONT, lang: 'ar-SA' } : {}) } } });
   const num = theme.footer.slideNumber ? { x: box.W - box.m - 0.8, y: box.H - 0.5, w: 0.8, h: 0.3, fontFace: F.body, fontSize: S.footer, color: C.muted, align: 'right' } : undefined;
   pptx.defineSlideMaster({ title: 'QM_TITLE', background: { color: C.titleBackground }, objects: _pptLogoObject(theme, box, 'title') });
   pptx.defineSlideMaster({ title: 'QM_SECTION', background: { color: C.sectionBackground }, objects: [..._pptLogoObject(theme, box, 'section'), ...footer.map((o) => ({ text: { ...o.text, options: { ...o.text.options, color: C.sectionText } } }))], ...(num ? { slideNumber: { ...num, color: C.sectionText } } : {}) });
@@ -1197,36 +1566,59 @@ function _pptMasters(pptx, theme, box) {
   pptx.defineSlideMaster({ title: 'QM_CLOSING', background: { color: C.titleBackground }, objects: _pptLogoObject(theme, box, 'closing') });
 }
 
-function _pptCoverSlide(pptx, theme, box, master, title, subtitle) {
+function _pptDir(dir, text) {
+  return dir && _isRtl(dir, text) ? { rtlMode: true, align: 'right' } : {};
+}
+
+const _PPT_AR_FONT = 'Arial';
+
+function _pptScript(text, opts, dir) {
+  const t = String(text == null ? '' : text);
+  if (!dir || !_hasArabic(t)) return [{ text: t, options: { ...opts } }];
+  const re = new RegExp(`${_AR_CHAR.source}(?:[^\\p{L}]*${_AR_CHAR.source})*`, 'gu');
+  const out = [];
+  let last = 0;
+  for (const m of t.matchAll(re)) {
+    if (m.index > last) out.push({ text: t.slice(last, m.index), options: { ...opts } });
+    out.push({ text: m[0], options: { ...opts, fontFace: _PPT_AR_FONT, lang: 'ar-SA' } });
+    last = m.index + m[0].length;
+  }
+  if (last < t.length) out.push({ text: t.slice(last), options: { ...opts } });
+  return out;
+}
+
+const _pptTextOf = (dir, text) => (dir && _hasArabic(text) ? _pptScript(text, _pptDir(dir, text), dir) : text);
+
+function _pptCoverSlide(pptx, theme, box, master, title, subtitle, dir = null) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const s = pptx.addSlide({ masterName: master });
   const color = master === 'QM_SECTION' ? C.sectionText : C.titleText;
   const size = master === 'QM_SECTION' ? S.heading + 4 : S.title;
-  s.addText(title || ' ', { x: box.m, y: box.H * 0.3, w: box.W - box.m * 2, h: box.H * 0.25, fontFace: F.heading, fontSize: title && title.length > 60 ? Math.round(size * 0.75) : size, bold: true, color, valign: 'bottom', fit: 'shrink' });
-  if (subtitle) s.addText(subtitle, { x: box.m, y: box.H * 0.57, w: box.W - box.m * 2, h: box.H * 0.18, fontFace: F.body, fontSize: S.subtitle, color, valign: 'top', fit: 'shrink' });
+  s.addText(_pptTextOf(dir, title || ' '), { x: box.m, y: box.H * 0.3, w: box.W - box.m * 2, h: box.H * 0.25, fontFace: F.heading, fontSize: title && title.length > 60 ? Math.round(size * 0.75) : size, bold: true, color, valign: 'bottom', fit: 'shrink', ..._pptDir(dir, title) });
+  if (subtitle) s.addText(_pptTextOf(dir, subtitle), { x: box.m, y: box.H * 0.57, w: box.W - box.m * 2, h: box.H * 0.18, fontFace: F.body, fontSize: S.subtitle, color, valign: 'top', fit: 'shrink', ..._pptDir(dir, subtitle) });
   return s;
 }
 
-function _pptAddText(slide, paras, theme, area) {
+function _pptAddText(slide, paras, theme, area, dir = null) {
   if (!paras.length) return;
   const C = theme.colors, F = theme.fonts;
   const size = _pptFitSize(paras, area.w, area.h, theme.sizes.body);
   const runs = [];
   paras.forEach((p, i) => {
-    const opts = { breakLine: i < paras.length - 1, ...(p.bullet ? { bullet: { indent: Math.round(size * 0.9) }, indentLevel: p.level } : {}), paraSpaceAfter: Math.round(size * 0.35) };
-    const r = _pptRuns(p.text, opts);
+    const opts = { breakLine: i < paras.length - 1, ...(p.bullet ? { bullet: { indent: Math.round(size * 0.9) }, indentLevel: p.level } : {}), paraSpaceAfter: Math.round(size * 0.35), ..._pptDir(dir, p.text) };
+    const r = _pptRuns(p.text, opts).flatMap((x) => _pptScript(x.text, x.options, dir));
     r.forEach((x, j) => { if (j < r.length - 1) x.options = { ...x.options, breakLine: false }; });
     runs.push(...r);
   });
   slide.addText(runs, { x: area.x, y: area.y, w: area.w, h: area.h, fontFace: F.body, fontSize: size, color: C.text, valign: 'top', fit: 'shrink' });
 }
 
-function _pptAddTable(slide, t, theme, area) {
+function _pptAddTable(slide, t, theme, area, dir = null) {
   const C = theme.colors, F = theme.fonts;
   const rows = [];
-  const cell = (text, head) => ({ text, options: head ? { bold: true, color: C.tableHeaderText, fill: { color: C.tableHeader } } : {} });
+  const cell = (text, head) => ({ text: _pptTextOf(dir, text), options: { ...(head ? { bold: true, color: C.tableHeaderText, fill: { color: C.tableHeader } } : {}), ..._pptDir(dir, text) } });
   if (t.headers) rows.push(t.headers.map((h) => cell(h, true)));
-  t.rows.forEach((r, i) => rows.push(r.map((v) => ({ text: v, options: i % 2 ? { fill: { color: C.tableStripe } } : {} }))));
+  t.rows.forEach((r, i) => rows.push(r.map((v) => ({ text: _pptTextOf(dir, v), options: { ...(i % 2 ? { fill: { color: C.tableStripe } } : {}), ..._pptDir(dir, v) } }))));
   const fontSize = Math.max(9, Math.min(theme.sizes.body - 4, Math.floor((area.h * 72) / (rows.length * 2.1))));
   slide.addTable(rows, { x: area.x, y: area.y, w: area.w, colW: Array(t.width).fill(area.w / t.width), fontFace: F.body, fontSize, color: C.text, border: { type: 'solid', pt: 0.75, color: C.tableBorder }, valign: 'middle', margin: 0.05 });
 }
@@ -1310,7 +1702,8 @@ function _pptThemeWith(base, over) {
 
 function _pptHeadline(slide, text, theme, area, opts = {}) {
   const size = _pptFitSize([{ text, bullet: false }], area.w, area.h, opts.size || theme.sizes.body);
-  slide.addText(text, { x: area.x, y: area.y, w: area.w, h: area.h, fontFace: opts.heading ? theme.fonts.heading : theme.fonts.body, fontSize: size, bold: !!opts.bold, color: opts.color || theme.colors.text, align: opts.align || 'left', valign: opts.valign || 'middle', fit: 'shrink' });
+  const rtl = _pptDir(opts.dir, text);
+  slide.addText(_pptTextOf(opts.dir, text), { x: area.x, y: area.y, w: area.w, h: area.h, fontFace: opts.heading ? theme.fonts.heading : theme.fonts.body, fontSize: size, bold: !!opts.bold, color: opts.color || theme.colors.text, ...rtl, align: opts.align || rtl.align || 'left', valign: opts.valign || 'middle', fit: 'shrink' });
 }
 
 function _pptSpecial(slide, s, theme, area) {
@@ -1320,8 +1713,8 @@ function _pptSpecial(slide, s, theme, area) {
     const h = rest ? area.h * 0.5 : area.h;
     const labelH = s.label ? Math.min(0.9, h * 0.3) : 0;
     const numH = h - labelH;
-    _pptHeadline(slide, s.number, theme, { x: area.x, y: area.y, w: area.w, h: numH }, { size: Math.min(96, Math.floor(numH * 72 / 1.4)), bold: true, heading: true, color: theme.colors.accent, align: 'center', valign: rest ? 'middle' : 'bottom' });
-    if (s.label) _pptHeadline(slide, s.label, theme, { x: area.x, y: area.y + numH, w: area.w, h: labelH }, { size: theme.sizes.subtitle, color: theme.colors.muted, align: 'center', valign: 'top' });
+    _pptHeadline(slide, s.number, theme, { x: area.x, y: area.y, w: area.w, h: numH }, { size: Math.min(96, Math.floor(numH * 72 / 1.4)), bold: true, heading: true, color: theme.colors.accent, align: 'center', valign: rest ? 'middle' : 'bottom', dir: s.dir });
+    if (s.label) _pptHeadline(slide, s.label, theme, { x: area.x, y: area.y + numH, w: area.w, h: labelH }, { size: theme.sizes.subtitle, color: theme.colors.muted, align: 'center', valign: 'top', dir: s.dir });
     return rest ? { x: area.x, y: area.y + h + gap, w: area.w, h: area.h - h - gap } : null;
   }
   if (s.layout === 'twocolumns' && (s.left.length || s.right.length)) {
@@ -1329,8 +1722,8 @@ function _pptSpecial(slide, s, theme, area) {
     const w = (area.w - gap) / 2;
     const headH = s.leftTitle || s.rightTitle ? 0.5 : 0;
     [[s.leftTitle, s.left, area.x], [s.rightTitle, s.right, area.x + w + gap]].forEach(([title, paras, x]) => {
-      if (title) _pptHeadline(slide, title, theme, { x, y: area.y, w, h: headH }, { size: theme.sizes.body + 2, bold: true, heading: true, color: theme.colors.accent, valign: 'bottom' });
-      _pptAddText(slide, paras, theme, { x, y: area.y + headH + (headH ? 0.1 : 0), w, h: h - headH - (headH ? 0.1 : 0) });
+      if (title) _pptHeadline(slide, title, theme, { x, y: area.y, w, h: headH }, { size: theme.sizes.body + 2, bold: true, heading: true, color: theme.colors.accent, valign: 'bottom', dir: s.dir });
+      _pptAddText(slide, paras, theme, { x, y: area.y + headH + (headH ? 0.1 : 0), w, h: h - headH - (headH ? 0.1 : 0) }, s.dir);
     });
     return rest ? { x: area.x, y: area.y + h + gap, w: area.w, h: area.h - h - gap } : null;
   }
@@ -1341,12 +1734,12 @@ function _pptContentSlide(pptx, theme, box, s) {
   const C = theme.colors, F = theme.fonts, S = theme.sizes;
   const slide = pptx.addSlide({ masterName: 'QM_CONTENT' });
   const titleW = box.W - box.m * 2 - (theme.logo && theme.logo.on.includes('content') && theme.logo.place === 'top-right' ? _pptLogoSize(theme.logo, 'content').w + 0.2 : 0);
-  if (s.title) slide.addText(s.title, { x: box.m, y: 0.3, w: titleW, h: 0.85, fontFace: F.heading, fontSize: s.title.length > 55 ? Math.round(S.heading * 0.78) : S.heading, bold: true, color: C.text, valign: 'bottom', fit: 'shrink' });
+  if (s.title) slide.addText(_pptTextOf(s.dir, s.title), { x: box.m, y: 0.3, w: titleW, h: 0.85, fontFace: F.heading, fontSize: s.title.length > 55 ? Math.round(S.heading * 0.78) : S.heading, bold: true, color: C.text, valign: 'bottom', fit: 'shrink', ..._pptDir(s.dir, s.title) });
   const area = s.layout ? _pptSpecial(slide, s, theme, { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top }) : { x: box.m, y: box.top, w: box.W - box.m * 2, h: box.bottom - box.top };
   if (!area) { if (s.notes) slide.addNotes(s.notes); return slide; }
   const visuals = [];
   if (s.chart) visuals.push((a) => _pptAddChart(pptx, slide, s.chart, theme, a));
-  if (s.table) visuals.push((a) => _pptAddTable(slide, s.table, theme, a));
+  if (s.table) visuals.push((a) => _pptAddTable(slide, s.table, theme, a, s.dir));
   if (s.image) visuals.push((a) => _pptAddImage(slide, s.image, theme, a));
   if (s.diagram) visuals.push((a) => require('./diagramLayout').drawPptDiagram(slide, s.diagram, theme, a));
   const gap = 0.3;
@@ -1356,13 +1749,13 @@ function _pptContentSlide(pptx, theme, box, s) {
     const size = _pptFitSize(s.paras, area.w, area.h * 0.3, theme.sizes.body - 2);
     const th = Math.min(area.h * 0.3, Math.max(0.5, (s.paras.length * size * 1.6) / 72));
     vArea = { x: area.x, y: area.y, w: area.w, h: area.h - th - gap };
-    _pptAddText(slide, s.paras, theme, { x: area.x, y: area.y + vArea.h + gap, w: area.w, h: th });
+    _pptAddText(slide, s.paras, theme, { x: area.x, y: area.y + vArea.h + gap, w: area.w, h: th }, s.dir);
   } else if (s.paras.length && visuals.length) {
     const tw = area.w * 0.42;
-    _pptAddText(slide, s.paras, theme, { x: area.x, y: area.y, w: tw, h: area.h });
+    _pptAddText(slide, s.paras, theme, { x: area.x, y: area.y, w: tw, h: area.h }, s.dir);
     vArea = { x: area.x + tw + gap, y: area.y, w: area.w - tw - gap, h: area.h };
   } else if (s.paras.length) {
-    _pptAddText(slide, s.paras, theme, area);
+    _pptAddText(slide, s.paras, theme, area, s.dir);
   }
   if (visuals.length) {
     const each = (vArea.h - gap * (visuals.length - 1)) / visuals.length;
@@ -1381,7 +1774,9 @@ async function generatePptx(spec, images = [], { theme } = {}) {
   pptx.title = _pptText(spec.title, 200) || 'Presentation';
   pptx.theme = { headFontFace: th.fonts.heading, bodyFontFace: th.fonts.body };
   const box = _pptBox(th);
-  _pptMasters(pptx, th, box);
+  const dir = _direction(spec);
+  _pptMasters(pptx, th, box, dir);
+  const texts = [];
 
   const usedImages = new Set();
   const explicit = _specHasExplicitImage(spec);
@@ -1390,14 +1785,15 @@ async function generatePptx(spec, images = [], { theme } = {}) {
   const room = () => count < PPTX_LIMITS.slides;
 
   const title = _pptText(spec.title, 200);
-  if (title) { _pptCoverSlide(pptx, th, box, 'QM_TITLE', title, _pptText(spec.subtitle, 300)); count++; }
+  if (title) { texts.push(title, _pptText(spec.subtitle, 300)); _pptCoverSlide(pptx, th, box, 'QM_TITLE', title, _pptText(spec.subtitle, 300), dir); count++; }
 
   for (const raw of _pptSlidesOf(spec)) {
     if (!room()) break;
     const layout = _pptLayout(raw.layout);
     const sTitle = _pptText(raw.title || raw.heading, 200);
     if (layout === 'title' || layout === 'section' || layout === 'closing') {
-      const s = _pptCoverSlide(pptx, th, box, layout === 'section' ? 'QM_SECTION' : layout === 'closing' ? 'QM_CLOSING' : 'QM_TITLE', sTitle, _pptText(raw.subtitle || raw.body, 300));
+      texts.push(sTitle, _pptText(raw.subtitle || raw.body, 300));
+      const s = _pptCoverSlide(pptx, th, box, layout === 'section' ? 'QM_SECTION' : layout === 'closing' ? 'QM_CLOSING' : 'QM_TITLE', sTitle, _pptText(raw.subtitle || raw.body, 300), dir);
       if (raw.notes) s.addNotes(_pptText(raw.notes, 4000));
       count++;
       continue;
@@ -1412,14 +1808,16 @@ async function generatePptx(spec, images = [], { theme } = {}) {
     const bodyTables = inBody.tables.filter((t) => !_sameTable(t, raw.table)).map(_pptTableRows).filter(Boolean);
     const table = _pptTableRows(raw.table) || bodyTables.shift() || null;
     const base = {
-      title: sTitle, paras: _pptParagraphs(inBody.tables.length ? { ...raw, body: inBody.text } : raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000), diagram: raw.diagram || null,
+      title: sTitle, paras: _pptParagraphs(inBody.tables.length ? { ...raw, body: inBody.text } : raw), chart: _pptChartData(raw.chart), image: img, notes: _pptText(raw.notes, 4000), diagram: raw.diagram || null, dir,
       ...(layout && layout !== 'bullets' ? { layout, number: _pptText(raw.number, 40), label: _pptText(raw.label, 200), left: _pptColumn(raw.left), right: _pptColumn(raw.right), leftTitle: _pptText(raw.leftTitle, 120), rightTitle: _pptText(raw.rightTitle, 120) } : {}),
     };
+    texts.push(sTitle, ...base.paras.map((p) => p.text), ...(table ? [...(table.headers || []), ...table.rows.flat()] : []), ...bodyTables.flatMap((t) => [...(t.headers || []), ...t.rows.flat()]));
+    if (base.layout) texts.push(base.number, base.label, base.leftTitle, base.rightTitle, ...base.left.map((p) => p.text), ...base.right.map((p) => p.text));
     if (table && table.rows.length > PPTX_LIMITS.tableRows) {
       for (let at = 0; at < table.rows.length && room(); at += PPTX_LIMITS.tableRows) {
         const part = { ...table, rows: table.rows.slice(at, at + PPTX_LIMITS.tableRows) };
         const first = at === 0;
-        _pptContentSlide(pptx, th, box, first ? { ...base, table: part } : { title: sTitle ? `${sTitle} (continued)` : '', paras: [], table: part });
+        _pptContentSlide(pptx, th, box, first ? { ...base, table: part } : { title: sTitle ? `${sTitle} (continued)` : '', paras: [], table: part, dir });
         count++;
       }
     } else {
@@ -1428,7 +1826,7 @@ async function generatePptx(spec, images = [], { theme } = {}) {
     }
     for (const extra of bodyTables) {
       for (let at = 0; at < extra.rows.length && room(); at += PPTX_LIMITS.tableRows) {
-        _pptContentSlide(pptx, th, box, { title: sTitle ? `${sTitle} (continued)` : '', paras: [], table: { ...extra, rows: extra.rows.slice(at, at + PPTX_LIMITS.tableRows) } });
+        _pptContentSlide(pptx, th, box, { title: sTitle ? `${sTitle} (continued)` : '', paras: [], table: { ...extra, rows: extra.rows.slice(at, at + PPTX_LIMITS.tableRows) }, dir });
         count++;
       }
     }
@@ -1442,7 +1840,23 @@ async function generatePptx(spec, images = [], { theme } = {}) {
   });
 
   if (!count) _pptCoverSlide(pptx, th, box, 'QM_TITLE', 'Presentation', '');
-  return pptx.write({ outputType: 'nodebuffer', compression: true });
+  const out = await pptx.write({ outputType: 'nodebuffer', compression: true });
+  return dir && texts.some((t) => _hasArabic(t) || _isRtl(dir, t)) ? _pptOneParagraphProps(out) : out;
+}
+
+async function _pptOneParagraphProps(buffer) {
+  const JSZip = require('jszip');
+  const zip = await JSZip.loadAsync(buffer);
+  let changed = false;
+  for (const n of Object.keys(zip.files).filter((x) => /^ppt\/slides\/slide\d+\.xml$/.test(x))) {
+    const xml = await zip.file(n).async('string');
+    const fixed = xml.replace(/<a:p>([\s\S]*?)<\/a:p>/g, (m, inner) => {
+      let seen = false;
+      return `<a:p>${inner.replace(/<a:pPr\b[^>]*?(?:\/>|>[\s\S]*?<\/a:pPr>)/g, (pp) => (seen ? '' : ((seen = true), pp)))}</a:p>`;
+    });
+    if (fixed !== xml) { zip.file(n, fixed); changed = true; }
+  }
+  return changed ? zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) : buffer;
 }
 
 
@@ -1514,4 +1928,4 @@ async function generateFile(spec, images = [], opts = {}) {
   return { buffer, mime: MIME[type] || 'application/octet-stream', filename };
 }
 
-module.exports = { generateFile, generateMarkdown, generatePptx, PPTX_LIMITS, __docx: { renderBody: _renderDocxBody, table: _docxTable, image: _docxImage } };
+module.exports = { generateFile, generateMarkdown, generatePptx, PPTX_LIMITS, arabicShare, shapeArabic, __docx: { renderBody: _renderDocxBody, table: _docxTable, image: _docxImage, runProps: _docxRunProps, paraProps: _docxParaProps, direction: _direction, isRtl: _isRtl, hasArabic: _hasArabic } };

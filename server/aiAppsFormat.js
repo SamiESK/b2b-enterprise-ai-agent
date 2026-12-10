@@ -84,20 +84,23 @@ const SEARCH_STOP = new Set(('the and for with about from that this these those 
   + 'any all some did does have has had was were are is been being can could would should will shall '
   + 'my our your their his her its me you we they them us i note notes meeting meetings').split(' '));
 
-function searchWords(query) {
-  const q = String(query || '').toLowerCase().slice(0, 200);
+function searchWords(query, { arabic = false } = {}) {
+  const T = arabic ? require('./textNormalize') : null;
+  const q = (T ? T.normalizeSearch(query || '') : String(query || '').toLowerCase()).slice(0, 200);
   const words = (q.match(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu) || [])
     .map((w) => w.replace(/['’]s$/, ''))
+    .filter((w) => !(T && T.ARABIC_STOPWORDS.has(w)))
+    .map((w) => (T ? T.stripArabicPrefix(w) : w))
     .filter((w) => w.length >= 3 && !SEARCH_STOP.has(w))
-    .map((w) => (w.length <= 4 ? w
+    .map((w) => (w.length <= 4 || (T && T.isArabicWord(w)) ? w
       : /(?:s|x|z|ch|sh)es$/.test(w) ? w.slice(0, -2)
         : /[^s]s$/.test(w) ? w.slice(0, -1) : w));
   return [...new Set(words)].slice(0, 5);
 }
 
-function likePatterns(query) {
-  const words = searchWords(query);
-  if (!words.length) { const p = likePattern(query); return p ? [p] : []; }
+function likePatterns(query, { arabic = false } = {}) {
+  const words = searchWords(query, { arabic });
+  if (!words.length) { const p = likePattern(arabic ? require('./textNormalize').normalizeSearch(query || '') : query); return p ? [p] : []; }
   return words.map((w) => '%' + w.replace(/[\\%_]/g, (c) => '\\' + c) + '%');
 }
 

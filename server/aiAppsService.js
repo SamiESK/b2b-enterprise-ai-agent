@@ -4,16 +4,17 @@
 const { pool } = require('./db');
 const F = require('./aiAppsFormat');
 
-async function searchMemory(userId, { query, limit } = {}) {
+async function searchMemory(userId, { query, limit, arabic = false } = {}) {
   const q = String(query || '').trim().slice(0, 500);
   if (!q) { const e = new Error('query is required'); e.statusCode = 400; throw e; }
   const { retrieveRelevantMemories } = require('./memory');
-  const rows = await retrieveRelevantMemories(userId, q, F.clampLimit(limit, { dflt: 12, max: 30 }));
+  const rows = await retrieveRelevantMemories(userId, q, F.clampLimit(limit, { dflt: 12, max: 30 }), null, { arabic: arabic === true });
   return { results: F.orderMemoryResults(rows.map(F.memoryResult)) };
 }
 
-async function _wordSearch({ select, from, fields, userId, query, extra = [], order, limit }) {
-  const pats = F.likePatterns(query);
+async function _wordSearch({ select, from, fields, userId, query, extra = [], order, limit, arabicCol = null }) {
+  const pats = F.likePatterns(query, { arabic: !!arabicCol });
+  if (arabicCol) fields = [arabicCol];
   const run = async (join) => {
     const params = [userId];
     let where = 'user_id = $1';
@@ -56,9 +57,10 @@ async function getMeeting(userId, id, { transcript = false } = {}) {
   return { id: rows[0].id, document: F.meetingDocument(rows[0], { transcript: !!transcript }) };
 }
 
-async function listNotes(userId, { query, limit } = {}) {
+async function listNotes(userId, { query, limit, arabic = false } = {}) {
   const rows = await _wordSearch({
     select: 'id, title, body, updated_at', from: 'notes', fields: ['title', 'body'],
+    arabicCol: arabic === true ? require('./textNormalize').SEARCH_EXPR.notes : null,
     userId, query, order: 'updated_at DESC', limit: F.clampLimit(limit, { dflt: 15, max: 50 }),
   });
   return { notes: rows.map(F.noteListItem) };

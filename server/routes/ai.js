@@ -426,6 +426,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
 
     const isMeetingQuery = /\b(meetings?|stand-?ups?|1:1s?|one-on-ones?)\b/i.test(command);
     const _meetingsHere = !req.company;
+    const _arabicOn = await require('../textNormalize').enabledFor(req.company);
 
     const _RECALL_VERB_RE = /\b(what (did|have|was|were) i|what have i been|recap|catch me up|fill me in|what happened|summar(?:y|ize|ise) (?:of )?(?:my|the))\b/i;
     const _RECALL_TIME_RE = /\b(week|weeks|yesterday|today|recently|lately|last (?:few )?days|this month|last month)\b/i;
@@ -498,7 +499,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
       })(),
       (_leanContext || isEmailSearchIntent || !_plan.memory || _continuing)
         ? Promise.resolve([])
-        : retrieveRelevantMemories(userId, retrievalQuery, MEM.retrievalLimit, activeConvId, { keywordText: command }),
+        : retrieveRelevantMemories(userId, retrievalQuery, MEM.retrievalLimit, activeConvId, { keywordText: command, arabic: _arabicOn }),
     ]);
 
     const _t1 = Date.now();
@@ -639,6 +640,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
           orgTools: _orgTools,
           meetings: _meetingsHere,
           library: _lib,
+          arabic: _arabicOn,
           onStep: (st) => {
             _sse({ type: 'step', step: st });
             if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
@@ -962,6 +964,7 @@ router.post('/command', activity.track('command'), withLlmAuth, async (req, res)
                 meetings: _meetingsHere,
                 library: _lib,
                 calc: _calc,
+                arabic: _arabicOn,
                 onStep: (st) => {
                   _sse({ type: 'step', step: st });
                   if (st.state === 'run') _sse({ type: 'status', phase: 'search', label: `${st.label}…`, step: true });
@@ -1564,6 +1567,7 @@ Pick the format the user asked for (default PDF; a markdown or .md file is MD; a
           fullResponse += _note;
           throw Object.assign(new Error(`nothing to put in the file (${_emptyWhy})`), { emptyFile: true });
         }
+        if (_arabicOn) spec.direction = spec.direction === 'rtl' ? 'rtl' : 'auto'; else delete spec.direction;
         const _FT = require('../fileTemplates');
         const { brandKit: _brandKit, brandMissed: _brandMissed } = await require('../generatedFiles').brandFor(req.company ? req.company.id : null);
         const _fileOpts = { companyId: req.company ? req.company.id : null, brandKit: _brandKit };

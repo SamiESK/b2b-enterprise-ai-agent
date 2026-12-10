@@ -1,6 +1,6 @@
 # Notes
 
-Last updated: 2026-12-04 16:52 UTC
+Last updated: 2026-12-10 05:53 UTC
 Maintained by: EWP
 Status: draft
 
@@ -22,6 +22,12 @@ agent, and get help rewriting it.
 - Notes are kept per user in the server's database. When the user asks a
   question, the server gives the AI a short list of the user's notes so it
   can refer to them.
+- When the agent searches notes, it matches the words of the question. With
+  the `arabicText` company switch on, Arabic words match however they are
+  spelled (alef forms, taa marbuta, alef maqsura, diacritics, tatweel,
+  Arabic-Indic digits, and the article "al" in the question), using a search
+  index the database keeps on the normalized text (no stored copy). The index
+  is built only on a server where a company has the switch on.
 - Transforms send the note text to the AI and put the rewritten text back.
 - Outside services: the AI provider, for transforms and answers.
 

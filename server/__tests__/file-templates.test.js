@@ -534,6 +534,81 @@ describe('field names written to get past the check (#219)', () => {
   });
 });
 
+describe('Arabic in a filled template (#218)', () => {
+  const AR_MONTH = 'نوفمبر';
+  const AR_SUMMARY = 'ارتفعت الإيرادات بنسبة أربعة في المئة هذا الشهر.';
+  const AR_FIELDS = {
+    month: AR_MONTH,
+    summary: AR_SUMMARY,
+    risks: ['إضراب في الميناء', 'أسعار الوقود'],
+    table: { headers: ['المنطقة', 'المبيعات'], rows: [['الشمال', '1,350']] },
+  };
+  const EN_FIELDS = { month: 'November 2026', summary: 'Revenue rose 4%.', risks: ['Port strike'], table: { headers: ['Region', 'Sales'], rows: [['North', '1,350']] } };
+  const paraOf = (xml, text) => xml.split('</w:p>').find((p) => p.includes(text)) || '';
+  const sheetXml = (buf) => FT.unpack(buf).get('xl/worksheets/sheet1.xml').toString();
+
+  it('Word: a mainly Arabic field is right-to-left, its runs are right-to-left with an Arabic font, and an Arabic table is mirrored', async () => {
+    const g = await FT.generate({ type: 'docx', template: 'board-report.docx', direction: 'auto', fields: AR_FIELDS }, { filename: 'board-report.docx', bytes: wordTemplate });
+    const parts = FT.unpack(g.buffer);
+    const body = parts.get('word/document.xml').toString();
+    const summary = paraOf(body, AR_SUMMARY);
+    expect(summary).toMatch(/<w:bidi\/>/);
+    expect(summary).toMatch(/<w:rtl\/>/);
+    expect(summary).toMatch(/w:cs="Arial"/);
+    expect(paraOf(body, 'إضراب في الميناء')).toMatch(/<w:bidi\/>/);
+    expect(body).toMatch(/<w:bidiVisual\/>/);
+    expect(paraOf(body, 'الشمال')).toMatch(/<w:rtl\/>/);
+    const report = paraOf(body, 'Report for');
+    expect(report).toMatch(/<w:rtl\/>/);
+    expect(report).not.toMatch(/<w:bidi\/>/);
+    const header = [...parts.keys()].find((k) => /^word\/header\d*\.xml$/.test(k));
+    const letterhead = paraOf(parts.get(header).toString(), AR_MONTH);
+    expect(letterhead).toMatch(/<w:rtl\/>/);
+    expect(letterhead).not.toMatch(/<w:bidi\/>/);
+    expect(docxText(g.buffer)).toContain(AR_SUMMARY);
+  });
+
+  it('Word: an explicit right-to-left direction sets every filled paragraph right-to-left', async () => {
+    const out = await FT.fillDocx(wordTemplate, { month: 'November', summary: 'Revenue rose.' }, [], { direction: 'rtl' });
+    const body = FT.unpack(out).get('word/document.xml').toString();
+    expect(paraOf(body, 'Revenue rose.')).toMatch(/<w:bidi\/>/);
+    expect(paraOf(body, 'Report for')).toMatch(/<w:bidi\/>/);
+  });
+
+  it('Word: English content, and Arabic content with the switch off, are filled as before', async () => {
+    const plainEn = await FT.fillDocx(wordTemplate, EN_FIELDS);
+    const autoEn = await FT.fillDocx(wordTemplate, EN_FIELDS, [], { direction: 'auto' });
+    expect(FT.unpack(autoEn).get('word/document.xml').equals(FT.unpack(plainEn).get('word/document.xml'))).toBe(true);
+    const offAr = FT.unpack(await FT.fillDocx(wordTemplate, AR_FIELDS)).get('word/document.xml').toString();
+    expect(offAr).toContain(AR_SUMMARY);
+    expect(offAr).not.toMatch(/<w:bidi\/>|<w:rtl\/>|<w:bidiVisual\/>/);
+  });
+
+  it('Word: the safety check still runs on a template filled with Arabic', async () => {
+    const file = await withBody(wordTemplate, fieldRuns(instrRun(` INCLUDEPICTURE ${PIC} `)));
+    await expect(FT.fillDocx(file, AR_FIELDS, [], { direction: 'auto' })).rejects.toMatchObject({ code: 'template_refused', reason: 'fields' });
+  });
+
+  it('Excel: a mainly Arabic sheet is shown right-to-left and Arabic cells read right-to-left', async () => {
+    const g = await FT.generate({ type: 'xlsx', template: 'r.xlsx', direction: 'auto', fields: { month: AR_MONTH, lines: [['الشمال', 1350], ['الجنوب', 1100]] } }, { filename: 'r.xlsx', bytes: excelTemplate });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(g.buffer);
+    const ws = wb.getWorksheet('Report');
+    expect(ws.views[0]).toMatchObject({ rightToLeft: true });
+    expect(ws.getCell('B1').alignment).toMatchObject({ readingOrder: 'rtl' });
+    expect(ws.getCell('A5').alignment).toMatchObject({ readingOrder: 'rtl' });
+    expect(ws.getCell('B5').value).toBe(1350);
+    expect(ws.getCell('C3').value).toMatchObject({ formula: 'SUM(B5:B9)' });
+  });
+
+  it('Excel: English content, and Arabic content with the switch off, are filled as before', async () => {
+    const en = { month: 'November', lines: [['North', 1350]] };
+    expect(sheetXml(await FT.fillXlsx(excelTemplate, en, { direction: 'auto' }))).toBe(sheetXml(await FT.fillXlsx(excelTemplate, en)));
+    const off = sheetXml(await FT.fillXlsx(excelTemplate, { month: AR_MONTH }));
+    expect(off).not.toMatch(/rightToLeft|readingOrder/);
+  });
+});
+
 const zlib = require('zlib');
 
 function rawZip(entries, { countLess = 0, zip64 = false } = {}) {
